@@ -106,6 +106,9 @@ export function ApprovalCard({
   mascot?: boolean;
 }) {
   const agent = useAgentName(request.agentId);
+  // An agent asking for a folder: its question is the whole of it ("Nouva asks to read and write /home/peb/projects."),
+  // not a tool's use with the question under it.
+  const question = request.hardlineClass === "folder" ? request.reason : undefined;
   return (
     <div className="flex w-full flex-col gap-3 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5">
       <div className="flex items-start gap-3">
@@ -115,9 +118,13 @@ export function ApprovalCard({
             {request.queued && <Tag>Not in the chat yet</Tag>}
           </div>
           <p className="font-display text-lg leading-snug font-medium text-base-content">
-            {agent} asks to use <span className="font-mono text-base">{request.tool}</span>
+            {question ?? (
+              <>
+                {agent} asks to use <span className="font-mono text-base">{request.tool}</span>
+              </>
+            )}
           </p>
-          {request.reason && <p className="text-sm text-base-content/70">{request.reason}</p>}
+          {request.reason && !question && <p className="text-sm text-base-content/70">{request.reason}</p>}
           {/* A chat is asked one question at a time, and every pending one is listed here: without this, the ones
               still waiting their turn there read as prompts lost on the way. */}
           {request.queued && (

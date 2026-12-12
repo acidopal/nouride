@@ -336,7 +336,8 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
 
   // Free text from outside the daemon — a CLI writes its own title, which the reason carries — is escaped: an underscore
   // or a backtick in it was read as markup and turned the rest of the prompt into italics or code.
-  if (notice.reason) lines.push(`Why I am asking: ${escapeMarkdown(notice.reason)}.`);
+  // A reason that is a whole sentence already ("Nouva asks to read /home/peb/photos.") keeps its own stop: it read "..".
+  if (notice.reason) lines.push(`Why I am asking: ${escapeMarkdown(notice.reason)}${/[.!?]$/.test(notice.reason) ? "" : "."}`);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.

@@ -61,7 +61,7 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <span className="block font-mono text-sm [overflow-wrap:anywhere]">{folder.path}</span>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="badge badge-ghost badge-sm">{folder.access === "write" ? "Read and write" : "Read only"}</span>
+                    <span className="badge badge-ghost badge-sm font-mono">{folder.access === "write" ? "Read and write" : "Read only"}</span>
                     {folder.state === "ready" ? (
                       <span className="flex items-center gap-1 text-success">
                         <Check size={13} aria-hidden="true" /> Ready

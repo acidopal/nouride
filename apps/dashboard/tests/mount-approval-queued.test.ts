@@ -42,3 +42,15 @@ test("Work marks the pending approval the chat has not been asked yet, and only 
     { command: "ls /tmp", marked: true },
   ]);
 });
+
+test("an agent's ask for a folder is its own question, said once, not a tool's use with the question under it", async () => {
+  const folder = { ...request("apr_3", "unused"), tool: "write", params: { path: "/home/peb/projects/notes.md" }, hardlineClass: "folder", reason: "Nix asks to read and write /home/peb/projects." };
+  answer({ "/approvals": { status: 200, body: { pending: [folder] } }, "/automations/waiting": { status: 200, body: { waiting: [] } } });
+  let text = "";
+  await renderPage("/work", async (host) => {
+    await eventually(() => host.textContent?.includes("/home/peb/projects.") === true, 2_000, "the folder question");
+    text = host.textContent ?? "";
+  });
+  expect(text.split("Nix asks to read and write /home/peb/projects.").length - 1).toBe(1);
+  expect(text).not.toContain("asks to use");
+});
