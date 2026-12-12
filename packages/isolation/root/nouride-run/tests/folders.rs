@@ -913,6 +913,32 @@ fn an_entry_nourides_user_had_on_the_folder_stays_there_alone_when_the_grant_goe
         "below it, what the grant put there goes with it"
     );
     assert!(!named_users(&format!("{dir}/sub"), "access").contains(&world.service_uid));
+    // It had none in the folder's default ACL: what the person makes there later is not the daemon's to read.
+    assert!(!named_users(&dir, "default").contains(&world.service_uid));
+}
+
+#[test]
+fn a_home_reached_through_a_link_is_still_a_home_and_what_runs_as_its_person_is_still_refused() {
+    let world = world_or_skip!();
+    // The user database names the link; the folder asked for resolves past it.
+    sh(
+        "set -e; mkdir -p /srv/nr-real-homes/linkedp/.config /srv/nr-real-homes/linkedp/work
+        ln -sfn /srv/nr-real-homes/linkedp /home/linkedp
+        id linkedp >/dev/null 2>&1 || useradd --uid 1500 --no-create-home --home-dir /home/linkedp --shell /bin/sh linkedp
+        chown -R linkedp: /srv/nr-real-homes/linkedp; chmod 0750 /srv/nr-real-homes/linkedp",
+    );
+    let config = world.grant("fv", "/home/linkedp/.config", false);
+    assert!(!ok(&config));
+    assert!(
+        said(&config).contains("holds what runs as linkedp (.config)"),
+        "{}",
+        said(&config)
+    );
+    let home = world.grant("fv", "/home/linkedp", false);
+    assert!(!ok(&home));
+    assert!(said(&home).contains("is linkedp's whole home"), "{}", said(&home));
+    assert!(ok(&world.grant("fv", "/home/linkedp/work", false)));
+    assert!(ok(&world.revoke("fv", "/home/linkedp/work")));
 }
 
 #[test]

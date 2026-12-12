@@ -92,7 +92,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["holds-nouride", /^(?<path>.+) holds Nouride's own folder:/],
   ["holds-home", /^(?<path>.+) holds (?<name>[^ ]+)'s home:/],
   ["keys", /^(?<path>.+) holds keys \((?<name>[^)]+)\):/],
-  ["settings", /^(?<path>.+) is in (?<name>[^ ]+)'s settings \([^)]+\), which run as them:/],
+  ["settings", /^(?<path>.+) holds what runs as (?<name>[^ ]+) \([^)]+\):/],
   ["missing", /^There is no folder at (?<path>.+)\.$/],
   ["file", /^(?<path>.+) is a file: name the folder it is in\.$/],
   ["no-acl", /^The filesystem at (?<path>.+) keeps no ACLs/],

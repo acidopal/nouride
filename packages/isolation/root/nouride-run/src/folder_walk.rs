@@ -50,6 +50,8 @@ pub enum Change<'a> {
 pub struct Kept {
     pub owner: bool,
     pub service: bool,
+    /// Nouride's own user's entry in a folder's default ACL, apart from its entry on the folder itself.
+    pub service_default: bool,
 }
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
@@ -144,7 +146,7 @@ impl Walk<'_> {
                 if !kept.owner {
                     left = left.without_user(who.owner);
                 }
-                if let (Some(service), false) = (who.service, kept.service) {
+                if let (Some(service), false) = (who.service, kept.service_default) {
                     left = left.without_user(service);
                 }
                 if !left.names_anyone() {

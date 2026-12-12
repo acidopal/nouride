@@ -60,8 +60,8 @@ export function folderRefused(path: string, facts: FolderRuleFacts): string | nu
   if (facts.ownHome && path !== resolve(facts.ownHome) && within(resolve(facts.ownHome), path)) return `${path} holds ${basename(facts.ownHome)}'s home: name a folder inside it.`;
   const key = keyIn(path);
   if (key) return `${path} holds keys (${key}): no agent is given a credential folder.`;
-  // A home's hidden folders hold what runs as its person: settings, hooks, what is on their PATH.
-  const hidden = facts.ownHome && within(path, resolve(facts.ownHome)) ? path.slice(resolve(facts.ownHome).length + 1).split("/")[0] : undefined;
-  if (hidden?.startsWith(".")) return `${path} is in ${basename(facts.ownHome!)}'s settings (${hidden}), which run as them: no agent is given it. Name a project folder.`;
+  // A home's hidden folders and its `bin` hold what runs as its person: settings, hooks, what is on their PATH.
+  const top = facts.ownHome && within(path, resolve(facts.ownHome)) ? path.slice(resolve(facts.ownHome).length + 1).split("/")[0] : undefined;
+  if (top?.startsWith(".") || top === "bin") return `${path} holds what runs as ${basename(facts.ownHome!)} (${top}): no agent is given it. Name a project folder.`;
   return null;
 }

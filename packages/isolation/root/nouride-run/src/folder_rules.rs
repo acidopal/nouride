@@ -152,18 +152,18 @@ pub fn home_of<'a>(path: &Path, rules: &'a Rules) -> Option<&'a str> {
         .map(|(name, _, _)| name.as_str())
 }
 
-/// The hidden folder at the top of an account's home that `path` is, or is in, with the account's name: what that
-/// account runs (`.config/git/config`'s hooks, `.local/bin` on its PATH, `.config/autostart`). Written by an agent, its
-/// code would run as that person.
-pub fn settings_of<'a>(path: &Path, rules: &'a Rules) -> Option<(&'a str, String)> {
+/// The folder at the top of an account's home that `path` is, or is in, whose files run as that account, with its name:
+/// a hidden one (`.config/git/config`'s hooks, `.local/bin` on its PATH, `.config/autostart`), or `bin`, which Debian's
+/// `.profile` puts first on its PATH. Written by an agent, its code would run as that person.
+pub fn runs_as<'a>(path: &Path, rules: &'a Rules) -> Option<(&'a str, String)> {
     rules.homes.iter().find_map(|(name, _, home)| {
         if home == Path::new("/") {
             return None;
         }
         let first = path.strip_prefix(home).ok()?.components().next()?;
         match first {
-            Component::Normal(hidden) if hidden.as_bytes().starts_with(b".") => {
-                Some((name.as_str(), hidden.to_string_lossy().into_owned()))
+            Component::Normal(top) if top.as_bytes().starts_with(b".") || top.as_bytes() == b"bin" => {
+                Some((name.as_str(), top.to_string_lossy().into_owned()))
             }
             _ => None,
         }
@@ -213,9 +213,9 @@ pub fn refused(path: &Path, rules: &Rules) -> Option<String> {
             "{shown} holds keys ({key}): no agent is given a credential folder."
         ));
     }
-    if let Some((name, hidden)) = settings_of(path, rules) {
+    if let Some((name, top)) = runs_as(path, rules) {
         return Some(format!(
-            "{shown} is in {name}'s settings ({hidden}), which run as them: no agent is given it. Name a project folder."
+            "{shown} holds what runs as {name} ({top}): no agent is given it. Name a project folder."
         ));
     }
     None
@@ -338,12 +338,13 @@ mod tests {
         // A name that only starts like one is not one.
         assert_eq!(refused(Path::new("/home/tester/projects/.sshfs"), &rules), None);
         assert_eq!(refused(Path::new("/home/tester/gh"), &rules), None);
-        // What a home's hidden folders hold runs as the person: settings, hooks, what is on their PATH.
+        // What a home's hidden folders and its `bin` hold runs as the person: settings, hooks, what is on their PATH.
         for settings in [
             "/home/tester/.config",
             "/home/tester/.config/git",
             "/home/tester/.local/bin",
             "/home/tester/.cargo",
+            "/home/tester/bin",
             "/data/people/peb/.profile.d",
         ] {
             let (home, name, hidden) = if settings.starts_with("/data") {
@@ -358,11 +359,15 @@ mod tests {
             assert!(settings.starts_with(home));
             assert_eq!(
                 said(settings),
-                format!("{settings} is in {name}'s settings ({hidden}), which run as them: no agent is given it. Name a project folder.")
+                format!(
+                    "{settings} holds what runs as {name} ({hidden}): no agent is given it. Name a project folder."
+                )
             );
         }
-        // A hidden folder inside a project is the project's.
+        // A hidden folder inside a project is the project's, and so is its `bin`.
         assert_eq!(refused(Path::new("/home/tester/projects/.github"), &rules), None);
+        assert_eq!(refused(Path::new("/home/tester/projects/bin"), &rules), None);
+        assert_eq!(refused(Path::new("/home/tester/binaries"), &rules), None);
     }
 
     #[test]

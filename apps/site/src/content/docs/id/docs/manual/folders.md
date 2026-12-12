@@ -70,8 +70,9 @@ kalimat:
 - seluruh home, `/home/you`: sebut folder di dalamnya yang dibutuhkan agent;
 - folder yang bukan milik seseorang: milik root, akun sistem, user Nouride sendiri, atau agent lain;
 - folder berisi key (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, password store);
-- folder tersembunyi di puncak sebuah home (`~/.config`, `~/.local`, `~/.cargo`…) dan isinya: di situ ada apa yang
-  berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya;
+- folder tersembunyi di puncak sebuah home (`~/.config`, `~/.local`, `~/.cargo`…) dan `~/bin`, beserta isinya: di
+  situ ada apa yang berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya. Project
+  dengan nama berawalan titik di puncak sebuah home (`~/.dotfiles`) juga ditolak;
 - `.nouride` milik Nouride sendiri, dan folder yang memuatnya;
 - folder di dalam folder yang sudah dimiliki agent, dan folder yang melingkupi folder yang boleh ditulisnya
   sementara kamu cuma memberi hak baca;

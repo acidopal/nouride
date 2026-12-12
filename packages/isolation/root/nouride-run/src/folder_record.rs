@@ -37,6 +37,8 @@ pub struct Given {
     pub access: Access,
     pub opened: bool,
     pub had_service: bool,
+    /// Nouride's own user had an entry in the folder's default ACL, apart from one on the folder itself.
+    pub had_service_default: bool,
     pub had_owner: bool,
     pub path: PathBuf,
 }
@@ -70,7 +72,7 @@ fn damaged() -> String {
 }
 
 impl Record {
-    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|->\t<path>`, `passed\t<who>\t<perm|->\t<path>` and
+    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|-><d|->\t<path>`, `passed\t<who>\t<perm|->\t<path>` and
     /// `skip\t<agent>\t<dev>:<ino>\t<grant>`. Anything else is an error, never a line dropped: a grant forgotten is one
     /// never taken back.
     pub fn parse(text: &str) -> Result<Record, String> {
@@ -83,7 +85,8 @@ impl Record {
                     access: Access::parse(access.as_bytes()).ok_or_else(damaged)?,
                     opened: *opened == "open",
                     had_service: had.starts_with('s'),
-                    had_owner: had.ends_with('o'),
+                    had_owner: had.as_bytes().get(1) == Some(&b'o'),
+                    had_service_default: had.as_bytes().get(2) == Some(&b'd'),
                     path: PathBuf::from(path),
                 }),
                 ["passed", agent, had, path] => record.passed.push(Passed {
@@ -115,9 +118,10 @@ impl Record {
         for g in &self.given {
             let opened = if g.opened { "open" } else { "-" };
             let had = format!(
-                "{}{}",
+                "{}{}{}",
                 if g.had_service { "s" } else { "-" },
-                if g.had_owner { "o" } else { "-" }
+                if g.had_owner { "o" } else { "-" },
+                if g.had_service_default { "d" } else { "-" }
             );
             out.push_str(&format!(
                 "given\t{}\t{}\t{opened}\t{had}\t{}\n",
@@ -183,6 +187,7 @@ mod tests {
                     opened: false,
                     had_service: false,
                     had_owner: true,
+                    had_service_default: true,
                     path: "/home/tester/projects".into(),
                 },
                 Given {
@@ -191,6 +196,7 @@ mod tests {
                     opened: false,
                     had_service: true,
                     had_owner: false,
+                    had_service_default: false,
                     path: "/home/tester/photos 2026".into(),
                 },
                 Given {
@@ -199,6 +205,7 @@ mod tests {
                     opened: true,
                     had_service: false,
                     had_owner: false,
+                    had_service_default: false,
                     path: "/srv/data".into(),
                 },
             ],
@@ -239,6 +246,7 @@ mod tests {
                     opened: true,
                     had_service: false,
                     had_owner: false,
+                    had_service_default: false,
                     path: "/srv/data".into(),
                 },
                 Given {
@@ -247,6 +255,7 @@ mod tests {
                     opened: false,
                     had_service: false,
                     had_owner: false,
+                    had_service_default: false,
                     path: "/home/tester/projects".into(),
                 },
             ],

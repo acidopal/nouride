@@ -67,8 +67,9 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 - a whole home, `/home/you`: name the folder in it the agent needs;
 - a folder that is not a person's: root's, a system account's, Nouride's own user's or another agent's;
 - a folder of keys (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, a password store);
-- a hidden folder at the top of a home (`~/.config`, `~/.local`, `~/.cargo`…) and what is in it: it holds what runs
-  as that person, their settings, hooks and what is on their `PATH`;
+- a hidden folder at the top of a home (`~/.config`, `~/.local`, `~/.cargo`…) and `~/bin`, with what is in them:
+  they hold what runs as that person, their settings, hooks and what is on their `PATH`. A project kept under a
+  dot name at the top of a home (`~/.dotfiles`) is refused too;
 - Nouride's own `.nouride`, and a folder that holds it;
 - a folder inside one the agent has already, and one around a folder it may write when you give only reading;
 - a filesystem that keeps no ACLs (some USB drives and network shares): Nouride never changes who owns your files to

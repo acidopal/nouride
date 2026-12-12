@@ -260,7 +260,10 @@ fn accounts() -> Vec<(String, u32, PathBuf, String)> {
                     CStr::from_ptr(p).to_string_lossy().into_owned()
                 }
             };
-            let dir = PathBuf::from(OsStr::from_bytes(CStr::from_ptr((*entry).pw_dir).to_bytes()));
+            let written = PathBuf::from(OsStr::from_bytes(CStr::from_ptr((*entry).pw_dir).to_bytes()));
+            // Where the home really is, as a path given is resolved before it is compared: with /home a link to
+            // another disk, `/home/peb/.config` resolved past the home the user database names, and was given.
+            let dir = std::fs::canonicalize(&written).unwrap_or(written);
             found.push((text((*entry).pw_name), (*entry).pw_uid, dir, text((*entry).pw_gecos)));
         }
         libc::endpwent();
@@ -465,14 +468,17 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         .iter()
         .any(|held| held.path != path && (inside(&path, &held.path) || inside(&held.path, &path)))
         || record.given.iter().any(|held| held.path == path && held.agent != agent);
-    let (had_service, had_owner) = match &before {
-        Some(held) => (held.had_service, held.had_owner),
-        None if shared => (false, false),
+    // Nouride's own user's entries, on the folder and in its default ACL, each kept where it was before and nowhere else.
+    let (had_service, had_service_default, had_owner) = match &before {
+        Some(held) => (held.had_service, held.had_service_default, held.had_owner),
+        None if shared => (false, false, false),
         None => {
             let access_acl = crate::acl::access_of(top.as_raw_fd(), st.st_mode).map_err(|err| err.to_string())?;
             let default = crate::acl::read(top.as_raw_fd(), crate::acl::DEFAULT).map_err(|err| err.to_string())?;
+            let service = place.service_uid();
             (
-                place.service_uid().is_some_and(|uid| access_acl.user(uid).is_some()),
+                service.is_some_and(|uid| access_acl.user(uid).is_some()),
+                service.is_some_and(|uid| default.as_ref().is_some_and(|d| d.user(uid).is_some())),
                 default.is_some_and(|d| d.user(st.st_uid).is_some()),
             )
         }
@@ -491,6 +497,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         access,
         opened,
         had_service,
+        had_service_default,
         had_owner,
         path: path.clone(),
     });
@@ -528,6 +535,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         let kept = |_: &Path| Kept {
             owner: true,
             service: true,
+            service_default: true,
         };
         folder_walk::walk(&top, &path, who, &Change::Take { kept: &kept }, &skip);
     }
@@ -610,6 +618,8 @@ fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts
         // entry on every file, and kept, Nouride's own user went on reading files it never could, 0600 ones too.
         let kept = |at: &Path| Kept {
             owner: (found.had_owner && at == found.path) || writing.iter().any(|other| inside(at, other)),
+            service_default: (found.had_service_default && at == found.path)
+                || any.iter().any(|other| inside(at, other) || inside(other, at)),
             service: (found.had_service && at == found.path)
                 || any.iter().any(|other| inside(at, other) || inside(other, at)),
         };
