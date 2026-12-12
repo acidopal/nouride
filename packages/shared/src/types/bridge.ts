@@ -78,6 +78,11 @@ export type BridgeEvent =
        * number's phone. Absent for everything else, a person typing on one of the install's phones included.
        */
       sentHere?: true;
+      /**
+       * (4) Marked forwarded by WhatsApp (`contextInfo.isForwarded`): words the sender passed on from another chat, not
+       * wrote. WhatsApp does not say whose they were.
+       */
+      forwarded?: true;
     }
   | { type: "ack"; id: string }
   /**

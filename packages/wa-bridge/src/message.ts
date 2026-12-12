@@ -76,6 +76,7 @@ export function contextInfoOf(message: WAMessage): {
   stanzaId?: string | null;
   participant?: string | null;
   quotedMessage?: unknown;
+  isForwarded?: boolean | null;
 } | null {
   const content = contentOf(message);
   if (!content) return null;
@@ -281,5 +282,7 @@ export function messageEvent(
     ...(context?.participant ? { quotedSender: context.participant } : {}),
     ...(selfIds.length > 0 ? { selfIds } : {}),
     ...(media ? { media } : {}),
+    // Words the sender passed on from another chat, not wrote: WhatsApp marks them on the same `contextInfo`.
+    ...(context?.isForwarded ? { forwarded: true as const } : {}),
   };
 }

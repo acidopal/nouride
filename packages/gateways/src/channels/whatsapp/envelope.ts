@@ -66,6 +66,9 @@ export function whatsappEnvelope(event: Extract<BridgeEvent, { type: "message" }
     ...(taggedUs && self.agentId ? { mentions: [self.agentId] } : {}),
     ...(event.replyTo ? { replyTo: event.replyTo } : {}),
     ...(event.replyTo && repliedToUs ? { repliesToSelf: true } : {}),
+    // Passed on from another chat, as Telegram's `forward_origin` says (`forwardedContext`): outside content, and a line
+    // the room's context and its record name as forwarded.
+    ...(event.forwarded ? { forwarded: true } : {}),
     ...(event.media
       ? {
           attachments: [
