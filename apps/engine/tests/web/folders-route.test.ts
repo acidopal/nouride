@@ -313,8 +313,8 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     });
   });
 
-  test("on a Mac, a folder macOS keeps is looked at by a child first, never by the daemon, and said with the one switch", async () => {
-    if (process.getuid?.() === 0) return;
+  // As root a folder's rights shut nobody out, so the stand-in for macOS's refusal is not one.
+  test.skipIf(process.getuid?.() === 0)("on a Mac, a folder macOS keeps is looked at by a child first, never by the daemon, and said with the one switch", async () => {
     app = appFor({ kind: "mac", user: "me" });
     // Documents the child cannot list, as macOS refuses it: the daemon itself never opens it.
     const documents = join(dir, "home", "me", "Documents");
