@@ -56,14 +56,19 @@ lets that user in, and nothing else changes:
 - what the agent makes there stays yours to edit;
 - Nouride's own user may read there too, as its file tools do: what they write is written as the agent;
 - no file of yours changes owner, group, or the rights you, your group and others have. `ls -l` shows the ACL's mask
-  in the group column, as it does for any file with an ACL.
+  in the group column, as it does for any file with an ACL;
+- what is made in the folder later is no more open to your group and others than the system's umask
+  (`/etc/login.defs`) leaves it: a stricter umask of your own shell's is not what a default ACL reads.
 
 It is done with ACLs, by Nouride's root helper (`nouride-run`), which decides what it gives on its own: the path is
 resolved first, so a link cannot point it somewhere else, and it refuses, in one sentence each:
 
 - `/`, the system's folders (`/etc`, `/usr`, `/root`, `/tmp`…), and `/home`, `/srv`, `/mnt`, `/opt`, `/var` themselves;
 - a whole home, `/home/you`: name the folder in it the agent needs;
+- a folder that is not a person's: root's, a system account's, Nouride's own user's or another agent's;
 - a folder of keys (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, a password store);
+- a hidden folder at the top of a home (`~/.config`, `~/.local`, `~/.cargo`…) and what is in it: it holds what runs
+  as that person, their settings, hooks and what is on their `PATH`;
 - Nouride's own `.nouride`, and a folder that holds it;
 - a folder inside one the agent has already, and one around a folder it may write when you give only reading;
 - a filesystem that keeps no ACLs (some USB drives and network shares): Nouride never changes who owns your files to
@@ -71,6 +76,10 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 
 A file inside the folder that belongs to someone else, a folder of keys inside it, and a mount inside it are left as
 they are. Removing a folder, or deleting the agent, takes back exactly what was given.
+
+The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
+asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this
+page does not refuse, though never into root's or the system's.
 
 **A folder outside `/home` and Nouride's own.** The service writes only in `/home` and its own install; for a folder
 elsewhere, `/srv/data` say, the helper opens it for the service, and Nouride restarts once, when nothing is running,

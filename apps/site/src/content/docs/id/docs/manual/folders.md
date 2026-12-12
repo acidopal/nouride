@@ -58,7 +58,9 @@ Menambahkan folder mengizinkan user itu masuk, dan gak ada yang lain yang beruba
 - user Nouride sendiri boleh membaca di sana juga, seperti tool file-nya: apa yang mereka tulis ditulis sebagai
   agent;
 - gak ada file kamu yang berganti owner, group, atau hak yang dimiliki kamu, group kamu dan orang lain. `ls -l`
-  menampilkan mask ACL di kolom group, seperti untuk file apa pun yang punya ACL.
+  menampilkan mask ACL di kolom group, seperti untuk file apa pun yang punya ACL;
+- apa yang dibuat di folder itu nanti gak lebih terbuka untuk group kamu dan orang lain daripada yang dibiarkan umask
+  sistem (`/etc/login.defs`): umask shell kamu sendiri yang lebih ketat bukan yang dibaca default ACL.
 
 Ini dilakukan dengan ACL, oleh root helper Nouride (`nouride-run`), yang memutuskan sendiri apa yang ia berikan:
 path diselesaikan dulu, jadi link gak bisa mengarahkannya ke tempat lain, dan ia menolak, masing-masing dalam satu
@@ -66,7 +68,10 @@ kalimat:
 
 - `/`, folder sistem (`/etc`, `/usr`, `/root`, `/tmp`…), dan `/home`, `/srv`, `/mnt`, `/opt`, `/var` itu sendiri;
 - seluruh home, `/home/you`: sebut folder di dalamnya yang dibutuhkan agent;
+- folder yang bukan milik seseorang: milik root, akun sistem, user Nouride sendiri, atau agent lain;
 - folder berisi key (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, password store);
+- folder tersembunyi di puncak sebuah home (`~/.config`, `~/.local`, `~/.cargo`…) dan isinya: di situ ada apa yang
+  berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya;
 - `.nouride` milik Nouride sendiri, dan folder yang memuatnya;
 - folder di dalam folder yang sudah dimiliki agent, dan folder yang melingkupi folder yang boleh ditulisnya
   sementara kamu cuma memberi hak baca;
@@ -75,6 +80,10 @@ kalimat:
 
 File di dalam folder yang milik orang lain, folder berisi key di dalamnya, dan mount di dalamnya dibiarkan apa
 adanya. Menghapus sebuah folder, atau menghapus agent-nya, mengambil kembali persis apa yang diberikan.
+
+Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
+pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
+milik seseorang mana pun yang gak ditolak di halaman ini, tapi gak pernah ke milik root atau sistem.
 
 **Folder di luar `/home` dan milik Nouride sendiri.** Service cuma menulis di `/home` dan instalasinya sendiri;
 untuk folder di tempat lain, misalnya `/srv/data`, helper membukanya untuk service, dan Nouride restart sekali,
