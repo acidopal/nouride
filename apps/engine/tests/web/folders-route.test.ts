@@ -250,7 +250,16 @@ describe("where the agents share Nouride's own user, the folder is named and wha
       chmodSync(closed, 0o000);
       const rows = (await list()).folders;
       chmodSync(closed, 0o700);
-      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Nouride runs as nouride here, and nouride is not let into ${join(closed, "inside")}.`, fix: null });
+      const installer = "Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.";
+      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Nouride runs as nouride here, and nouride is not let into ${join(closed, "inside")}. ${installer}`, fix: null });
+      // One Nouride's user cannot reach is not given at all: nothing here could let the agent in, so it is said, not named.
+      const shut = join(dir, "shut");
+      mkdirSync(shut, { mode: 0o500 });
+      const refused = await add(shut);
+      chmodSync(shut, 0o700);
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as { plain: string }).plain).toBe(`Nouride runs as nouride here, and nouride is not let into ${shut}. ${installer}`);
+      expect(registry.get("nix")?.config.workspaceRoots).not.toContain(shut);
     }
     expect(asked).toEqual([]);
   });

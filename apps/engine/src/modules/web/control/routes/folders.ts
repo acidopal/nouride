@@ -64,6 +64,8 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return `The agent can write ${name}, inside ${path}: take that one away first, or give ${path} read and write.`;
     case "unit":
       return `${path} cannot be opened for writing: its name holds a space, a quote, % or a backslash. Read only works, or name a folder without one.`;
+    case "shared-closed":
+      return `Nouride runs as ${name} here, and ${name} is not let into ${path}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.`;
     case "container":
       return `This folder is not inside Nouride's container. Start it with -v ${path}:${path}, then add it here.`;
     case "path":

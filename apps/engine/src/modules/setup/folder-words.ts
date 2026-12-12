@@ -32,9 +32,13 @@ export function closedSentence(name: string, path: string): string {
   return `${name} is not let into ${path}.`;
 }
 
-/** Where the agents share Nouride's own user, which the folder keeps out. */
-export function sharedClosedSentence(user: string, path: string): string {
-  return `Nouride runs as ${user} here, and ${user} is not let into ${path}.`;
+/**
+ * Where the agents share Nouride's own user, which the folder keeps out: nothing Nouride does lets it in. On Linux the
+ * installer is the way to an agent of its own user, which Nouride can let in itself; elsewhere the folder's rights are.
+ */
+export function sharedClosedSentence(user: string, path: string, installer: boolean): string {
+  const way = installer ? " Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself." : "";
+  return `Nouride runs as ${user} here, and ${user} is not let into ${path}.${way}`;
 }
 
 export function missingSentence(path: string): string {
@@ -62,7 +66,7 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "container" | "path" | "old" | "other";
+  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "container" | "path" | "old" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -81,6 +85,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["nested", /^The agent already has (?<name>.+), which holds (?<path>.+)\.$/],
   ["around", /^The agent can write (?<name>.+), inside (?<path>.+): take that one away first/],
   ["unit", /^(?<path>.+) cannot be opened for writing where Nouride runs:/],
+  ["shared-closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+?)\.( |$)/],
   ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
   ["path", /^"(?<path>.+)" is not a full path:/],
   ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],

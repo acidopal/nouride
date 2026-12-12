@@ -150,7 +150,7 @@ export class Folders {
     if (reach === "missing" || reach === "file") return { state: "missing", said: host.kind === "container" ? containerSentence(path) : missingSentence(path), fix: null };
     if (reach === "privacy") return { state: "privacy", said: privacySentence(path, this.deps.places.ownHome), fix: "check" };
     const reaches = access === "read" ? reach !== "closed" : reach === "writable";
-    return reaches ? { state: "ready", said: null, fix: null } : { state: "closed", said: sharedClosedSentence(host.user, path), fix: null };
+    return reaches ? { state: "ready", said: null, fix: null } : { state: "closed", said: sharedClosedSentence(host.user, path, host.kind === "shared"), fix: null };
   }
 
   /** Why the folder is never given to this agent, or the full path to ask about: read on the path, before anyone is asked. */
@@ -211,6 +211,10 @@ export class Folders {
     } else {
       const reach = folderReach(path);
       if (reach === "missing" || reach === "file") return { ok: false, refused: "missing", error: host.kind === "container" ? containerSentence(path) : missingSentence(path) };
+      // Nothing here lets the agent in, so a folder its user cannot reach is not named as given: told to go on, an agent
+      // on a coding CLI offered the person a `chown` instead. macOS's privacy is the person's one switch, and is named.
+      const reaches = reach === "privacy" || reach === "writable" || (input.access === "read" && reach !== "closed");
+      if (!reaches) return { ok: false, refused: "refused", error: sharedClosedSentence(host.user, path, host.kind === "shared") };
     }
     const saved = await this.write(input.agentId, input.actor, (lists, same) => moved(lists, same, path, input.access, replaced), { added: path, access: input.access, ...input.details });
     if (saved) return saved;
