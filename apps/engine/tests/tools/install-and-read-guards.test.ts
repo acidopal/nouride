@@ -217,14 +217,15 @@ describe("the config that decides what an agent may do", () => {
 });
 
 describe("outside every root", () => {
-  test("the refusal names the way that works", async () => {
+  test("the refusal names the ways that work: a folder asked for, a system file read by a command", async () => {
     let refused = "";
     try {
       await readTool.execute({ path: "/etc/hostname" }, ctx());
     } catch (err) {
       refused = toUserMessage(err);
     }
-    expect(refused).toContain("read it with `exec`");
+    expect(refused).toContain("A folder of this machine's you need is asked for with `folder`");
+    expect(refused).toContain("a file your commands may read (a system file) is read with `exec`");
   });
 });
 

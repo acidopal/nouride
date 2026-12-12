@@ -41,7 +41,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   start: { forms: { "": NONE } },
   stop: { forms: { "": NONE } },
   setup: {
-    forms: { "": ["--config <file>", "--yes", "--provider <kind>", "--base-url <url>", "--api-key-from-env <var>", "--agent <id>", "--name <name>", "--model <model>", "--prompt <text>", "--headline <text>", "--cli <id>"] },
+    forms: { "": ["--config <file>", "--yes", "--provider <kind>", "--base-url <url>", "--api-key-from-env <var>", "--agent <id>", "--name <name>", "--model <model>", "--prompt <text>", "--headline <text>", "--cli <id>", "--folder <path>"] },
   },
   service: {
     forms: {
@@ -61,7 +61,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   acp: { forms: { "": ["--agent <id>"] } },
   // `pause` and `resume`, what asleep was called before 0.8.0: kept, untaught.
   agent: {
-    forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, delete: NONE },
+    forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, "folder add": ["--read-only"], "folder rm": NONE, "folder list": NONE, delete: NONE },
     untaught: ["pause", "resume"],
   },
   gateway: {

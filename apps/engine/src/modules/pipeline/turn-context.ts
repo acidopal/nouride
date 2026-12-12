@@ -648,6 +648,8 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.mcp ? { mcpTools: this.deps.mcp.toolsFor.bind(this.deps.mcp) } : {}),
       ...(this.deps.personaTool ? { personaTool: this.deps.personaTool } : {}),
       ...(this.deps.skillRootTool ? { skillRootTool: this.deps.skillRootTool } : {}),
+      ...(this.deps.folderTool ? { folderTool: this.deps.folderTool } : {}),
+      ...(this.deps.folderAsks ? { folderAsks: this.deps.folderAsks } : {}),
       ...(this.deps.jobs
         ? {
             startJob: startJobFor(this.deps.jobs),

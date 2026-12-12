@@ -82,7 +82,8 @@ export interface StatusResponse {
     /** The same, for the wall clock, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
-    workspaceRoots: { path: string; exists: boolean }[];
+    /** Its folders beside its own; `readOnly` for one it only reads. */
+    workspaceRoots: { path: string; exists: boolean; readOnly?: boolean }[];
     /**
      * An external agent's coding CLI and profile (0.8.1), with the CLI's name, the model its pack sets (null: the CLI's
      * default) and that default as a session named it. Absent for any other, and from an older daemon.

@@ -143,10 +143,11 @@ function resolve(ctx: ToolContext, given: unknown, field: string, mode: "read" |
     `path escapes workspace: ${raw}`,
     readable
       ? `\`${raw}\` is readable but not writable.`
-      : // The way that works, named. Refused with nothing else, the next call was the same read through
-        // `exec` anyway — or a script — so the refusal only cost a round trip and taught nothing.
-        `Path \`${raw}\` is outside the directories these file tools open (${roots.length} configured). If you can run` +
-          " commands, read it with `exec` (`cat`, `head`, `sed -n`): that is the way for a file out here, not a workaround." +
+      : // The ways that work, named. Refused with nothing else, the next call was the same read through `exec` anyway,
+        // which met the same wall in a person's folder where the agent is its own user; it then wrote paragraphs on
+        // changing the folder's rights. A person's folder is asked for; a system file its commands may read is read.
+        `Path \`${raw}\` is outside the folders you work in (${roots.length}). A folder of this machine's you need is asked for` +
+          " with `folder`; a file your commands may read (a system file) is read with `exec` (`cat`, `head`, `sed -n`)." +
           " To send one, copy it into $TMPDIR first.",
   );
 }

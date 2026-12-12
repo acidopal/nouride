@@ -539,6 +539,12 @@ export interface AgentConfig {
    * it is silently refused and that reads as the agent being broken.
    */
   workspaceRoots: string[];
+  /**
+   * Folders this agent reads and never writes, beside its own (`[workspace] read_only_roots`): added from its Folders
+   * card, `nouride agent folder add --read-only`, or its own ask (`folder`). Expanded and warned about as `workspaceRoots`
+   * are. Where each agent is its own user, its user is given `r-X` there and nothing more.
+   */
+  workspaceReadOnlyRoots: string[];
   /** Empty means inherit the daemon-level allowlist. */
   senderAllowlist: string[];
   /**

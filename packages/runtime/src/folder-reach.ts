@@ -1,0 +1,45 @@
+/**
+ * How this process reaches a folder, said apart: not there, a file, kept out by its rights, kept out by macOS privacy
+ * (a background process refused Documents, Desktop, Downloads or iCloud Drive whatever the rights say), on a mount it
+ * may only read, or read and written. Asked of folders an agent works in, where "not there" for a folder behind a home
+ * the daemon may not pass was a warning that sent a person looking for a folder that was where they said.
+ */
+
+import { accessSync, readdirSync, statSync } from "node:fs";
+
+export type FolderReach = "missing" | "file" | "closed" | "privacy" | "read-only-mount" | "readable" | "writable";
+
+const codeOf = (err: unknown): string | undefined => (err && typeof err === "object" && "code" in err ? String(err.code) : undefined);
+
+export function folderReach(path: string): FolderReach {
+  try {
+    if (!statSync(path).isDirectory()) return "file";
+  } catch (err) {
+    const code = codeOf(err);
+    if (code === "ENOENT" || code === "ENOTDIR") return "missing";
+    return code === "EPERM" ? "privacy" : "closed";
+  }
+  try {
+    // Listing is what macOS privacy refuses with EPERM, where the rights would refuse with EACCES.
+    readdirSync(path);
+  } catch (err) {
+    return codeOf(err) === "EPERM" ? "privacy" : "closed";
+  }
+  try {
+    // W_OK | X_OK.
+    accessSync(path, 3);
+    return "writable";
+  } catch (err) {
+    return codeOf(err) === "EROFS" ? "read-only-mount" : "readable";
+  }
+}
+
+/**
+ * A short program run to its end before anything else runs: the root helper's `look`, which a tool's gate asks before
+ * it can put a question to a person, and a gate answers at once (`Tool.gate`, `Tool.fixedList`). For a program that
+ * answers in milliseconds alone; anything longer belongs to `runCommand`.
+ */
+export function runShortSync(argv: string[], timeoutMs: number): { exitCode: number | null; stdout: string; stderr: string } {
+  const ran = Bun.spawnSync(argv, { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: { PATH: "/usr/bin:/bin" }, cwd: "/", timeout: timeoutMs });
+  return { exitCode: ran.exitCode, stdout: ran.stdout.toString(), stderr: ran.stderr.toString() };
+}

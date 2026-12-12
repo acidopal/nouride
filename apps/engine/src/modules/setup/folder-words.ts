@@ -1,0 +1,96 @@
+/**
+ * What a person reads about an agent's folders, one sentence each, the same on the card, from the CLI, in the
+ * approval and in what the agent is told (`folders.ts`). Each names the one way on where there is one, and none tells
+ * anybody to run sudo or edit a file.
+ */
+
+import { basename } from "@nouride/runtime";
+import { within } from "./folder-rules.ts";
+
+export type FolderAccess = "write" | "read";
+
+/** "Nouva can read and write /home/peb/projects." */
+export function canSentence(name: string, path: string, access: FolderAccess): string {
+  return `${name} can ${access === "write" ? "read and write" : "read"} ${path}.`;
+}
+
+/** "Nouva asks to read and write /home/peb/projects." */
+export function askSentence(name: string, path: string, access: FolderAccess, opens: boolean): string {
+  const asks = `${name} asks to ${access === "write" ? "read and write" : "read"} ${path}`;
+  return opens ? `${asks} (Nouride restarts once to open it).` : `${asks}.`;
+}
+
+/** Said before the restart that opens a folder for Nouride's own service: when, and about how long, measured. */
+export function opensSentence(path: string, seconds: number | null): string {
+  return `Nouride restarts once to open ${path}, when nothing is running${seconds ? ` (about ${seconds} s)` : ""}.`;
+}
+
+export const OPENING = "Opens when Nouride restarts.";
+
+/** "Nouva is not let into /home/peb/photos.", where each agent is its own user and the helper can let it in. */
+export function closedSentence(name: string, path: string): string {
+  return `${name} is not let into ${path}.`;
+}
+
+/** Where the agents share Nouride's own user, which the folder keeps out. */
+export function sharedClosedSentence(user: string, path: string): string {
+  return `Nouride runs as ${user} here, and ${user} is not let into ${path}.`;
+}
+
+export function missingSentence(path: string): string {
+  return `There is no folder at ${path}.`;
+}
+
+/** A folder that is not inside Nouride's container: the one way is a mount when it starts. */
+export function containerSentence(path: string): string {
+  return `This folder is not inside Nouride's container. Start it with \`-v ${path}:${path}\`, then add it here.`;
+}
+
+/**
+ * macOS keeps a background process out of a person's Documents, Desktop, Downloads and iCloud Drive whatever the
+ * folder's rights say. Named by the folder it is in, and the one switch, then Check (`check`: how to look again).
+ */
+export function privacySentence(path: string, home: string | undefined, check = "press Check"): string {
+  const place = home && within(path, `${home}/Library/Mobile Documents`) ? "iCloud Drive" : home ? (basename(path.slice(home.length + 1).split("/")[0] ?? "") || "this folder") : "this folder";
+  return `macOS keeps ${place} from apps in the background. System Settings → Privacy & Security → Full Disk Access → turn on Nouride, then ${check}.`;
+}
+
+/** The helper an earlier release installed does not know how to let an agent in. */
+export const OLD_HELPER =
+  "The part of Nouride that lets an agent into a folder was installed by an earlier release. Running the installer again brings it up to date.";
+
+/** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
+export type FolderRefusalKind =
+  | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
+  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "container" | "path" | "old" | "other";
+
+const KINDS: readonly [FolderRefusalKind, RegExp][] = [
+  ["machine", /^\/ is the whole machine/],
+  ["home", /^(?<path>.+) is (?<name>[^ ]+)'s whole home:/],
+  ["system", /^(?<path>.+) is the system's own:/],
+  ["shared", /^(?<path>.+) holds everyone's folders:/],
+  ["own", /^(?<path>.+) is already the agent's own\.$/],
+  ["nouride", /^(?<path>.+) is Nouride's own:/],
+  ["holds-nouride", /^(?<path>.+) holds Nouride's own folder:/],
+  ["holds-home", /^(?<path>.+) holds (?<name>[^ ]+)'s home:/],
+  ["keys", /^(?<path>.+) holds keys \((?<name>[^)]+)\):/],
+  ["missing", /^There is no folder at (?<path>.+)\.$/],
+  ["file", /^(?<path>.+) is a file: name the folder it is in\.$/],
+  ["no-acl", /^The filesystem at (?<path>.+) keeps no ACLs/],
+  ["read-only", /^(?<path>.+) is on a read-only filesystem\.$/],
+  ["nested", /^The agent already has (?<name>.+), which holds (?<path>.+)\.$/],
+  ["around", /^The agent can write (?<name>.+), inside (?<path>.+): take that one away first/],
+  ["unit", /^(?<path>.+) cannot be opened for writing where Nouride runs:/],
+  ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
+  ["path", /^"(?<path>.+)" is not a full path:/],
+  ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],
+];
+
+/** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */
+export function refusalOf(sentence: string, fallback: string): { kind: FolderRefusalKind; path: string; name: string } {
+  for (const [kind, pattern] of KINDS) {
+    const found = pattern.exec(sentence);
+    if (found) return { kind, path: found.groups?.path ?? fallback, name: found.groups?.name ?? "" };
+  }
+  return { kind: "other", path: fallback, name: "" };
+}

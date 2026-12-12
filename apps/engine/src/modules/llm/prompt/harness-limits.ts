@@ -27,6 +27,13 @@ export const DASHBOARD_LINKS =
 export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made it or that you checked it";
 
 /**
+ * How an agent gets a folder of this machine's outside its own, in one line: the ask, and what it never asks of a
+ * person. Before it, an agent refused at a person's folder wrote paragraphs on changing its permissions with sudo.
+ */
+export const FOLDER_ASK =
+  "A folder outside these you need is asked for with `folder` (your file tools ask by themselves): a person answers once, and you go on. Never tell a person to run sudo, change its permissions or edit a file for it.";
+
+/**
  * Whose a page's link is in a chat app, said to an agent that cannot make one (no `nouride` tool): the daemon's, under
  * the reply (`pipeline/page-links.ts`). Told nothing, an agent wrote that it could not get the page's link from there,
  * right over the daemon's own button for it. One wording for a model's harness, whole and compact, and a coding CLI's

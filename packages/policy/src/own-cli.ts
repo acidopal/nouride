@@ -68,6 +68,8 @@ const ROWS: readonly Row[] = [
   // A skill root (0.8.24): a folder whose skills become an agent's instructions, asked as `skill_root` is — at every
   // level, of an admin. The CLI reads the control token, so through the `nouride` tool it was the same change unasked.
   { verb: "agent", acts: actions("skill-root"), class: "persona", reason: "adds or removes a folder whose skills become an agent's instructions, which an admin alone answers" },
+  // A folder of this machine's given to an agent or taken away: its user let in by root, asked as `folder` is.
+  { verb: "agent", acts: (rest) => rest[0] === "folder" && (rest[1] === "add" || rest[1] === "rm"), class: "folder", reason: "gives an agent a folder on this machine outside its own, or takes one away, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by

@@ -58,6 +58,7 @@ import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments
 import type { UploadStore } from "@/modules/web/control/uploads.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { Folders } from "@/modules/setup/folders.ts";
 import { SetupService } from "@/modules/setup/service.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
@@ -146,6 +147,8 @@ export async function startControlPlane(deps: {
   projectSkills: ProjectSkills;
   /** An agent's skill roots, for its Skills page and `nouride agent skill-root add|rm` (0.8.24). */
   skillRoots: SkillRoots;
+  /** The folders an agent works in beside its own, for its Folders card and `nouride agent folder add|rm|list`. */
+  folders: Folders;
   /** `skills/` beside the executable, so `/skills` lists built-in skills the same way the loader does. */
   builtinSkillsDir: string | undefined;
   autoApprove: AutoApprovePort;
@@ -401,6 +404,7 @@ export async function startControlPlane(deps: {
               reach,
               projectSkills,
               skillRoots: deps.skillRoots,
+              folders: deps.folders,
               agentAccounts: deps.agentAccounts,
               reflection,
               skillHub: createSkillHub({ config, secrets, reflection, builtinSkillsDir, catalog: deps.skillsCatalog }),

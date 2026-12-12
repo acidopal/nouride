@@ -83,13 +83,13 @@ export function commandProbeCheck(agent: string, out: { exitCode: number | null;
   return { level: "bad", message: `${agent}: a command does not run as nr-${agent}: ${why}`, hint: "Every command of its fails the same way. `journalctl -t nouride-run` has the helper's side." };
 }
 
-/** A declared root its agent's user cannot read, write and enter — and the grant, the operator's to run. */
-export function rootReachCheck(agent: string, root: string, reachable: boolean): Check | null {
+/** A folder of an agent's its user cannot enter and read (and write, unless it only reads it), and the one way in. */
+export function rootReachCheck(agent: string, root: string, reachable: boolean, readOnly = false): Check | null {
   if (reachable) return null;
   const user = `nr-${agent}`;
   return {
     level: "warn",
-    message: `${agent}: ${user} cannot write its declared root ${root}, so its commands and its file tools are refused there`,
-    hint: `Grant it: sudo setfacl -R -m u:${user}:rwX -m d:u:${user}:rwX ${root}. Where the filesystem has no ACLs: sudo chgrp -R ${user} ${root} && sudo chmod -R g+rwX ${root}`,
+    message: `${agent}: ${user} cannot ${readOnly ? "read" : "write"} its folder ${root}, so its commands and its file tools are refused there`,
+    hint: `Agents → ${agent} → Folders → Fix, or \`nouride agent folder add ${agent} ${root}${readOnly ? " --read-only" : ""}\`.`,
   };
 }

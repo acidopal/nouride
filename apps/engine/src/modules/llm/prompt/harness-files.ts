@@ -8,7 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
-import { DAEMON_LINKS_PAGE, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
+import { DAEMON_LINKS_PAGE, FOLDER_ASK, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -182,7 +182,9 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             "- Use an absolute path for those, or run `glob` first: it returns absolute paths you can pass straight to `read`.",
           ]
         : []),
+      ...(harness.workspace.readOnly?.length ? [`- You may read, and never write, under: ${harness.workspace.readOnly.join(", ")}.`] : []),
       "- Anything outside those directories is refused, however the path is spelled.",
+      ...(toolNames.includes("folder") ? [`- ${FOLDER_ASK}`] : []),
       /**
        * Where to look *first*, which the list above does not say.
        *

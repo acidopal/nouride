@@ -24,6 +24,7 @@ import type { LiveEdits } from "@/modules/live-edit/index.ts";
 import type { McpManager } from "@/modules/tools/mcp.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { ToolsetDeps } from "@/modules/tools/registry.ts";
+import type { FolderAsks } from "@/modules/tools/folder-ask.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
@@ -240,6 +241,9 @@ export interface PipelineDeps {
   personaTool?: Tool;
   /** `skill_root` (0.8.24): an agent's request for a project's skills, put to an admin — in every turn, as `persona`. */
   skillRootTool?: Tool;
+  /** `folder`, and the same ask raised by the file tools: a folder outside the agent's own, put to an admin. */
+  folderTool?: Tool;
+  folderAsks?: FolderAsks;
   /** The external agents' coding CLIs (0.8.1, `modules/external-agents`). Absent: every agent's turn is the executor's. */
   externalAgents?: ExternalBrains;
   /** An agent's own effort written to its pack, for `/effort … lock` (0.8.17): `setup/agent-effort.ts`, the Model tab's. */

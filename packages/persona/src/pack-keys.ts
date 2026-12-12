@@ -24,7 +24,7 @@ const PACK_KEYS: Readonly<Record<string, readonly string[] | "open">> = {
   channels: "open",
   tools: ["enabled", "approval_required", "blocked"],
   security: ["sender_allowlist", "exec_secrets", "ssh_agent", "credentials", "shared_tools", "model_guard"],
-  workspace: ["roots", "skill_roots"],
+  workspace: ["roots", "read_only_roots", "skill_roots"],
   // Refused by the parser, naming the install's library — listed so it is refused once rather than also warned about.
   mcp_servers: "open",
   external: ["cli", "profile", "model", "small_model", "high_model", "permissions", "move_at"],

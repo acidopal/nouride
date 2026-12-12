@@ -23,7 +23,7 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 570,
+    lines: 576,
     why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
@@ -51,7 +51,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted, its notice waited for), a step run's hands. Step runs are `step-runs.ts`, a job's end `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
-    lines: 471,
+    lines: 472,
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
@@ -76,8 +76,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the file tools (`read`, `write`, `edit`, `multi_edit`) with what each declares to the executor, and the one `resolve` every path goes through, so the path guards are read in one place; a pack refused",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 523,
-    why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once and kept across a restart, over one set of maps every step reads and writes",
+    lines: 535,
+    why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
     lines: 515,

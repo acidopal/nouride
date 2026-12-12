@@ -10,6 +10,7 @@ import type { ApprovalRequest, HardlineClass } from "./types/tool.ts";
 /** The classes whose approval only an admin answers, and what each changes — said to someone who may not answer it. */
 const ADMIN_ANSWERS: ReadonlyMap<HardlineClass, string> = new Map<HardlineClass, string>([
   ["persona", "an agent's persona"],
+  ["folder", "which of this machine's folders an agent reads or writes"],
   ["people", "who People says a person is, and an admin is one"],
   ["shared-tools", "a program every agent runs, installed as the daemon's user"],
   ["system-packages", "this machine's system packages, as root"],

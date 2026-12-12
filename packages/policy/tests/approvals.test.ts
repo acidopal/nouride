@@ -66,7 +66,7 @@ describe("what each level lets through", () => {
     // The four: changing a config.toml, giving someone access, stopping the daemon, a stored secret replaced
     // or deleted. And the secret guard, "off only under trusted"; and the daemon's state where nothing else guards it.
     // And work nobody watches sending where its job did not name, or what the second look held (0.8.0).
-    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
+    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "folder", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
     expect(skipsApproval("balanced", undefined)).toBe(true);
     for (const cls of EVERY) {
       expect({ cls, skipped: skipsApproval("balanced", cls) }).toEqual({ cls, skipped: !BALANCED_ASKS.has(cls) });
@@ -75,7 +75,7 @@ describe("what each level lets through", () => {
 
   test("the summary a person reads names every entry once", () => {
     expect(new Set(EVERY).size).toBe(EVERY.length);
-    expect(EVERY.length).toBe(19);
+    expect(EVERY.length).toBe(20);
   });
 
   test("a level that is none of the three lands on the strict side, not the loose one", () => {
@@ -96,7 +96,7 @@ describe("what each level lets through", () => {
   });
 
   test("`trusted` ignores the fixed list — which is why it is dashboard-only", () => {
-    for (const cls of [undefined, ...EVERY.filter((one) => !["unwatched", "shared-tools", "persona", "people"].includes(one))]) expect(skipsApproval("trusted", cls)).toBe(true);
+    for (const cls of [undefined, ...EVERY.filter((one) => !["unwatched", "shared-tools", "persona", "folder", "people"].includes(one))]) expect(skipsApproval("trusted", cls)).toBe(true);
   });
 
   test("…all but work nobody watches: a person who chose not to be asked is not there to see it happen (0.8.0)", () => {

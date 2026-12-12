@@ -90,7 +90,7 @@ export interface HarnessFacts {
    * rather than the declared workspace root — so a file that plainly existed was reported missing. An
    * agent that cannot see its own layout cannot address it.
    */
-  workspace?: { dir: string; privateDir?: string; roots: string[] };
+  workspace?: { dir: string; privateDir?: string; roots: string[]; readOnly?: string[] };
   /**
    * Other agents reachable in this conversation, how to address each one, and how far a chain may run.
    *

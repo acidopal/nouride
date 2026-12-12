@@ -83,6 +83,7 @@ export function fakeAgent(overrides: Partial<LoadedAgent> = {}): LoadedAgent {
       senderAllowlist: [],
       execSecrets: [],
       skillRoots: [],
+      workspaceReadOnlyRoots: [],
       workspaceRoots: [],
       ...overrides.config,
     },

@@ -21,6 +21,7 @@ import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
+import { registerFolderRoutes } from "./routes/folders.ts";
 import { registerDiagnosticRoutes } from "./routes/diagnostics.ts";
 import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
@@ -107,6 +108,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerFileRoutes(control, deps);
   // Before it too: `POST /agents/:id/skill-roots` is three segments.
   registerSkillRootRoutes(control, deps);
+  // And `POST /agents/:id/folders`, for the same reason.
+  registerFolderRoutes(control, deps);
   registerDiagnosticRoutes(control, deps);
   registerLogRoutes(control, deps);
   registerSystemRoutes(control, deps);

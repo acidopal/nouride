@@ -75,7 +75,7 @@ export function resolveApprovalLevel(input: {
 }
 
 /** Asked at every level, `trusted` too. */
-const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "people", "orchestrator-cli"]);
+const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "folder", "people", "orchestrator-cli"]);
 
 /**
  * Whether a call the gate wants to ask about may run anyway.

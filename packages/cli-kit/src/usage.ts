@@ -80,6 +80,8 @@ ${BOLD}Setting one up${RESET} ${DIM}(a first run, or another machine, not this d
                                    --config <file>. With no API key: --cli <id> makes the first
                                    agent on that coding CLI (claude-code, codex, antigravity), on
                                    your own subscription, and says how to install and sign it in.
+                                   --folder <path>: a project folder for the first agent, let in
+                                   where each agent is its own user.
   nouride service status           Which supervisor is keeping a daemon alive, if any
   nouride service install --user u Writes a unit file and PRINTS the privileged commands
                                    that activate it, and never runs them itself
@@ -158,6 +160,10 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride agent internal <id>               its model answers it again
   nouride agent delete <id>                 delete it for good, after its id is typed: its chats and memories are kept
   nouride agent skill-root <add|rm> <id> <path>   a folder whose .agents/skills it takes as its own skills
+  nouride agent folder add <id> <path> [--read-only]   a folder it works in beside its own, let in where it is its
+                                   own user; --read-only: it reads and never writes it
+  nouride agent folder rm <id> <path>       taken away, its rights with it
+  nouride agent folder list <id>            its folders, and whether each reaches
   nouride gateway [list]           Gateway connection status
   nouride gateway add --platform <p> --name <n> --agent <id> --stdin
                                    --token <value> inline instead (kept forever in the grant and the

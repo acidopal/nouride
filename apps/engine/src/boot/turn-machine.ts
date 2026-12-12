@@ -46,6 +46,8 @@ import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import { setEffort } from "@/modules/setup/agent-effort.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import { buildFolders } from "@/boot/agent-folders.ts";
+import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { keptApprovalsFile } from "@/modules/tools/approvals-kept.ts";
 import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
@@ -267,7 +269,7 @@ type MachineStores = Pick<
   Stores,
   | "db" | "state" | "secrets" | "accounts" | "cron" | "watch" | "jobWakes" | "providers" | "sessions" | "turns" | "durable" | "chatEvents" | "rooms"
   | "roomMessages" | "grants" | "toolGrants" | "attachments" | "attachmentIndex" | "access" | "openDoor" | "jobs" | "spill" | "notes"
-  | "usage" | "autoApprove" | "childEnv" | "heldSecrets" | "ownSecrets" | "audit" | "credentialsDir"
+  | "usage" | "autoApprove" | "childEnv" | "heldSecrets" | "ownSecrets" | "audit" | "credentialsDir" | "agentUsers"
 >;
 
 export async function buildTurnMachine(
@@ -332,6 +334,8 @@ export async function buildTurnMachine(
   // admin approves it (0.8.8), and its skill roots from its Skills page, the CLI and its own request (0.8.24).
   const packFiles = new FileService({ agentsDir: config.daemon.agentsDir, configPath: input.configPath, registry, config, audit });
   const skillRoots = new SkillRoots({ registry, files: packFiles, credentialsDir: stores.credentialsDir, projectSkills: input.projectSkills });
+  // The folders an agent works in beside its own; a restart that opens one is the pipeline's, built below.
+  const { folders, folderAsks } = await buildFolders({ registry, files: packFiles, config, finding: stores.agentUsers.finding, approvals, ctx, pipeline: () => pipeline });
 
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
@@ -382,6 +386,8 @@ export async function buildTurnMachine(
     // An agent's change to its own persona goes to an admin, and through the Files tab's one write once approved (0.8.8).
     personaTool: createPersonaTool({ files: packFiles }),
     skillRootTool: createSkillRootTool({ roots: skillRoots }),
+    folderTool: createFolderTool(folderAsks),
+    folderAsks,
     externalAgents,
     // `/effort … lock` (0.8.17) writes the agent's own effort the way its Model tab does, audited.
     agentEffort: (agentId, effort, actor) => setEffort({ registry, audit }, { agentId, effort, actor }),
@@ -467,5 +473,5 @@ export async function buildTurnMachine(
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
   routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
-  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, pipeline, scheduler, tools };
+  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, pipeline, scheduler, tools };
 }

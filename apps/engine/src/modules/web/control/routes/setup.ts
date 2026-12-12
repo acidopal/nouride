@@ -148,7 +148,17 @@ export function registerSetupRoutes(control: ControlApp, deps: ControlDeps): voi
         return { external: { cli: external.cli, ...(typeof external.profile === "string" ? { profile: external.profile } : {}) } };
       })(),
     });
-    if (result.ok) return c.json(result satisfies { ok: true; id: string; provider: string });
+    if (result.ok) {
+      // A project folder for it, where one was named: given as its Folders card gives one, and said either way. The agent
+      // is made whatever the folder's answer, which its card shows again.
+      const asked = body.folder as { path?: unknown; access?: unknown } | undefined;
+      if (!asked || typeof asked.path !== "string" || !asked.path.trim() || !deps.folders) {
+        return c.json(result satisfies { ok: true; id: string; provider: string; folder?: { ok: true; said: string } | { ok: false; plain: string } });
+      }
+      const given = await deps.folders.add({ agentId: result.id, path: asked.path, access: asked.access === "read" ? "read" : "write", actor: principal.actor, details: { via: "new agent" } });
+      const folder = given.ok ? { ok: true as const, said: given.said } : { ok: false as const, plain: given.error };
+      return c.json({ ...result, folder } satisfies { ok: true; id: string; provider: string; folder?: { ok: true; said: string } | { ok: false; plain: string } });
+    }
     // A refusal that is a mistake on the form is said as that mistake: under the one general sentence, a person with a
     // mistyped id or a headline too long was left to look at every field.
     if (result.why === "id") return c.json({ error: result.error, plain: "An agent's id is 2 to 32 characters: small letters, numbers and hyphens, starting with a letter." }, 400);

@@ -8,6 +8,7 @@ import { updateCli } from "./agents-update.ts";
 import { installCli } from "./agents-install.ts";
 import { uninstallCli } from "./agents-uninstall.ts";
 import { skillRootCommand } from "./agent-skill-root.ts";
+import { folderCommand } from "./agent-folder.ts";
 import { deleteAgent } from "./agent-delete.ts";
 
 /** `nouride agents [scan|login <id>|install <cli>|update <cli>|uninstall <cli>]`: the list, the coding CLIs this box has, a sign-in, an install, an update, an uninstall. */
@@ -53,8 +54,9 @@ async function agents(client: Client): Promise<void> {
 
 export async function agentAction(client: Client, args: string[]): Promise<void> {
   const [action, id] = args;
-  knownAction("agent", action, ["sleep", "wake", "pause", "resume", "reload", "enable", "disable", "external", "internal", "skill-root", "delete"]);
+  knownAction("agent", action, ["sleep", "wake", "pause", "resume", "reload", "enable", "disable", "external", "internal", "skill-root", "folder", "delete"]);
   if (action === "skill-root") return skillRootCommand(client, args.slice(1));
+  if (action === "folder") return folderCommand(client, args.slice(1));
   if (!action || !id) usageError(`Which agent?`, "Usage: nouride agent <sleep|wake|reload|enable|disable|internal|delete> <id>, or nouride agent external <id> <cli>");
   if (action === "delete") return deleteAgent(client, id);
   if (action === "external" || action === "internal") return answeredBy(client, action, id, args.slice(2));

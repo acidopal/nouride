@@ -69,9 +69,13 @@ describe("each agent's user", () => {
     expect(commandProbeCheck("nouva", null)?.message).toContain("the helper did not answer");
   });
 
-  test("a declared root its user cannot write names the grant, and one it can says nothing", () => {
+  test("a folder its user cannot reach names the card's Fix and the command, never sudo, and one it can says nothing", () => {
     expect(rootReachCheck("nouva", "/srv/site", true)).toBeNull();
-    expect(rootReachCheck("nouva", "/srv/site", false)?.hint).toContain("sudo setfacl -R -m u:nr-nouva:rwX -m d:u:nr-nouva:rwX /srv/site");
+    const closed = rootReachCheck("nouva", "/srv/site", false);
+    expect(closed?.hint).toBe("Agents → nouva → Folders → Fix, or `nouride agent folder add nouva /srv/site`.");
+    expect(closed?.message).toContain("nr-nouva cannot write its folder /srv/site");
+    expect(rootReachCheck("nouva", "/home/peb/photos", false, true)?.hint).toBe("Agents → nouva → Folders → Fix, or `nouride agent folder add nouva /home/peb/photos --read-only`.");
+    for (const check of [closed, rootReachCheck("nouva", "/x", false, true)]) expect(`${check?.message} ${check?.hint}`).not.toMatch(/sudo|setfacl|chmod|chgrp/);
   });
 
   test("the credentials directory may be group-readable only where agents have their own users", () => {

@@ -107,7 +107,7 @@ export interface RawAgentConfig {
   channels?: unknown;
   tools?: { enabled?: unknown; approval_required?: unknown; blocked?: unknown };
   security?: { sender_allowlist?: unknown; exec_secrets?: unknown; ssh_agent?: unknown; credentials?: unknown; shared_tools?: unknown; model_guard?: unknown };
-  workspace?: { roots?: unknown; skill_roots?: unknown };
+  workspace?: { roots?: unknown; read_only_roots?: unknown; skill_roots?: unknown };
   mcp_servers?: unknown;
   external?: unknown;
   open?: unknown;
@@ -427,6 +427,7 @@ export function parseAgentConfig(
     })(),
     ...memoryCeilingOf(raw?.memory?.max_chars, `${where} [memory] max_chars`),
     workspaceRoots: strArray(raw?.workspace?.roots, `${where} [workspace] roots`),
+    workspaceReadOnlyRoots: strArray(raw?.workspace?.read_only_roots, `${where} [workspace] read_only_roots`),
     skillRoots: strArray(raw?.workspace?.skill_roots, `${where} [workspace] skill_roots`),
     senderAllowlist: strArray(
       raw?.security?.sender_allowlist,

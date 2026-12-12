@@ -98,6 +98,7 @@ envelope: MessageEnvelope,
           // The same order and the same members `workspaceView` assembles for a turn: shared, private,
           // the pack, then whatever the operator opted into.
           roots: [shared, own, agent.dir, ...agent.config.workspaceRoots],
+          ...(agent.config.workspaceReadOnlyRoots.length > 0 ? { readOnly: agent.config.workspaceReadOnlyRoots } : {}),
         };
       })(),
       // The install root, which is the grandparent of the data directory (`<root>/.nouride/data`).
