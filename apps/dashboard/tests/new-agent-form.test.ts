@@ -59,7 +59,8 @@ describe("the New Agent form", () => {
     dom.document.body.appendChild(host as never);
     const root = createRoot(host);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    root.render(React.createElement(QueryClientProvider, { client }, React.createElement(NewAgentForm, { onClose: () => {}, onCreated: () => {} })));
+    const { ToastProvider } = await import("@/commons/components/ui/toast");
+    root.render(React.createElement(QueryClientProvider, { client }, React.createElement(ToastProvider, null, React.createElement(NewAgentForm, { onClose: () => {}, onCreated: () => {} }))));
     const soul = () => host.querySelector("textarea") as HTMLTextAreaElement;
     const headline = () => host.querySelector("#new-agent-headline") as HTMLInputElement;
     const pick = (label: string) => ([...host.querySelectorAll('button[role="radio"]')].find((entry) => entry.textContent?.startsWith(label)) as HTMLButtonElement).click();
@@ -135,7 +136,8 @@ describe("the New Agent form", () => {
     const routes = createRootRoute({ component: () => React.createElement(Outlet) });
     const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(NewAgentForm, { onClose: () => {}, onCreated: (id: string, external: boolean) => void made.push([id, external]) }) });
     const router = createRouter({ routeTree: routes.addChildren([page]), history: createMemoryHistory({ initialEntries: ["/"] }) });
-    root.render(React.createElement(QueryClientProvider, { client }, React.createElement(RouterProvider, { router } as never)));
+    const { ToastProvider } = await import("@/commons/components/ui/toast");
+    root.render(React.createElement(QueryClientProvider, { client }, React.createElement(ToastProvider, null, React.createElement(RouterProvider, { router } as never))));
     const radio = (label: string) => [...host.querySelectorAll('button[role="radio"]')].find((entry) => entry.textContent?.includes(label)) as HTMLButtonElement | undefined;
     try {
       await eventually(() => radio("Claude Code") !== undefined, 2_000, "Claude Code offered");

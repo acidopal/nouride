@@ -45,5 +45,7 @@ export const setupApi = {
     tools?: string[];
     /** An external agent (0.8.1): the coding CLI that answers it, and the profile it signs in on. */
     external?: { cli: string; profile?: string };
-  }) => post<{ ok: true; id: string; provider: string }>(`${control}/setup/agent`, input),
+    /** A project folder to let it into once it is made. */
+    folder?: { path: string; access: "write" | "read" };
+  }) => post<{ ok: true; id: string; provider: string; folder?: { ok: true; said: string } | { ok: false; plain: string } }>(`${control}/setup/agent`, input),
 };

@@ -11,7 +11,9 @@ import { ToolPicker } from "./ToolPicker";
 import { AccountPicker, AnsweredBy } from "./AnsweredBy";
 import { NougateHidden } from "./NougateStanding";
 import { chatModels } from "@/commons/lib/model-kind";
+import { useToast } from "@/commons/components/ui/toast";
 import { useWide } from "@/commons/hooks/use-wide";
+import { ProjectFolderField, type FolderAccess } from "./FolderPicker";
 
 /**
  * The model the new agent answers with: the provider's list on a press in a wide window, since a person making an
@@ -61,6 +63,10 @@ export function NewAgentForm({
   /** The account the CLI answers with — its `[external] profile`. */
   const [account, setAccount] = useState("default");
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  /** A project folder to let it into once it is made; blank for none. */
+  const [folder, setFolder] = useState("");
+  const [folderAccess, setFolderAccess] = useState<FolderAccess>("write");
+  const toast = useToast();
   const presets = useQuery({ queryKey: ["agent-presets"], queryFn: api.agentPresets, staleTime: 5 * 60 * 1000 });
   // Custom's switches start with what the daemon says every agent held, once: unticked by the person, they stay unticked.
   const seeded = useRef(false);
@@ -131,8 +137,13 @@ export function NewAgentForm({
         preset,
         ...(preset === "custom" ? { tools: [...picked] } : {}),
         ...(headline.trim() ? { headline: headline.trim() } : {}),
+        ...(folder.trim() ? { folder: { path: folder.trim(), access: folderAccess } } : {}),
       }),
-    onSuccess: (result) => onCreated(result.id, cli !== null),
+    onSuccess: async (result) => {
+      // The form goes once the agent is made, so what the daemon said of the folder is a toast, which stays over the next page.
+      if (result.folder) (result.folder.ok ? toast.success : toast.warning)("Project folder", result.folder.ok ? result.folder.said : result.folder.plain);
+      await onCreated(result.id, cli !== null);
+    },
   });
 
   return (
@@ -253,6 +264,8 @@ export function NewAgentForm({
             </div>
           </Field>
         ) : null}
+
+        <ProjectFolderField path={folder} onPath={setFolder} access={folderAccess} onAccess={setFolderAccess} />
 
         <ErrorNote error={create.error} />
 

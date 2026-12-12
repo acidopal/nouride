@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { AgentSkill, EffortLevels, FallbackPair, FileSummary, McpServer, SkillRoot } from "@nouride/wire";
+import type { AgentFolders, AgentSkill, EffortLevels, FallbackPair, FileSummary, FolderBrowse, FolderChanged, McpServer, SkillRoot } from "@nouride/wire";
 
 /** The levels an agent's effort can be set to (`LLM_EFFORTS` in the daemon, and typed as it), and "default" for the install's. */
 export const EFFORT_LEVELS: EffortLevels = ["low", "medium", "high", "xhigh", "max"];
@@ -41,6 +41,17 @@ export const agentsApi = {
 
   removeSkillRoot: (agent: string, path: string) =>
     request<{ ok: true; path: string }>(`${control}/agents/${agent}/skill-roots?path=${encodeURIComponent(path)}`, { method: "DELETE" }),
+
+  /** The folders this agent works in beside its own, how each reaches, and whether this account may change them. */
+  agentFolders: (agent: string) => request<AgentFolders>(`${control}/agents/${agent}/folders`),
+
+  /** A folder added, or given again at the same access (the row's Fix). An admin's. */
+  addAgentFolder: (agent: string, path: string, access: "write" | "read") => post<FolderChanged>(`${control}/agents/${agent}/folders`, { path, access }),
+
+  removeAgentFolder: (agent: string, path: string) => request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}`, { method: "DELETE" }),
+
+  /** One folder of the host's and the folders in it, as Nouride's own user sees them. An admin's. */
+  browseFolders: (path: string) => request<FolderBrowse>(`${control}/folders/browse?path=${encodeURIComponent(path)}`),
 
   agentFiles: (agent: string) => request<{ files: FileSummary[] }>(`${control}/agents/${agent}/files`),
 
