@@ -37,7 +37,7 @@ for the folder (the repository's root when the path is inside one), never one pe
 
 > Nouva asks to read and write /home/you/projects.
 
-**Allow** gives it, and the agent goes on with what it was doing. **Deny** is remembered for the conversation: it is
+**Allow** gives the folders the question names and nothing else, and the agent goes on with what it was doing. **Deny** is remembered for the conversation: it is
 not asked again there. The question comes wherever approvals reach you: the buttons in the chat, the dashboard's
 approvals, a mission's page. It is asked at every approval level, `trusted` too, and only an admin answers it,
 because an agent asking for a folder widens its own reach. An admin adding one from the card or the CLI is not asked
@@ -50,8 +50,9 @@ lets that user in, and nothing else changes:
 
 - the agent's user gets read and write (or read) on the folder and what you own in it, and the same for what is
   made in it later;
-- a folder above it that keeps others out (a home that is `0750`, as on Ubuntu) lets the agent pass through, and
-  nothing more: it cannot list that folder or open what is in it;
+- a folder above it that keeps others out (a home that is `0750`, as on Ubuntu) lets the agent pass through: it
+  cannot list that folder, and opens a file there only by its name and only where the file's own rights let anybody
+  read it, as anyone could in a home that is `0755`;
 - what the agent makes there stays yours to edit;
 - Nouride's own user may read there too, as its file tools do: what they write is written as the agent;
 - no file of yours changes owner, group, or the rights you, your group and others have. `ls -l` shows the ACL's mask

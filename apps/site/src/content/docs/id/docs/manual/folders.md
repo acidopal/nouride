@@ -37,7 +37,8 @@ pertanyaan, untuk foldernya (root repository kalau path-nya ada di dalam salah s
 
 > Nouva asks to read and write /home/you/projects.
 
-**Allow** memberikannya, dan agent melanjutkan apa yang tadi dikerjakannya. **Deny** diingat selama percakapan:
+**Allow** memberikan folder yang disebut pertanyaannya dan gak lebih, dan agent melanjutkan apa yang tadi
+dikerjakannya. **Deny** diingat selama percakapan:
 gak ditanyakan lagi di sana. Pertanyaannya datang ke mana pun approval menjangkau kamu: tombol di chat, approval di
 dashboard, halaman sebuah mission. Ia ditanyakan di setiap level approval, `trusted` juga, dan cuma admin yang
 menjawabnya, karena agent yang meminta folder sedang memperluas jangkauannya sendiri. Admin yang menambahkan satu
@@ -50,8 +51,9 @@ Menambahkan folder mengizinkan user itu masuk, dan gak ada yang lain yang beruba
 
 - user agent mendapat read dan write (atau read) pada folder itu dan apa yang kamu miliki di dalamnya, begitu juga
   untuk apa yang dibuat di dalamnya nanti;
-- folder di atasnya yang menutup akses orang lain (home yang `0750`, seperti di Ubuntu) tetap bisa dilewati agent,
-  dan cuma itu: ia gak bisa melihat isi folder itu atau membuka apa yang ada di dalamnya;
+- folder di atasnya yang menutup akses orang lain (home yang `0750`, seperti di Ubuntu) tetap bisa dilewati agent:
+  ia gak bisa melihat isi folder itu, dan membuka file di sana cuma lewat namanya dan cuma kalau hak file itu sendiri
+  membolehkan siapa saja membacanya, seperti siapa pun bisa di home yang `0755`;
 - apa yang dibuat agent di sana tetap bisa kamu edit;
 - user Nouride sendiri boleh membaca di sana juga, seperti tool file-nya: apa yang mereka tulis ditulis sebagai
   agent;
