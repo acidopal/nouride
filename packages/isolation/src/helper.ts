@@ -96,6 +96,97 @@ export function removeCommand(users: AgentUsers, agent: string): string[] {
   return [users.binary, "remove", ...where(users), "--agent", agent];
 }
 
+/** The command that gives the agent a person's folder (`op: grant`, `folders.rs`), to read and write or to read. */
+export function grantCommand(users: AgentUsers, agent: string, path: string, readOnly: boolean): string[] {
+  return [users.binary, "grant", ...where(users), "--agent", agent, ...(readOnly ? ["--read-only"] : []), "--", path];
+}
+
+/** The command that takes a folder given back (`op: revoke`). */
+export function revokeCommand(users: AgentUsers, agent: string, path: string): string[] {
+  return [users.binary, "revoke", ...where(users), "--agent", agent, "--", path];
+}
+
+/** The command that names the folder to ask for, for a path the agent was refused at (`op: look`). It changes nothing. */
+export function lookCommand(users: AgentUsers, agent: string, path: string): string[] {
+  return [users.binary, "look", ...where(users), "--agent", agent, "--", path];
+}
+
+/** What the helper said, as a command's run reads it. */
+interface HelperAnswer {
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** A refusal's sentence, or `old` where this helper does not know the operation: an earlier release installed it. */
+function refusalOf(answer: HelperAnswer): { how: "old" } | { how: "refused"; why: string } {
+  const why = answer.stderr.trim().replace(/^nouride-run:\s*/, "");
+  if (/no such operation/.test(why) || answer.exitCode === 2) return { how: "old" };
+  return { how: "refused", why: why || answer.stdout.trim() || `exit ${answer.exitCode}` };
+}
+
+/**
+ * What the helper's folder operations print: a line of words (`given changed=3 left=0`), and a `key=value` a line,
+ * its value whole, since a path may hold a space.
+ */
+function fieldsOf(stdout: string): { first: string; fields: Map<string, string[]> } {
+  const fields = new Map<string, string[]>();
+  const put = (pair: string) => {
+    const at = pair.indexOf("=");
+    if (at > 0) fields.set(pair.slice(0, at), [...(fields.get(pair.slice(0, at)) ?? []), pair.slice(at + 1)]);
+  };
+  let first = "";
+  for (const line of stdout.split("\n").filter(Boolean)) {
+    if (/^[a-z]+=/.test(line)) {
+      put(line);
+      continue;
+    }
+    const [word = "", ...pairs] = line.split(" ");
+    first ||= word;
+    pairs.forEach(put);
+  }
+  return { first, fields };
+}
+
+/**
+ * What `grant` did: given, or given and opened for the daemon, which then restarts once to write there (`opens`). The
+ * folder as it resolved, how many entries changed and were left, and the agent's grants this one now holds.
+ */
+export type FolderGrant =
+  | { how: "given" | "opens"; folder: string; changed: number; left: number; replaced: string[] }
+  | { how: "old" }
+  | { how: "refused"; why: string };
+
+export function grantOf(answer: HelperAnswer): FolderGrant {
+  const { first, fields } = fieldsOf(answer.stdout);
+  const folder = fields.get("folder")?.[0];
+  if (answer.exitCode === 0 && (first === "given" || first === "opens") && folder) {
+    const count = (key: string) => Number(fields.get(key)?.[0] ?? 0);
+    return { how: first, folder, changed: count("changed"), left: count("left"), replaced: fields.get("replaced") ?? [] };
+  }
+  return refusalOf(answer);
+}
+
+/** What `revoke` did: taken back, or nothing this helper had given there. */
+export type FolderRevoke = { how: "revoked" | "absent" } | { how: "old" } | { how: "refused"; why: string };
+
+export function revokeOf(answer: HelperAnswer): FolderRevoke {
+  const { first } = fieldsOf(answer.stdout);
+  if (answer.exitCode === 0 && (first === "revoked" || first === "absent")) return { how: first };
+  return refusalOf(answer);
+}
+
+/** What `look` found: the folder to ask for, and what the agent has of it already (null: nothing). */
+export type FolderLook = { how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string };
+
+export function lookOf(answer: HelperAnswer): FolderLook {
+  const { fields } = fieldsOf(answer.stdout);
+  const folder = fields.get("folder")?.[0];
+  const has = fields.get("has")?.[0];
+  if (answer.exitCode === 0 && folder) return { how: "folder", folder, has: has === "r" || has === "rw" ? has : null };
+  return refusalOf(answer);
+}
+
 /**
  * What the helper answered to `remove`. `removed`: the user is gone; `absent`: it never had one. `old`: this helper
  * does not know the operation, so it was installed by an earlier release and the user is left; `refused`: it would

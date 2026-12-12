@@ -15,12 +15,21 @@
 //!   nouride-run groups [--socket <path>] --agent <id> [--group <name>]…
 //!   nouride-run remove [--socket <path>] --agent <id>      the agent's user removed, where this helper made it
 //!   nouride-run info [--socket <path>]
+//!   nouride-run grant [--socket <path>] --agent <id> [--read-only] -- <path>
+//!                                                    a person's folder given to the agent (`folders.rs`)
+//!   nouride-run revoke [--socket <path>] --agent <id> -- <path>
+//!   nouride-run look [--socket <path>] --agent <id> -- <path>
+//!                                                    the folder to ask for, for a path the agent was refused at
 //!
 //! The rules are in `serve.rs` and the files it uses, and nowhere else: see `packages/isolation/README.md`.
 
 mod account;
+mod acl;
 mod client;
 mod drop;
+mod folder_rules;
+mod folder_walk;
+mod folders;
 mod frame;
 mod fsafe;
 mod get_under;
@@ -41,7 +50,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run grant|revoke|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>"
     );
     2
 }
@@ -65,6 +74,7 @@ struct Args {
     name: Option<String>,
     mode: Option<u32>,
     replace: bool,
+    read_only: bool,
     max_bytes: Option<u64>,
     if_sha256: Option<[u8; 32]>,
     command: Vec<Vec<u8>>,
@@ -90,6 +100,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
         name: None,
         mode: None,
         replace: false,
+        read_only: false,
         max_bytes: None,
         if_sha256: None,
         command: vec![],
@@ -116,6 +127,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
             "--name" => args.name = Some(value()?),
             "--mode" => args.mode = Some(u32::from_str_radix(&value()?, 8).ok()?),
             "--replace" => args.replace = true,
+            "--read-only" => args.read_only = true,
             "--max-bytes" => args.max_bytes = Some(value()?.parse().ok()?),
             "--if-sha256" => args.if_sha256 = Some(sha256::from_hex(&value()?)?),
             "--" => {
@@ -217,6 +229,23 @@ fn main() {
         "remove" => match (target(), args.agent.clone()) {
             // An id that is no agent's is refused here too, before `--local` looks anything up.
             (Some(target), Some(agent)) if request::valid_agent(&agent) => client::remove(&target, agent),
+            _ => usage(),
+        },
+        verb @ ("grant" | "revoke" | "look") => match (target(), args.agent.clone(), args.command.as_slice()) {
+            (Some(target), Some(agent), [path]) if request::valid_agent(&agent) && path.first() == Some(&b'/') => {
+                let (op, argv) = match verb {
+                    "grant" => (
+                        request::Op::Grant,
+                        vec![
+                            path.clone(),
+                            if args.read_only { b"r".to_vec() } else { b"rw".to_vec() },
+                        ],
+                    ),
+                    "revoke" => (request::Op::Revoke, vec![path.clone()]),
+                    _ => (request::Op::Look, vec![path.clone()]),
+                };
+                client::folder(&target, op, agent, argv)
+            }
             _ => usage(),
         },
         "info" => match target() {

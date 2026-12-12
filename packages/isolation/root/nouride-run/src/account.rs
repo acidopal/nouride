@@ -81,7 +81,7 @@ pub fn groups_of(name: &str, gid: libc::gid_t) -> Vec<libc::gid_t> {
 }
 
 /// A system program, run with nothing of this process's environment. Its failure is a reason.
-fn run(program: &str, args: &[&str]) -> Result<(), String> {
+pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
     let path = ["/usr/sbin", "/sbin", "/usr/bin", "/bin"]
         .iter()
         .map(|dir| format!("{dir}/{program}"))

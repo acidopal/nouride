@@ -3,6 +3,7 @@
 
 use crate::account::{self, groups_of, lookup_user};
 use crate::drop::Becoming;
+use crate::folders;
 use crate::frame::{self, read_frame, write_frame};
 use crate::landlock::{self, Gives, Mode, Plan};
 use crate::request::{Op, Request};
@@ -155,16 +156,26 @@ pub fn serve(settings: &Settings) -> i32 {
             }
             Err(reason) => refuse(reason),
         },
-        Some(Op::Remove) => match account::remove_user(
-            &request.agent,
-            &account::Removal {
-                workspace: &settings.workspace,
-                reads: &settings.reads,
-                service_uid: service.uid,
-                service_gid: service.gid,
-                daemon_cgroup: cgroup_of(&cred.pid.to_string()),
-            },
-        ) {
+        Some(Op::Grant) | Some(Op::Revoke) | Some(Op::Look) => match folder_op(settings, Some(cred.pid), &request) {
+            Ok(said) => {
+                let _ = send(&out, frame::STDOUT, said.as_bytes());
+                let _ = send(&out, frame::EXIT, b"code 0");
+                0
+            }
+            Err(reason) => refuse(reason),
+        },
+        Some(Op::Remove) => match forget_folders(settings, Some(cred.pid), &request.agent).and_then(|()| {
+            account::remove_user(
+                &request.agent,
+                &account::Removal {
+                    workspace: &settings.workspace,
+                    reads: &settings.reads,
+                    service_uid: service.uid,
+                    service_gid: service.gid,
+                    daemon_cgroup: cgroup_of(&cred.pid.to_string()),
+                },
+            )
+        }) {
             Ok(removed) => {
                 let line = match removed {
                     account::Removed::Absent => "absent\n".to_string(),
@@ -181,6 +192,28 @@ pub fn serve(settings: &Settings) -> i32 {
             Err(reason) => refuse(reason),
         },
     }
+}
+
+/// A folder given, taken back or looked for (`folders.rs`): what to print, or why not. `daemon_pid` is the client's,
+/// whose view of the files is the daemon's; None where the daemon is this process, root.
+pub fn folder_op(settings: &Settings, daemon_pid: Option<libc::pid_t>, request: &Request) -> Result<String, String> {
+    let place = folders::Place::open(&settings.workspace, &settings.service_user, daemon_pid)?;
+    let path = Path::new(std::ffi::OsStr::from_bytes(&request.argv[0]));
+    match request.op {
+        Some(Op::Grant) => {
+            let access = folders::Access::parse(&request.argv[1])
+                .ok_or("a folder is given to read (r) or to read and write (rw)")?;
+            folders::grant(&place, &request.agent, path, access)
+        }
+        Some(Op::Revoke) => folders::revoke(&place, &request.agent, path),
+        _ => folders::look(&place, &request.agent, path),
+    }
+}
+
+/// Every folder a deleted agent was given, taken back before its user goes (`folders::forget`).
+pub fn forget_folders(settings: &Settings, daemon_pid: Option<libc::pid_t>, agent: &str) -> Result<(), String> {
+    let place = folders::Place::open(&settings.workspace, &settings.service_user, daemon_pid)?;
+    folders::forget(&place, agent).map(|_| ())
 }
 
 /// The agent's user and folder, made where they are not, and everything the child needs — or why not.
