@@ -361,6 +361,37 @@ describe("the block the model reads", () => {
   });
 });
 
+/**
+ * A line its sender forwarded from another chat is said to be forwarded. Live: three of an agent's own replies to one
+ * person, forwarded into a group, were read as that person's words ("Rina: Oke Kak, aku ..."), and the agent's next
+ * answer took their register.
+ */
+describe("a forwarded line", () => {
+  test("is held as forwarded, and its line in the block says so; the sender's own words do not", () => {
+    const context = new GroupContext();
+    context.record(said({ id: "f1", text: "Oke Kak, aku cek dulu ya", senderName: "Rina", forwarded: true, at: 1_000 }), 20);
+    context.record(said({ id: "f2", text: "ini dari DM aku", senderName: "Rina", at: 2_000 }), 20);
+
+    const held = replay(context);
+    expect(held.map((message) => message.forwarded ?? false)).toEqual([true, false]);
+    const block = formatOverheard(held);
+    expect(block).toContain("\nRina (forwarded): Oke Kak, aku cek dulu ya\n");
+    expect(block).toContain("\nRina: ini dari DM aku");
+    expect(block.match(/\(forwarded\)/g)).toHaveLength(1);
+  });
+
+  test("its mark is spent from the block's budget, as the words are", () => {
+    // Exactly what fits under the plain prefix: counted with the mark, the line is cut to stay inside.
+    const budget = 1_000;
+    const words = "x".repeat(budget - "Rina: ".length - 1);
+    const block = formatOverheard([{ senderName: "Rina", text: words, forwarded: true }], budget);
+    const line = block.split("\n").at(-1)!;
+    expect(line.startsWith("Rina (forwarded): x")).toBe(true);
+    expect(line.length).toBeLessThanOrEqual(budget);
+    expect(line).toContain("…");
+  });
+});
+
 describe("how a line survives whatever was pasted into the chat", () => {
   test("a multi-line message becomes one line", () => {
     // The block is read one message per line. A pasted stack trace would otherwise look like twenty

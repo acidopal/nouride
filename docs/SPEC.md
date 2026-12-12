@@ -841,6 +841,12 @@ already emits everything in a channel; this buffer is what routing was throwing 
 - **Never replayed twice.** The block is stored with the message that carried it, and the next window
   starts after that message. Anything the turn already carries — the tag itself, a quoted message it
   replied to — is left out.
+- **A forwarded line says so** (0.8.64): `<name> (forwarded): <text>`, the mark counted in the budget, and
+  the question the same where it was forwarded itself. Telegram (`forward_origin`) and WhatsApp
+  (`contextInfo.isForwarded`) mark one. Read as the sender's own, an agent's replies forwarded into a group
+  were taken for how the sender talks, and answered in that register. The room's record and memory's
+  archive keep the mark (`forwarded` on `chat_messages` and `memory_messages`, `105_forwarded.sql`), so the
+  talk filed into memory writes the line the same way.
 - **Telegram needs privacy mode disabled** in @BotFather (`/setprivacy` → Disable), or the bot made a
   group admin. Otherwise the Bot API never delivers an unaddressed group message and the buffer stays
   empty, which reads as the feature being broken rather than unconfigured.

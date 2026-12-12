@@ -11,6 +11,7 @@ import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
 import type { Recall } from "@/modules/memory/index.ts";
 import { notesOf } from "@/modules/notes/tail.ts";
 import { speakerName } from "@/modules/people/match.ts";
+import { FORWARDED } from "@/modules/sessions/group-context.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
@@ -156,7 +157,8 @@ export async function compose(
     // The answers it took first: they came before the person's message, and the room's blocks are read after them.
     events: [turn.answersIn, events, told].filter(Boolean).join("\n\n"),
     hasAttachments: Boolean(attachmentNotice),
-    ...(envelope.chatType === "dm" ? {} : { speaker: speakerName(people, envelope) }),
+    // A message its sender forwarded is said as forwarded, the same as the room's line (`FORWARDED`).
+    ...(envelope.chatType === "dm" ? {} : { speaker: `${speakerName(people, envelope)}${envelope.forwarded ? FORWARDED : ""}` }),
     // A thread's first question carries what the thread was started from; after that it is in the history (0.7.24).
     ...(envelope.threadOpener && history.length === 0
       ? { opener: threadOpenerNote({ name: speakerName(people, { gatewayId: envelope.gatewayId, ...envelope.threadOpener }), ...envelope.threadOpener }) }
