@@ -6,7 +6,7 @@
  * is the whole reason they are files.
  */
 
-import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, privacyAsks, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
 import {
   ConfigError,
   createLogger,
@@ -170,7 +170,9 @@ export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<Loa
   }
 
   // Only where it is not there: a folder behind a home the daemon may not pass is reached by the agent's own user.
+  // Nor one macOS keeps from Nouride: looked at, a reload waited on macOS's question, and every chat with it.
   for (const root of [...config.workspaceRoots, ...config.workspaceReadOnlyRoots]) {
+    if (privacyAsks(root)) continue;
     const reach = folderReach(root);
     if (reach === "missing" || reach === "file") {
       log.warn("workspace root does not exist, so the agent will find nothing there", {

@@ -7,7 +7,7 @@
  */
 
 import type { AgentFolders, FolderBrowse, FolderChanged } from "@nouride/wire";
-import { dirname, folderReach, isAbsolute, join, listDir, resolve } from "@nouride/runtime";
+import { dirname, isAbsolute, join, listDir, resolve } from "@nouride/runtime";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { FolderAccess, FolderRefusal } from "@/modules/setup/folders.ts";
 import { refusalOf, type FolderRefusalKind } from "@/modules/setup/folder-words.ts";
@@ -131,9 +131,10 @@ export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): vo
   // The host's folders as Nouride's own user sees them: an admin's alone, since it names what is on the machine.
   control.get("/folders/browse", (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json({ error: "admin only" }, 403);
+    if (!deps.folders) return c.json(UNAVAILABLE, 501);
     const given = c.req.query("path") ?? "/";
     const path = isAbsolute(given) ? resolve(given) : "/";
-    const reach = folderReach(path);
+    const reach = deps.folders.reach(path);
     const parent = path === "/" ? null : dirname(path);
     if (reach === "missing" || reach === "file") return c.json({ path, parent, folders: [], said: `There is no folder at ${path}.` } satisfies FolderBrowse);
     if (reach === "closed" || reach === "privacy") {

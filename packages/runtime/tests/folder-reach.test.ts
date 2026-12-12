@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { folderReach } from "../src/index.ts";
+import { folderReach, privacyKept } from "../src/index.ts";
 
 let root = "";
 beforeEach(() => {
@@ -31,4 +31,17 @@ test("a folder is said apart: not there, a file, closed to this process, read on
   expect(folderReach(join(root, "home", "projects"))).toBe("closed");
   chmodSync(join(root, "home"), 0o700);
   chmodSync(join(root, "read"), 0o700);
+});
+
+test("the folders macOS keeps from a process in the background are named by the one they are in, under the home", () => {
+  const home = "/Users/p";
+  expect(privacyKept("/Users/p/Documents", home)).toBe("/Users/p/Documents");
+  expect(privacyKept("/Users/p/Documents/notes/a", home)).toBe("/Users/p/Documents");
+  expect(privacyKept("/Users/p/Desktop/x", home)).toBe("/Users/p/Desktop");
+  expect(privacyKept("/Users/p/Downloads", home)).toBe("/Users/p/Downloads");
+  expect(privacyKept("/Users/p/Library/Mobile Documents/com~apple~CloudDocs/x", home)).toBe("/Users/p/Library/Mobile Documents");
+  expect(privacyKept("/Users/p/DocumentsOld", home)).toBeNull();
+  expect(privacyKept("/Users/p/projects/app", home)).toBeNull();
+  expect(privacyKept("/Users/p", home)).toBeNull();
+  expect(privacyKept("/Users/p/Documents", undefined)).toBeNull();
 });

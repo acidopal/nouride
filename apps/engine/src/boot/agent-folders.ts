@@ -5,7 +5,7 @@
  */
 
 import { clientPrefix, grantCommand, grantOf, listCommand, listOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsersFinding } from "@nouride/isolation";
-import { dirname, fileExists, passwdHome, runCommand, runShortSync, userNameOf } from "@nouride/runtime";
+import { dirname, expandHome, fileExists, passwdHome, runCommand, runShortSync, userNameOf } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import type { DaemonContext } from "@/commons/context.ts";
@@ -63,11 +63,12 @@ export async function buildFolders(input: {
   ctx: Pick<DaemonContext, "restartSeconds">;
   pipeline: () => { restart?: Pick<DaemonRestart, "request"> };
 }): Promise<{ folders: Folders; folderAsks: FolderAsks }> {
+  const host = await folderHost(input.finding);
   const folders = new Folders({
     registry: input.registry,
     files: input.files,
-    host: await folderHost(input.finding),
-    places: { nouride: dirname(input.config.daemon.dataDir), workspaceDir: input.config.daemon.workspaceDir, ...ownHomeOf() },
+    host,
+    places: { nouride: dirname(input.config.daemon.dataDir), workspaceDir: input.config.daemon.workspaceDir, ...ownHomeOf(host.kind) },
     restart: ({ by, agentId, folder, followUp }) => restartToOpen(input.pipeline(), { by, agentId, folder, ...(followUp ? { followUp } : {}) }),
     restartSeconds: () => input.ctx.restartSeconds ?? null,
   });
@@ -79,9 +80,12 @@ export async function buildFolders(input: {
   return { folders, folderAsks };
 }
 
-/** The home of the account Nouride runs as, from the user database: not HOME, which its unit points at its own folder. */
-function ownHomeOf(): { ownHome?: string } {
-  const home = passwdHome();
+/**
+ * The home of the account Nouride runs as, from the user database: not HOME, which its unit points at its own folder.
+ * A Mac keeps people out of /etc/passwd, and its daemon runs with the person's own HOME.
+ */
+function ownHomeOf(kind: FolderHost["kind"]): { ownHome?: string } {
+  const home = kind === "mac" ? expandHome("~") : passwdHome();
   return home ? { ownHome: home } : {};
 }
 

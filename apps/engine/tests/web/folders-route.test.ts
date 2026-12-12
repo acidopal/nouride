@@ -312,6 +312,25 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     });
   });
 
+  test("on a Mac, a folder macOS keeps is looked at by a child first, never by the daemon, and said with the one switch", async () => {
+    if (process.getuid?.() === 0) return;
+    app = appFor({ kind: "mac", user: "me" });
+    // Documents the child cannot list, as macOS refuses it: the daemon itself never opens it.
+    const documents = join(dir, "home", "me", "Documents");
+    mkdirSync(join(documents, "notes"), { recursive: true });
+    chmodSync(documents, 0o000);
+    const added = await add(join(documents, "notes"));
+    const rows = (await list()).folders;
+    const browsed = (await (await call("GET", `/folders/browse?path=${encodeURIComponent(documents)}`)).json()) as { said: string };
+    chmodSync(documents, 0o700);
+    const switchLine = "macOS keeps Documents from apps in the background. System Settings → Privacy & Security → Full Disk Access → turn on Nouride, then press Check.";
+    expect(((await added.json()) as { said: string }).said).toBe(switchLine);
+    expect(rows).toEqual([{ path: join(documents, "notes"), access: "write", state: "privacy", said: switchLine, fix: "check" }]);
+    expect(browsed.said).toBe(`Nouride cannot look inside ${documents}. Paste the path of the folder in it instead.`);
+    // Let in, the folder is read as any other.
+    expect((await list()).folders[0]?.state).toBe("ready");
+  });
+
   test("on a Mac, a folder macOS keeps from a background process is named by where it is, with the one switch", () => {
     expect(privacySentence("/Users/p/Documents/notes", "/Users/p")).toBe(
       "macOS keeps Documents from apps in the background. System Settings → Privacy & Security → Full Disk Access → turn on Nouride, then press Check.",

@@ -12,7 +12,7 @@
  * writes the pack (`files.ts`): the version before kept, the agent reloaded, audited.
  */
 
-import { expandHome, folderReach, isAbsolute, join, parseToml, resolve, statFile } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, resolve, statFile, type FolderReach } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { FileService } from "./files.ts";
@@ -121,6 +121,8 @@ function withLists(text: string, lists: Lists): string {
 export class Folders {
   /** Folders opened for the service and waiting for its restart. Held in memory, so the restart itself forgets them. */
   private readonly opening = new Set<string>();
+  /** The privacy-kept folders macOS was found to let Nouride into, and when: a yes is not asked again for a minute. */
+  private readonly letIn = new Map<string, number>();
 
   constructor(private readonly deps: FoldersDeps) {}
 
@@ -131,6 +133,23 @@ export class Folders {
 
   nameOf(agentId: string): string {
     return this.deps.registry.get(agentId)?.config.displayName ?? agentId;
+  }
+
+  /**
+   * How Nouride's own user reaches a folder. On a Mac, one in Documents, Desktop, Downloads or iCloud Drive is read
+   * only once macOS has let Nouride in, asked of a child that may wait on macOS's question in the daemon's place.
+   */
+  reach(path: string): FolderReach {
+    return this.privacyClosed(path) ? "privacy" : folderReach(path);
+  }
+
+  private privacyClosed(path: string): boolean {
+    const top = this.deps.host.kind === "mac" ? privacyKept(path, this.deps.places.ownHome) : null;
+    if (!top) return false;
+    if (Date.now() - (this.letIn.get(top) ?? 0) < 60_000) return false;
+    if (!privacyLetsIn(top)) return true;
+    this.letIn.set(top, Date.now());
+    return false;
   }
 
   /** The folders the agent's settings name now: a turn's own were read when it began, before one given in it. */
@@ -164,7 +183,7 @@ export class Folders {
       if (await host.helper.reaches(agentId, path, access)) return { state: "ready", said: null, fix: null };
       return { state: "closed", said: closedSentence(this.nameOf(agentId), path), fix: "grant" };
     }
-    const reach = folderReach(path);
+    const reach = this.reach(path);
     if (reach === "missing" || reach === "file") return { state: "missing", said: host.kind === "container" ? containerSentence(path) : missingSentence(path), fix: null };
     if (reach === "privacy") return { state: "privacy", said: privacySentence(path, this.deps.places.ownHome), fix: "check" };
     const reaches = access === "read" ? reach !== "closed" : reach === "writable";
@@ -198,6 +217,8 @@ export class Folders {
       if (found.how === "folder") return { folder: found.folder, has: found.has === "rw" ? "write" : found.has === "r" ? "read" : null };
       return found.how === "old" ? { refused: "old", error: OLD_HELPER } : { refused: "refused", error: found.why };
     }
+    // Nothing in a folder macOS keeps from Nouride is looked at: the look would wait on macOS's question.
+    if (this.privacyClosed(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
     // The nearest folder that is there: a file's own, or the one a path not made yet would go in.
     let near = path;
     while (near !== "/" && statFile(near)?.isDirectory !== true) near = resolve(near, "..");
@@ -207,7 +228,7 @@ export class Folders {
     if (held) return { folder: held[0], has: held[1] };
     const again = this.check(agentId, folder);
     if (!("path" in again)) return again;
-    const reach = folderReach(folder);
+    const reach = this.reach(folder);
     const reaches = reach === "privacy" || reach === "writable" || (access === "read" && reach !== "closed");
     return reaches ? { folder, has: null } : { refused: "refused", error: sharedClosedSentence(host.user, folder, host.kind === "shared") };
   }
@@ -232,7 +253,7 @@ export class Folders {
       ({ folder: path, replaced } = granted);
       opens = granted.how === "opens";
     } else {
-      const reach = folderReach(path);
+      const reach = this.reach(path);
       if (reach === "missing" || reach === "file") return { ok: false, refused: "missing", error: host.kind === "container" ? containerSentence(path) : missingSentence(path) };
       // Nothing here lets the agent in, so a folder its user cannot reach is not named as given: told to go on, an agent
       // on a coding CLI offered the person a `chown` instead. macOS's privacy is the person's one switch, and is named.

@@ -6,6 +6,7 @@
  */
 
 import { accessSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 
 export type FolderReach = "missing" | "file" | "closed" | "privacy" | "read-only-mount" | "readable" | "writable";
 
@@ -32,6 +33,35 @@ export function folderReach(path: string): FolderReach {
   } catch (err) {
     return codeOf(err) === "EROFS" ? "read-only-mount" : "readable";
   }
+}
+
+/** Under a Mac home, the folders macOS keeps from a process in the background, whatever their rights say. */
+const PRIVACY_KEPT = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents"];
+
+/** The privacy-kept folder of `home` that `path` is, or is in; null for one outside them. */
+export function privacyKept(path: string, home: string | undefined): string | null {
+  if (!home) return null;
+  const top = PRIVACY_KEPT.map((name) => `${home}/${name}`).find((kept) => path === kept || path.startsWith(`${kept}/`));
+  return top ?? null;
+}
+
+/**
+ * Whether reading `path` would ask macOS first: a privacy-kept folder of this account's, on a Mac. A look the daemon
+ * makes for itself (a warning, a check) leaves such a folder alone: macOS's question may wait on the screen with nobody
+ * there to answer, and the daemon with it.
+ */
+export function privacyAsks(path: string): boolean {
+  return process.platform === "darwin" && privacyKept(path, homedir()) !== null;
+}
+
+/**
+ * Whether macOS lets this process read a privacy-kept folder, asked of a short child that lists it, stopped after
+ * `timeoutMs`. The first read of Documents by a process in the background asks macOS, which may put a question on the
+ * screen and holds the read until somebody answers it: read in the daemon itself, it held the whole daemon, every chat
+ * with it, while nobody was at the Mac. The child waits instead, and a wait is a no.
+ */
+export function privacyLetsIn(top: string, timeoutMs = 2_000): boolean {
+  return runShortSync(["/bin/ls", top], timeoutMs).exitCode === 0;
 }
 
 /**
