@@ -592,7 +592,7 @@ menjangkaunya sebagai orchestrator, lewat tool `nouride`, dan selalu minta izin 
 
 ```bash
 nouride service status                         # supervisor apa yang menjalankan proses ini
-nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged]
+nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
 nouride service uninstall [--kind systemd|launchd|procd]   # mencetak cara menghapusnya
 nouride service diff                           # unit yang terpasang dibanding yang ditulis versi ini
 ```
@@ -611,4 +611,6 @@ direktif. Update mengganti binary, bukan unit-nya: jalankan ulang `install.sh` u
 
 Ia menolak membuat unit yang berjalan sebagai **root**, kecuali kamu memberi `--privileged`: itu
 membuang sandbox systemd supaya agent bisa mengelola host ini, dan ditujukan untuk mesin yang
-didedikasikan untuknya.
+didedikasikan untuknya. `--agent-users` diberikan `install.sh` begitu root helper menjalankan tiap agent
+sebagai user-nya sendiri: unit lalu menulis di `/home`, tempat orang menyimpan folder yang mereka berikan
+ke agent, dan home service user sendiri tetap read-only. Tanpanya `/home` read-only bagi service.

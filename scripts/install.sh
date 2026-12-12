@@ -1060,8 +1060,11 @@ fi
 # ── The unit ─────────────────────────────────────────────────────────────────
 if [ "$HAS_SYSTEMD" = "1" ]; then
   step "systemd unit"
+  # With the helper in, each agent is its own user and the unit writes to people's homes, where a folder given lives.
+  AGENT_USERS=""
+  [ "$RUN_READY" = "1" ] && AGENT_USERS=" --agent-users"
   su -s /bin/sh "$SERVICE_USER" -c \
-    "cd '$INSTALL_DIR' && '$INSTALL_DIR/nouride' service install --user '$SERVICE_USER' --dir '$INSTALL_DIR'" \
+    "cd '$INSTALL_DIR' && '$INSTALL_DIR/nouride' service install --user '$SERVICE_USER' --dir '$INSTALL_DIR'$AGENT_USERS" \
     >/dev/null || die "could not generate the unit; run it by hand to see why"
 
   [ -f "$INSTALL_DIR/nouride.service" ] || die "the unit was not written to $INSTALL_DIR/nouride.service"

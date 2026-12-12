@@ -90,7 +90,9 @@ ${BOLD}Setting one up${RESET} ${DIM}(a first run, or another machine, not this d
                                    both take [--dir path] [--kind systemd|launchd|procd]
                                    install also takes [--exec path] and [--privileged],
                                    which drops the systemd sandbox so the agent can
-                                   manage this host (for a machine dedicated to it)
+                                   manage this host (for a machine dedicated to it), and
+                                   [--agent-users], which install.sh passes once each agent
+                                   is its own user: /home is then written to
 
 ${BOLD}Running the daemon${RESET}
   nouride start                    Run the engine in this process

@@ -1464,6 +1464,10 @@ OpenWrt's: it writes `nouride.init` for `/etc/init.d/nouride`, needs `--privileg
 as root, and runs the update guard before every start as the systemd unit's `ExecStartPre` does. It is
 picked by itself where `/sbin/procd` exists.
 
+`--agent-users` is what `install.sh` passes once the root helper runs each agent as its own user: the unit
+then writes to `/home` (`ReadWritePaths=-/home`), where people keep the folders they give an agent, and keeps
+the service user's own home read-only. Without it, `ProtectHome=read-only`.
+
 It refuses `--user root` unless `--privileged`, which also drops the systemd sandbox so the agent can
 manage the host — for a machine dedicated to it. Otherwise this daemon runs model-chosen commands
 reachable from a chat app, and every other boundary in it — exec policy, workspace sandbox, `0600`

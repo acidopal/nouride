@@ -262,9 +262,11 @@ recognises. What it does beyond `Restart=always`:
   `systemctl --version` and leaves out what is newer.
 - `ReadWritePaths=/srv/nouride` — the necessary exception. `ProtectSystem=strict` makes everything
   read-only, so without this the daemon cannot write its own database and dies at boot.
-- `ReadWritePaths=-/home` (0.8.64; `ProtectHome=read-only` before it) — where people keep the folders they give an
-  agent. Each agent's own user's rights are the wall there: the root helper lets it into a folder given and nothing
-  else. A folder given elsewhere is opened by the drop-in the helper writes, `nouride.service.d/60-folders.conf`.
+- `ReadWritePaths=-/home` (0.8.64, where each agent runs as its own user: `install.sh` passes `--agent-users`) —
+  where people keep the folders they give an agent. Each agent's own user's rights are the wall there: the root
+  helper lets it into a folder given and nothing else; the service user's own home stays read-only
+  (`ReadOnlyPaths=`). Where the agents share the service's user, `ProtectHome=read-only`, as before. A folder given
+  elsewhere is opened by the drop-in the helper writes, `nouride.service.d/60-folders.conf`.
 - `Environment=HOME=/srv/nouride/.nouride/home` — the agents' HOME, writable under `ProtectSystem`, and
   where their programs keep their settings (see Where the agents work).
 - `After=network-online.target` — chat gateways and LLM endpoints are all remote; starting earlier

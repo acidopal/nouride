@@ -48,7 +48,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       "": NONE,
       status: NONE,
       diff: NONE,
-      install: ["--kind <kind>", "--dir <path>", "--user <user>", "--exec <path>", "--privileged"],
+      install: ["--kind <kind>", "--dir <path>", "--user <user>", "--exec <path>", "--privileged", "--agent-users"],
       uninstall: ["--kind <kind>"],
     },
   },

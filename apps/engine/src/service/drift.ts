@@ -74,6 +74,7 @@ export function installedUnitParams(text: string, systemdVersion?: number): Unit
   const tmpSize = Number(/^TemporaryFileSystem=\/tmp:size=(\d+)/m.exec(text)?.[1]);
   const envFile = /^EnvironmentFile=([^-].*)$/m.exec(text)?.[1]?.trim();
   const keyFile = /^EnvironmentFile=-(.*)$/m.exec(text)?.[1]?.trim();
+  const serviceHome = /^ReadOnlyPaths=-(\/home\/.*)$/m.exec(text)?.[1]?.trim();
   return {
     execStart,
     workingDir,
@@ -86,6 +87,8 @@ export function installedUnitParams(text: string, systemdVersion?: number): Unit
     ...(Number.isFinite(memoryHigh) && memoryHigh > 0 ? { memoryHighBytes: memoryHigh } : {}),
     ...(Number.isFinite(tmpSize) && tmpSize > 0 ? { tmpSizeBytes: tmpSize } : {}),
     ...(systemdVersion ? { systemdVersion } : {}),
+    // Written where each agent is its own user: kept on a refresh, which never learns it again.
+    ...(/^ReadWritePaths=-\/home$/m.test(text) ? { agentUsers: true, ...(serviceHome ? { serviceHome } : {}) } : {}),
   };
 }
 

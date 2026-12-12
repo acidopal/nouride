@@ -578,7 +578,7 @@ it only as the orchestrator, through the `nouride` tool, and it asks a person ev
 
 ```bash
 nouride service status                         # which supervisor this process runs under
-nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged]
+nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
 nouride service uninstall [--kind systemd|launchd|procd]   # prints how to remove it
 nouride service diff                           # the installed unit against the one this version writes
 ```
@@ -596,3 +596,6 @@ directive. An update replaces the binary, never the unit: re-run `install.sh` to
 
 It refuses to generate a unit that runs as **root**, unless you pass `--privileged`: that drops the
 systemd sandbox so the agent can manage this host, and is meant for a machine dedicated to it.
+`--agent-users` is what `install.sh` passes once the root helper runs each agent as its own user: the unit
+then writes to `/home`, where people keep the folders they give an agent, and keeps the service user's own
+home read-only. Without it `/home` is read-only to the service.
