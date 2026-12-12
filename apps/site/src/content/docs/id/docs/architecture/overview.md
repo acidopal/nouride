@@ -148,7 +148,7 @@ Ini layak dinyatakan terang-terangan, karena gerbang approval gampang disangka s
 |---|---|
 | **Service account** | Daemon gak jalan sebagai root: `nouride service install` menolak membuat unit yang begitu, kecuali kamu memberi `--privileged`, yang juga membuang pengerasan di bawah |
 | **Launcher** | Di instalasi binary, root yang mengetik `nouride` menjalankannya sebagai service account, lewat launcher milik root, jadi root gak pernah menjalankan file yang bisa diubah akun para agent |
-| **Pengerasan unit** | `ProtectSystem=strict`, `ProtectHome=read-only`, `/tmp` privat, `NoNewPrivileges`, `RestrictSUIDSGID` |
+| **Pengerasan unit** | `ProtectSystem=strict` (`/home` dan instalasi bisa ditulis, user tiap agent yang jadi temboknya di sana), `/tmp` privat, `NoNewPrivileges`, `RestrictSUIDSGID` |
 | **Tiap agent punya user sendiri** | Di service Linux dengan helper, perintah sebuah agent, CLI coding-nya, dan server MCP stdio-nya jalan sebagai user miliknya sendiri dan menjangkau folder miliknya, bukan milik agent lain atau milik daemon ([di bawah](#tiap-agent-punya-user-sendiri)) |
 | **Workspace root** | Tool file sebuah agent cuma bisa menulis ke pack-nya sendiri dan workspace, kecuali kamu mendaftarkan lebih. Agent yang punya shell juga boleh membaca `HOME`-nya dan program yang terpasang. `exec` mulai di workspace, tapi sebuah perintah menjangkau apa pun yang bisa dijangkau user-nya: user milik agent itu kalau ada, service account kalau gak |
 | **Gerbang akses** | Siapa yang boleh mencapai agent sama sekali |

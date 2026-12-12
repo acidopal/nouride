@@ -35,7 +35,7 @@ admin. Anyone else in the room is told whose it is to answer. An answer has to c
 request was asked in, whatever id is typed.
 
 **A question only an admin answers** (a change to an agent's persona, to who People says a person is, a
-program installed for every agent) says so where it is asked. From 0.8.10 it is also put in front of each
+program installed for every agent, a folder of this machine given to an agent) says so where it is asked. From 0.8.10 it is also put in front of each
 admin in their own chat, as the asking agent, with its buttons: the chat they last wrote from, on a platform
 the daemon is connected to. An admin answers it there by a button, or on the dashboard (`/approve` typed in
 that chat finds nothing, as it answers only what was asked there), and once it is settled every copy says so.
@@ -72,7 +72,7 @@ fixed list of what always asks.
 |---|---|
 | `careful` | A new command or a change asks once, and *allow always* remembers it. Everything on [the fixed list](#the-fixed-list) asks every time |
 | `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks; where the agents share the daemon's user, a recursive delete outside the workspace too. Everything else runs. What a new install has, and every agent setup makes |
-| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), and an agent's change to [who People says a person is](#the-fixed-list) |
+| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), and an agent's change to [who People says a person is](#the-fixed-list) |
 
 A new install is `balanced` throughout: the agents that `nouride setup` and the dashboard make say so themselves,
 and the install's own level, which an agent that states none falls to, is `balanced` too. Until 0.8.34 setup wrote
@@ -173,7 +173,7 @@ Or `/grants` in a chat.
 
 Some things ask **every time** and can never become a standing permission: `/approve always` on one runs it once
 and remembers nothing. Which of them ask depends on the level: `careful` all, `balanced` the marked ones,
-`trusted` only `shared-tools`, `persona` and `people`.
+`trusted` only `shared-tools`, `persona`, `folder` and `people`.
 
 | | Asks at `balanced` | Examples |
 |---|---|---|
@@ -193,6 +193,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `shared-tools`: a program installed, updated or taken off for every agent | ✔ | `nouride tools run -- npm i -g …`, `nouride agents install`, `update` or `uninstall <cli>`: an install's scripts run as the daemon's user, who owns every pack and the secret store, and an uninstall stops every agent on that CLI. Asked at `trusted` too, and in a chat only an admin answers it |
 | `system-packages`: this machine's packages changed, as root | ✔ | `nouride pkg install`, `remove`, `upgrade`, through [`nouride-pkg`](/en/docs/deployment/system-packages/); `check`, `status` and `refresh` are not. In a chat only an admin answers it. `trusted` does not ask: the agent says what it installs |
 | `persona`: an agent's own persona changed | ✔ | the `persona` tool, the one way an agent changes its own `SOUL.md`, `IDENTITY.md` or `AGENTS.md`; and `skill_root` (from 0.8.24), its request for a project's folder whose skills become its instructions, as is `nouride agent skill-root add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
+| `folder`: a folder of this machine given to an agent, or taken away | ✔ | an agent's [ask for a folder](/en/docs/manual/folders/#when-the-agent-asks): its file tools refused at one, or the `folder` tool; and `nouride agent folder add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
 | `people`: who People says a person is, changed | ✔ | `nouride people set`, `people remove`, and `access approve <code>` with `--as <key>`, `--me` or `--new`, which put whoever sent the code on a person. An admin is a person in People holding an admin's dashboard account, so a chat linked to them answers as one. Asked at `trusted` too, and only an admin answers it: in a chat, in a one-to-one chat as well, and on the dashboard, where an operator's account cannot (from 0.8.9) |
 
 On an install where agents run as the daemon's user, a command naming the daemon's own state asks at `careful`

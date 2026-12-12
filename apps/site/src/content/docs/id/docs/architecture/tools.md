@@ -65,12 +65,14 @@ bisa jalan, misalnya SearXNG tanpa alamat, atau Exa tanpa key.
 
 ## Sejauh mana sebuah tool boleh menjangkau
 
-Tool file dan exec sebuah agent menyelesaikan path terhadap **workspace root**-nya:
+Tool file dan exec sebuah agent menyelesaikan path terhadap **workspace root**-nya, yaitu [folder tempat ia
+bekerja](/id/docs/manual/folders/), yang kamu berikan dari card Folders-nya atau `nouride agent folder add`:
 
 ```toml
 # .nouride/agents/nouva/config.toml
 [workspace]
-roots = ["/home/kamu/projects/thing"]
+roots = ["/home/kamu/projects/thing"]          # read and write
+read_only_roots = ["/home/kamu/photos"]        # read only
 ```
 
 Kosong berarti pack-nya sendiri, workspace bersama dan direktori privatnya: aman, tapi ia gak bisa
@@ -80,9 +82,10 @@ yang punya shell, `HOME`-nya serta program terpasang di `.nouride/bin`, `lib` da
 itu cuma dibuka lewat path; pencarian tanpa path melewatinya, karena isinya kebanyakan cache.
 
 Path di luar semua root ditolak bagaimanapun ditulis, traversal `..`, symlink dan path absolut semua
-diselesaikan lebih dulu. Penolakannya menyebut cara yang berhasil: agent yang punya shell membaca file
-seperti itu lewat `exec`. `nouride doctor` melaporkan root yang dideklarasikan tapi gak ada, karena
-itu kasus di mana semua hal lain tampak hijau sementara setiap path ditolak.
+diselesaikan lebih dulu. Kalau ditolak di folder milik mesin, tool file meminta sendiri, satu pertanyaan
+untuk folder itu yang dijawab seseorang, lalu agent melanjutkan ([caranya](/id/docs/manual/folders/#saat-agent-memintanya));
+file sistem yang boleh dibaca agent yang punya shell dibaca lewat `exec`. `nouride doctor` melaporkan root yang
+dideklarasikan tapi gak ada, atau yang gak bisa dijangkau user agent-nya, beserta **Fix** di card-nya.
 
 Tool file gak pernah menulis `config.toml` milik agent itu sendiri, atau milik daemon, di level
 approval apa pun. Tool, root dan approval-nya urusan kamu untuk diubah, dari dashboard atau CLI.

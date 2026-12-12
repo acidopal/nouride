@@ -122,5 +122,5 @@ Nothing was written: not the database, not `config.toml`. Start the version it n
 | The daemon does not start, and its log says `install 0.8.0 first` | A step on the way was skipped. Start the version it names once. |
 | One agent does not load | A pack holds an old form or a key it does not take. `nouride config check` names the file and the line. |
 | A stdio MCP server says it is not signed in | Its sign-in was in the daemon's home. Sign it in again for that agent, or use `env_secrets`. |
-| An agent's command cannot write somewhere it used to | It runs as its own user now. Add the folder to `[workspace] roots` in its pack, or, for a program every agent runs, install it through `nouride tools run`. |
+| An agent's command cannot write somewhere it used to | It runs as its own user now. Give it the folder: Agents → the agent → Workspace → Folders → Add a folder, or `nouride agent folder add <id> <path>` (from 0.8.64; before it, the folder went in `[workspace] roots` in its pack and its user had no rights there). For a program every agent runs, install it through `nouride tools run`. |
 | No coding CLI is offered on New Agent | The agents' commands may hold less than 512 MiB on this box. `nouride doctor` says how much they may hold. |

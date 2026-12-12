@@ -62,12 +62,14 @@ work, a SearXNG with no address, say, or Exa with no key.
 
 ## Where a tool may reach
 
-An agent's file and exec tools resolve paths against its **workspace roots**:
+An agent's file and exec tools resolve paths against its **workspace roots**, the [folders it works
+in](/en/docs/manual/folders/), which you give it from its Folders card or `nouride agent folder add`:
 
 ```toml
 # .nouride/agents/nouva/config.toml
 [workspace]
-roots = ["/home/you/projects/thing"]
+roots = ["/home/you/projects/thing"]          # read and write
+read_only_roots = ["/home/you/photos"]        # read only
 ```
 
 Empty means its own pack, the shared workspace and its private directory: safe, but it cannot touch a
@@ -77,9 +79,10 @@ under `.nouride/bin`, `lib` and `opt`. Those last are opened by path only; a sea
 skips them, since they are mostly caches.
 
 A path outside every root is refused however it is spelled, `..` traversal, symlinks and absolute
-paths all resolve first. The refusal names the way that works: an agent with a shell reads such a
-file with `exec`. `nouride doctor` reports a declared root that does not exist, because that is the
-case where everything else looks green while every path is rejected.
+paths all resolve first. Refused at a folder of the machine's, the file tools ask for it themselves,
+one question for the folder that a person answers, and the agent goes on ([how](/en/docs/manual/folders/#when-the-agent-asks));
+a system file an agent with a shell may read is read with `exec`. `nouride doctor` reports a declared
+root that does not exist, or that the agent's user cannot reach, with the card's **Fix**.
 
 The file tools never write the agent's own `config.toml`, or the daemon's, at any approval level. Its
 tools, roots and approvals are yours to change, from the dashboard or the CLI.
