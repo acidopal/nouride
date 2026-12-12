@@ -219,6 +219,24 @@ fn mode(path: &str) -> u32 {
     fs::symlink_metadata(path).unwrap().mode() & 0o7777
 }
 
+/// The users one of a folder's ACLs names (`access` or `default`), read raw: none where it has no such ACL. For
+/// what doing cannot show: an entry left on a folder nobody can reach any more.
+fn named_users(path: &str, which: &str) -> Vec<u32> {
+    let name = std::ffi::CString::new(format!("system.posix_acl_{which}")).unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let mut buf = vec![0u8; 4096];
+    let n = unsafe { libc::getxattr(c_path.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+    if n < 4 {
+        return vec![];
+    }
+    let (entries, _) = buf[4..n as usize].as_chunks::<8>();
+    entries
+        .iter()
+        .filter(|entry| u16::from_le_bytes([entry[0], entry[1]]) == 0x02)
+        .map(|entry| u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]))
+        .collect()
+}
+
 #[test]
 fn a_persons_folder_behind_a_0750_home_is_given_and_used_as_the_agent() {
     let world = world_or_skip!();
@@ -300,7 +318,7 @@ fn every_refusal_is_one_sentence_and_changes_nothing() {
     let install = world.root.join(".nouride");
     fs::create_dir_all(format!("/home/{PERSON}/.ssh")).unwrap();
     fs::write(format!("{dir}/file.txt"), "x").unwrap();
-    sh("mkdir -p /mnt/nr-noacl && (mountpoint -q /mnt/nr-noacl || mount -t ramfs ramfs /mnt/nr-noacl) && mkdir -p /mnt/nr-noacl/data");
+    sh(&format!("mkdir -p /mnt/nr-noacl && (mountpoint -q /mnt/nr-noacl || mount -t ramfs ramfs /mnt/nr-noacl) && mkdir -p /mnt/nr-noacl/data && chown {PERSON}: /mnt/nr-noacl/data"));
     let other = install.join("workspace/private/someone");
     fs::create_dir_all(&other).unwrap();
     fs::create_dir_all(install.join("workspace/private/fc")).unwrap();
@@ -348,6 +366,7 @@ fn every_refusal_is_one_sentence_and_changes_nothing() {
         said(&inner)
     );
     fs::create_dir_all(format!("{dir}/sub/deeper")).unwrap();
+    sh(&format!("chown {PERSON}: {dir}/sub/deeper"));
     let inner = world.grant("fc", &format!("{dir}/sub/deeper"), false);
     assert!(
         text(&inner.stderr).contains(&format!(
@@ -454,6 +473,7 @@ fn taking_one_back_leaves_what_another_grant_of_the_agent_needs() {
 fn two_agents_in_one_folder_each_keep_their_own_until_their_own_goes() {
     let world = world_or_skip!();
     let dir = project("shared-two");
+    let before = (named_users(&dir, "access"), named_users(&dir, "default"));
     assert!(ok(&world.grant("fi", &dir, false)));
     assert!(ok(&world.grant("fj", &dir, true)));
     assert!(ok(&world.revoke("fi", &dir)));
@@ -469,6 +489,12 @@ fn two_agents_in_one_folder_each_keep_their_own_until_their_own_goes() {
     );
     assert!(ok(&world.revoke("fj", &dir)));
     assert!(!ok(&as_user(SERVICE, &format!("cat {dir}/a.txt"))));
+    // What the first grant put there was not "there before" for the second: the last one gone, nothing is left.
+    assert_eq!(
+        (named_users(&dir, "access"), named_users(&dir, "default")),
+        before,
+        "the folder's entries are as they were"
+    );
 }
 
 #[test]
@@ -500,7 +526,7 @@ fn a_deleted_agent_has_every_grant_taken_back_and_its_files_handed_to_the_owner(
 #[test]
 fn a_folder_the_daemon_sees_read_only_is_opened_by_a_drop_in_and_closed_with_the_last() {
     let world = world_or_skip!();
-    sh("set -e; mkdir -p /srv/nr-data /srv/nr-photos; echo d > /srv/nr-data/d.txt; rm -f /tmp/nr-folders-reloads");
+    sh(&format!("set -e; mkdir -p /srv/nr-data /srv/nr-photos; echo d > /srv/nr-data/d.txt; chown -R {PERSON}: /srv/nr-data /srv/nr-photos; rm -f /tmp/nr-folders-reloads"));
     // The daemon's view: a mount namespace where both are read-only, as `ProtectSystem=strict` leaves them.
     let in_daemon_view = |args: &str| {
         let script = format!(
@@ -574,4 +600,215 @@ fn look_names_the_repository_or_the_folder_and_never_above_a_home() {
     // Looking changed nothing: the agent still only reads.
     assert!(!ok(&world.agent("fh", &format!("touch {dir}/plain/x"))));
     assert!(ok(&world.revoke("fh", &dir)));
+}
+
+#[test]
+fn only_a_persons_folder_is_given_even_asked_straight_from_the_socket() {
+    let world = world_or_skip!();
+    // Root's, a system account's, and a person's folder inside root's closed one: each refused, nothing changed.
+    sh(&format!(
+        "set -e; mkdir -p /srv/nr-root-data /srv/nr-vault/proj /srv/nr-sys; echo r > /srv/nr-root-data/r.txt
+         chmod 0700 /srv/nr-vault; chown {PERSON}: /srv/nr-vault/proj
+         id nrsysacct >/dev/null 2>&1 || useradd --system --no-create-home nrsysacct; chown nrsysacct: /srv/nr-sys"
+    ));
+    let root = world.grant("fk", "/srv/nr-root-data", false);
+    assert_eq!(
+        text(&root.stderr).trim(),
+        "nouride-run: /srv/nr-root-data is root's: no agent is given a folder of root's. Name a folder a person owns."
+    );
+    let sys = world.grant("fk", "/srv/nr-sys", true);
+    assert!(
+        text(&sys.stderr).contains("/srv/nr-sys is nrsysacct's, an account of the system's: no agent is given it."),
+        "{}",
+        said(&sys)
+    );
+    let vault = world.grant("fk", "/srv/nr-vault/proj", false);
+    assert_eq!(
+        text(&vault.stderr).trim(),
+        "nouride-run: /srv/nr-vault keeps others out and is not the folder's owner's, so the agent cannot be let through it."
+    );
+    assert!(
+        !ok(&world.agent("fk", "cat /srv/nr-root-data/r.txt; touch /srv/nr-root-data/x"))
+            || !Path::new("/srv/nr-root-data/x").exists()
+    );
+    assert!(
+        !fs::read_to_string(RECORD).unwrap_or_default().contains("\tfk\t"),
+        "nothing was recorded"
+    );
+    // Another agent's own folder, and Nouride's own user's.
+    let theirs = world.root.join(".nouride/workspace/private/fa");
+    fs::create_dir_all(&theirs).unwrap();
+    let out = world.grant("fk", theirs.to_str().unwrap(), true);
+    assert!(text(&out.stderr).contains("is Nouride's own"), "{}", said(&out));
+}
+
+#[test]
+fn taken_back_what_the_agent_made_is_the_persons_and_shut_to_others_writing() {
+    let world = world_or_skip!();
+    let dir = project("handed-back");
+    assert!(ok(&world.grant("fl", &dir, false)));
+    assert!(ok(&world.agent(
+        "fl",
+        &format!("mkdir {dir}/made && echo x > {dir}/made/build.sh && chmod 0777 {dir}/made {dir}/made/build.sh")
+    )));
+    assert!(ok(&world.revoke("fl", &dir)));
+    for made in [format!("{dir}/made"), format!("{dir}/made/build.sh")] {
+        let meta = fs::metadata(&made).unwrap();
+        assert_eq!(meta.uid(), id("-u", PERSON), "{made} is the person's");
+        assert_eq!(meta.mode() & 0o022, 0, "{made} is shut to others' writing");
+    }
+    assert!(!ok(&world.agent("fl", &format!("echo again >> {dir}/made/build.sh"))));
+    // Read and write made read only: the same, before reading is given.
+    assert!(ok(&world.grant("fl", &dir, false)));
+    assert!(ok(&world.agent("fl", &format!("echo y > {dir}/mine.txt"))));
+    assert!(ok(&world.grant("fl", &dir, true)));
+    assert_eq!(fs::metadata(format!("{dir}/mine.txt")).unwrap().uid(), id("-u", PERSON));
+    assert!(!ok(&world.agent("fl", &format!("echo z >> {dir}/mine.txt"))));
+    assert!(ok(&world.agent("fl", &format!("cat {dir}/mine.txt"))));
+    assert!(ok(&world.revoke("fl", &dir)));
+}
+
+#[test]
+fn a_deleted_agents_running_command_is_ended_before_its_folders_are_taken_back() {
+    let world = world_or_skip!();
+    let dir = project("busy");
+    assert!(ok(&world.grant("fm", &dir, false)));
+    // A command of its, still making files while it is deleted.
+    let mut busy = Command::new(BIN)
+        .args([
+            "exec",
+            "--socket",
+            world.socket.to_str().unwrap(),
+            "--agent",
+            "fm",
+            "--cwd",
+            "/",
+            "--",
+        ])
+        .args([
+            "sh",
+            "-c",
+            &format!("while true; do touch {dir}/spin.$(date +%s%N); sleep 0.05; done"),
+        ])
+        .uid(world.service_uid)
+        .gid(world.service_gid)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let number = id("-u", "nr-fm");
+    let out = world.client(&["remove", "--agent", "fm"]);
+    let _ = busy.kill();
+    let _ = busy.wait();
+    assert!(ok(&out), "{}", said(&out));
+    let left = Command::new("find")
+        .args([&dir, "-uid", &number.to_string()])
+        .output()
+        .unwrap();
+    assert_eq!(text(&left.stdout), "", "nothing of its number is left in the folder");
+}
+
+#[test]
+fn a_grant_cut_off_part_way_is_recorded_and_taken_back_whole() {
+    let world = world_or_skip!();
+    let dir = project("big");
+    sh(&format!("set -e; for i in $(seq 1 40); do mkdir -p {dir}/d$i; for j in $(seq 1 400); do : > {dir}/d$i/f$j; done; done; chown -R {PERSON}: {dir}"));
+    let mut granting = Command::new(BIN)
+        .args([
+            "grant",
+            "--socket",
+            world.socket.to_str().unwrap(),
+            "--agent",
+            "fn",
+            "--",
+            &dir,
+        ])
+        .uid(world.service_uid)
+        .gid(world.service_gid)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // The helper, killed once the record is written and before the walk is done.
+    for _ in 0..200 {
+        if fs::read_to_string(RECORD).unwrap_or_default().contains("\tfn\trw\t") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    sh("for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline 2>/dev/null | grep -q '[n]ouride-run serve' && kill -9 ${p#/proc/}; done; true");
+    let _ = granting.wait();
+    assert!(
+        fs::read_to_string(RECORD).unwrap().contains("given\tfn\trw\t-\t"),
+        "the grant was recorded before the walk"
+    );
+    assert!(ok(&world.revoke("fn", &dir)));
+    let reach = world.agent("fn", &format!("cat {dir}/d1/f1 {dir}/d40/f400; touch {dir}/x"));
+    assert!(!ok(&reach), "nothing of the cut-off grant is left");
+}
+
+#[test]
+fn a_path_that_is_not_plain_text_is_refused() {
+    let world = world_or_skip!();
+    use std::os::unix::ffi::OsStrExt;
+    let raw = std::ffi::OsStr::from_bytes(b"/home/tester/caf\xe9");
+    let out = Command::new(BIN)
+        .args([
+            "grant",
+            "--socket",
+            world.socket.to_str().unwrap(),
+            "--agent",
+            "fo",
+            "--",
+        ])
+        .arg(raw)
+        .uid(world.service_uid)
+        .gid(world.service_gid)
+        .output()
+        .unwrap();
+    assert!(
+        text(&out.stderr).contains("is not a folder's full path in plain text"),
+        "{}",
+        said(&out)
+    );
+}
+
+#[test]
+fn a_renamed_folder_of_keys_is_still_left_out_and_a_hard_link_is_only_read() {
+    let world = world_or_skip!();
+    let dir = project("keys-and-links");
+    sh(&format!(
+        "set -e; mkdir -p {dir}/.aws; echo secret > {dir}/.aws/credentials; chmod 0700 {dir}/.aws
+         echo shared > /home/{PERSON}/linked.txt; ln -f /home/{PERSON}/linked.txt {dir}/linked.txt; chown -R {PERSON}: {dir} /home/{PERSON}/linked.txt"
+    ));
+    assert!(ok(&world.grant("fp", &dir, false)));
+    assert!(!ok(&world.agent("fp", &format!("cat {dir}/.aws/credentials"))));
+    // Renamed by the agent, which may rename in a folder it writes: the next walk still leaves it out.
+    assert!(ok(&world.agent("fp", &format!("mv {dir}/.aws {dir}/aws-old"))));
+    assert!(ok(&world.grant("fp", &dir, false)));
+    assert!(!ok(&world.agent("fp", &format!("cat {dir}/aws-old/credentials"))));
+    // A file with another name elsewhere is read, never written.
+    assert!(ok(&world.agent("fp", &format!("cat {dir}/linked.txt"))));
+    assert!(!ok(&world.agent("fp", &format!("echo x >> {dir}/linked.txt"))));
+    // The helper lists what it gave.
+    let listed = world.client(&["list", "--agent", "fp"]);
+    assert_eq!(text(&listed.stdout), format!("given\trw\t{dir}\n"));
+    assert!(ok(&world.revoke("fp", &dir)));
+}
+
+#[test]
+fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
+    let world = world_or_skip!();
+    let dir = project("umask");
+    sh("cp /etc/login.defs /tmp/nr-login.defs.orig 2>/dev/null; touch /etc/login.defs; sed -i '/^UMASK/d' /etc/login.defs; echo 'UMASK 077' >> /etc/login.defs");
+    let out = world.grant("fq", &dir, false);
+    sh("if [ -f /tmp/nr-login.defs.orig ]; then cp /tmp/nr-login.defs.orig /etc/login.defs; else rm -f /etc/login.defs; fi");
+    assert!(ok(&out), "{}", said(&out));
+    assert!(ok(&as_user(PERSON, &format!("echo private > {dir}/new.env"))));
+    assert!(
+        !ok(&as_user(GROUPMATE, &format!("cat {dir}/new.env"))),
+        "the group reads no more than the umask lets it"
+    );
+    assert!(ok(&world.revoke("fq", &dir)));
 }

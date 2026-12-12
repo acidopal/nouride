@@ -156,26 +156,27 @@ pub fn serve(settings: &Settings) -> i32 {
             }
             Err(reason) => refuse(reason),
         },
-        Some(Op::Grant) | Some(Op::Revoke) | Some(Op::Look) => match folder_op(settings, Some(cred.pid), &request) {
-            Ok(said) => {
-                let _ = send(&out, frame::STDOUT, said.as_bytes());
-                let _ = send(&out, frame::EXIT, b"code 0");
-                0
+        Some(Op::Grant) | Some(Op::Revoke) | Some(Op::Look) | Some(Op::List) => {
+            match folder_op(settings, Some(cred.pid), &request) {
+                Ok(said) => {
+                    let _ = send(&out, frame::STDOUT, said.as_bytes());
+                    let _ = send(&out, frame::EXIT, b"code 0");
+                    0
+                }
+                Err(reason) => refuse(reason),
             }
-            Err(reason) => refuse(reason),
-        },
-        Some(Op::Remove) => match forget_folders(settings, Some(cred.pid), &request.agent).and_then(|()| {
-            account::remove_user(
-                &request.agent,
-                &account::Removal {
-                    workspace: &settings.workspace,
-                    reads: &settings.reads,
-                    service_uid: service.uid,
-                    service_gid: service.gid,
-                    daemon_cgroup: cgroup_of(&cred.pid.to_string()),
-                },
-            )
-        }) {
+        }
+        Some(Op::Remove) => match account::remove_user(
+            &request.agent,
+            &account::Removal {
+                workspace: &settings.workspace,
+                reads: &settings.reads,
+                service_uid: service.uid,
+                service_gid: service.gid,
+                daemon_cgroup: cgroup_of(&cred.pid.to_string()),
+                folders: Some(&|| forget_folders(settings, Some(cred.pid), &request.agent)),
+            },
+        ) {
             Ok(removed) => {
                 let line = match removed {
                     account::Removed::Absent => "absent\n".to_string(),
@@ -198,14 +199,17 @@ pub fn serve(settings: &Settings) -> i32 {
 /// whose view of the files is the daemon's; None where the daemon is this process, root.
 pub fn folder_op(settings: &Settings, daemon_pid: Option<libc::pid_t>, request: &Request) -> Result<String, String> {
     let place = folders::Place::open(&settings.workspace, &settings.service_user, daemon_pid)?;
-    let path = Path::new(std::ffi::OsStr::from_bytes(&request.argv[0]));
+    let path = Path::new(std::ffi::OsStr::from_bytes(
+        request.argv.first().map_or(&b"/"[..], Vec::as_slice),
+    ));
     match request.op {
         Some(Op::Grant) => {
-            let access = folders::Access::parse(&request.argv[1])
+            let access = crate::folder_record::Access::parse(&request.argv[1])
                 .ok_or("a folder is given to read (r) or to read and write (rw)")?;
             folders::grant(&place, &request.agent, path, access)
         }
         Some(Op::Revoke) => folders::revoke(&place, &request.agent, path),
+        Some(Op::List) => folders::list(&place, &request.agent),
         _ => folders::look(&place, &request.agent, path),
     }
 }

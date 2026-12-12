@@ -18,6 +18,7 @@
 //!   nouride-run grant [--socket <path>] --agent <id> [--read-only] -- <path>
 //!                                                    a person's folder given to the agent (`folders.rs`)
 //!   nouride-run revoke [--socket <path>] --agent <id> -- <path>
+//!   nouride-run list [--socket <path>] --agent <id>     the agent's grants, a line each
 //!   nouride-run look [--socket <path>] --agent <id> -- <path>
 //!                                                    the folder to ask for, for a path the agent was refused at
 //!
@@ -27,6 +28,7 @@ mod account;
 mod acl;
 mod client;
 mod drop;
+mod folder_record;
 mod folder_rules;
 mod folder_walk;
 mod folders;
@@ -50,7 +52,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run grant|revoke|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run grant|revoke|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>\n       nouride-run list [--socket <path> | --local ...] --agent <id>"
     );
     2
 }
@@ -229,6 +231,12 @@ fn main() {
         "remove" => match (target(), args.agent.clone()) {
             // An id that is no agent's is refused here too, before `--local` looks anything up.
             (Some(target), Some(agent)) if request::valid_agent(&agent) => client::remove(&target, agent),
+            _ => usage(),
+        },
+        "list" => match (target(), args.agent.clone()) {
+            (Some(target), Some(agent)) if request::valid_agent(&agent) && args.command.is_empty() => {
+                client::folder(&target, request::Op::List, agent, vec![])
+            }
             _ => usage(),
         },
         verb @ ("grant" | "revoke" | "look") => match (target(), args.agent.clone(), args.command.as_slice()) {

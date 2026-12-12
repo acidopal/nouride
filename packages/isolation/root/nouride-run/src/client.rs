@@ -241,10 +241,8 @@ pub fn remove(target: &Target, agent: String) -> i32 {
             service_uid: service.uid,
             service_gid: service.gid,
             daemon_cgroup,
+            folders: Some(&|| forget_folders(settings, None, &request.agent)),
         };
-        if let Err(reason) = forget_folders(settings, None, &request.agent) {
-            return refused(&reason);
-        }
         return match crate::account::remove_user(&request.agent, &at) {
             Ok(crate::account::Removed::Absent) => {
                 println!("absent");

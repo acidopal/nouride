@@ -40,11 +40,69 @@ const KEYS: &[&[&str]] = &[
     &[".config", "gh"],
     &[".local", "share", "keyrings"],
 ];
-/// The ids of people's accounts as `useradd` gives them out: a home of one of these, or root's, is a person's.
-const PEOPLE: std::ops::Range<u32> = 1000..60000;
+/// What `/etc/login.defs` says of people's accounts and new files: the ids `useradd` gives people, and the umask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Defs {
+    pub uid_min: u32,
+    pub uid_max: u32,
+    pub umask: u32,
+}
+
+/// `login.defs` read; its own defaults where it says nothing (1000 to 60000, 022).
+pub fn login_defs(text: &str) -> Defs {
+    let mut defs = Defs {
+        uid_min: 1000,
+        uid_max: 60000,
+        umask: 0o022,
+    };
+    for line in text.lines().map(str::trim).filter(|line| !line.starts_with('#')) {
+        let mut words = line.split_whitespace();
+        match (words.next(), words.next()) {
+            (Some("UID_MIN"), Some(n)) => defs.uid_min = n.parse().unwrap_or(defs.uid_min),
+            (Some("UID_MAX"), Some(n)) => defs.uid_max = n.parse().unwrap_or(defs.uid_max),
+            (Some("UMASK"), Some(n)) => defs.umask = u32::from_str_radix(n, 8).unwrap_or(defs.umask) & 0o777,
+            _ => {}
+        }
+    }
+    defs
+}
+
+/// Whose a folder is: its owner's id, name, and the comment its account carries.
+pub struct Owner<'a> {
+    pub uid: u32,
+    pub name: &'a str,
+    pub gecos: &'a str,
+}
+
+/// Why a folder of this owner's is never given, or None: only a person's, never root's, the system's, Nouride's own
+/// user's or an agent's. Given as root, a folder of root's would have been rights on files root runs.
+pub fn owner_refused(path: &Path, owner: &Owner, service_uid: Option<u32>, defs: Defs) -> Option<String> {
+    let shown = path.display();
+    if Some(owner.uid) == service_uid {
+        return Some(format!("{shown} is Nouride's own user's: no agent is given it."));
+    }
+    if let Some(agent) = owner.gecos.strip_prefix("nouride agent ") {
+        return Some(format!(
+            "{shown} is agent {agent}'s: no agent is given another agent's folder."
+        ));
+    }
+    if owner.uid == 0 {
+        return Some(format!(
+            "{shown} is root's: no agent is given a folder of root's. Name a folder a person owns."
+        ));
+    }
+    if owner.uid < defs.uid_min || owner.uid > defs.uid_max {
+        return Some(format!(
+            "{shown} is {}'s, an account of the system's: no agent is given it. Name a folder a person owns.",
+            owner.name
+        ));
+    }
+    None
+}
 
 /// What the refusals are read against: the user database's homes, Nouride's own folder, and the agent's own.
 pub struct Rules<'a> {
+    pub defs: Defs,
     /// Each account's name, uid and home.
     pub homes: &'a [(String, u32, PathBuf)],
     /// `.nouride`, which no agent is given.
@@ -85,12 +143,12 @@ pub fn holds_everyone(path: &Path) -> bool {
     path == Path::new("/") || SHARED.iter().any(|dir| path == Path::new(dir))
 }
 
-/// A person's whole home, or root's: never given, and never looked above for a repository.
+/// Any account's whole home, a person's or the system's: never given, and never looked above for a repository.
 pub fn home_of<'a>(path: &Path, rules: &'a Rules) -> Option<&'a str> {
     rules
         .homes
         .iter()
-        .find(|(_, uid, home)| home == path && home != Path::new("/") && (*uid == 0 || PEOPLE.contains(uid)))
+        .find(|(_, _, home)| home == path && home != Path::new("/"))
         .map(|(name, _, _)| name.as_str())
 }
 
@@ -99,14 +157,6 @@ pub fn refused(path: &Path, rules: &Rules) -> Option<String> {
     let shown = path.display();
     if path == Path::new("/") {
         return Some("/ is the whole machine: name the folder the agent needs.".into());
-    }
-    if let Some(name) = home_of(path, rules) {
-        return Some(format!(
-            "{shown} is {name}'s whole home: name the folder inside it the agent needs."
-        ));
-    }
-    if SYSTEM.iter().any(|dir| inside(path, Path::new(dir))) {
-        return Some(format!("{shown} is the system's own: no agent is given it."));
     }
     if SHARED.iter().any(|dir| path == Path::new(dir)) {
         return Some(format!(
@@ -124,9 +174,19 @@ pub fn refused(path: &Path, rules: &Rules) -> Option<String> {
             "{shown} holds Nouride's own folder: name a folder inside it that does not."
         ));
     }
-    let person = rules.homes.iter().find(|(_, uid, home)| {
-        (*uid == 0 || PEOPLE.contains(uid)) && home != Path::new("/") && home != path && inside(home, path)
-    });
+    if let Some(name) = home_of(path, rules) {
+        return Some(format!(
+            "{shown} is {name}'s whole home: name the folder inside it the agent needs."
+        ));
+    }
+    if SYSTEM.iter().any(|dir| inside(path, Path::new(dir))) {
+        return Some(format!("{shown} is the system's own: no agent is given it."));
+    }
+    let people = |uid: u32| uid == 0 || (rules.defs.uid_min..=rules.defs.uid_max).contains(&uid);
+    let person = rules
+        .homes
+        .iter()
+        .find(|(_, uid, home)| people(*uid) && home != Path::new("/") && home != path && inside(home, path));
     if let Some((name, _, _)) = person {
         return Some(format!("{shown} holds {name}'s home: name a folder inside it."));
     }
@@ -152,6 +212,7 @@ mod tests {
 
     fn rules_with<'a>(homes: &'a [(String, u32, PathBuf)], own: &'a [PathBuf]) -> Rules<'a> {
         Rules {
+            defs: login_defs(""),
             homes,
             nouride: Path::new("/srv/nouride/.nouride"),
             own,
@@ -181,7 +242,7 @@ mod tests {
             "/home/tester/projects",
             "/srv/data",
             "/mnt/nas/photos",
-            "/var/www",
+            "/var/www/site",
             "/opt/projects",
             "/home/shared",
             "/media/tester/usb",
@@ -254,6 +315,54 @@ mod tests {
         // A name that only starts like one is not one.
         assert_eq!(refused(Path::new("/home/tester/.sshfs"), &rules), None);
         assert_eq!(refused(Path::new("/home/tester/gh"), &rules), None);
+    }
+
+    #[test]
+    fn a_system_accounts_home_is_a_whole_home_too() {
+        let homes = homes();
+        let rules = rules_with(&homes, &[]);
+        assert_eq!(
+            refused(Path::new("/var/www"), &rules),
+            Some("/var/www is www-data's whole home: name the folder inside it the agent needs.".into())
+        );
+        // Nouride's own user's home, where it is outside the install: never given either.
+        let service = vec![("nouride".to_string(), 999, PathBuf::from("/home/nouride"))];
+        assert!(refused(Path::new("/home/nouride"), &rules_with(&service, &[]))
+            .unwrap()
+            .contains("nouride's whole home"));
+    }
+
+    #[test]
+    fn only_a_persons_folder_is_given() {
+        let defs = login_defs("# a comment\nUID_MIN\t\t 1000\nUID_MAX 60000\nUMASK 077\n");
+        assert_eq!(
+            defs,
+            Defs {
+                uid_min: 1000,
+                uid_max: 60000,
+                umask: 0o077
+            }
+        );
+        let path = Path::new("/srv/data");
+        let of = |uid, name, gecos| owner_refused(path, &Owner { uid, name, gecos }, Some(999), defs);
+        assert_eq!(of(1000, "tester", ""), None);
+        assert_eq!(
+            of(0, "root", ""),
+            Some("/srv/data is root's: no agent is given a folder of root's. Name a folder a person owns.".into())
+        );
+        assert_eq!(
+            of(33, "www-data", ""),
+            Some("/srv/data is www-data's, an account of the system's: no agent is given it. Name a folder a person owns.".into())
+        );
+        assert_eq!(
+            of(999, "nouride", ""),
+            Some("/srv/data is Nouride's own user's: no agent is given it.".into())
+        );
+        assert_eq!(
+            of(1500, "nr-nix", "nouride agent nix"),
+            Some("/srv/data is agent nix's: no agent is given another agent's folder.".into())
+        );
+        assert!(of(65534, "nobody", "").unwrap().contains("an account of the system's"));
     }
 
     #[test]

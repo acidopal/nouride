@@ -179,6 +179,9 @@ pub fn entries(dir: RawFd) -> io::Result<Vec<Vec<u8>>> {
         unsafe { libc::close(copy) };
         return Err(err);
     }
+    // From its start: a copy shares the descriptor's place, and a folder listed before through the same descriptor
+    // was otherwise listed again as empty.
+    unsafe { libc::rewinddir(stream) };
     let mut names = Vec::new();
     loop {
         let entry = unsafe { libc::readdir(stream) };

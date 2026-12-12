@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { clientPrefix, findAgentUsers, grantCommand, grantOf, groupsCommand, HELPER_BINARY, HELPER_SOCKET, helperUnits, lookCommand, lookOf, putCommand, removalOf, removeCommand, revokeCommand, revokeOf } from "../src/index.ts";
+import { clientPrefix, findAgentUsers, grantCommand, grantOf, groupsCommand, listCommand, listOf, HELPER_BINARY, HELPER_SOCKET, helperUnits, lookCommand, lookOf, putCommand, removalOf, removeCommand, revokeCommand, revokeOf } from "../src/index.ts";
 
 const FOLDERS = {
   workspace: "/srv/nouride/.nouride/workspace",
@@ -117,6 +117,16 @@ describe("the client's command line", () => {
     expect(grantOf({ exitCode: 0, stdout: "given changed=1 left=0\n", stderr: "" }).how).toBe("refused");
 
     expect(revokeOf({ exitCode: 0, stdout: "revoked changed=4 left=0\n", stderr: "" })).toEqual({ how: "revoked" });
+    // Stopped before it answered: not a refusal, since the helper may have gone on and given it.
+    expect(grantOf({ exitCode: null, stdout: "", stderr: "" })).toEqual({ how: "unknown" });
+    expect(listCommand(users, "nouva")).toEqual([HELPER_BINARY, "list", "--socket", HELPER_SOCKET, "--agent", "nouva"]);
+    expect(listOf({ exitCode: 0, stdout: "given\trw\t/home/peb/projects\ngiven\tr\t/home/peb/my photos\n", stderr: "" })).toEqual({
+      how: "list",
+      given: [
+        { path: "/home/peb/projects", access: "rw" },
+        { path: "/home/peb/my photos", access: "r" },
+      ],
+    });
     expect(revokeOf({ exitCode: 0, stdout: "absent\n", stderr: "" })).toEqual({ how: "absent" });
     expect(lookOf({ exitCode: 0, stdout: "folder=/home/peb/projects/app\nhas=-\n", stderr: "" })).toEqual({ how: "folder", folder: "/home/peb/projects/app", has: null });
     expect(lookOf({ exitCode: 0, stdout: "folder=/home/peb/photos 2026\nhas=r\n", stderr: "" })).toEqual({ how: "folder", folder: "/home/peb/photos 2026", has: "r" });

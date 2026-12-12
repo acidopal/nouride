@@ -23,6 +23,8 @@ pub enum Op {
     Revoke,
     /// The folder to ask for, for a path the agent was refused at (`argv`: the path). Nothing is changed.
     Look,
+    /// The agent's grants, as the helper keeps them. Nothing is changed.
+    List,
 }
 
 #[derive(Debug, Default)]
@@ -75,6 +77,7 @@ impl Request {
             Some(Op::Grant) => "grant",
             Some(Op::Revoke) => "revoke",
             Some(Op::Look) => "look",
+            Some(Op::List) => "list",
         };
         write_frame(out, frame::OP, op.as_bytes())?;
         write_frame(out, frame::AGENT, self.agent.as_bytes())?;
@@ -131,6 +134,7 @@ impl Request {
                         b"grant" => Op::Grant,
                         b"revoke" => Op::Revoke,
                         b"look" => Op::Look,
+                        b"list" => Op::List,
                         other => return Err(format!("no such operation: {}", String::from_utf8_lossy(other))),
                     })
                 }
@@ -201,17 +205,20 @@ impl Request {
     }
 }
 
-/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`).
+/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`); a list
+/// names none.
 fn folder_arguments(request: &Request) -> Result<(), String> {
     let wanted = match request.op {
         Some(Op::Grant) => 2,
         Some(Op::Revoke) | Some(Op::Look) => 1,
+        Some(Op::List) if request.argv.is_empty() => return Ok(()),
+        Some(Op::List) => return Err("a list names no folder".into()),
         _ => return Ok(()),
     };
     if request.argv.len() != wanted || request.argv[0].first() != Some(&b'/') {
         return Err("a folder is named by its full path, once".into());
     }
-    if wanted == 2 && crate::folders::Access::parse(&request.argv[1]).is_none() {
+    if wanted == 2 && crate::folder_record::Access::parse(&request.argv[1]).is_none() {
         return Err("a folder is given to read (r) or to read and write (rw)".into());
     }
     Ok(())

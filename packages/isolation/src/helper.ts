@@ -106,6 +106,11 @@ export function revokeCommand(users: AgentUsers, agent: string, path: string): s
   return [users.binary, "revoke", ...where(users), "--agent", agent, "--", path];
 }
 
+/** The command that lists the agent's grants as the helper keeps them (`op: list`). */
+export function listCommand(users: AgentUsers, agent: string): string[] {
+  return [users.binary, "list", ...where(users), "--agent", agent];
+}
+
 /** The command that names the folder to ask for, for a path the agent was refused at (`op: look`). It changes nothing. */
 export function lookCommand(users: AgentUsers, agent: string, path: string): string[] {
   return [users.binary, "look", ...where(users), "--agent", agent, "--", path];
@@ -155,9 +160,15 @@ function fieldsOf(stdout: string): { first: string; fields: Map<string, string[]
 export type FolderGrant =
   | { how: "given" | "opens"; folder: string; changed: number; left: number; replaced: string[] }
   | { how: "old" }
+  | { how: "unknown" }
   | { how: "refused"; why: string };
 
+/**
+ * `unknown`: the command was stopped before it answered (its time ran out). The helper may have gone on and given it,
+ * so it is not read as refused: the helper's own list says (`listOf`).
+ */
 export function grantOf(answer: HelperAnswer): FolderGrant {
+  if (answer.exitCode === null) return { how: "unknown" };
   const { first, fields } = fieldsOf(answer.stdout);
   const folder = fields.get("folder")?.[0];
   if (answer.exitCode === 0 && (first === "given" || first === "opens") && folder) {
@@ -174,6 +185,20 @@ export function revokeOf(answer: HelperAnswer): FolderRevoke {
   const { first } = fieldsOf(answer.stdout);
   if (answer.exitCode === 0 && (first === "revoked" || first === "absent")) return { how: first };
   return refusalOf(answer);
+}
+
+/** The agent's grants as the helper keeps them, or `old` where this helper does not know the operation. */
+export type FolderList = { how: "list"; given: { path: string; access: "r" | "rw" }[] } | { how: "old" } | { how: "refused"; why: string };
+
+export function listOf(answer: HelperAnswer): FolderList {
+  if (answer.exitCode !== 0) return refusalOf(answer);
+  const given = answer.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("given\t"))
+    .map((line) => line.split("\t"))
+    .filter((parts): parts is [string, "r" | "rw", string] => parts.length === 3 && (parts[1] === "r" || parts[1] === "rw"))
+    .map(([, access, path]) => ({ path, access }));
+  return { how: "list", given };
 }
 
 /** What `look` found: the folder to ask for, and what the agent has of it already (null: nothing). */

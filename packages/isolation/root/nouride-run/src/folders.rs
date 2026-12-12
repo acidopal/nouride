@@ -1,5 +1,5 @@
-//! A person's folder given to an agent, and taken back: `op: grant`, `op: revoke`, `op: look`, and every grant of a
-//! deleted agent's taken back before its user goes (`forget`).
+//! A person's folder given to an agent, and taken back: `op: grant`, `op: revoke`, `op: look`, `op: list`, and every
+//! grant of a deleted agent's taken back before its user goes (`forget`).
 //!
 //! The rights are file rights on this machine, so they are given in the machine's own view of its files (PID 1's mount
 //! namespace): the helper's unit and the daemon's each make most of it read-only for themselves, and that is a wall for
@@ -7,14 +7,19 @@
 //! view: a folder it sees read-only is opened with a drop-in for its unit (`ReadWritePaths=`) and one restart, which
 //! the daemon makes when nothing is running.
 //!
-//! Every grant is recorded here, root's (`/var/lib/nouride-run/folders`): what was given, and which folders above it
-//! got an entry from this helper. Taking one back takes off the agent's entries in that folder, and only the entries
-//! above it this helper added and no other grant of the agent still needs. The record and the unit folder are opened
-//! before any namespace is entered, and written through those descriptors.
+//! Only a person's folder is given: never root's, the system's, Nouride's own user's or an agent's. The daemon's user
+//! reaches this socket, and a folder of root's given as root would have been a way from it to root. A folder above one
+//! given is passed through only where it is the same person's.
+//!
+//! Every grant is recorded before a file is touched (`folder_record.rs`), so one cut off part way is one `revoke` takes
+//! back. Taking one back takes off the agent's entries in that folder, hands what it made there to the folder's owner,
+//! and puts the folders above it back as they were where no other grant needs them. The record and the unit folder are
+//! opened before any namespace is entered, and written through those descriptors.
 
 use crate::account::{self, lookup_user};
-use crate::folder_rules::{self, holds_everyone, home_of, inside, Rules};
-use crate::folder_walk::{self, Change, Kept, Who};
+use crate::folder_record::{Access, Given, Passed, Record, Skipped, STATE};
+use crate::folder_rules::{self, holds_everyone, home_of, inside, Defs, Owner, Rules};
+use crate::folder_walk::{self, Change, Counts, Kept, Who};
 use crate::fsafe::{check, cstr, open_at, open_dir, stat_at};
 use crate::request::user_of;
 use std::ffi::{CStr, CString, OsStr};
@@ -23,118 +28,11 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-/// The helper's own state: `StateDirectory=nouride-run` in its unit.
-const STATE: &str = "/var/lib/nouride-run";
 const RECORD: &[u8] = b"folders";
 /// Where a folder is opened for the daemon: a drop-in of its unit, written whole from the record.
 const UNITS: &str = "/etc/systemd/system";
 const DROP_IN_DIR: &[u8] = b"nouride.service.d";
 const DROP_IN: &[u8] = b"60-folders.conf";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Access {
-    Read,
-    Write,
-}
-
-impl Access {
-    pub fn parse(text: &[u8]) -> Option<Access> {
-        match text {
-            b"r" => Some(Access::Read),
-            b"rw" => Some(Access::Write),
-            _ => None,
-        }
-    }
-
-    fn word(self) -> &'static str {
-        match self {
-            Access::Read => "r",
-            Access::Write => "rw",
-        }
-    }
-}
-
-/// A folder given: to whom, how, and whether it is in the daemon's drop-in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Given {
-    agent: String,
-    access: Access,
-    opened: bool,
-    path: PathBuf,
-}
-
-/// A folder above one given, where this helper added the agent's `--x`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Passed {
-    agent: String,
-    path: PathBuf,
-}
-
-#[derive(Default, Debug, PartialEq, Eq)]
-struct Record {
-    given: Vec<Given>,
-    passed: Vec<Passed>,
-}
-
-impl Record {
-    /// `given\t<agent>\t<r|rw>\t<open|->\t<path>` and `passed\t<agent>\t<path>`, a line each; anything else is an error,
-    /// not a line dropped: a grant forgotten is one never taken back.
-    fn parse(text: &str) -> Result<Record, String> {
-        let mut record = Record::default();
-        for line in text.lines().filter(|line| !line.is_empty()) {
-            let fields: Vec<&str> = line.split('\t').collect();
-            match fields.as_slice() {
-                ["given", agent, access, opened, path] => record.given.push(Given {
-                    agent: agent.to_string(),
-                    access: Access::parse(access.as_bytes()).ok_or("the helper's record of folders is damaged")?,
-                    opened: *opened == "open",
-                    path: PathBuf::from(path),
-                }),
-                ["passed", agent, path] => record.passed.push(Passed {
-                    agent: agent.to_string(),
-                    path: PathBuf::from(path),
-                }),
-                _ => return Err(format!("the helper's record of folders is damaged ({STATE}/folders)")),
-            }
-        }
-        Ok(record)
-    }
-
-    fn render(&self) -> String {
-        let mut out = String::new();
-        for given in &self.given {
-            let opened = if given.opened { "open" } else { "-" };
-            out.push_str(&format!(
-                "given\t{}\t{}\t{opened}\t{}\n",
-                given.agent,
-                given.access.word(),
-                given.path.display()
-            ));
-        }
-        for passed in &self.passed {
-            out.push_str(&format!("passed\t{}\t{}\n", passed.agent, passed.path.display()));
-        }
-        out
-    }
-
-    /// The drop-in that opens each folder the record says, or None when there is none to open.
-    fn drop_in(&self) -> Option<String> {
-        let opened: Vec<&Given> = self.given.iter().filter(|given| given.opened).collect();
-        if opened.is_empty() {
-            return None;
-        }
-        let mut out = String::from(
-            "# Written by nouride-run: folders outside the install that agents were given to write, opened for\n\
-             # Nouride's service. Rewritten whole from the helper's record each time one is given or taken back\n\
-             # (`nouride agent folder add|rm`); a change here is undone by the next.\n[Service]\n",
-        );
-        for given in opened {
-            out.push_str(&format!("ReadWritePaths=-{}\n", given.path.display()));
-        }
-        Some(out)
-    }
-}
-
 /// The record's name for Nouride's own user, in a `passed` line: no agent's id can be it.
 const SERVICE: &str = "-";
 
@@ -145,11 +43,12 @@ pub struct Place {
     /// `.nouride`, which no agent is given.
     nouride: PathBuf,
     workspace: PathBuf,
+    defs: Defs,
     state: OwnedFd,
     /// `/etc/systemd/system`, where the helper is a service; a daemon that is root has nothing read-only to open.
     units: Option<OwnedFd>,
-    /// The machine's own view (PID 1's).
-    host: Option<OwnedFd>,
+    /// The machine's own view (PID 1's): every decision is made in it, or none is.
+    host: OwnedFd,
     /// The daemon's view, where it is not this process's.
     daemon: Option<OwnedFd>,
 }
@@ -165,17 +64,20 @@ fn ns_of(path: &str) -> Option<OwnedFd> {
     std::fs::File::open(path).ok().map(OwnedFd::from)
 }
 
-fn enter(ns: &Option<OwnedFd>) -> Result<(), String> {
-    if let Some(fd) = ns {
-        check(unsafe { libc::setns(fd.as_raw_fd(), libc::CLONE_NEWNS) })
-            .map_err(|err| format!("could not see the files as they are: {err}"))?;
-    }
-    Ok(())
+fn enter(ns: &OwnedFd) -> Result<(), String> {
+    check(unsafe { libc::setns(ns.as_raw_fd(), libc::CLONE_NEWNS) })
+        .map(|_| ())
+        .map_err(|err| format!("could not see the files as they are: {err}"))
 }
 
 impl Place {
     /// `daemon_pid`: the client's, whose view is the daemon's; None for a daemon that is root, which is this process.
     pub fn open(workspace: &Path, service_user: &str, daemon_pid: Option<libc::pid_t>) -> Result<Place, String> {
+        // Opened first: what it is held by is what the decisions are made in, and without it none are made.
+        let host = std::fs::File::open("/proc/1/ns/mnt")
+            .map(OwnedFd::from)
+            .map_err(|err| format!("the helper cannot see the machine's own view of its files: {err}"))?;
+        let daemon = daemon_pid.and_then(|pid| ns_of(&format!("/proc/{pid}/ns/mnt")));
         let service = lookup_user(service_user)
             .filter(|user| user.uid != 0)
             .map(|user| (user.uid, account::groups_of(service_user, user.gid)));
@@ -195,19 +97,16 @@ impl Place {
         } else {
             None
         };
-        let nouride = workspace.parent().unwrap_or(workspace).to_path_buf();
+        let defs = folder_rules::login_defs(&std::fs::read_to_string("/etc/login.defs").unwrap_or_default());
         Ok(Place {
             service,
-            nouride,
+            nouride: workspace.parent().unwrap_or(workspace).to_path_buf(),
             workspace: workspace.to_path_buf(),
+            defs,
             state,
             units,
-            // Held even where it is this process's own: the daemon's is entered first, and this one again after.
-            host: std::fs::File::open("/proc/1/ns/mnt")
-                .or_else(|_| std::fs::File::open("/proc/self/ns/mnt"))
-                .ok()
-                .map(OwnedFd::from),
-            daemon: daemon_pid.and_then(|pid| ns_of(&format!("/proc/{pid}/ns/mnt"))),
+            host,
+            daemon,
         })
     }
 
@@ -264,6 +163,20 @@ impl Place {
             }
         }
         account::run("systemctl", &["daemon-reload"]).map_err(|err| format!("systemd did not take the drop-in: {err}"))
+    }
+
+    fn service_uid(&self) -> Option<u32> {
+        self.service.as_ref().map(|(uid, _)| *uid)
+    }
+
+    fn who(&self, agent: u32, st: &libc::stat) -> Who {
+        Who {
+            agent,
+            service: self.service_uid(),
+            owner: st.st_uid,
+            owner_gid: st.st_gid,
+            umask: self.defs.umask,
+        }
     }
 }
 
@@ -330,8 +243,8 @@ fn stat_fd(fd: RawFd) -> Result<libc::stat, String> {
     Ok(st)
 }
 
-/// Every account's name, uid and home, read as root.
-fn homes() -> Vec<(String, u32, PathBuf)> {
+/// Every account's name, uid, home and comment, read as root.
+fn accounts() -> Vec<(String, u32, PathBuf, String)> {
     let mut found = Vec::new();
     unsafe {
         libc::setpwent();
@@ -340,9 +253,15 @@ fn homes() -> Vec<(String, u32, PathBuf)> {
             if entry.is_null() {
                 break;
             }
-            let name = CStr::from_ptr((*entry).pw_name).to_string_lossy().into_owned();
+            let text = |p: *const libc::c_char| {
+                if p.is_null() {
+                    String::new()
+                } else {
+                    CStr::from_ptr(p).to_string_lossy().into_owned()
+                }
+            };
             let dir = PathBuf::from(OsStr::from_bytes(CStr::from_ptr((*entry).pw_dir).to_bytes()));
-            found.push((name, (*entry).pw_uid, dir));
+            found.push((text((*entry).pw_name), (*entry).pw_uid, dir, text((*entry).pw_gecos)));
         }
         libc::endpwent();
     }
@@ -359,14 +278,16 @@ fn above(path: &Path) -> Vec<PathBuf> {
     path.ancestors().skip(1).map(Path::to_path_buf).collect()
 }
 
-/// A path given whole: absolute, with no `.` or `..` to be read against wherever the helper stands.
+/// A path given whole and as plain text: absolute, no `.` or `..` to be read against wherever the helper stands, and
+/// UTF-8 with no control character, so the record keeps it as it is and the folder found again is the one given.
 fn plain(path: &Path) -> Result<(), String> {
     let text = path.as_os_str().as_bytes();
     // By its bytes: `components()` reads a `.` in the middle as nothing, and the path it names is another.
-    let ok = path.is_absolute() && text.split(|b| *b == b'/').all(|part| part != b"." && part != b"..");
-    if !ok || text.contains(&b'\t') || text.contains(&b'\n') {
+    let whole = path.is_absolute() && text.split(|b| *b == b'/').all(|part| part != b"." && part != b"..");
+    let printable = path.to_str().is_some() && !text.iter().any(|b| *b < 0x20 || *b == 0x7f);
+    if !whole || !printable {
         return Err(format!(
-            "{} is not a folder's full path (from /, with no . or .., no tab or line break).",
+            "{} is not a folder's full path in plain text (from /, with no . or .., and no control character).",
             path.display()
         ));
     }
@@ -380,15 +301,83 @@ fn agent_user(place: &Place, agent: &str) -> Result<(account::User, Vec<u32>), S
     Ok((user, gids))
 }
 
+/// The refusals of `folder_rules.rs`, read against this machine's accounts, and its owner's.
+fn refusal_of(place: &Place, agent: &str, path: &Path, st: Option<&libc::stat>) -> Option<String> {
+    let accounts = accounts();
+    let homes: Vec<(String, u32, PathBuf)> = accounts.iter().map(|(n, u, h, _)| (n.clone(), *u, h.clone())).collect();
+    let own = own_of(&place.workspace, agent);
+    let rules = Rules {
+        defs: place.defs,
+        homes: &homes,
+        nouride: &place.nouride,
+        own: &own,
+    };
+    if let Some(why) = folder_rules::refused(path, &rules) {
+        return Some(why);
+    }
+    let st = st?;
+    let (name, gecos) = accounts
+        .iter()
+        .find(|(_, uid, _, _)| *uid == st.st_uid)
+        .map_or((st.st_uid.to_string(), String::new()), |(n, _, _, g)| {
+            (n.clone(), g.clone())
+        });
+    folder_rules::owner_refused(
+        path,
+        &Owner {
+            uid: st.st_uid,
+            name: &name,
+            gecos: &gecos,
+        },
+        place.service_uid(),
+        place.defs,
+    )
+}
+
+/// A folder above one given that a user needs to pass: whose entry (an agent's id or `-`), its uid, what its entry
+/// there is now, and the folder.
+type Pass = (String, u32, Option<u16>, PathBuf);
+
+/// The folders above `path` that keep the agent or Nouride's own user out, each with whose entry it needs and what that
+/// entry is now; refused where one is not the folder owner's, whose rights alone a grant may widen.
+fn passes_for(place: &Place, path: &Path, owner: u32, agent: (&str, u32, &[u32])) -> Result<Vec<Pass>, String> {
+    let mut users: Vec<(String, u32, &[u32])> = vec![(agent.0.to_string(), agent.1, agent.2)];
+    if let Some((uid, gids)) = &place.service {
+        users.push((SERVICE.to_string(), *uid, gids));
+    }
+    let mut passes = Vec::new();
+    for folder in above(path) {
+        let fd = open_folder(&folder)?;
+        let st = stat_fd(fd.as_raw_fd())?;
+        let access =
+            crate::acl::access_of(fd.as_raw_fd(), st.st_mode).map_err(|err| format!("{}: {err}", folder.display()))?;
+        for (key, uid, gids) in &users {
+            if !folder_walk::kept_out(fd.as_raw_fd(), &st, *uid, gids)
+                .map_err(|err| format!("{}: {err}", folder.display()))?
+            {
+                continue;
+            }
+            if st.st_uid != owner {
+                return Err(format!(
+                    "{} keeps others out and is not the folder's owner's, so the agent cannot be let through it.",
+                    folder.display()
+                ));
+            }
+            passes.push((key.clone(), *uid, access.user(*uid), folder.clone()));
+        }
+    }
+    Ok(passes)
+}
+
 /// Give `access` to `given` for the agent. Prints `given changed=<n> left=<n>`, or `opens …` where the daemon must
 /// restart once to write there; each grant of the agent's that this one now holds, as `replaced=<path>`.
 pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result<String, String> {
     plain(given)?;
-    enter(&place.daemon)?;
+    if let Some(daemon) = &place.daemon {
+        enter(daemon)?;
+    }
     let seen = resolve(given)?;
-    let for_daemon = open_folder(&seen)?;
-    let daemon_read_only = read_only(for_daemon.as_raw_fd());
-    drop(for_daemon);
+    let daemon_read_only = read_only(open_folder(&seen)?.as_raw_fd());
     enter(&place.host)?;
     let path = resolve(given)?;
     if path != seen {
@@ -400,17 +389,14 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         ));
     }
     plain(&path)?;
-    let homes = homes();
-    let own = own_of(&place.workspace, agent);
-    let rules = Rules {
-        homes: &homes,
-        nouride: &place.nouride,
-        own: &own,
-    };
-    if let Some(why) = folder_rules::refused(&path, &rules) {
+    if let Some(why) = refusal_of(place, agent, &path, None) {
         return Err(why);
     }
     let top = open_folder(&path)?;
+    let st = stat_fd(top.as_raw_fd())?;
+    if let Some(why) = refusal_of(place, agent, &path, Some(&st)) {
+        return Err(why);
+    }
     if !crate::acl::kept_on(top.as_raw_fd()) {
         return Err(format!(
             "The filesystem at {} keeps no ACLs, so the agent cannot be let in without changing who owns the files there.",
@@ -419,7 +405,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     }
     let _lock = place.lock()?;
     let mut record = place.record()?;
-    let mine = |given: &&Given| given.agent == agent;
+    let mine = |held: &&Given| held.agent == agent;
     if let Some(holder) = record
         .given
         .iter()
@@ -469,48 +455,28 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         }
     }
     let (user, gids) = agent_user(place, agent)?;
-    let st = stat_fd(top.as_raw_fd())?;
-    // The agent passes each folder above, and Nouride's own user too: its file tools read there as it.
-    let mut passing = vec![(agent.to_string(), user.uid, gids)];
-    if let Some((uid, gids)) = &place.service {
-        passing.push((SERVICE.to_string(), *uid, gids.clone()));
-    }
-    for folder in above(&path) {
-        let fd = open_dir(&folder).map_err(|err| format!("{}: {err}", folder.display()))?;
-        let folder_st = stat_fd(fd.as_raw_fd())?;
-        for (key, uid, gids) in &passing {
-            let added = folder_walk::pass(fd.as_raw_fd(), &folder_st, *uid, gids).map_err(|err| {
-                format!(
-                    "The agent cannot pass {}, and its rights there could not be changed: {err}.",
-                    folder.display()
-                )
-            })?;
-            let known = record
-                .passed
-                .iter()
-                .any(|passed| &passed.agent == key && passed.path == folder);
-            if added && !known {
-                record.passed.push(Passed {
-                    agent: key.clone(),
-                    path: folder.clone(),
-                });
-            }
+    let passes = passes_for(place, &path, st.st_uid, (agent, user.uid, &gids))?;
+    let who = place.who(user.uid, &st);
+
+    // Written first: a grant cut off from here on is one this record holds, and `revoke` takes back.
+    // What another grant over or under this folder put there is that grant's, and goes with it: not "there before".
+    let shared = record
+        .given
+        .iter()
+        .any(|held| held.path != path && (inside(&path, &held.path) || inside(&held.path, &path)))
+        || record.given.iter().any(|held| held.path == path && held.agent != agent);
+    let (had_service, had_owner) = match &before {
+        Some(held) => (held.had_service, held.had_owner),
+        None if shared => (false, false),
+        None => {
+            let access_acl = crate::acl::access_of(top.as_raw_fd(), st.st_mode).map_err(|err| err.to_string())?;
+            let default = crate::acl::read(top.as_raw_fd(), crate::acl::DEFAULT).map_err(|err| err.to_string())?;
+            (
+                place.service_uid().is_some_and(|uid| access_acl.user(uid).is_some()),
+                default.is_some_and(|d| d.user(st.st_uid).is_some()),
+            )
         }
-    }
-    let who = Who {
-        agent: user.uid,
-        service: place.service.as_ref().map(|(uid, _)| *uid),
-        owner: st.st_uid,
-        owner_gid: st.st_gid,
     };
-    let counts = folder_walk::walk(
-        &top,
-        &path,
-        who,
-        &Change::Give {
-            write: access == Access::Write,
-        },
-    );
     let gone: Vec<PathBuf> = inner.iter().map(|held| held.path.clone()).collect();
     record
         .given
@@ -524,12 +490,67 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         agent: agent.to_string(),
         access,
         opened,
+        had_service,
+        had_owner,
         path: path.clone(),
     });
+    for (key, _, had, folder) in &passes {
+        if !record
+            .passed
+            .iter()
+            .any(|passed| &passed.agent == key && &passed.path == folder)
+        {
+            record.passed.push(Passed {
+                agent: key.clone(),
+                had: *had,
+                path: folder.clone(),
+            });
+        }
+    }
     place.keep(&record)?;
     if opened != was_opened || inner.iter().any(|held| held.opened) {
         place.open_for_daemon(&record)?;
     }
+
+    for (_, uid, _, folder) in &passes {
+        let fd = open_folder(folder)?;
+        let folder_st = stat_fd(fd.as_raw_fd())?;
+        folder_walk::pass(fd.as_raw_fd(), &folder_st, *uid).map_err(|err| {
+            format!(
+                "The agent cannot pass {}, and its rights there could not be changed: {err}.",
+                folder.display()
+            )
+        })?;
+    }
+    let mut skip = record.skips_of(agent, &path);
+    // Read and write made read only: what the agent made there is handed over first, as when one is taken away.
+    if before.as_ref().is_some_and(|held| held.access == Access::Write) && access == Access::Read {
+        let kept = |_: &Path| Kept {
+            owner: true,
+            service: true,
+        };
+        folder_walk::walk(&top, &path, who, &Change::Take { kept: &kept }, &skip);
+    }
+    let counts = folder_walk::walk(
+        &top,
+        &path,
+        who,
+        &Change::Give {
+            write: access == Access::Write,
+        },
+        &skip,
+    );
+    for inode in &counts.skipped {
+        if !skip.contains(inode) {
+            skip.push(*inode);
+            record.skipped.push(Skipped {
+                agent: agent.to_string(),
+                inode: *inode,
+                grant: path.clone(),
+            });
+        }
+    }
+    place.keep(&record)?;
     let mut said = format!(
         "{} changed={} left={}\nfolder={}\n",
         if opens { "opens" } else { "given" },
@@ -559,7 +580,7 @@ pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String
     else {
         return Ok("absent\n".into());
     };
-    let counts = take_back(&mut record, &found, place.service.as_ref().map(|(uid, _)| *uid), false)?;
+    let counts = take_back(place, &mut record, &found)?;
     place.keep(&record)?;
     if found.opened {
         place.open_for_daemon(&record)?;
@@ -567,17 +588,12 @@ pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String
     Ok(format!("revoked changed={} left={}\n", counts.changed, counts.left))
 }
 
-/// One grant taken off the files and out of the record, with the entries above it no other grant needs: the agent's
-/// where no other grant of its own is below them, Nouride's own user's where no grant of anyone's is.
-fn take_back(
-    record: &mut Record,
-    found: &Given,
-    service: Option<u32>,
-    hand_over: bool,
-) -> Result<folder_walk::Counts, String> {
+/// One grant taken off the files and out of the record: the agent's entries, what it made handed to the folder's
+/// owner, and the entries above it put back as they were where no other grant needs them.
+fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts, String> {
     record.given.retain(|held| held != found);
     let user = lookup_user(&user_of(&found.agent)).filter(|user| user.gecos == account::marker(&found.agent));
-    let mut counts = folder_walk::Counts::default();
+    let mut counts = Counts::default();
     // Its user gone, every entry named a number nobody holds: there is nothing of the agent's to take off.
     // A folder that is not there any more, or not where it was, holds nothing of the agent's to take off either.
     if let (Some(user), Ok(top)) = (&user, open_dir(&found.path)) {
@@ -591,17 +607,21 @@ fn take_back(
         let any: Vec<PathBuf> = record.given.iter().map(|held| held.path.clone()).collect();
         // Nouride's own user passes through toward another grant below too, not only reads inside one.
         let kept = |at: &Path| Kept {
-            owner: writing.iter().any(|other| inside(at, other)),
-            service: any.iter().any(|other| inside(at, other) || inside(other, at)),
+            owner: found.had_owner || writing.iter().any(|other| inside(at, other)),
+            service: found.had_service || any.iter().any(|other| inside(at, other) || inside(other, at)),
         };
-        let who = Who {
-            agent: user.uid,
-            service,
-            owner: st.st_uid,
-            owner_gid: st.st_gid,
-        };
-        counts = folder_walk::walk(&top, &found.path, who, &Change::Take { kept: &kept, hand_over });
+        let skip = record.skips_of(&found.agent, &found.path);
+        counts = folder_walk::walk(
+            &top,
+            &found.path,
+            place.who(user.uid, &st),
+            &Change::Take { kept: &kept },
+            &skip,
+        );
     }
+    record
+        .skipped
+        .retain(|skipped| !(skipped.agent == found.agent && skipped.grant == found.path));
     let mut left = Vec::new();
     for passed in std::mem::take(&mut record.passed) {
         let theirs = passed.agent == found.agent || passed.agent == SERVICE;
@@ -610,27 +630,29 @@ fn take_back(
             (inside(&held.path, &passed.path) || inside(&passed.path, &held.path))
                 && (passed.agent == SERVICE || held.agent == found.agent)
         };
-        let needed = record.given.iter().any(needs);
-        if !theirs || !inside(&found.path, &passed.path) || needed {
+        if !theirs || !inside(&found.path, &passed.path) || record.given.iter().any(needs) {
             left.push(passed);
             continue;
         }
         let uid = if passed.agent == SERVICE {
-            service
+            place.service_uid()
         } else {
             user.as_ref().map(|user| user.uid)
         };
         if let (Some(uid), Ok(fd)) = (uid, open_dir(&passed.path)) {
             let st = stat_fd(fd.as_raw_fd())?;
-            folder_walk::unpass(fd.as_raw_fd(), &st, uid).map_err(|err| format!("{}: {err}", passed.path.display()))?;
+            folder_walk::unpass(fd.as_raw_fd(), &st, uid, passed.had)
+                .map_err(|err| format!("{}: {err}", passed.path.display()))?;
         }
     }
     record.passed = left;
     Ok(counts)
 }
 
-/// Every grant of a deleted agent's taken back, and what it made in those folders handed to each folder's owner: before
-/// its user goes, so a number given out again finds no entry and no file waiting for it. Prints how many grants.
+/// Every grant of a deleted agent's taken back, and what it made in those folders handed to each folder's owner. Run
+/// once its processes are ended and before its user goes (`account::remove_user`), so nothing it runs makes a file
+/// behind the walk, and a number given out again finds no entry and no file waiting for it. What could not be handed
+/// over keeps the user, said why.
 pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     enter(&place.host)?;
     let _lock = place.lock()?;
@@ -642,15 +664,34 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
         .cloned()
         .collect();
     let opened = theirs.iter().any(|held| held.opened);
+    let mut stuck = 0;
     for found in &theirs {
-        take_back(&mut record, found, place.service.as_ref().map(|(uid, _)| *uid), true)?;
+        stuck += take_back(place, &mut record, found)?.stuck;
     }
     record.passed.retain(|passed| passed.agent != agent);
     place.keep(&record)?;
     if opened {
         place.open_for_daemon(&record)?;
     }
+    if stuck > 0 {
+        return Err(format!(
+            "{stuck} of what {} made in folders it was given could not be handed over, so the user is left",
+            user_of(agent)
+        ));
+    }
     Ok(theirs.len())
+}
+
+/// The agent's grants as this helper keeps them, a `given\t<r|rw>\t<path>` line each: what its card shows beside its
+/// settings, so one given and never written there is not out of sight.
+pub fn list(place: &Place, agent: &str) -> Result<String, String> {
+    let record = place.record()?;
+    Ok(record
+        .given
+        .iter()
+        .filter(|held| held.agent == agent)
+        .map(|held| format!("given\t{}\t{}\n", held.access.word(), held.path.display()))
+        .collect())
 }
 
 /// The folder to ask for, for a path the agent was refused at: the repository it is in (never looked for above a home
@@ -668,9 +709,10 @@ pub fn look(place: &Place, agent: &str, given: &Path) -> Result<String, String> 
     if open_dir(&at).is_err() {
         at.pop();
     }
-    let homes = homes();
+    let homes: Vec<(String, u32, PathBuf)> = accounts().into_iter().map(|(n, u, h, _)| (n, u, h)).collect();
     let own = own_of(&place.workspace, agent);
     let rules = Rules {
+        defs: place.defs,
         homes: &homes,
         nouride: &place.nouride,
         own: &own,
@@ -687,14 +729,15 @@ pub fn look(place: &Place, agent: &str, given: &Path) -> Result<String, String> 
         }
     }
     let record = place.record()?;
-    let held = record
+    if let Some(held) = record
         .given
         .iter()
-        .find(|held| held.agent == agent && inside(&folder, &held.path));
-    if let Some(held) = held {
+        .find(|held| held.agent == agent && inside(&folder, &held.path))
+    {
         return Ok(format!("folder={}\nhas={}\n", held.path.display(), held.access.word()));
     }
-    if let Some(why) = folder_rules::refused(&folder, &rules) {
+    let st = open_dir(&folder).ok().and_then(|fd| stat_fd(fd.as_raw_fd()).ok());
+    if let Some(why) = refusal_of(place, agent, &folder, st.as_ref()) {
         return Err(why);
     }
     Ok(format!("folder={}\nhas=-\n", folder.display()))
@@ -705,77 +748,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_record_reads_back_as_written_and_a_damaged_one_is_an_error() {
-        let record = Record {
-            given: vec![
-                Given {
-                    agent: "nouva".into(),
-                    access: Access::Write,
-                    opened: false,
-                    path: "/home/tester/projects".into(),
-                },
-                Given {
-                    agent: "nix".into(),
-                    access: Access::Read,
-                    opened: false,
-                    path: "/home/tester/photos 2026".into(),
-                },
-                Given {
-                    agent: "nouva".into(),
-                    access: Access::Write,
-                    opened: true,
-                    path: "/srv/data".into(),
-                },
-            ],
-            passed: vec![Passed {
-                agent: "nouva".into(),
-                path: "/home/tester".into(),
-            }],
-        };
-        assert_eq!(Record::parse(&record.render()).unwrap(), record);
-        assert!(Record::parse("given\tnouva\twx\t-\t/x\n").is_err());
-        assert!(Record::parse("something else\n").is_err());
-        assert_eq!(Record::parse("").unwrap(), Record::default());
-    }
-
-    #[test]
-    fn the_drop_in_opens_what_was_opened_and_goes_with_the_last() {
-        let mut record = Record {
-            given: vec![
-                Given {
-                    agent: "nouva".into(),
-                    access: Access::Write,
-                    opened: true,
-                    path: "/srv/data".into(),
-                },
-                Given {
-                    agent: "nouva".into(),
-                    access: Access::Write,
-                    opened: false,
-                    path: "/home/tester/projects".into(),
-                },
-            ],
-            passed: vec![],
-        };
-        let text = record.drop_in().unwrap();
-        assert!(text.contains("[Service]\nReadWritePaths=-/srv/data\n"));
-        assert!(!text.contains("/home/tester"));
-        record.given.remove(0);
-        assert_eq!(record.drop_in(), None);
-    }
-
-    #[test]
-    fn a_path_is_taken_whole_or_not_at_all() {
+    fn a_path_is_taken_whole_and_as_plain_text_or_not_at_all() {
         assert!(plain(Path::new("/home/tester/projects")).is_ok());
+        assert!(plain(Path::new("/home/tester/photos 2026")).is_ok());
         for bad in [
             "relative/dir",
             "/home/tester/../root",
             "/home/./tester",
             "/a\tb",
             "/a\nb",
+            "/a\rb",
+            "/a\u{7f}b",
         ] {
             assert!(plain(Path::new(bad)).is_err(), "{bad:?}");
         }
+        assert!(plain(Path::new(OsStr::from_bytes(b"/mnt/nas/caf\xe9"))).is_err());
         assert_eq!(
             above(Path::new("/home/tester/projects")),
             vec![

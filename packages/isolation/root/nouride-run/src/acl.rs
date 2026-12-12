@@ -140,6 +140,28 @@ impl Acl {
         ])
     }
 
+    /// The owning group's and others' entries held to what `umask` lets a new file have: a default ACL's base, so a file
+    /// made under it is no more open than the system's umask would leave it.
+    pub fn under_umask(&self, umask: u32) -> Acl {
+        let group = ((!umask >> 3) & 7) as u16;
+        let other = (!umask & 7) as u16;
+        Acl(self
+            .0
+            .iter()
+            .map(|entry| match entry.tag {
+                GROUP_OBJ => Entry {
+                    perm: entry.perm & group,
+                    ..*entry
+                },
+                OTHER => Entry {
+                    perm: entry.perm & other,
+                    ..*entry
+                },
+                _ => *entry,
+            })
+            .collect())
+    }
+
     /// `uid` given exactly `perm`, everyone else's rights as they were: each masked entry narrowed to what the old mask
     /// let it have, then the mask made what they and `uid` need.
     pub fn with_user(&self, uid: u32, perm: u16) -> Acl {
@@ -380,6 +402,14 @@ mod tests {
         ]);
         assert!(!masked.allows(1000, 1000, 2000, &[2000], X));
         assert!(masked.allows(1000, 1000, 2000, &[2000], R));
+    }
+
+    #[test]
+    fn a_default_acl_is_held_to_the_systems_umask() {
+        let base = Acl::from_mode(0o755).base();
+        assert_eq!(base.under_umask(0o022), Acl::from_mode(0o755));
+        assert_eq!(base.under_umask(0o077), Acl::from_mode(0o700));
+        assert_eq!(Acl::from_mode(0o775).base().under_umask(0o027), Acl::from_mode(0o750));
     }
 
     #[test]
