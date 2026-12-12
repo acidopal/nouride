@@ -163,7 +163,7 @@ impl Walk<'_> {
                 self.counts.stuck += 1;
                 return Err(std::io::Error::last_os_error());
             }
-            check(unsafe { libc::fchmod(fd, (st.st_mode & 0o7777) & !0o6022) })?;
+            shut(fd)?;
             changed = true;
         }
         Ok(changed)
@@ -239,6 +239,26 @@ impl Walk<'_> {
             }
         }
     }
+}
+
+/// What the agent made, once it is the owner's: no setuid or setgid, and neither its group nor others write it. With an
+/// ACL the mode's group bits are its mask, which every named user's rights pass through: taken off the mode, writing
+/// went from another agent given the same folder. The owning group's own entry loses it instead.
+fn shut(fd: RawFd) -> std::io::Result<()> {
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    check(unsafe { libc::fstat(fd, &mut st) })?;
+    let mode = st.st_mode & 0o7777;
+    if acl::read(fd, acl::ACCESS)?.is_none() {
+        return check(unsafe { libc::fchmod(fd, mode & !0o6022) }).map(|_| ());
+    }
+    check(unsafe { libc::fchmod(fd, mode & !0o6002) })?;
+    if let Some(now) = acl::read(fd, acl::ACCESS)? {
+        let shut = now.without_group_writing();
+        if shut != now {
+            acl::write(fd, acl::ACCESS, &shut)?;
+        }
+    }
+    Ok(())
 }
 
 /// An entry of `dir` opened, a folder or a regular file, never through a link; and its type and owner checked again on

@@ -655,8 +655,15 @@ fn taken_back_what_the_agent_made_is_the_persons_and_shut_to_others_writing() {
     for made in [format!("{dir}/made"), format!("{dir}/made/build.sh")] {
         let meta = fs::metadata(&made).unwrap();
         assert_eq!(meta.uid(), id("-u", PERSON), "{made} is the person's");
-        assert_eq!(meta.mode() & 0o022, 0, "{made} is shut to others' writing");
+        assert_eq!(
+            meta.mode() & 0o6002,
+            0,
+            "{made} is shut to others' writing, and runs as nobody else"
+        );
     }
+    // The person's group: with an ACL the mode's group bits are its mask, so it is tried, not read.
+    assert!(!ok(&as_user(GROUPMATE, &format!("echo g >> {dir}/made/build.sh"))));
+    assert!(!ok(&as_user(GROUPMATE, &format!("touch {dir}/made/new"))));
     assert!(!ok(&world.agent("fl", &format!("echo again >> {dir}/made/build.sh"))));
     // Read and write made read only: the same, before reading is given.
     assert!(ok(&world.grant("fl", &dir, false)));
@@ -666,6 +673,62 @@ fn taken_back_what_the_agent_made_is_the_persons_and_shut_to_others_writing() {
     assert!(!ok(&world.agent("fl", &format!("echo z >> {dir}/mine.txt"))));
     assert!(ok(&world.agent("fl", &format!("cat {dir}/mine.txt"))));
     assert!(ok(&world.revoke("fl", &dir)));
+}
+
+#[test]
+fn two_agents_writing_one_folder_keep_writing_what_the_other_made_after_it_goes() {
+    let world = world_or_skip!();
+    let dir = project("two-writing");
+    assert!(ok(&world.grant("fr", &dir, false)));
+    assert!(ok(&world.grant("fs", &dir, false)));
+    assert!(ok(&world.agent("fr", &format!("echo a > {dir}/by-fr.txt"))));
+    assert!(ok(&world.revoke("fr", &dir)));
+    assert_eq!(
+        fs::metadata(format!("{dir}/by-fr.txt")).unwrap().uid(),
+        id("-u", PERSON)
+    );
+    assert!(
+        ok(&world.agent("fs", &format!("echo b >> {dir}/by-fr.txt"))),
+        "the agent still given the folder writes what the other made"
+    );
+    assert!(
+        !ok(&as_user(GROUPMATE, &format!("echo c >> {dir}/by-fr.txt"))),
+        "the person's group does not"
+    );
+    assert!(ok(&world.revoke("fs", &dir)));
+}
+
+#[test]
+fn a_deleted_agent_whose_files_cannot_all_be_handed_over_keeps_its_user_however_often_it_is_asked() {
+    let world = world_or_skip!();
+    let dir = project("too-deep");
+    assert!(ok(&world.grant("fq", &dir, false)));
+    // Deeper than any hand-over goes.
+    assert!(ok(&world.agent(
+        "fq",
+        &format!("p={dir}/deep; i=0; while [ $i -lt 520 ]; do p=$p/d; i=$((i+1)); done; mkdir -p $p")
+    )));
+    for attempt in 1..=2 {
+        let out = world.client(&["remove", "--agent", "fq"]);
+        assert!(!ok(&out), "attempt {attempt}: {}", said(&out));
+        assert!(
+            said(&out).contains("could not be handed over, so the user is left"),
+            "attempt {attempt}: {}",
+            said(&out)
+        );
+        assert!(
+            Command::new("id").arg("nr-fq").output().unwrap().status.success(),
+            "attempt {attempt}: the user is kept"
+        );
+        assert!(
+            fs::read_to_string(RECORD).unwrap_or_default().contains("\tfq\trw\t"),
+            "attempt {attempt}: its grant is kept"
+        );
+    }
+    // What is left taken away by the person, the delete goes through.
+    sh(&format!("rm -rf {dir}/deep"));
+    let out = world.client(&["remove", "--agent", "fq"]);
+    assert!(ok(&out), "{}", said(&out));
 }
 
 #[test]
@@ -795,6 +858,61 @@ fn a_renamed_folder_of_keys_is_still_left_out_and_a_hard_link_is_only_read() {
     let listed = world.client(&["list", "--agent", "fp"]);
     assert_eq!(text(&listed.stdout), format!("given\trw\t{dir}\n"));
     assert!(ok(&world.revoke("fp", &dir)));
+    // Taken back and given again, or given to another agent: still left out.
+    assert!(ok(&world.grant("fp", &dir, false)));
+    assert!(!ok(&world.agent("fp", &format!("cat {dir}/aws-old/credentials"))));
+    assert!(ok(&world.grant("ft", &dir, false)));
+    assert!(!ok(&world.agent("ft", &format!("cat {dir}/aws-old/credentials"))));
+    assert!(ok(&world.revoke("fp", &dir)));
+    assert!(ok(&world.revoke("ft", &dir)));
+}
+
+/// An entry for `uid` with `perm`, set on `path` by hand as a person would with `setfacl -m u:<uid>:<perm>`.
+fn set_user_entry(path: &str, uid: u32, perm: u16) {
+    let mode = mode(path);
+    let bits = |shift: u32| ((mode >> shift) & 7) as u16;
+    let mut bytes = 2u32.to_le_bytes().to_vec();
+    for (tag, perm, id) in [
+        (0x01u16, bits(6), u32::MAX),
+        (0x02, perm, uid),
+        (0x04, bits(3), u32::MAX),
+        (0x10, bits(3) | perm, u32::MAX),
+        (0x20, bits(0), u32::MAX),
+    ] {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(perm.to_le_bytes());
+        bytes.extend(id.to_le_bytes());
+    }
+    let name = std::ffi::CString::new("system.posix_acl_access").unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let done = unsafe { libc::setxattr(c_path.as_ptr(), name.as_ptr(), bytes.as_ptr().cast(), bytes.len(), 0) };
+    assert_eq!(done, 0, "{}", std::io::Error::last_os_error());
+}
+
+#[test]
+fn an_entry_nourides_user_had_on_the_folder_stays_there_alone_when_the_grant_goes() {
+    let world = world_or_skip!();
+    let dir = project("had-service");
+    let secret = format!("{dir}/sub/secret.txt");
+    sh(&format!(
+        "echo s > {secret}; chmod 0600 {secret}; chown {PERSON}: {secret}"
+    ));
+    set_user_entry(&dir, world.service_uid, 5);
+    assert!(ok(&world.grant("fu", &dir, false)));
+    assert!(
+        named_users(&secret, "access").contains(&world.service_uid),
+        "the grant lets the daemon's file tools read"
+    );
+    assert!(ok(&world.revoke("fu", &dir)));
+    assert!(
+        named_users(&dir, "access").contains(&world.service_uid),
+        "the folder's own entry stays"
+    );
+    assert!(
+        !named_users(&secret, "access").contains(&world.service_uid),
+        "below it, what the grant put there goes with it"
+    );
+    assert!(!named_users(&format!("{dir}/sub"), "access").contains(&world.service_uid));
 }
 
 #[test]

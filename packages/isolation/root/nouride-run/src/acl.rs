@@ -162,6 +162,21 @@ impl Acl {
             .collect())
     }
 
+    /// Neither the owning group nor others write; the mask and every named entry as they were.
+    pub fn without_group_writing(&self) -> Acl {
+        Acl(self
+            .0
+            .iter()
+            .map(|entry| match entry.tag {
+                GROUP_OBJ | OTHER => Entry {
+                    perm: entry.perm & !W,
+                    ..*entry
+                },
+                _ => *entry,
+            })
+            .collect())
+    }
+
     /// `uid` given exactly `perm`, everyone else's rights as they were: each masked entry narrowed to what the old mask
     /// let it have, then the mask made what they and `uid` need.
     pub fn with_user(&self, uid: u32, perm: u16) -> Acl {

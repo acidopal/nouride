@@ -80,7 +80,7 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "other";
+  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -92,6 +92,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["holds-nouride", /^(?<path>.+) holds Nouride's own folder:/],
   ["holds-home", /^(?<path>.+) holds (?<name>[^ ]+)'s home:/],
   ["keys", /^(?<path>.+) holds keys \((?<name>[^)]+)\):/],
+  ["settings", /^(?<path>.+) is in (?<name>[^ ]+)'s settings \([^)]+\), which run as them:/],
   ["missing", /^There is no folder at (?<path>.+)\.$/],
   ["file", /^(?<path>.+) is a file: name the folder it is in\.$/],
   ["no-acl", /^The filesystem at (?<path>.+) keeps no ACLs/],

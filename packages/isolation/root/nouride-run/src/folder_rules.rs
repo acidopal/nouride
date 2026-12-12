@@ -152,6 +152,24 @@ pub fn home_of<'a>(path: &Path, rules: &'a Rules) -> Option<&'a str> {
         .map(|(name, _, _)| name.as_str())
 }
 
+/// The hidden folder at the top of an account's home that `path` is, or is in, with the account's name: what that
+/// account runs (`.config/git/config`'s hooks, `.local/bin` on its PATH, `.config/autostart`). Written by an agent, its
+/// code would run as that person.
+pub fn settings_of<'a>(path: &Path, rules: &'a Rules) -> Option<(&'a str, String)> {
+    rules.homes.iter().find_map(|(name, _, home)| {
+        if home == Path::new("/") {
+            return None;
+        }
+        let first = path.strip_prefix(home).ok()?.components().next()?;
+        match first {
+            Component::Normal(hidden) if hidden.as_bytes().starts_with(b".") => {
+                Some((name.as_str(), hidden.to_string_lossy().into_owned()))
+            }
+            _ => None,
+        }
+    })
+}
+
 /// Why `path` is not given to an agent, in a sentence; None where nothing here stands in the way.
 pub fn refused(path: &Path, rules: &Rules) -> Option<String> {
     let shown = path.display();
@@ -193,6 +211,11 @@ pub fn refused(path: &Path, rules: &Rules) -> Option<String> {
     if let Some(key) = key_in(path) {
         return Some(format!(
             "{shown} holds keys ({key}): no agent is given a credential folder."
+        ));
+    }
+    if let Some((name, hidden)) = settings_of(path, rules) {
+        return Some(format!(
+            "{shown} is in {name}'s settings ({hidden}), which run as them: no agent is given it. Name a project folder."
         ));
     }
     None
@@ -313,8 +336,33 @@ mod tests {
         );
         assert_eq!(said("/home/tester/.local/share/keyrings/x"), "/home/tester/.local/share/keyrings/x holds keys (.local/share/keyrings): no agent is given a credential folder.");
         // A name that only starts like one is not one.
-        assert_eq!(refused(Path::new("/home/tester/.sshfs"), &rules), None);
+        assert_eq!(refused(Path::new("/home/tester/projects/.sshfs"), &rules), None);
         assert_eq!(refused(Path::new("/home/tester/gh"), &rules), None);
+        // What a home's hidden folders hold runs as the person: settings, hooks, what is on their PATH.
+        for settings in [
+            "/home/tester/.config",
+            "/home/tester/.config/git",
+            "/home/tester/.local/bin",
+            "/home/tester/.cargo",
+            "/data/people/peb/.profile.d",
+        ] {
+            let (home, name, hidden) = if settings.starts_with("/data") {
+                ("/data/people/peb", "peb", ".profile.d")
+            } else {
+                (
+                    "/home/tester",
+                    "tester",
+                    settings.trim_start_matches("/home/tester/").split('/').next().unwrap(),
+                )
+            };
+            assert!(settings.starts_with(home));
+            assert_eq!(
+                said(settings),
+                format!("{settings} is in {name}'s settings ({hidden}), which run as them: no agent is given it. Name a project folder.")
+            );
+        }
+        // A hidden folder inside a project is the project's.
+        assert_eq!(refused(Path::new("/home/tester/projects/.github"), &rules), None);
     }
 
     #[test]

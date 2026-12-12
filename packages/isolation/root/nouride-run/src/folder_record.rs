@@ -159,13 +159,13 @@ impl Record {
         Some(out)
     }
 
-    /// The folders of keys a grant's walks left out.
-    pub fn skips_of(&self, agent: &str, grant: &std::path::Path) -> Vec<(u64, u64)> {
-        self.skipped
-            .iter()
-            .filter(|s| s.agent == agent && s.grant == grant)
-            .map(|s| s.inode)
-            .collect()
+    /// Every folder of keys a walk left out, whichever agent's grant found it: renamed by one agent, a folder of keys
+    /// is still one for the next, and after its grant is taken back.
+    pub fn skips(&self) -> Vec<(u64, u64)> {
+        let mut all: Vec<(u64, u64)> = self.skipped.iter().map(|s| s.inode).collect();
+        all.sort_unstable();
+        all.dedup();
+        all
     }
 }
 
@@ -226,10 +226,7 @@ mod tests {
         assert!(Record::parse("skip\tnouva\t12\t/x\n").is_err());
         assert!(Record::parse("something else\n").is_err());
         assert_eq!(Record::parse("").unwrap(), Record::default());
-        assert_eq!(
-            record.skips_of("nouva", std::path::Path::new("/home/tester/projects")),
-            vec![(2049, 1234567)]
-        );
+        assert_eq!(record.skips(), vec![(2049, 1234567)]);
     }
 
     #[test]

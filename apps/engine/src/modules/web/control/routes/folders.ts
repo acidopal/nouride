@@ -50,6 +50,8 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return `${path} holds ${name}'s home: name a folder inside it.`;
     case "keys":
       return `${path} holds keys (${name}): no agent is given a folder of keys.`;
+    case "settings":
+      return `${path} is in ${name}'s settings, which run as them: no agent is given it. Name a project folder.`;
     case "missing":
       return `There is no folder at ${path}.`;
     case "file":

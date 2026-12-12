@@ -522,7 +522,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
             )
         })?;
     }
-    let mut skip = record.skips_of(agent, &path);
+    let mut skip = record.skips();
     // Read and write made read only: what the agent made there is handed over first, as when one is taken away.
     if before.as_ref().is_some_and(|held| held.access == Access::Write) && access == Access::Read {
         let kept = |_: &Path| Kept {
@@ -606,11 +606,14 @@ fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts
             .collect();
         let any: Vec<PathBuf> = record.given.iter().map(|held| held.path.clone()).collect();
         // Nouride's own user passes through toward another grant below too, not only reads inside one.
+        // What was there before the grant is the folder's own entry, kept there alone: below it the grant put the same
+        // entry on every file, and kept, Nouride's own user went on reading files it never could, 0600 ones too.
         let kept = |at: &Path| Kept {
-            owner: found.had_owner || writing.iter().any(|other| inside(at, other)),
-            service: found.had_service || any.iter().any(|other| inside(at, other) || inside(other, at)),
+            owner: (found.had_owner && at == found.path) || writing.iter().any(|other| inside(at, other)),
+            service: (found.had_service && at == found.path)
+                || any.iter().any(|other| inside(at, other) || inside(other, at)),
         };
-        let skip = record.skips_of(&found.agent, &found.path);
+        let skip = record.skips();
         counts = folder_walk::walk(
             &top,
             &found.path,
@@ -619,9 +622,7 @@ fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts
             &skip,
         );
     }
-    record
-        .skipped
-        .retain(|skipped| !(skipped.agent == found.agent && skipped.grant == found.path));
+    // The folders of keys it left out stay in the record: the next grant of this folder, to any agent, leaves them out.
     let mut left = Vec::new();
     for passed in std::mem::take(&mut record.passed) {
         let theirs = passed.agent == found.agent || passed.agent == SERVICE;
@@ -666,7 +667,13 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     let opened = theirs.iter().any(|held| held.opened);
     let mut stuck = 0;
     for found in &theirs {
-        stuck += take_back(place, &mut record, found)?.stuck;
+        let counts = take_back(place, &mut record, found)?;
+        // Kept while anything of the agent's is left there: dropped, a delete asked again found nothing to walk and
+        // freed the user's number with its files still in the person's folder.
+        if counts.stuck > 0 {
+            record.given.push(found.clone());
+            stuck += counts.stuck;
+        }
     }
     record.passed.retain(|passed| passed.agent != agent);
     place.keep(&record)?;
