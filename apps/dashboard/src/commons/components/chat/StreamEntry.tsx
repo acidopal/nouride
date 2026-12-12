@@ -6,7 +6,7 @@
 import type { ChatTurn } from "@nouride/wire";
 import type { Entry } from "@/commons/lib/interleave";
 import { eventWords } from "@/commons/lib/event-words";
-import { PersonMessage } from "./PersonMessage";
+import { RoomLine } from "./PersonMessage";
 import { EventPill } from "./EventPill";
 import { LiveTurnView, TurnView, UserBubble } from "./Turn";
 
@@ -31,7 +31,7 @@ export function StreamEntry({ entry, motion, at, onChoose }: { entry: Entry; mot
       so a message two agents answered is one bubble and a message nobody answered
       is still a bubble.
     */
-    return at.elsewhere ? <PersonMessage name={entry.message.senderName} text={entry.message.text} motion={motion} /> : <UserBubble text={entry.message.text} sessionId={at.transcriptId} motion={motion} />;
+    return at.elsewhere ? <RoomLine message={entry.message} motion={motion} /> : <UserBubble text={entry.message.text} sessionId={at.transcriptId} motion={motion} />;
   }
   if (entry.kind === "event") return <EventPill event={entry.event} words={eventWords(entry.event, { viewer: at.viewer, nameOf: at.nameOf })} motion={motion} />;
   const asker = at.elsewhere ? (entry.turn.senderName ?? "") : undefined;
