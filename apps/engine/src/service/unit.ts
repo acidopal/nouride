@@ -1,8 +1,8 @@
 /**
  * Why `Environment=HOME` is in the hardening block below.
  *
- * `ProtectHome=read-only` means the service user's real home cannot be written, and every tool an
- * agent runs wants to write there. Found by reading job logs: `ssh` opened *every* background job
+ * `ProtectSystem=strict` leaves the service user's real home read-only wherever it is outside the install and `/home`,
+ * and every tool an agent runs wants to write there. Found by reading job logs: `ssh` opened *every* background job
  * with "Failed to add the host to the list of known hosts (/home/nouride/.ssh/known_hosts)". Harmless
  * on its own — ssh proceeds — but host keys were never remembered, `accept-new` re-accepted on every
  * connection, and that line was the first thing in every failure report on the box. `git config`, the
@@ -158,12 +158,15 @@ function standardHardening(privateTmp: string, workingDir: string, systemdVersio
 # radius of the *daemon itself* should be bounded.
 NoNewPrivileges=true
 ${privateTmp}ProtectSystem=strict
-ProtectHome=read-only
 # The one path it must write: data/ and agents/ live here.
 ReadWritePaths=${workingDir}
+# And /home, where people keep the folders they give an agent (\`nouride agent folder add\`). Each agent's
+# commands run as its own user, whose rights are the wall there: it writes a folder it was given and
+# nothing else. Read-only, a folder given could be read and never written, whatever its rights said.
+ReadWritePaths=-/home
 
-# ProtectHome above makes the real home read-only, so HOME points at the writable directory
-# instead: ssh known_hosts, git config and tool caches all live under it.
+# ProtectSystem above makes the service user's real home read-only, so HOME points at the writable
+# directory instead: ssh known_hosts, git config and tool caches all live under it.
 Environment=HOME=${agentHome(workingDir)}
 ProtectKernelTunables=true
 ProtectKernelModules=true

@@ -217,11 +217,14 @@ describe("systemdUnit", () => {
     for (const directive of [
       "NoNewPrivileges=true",
       "ProtectSystem=strict",
-      "ProtectHome=read-only",
       "RestrictSUIDSGID=true",
     ]) {
       expect(unit).toContain(directive);
     }
+    // /home is not read-only to the service: a person's folder given to an agent is written there as the agent's own
+    // user, whose rights are the wall: a person who tried Nouride left when an agent could not write the folder it was given.
+    expect(unit).not.toContain("ProtectHome");
+    expect(unit).toMatch(/^ReadWritePaths=-\/home$/m);
     // /tmp is private either way — see the tmpfs tests below for which spelling and why.
     expect(unit).toMatch(/PrivateTmp=true|TemporaryFileSystem=\/tmp:/);
     // ProtectSystem=strict makes everything read-only, so without this the daemon cannot write
@@ -416,10 +419,10 @@ describe("privileged units", () => {
     for (const directive of [
       "NoNewPrivileges=true",
       "ProtectSystem=strict",
-      "ProtectHome=read-only",
       "RestrictSUIDSGID=true",
       "RestrictNamespaces=true",
       "ReadWritePaths=/srv/nouride",
+      "ReadWritePaths=-/home",
     ]) {
       expect(unit).toContain(directive);
     }
