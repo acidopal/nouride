@@ -4,7 +4,7 @@
  * agents share Nouride's own user. The helper's answers are read by `@nouride/isolation`.
  */
 
-import { clientPrefix, grantCommand, grantOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsersFinding } from "@nouride/isolation";
+import { clientPrefix, grantCommand, grantOf, listCommand, listOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsersFinding } from "@nouride/isolation";
 import { dirname, fileExists, passwdHome, runCommand, runShortSync, userNameOf } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
@@ -18,6 +18,7 @@ import type { DaemonRestart } from "@/modules/update/restart.ts";
 /** A grant walks the folder's whole tree, as root, which on a large one takes a while. */
 const GRANT_TIMEOUT_MS = 15 * 60_000;
 const SANDBOX = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, maxOutputBytes: 64 * 1024 };
+const LOOK_TIMEOUT_MS = 3_000;
 
 /** Read and search, and write where it is to be written, as the agent's own user (`$2` is `write` or `read`). */
 const REACHES = 'test -d "$1" && test -r "$1" && test -x "$1" && { [ "$2" != write ] || test -w "$1"; }';
@@ -28,8 +29,13 @@ async function folderHost(finding: AgentUsersFinding): Promise<FolderHost> {
     const helper: FolderHelper = {
       grant: async (agentId, path, readOnly) => grantOf(await runCommand(grantCommand(users, agentId, path, readOnly), { ...SANDBOX, timeoutMs: GRANT_TIMEOUT_MS })),
       revoke: async (agentId, path) => revokeOf(await runCommand(revokeCommand(users, agentId, path), { ...SANDBOX, timeoutMs: GRANT_TIMEOUT_MS })),
-      // Asked by a gate, which answers at once: `look` only reads a few folders' entries.
-      look: (agentId, path) => lookOf(runShortSync(lookCommand(users, agentId, path), 10_000)),
+      list: async (agentId) => {
+        const listed = listOf(await runCommand(listCommand(users, agentId), SANDBOX));
+        return listed.how === "list" ? listed.given.map((held) => ({ path: held.path, access: held.access === "rw" ? ("write" as const) : ("read" as const) })) : null;
+      },
+      // Asked by a gate, which answers at once: `look` reads a few folders' entries, and a folder that does not answer
+      // in three seconds (a mount that hangs) is no folder to ask for.
+      look: (agentId, path) => lookOf(runShortSync(lookCommand(users, agentId, path), LOOK_TIMEOUT_MS)),
       reaches: async (agentId: string, path: string, access: FolderAccess) => {
         const prefix = clientPrefix(users, agentId, { cwd: "/", landlock: "off", writable: [] });
         return (await runCommand([...prefix, "sh", "-c", REACHES, "sh", path, access], SANDBOX)).exitCode === 0;
@@ -53,7 +59,7 @@ export async function buildFolders(input: {
   files: FileService;
   config: GlobalConfig;
   finding: AgentUsersFinding;
-  approvals: Pick<SqliteApprovalGate, "deniedReasons">;
+  approvals: Pick<SqliteApprovalGate, "deniedReasons" | "get">;
   ctx: Pick<DaemonContext, "restartSeconds">;
   pipeline: () => { restart?: Pick<DaemonRestart, "request"> };
 }): Promise<{ folders: Folders; folderAsks: FolderAsks }> {
@@ -65,7 +71,11 @@ export async function buildFolders(input: {
     restart: ({ by, agentId, folder, followUp }) => restartToOpen(input.pipeline(), { by, agentId, folder, ...(followUp ? { followUp } : {}) }),
     restartSeconds: () => input.ctx.restartSeconds ?? null,
   });
-  const folderAsks = createFolderAsks({ folders, denied: (gatewayId, chatId, since) => input.approvals.deniedReasons(gatewayId, chatId, "folder", since) });
+  const folderAsks = createFolderAsks({
+    folders,
+    denied: (gatewayId, chatId, since) => input.approvals.deniedReasons(gatewayId, chatId, "folder", since),
+    approval: (id) => input.approvals.get(id),
+  });
   return { folders, folderAsks };
 }
 

@@ -14,10 +14,14 @@ export function canSentence(name: string, path: string, access: FolderAccess): s
   return `${name} can ${access === "write" ? "read and write" : "read"} ${path}.`;
 }
 
-/** "Nouva asks to read and write /home/peb/projects." */
-export function askSentence(name: string, path: string, access: FolderAccess, opens: boolean): string {
-  const asks = `${name} asks to ${access === "write" ? "read and write" : "read"} ${path}`;
-  return opens ? `${asks} (Nouride restarts once to open it).` : `${asks}.`;
+/**
+ * The one question for each folder a call needs: "Nouva asks to read and write /home/peb/projects.", "Nouva asks to
+ * read and write /a and /b, and to read /c." What a yes gives is exactly what it names (`tools/folder-ask.ts`).
+ */
+export function askSentence(name: string, folders: readonly { folder: string; access: FolderAccess }[]): string {
+  const named = (access: FolderAccess) => folders.filter((one) => one.access === access).map((one) => one.folder).join(" and ");
+  const parts = [named("write") && `to read and write ${named("write")}`, named("read") && `to read ${named("read")}`].filter(Boolean);
+  return `${name} asks ${parts.join(", and ")}.`;
 }
 
 /** Said before the restart that opens a folder for Nouride's own service: when, and about how long, measured. */
@@ -26,6 +30,16 @@ export function opensSentence(path: string, seconds: number | null): string {
 }
 
 export const OPENING = "Opens when Nouride restarts.";
+
+/** A folder the helper gave and no line of the agent's settings names: its rights are on it still. */
+export function strayedSentence(name: string, path: string): string {
+  return `${name} was let into ${path}, which its settings no longer name. Remove takes it back.`;
+}
+
+/** A grant whose answer never came (its time ran out): the helper may have gone on, and its list says. */
+export function unknownSentence(name: string, path: string): string {
+  return `Letting ${name} into ${path} took too long to be sure of. Its Folders card says whether it is in.`;
+}
 
 /** "Nouva is not let into /home/peb/photos.", where each agent is its own user and the helper can let it in. */
 export function closedSentence(name: string, path: string): string {
@@ -66,7 +80,7 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "container" | "path" | "old" | "other";
+  | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -85,7 +99,9 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["nested", /^The agent already has (?<name>.+), which holds (?<path>.+)\.$/],
   ["around", /^The agent can write (?<name>.+), inside (?<path>.+): take that one away first/],
   ["unit", /^(?<path>.+) cannot be opened for writing where Nouride runs:/],
-  ["shared-closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+?)\.( |$)/],
+  ["shared-closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+?)\. Installed with its installer, /],
+  ["closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+)\.$/],
+  ["late", /^Letting (?<name>.+?) into (?<path>.+) took too long to be sure of\./],
   ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
   ["path", /^"(?<path>.+)" is not a full path:/],
   ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],

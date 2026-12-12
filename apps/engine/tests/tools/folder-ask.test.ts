@@ -1,9 +1,10 @@
 /**
  * An agent asks for a folder outside its own (`tools/folder-ask.ts`, `folder`): its file tools refused at one raise the
  * question themselves, and `folder` asks for what its commands or its coding CLI's own tools were refused at. One
- * question for the folder, never file by file, at every level and of an admin; a yes gives it and the call goes on; a no
- * is not asked again in the conversation; a path no folder can be asked for is refused with why, nobody asked. Through
- * the executor's own caller, a real registry and file writer, and a stand-in root helper.
+ * question for the call, naming each folder, never file by file, at every level and of an admin; a yes to that very
+ * question gives exactly what it named, and the call made again goes on, gated as any; a no is not asked again in the
+ * conversation; a path no folder can be asked for is refused with why, nobody asked. Through the executor's own caller,
+ * a real registry and file writer, and a stand-in root helper.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -11,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import { skipsApproval } from "@nouride/policy";
-import type { GlobalConfig, ToolCall } from "@nouride/shared";
+import type { ApprovalRequest, GlobalConfig, Tool, ToolCall, ToolContext } from "@nouride/shared";
 import { lends } from "@/modules/external-agents/lent-tools.ts";
 import { foldersLine } from "@/modules/external-agents/instruction.ts";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
@@ -22,7 +23,7 @@ import { FileService } from "@/modules/setup/files.ts";
 import { Folders, type FolderHelper } from "@/modules/setup/folders.ts";
 import { adminOnly } from "@/modules/tools/approval-answerers.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
-import { createFolderAsks } from "@/modules/tools/folder-ask.ts";
+import { createFolderAsks, withFolderAsk } from "@/modules/tools/folder-ask.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { execHint } from "@/modules/tools/builtins/exec-hints.ts";
 import { createBuiltinTools, resolveToolset } from "@/modules/tools/registry.ts";
@@ -37,6 +38,10 @@ let registry: AgentRegistry;
 let denials: string[] = [];
 let granted: string[] = [];
 let looked: { folder: string; has: "r" | "rw" | null } | { refused: string };
+/** The folder the stand-in helper finds for a path: `looked`, or one of `others` the path is in. */
+let others: string[] = [];
+/** The questions a person answered, by id, as the approvals table keeps them. */
+let answers: Map<string, Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason">>;
 
 const helper: FolderHelper = {
   grant: async (agentId, path, readOnly) => {
@@ -44,8 +49,13 @@ const helper: FolderHelper = {
     return { how: "given", folder: path, replaced: [] };
   },
   revoke: async () => ({ how: "revoked" }),
-  look: () => ("refused" in looked ? { how: "refused", why: looked.refused } : { how: "folder", ...looked }),
+  look: (_agentId, path) => {
+    const other = others.find((one) => path.startsWith(`${one}/`));
+    if (other) return { how: "folder", folder: other, has: null };
+    return "refused" in looked ? { how: "refused", why: looked.refused } : { how: "folder", ...looked };
+  },
   reaches: async () => true,
+  list: async () => [],
 };
 
 beforeEach(async () => {
@@ -62,13 +72,15 @@ beforeEach(async () => {
   denials = [];
   granted = [];
   looked = { folder: project, has: null };
+  others = [];
+  answers = new Map();
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function parts() {
   const files = new FileService({ agentsDir: join(root, "agents"), configPath: join(root, "config.toml"), registry, config: {} as GlobalConfig, audit: { record: () => {} } as never });
   const folders = new Folders({ registry, files, host: { kind: "users", helper }, places: { nouride: join(root, "install", ".nouride"), workspaceDir: join(root, "install", ".nouride", "workspace") } });
-  const asks = createFolderAsks({ folders, denied: () => denials });
+  const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null });
   return { asks, folderTool: createFolderTool(asks) };
 }
 
@@ -83,7 +95,9 @@ async function call(name: string, args: Record<string, unknown>, answer: "approv
     request: async (ask: ApprovalAsk) => {
       asked.push(ask);
       if (answer === "denied") denials.push(ask.reason);
-      return answer === "approved" ? { status: "approved", id: "apr_1", by: "gading", decision: "allow-once" } : { status: "denied" };
+      const id = `apr_${answers.size + 1}`;
+      answers.set(id, { agentId: ask.agentId, status: answer, ...(ask.hardlineClass ? { hardlineClass: ask.hardlineClass } : {}), reason: ask.reason });
+      return answer === "approved" ? { status: "approved", id, by: "gading", decision: "allow-once" } : { status: "denied" };
     },
     previewOf: () => null,
   };
@@ -108,17 +122,21 @@ async function call(name: string, args: Record<string, unknown>, answer: "approv
 const pack = () => readFileSync(join(root, "agents", "nix", "config.toml"), "utf8");
 
 describe("a file tool refused at a folder outside the agent's own asks for it itself", () => {
-  test("one question for the folder, at every level and of an admin; allowed, it is given and the write goes on", async () => {
+  test("one question for the folder, at every level and of an admin; allowed, it is given, and the call made again writes", async () => {
     const { result, asked } = await call("write", { path: join(project, "notes.md"), content: "meeting notes\n" });
     expect(asked).toHaveLength(1);
     expect(asked[0]).toMatchObject({ tool: "write", grantable: false, hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
     expect(skipsApproval("trusted", "folder")).toBe(false);
     expect(adminOnly({ hardlineClass: "folder" })).toBe(true);
     expect(granted).toEqual([`nix ${project}`]);
-    expect(result.isError).toBe(false);
-    expect(result.content.startsWith(`Nix can read and write ${project}.`)).toBe(true);
-    expect(readFileSync(join(project, "notes.md"), "utf8")).toBe("meeting notes\n");
+    expect(result).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    // The yes gave the folder and nothing else: the write is the next call's, gated as any is.
+    expect(existsSync(join(project, "notes.md"))).toBe(false);
     expect(pack()).toContain(`roots = ["${project}"]`);
+    const again = await call("write", { path: join(project, "notes.md"), content: "meeting notes\n" });
+    expect(again.asked).toEqual([]);
+    expect(again.result.isError).toBe(false);
+    expect(readFileSync(join(project, "notes.md"), "utf8")).toBe("meeting notes\n");
   });
 
   test("a read asks to read, and is given to read only", async () => {
@@ -126,8 +144,70 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const { result, asked } = await call("read", { path: join(project, "a.txt") });
     expect(asked[0]?.reason).toBe(`Nix asks to read ${project}.`);
     expect(granted).toEqual([`nix ${project} read`]);
-    expect(result.content).toContain("hello");
+    expect(result.content).toBe(`Nix can read ${project}. Make the same call again to go on.`);
     expect(pack()).toContain(`read_only_roots = ["${project}"]`);
+    expect((await call("read", { path: join(project, "a.txt") })).result.content).toContain("hello");
+  });
+
+  test("a call that names two folders asks once, for both, and a yes gives both and nothing more", async () => {
+    const photos = join(root, "people", "peb", "photos");
+    mkdirSync(photos, { recursive: true });
+    others = [photos];
+    const { result, asked } = await call("read", { paths: [join(project, "a.txt"), join(photos, "b.jpg"), join(project, "c.txt")] });
+    expect(asked.map((one) => one.reason)).toEqual([`Nix asks to read ${project} and ${photos}.`]);
+    expect(granted).toEqual([`nix ${project} read`, `nix ${photos} read`]);
+    expect(result.content).toBe(`Nix can read ${project}. Nix can read ${photos}. Make the same call again to go on.`);
+    const mixed = await call("write", { path: join(root, "people", "peb", "other", "x.md"), content: "x" });
+    expect(mixed.asked).toHaveLength(1);
+    expect(mixed.asked[0]?.reason).toBe(`Nix asks to read and write ${project}.`);
+  });
+
+  test("a yes that is not to this very question gives nothing", async () => {
+    const { asks } = parts();
+    const question = asks.toAsk({ agentId: "nix", gatewayId: "telegram:nix", chatId: "555" }, [{ path: join(project, "a"), access: "write" }]);
+    if (!("folders" in question)) throw new Error("expected a question");
+    const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceRoots: [workspace] } as unknown as ToolContext;
+    const tries: [string, Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason">][] = [
+      ["other question", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read ${project}.` }],
+      ["other class", { agentId: "nix", status: "approved", hardlineClass: "config", reason: question.reason }],
+      ["other agent", { agentId: "nox", status: "approved", hardlineClass: "folder", reason: question.reason }],
+      ["not answered yes", { agentId: "nix", status: "denied", hardlineClass: "folder", reason: question.reason }],
+    ];
+    for (const [id, row] of tries) {
+      answers.set(id, row);
+      expect({ id, given: await asks.give({ ...ctx, approved: { id } }, question) }).toEqual({ id, given: { ok: false, error: "Nothing was given: no admin's yes to this question was found. Ask again." } });
+    }
+    expect(await asks.give(ctx, question)).toMatchObject({ ok: false });
+    expect(granted).toEqual([]);
+  });
+
+  test("the folder question comes before the tool's own, and its yes never runs the tool's call", async () => {
+    const { asks } = parts();
+    const ran: string[] = [];
+    const inner: Tool = {
+      requiresApproval: false,
+      definition: { name: "write", description: "", parameters: { type: "object", properties: {} } },
+      fixedList: () => ({ class: "config", reason: "writes a config" }),
+      execute: async (args) => {
+        ran.push(String(args.path));
+        return { content: "written", isError: false };
+      },
+    };
+    const tool = withFolderAsk("write", inner, asks);
+    const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceDir: workspace, workspaceRoots: [workspace], ownFolders: [workspace] } as unknown as ToolContext;
+    const args = { path: join(project, "config.toml"), content: "x" };
+    expect(tool.fixedList!(args, ctx)).toEqual({ class: "folder", reason: `Nix asks to read and write ${project}.` });
+    answers.set("apr_1", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
+    expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
+    expect(ran).toEqual([]);
+    // Given, the call made again meets the tool's own question.
+    expect(tool.fixedList!(args, ctx)).toEqual({ class: "config", reason: "writes a config" });
+  });
+
+  test("more paths outside its folders than one call may ask about are refused, nobody asked", async () => {
+    const { result, asked } = await call("read", { paths: ["/a/1", "/b/2", "/c/3", "/d/4"] });
+    expect(asked).toEqual([]);
+    expect(result.content).toBe("/a/1 is outside your folders. That call names 4 paths outside your folders: ask for the folder they are in with `folder` first.");
   });
 
   test("denied: nothing given or written, and the same folder is not asked again in the conversation", async () => {
@@ -157,6 +237,7 @@ describe("`folder`, for what the file tools do not see", () => {
     const { result, asked } = await call("folder", { path: join(project, "app", "src"), access: "write" });
     expect(asked[0]).toMatchObject({ tool: "folder", grantable: false, hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
     expect(result.content).toBe(`Nix can read and write ${project}. Go on with what you were doing there.`);
+    expect(granted).toEqual([`nix ${project}`]);
     looked = { refused: "/etc is the system's own: no agent is given it." };
     const refused = await call("folder", { path: "/etc", access: "read" });
     expect(refused.asked).toEqual([]);

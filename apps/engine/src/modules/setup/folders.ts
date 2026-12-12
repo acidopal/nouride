@@ -25,6 +25,8 @@ import {
   OLD_HELPER,
   OPENING,
   opensSentence,
+  strayedSentence,
+  unknownSentence,
   privacySentence,
   sharedClosedSentence,
   type FolderAccess,
@@ -34,7 +36,9 @@ export type { FolderAccess };
 
 /** The root helper's word, as `boot/agent-folders.ts` reads it. */
 export interface FolderHelper {
-  grant(agentId: string, path: string, readOnly: boolean): Promise<{ how: "given" | "opens"; folder: string; replaced: string[] } | { how: "old" } | { how: "refused"; why: string }>;
+  grant(agentId: string, path: string, readOnly: boolean): Promise<{ how: "given" | "opens"; folder: string; replaced: string[] } | { how: "old" } | { how: "unknown" } | { how: "refused"; why: string }>;
+  /** The agent's grants as the helper keeps them; null where it cannot say (an earlier release's helper). */
+  list(agentId: string): Promise<{ path: string; access: FolderAccess }[] | null>;
   revoke(agentId: string, path: string): Promise<{ how: "revoked" | "absent" } | { how: "old" } | { how: "refused"; why: string }>;
   /** At once: a tool's gate asks it before a person is asked (`tools/folder-ask.ts`). */
   look(agentId: string, path: string): { how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string };
@@ -52,7 +56,8 @@ export type FolderHost = { kind: "users"; helper: FolderHelper } | { kind: "mac"
 export interface FolderRow {
   path: string;
   access: FolderAccess;
-  state: "ready" | "opening" | "closed" | "privacy" | "missing";
+  /** `stray`: given by the helper and in no line of the agent's settings (a save that failed, a line deleted by hand). */
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray";
   /** The state in a sentence, or null where it is ready. */
   said: string | null;
   fix: "grant" | "check" | null;
@@ -128,6 +133,12 @@ export class Folders {
     return this.deps.registry.get(agentId)?.config.displayName ?? agentId;
   }
 
+  /** The folders the agent's settings name now: a turn's own were read when it began, before one given in it. */
+  held(agentId: string): { write: readonly string[]; read: readonly string[] } {
+    const config = this.deps.registry.get(agentId)?.config;
+    return { write: config?.workspaceRoots ?? [], read: config?.workspaceReadOnlyRoots ?? [] };
+  }
+
   /** Each folder the agent has beside its own, with its state; null where there is no such agent. */
   async list(agentId: string): Promise<FolderRow[] | null> {
     const agent = this.deps.registry.get(agentId);
@@ -136,7 +147,14 @@ export class Folders {
       ...agent.config.workspaceRoots.map((path) => ({ path, access: "write" as const })),
       ...agent.config.workspaceReadOnlyRoots.map((path) => ({ path, access: "read" as const })),
     ];
-    return await Promise.all(rows.map(async ({ path, access }) => ({ path, access, ...(await this.stateOf(agentId, path, access)) })));
+    const listed = await Promise.all(rows.map(async ({ path, access }) => ({ path, access, ...(await this.stateOf(agentId, path, access)) })));
+    // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
+    const host = this.deps.host;
+    const kept = host.kind === "users" ? ((await host.helper.list(agentId)) ?? []) : [];
+    const strays = kept
+      .filter((held) => !rows.some((row) => row.path === held.path))
+      .map((held) => ({ path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(this.nameOf(agentId), held.path), fix: null }));
+    return [...listed, ...strays];
   }
 
   private async stateOf(agentId: string, path: string, access: FolderAccess): Promise<Omit<FolderRow, "path" | "access">> {
@@ -167,9 +185,10 @@ export class Folders {
   /**
    * The folder to ask for, for a path the agent was refused at: the repository it is in, else the folder named, or the
    * one of the agent's own that holds it already (`has`). Where each agent is its own user the helper looks, as root,
-   * since a folder behind a person's home is closed to Nouride's own user.
+   * since a folder behind a person's home is closed to Nouride's own user. Where nothing here can let the agent in, a
+   * folder Nouride's own user does not reach as `access` asks is refused before anyone is asked: a yes would give nothing.
    */
-  look(agentId: string, given: string): { folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string } {
+  look(agentId: string, given: string, access: FolderAccess = "read"): { folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string } {
     const checked = this.check(agentId, given);
     const path = "path" in checked ? checked.path : fullPath(given);
     if (!path) return checked as { refused: FolderRefusal; error: string };
@@ -187,7 +206,10 @@ export class Folders {
     const held = [...agent.config.workspaceRoots.map((root) => [root, "write"] as const), ...agent.config.workspaceReadOnlyRoots.map((root) => [root, "read"] as const)].find(([root]) => within(folder, root));
     if (held) return { folder: held[0], has: held[1] };
     const again = this.check(agentId, folder);
-    return "path" in again ? { folder, has: null } : again;
+    if (!("path" in again)) return again;
+    const reach = folderReach(folder);
+    const reaches = reach === "privacy" || reach === "writable" || (access === "read" && reach !== "closed");
+    return reaches ? { folder, has: null } : { refused: "refused", error: sharedClosedSentence(host.user, folder, host.kind === "shared") };
   }
 
   /**
@@ -205,6 +227,7 @@ export class Folders {
     if (host.kind === "users") {
       const granted = await host.helper.grant(input.agentId, path, input.access === "read");
       if (granted.how === "old") return { ok: false, refused: "old", error: OLD_HELPER };
+      if (granted.how === "unknown") return { ok: false, refused: "refused", error: unknownSentence(name, path) };
       if (granted.how === "refused") return { ok: false, refused: "refused", error: granted.why };
       ({ folder: path, replaced } = granted);
       opens = granted.how === "opens";
@@ -217,7 +240,11 @@ export class Folders {
       if (!reaches) return { ok: false, refused: "refused", error: sharedClosedSentence(host.user, path, host.kind === "shared") };
     }
     const saved = await this.write(input.agentId, input.actor, (lists, same) => moved(lists, same, path, input.access, replaced), { added: path, access: input.access, ...input.details });
-    if (saved) return saved;
+    if (saved) {
+      // Given and not written: taken back, so no right is left that its card does not show.
+      if (host.kind === "users") await host.helper.revoke(input.agentId, path);
+      return saved;
+    }
     let said = canSentence(name, path, input.access);
     if (opens) said = this.open(input, path);
     else if (host.kind !== "users") said = (await this.stateOf(input.agentId, path, input.access)).said ?? said;
@@ -237,13 +264,15 @@ export class Folders {
     const agent = this.deps.registry.get(input.agentId);
     if (!agent) return { ok: false, refused: "agent", error: `No agent called "${input.agentId}".` };
     const path = fullPath(input.path) ?? input.path.trim();
-    const access: FolderAccess | null = agent.config.workspaceRoots.includes(path) ? "write" : agent.config.workspaceReadOnlyRoots.includes(path) ? "read" : null;
-    if (!access) return { ok: false, refused: "unknown", error: `${path} is not one of ${input.agentId}'s folders.` };
+    let access: FolderAccess | null = agent.config.workspaceRoots.includes(path) ? "write" : agent.config.workspaceReadOnlyRoots.includes(path) ? "read" : null;
     const host = this.deps.host;
     if (host.kind === "users") {
+      // Taken back whether or not a line names it: one the helper gave and no line names is a stray the card shows.
       const revoked = await host.helper.revoke(input.agentId, path);
       if (revoked.how === "refused") return { ok: false, refused: "refused", error: revoked.why };
+      if (revoked.how === "revoked") access ??= "write";
     }
+    if (!access) return { ok: false, refused: "unknown", error: `${path} is not one of ${input.agentId}'s folders.` };
     const gone = (lists: Lists, same: Same) => ({ write: lists.write.filter((one) => !same(one, path)), read: lists.read.filter((one) => !same(one, path)) });
     const saved = await this.write(input.agentId, input.actor, gone, { removed: path, ...input.details });
     if (saved) return saved;

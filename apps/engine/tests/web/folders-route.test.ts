@@ -38,7 +38,7 @@ let asked: string[] = [];
 let restarts: { by: string; agentId: string; folder: string }[] = [];
 
 /** What the stand-in helper answers next, by operation: as the real one prints, read by `@nouride/isolation`. */
-let answer: { grant: Awaited<ReturnType<FolderHelper["grant"]>>; revoke: Awaited<ReturnType<FolderHelper["revoke"]>>; reaches: boolean };
+let answer: { grant: Awaited<ReturnType<FolderHelper["grant"]>>; revoke: Awaited<ReturnType<FolderHelper["revoke"]>>; reaches: boolean; list: Awaited<ReturnType<FolderHelper["list"]>> };
 
 const helper: FolderHelper = {
   grant: async (agentId, path, readOnly) => {
@@ -51,6 +51,7 @@ const helper: FolderHelper = {
   },
   look: () => ({ how: "folder", folder: project, has: null }),
   reaches: async () => answer.reaches,
+  list: async () => answer.list,
 };
 
 function appFor(host: FolderHost): Hono {
@@ -99,7 +100,7 @@ beforeEach(async () => {
   files = new FileService({ agentsDir, configPath: join(dir, "config.toml"), registry, config, audit });
   asked = [];
   restarts = [];
-  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked" }, reaches: true };
+  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked" }, reaches: true, list: [] };
   app = appFor({ kind: "users", helper });
 });
 afterEach(() => {
@@ -209,7 +210,31 @@ describe("where each agent is its own user, the helper lets it in, then its pack
     expect(((await res.json()) as { said: string }).said).toBe(`Nix no longer works in ${project}.`);
     expect(asked).toEqual([`grant nix ${project}`, `revoke nix ${project}`]);
     expect(packText()).toBe(PACK);
+    answer.revoke = { how: "absent" };
     expect((await remove(project)).status).toBe(404);
+  });
+
+  test("what the helper gave and no line names is on the card, and Remove takes it back with no line to take", async () => {
+    answer.list = [{ path: "/srv/old", access: "read" }];
+    expect((await list()).folders).toEqual([{ path: "/srv/old", access: "read", state: "stray", said: "Nix was let into /srv/old, which its settings no longer name. Remove takes it back.", fix: null }]);
+    const res = await remove("/srv/old");
+    expect(res.status).toBe(200);
+    expect(asked).toEqual(["revoke nix /srv/old"]);
+    expect(packText()).toBe(PACK);
+  });
+
+  test("a grant whose answer never came is not named as given; one whose line cannot be written is taken back", async () => {
+    answer.grant = { how: "unknown" };
+    const late = await add(project);
+    expect(late.status).toBe(400);
+    expect(((await late.json()) as { plain: string }).plain).toBe(`Letting Nix into ${project} took too long to be sure of. Its Folders card says whether it is in.`);
+    expect(packText()).toBe(PACK);
+    answer.grant = { how: "given", folder: project, replaced: [] };
+    asked = [];
+    writeFileSync(join(dir, "agents", "nix", "config.toml"), "[llm\nbroken = \n");
+    const unsaved = await add(project);
+    expect(unsaved.status).toBeGreaterThanOrEqual(400);
+    expect(asked).toEqual([`grant nix ${project}`, `revoke nix ${project}`]);
   });
 
   test("only an admin changes them; anyone signed in reads them", async () => {
@@ -269,6 +294,13 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     mkdirSync(join(project, "app", ".git"), { recursive: true });
     expect(folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
     expect(folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+    if (process.getuid?.() === 0) return;
+    // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
+    const shut = join(dir, "shut-look");
+    mkdirSync(shut, { mode: 0o500 });
+    expect(folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Nouride runs as nouride here, and nouride is not let into ${shut}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.` });
+    expect(folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
+    chmodSync(shut, 0o700);
   });
 
   test("in a container: a folder not mounted says the one line that mounts it", async () => {
