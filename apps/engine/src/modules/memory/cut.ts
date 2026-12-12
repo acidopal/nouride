@@ -34,11 +34,16 @@ export interface Entry {
   row?: number;
 }
 
-/** Archive rows as a transcript's entries: a person by who they are now (`[[people]]`), an agent by its id. */
+/**
+ * Archive rows as a transcript's entries: a person by who they are now (`[[people]]`), an agent by its id. A line its
+ * sender forwarded is under `<name> (forwarded)`: the words are somebody else's, passed on, and read as the sender's
+ * own they were once taken for how the sender talks.
+ */
 export function entriesOf(rows: readonly MessageRow[], people: readonly Person[]): Entry[] {
   return rows.map((row) => {
     const who = row.agent ? row.sender : identityOf(people, { gatewayId: row.gateway, senderId: row.sender });
-    return { at: row.at, who, name: row.agent ? row.sender : nameOf(people, who, row.name), agent: row.agent, text: row.text, row: row.id };
+    const name = row.agent ? row.sender : nameOf(people, who, row.name);
+    return { at: row.at, who, name: row.forwarded ? `${name} (forwarded)` : name, agent: row.agent, text: row.text, row: row.id };
   });
 }
 

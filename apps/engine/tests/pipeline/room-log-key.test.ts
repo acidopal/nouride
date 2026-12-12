@@ -184,17 +184,6 @@ describe("a database of 0.8.28, its room log keyed by the id alone", () => {
     expect(db.userVersion()).toBe(80);
     const all = () => db.prepare<Record<string, unknown>>(`SELECT ${COLUMNS} FROM chat_messages ORDER BY at`).all();
     expect(all()).toEqual(rows.map(([id, gateway_id, chat_id, sender_id, sender_name, text, attachments, at]) => ({ id, gateway_id, chat_id, sender_id, sender_name, text, attachments, at })));
-
-    // The same number in another group, and the same line through another bot: each is a row of its own now.
-    const store = new RoomMessageStore(db);
-    store.record({ id: "412", gatewayId: "telegram:nouva", chatId: "-200", senderId: "902", senderName: "Rani", text: "who has the keys?", at: 4_000 });
-    store.record({ id: "412", gatewayId: "telegram:nestor", chatId: "-100", senderId: "814", senderName: "Gading", text: "is the deploy done?", at: 1_000 });
-    expect(all()).toHaveLength(5);
-    // One connection handed one line twice is still one row, and the key refuses a second.
-    store.record({ id: "412", gatewayId: "telegram:nouva", chatId: "-100", senderId: "814", senderName: "Gading", text: "is the deploy done?", at: 1_000 });
-    expect(all()).toHaveLength(5);
-    expect(() => insert.run("412", "telegram:nouva", "-100", "814", "Gading", "again", null, 5_000)).toThrow(/UNIQUE/);
-
     const key = db
       .prepare<{ name: string; pk: number }>("SELECT name, pk FROM pragma_table_info('chat_messages') WHERE pk > 0 ORDER BY pk")
       .all()
@@ -210,6 +199,19 @@ describe("a database of 0.8.28, its room log keyed by the id alone", () => {
       ["table", "chat_messages", ""],
     ]);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'chat_messages_rebuild%'").all()).toEqual([]);
+
+    // The store writes the columns of this build's schema: the rest of the chain first.
+    await migrate(db, {}, MIGRATIONS);
+    // The same number in another group, and the same line through another bot: each is a row of its own now.
+    const store = new RoomMessageStore(db);
+    store.record({ id: "412", gatewayId: "telegram:nouva", chatId: "-200", senderId: "902", senderName: "Rani", text: "who has the keys?", at: 4_000 });
+    store.record({ id: "412", gatewayId: "telegram:nestor", chatId: "-100", senderId: "814", senderName: "Gading", text: "is the deploy done?", at: 1_000 });
+    expect(all()).toHaveLength(5);
+    // One connection handed one line twice is still one row, and the key refuses a second.
+    store.record({ id: "412", gatewayId: "telegram:nouva", chatId: "-100", senderId: "814", senderName: "Gading", text: "is the deploy done?", at: 1_000 });
+    expect(all()).toHaveLength(5);
+    expect(() => insert.run("412", "telegram:nouva", "-100", "814", "Gading", "again", null, 5_000)).toThrow(/UNIQUE/);
+
     db.close();
   });
 

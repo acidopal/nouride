@@ -68,6 +68,8 @@ export interface KeptLine {
   senderName?: string;
   text: string;
   at: number;
+  /** Passed on from another chat by its sender. */
+  forwarded?: boolean;
 }
 
 export interface KeptTalk {
@@ -118,7 +120,7 @@ export async function fillArchive(deps: FillDeps, kept: KeptTalk): Promise<FillR
   // The logs' rows in one commit: a commit a row was most of what a fill cost.
   deps.messages.inOneWrite(() => {
     for (const line of kept.lines) {
-      report.fromRooms += wrote(deps.archive.said({ gatewayId: line.gatewayId, chatId: line.chatId, chatType: "group", at: line.at, source: messageSource(line.gatewayId, line.chatId, line.id), text: line.text, by: { person: line.senderId, ...(line.senderName ? { name: line.senderName } : {}) } }), line);
+      report.fromRooms += wrote(deps.archive.said({ gatewayId: line.gatewayId, chatId: line.chatId, chatType: "group", at: line.at, source: messageSource(line.gatewayId, line.chatId, line.id), text: line.text, by: { person: line.senderId, ...(line.senderName ? { name: line.senderName } : {}) }, ...(line.forwarded ? { forwarded: true } : {}) }), line);
     }
     for (const turn of kept.turns) {
       const chatType = kindOf(turn.gatewayId, turn.chatId);

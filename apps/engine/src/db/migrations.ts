@@ -84,6 +84,7 @@ import missionAfter from "./migrations/101_mission_after.sql" with { type: "text
 import missionFilesSend from "./migrations/102_mission_files_send.sql" with { type: "text" };
 import activeArtifact from "./migrations/103_active_artifact.sql" with { type: "text" };
 import usageEffort from "./migrations/104_usage_effort.sql" with { type: "text" };
+import forwarded from "./migrations/105_forwarded.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -140,6 +141,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 102, name: "102_mission_files_send.sql", sql: missionFilesSend },
   { version: 103, name: "103_active_artifact.sql", sql: activeArtifact },
   { version: 104, name: "104_usage_effort.sql", sql: usageEffort },
+  { version: 105, name: "105_forwarded.sql", sql: forwarded },
 ];
 
 /**

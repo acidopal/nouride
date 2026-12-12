@@ -496,6 +496,8 @@ export interface RoomMessage {
   text: string;
   attachments?: { name: string; mimeType: string; kind: string }[];
   at: number;
+  /** Its sender passed it on from another chat: the bubble says "Forwarded" above its words. */
+  forwarded?: true;
 }
 
 export interface Transcript {

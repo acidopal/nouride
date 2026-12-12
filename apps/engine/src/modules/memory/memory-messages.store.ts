@@ -33,6 +33,8 @@ export interface ArchivedMessage {
   name?: string;
   text: string;
   source: string;
+  /** Passed on from another chat by the person who sent it. */
+  forwarded?: boolean;
 }
 
 export interface MessageRow extends ArchivedMessage {
@@ -55,6 +57,7 @@ interface Row {
   source: string;
   episode: string | null;
   cut: number;
+  forwarded: number;
 }
 
 
@@ -73,6 +76,7 @@ function message(row: Row): MessageRow {
     source: row.source,
     episode: row.episode,
     cut: row.cut === 1,
+    ...(row.forwarded === 1 ? { forwarded: true } : {}),
   };
 }
 
@@ -123,10 +127,10 @@ export class MemoryMessagesStore {
     return this.db.transaction(() => {
       const row = this.db
         .prepare<{ id: number }>(
-          `INSERT INTO memory_messages (chat, gateway, kind, day, at, sender, agent, name, text, source)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source) DO NOTHING RETURNING id`,
+          `INSERT INTO memory_messages (chat, gateway, kind, day, at, sender, agent, name, text, source, forwarded)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source) DO NOTHING RETURNING id`,
         )
-        .get(said.chat, said.gateway, said.kind, said.day, said.at, said.sender, said.agent ? 1 : 0, said.name ?? null, said.text, said.source);
+        .get(said.chat, said.gateway, said.kind, said.day, said.at, said.sender, said.agent ? 1 : 0, said.name ?? null, said.text, said.source, said.forwarded ? 1 : 0);
       if (!row) return null;
       this.fts.addMessage(row.id, doc);
       return row.id;
@@ -163,23 +167,23 @@ export class MemoryMessagesStore {
 
   /** Every row in no episode: the talk not cut yet, and the talk no agent was part of. */
   outsideEpisodes(): MessageRow[] {
-    return this.db.prepare<Row>("SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE episode IS NULL ORDER BY at, id").all().map(message);
+    return this.db.prepare<Row>("SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE episode IS NULL ORDER BY at, id").all().map(message);
   }
 
   get(id: number): MessageRow | null {
-    const row = this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE id = ?`).get(id);
+    const row = this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE id = ?`).get(id);
     return row ? message(row) : null;
   }
 
   /** These rows, by id, in the order they were said. */
   rows(ids: readonly number[]): MessageRow[] {
     if (ids.length === 0) return [];
-    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE id IN (${marks(ids)}) ORDER BY at, id`).all(...ids).map(message);
+    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE id IN (${marks(ids)}) ORDER BY at, id`).all(...ids).map(message);
   }
 
   /** A chat's rows no cut has read, said before `before`, in order. */
   uncut(chat: string, before: number): MessageRow[] {
-    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE cut = 0 AND chat = ? AND at < ? ORDER BY at, id`).all(chat, before).map(message);
+    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE cut = 0 AND chat = ? AND at < ? ORDER BY at, id`).all(chat, before).map(message);
   }
 
   /** The chats with rows no cut has read, said before `before`. */
@@ -189,7 +193,7 @@ export class MemoryMessagesStore {
 
   /** Every chat's rows no cut has read, said since `since`, in order: the talk not in memory's conversations yet. */
   uncutSince(since: number): MessageRow[] {
-    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE cut = 0 AND at >= ? ORDER BY at, id`).all(since).map(message);
+    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE cut = 0 AND at >= ? ORDER BY at, id`).all(since).map(message);
   }
 
   /** Mark rows read by a cut, filed into `episode`, or into none. */
@@ -200,12 +204,12 @@ export class MemoryMessagesStore {
 
   /** An episode's rows, in the order they were said. */
   ofEpisode(episode: string): MessageRow[] {
-    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE episode = ? ORDER BY at, id`).all(episode).map(message);
+    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE episode = ? ORDER BY at, id`).all(episode).map(message);
   }
 
   /** The rows in no episode of one chat on one day: talk not cut yet, or that no agent took part in. */
   span(chat: string, day: string): MessageRow[] {
-    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE episode IS NULL AND chat = ? AND day = ? ORDER BY at, id`).all(chat, day).map(message);
+    return this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut, forwarded FROM memory_messages WHERE episode IS NULL AND chat = ? AND day = ? ORDER BY at, id`).all(chat, day).map(message);
   }
 
   /** Who spoke in the talk in no episode, once per chat, day and sender: what a person's direct chat may read of it. */

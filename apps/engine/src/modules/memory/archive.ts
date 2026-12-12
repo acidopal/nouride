@@ -34,6 +34,8 @@ export interface Said {
   by: { agent: string } | { person: string; name?: string };
   /** The agent it is said with: a direct chat's, or the one that asked. Nothing of an open agent's is kept. */
   with?: string;
+  /** A person passed it on from another chat (`MessageEnvelope.forwarded`): a transcript names the line so. */
+  forwarded?: boolean;
 }
 
 /** A person's message, by the platform's id for it in that chat. */
@@ -70,6 +72,7 @@ export function createArchive(deps: ArchiveDeps) {
             ...("person" in message.by && message.by.name ? { name: message.by.name } : {}),
             text: message.text,
             source: message.source,
+            ...(message.forwarded ? { forwarded: true } : {}),
           },
           ftsDoc({ body: message.text }),
         );
