@@ -179,7 +179,10 @@ export class Folders {
       if (found.how === "folder") return { folder: found.folder, has: found.has === "rw" ? "write" : found.has === "r" ? "read" : null };
       return found.how === "old" ? { refused: "old", error: OLD_HELPER } : { refused: "refused", error: found.why };
     }
-    const folder = repositoryOf(statFile(path)?.isDirectory ? path : resolve(path, ".."));
+    // The nearest folder that is there: a file's own, or the one a path not made yet would go in.
+    let near = path;
+    while (near !== "/" && statFile(near)?.isDirectory !== true) near = resolve(near, "..");
+    const folder = repositoryOf(near);
     const agent = this.deps.registry.get(agentId)!;
     const held = [...agent.config.workspaceRoots.map((root) => [root, "write"] as const), ...agent.config.workspaceReadOnlyRoots.map((root) => [root, "read"] as const)].find(([root]) => within(folder, root));
     if (held) return { folder: held[0], has: held[1] };

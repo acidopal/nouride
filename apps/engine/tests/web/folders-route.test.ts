@@ -255,6 +255,13 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     expect(asked).toEqual([]);
   });
 
+  test("the folder to ask for is the repository a path is in, else the nearest folder that is there", () => {
+    const folders = new Folders({ registry, files, host: { kind: "shared", user: "nouride" }, places: { nouride: join(dir, "install", ".nouride"), workspaceDir: join(dir, "install", ".nouride", "workspace") } });
+    mkdirSync(join(project, "app", ".git"), { recursive: true });
+    expect(folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
+    expect(folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+  });
+
   test("in a container: a folder not mounted says the one line that mounts it", async () => {
     app = appFor({ kind: "container", user: "nouride" });
     const res = await add("/srv/data-not-mounted");
