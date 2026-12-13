@@ -27,8 +27,12 @@ import { useEditing } from "./use-editing";
 import { usePageChatState, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 
-/** What Share writes in the box of the conversation the page came from, for the person to send: the agent's `share-preview` skill does the rest. */
-const shareAsk = (path: string) => `Share this page with someone outside the dashboard, with a link they can open: ${path}`;
+/**
+ * What Share writes in the box of the conversation the page came from, for the person to send: the agent's
+ * `share-preview` skill does the rest. The page by its title: a file's path in their own box was an engineer's word, and
+ * the agent knows its pages by title as well as by path.
+ */
+const shareAsk = (title: string) => `Share the page "${title}" with someone outside the dashboard, with a link they can open.`;
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
   const { agentId, path } = at;
@@ -76,7 +80,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
       ? {
           // In the box, not sent, as an Ask button's: the chat beside the page, or over it full screen, shown to take it.
           share: () => {
-            putInChat(from, shareAsk(path));
+            putInChat(from, shareAsk(title));
             if (mode === "full" && chatState !== "expanded") setChatState("floating");
           },
         }
@@ -91,7 +95,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         <FullBar
           at={at}
           title={title}
-          line={changedAt ? `${who} · changed just now` : `${who} · ${path.replace(/\/index\.html$/, "")}`}
+          // Whose page, and when it changed: never the folder it is in, a path in a person's bar.
+          line={changedAt ? `${who} · changed just now` : who}
           actions={actions}
           {...(from ? { from } : {})}
           {...(chatted && chatState === "closed" ? { chat: { who, unseen, onOpen: () => setChatState("floating") } } : {})}

@@ -31,7 +31,8 @@ const card = () => dom.document.querySelector("[data-artifact-card]") as unknown
 const view = () => dom.document.querySelector("[data-artifact-view]") as unknown as HTMLElement | null;
 const frame = () => (view()?.querySelector("iframe") ?? null) as HTMLIFrameElement | null;
 const press = (root: Element, selector: string) => (root.querySelector(selector) as HTMLElement).click();
-const SHARE_ASK = "Share this page with someone outside the dashboard, with a link they can open: artifacts/pempek/index.html";
+// By its title: the page's path in the person's own box was an engineer's word.
+const SHARE_ASK = 'Share the page "Pempek Cek Ayu" with someone outside the dashboard, with a link they can open.';
 /** The chat's box that holds `text`, wherever the conversation is drawn. */
 const boxHolding = (text: string) => ([...dom.document.querySelectorAll("textarea[data-composer]")] as unknown as HTMLTextAreaElement[]).find((box) => box.value === text) ?? null;
 
@@ -228,6 +229,8 @@ describe("full screen", () => {
     }
     expect(seen.opened).toBe("0");
     expect(seen.line).not.toContain("changed just now");
+    // Whose page, never the folder it is in.
+    expect(seen.line).not.toContain("artifacts/");
     expect(seen.changed).toBe("1");
     expect(seen.after).toContain("changed just now");
   });
