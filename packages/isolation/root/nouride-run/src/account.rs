@@ -134,27 +134,37 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
     // (a drive taken away, a copy) is never anybody's again. Held while the user is made, so two at once take two.
     let (_numbers, uid) = next_uid()?;
     let uid = uid.to_string();
-    let made = run(
-        "useradd",
-        &[
-            "--system",
-            "--uid",
-            &uid,
-            "--no-create-home",
-            // Not into lastlog and faillog: /var is read-only to the helper's unit, and an agent never logs in.
-            "--no-log-init",
-            "--home-dir",
-            &home,
-            "--shell",
-            shell,
-            "--comment",
-            &comment,
-            "--user-group",
-            "--groups",
-            AGENTS_GROUP,
-            &name,
-        ],
-    );
+    // Its own group first, under the same number: `useradd --user-group` gives the group the user's number only inside
+    // the system accounts' range, and took one from that range for a number outside it, where the next package's group
+    // could take it again once the agent was removed.
+    let made = run("groupadd", &["--system", "--gid", &uid, &name]).and_then(|()| {
+        let made = run(
+            "useradd",
+            &[
+                "--system",
+                "--uid",
+                &uid,
+                "--gid",
+                &uid,
+                "--no-create-home",
+                // Not into lastlog and faillog: /var is read-only to the helper's unit, and an agent never logs in.
+                "--no-log-init",
+                "--home-dir",
+                &home,
+                "--shell",
+                shell,
+                "--comment",
+                &comment,
+                "--groups",
+                AGENTS_GROUP,
+                &name,
+            ],
+        );
+        if made.is_err() && lookup_user(&name).is_none() {
+            let _ = run("groupdel", &[&name]);
+        }
+        made
+    });
     // Two first commands at once both find no user, and the second `useradd` fails on the one the first made.
     match (made, lookup_user(&name)) {
         (_, Some(user)) if user.gecos == comment => {

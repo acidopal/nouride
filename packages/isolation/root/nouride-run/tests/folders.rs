@@ -1564,12 +1564,17 @@ fn a_new_agent_user_is_given_a_number_in_the_agents_own_range_beside_no_subordin
     sh("echo 'nr-test-sub:65536:5' >> /etc/subuid");
     assert!(ok(&world.agent("rng", "true")));
     let uid = id("-u", "nr-rng");
+    let gid = id("-g", "nr-rng");
     match held {
         Some(text) => std::fs::write("/etc/subuid", text).unwrap(),
         None => drop(std::fs::remove_file("/etc/subuid")),
     }
     assert!((65541..=99999).contains(&uid), "{uid}");
+    // Its own group under the same number, not one of the system accounts' a package's group could take again.
+    assert_eq!(gid, uid);
     assert!(ok(&world.client(&["remove", "--agent", "rng"])));
+    let group = Command::new("getent").args(["group", "nr-rng"]).output().unwrap();
+    assert!(!group.status.success(), "the agent's group is gone with it");
 }
 
 #[test]
