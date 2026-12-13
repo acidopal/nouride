@@ -392,7 +392,7 @@ describe("which calls change what is open", () => {
     // No `replaces`: another automation, proposed, with its card, though one is open.
     const { steps: _steps, ...rest } = SAID;
     const proposed = await tool.execute({ ...rest, name: "Another one", prompt: "Read the news." }, ctx(OPEN()));
-    expect(proposed.content).toStartWith("Proposed as cron_");
+    expect(proposed.content).toMatch(/^Proposed as cron_\w+, an automation, not a mission\./);
     expect(jobs()).toHaveLength(1);
     expect(posted).toBe(1);
     expect(offers).toHaveLength(1);

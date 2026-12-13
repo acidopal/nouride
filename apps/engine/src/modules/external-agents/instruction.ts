@@ -158,6 +158,13 @@ export function foldersLine(own: string, write: readonly string[], read: readonl
 export const BEHIND_ENTRY =
   "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
 
+/**
+ * A mission asked for is a mission, whatever its size: asked for "misi kecil", Codex proposed an automation started by
+ * hand (`schedule`) and said a mission draft was made. The rule before it says short work is not a mission's, which a model
+ * read against "small".
+ */
+const MISSION_NOT_SCHEDULE = 'A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.';
+
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -172,6 +179,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
+
 function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; asks: boolean; notes: boolean; schedules: boolean; attachments: boolean; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean; folders?: string }): string {
   const lines = [
     BEGIN,
@@ -200,7 +208,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
-    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
+    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS} ${MISSION_NOT_SCHEDULE}`] : []),
   ];
   const files: [string, string | undefined][] = [["IDENTITY.md", input.persona.identity], ["SOUL.md", input.persona.soul], ["AGENTS.md", input.persona.agents], ["MEMORY.md", input.persona.memory]];
   for (const [name, file] of files) {
