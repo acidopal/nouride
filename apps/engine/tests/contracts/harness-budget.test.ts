@@ -75,9 +75,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * with "that you checked it" said outright (30,186, 12 more): told only "never how you checked it", an agent on a
  * coding CLI still wrote that it had checked the page at both widths. 30,450 with how a folder outside its own is asked
  * for, in one line, and that ask among what every level asks (30,437 on this bench, 258 more): refused at a person's
- * folder, an agent wrote the person paragraphs on changing its permissions with sudo, and the person left.
+ * folder, an agent wrote the person paragraphs on changing its permissions with sudo, and the person left. 30,550 with
+ * the person's register beside their language (30,536 on this bench, 99 more): told the language alone, an agent
+ * answered a person writing casual Indonesian in formal "saya/Anda".
  */
-const HARNESS = 30_450;
+const HARNESS = 30_550;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -86,9 +88,9 @@ const HARNESS = 30_450;
  * made any HTML for a person, from its first line, with no question first (6,961). 7,067 with anything visual, and
  * its pictures and link in a chat app (102 more). 7,069 with it said by its skill and with no card in a chat app (2 more).
  * 7,140 with what the answer about such a page says (7,137, 72 more). 7,150 with "that you checked it" (7,149). 7,410
- * with how a folder outside its own is asked for (7,407, 258 more).
+ * with how a folder outside its own is asked for (7,407, 258 more). 7,520 with the person's register (7,506, 99 more).
  */
-const HARNESS_COMPACT = 7_410;
+const HARNESS_COMPACT = 7_520;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more).

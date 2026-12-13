@@ -49,6 +49,8 @@ describe("the harness sets the working language", () => {
     expect(WORKING_LANGUAGE).toContain("Your working language is English, whatever language the person speaks: your thinking, plans, notes, briefs to other agents");
     expect(WORKING_LANGUAGE).toContain("the text between your steps where nobody reads it");
     expect(WORKING_LANGUAGE).toContain("What reaches a person is in that person's language");
+    // And in their register: a person writing casual Indonesian was answered in formal "saya/Anda".
+    expect(WORKING_LANGUAGE).toContain("Answer in their register too: casual to a person who writes casually, formal only to one who does.");
   });
 
   test("to a helper and to an agent with no tools as well", () => {
