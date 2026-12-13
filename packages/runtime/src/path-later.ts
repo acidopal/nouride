@@ -9,20 +9,31 @@ import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
 /**
- * Lookups given up on that still hang, by their path. Each holds one of the runtime's threads until its drive answers:
- * an agent naming several paths under a hung mount used the pool up, and every file operation of the daemon's waited.
+ * The places (`placeOf`) whose lookup was given up on and still hangs. Each holds one of the runtime's threads until its
+ * drive answers: an agent naming several paths under a hung mount used the pool up, and every file operation of the
+ * daemon's waited.
  */
-const hanging = new Map<number, string>();
-let hangs = 0;
-/** At most this many left hanging at once: past it a path is not looked up, and said not to answer. */
+const hung = new Set<string>();
+/** Each place's lookup on its way, waited on by every path asked under it meanwhile: twenty paths, one lookup. */
+const asking = new Map<string, Promise<boolean>>();
+/** The places that answered a lookup: still asked once others hang, as they hold no thread for long. */
+const answered = new Set<string>();
+/** At most this many places left hanging: past it a place never seen to answer is not asked, and said not to answer. */
 export const MOST_HANGING = 2;
+
+/** The mount table's text, read once a second at most: every path a call names is placed by it. */
+let read: { at: number; text: string } | null = null;
+function mountTable(): string {
+  if (!read || Date.now() - read.at > 1_000) read = { at: Date.now(), text: readFileSync("/proc/self/mountinfo", "utf8") };
+  return read.text;
+}
 
 /**
  * The mount `path` is under, by the text of the mount table alone (no mount point is touched, so a hung one holds
  * nothing here): a lookup under the same mount as one still hanging would hang beside it. Its first two folders where
  * there is no mount table to read (a Mac).
  */
-export function placeOf(path: string, table: () => string = () => readFileSync("/proc/self/mountinfo", "utf8")): string {
+export function placeOf(path: string, table: () => string = mountTable): string {
   const at = resolve(path);
   let mounts: string[];
   try {
@@ -39,11 +50,16 @@ export function placeOf(path: string, table: () => string = () => readFileSync("
 }
 
 /**
- * Whether `path`, or the nearest folder above it that is there, answered a lookup (`lookUp`) within `ms`. Not asked, and
- * false at once, where `MOST_HANGING` lookups still hang, or one under the same place as `path` does.
+ * Whether `path`, or the nearest folder above it that is there, answered a lookup (`lookUp`) within `ms`. False at once,
+ * not asked, under a place whose lookup still hangs, and under a place never seen to answer once `MOST_HANGING` hang;
+ * a path under a place being looked up waits for that lookup first. Two hung mounts refused every file tool of every
+ * agent, in their own folders too; and one call naming twenty paths under a hung mount started twenty lookups.
  */
-export async function lookedUpWithin(path: string, ms: number, lookUp: (path: string) => Promise<unknown> = realpath): Promise<boolean> {
-  if (hanging.size >= MOST_HANGING || [...hanging.values()].includes(placeOf(path))) return false;
+export async function lookedUpWithin(path: string, ms: number, lookUp: (path: string) => Promise<unknown> = realpath, table: () => string = mountTable): Promise<boolean> {
+  const place = placeOf(path, table);
+  const ahead = asking.get(place);
+  if (hung.has(place) || (ahead && !(await ahead)) || hung.has(place)) return false;
+  if (hung.size >= MOST_HANGING && !answered.has(place)) return false;
   const look = (async () => {
     for (let at = resolve(path); ; at = dirname(at)) {
       try {
@@ -60,16 +76,22 @@ export async function lookedUpWithin(path: string, ms: number, lookUp: (path: st
   const late = new Promise<boolean>((done) => {
     timer = setTimeout(() => done(false), ms);
   });
+  const within = Promise.race([look, late]);
+  if (!asking.has(place)) asking.set(place, within);
   try {
-    const answered = await Promise.race([look, late]);
-    // Given up on: kept as hanging until it answers, whenever that is.
-    if (!answered) {
-      const id = (hangs += 1);
-      hanging.set(id, placeOf(path));
-      void look.finally(() => hanging.delete(id));
+    const said = await within;
+    if (said) answered.add(place);
+    else {
+      // Given up on: its place kept as hanging until it answers, whenever that is.
+      hung.add(place);
+      void look.finally(() => {
+        hung.delete(place);
+        answered.add(place);
+      });
     }
-    return answered;
+    return said;
   } finally {
     clearTimeout(timer);
+    if (asking.get(place) === within) asking.delete(place);
   }
 }

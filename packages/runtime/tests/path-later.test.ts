@@ -57,3 +57,31 @@ describe.skipIf(process.platform !== "linux")("lookups left hanging", () => {
     expect(asked).toEqual(["again"]);
   });
 });
+
+describe("lookups under the same mount", () => {
+  const MOUNTS = ["22 1 0:21 / / rw - ext4 /dev/sda1 rw", ...["a", "b", "c", "d"].map((name, n) => `${40 + n} 22 0:${50 + n} / /mnt/${name} rw - nfs4 nas:/${name} rw`)].join("\n");
+  const table = () => MOUNTS;
+
+  test("twenty paths under one that hangs start one lookup; one that answered before is still asked when two hang", async () => {
+    const held: (() => void)[] = [];
+    const asked: string[] = [];
+    const hangs = (path: string) => (asked.push(path), new Promise<void>((done) => held.push(done)));
+    const quick = async (path: string) => void asked.push(path);
+    expect(await lookedUpWithin("/mnt/c/early", 30, quick, table)).toBe(true);
+    asked.length = 0;
+    const twenty = await Promise.all(Array.from({ length: 20 }, (_, n) => lookedUpWithin(`/mnt/a/file-${n}`, 30, hangs, table)));
+    expect(twenty.every((said) => !said)).toBe(true);
+    expect(asked).toEqual(["/mnt/a/file-0"]);
+    expect(await lookedUpWithin("/mnt/b/x", 30, hangs, table)).toBe(false);
+    asked.length = 0;
+    // Two places hang: one seen to answer is asked still, one never seen is not; neither under a hung one.
+    expect(await lookedUpWithin("/mnt/c/later", 30, quick, table)).toBe(true);
+    expect(await lookedUpWithin("/mnt/d/new", 30, quick, table)).toBe(false);
+    expect(await lookedUpWithin("/mnt/a/again", 30, quick, table)).toBe(false);
+    expect(asked).toEqual(["/mnt/c/later"]);
+    for (const done of held) done();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(await lookedUpWithin("/mnt/d/new", 30, quick, table)).toBe(true);
+  });
+});
