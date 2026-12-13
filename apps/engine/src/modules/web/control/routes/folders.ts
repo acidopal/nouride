@@ -27,6 +27,7 @@ const STATUS: Record<FolderRefusal, 400 | 404 | 409> = {
   unsaved: 400,
   stuck: 409,
   moved: 409,
+  offline: 409,
 };
 
 const UNAVAILABLE = { error: "folders are not available on this daemon", plain: NOT_RUNNING };
@@ -86,6 +87,8 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return `${path} was moved since ${name} was let into it, and is not found. Say where it is now, or that it was deleted.`;
     case "not-it":
       return `${path} is not the folder the agent was let into as ${name}.`;
+    case "offline":
+      return `${path} is on a drive that is not connected now. Connect it, then press Remove again.`;
     case "other":
       return `${path} was not given to the agent. Details says why.`;
   }

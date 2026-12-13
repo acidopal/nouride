@@ -217,7 +217,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   });
 
   test("what the helper gave and no line names is on the card, and Remove takes it back with no line to take", async () => {
-    answer.list = [{ path: "/srv/old", access: "read", stuck: 0, moved: false }];
+    answer.list = [{ path: "/srv/old", access: "read", stuck: 0, moved: false, offline: false }];
     expect((await list()).folders).toEqual([{ path: "/srv/old", access: "read", state: "stray", said: "Nix was let into /srv/old, which its settings no longer name. Remove takes it back.", fix: null }]);
     const res = await remove("/srv/old");
     expect(res.status).toBe(200);
@@ -234,7 +234,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
     expect(((await res.json()) as { error: string; plain: string }).error).toBe(said);
     // Off its settings, as asked, and on its card for what is left: the helper keeps the grant.
     expect(packText()).toBe(PACK);
-    answer.list = [{ path: project, access: "write", stuck: 3, moved: false }];
+    answer.list = [{ path: project, access: "write", stuck: 3, moved: false, offline: false }];
     expect((await list()).folders).toEqual([{ path: project, access: "write", state: "stuck", said, fix: null }]);
     answer.revoke = { how: "revoked", stuck: 0 };
     answer.list = [];
@@ -242,9 +242,23 @@ describe("where each agent is its own user, the helper lets it in, then its pack
     expect((await list()).folders).toEqual([]);
   });
 
+  test("a folder on a drive not connected is said so, and Remove keeps it until the drive is back", async () => {
+    await add(project);
+    answer.list = [{ path: project, access: "write", stuck: 0, moved: false, offline: true }];
+    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again.`;
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "offline", said, fix: null }]);
+    answer.revoke = { how: "offline" };
+    const kept = await remove(project);
+    expect(kept.status).toBe(409);
+    const body = (await kept.json()) as { error: string; plain: string };
+    expect(body.error).toBe(said);
+    expect(body.plain).toBe(`${project} is on a drive that is not connected now. Connect it, then press Remove again.`);
+    expect(packText()).toContain(project);
+  });
+
   test("a folder moved since it was given is said so, taken back where it is found, and asked where it is when it is not", async () => {
     await add(project);
-    answer.list = [{ path: project, access: "write", stuck: 0, moved: true }];
+    answer.list = [{ path: project, access: "write", stuck: 0, moved: true, offline: false }];
     const said = `${project} is not where Nix was let into it: moved, renamed or deleted. Remove looks for where it went.`;
     expect((await list()).folders).toEqual([{ path: project, access: "write", state: "moved", said, fix: null }]);
     // Not found: nothing changed, the line kept, and the person asked where it is now.

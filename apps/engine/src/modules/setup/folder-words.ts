@@ -52,6 +52,14 @@ export function movedSentence(name: string, path: string): string {
   return `${path} is not where ${name} was let into it: moved, renamed or deleted. Remove looks for where it went.`;
 }
 
+/**
+ * A grant whose folder is on a drive not connected now: not found, and never said to be moved or gone, since the drive
+ * back would bring the agent's rights back with it. Remove tries again once it is.
+ */
+export function offlineSentence(name: string, path: string): string {
+  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again.`;
+}
+
 /** Looked for and not found: nothing changed, and the person says where it is now, or that it was deleted. */
 export function notFoundSentence(name: string, path: string): string {
   return `${path}, which ${name} was let into, was moved and is not found: say where it is now (--now-at <path>), or that it was deleted (--gone).`;
@@ -104,7 +112,7 @@ export const OLD_HELPER =
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
   | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck"
-  | "not-found" | "not-it" | "other";
+  | "not-found" | "not-it" | "offline" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -133,6 +141,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["stuck", /^(?<name>\d+ things?) .+? made in (?<path>.+) could not be handed to the folder's owner,/],
   ["not-found", /^(?<path>.+), which (?<name>.+?) was let into, was moved and is not found:/],
   ["not-it", /^(?<path>.+) is not the folder the agent was let into as (?<name>.+)\.$/],
+  ["offline", /^(?<path>.+) is on a drive that is not connected now,/],
 ];
 
 /** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */

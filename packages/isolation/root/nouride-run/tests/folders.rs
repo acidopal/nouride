@@ -1503,3 +1503,33 @@ fn a_take_back_the_disk_refuses_keeps_the_grant_and_the_user_where_the_persons_f
     assert!(!named_anywhere(&dir, uid));
     assert!(ok(&world.client(&["remove", "--agent", "rot"])));
 }
+
+#[test]
+fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_kept() {
+    let world = world_or_skip!();
+    let mount = format!("/mnt/nr-drive-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    sh(&format!("set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 tmpfs {mount}; mkdir {dir}; echo p > {dir}/p.txt; chown -R {PERSON}: {dir}"));
+    assert!(ok(&world.grant("ofl", &dir, false)));
+    // The drive taken away: its folder is no more found than a moved one, and is said to be offline.
+    sh(&format!("umount {mount}"));
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\toffline\n"));
+    let out = world.revoke("ofl", &dir);
+    assert!(ok(&out), "{}", said(&out));
+    assert_eq!(text(&out.stdout), "offline\n");
+    // Never let go as gone: back, its files would bear the agent's entries for the next user of its number.
+    let gone = world.revoke_now("ofl", &dir, &["--gone"]);
+    assert!(
+        !ok(&gone) && said(&gone).contains("is not connected"),
+        "{}",
+        said(&gone)
+    );
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\toffline\n"));
+    let out = world.client(&["remove", "--agent", "ofl"]);
+    assert!(
+        !ok(&out) && said(&out).contains("on a drive that is not connected"),
+        "{}",
+        said(&out)
+    );
+    assert!(Command::new("id").arg("nr-ofl").output().unwrap().status.success());
+}

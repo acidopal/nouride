@@ -54,6 +54,8 @@ interface Served {
   refuse?: { error: string; plain: string };
   /** A Remove answered 409, moved and not found, until it says where the folder is now or that it is gone. */
   lost?: boolean;
+  /** A Remove answered 409: on a drive not connected. */
+  offline?: boolean;
 }
 
 type Call = { method: string; path: string; body?: unknown };
@@ -79,6 +81,9 @@ function serve(options: Served = {}): { calls: Call[]; reads: () => number } {
     if (method === "POST" && options.refuse) return json(options.refuse, 400);
     if (method === "DELETE" && options.lost && !url.searchParams.has("now-at") && !url.searchParams.has("gone")) {
       return json({ error: "/srv/old, which Nova was let into, was moved and is not found", plain: "/srv/old was moved since Nova was let into it, and is not found. Say where it is now, or that it was deleted." }, 409);
+    }
+    if (method === "DELETE" && options.offline) {
+      return json({ error: "/mnt/nas/photos is on a drive that is not connected now", plain: "/mnt/nas/photos is on a drive that is not connected now. Connect it, then press Remove again." }, 409);
     }
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     return json(method === "POST" ? { ok: true, path: body.path, access: body.access, said: `Nova can read and write ${body.path}.`, opens: false, replaced: [] } : { ok: true, path: "/srv/data", access: "write", said: "Nova no longer works in /srv/data.", opens: false, replaced: [] });
@@ -184,6 +189,18 @@ describe("an agent's folders", () => {
     button(asked()!, "It was deleted")!.click();
     await eventually(() => served.calls.length === 4, 2_000, "the removal said gone");
     expect(served.calls[3]!.path).toBe("/api/control/agents/nova/folders?path=%2Fsrv%2Fold&gone=1");
+  });
+
+  test("a folder on a drive not connected says so, and Remove asks nothing of where it is: it says to connect the drive", async () => {
+    const offline = { path: "/mnt/nas/photos", access: "write", state: "offline", said: "/mnt/nas/photos is on a drive that is not connected now, so what Nova was let into there cannot be taken back yet: connect it, then press Remove again.", fix: null };
+    serve({ folders: [...FOLDERS, offline], offline: true });
+    const host = await mount();
+    await eventually(() => rows(host).length === 5, 2_000, "the rows");
+    expect(rows(host)[4]).toContain("is on a drive that is not connected now");
+    button(host, "Remove /mnt/nas/photos")!.click();
+    await eventually(() => text(host).includes("Connect it, then press Remove again."), 2_000, "the refusal");
+    expect(host.querySelector('form[aria-label="Where /mnt/nas/photos is now"]')).toBeNull();
+    expect(text(host)).not.toContain("It was deleted");
   });
 
   test("with no folders it says the agent works in its own alone", async () => {

@@ -23,6 +23,7 @@ import {
   containerSentence,
   missingSentence,
   movedSentence,
+  offlineSentence,
   notFoundSentence,
   OLD_HELPER,
   OPENING,
@@ -51,13 +52,13 @@ export interface FolderHelper {
    * the agent made there that its last take-back could not hand over, for which the helper keeps the grant. `moved`:
    * its folder is no longer where it was given.
    */
-  list(agentId: string): Promise<{ path: string; access: FolderAccess; stuck: number; moved: boolean }[] | null>;
+  list(agentId: string): Promise<{ path: string; access: FolderAccess; stuck: number; moved: boolean; offline: boolean }[] | null>;
   /** Taken back wherever its folder is now: found by what it is (`at`), or `moved` where it was not found. */
   revoke(
     agentId: string,
     path: string,
     now?: FolderNow,
-  ): Promise<{ how: "revoked"; stuck: number; at?: string } | { how: "absent" } | { how: "moved" } | { how: "old" } | { how: "refused"; why: string }>;
+  ): Promise<{ how: "revoked"; stuck: number; at?: string } | { how: "absent" } | { how: "moved" } | { how: "offline" } | { how: "old" } | { how: "refused"; why: string }>;
   /** Before a tool's gate, which asks a person with what it found (`tools/folder-ask.ts`): briefly, never holding anything up. */
   look(agentId: string, path: string): Promise<{ how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string }>;
   /** Whether the agent's commands, as its own user, read the folder, and write it where `access` says so. */
@@ -79,14 +80,14 @@ export interface FolderRow {
    * `stuck`: taken back but for what the agent made there that could not be handed over, kept by the helper.
    * `moved`: the helper's grant, its folder no longer where it was given (moved, renamed or deleted).
    */
-  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray" | "stuck" | "moved";
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray" | "stuck" | "moved" | "offline";
   /** The state in a sentence, or null where it is ready. */
   said: string | null;
   fix: "grant" | "check" | null;
 }
 
 /** Why a change was not made, for the route to answer with a status. Each comes with its sentence. */
-export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved" | "stuck" | "moved";
+export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved" | "stuck" | "moved" | "offline";
 
 export type FolderChange =
   | { ok: true; path: string; access: FolderAccess; said: string; opens: boolean; replaced: string[] }
@@ -207,11 +208,13 @@ export class Folders {
     const name = this.nameOf(agentId);
     // What the helper keeps for what could not be handed over, or for a folder moved, is said as that, whether or not a
     // line still names it.
-    const keptFor = (path: string) => kept.find((held) => held.path === path && (held.stuck > 0 || held.moved));
-    const heldRow = (held: { path: string; access: FolderAccess; stuck: number }): FolderRow =>
+    const keptFor = (path: string) => kept.find((held) => held.path === path && (held.stuck > 0 || held.moved || held.offline));
+    const heldRow = (held: { path: string; access: FolderAccess; stuck: number; offline: boolean }): FolderRow =>
       held.stuck > 0
         ? { path: held.path, access: held.access, state: "stuck", said: stuckSentence(name, held.path, held.stuck), fix: null }
-        : { path: held.path, access: held.access, state: "moved", said: movedSentence(name, held.path), fix: null };
+        : held.offline
+          ? { path: held.path, access: held.access, state: "offline", said: offlineSentence(name, held.path), fix: null }
+          : { path: held.path, access: held.access, state: "moved", said: movedSentence(name, held.path), fix: null };
     const listed = await Promise.all(
       rows.map(async ({ path, access }) => {
         const held = keptFor(path);
@@ -221,7 +224,7 @@ export class Folders {
     // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
     const strays = kept
       .filter((held) => !rows.some((row) => row.path === held.path))
-      .map((held) => (held.stuck > 0 || held.moved ? heldRow(held) : { path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(name, held.path), fix: null }));
+      .map((held) => (held.stuck > 0 || held.moved || held.offline ? heldRow(held) : { path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(name, held.path), fix: null }));
     return [...listed, ...strays];
   }
 
@@ -347,6 +350,7 @@ export class Folders {
       if (revoked.how === "refused") return { ok: false, refused: "refused", error: revoked.why };
       // Not found where it went: nothing changed, and the line stays until the person says where it is.
       if (revoked.how === "moved") return { ok: false, refused: "moved", error: notFoundSentence(this.nameOf(input.agentId), path) };
+      if (revoked.how === "offline") return { ok: false, refused: "offline", error: offlineSentence(this.nameOf(input.agentId), path) };
       if (revoked.how === "revoked") {
         access ??= "write";
         stuck = revoked.stuck;

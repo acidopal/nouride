@@ -263,6 +263,17 @@ describe("what a delete would take", () => {
     expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
   });
 
+  test("is refused while a folder it was let into is on a drive not connected: connect it, then remove it", async () => {
+    let rows = [{ path: "/mnt/nas/photos", access: "write", state: "offline", said: "", fix: null }];
+    const i = await install({ folders: { list: async (agentId: string) => (agentId === "rex" ? rows : []) } as unknown as ControlDeps["folders"] });
+    const res = await i.call("/agents/rex/delete", { body: { confirm: "rex" } });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ plain: "/mnt/nas/photos is on a drive that is not connected now. Connect it, then remove it on Rex's Folders card first." });
+    expect(i.asked).toEqual([]);
+    rows = [];
+    expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
+  });
+
   test("an account that is not an admin's is refused by the routes themselves, the question and the delete, before anything is read", async () => {
     for (const role of ["operator", "viewer"]) {
       const app = new Hono<{ Variables: { principal: unknown } }>();

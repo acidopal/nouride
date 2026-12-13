@@ -30,13 +30,53 @@ pub struct Ident {
     pub born: Option<(i64, u32)>,
 }
 
-/// The filesystem's own id, of what `fd` is open on.
+/// The filesystem's own id, of what `fd` is open on. Where it gives none (`f_fsid` 0: an older tmpfs, many FUSE
+/// filesystems, some NFS setups), one made from its mount instead (`mount_id`): with only the inode left to tell two
+/// folders apart, a share swapped in under the same mount point, its root's inode the same number, was taken for the
+/// folder given.
 pub fn fsid_of(fd: RawFd) -> io::Result<u64> {
     let mut vfs: libc::statfs = unsafe { std::mem::zeroed() };
     check(unsafe { libc::fstatfs(fd, &mut vfs) })?;
     // Two ints the kernel fills, behind a private field.
     let raw = unsafe { std::mem::transmute::<libc::fsid_t, [i32; 2]>(vfs.f_fsid) };
-    Ok((u64::from(raw[0] as u32) << 32) | u64::from(raw[1] as u32))
+    let own = (u64::from(raw[0] as u32) << 32) | u64::from(raw[1] as u32);
+    if own != 0 {
+        return Ok(own);
+    }
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    check(unsafe { libc::fstat(fd, &mut st) })?;
+    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    Ok(mount_id(&mountinfo, st.st_dev))
+}
+
+/// An id for a filesystem that gives none, from the mount it is on (`/proc/self/mountinfo`): its device, its type and
+/// its source, hashed, its top bit set so it is never a filesystem's own of 0. Mounted again elsewhere, or as another
+/// device, it is another id: such a folder is then not found, which asks the person, never taken for another.
+pub fn mount_id(mountinfo: &str, dev: libc::dev_t) -> u64 {
+    let wanted = format!("{}:{}", libc::major(dev), libc::minor(dev));
+    let line = mountinfo
+        .lines()
+        .find(|line| line.split(' ').nth(2) == Some(wanted.as_str()))
+        .unwrap_or("");
+    let after = line.split(" - ").nth(1).unwrap_or("");
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in wanted.bytes().chain(*b"|").chain(after.bytes()) {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash | (1 << 63)
+}
+
+/// Whether any filesystem mounted now is the one `fsid` names: none is a drive not connected, never a folder moved.
+pub fn mounted(fsid: u64) -> bool {
+    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    mountinfo
+        .lines()
+        .filter_map(|line| line.split(' ').nth(4))
+        .any(|point| {
+            let point = point.replace("\\040", " ");
+            open_dir(Path::new(&point)).is_ok_and(|fd| fsid_of(fd.as_raw_fd()).ok() == Some(fsid))
+        })
 }
 
 /// When `name` in `dir` was made, no link followed; `dir` itself where `name` is empty. None where the filesystem keeps
@@ -63,14 +103,10 @@ impl Ident {
         })
     }
 
-    /// Whether `now` is this folder: its filesystem and inode, and its birth where both say one.
+    /// Whether `now` is this folder: its filesystem and inode, and its birth. Born on one side and not said on the other,
+    /// it is another: a filesystem that keeps births keeps them for every folder.
     pub fn is(&self, now: &Ident) -> bool {
-        self.fsid == now.fsid
-            && self.ino == now.ino
-            && match (self.born, now.born) {
-                (Some(then), Some(now)) => then == now,
-                _ => true,
-            }
+        self.fsid == now.fsid && self.ino == now.ino && self.born == now.born
     }
 
     /// `<fsid in hex>:<inode>:<seconds>.<nanoseconds>`, `-` for no birth time.
@@ -200,7 +236,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_identity_reads_back_as_written_and_a_birth_unknown_matches_on_the_rest() {
+    fn an_identity_reads_back_as_written_and_a_birth_said_on_one_side_only_is_another() {
         let ident = Ident {
             fsid: 0xdead_beef_0000_0001,
             ino: 1234567,
@@ -210,7 +246,8 @@ mod tests {
         assert_eq!(Ident::parse(&ident.render()), Some(ident));
         let unknown = Ident { born: None, ..ident };
         assert_eq!(Ident::parse("deadbeef00000001:1234567:-"), Some(unknown));
-        assert!(ident.is(&unknown) && unknown.is(&ident));
+        assert!(!ident.is(&unknown) && !unknown.is(&ident));
+        assert!(unknown.is(&unknown));
         assert!(!ident.is(&Ident {
             born: Some((1_765_000_001, 5)),
             ..ident
@@ -241,5 +278,17 @@ mod tests {
         // Nothing found past its time.
         assert!(find(&ident, std::slice::from_ref(&base), Instant::now()).is_none());
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_filesystem_with_no_id_of_its_own_is_known_by_its_mount_never_by_zero() {
+        let mountinfo = "22 1 0:21 / / rw - ext4 /dev/sda1 rw\n\
+                         41 22 0:45 / /mnt/nas rw - fuse.sshfs nas:/export rw\n\
+                         42 22 0:46 / /mnt/other rw - fuse.sshfs other:/export rw\n";
+        let nas = mount_id(mountinfo, libc::makedev(0, 45));
+        let other = mount_id(mountinfo, libc::makedev(0, 46));
+        assert_ne!(nas, 0);
+        assert_ne!(nas, other, "another share is another filesystem");
+        assert_eq!(nas, mount_id(mountinfo, libc::makedev(0, 45)));
     }
 }

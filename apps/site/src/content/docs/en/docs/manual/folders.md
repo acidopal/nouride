@@ -94,6 +94,11 @@ nouride agent folder rm nouva /home/you/projects --gone    # it was deleted
 It is taken back only where that very folder is: another folder named there is refused. An agent with a folder moved
 and not taken back is not deleted until Remove has taken it back.
 
+**A folder on a drive that is not connected** (a NAS or a USB disk unplugged) is not said to be moved: its row says it
+"is on a drive that is not connected now", and **Remove** and `nouride agent folder rm` say to connect the drive and
+press Remove again. It cannot be said to be deleted while the drive is away, and the agent is not deleted until it is
+taken back: back, the drive would bring the agent's rights back with it.
+
 The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
 asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this
 page does not refuse, though never into root's or the system's.

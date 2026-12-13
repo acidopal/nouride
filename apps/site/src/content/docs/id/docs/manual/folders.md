@@ -100,6 +100,11 @@ nouride agent folder rm nouva /home/you/projects --gone    # sudah dihapus
 Folder itu diambil kembali cuma di tempat folder yang sama persis: folder lain yang disebut di sana ditolak. Agent yang
 punya folder yang dipindah dan belum diambil kembali gak bisa dihapus sampai Remove mengambilnya kembali.
 
+**Folder di drive yang lagi gak terhubung** (NAS atau disk USB yang dicabut) gak dibilang dipindah: barisnya bilang
+folder itu "is on a drive that is not connected now", dan **Remove** serta `nouride agent folder rm` bilang untuk
+menyambungkan drive-nya lalu menekan Remove lagi. Folder itu gak bisa dibilang sudah dihapus selama drive-nya gak ada, dan
+agent-nya gak bisa dihapus sampai folder itu diambil kembali: begitu drive-nya balik, hak agent itu ikut balik.
+
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
 milik seseorang mana pun yang gak ditolak di halaman ini, tapi gak pernah ke milik root atau sistem.

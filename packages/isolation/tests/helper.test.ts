@@ -125,15 +125,18 @@ describe("the client's command line", () => {
     // Found where it went; not found, nothing changed.
     expect(revokeOf({ exitCode: 0, stdout: "revoked changed=4 left=0 stuck=0\nat=/home/peb/old projects\n", stderr: "" })).toEqual({ how: "revoked", stuck: 0, at: "/home/peb/old projects" });
     expect(revokeOf({ exitCode: 0, stdout: "moved\n", stderr: "" })).toEqual({ how: "moved" });
+    // On a drive not connected: never said to be moved, nor let go.
+    expect(revokeOf({ exitCode: 0, stdout: "offline\n", stderr: "" })).toEqual({ how: "offline" });
     // Stopped before it answered: not a refusal, since the helper may have gone on and given it.
     expect(grantOf({ exitCode: null, stdout: "", stderr: "" })).toEqual({ how: "unknown" });
     expect(listCommand(users, "nouva")).toEqual([HELPER_BINARY, "list", "--socket", HELPER_SOCKET, "--agent", "nouva"]);
-    expect(listOf({ exitCode: 0, stdout: "given\trw\t/home/peb/projects\ngiven\tr\t/home/peb/my photos\tstuck=3\ngiven\trw\t/srv/data\tmoved\n", stderr: "" })).toEqual({
+    expect(listOf({ exitCode: 0, stdout: "given\trw\t/home/peb/projects\ngiven\tr\t/home/peb/my photos\tstuck=3\ngiven\trw\t/srv/data\tmoved\ngiven\trw\t/mnt/nas/photos\toffline\n", stderr: "" })).toEqual({
       how: "list",
       given: [
-        { path: "/home/peb/projects", access: "rw", stuck: 0, moved: false },
-        { path: "/home/peb/my photos", access: "r", stuck: 3, moved: false },
-        { path: "/srv/data", access: "rw", stuck: 0, moved: true },
+        { path: "/home/peb/projects", access: "rw", stuck: 0, moved: false, offline: false },
+        { path: "/home/peb/my photos", access: "r", stuck: 3, moved: false, offline: false },
+        { path: "/srv/data", access: "rw", stuck: 0, moved: true, offline: false },
+        { path: "/mnt/nas/photos", access: "rw", stuck: 0, moved: false, offline: true },
       ],
     });
     expect(revokeOf({ exitCode: 0, stdout: "absent\n", stderr: "" })).toEqual({ how: "absent" });

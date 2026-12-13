@@ -627,6 +627,17 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
         Now::At(said) => Some(said_at(said, &found)?),
         Now::Found | Now::Gone => locate(&found),
     };
+    // Not found, and no filesystem mounted now is the one it was on: a drive not connected, never a folder gone. Said
+    // as such, and never let go for gone: back, its files would bear the agent's entries for the next user of its number.
+    if at.is_none() && !folder_ident::mounted(found.ident.fsid) {
+        if matches!(now, Now::Gone) {
+            return Err(format!(
+                "The drive {} was on is not connected: connect it, then remove the folder again.",
+                found.path.display()
+            ));
+        }
+        return Ok("offline\n".into());
+    }
     if at.is_none() && !matches!(now, Now::Gone) {
         return Ok("moved\n".into());
     }
@@ -795,14 +806,16 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     let mut stuck = 0;
     // A folder moved and not found is kept, as it is: its rights are on it wherever it went, and the person says where.
     let mut moved: Vec<String> = Vec::new();
+    let mut offline: Vec<String> = Vec::new();
     for found in &theirs {
         match locate(found) {
             Some(at) => stuck += take_back(place, &mut record, found, Some(at))?.stuck,
+            None if !folder_ident::mounted(found.ident.fsid) => offline.push(found.path.display().to_string()),
             None => moved.push(found.path.display().to_string()),
         }
     }
     // What a kept grant still needs above it stays with it.
-    if stuck == 0 && moved.is_empty() {
+    if stuck == 0 && moved.is_empty() && offline.is_empty() {
         record.passed.retain(|passed| passed.agent != agent);
     }
     place.keep(&record)?;
@@ -818,6 +831,9 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     }
     if !moved.is_empty() {
         why.push(format!("{} was moved and is not found", moved.join(" and ")));
+    }
+    if !offline.is_empty() {
+        why.push(format!("{} is on a drive that is not connected", offline.join(" and ")));
     }
     if !why.is_empty() {
         return Err(format!("{}, so the user is left", why.join(", and ")));
@@ -839,10 +855,12 @@ pub fn list(place: &Place, agent: &str) -> Result<String, String> {
         .map(|held| {
             let state = if held.stuck > 0 {
                 format!("\tstuck={}", held.stuck)
-            } else if still_there(held).is_none() {
+            } else if still_there(held).is_some() {
+                String::new()
+            } else if folder_ident::mounted(held.ident.fsid) {
                 "\tmoved".to_string()
             } else {
-                String::new()
+                "\toffline".to_string()
             };
             format!("given\t{}\t{}{state}\n", held.access.word(), held.path.display())
         })

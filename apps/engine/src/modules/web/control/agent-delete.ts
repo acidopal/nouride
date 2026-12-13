@@ -58,9 +58,20 @@ function refusal(deps: Pick<AgentDeleteDeps, "ctx" | "registry">, agentId: strin
  * agent's user for it with no card left to say where it went. Remove on the Folders card looks for it, or asks.
  */
 async function movedRefusal(deps: Pick<AgentDeleteDeps, "folders" | "registry">, agentId: string): Promise<Refused | null> {
-  const moved = ((await deps.folders?.list(agentId)) ?? []).filter((row) => row.state === "moved").map((row) => row.path);
-  if (moved.length === 0) return null;
+  const rows = (await deps.folders?.list(agentId)) ?? [];
   const name = deps.registry.get(agentId)?.config.displayName ?? agentId;
+  // On a drive not connected: its rights come back with the drive, so it is connected and removed first.
+  const offline = rows.filter((row) => row.state === "offline").map((row) => row.path);
+  if (offline.length > 0) {
+    const one = offline.length === 1;
+    return {
+      error: `${agentId} was let into ${offline.join(" and ")}, on a drive not connected now: connect it, then remove ${one ? "it" : "them"} from its folders first`,
+      why: "moved",
+      plain: `${offline.join(" and ")} ${one ? "is" : "are"} on a drive that is not connected now. Connect it, then remove ${one ? "it" : "them"} on ${name}'s Folders card first.`,
+    };
+  }
+  const moved = rows.filter((row) => row.state === "moved").map((row) => row.path);
+  if (moved.length === 0) return null;
   const one = moved.length === 1;
   return {
     error: `${agentId} was let into ${moved.join(" and ")}, moved since: remove ${one ? "it" : "them"} from its folders first`,
