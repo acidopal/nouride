@@ -246,6 +246,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toasts.map((toast) => {
           const kind = toast.kind ?? "info";
           const Icon = ICONS[kind];
+          // On a phone one notice stands at a time, the newest, saying how many more: four filled the screen over a page's
+          // chat, its send button and its Minimize out of reach until each was dismissed.
+          const notices = toasts.filter((one) => one.notice && !one.leaving);
+          const behind = toast.notice && notices.length > 1 && toast.id !== notices.at(-1)?.id;
           return (
             <div
               key={toast.id}
@@ -253,7 +257,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               // In as it is raised, and out as it is dismissed or its time is up; a leaving one takes no click.
               className={`flex flex-wrap items-start gap-2.5 rounded-[18px] border border-base-content/[0.08] bg-base-100 py-2.5 pr-2.5 pl-3 text-base-content shadow-soft ${
                 toast.leaving ? "pointer-events-none animate-leave" : "pointer-events-auto animate-enter"
-              }`}
+              }${behind ? " max-sm:hidden" : ""}`}
+              {...(behind ? { "data-notice-behind": "" } : {})}
             >
               {/* Done is the cat's thumbs up (0.8.24); the other kinds keep a mark in their colour. An error says what to
                   do in its detail, which every caller writes. */}
@@ -266,6 +271,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               )}
               <div className="min-w-0 flex-1 leading-snug" {...(toast.notice ? { "data-notice": toast.notice.label } : {})}>
                 {toast.notice ? <div className={`text-xs font-semibold ${NOTICE_TONE[toast.notice.tone]}`}>{toast.notice.label}</div> : null}
+                {toast.notice && !behind && notices.length > 1 ? (
+                  <div className="text-[11px] opacity-70 sm:hidden" data-notices-more>
+                    and {notices.length - 1} more
+                  </div>
+                ) : null}
                 {/* `break-words`: a daemon error can be one unbroken path or URL, and without it the
                     box grows past the viewport instead of wrapping. */}
                 <div className="text-sm font-medium break-words">{toast.message}</div>

@@ -15,7 +15,7 @@
  * Each message carries the page it is written from, as the floating chat's do: the agent is told which page is open.
  */
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { Maximize2, Minimize2, Minus, X } from "lucide-react";
 import type { OpenPage } from "@nouride/wire";
@@ -40,6 +40,24 @@ const PANEL_WIDTH = "min(36rem, 100vw - 2rem)";
 const FOOT = "fixed bottom-4 z-30 w-[min(36rem,calc(100vw-2rem))]";
 const PHONE_FOOT = "fixed inset-x-0 bottom-0 z-30";
 
+/**
+ * On a phone, what is said in the corner (a mission's notice) stands above the chat at the page's foot, never on it: by
+ * its height, as a bar that saves lifts it (`--toast-lift`). Notices covered the panel's send button and its Minimize.
+ */
+function useLiftsToasts(at: RefObject<HTMLElement | null>, active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    const lift = () => document.documentElement.style.setProperty("--toast-lift", `${(at.current?.offsetHeight ?? 0) + 12}px`);
+    lift();
+    const watch = typeof ResizeObserver === "undefined" || !at.current ? null : new ResizeObserver(lift);
+    if (at.current) watch?.observe(at.current);
+    return () => {
+      watch?.disconnect();
+      document.documentElement.style.removeProperty("--toast-lift");
+    };
+  }, [active, at]);
+}
+
 export function PageChat({ from, agentId, who, title, shown, onState }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void }) {
   const router = useRouter();
   const chat = useChatAgents();
@@ -49,6 +67,9 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   const wide = useWide();
   const laptop = useLaptop();
   const panel = useRef<HTMLElement>(null);
+  const mini = useRef<HTMLDivElement>(null);
+  useLiftsToasts(panel, shown === "floating" && !wide);
+  useLiftsToasts(mini, shown === "minimized" && !wide);
   /** What Share put in this conversation's box (`chat-draft.ts`). */
   const draft = useChatDraft(from);
   /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */
@@ -65,7 +86,7 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   if (shown === "closed") return null;
   if (shown === "minimized") {
     return (
-      <div className={cn("pointer-events-none", wide ? FOOT : `${PHONE_FOOT} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`)} data-page-chat="minimized" {...(wide ? place : {})}>
+      <div ref={mini} className={cn("pointer-events-none", wide ? FOOT : `${PHONE_FOOT} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`)} data-page-chat="minimized" {...(wide ? place : {})}>
         <PageChatMini from={from} agentId={agentId} who={who} box={box} page={page} grip={grip} onOpen={() => onState("floating")} onClose={() => onState("closed")} />
       </div>
     );
