@@ -34,7 +34,7 @@
  * stale: the wizard now derives its list from the live registry, and `exec` is in it.)
  */
 
-import type { ApprovalRequest, Tool, ToolContext } from "@nouride/shared";
+import { adminOnly, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
@@ -74,8 +74,11 @@ export interface NourideCliOptions {
   ownCli?: (agentId: string) => string | undefined;
   /** The agents whose commands are handed a saved secret now: named in what `secret give` asks the person. */
   secretHolders?: (name: string) => readonly string[];
-  /** An approval as kept: a person's yes to a give is read from it (`givenByYes`). Absent: no give is noted. */
-  approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy"> | null;
+  /**
+   * An approval as kept: a person's yes to a give is read from it (`givenByYes`), and whose an answer is (`answersFor`).
+   * Absent: no give is noted, and no answer is given from here.
+   */
+  approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy" | "hardlineClass"> | null;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -147,6 +150,25 @@ function importsSecrets(argv: readonly string[]): boolean {
   return (argv[0] === "secret" || argv[0] === "secrets") && argv[1] === "import";
 }
 
+/** `approvals <allow-once|allow-always|always|deny> [id]`: an answer to a question put to a person. */
+const ANSWERS = new Set(["allow-once", "allow-always", "always", "deny"]);
+
+/**
+ * Why an agent may not give this answer, before anyone is asked: its own question, one only an admin answers (a folder,
+ * a persona, People, a program every agent runs), or one not named or not found. The CLI said the same from the
+ * environment, a second line; at `trusted` an answer is never put to a person, so here is where it holds. Read from the
+ * code: an agent could answer its own folder question with `approvals allow-once`, and take the folder on its next call.
+ */
+function answersFor(argv: readonly string[], ctx: ToolContext, approval: NourideCliOptions["approval"]): string | null {
+  if (argv[0] !== "approvals" || !ANSWERS.has(argv[1] ?? "")) return null;
+  const id = argv[2] && !argv[2].startsWith("--") ? argv[2] : null;
+  const request = id && approval ? approval(id) : null;
+  if (!request) return "An agent answers only an approval it names, and this one is not there to answer. Answering a question is a person's: in the chat, on the dashboard, or in a terminal";
+  if (request.agentId === ctx.agentId) return "That question is your own, and it was put to a person: they answer it in the chat (/approve) or on the dashboard";
+  if (adminOnly(request)) return "Only an admin answers that question, in its chat or on the dashboard: never an agent";
+  return null;
+}
+
 /** `cron add|update|enable` and `webhook add|rotate` — what would make or widen scheduled work without a card. */
 function schedulesDirectly(argv: readonly string[]): boolean {
   const [verb, action] = argv;
@@ -161,6 +183,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
+    const answer = answersFor(argv, ctx, options.approval);
+    if (answer) return answer;
     if (options.ownCli?.(ctx.agentId) !== undefined && (argv[0] === "restart" || argv[0] === "update") && argv.includes("--now")) return NOT_UNDER_YOUR_TURN;
     if (installsCli(argv)) return options.changesSharedTools?.(ctx.agentId) === true ? null : NOT_THE_ORCHESTRATOR;
     if (argv[0] !== "tools") return null;
