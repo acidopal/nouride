@@ -124,14 +124,32 @@ impl Walk<'_> {
         &mut self,
         fd: RawFd,
         st: &libc::stat,
+        at: (&Path, Option<RawFd>),
         dir: bool,
-        path: &Path,
         kept: &dyn Fn(&Path) -> Kept,
     ) -> std::io::Result<bool> {
         let who = self.who;
+        let (path, parent) = at;
         let kept = kept(path);
+        // What the agent made becomes the folder owner's, its ACLs as the owner making it there would have had them:
+        // neither the agent after its folder is taken away, nor a user made later under its number, nor anyone the agent
+        // named in an entry of its own (`g:nr-agents:rwx`, a default `o::rwx`) keeps a way in.
+        let made = st.st_uid == who.agent;
+        if made {
+            if check(unsafe { libc::fchown(fd, who.owner, who.owner_gid) }).is_err() {
+                self.counts.stuck += 1;
+                return Err(std::io::Error::last_os_error());
+            }
+            let inherited = match parent {
+                Some(parent) => acl::read(parent, acl::DEFAULT)?,
+                None => None,
+            };
+            rebuild(fd, st, dir, inherited.as_ref(), who.umask)?;
+        }
+        let mut st = *st;
+        check(unsafe { libc::fstat(fd, &mut st) })?;
         let access = acl::access_of(fd, st.st_mode)?;
-        let mut changed = false;
+        let mut changed = made;
         let mut left = access.without_user(who.agent);
         if let (Some(service), false) = (who.service, kept.service) {
             left = left.without_user(service);
@@ -158,23 +176,17 @@ impl Walk<'_> {
                 }
             }
         }
-        // What the agent made becomes the folder owner's, shut to its group's and others' writing, so neither the agent
-        // after its folder is taken away nor a user made later under its number keeps a way back in.
-        if st.st_uid == who.agent {
-            if check(unsafe { libc::fchown(fd, who.owner, who.owner_gid) }).is_err() {
-                self.counts.stuck += 1;
-                return Err(std::io::Error::last_os_error());
-            }
+        // And shut to its group's and others' writing, which the folder's default ACL may have let them.
+        if made {
             shut(fd)?;
-            changed = true;
         }
         Ok(changed)
     }
 
-    fn apply(&mut self, fd: RawFd, st: &libc::stat, dir: bool, path: &Path) {
+    fn apply(&mut self, fd: RawFd, st: &libc::stat, dir: bool, at: (&Path, Option<RawFd>)) {
         let done = match self.change {
             Change::Give { write } => self.give(fd, st, dir, *write),
-            Change::Take { kept } => self.take(fd, st, dir, path, *kept),
+            Change::Take { kept } => self.take(fd, st, at, dir, *kept),
         };
         match done {
             Ok(true) => self.counts.changed += 1,
@@ -235,12 +247,35 @@ impl Walk<'_> {
                 self.counts.left += 1;
                 continue;
             }
-            self.apply(fd.as_raw_fd(), &st, is_dir, &child);
+            self.apply(fd.as_raw_fd(), &st, is_dir, (&child, Some(dir)));
             if is_dir {
                 self.walk_in(fd.as_raw_fd(), &child, dev, depth + 1);
             }
         }
     }
+}
+
+/// What the agent made, its ACLs made again as they would be had the owner made it there, with the rights it has now:
+/// the folder's default ACL held to its mode, as the kernel makes a new file's, and the same default on a folder; where
+/// the folder has none, no ACL and the system's umask. An entry only the agent set, on it or in its default, goes.
+fn rebuild(fd: RawFd, st: &libc::stat, dir: bool, inherited: Option<&Acl>, umask: u32) -> std::io::Result<()> {
+    match inherited {
+        Some(default) => {
+            acl::write(fd, acl::ACCESS, &default.created(st.st_mode & 0o777))?;
+            if dir {
+                acl::write(fd, acl::DEFAULT, default)?;
+            }
+        }
+        None => {
+            let bits = acl::access_of(fd, st.st_mode)?.base_mode() & !umask & 0o777;
+            acl::remove(fd, acl::ACCESS)?;
+            if dir {
+                acl::remove_default(fd)?;
+            }
+            check(unsafe { libc::fchmod(fd, (st.st_mode & 0o7000) | bits) })?;
+        }
+    }
+    Ok(())
 }
 
 /// What the agent made, once it is the owner's: no setuid or setgid, and neither its group nor others write it. With an
@@ -298,7 +333,7 @@ pub fn walk(top: &OwnedFd, path: &Path, who: Who, change: &Change, skip: &[(u64,
         walk.counts.left += 1;
         return walk.counts;
     }
-    walk.apply(top.as_raw_fd(), &st, true, path);
+    walk.apply(top.as_raw_fd(), &st, true, (path, None));
     walk.walk_in(top.as_raw_fd(), path, st.st_dev, 0);
     walk.counts
 }

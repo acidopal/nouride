@@ -956,3 +956,131 @@ fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
     );
     assert!(ok(&world.revoke("fq", &dir)));
 }
+
+/// A folder's ACL written raw, as `setfacl` would write it: `(tag, perm, id)` entries, the kernel's tags (1 the owner,
+/// 2 a user, 4 the owning group, 8 a group, 0x10 the mask, 0x20 others).
+fn set_acl(path: &str, which: &str, entries: &[(u16, u16, u32)]) {
+    let mut bytes = 2u32.to_le_bytes().to_vec();
+    let mut sorted = entries.to_vec();
+    sorted.sort_by_key(|(tag, _, id)| (*tag, *id));
+    for (tag, perm, id) in sorted {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(perm.to_le_bytes());
+        bytes.extend(id.to_le_bytes());
+    }
+    let name = std::ffi::CString::new(format!("system.posix_acl_{which}")).unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let done = unsafe { libc::setxattr(c_path.as_ptr(), name.as_ptr(), bytes.as_ptr().cast(), bytes.len(), 0) };
+    assert_eq!(done, 0, "{path}: {}", std::io::Error::last_os_error());
+}
+
+/// The groups one of a path's ACLs names.
+fn named_groups(path: &str, which: &str) -> Vec<u32> {
+    let name = std::ffi::CString::new(format!("system.posix_acl_{which}")).unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let mut buf = vec![0u8; 4096];
+    let n = unsafe { libc::getxattr(c_path.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+    if n < 4 {
+        return vec![];
+    }
+    let (entries, _) = buf[4..n as usize].as_chunks::<8>();
+    entries
+        .iter()
+        .filter(|entry| u16::from_le_bytes([entry[0], entry[1]]) == 0x08)
+        .map(|entry| u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]))
+        .collect()
+}
+
+#[test]
+fn what_the_agent_made_keeps_no_entry_it_set_itself_once_handed_over() {
+    let world = world_or_skip!();
+    let base = format!("/srv/nr-m4-{}", std::process::id());
+    let groupmate = id("-u", GROUPMATE);
+    // Two folders of the person's that others pass, as /srv/data is: one with no default ACL, one with the person's own.
+    sh(&format!(
+        "set -e; rm -rf {base}; mkdir -p {base}/plain {base}/theirs; chown {PERSON}: {base}/plain {base}/theirs
+         chmod 0755 {base} {base}/plain {base}/theirs"
+    ));
+    set_acl(
+        &format!("{base}/theirs"),
+        "default",
+        &[
+            (0x01, 7, u32::MAX),
+            (0x02, 5, groupmate),
+            (0x04, 5, u32::MAX),
+            (0x10, 5, u32::MAX),
+            (0x20, 5, u32::MAX),
+        ],
+    );
+    // Another agent, in nr-agents as every agent is.
+    assert!(ok(&world.agent("fx", "true")));
+    let nr_agents: u32 = text(
+        &Command::new("getent")
+            .args(["group", "nr-agents"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .split(':')
+    .nth(2)
+    .unwrap()
+    .trim()
+    .parse()
+    .unwrap();
+    for name in ["plain", "theirs"] {
+        let dir = format!("{base}/{name}");
+        assert!(ok(&world.grant("fw", &dir, false)));
+        assert!(ok(
+            &world.agent("fw", &format!("mkdir {dir}/made && echo x > {dir}/made/file.txt"))
+        ));
+        // What the agent may do to what it owns: every agent let in, and others let write, in its default too.
+        let open = [
+            (0x01, 7, u32::MAX),
+            (0x04, 5, u32::MAX),
+            (0x08, 7, nr_agents),
+            (0x10, 7, u32::MAX),
+            (0x20, 7, u32::MAX),
+        ];
+        set_acl(&format!("{dir}/made"), "access", &open);
+        set_acl(&format!("{dir}/made"), "default", &open);
+        set_acl(&format!("{dir}/made/file.txt"), "access", &open);
+        assert!(
+            ok(&world.agent("fx", &format!("echo y >> {dir}/made/file.txt"))),
+            "{name}: before, another agent writes there through the agent's own entry"
+        );
+        assert!(ok(&world.revoke("fw", &dir)));
+        assert!(
+            !ok(&world.agent("fx", &format!("echo z >> {dir}/made/file.txt"))),
+            "{name}: another agent no longer writes what it made"
+        );
+        assert!(!ok(&world.agent("fx", &format!("touch {dir}/made/new-by-fx"))));
+        for made in [format!("{dir}/made"), format!("{dir}/made/file.txt")] {
+            assert!(
+                !named_groups(&made, "access").contains(&nr_agents),
+                "{made}: the agent's group entry is gone"
+            );
+            assert!(
+                !named_groups(&made, "default").contains(&nr_agents),
+                "{made}: and from its default"
+            );
+            assert_eq!(mode(&made) & 0o002, 0, "{made}: others do not write");
+        }
+        // What the person makes there now has nothing of the agent's making.
+        assert!(ok(&as_user(
+            PERSON,
+            &format!("umask 022; echo p > {dir}/made/by-person.txt")
+        )));
+        let new = format!("{dir}/made/by-person.txt");
+        assert!(!named_groups(&new, "access").contains(&nr_agents), "{new}");
+        assert_eq!(
+            mode(&new) & 0o007,
+            0o004,
+            "{new}: others read at most, as the folder's own default says"
+        );
+        // The person's own default ACL is what the folder the agent made has now, as if they had made it.
+        if name == "theirs" {
+            assert!(named_users(&format!("{dir}/made"), "default").contains(&groupmate));
+            assert!(named_users(&new, "access").contains(&groupmate));
+        }
+    }
+}
