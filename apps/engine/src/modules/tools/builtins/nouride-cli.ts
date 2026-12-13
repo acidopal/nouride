@@ -35,6 +35,7 @@
  */
 
 import { adminOnly, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
+import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
@@ -166,6 +167,9 @@ function answersFor(argv: readonly string[], ctx: ToolContext, approval: Nouride
   if (!request) return "An agent answers only an approval it names, and this one is not there to answer. Answering a question is a person's: in the chat, on the dashboard, or in a terminal";
   if (request.agentId === ctx.agentId) return "That question is your own, and it was put to a person: they answer it in the chat (/approve) or on the dashboard";
   if (adminOnly(request)) return "Only an admin answers that question, in its chat or on the dashboard: never an agent";
+  // Asked at every level because a person must see it (what the second look held in work nobody watches): at `trusted`
+  // another agent's `allow-once` asked nobody, and answered it for them.
+  if (askedAtEveryLevel(request.hardlineClass)) return "That question is put to a person at every level, so a person answers it: in its chat or on the dashboard";
   return null;
 }
 

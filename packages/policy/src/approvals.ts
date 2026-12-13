@@ -77,6 +77,11 @@ export function resolveApprovalLevel(input: {
 /** Asked at every level, `trusted` too. */
 const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "folder", "people", "orchestrator-cli"]);
 
+/** Whether a question of this class is asked at every level, `trusted` too: one no agent answers in a person's place. */
+export function askedAtEveryLevel(hardlineClass: HardlineClass | undefined): boolean {
+  return NEVER_SKIPPED.has(hardlineClass);
+}
+
 /**
  * Whether a call the gate wants to ask about may run anyway.
  *

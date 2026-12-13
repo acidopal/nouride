@@ -287,11 +287,12 @@ describe("what it refuses", () => {
 describe("an answer to a question put to a person", () => {
   // At `trusted` an answer is never put to a person, and the CLI's own check is read from the environment: an agent
   // could answer its own folder question with `approvals allow-once` and take the folder.
-  const kept: Record<string, { agentId: string; status: "pending"; tool: string; hardlineClass?: "folder" | "persona" | "people" | "config" }> = {
+  const kept: Record<string, { agentId: string; status: "pending"; tool: string; hardlineClass?: "folder" | "persona" | "people" | "config" | "unwatched" }> = {
     apr_own: { agentId: "nouva", status: "pending", tool: "read", hardlineClass: "folder" },
     apr_folder: { agentId: "rex", status: "pending", tool: "read", hardlineClass: "folder" },
     apr_persona: { agentId: "rex", status: "pending", tool: "persona", hardlineClass: "persona" },
     apr_plain: { agentId: "rex", status: "pending", tool: "exec", hardlineClass: "config" },
+    apr_held: { agentId: "rex", status: "pending", tool: "exec", hardlineClass: "unwatched" },
   };
   const tool = () =>
     createNourideCliTool({ exec: createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } }), installDir: install, command: binary, approval: (id) => (kept[id] as never) ?? null });
@@ -311,6 +312,13 @@ describe("an answer to a question put to a person", () => {
     }
     expect((await refusal(["approvals", "allow-once", "apr_own"])).ran).toContain("That question is your own, and it was put to a person");
     expect((await refusal(["approvals", "allow-once", "apr_folder"])).ran).toContain("Only an admin answers that question, in its chat or on the dashboard: never an agent");
+  });
+
+  test("another agent's question asked at every level (the second look's, in work nobody watches): refused, though no admin's", async () => {
+    // At `trusted` the `access` class asks nobody: another agent's `allow-once` answered what a person had to see.
+    const { gate, ran } = await refusal(["approvals", "allow-once", "apr_held"]);
+    expect(gate).toBe("refuse");
+    expect(ran).toContain("That question is put to a person at every level, so a person answers it");
   });
 
   test("another agent's question that is not an admin's goes on to the gate, as before; listing them is not an answer", async () => {
