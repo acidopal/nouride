@@ -211,3 +211,13 @@ describe("what an agent's page is told", () => {
     expect((await told("nouva")).today).toBeUndefined();
   });
 });
+
+describe("a new agent's id", () => {
+  test("one beginning with gone- is refused: it names a removed agent's kept account", async () => {
+    // The root helper keeps a removed agent made with a system number as `nr-gone-<number>`; an agent `gone-940` would
+    // be that account.
+    const { setup } = await service();
+    expect(setup.agentIdProblem("gone-940")).toBe('"gone-940" is reserved: an id beginning with "gone-" names a removed agent\'s kept account.');
+    expect(setup.agentIdProblem("goner")).toBeNull();
+  });
+});

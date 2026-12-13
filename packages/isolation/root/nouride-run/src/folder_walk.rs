@@ -94,7 +94,7 @@ struct Walk<'a> {
     /// When the walk began, in seconds: kept with a folder of keys it leaves out, as a grant keeps its time.
     at: i64,
     /// The mount points beneath the folder walked: left as they are before anything there is looked at.
-    mounts: Vec<std::path::PathBuf>,
+    mounts: std::collections::HashSet<std::path::PathBuf>,
     counts: Counts,
 }
 
@@ -216,9 +216,10 @@ impl Walk<'_> {
     /// Whether `name` in `dir` is a folder of keys an earlier walk left out: its filesystem and inode, and its birth. One
     /// born after is a folder made under an inode given out again, not it, and its line is said to be stale.
     fn skipped(&mut self, dir: RawFd, name: &[u8], seen: &libc::stat) -> bool {
-        let Some(line) = skip_line(self.skip, self.fsid, self.drive, seen.st_ino) else {
+        let lines = skip_lines(self.skip, self.fsid, self.drive, seen.st_ino);
+        if lines.is_empty() {
             return false;
-        };
+        }
         let now = Ident {
             fsid: self.fsid,
             ino: seen.st_ino,
@@ -226,11 +227,14 @@ impl Walk<'_> {
             drive: self.drive,
             granted: None,
         };
-        if line.is(&now) {
+        if lines.iter().any(|line| line.is(&now)) {
             return true;
         }
-        if !self.counts.stale.contains(line) {
-            self.counts.stale.push(*line);
+        // Stale only on its own filesystem: one on another subvolume of the same drive counts its inodes apart.
+        for line in lines.into_iter().filter(|line| line.fsid == self.fsid) {
+            if !self.counts.stale.contains(line) {
+                self.counts.stale.push(*line);
+            }
         }
         false
     }
@@ -460,10 +464,11 @@ pub fn unpass(fd: RawFd, st: &libc::stat, agent: u32, had: Option<u16>) -> std::
 
 /// The line of a folder of keys left out for inode `ino` of the filesystem walked: on its fsid, or on its drive where
 /// the fsid moved (XFS, vfat and exFAT take theirs from the device number, which changes across a reboot).
-fn skip_line(skip: &[Ident], fsid: u64, drive: Option<u64>, ino: u64) -> Option<&Ident> {
+fn skip_lines(skip: &[Ident], fsid: u64, drive: Option<u64>, ino: u64) -> Vec<&Ident> {
     skip.iter()
         .filter(|line| line.fsid == fsid || (line.drive.is_some() && line.drive == drive))
-        .find(|line| line.ino == ino)
+        .filter(|line| line.ino == ino)
+        .collect()
 }
 
 #[cfg(test)]
@@ -479,14 +484,22 @@ mod tests {
             granted: Some(100),
         };
         // The drive's fsid moved: found by the drive, and the same folder by its birth.
-        let found = skip_line(std::slice::from_ref(&line), 2, Some(9), 7).unwrap();
-        assert!(found.is(&Ident {
+        let found = skip_lines(std::slice::from_ref(&line), 2, Some(9), 7);
+        assert!(found[0].is(&Ident {
             fsid: 2,
             granted: None,
             ..line
         }));
-        assert!(skip_line(std::slice::from_ref(&line), 2, Some(8), 7).is_none());
-        assert!(skip_line(std::slice::from_ref(&line), 2, None, 7).is_none());
+        assert!(skip_lines(std::slice::from_ref(&line), 2, Some(8), 7).is_empty());
+        assert!(skip_lines(std::slice::from_ref(&line), 2, None, 7).is_empty());
+        // Two subvolumes of one drive count inodes apart: both lines are candidates, each judged on its own.
+        let other = Ident {
+            fsid: 3,
+            born: Some((70, 0)),
+            ..line
+        };
+        let both = [other, line];
+        assert_eq!(skip_lines(&both, 1, Some(9), 7).len(), 2);
         // Seen when its filesystem kept no birth, which it keeps now: the same folder where it was born before.
         let unborn = Ident { born: None, ..line };
         assert!(unborn.is(&Ident {

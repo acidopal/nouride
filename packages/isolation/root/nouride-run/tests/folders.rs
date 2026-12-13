@@ -1576,13 +1576,37 @@ fn a_folder_on_a_drive_gone_for_good_is_let_go_and_never_while_it_is_connected()
         said(&refused)
     );
     assert_eq!(world.list("ded"), format!("given\trw\t{dir}\n"));
-    // The drive died: not connected, and said to be gone for good. Its line goes, and the agent may be deleted.
+    // Not connected, and said to be gone for good: off the list while the drive is away.
     sh(&format!("umount {mount}"));
     let gone = world.revoke_now("ded", &dir, &["--drive-gone"]);
     assert!(ok(&gone), "{}", said(&gone));
     assert_eq!(text(&gone.stdout), "revoked changed=0 left=0 stuck=0\n");
     assert_eq!(world.list("ded"), "");
-    assert!(ok(&world.client(&["remove", "--agent", "ded"])));
+    // It came back after all: listed again, its rights there working again, and taken back as any grant is. (A tmpfs
+    // keeps nothing, so the folder is not there: moved, said gone.)
+    sh(&format!("mount -t tmpfs -o mode=0755 {source} {mount}"));
+    assert_eq!(world.list("ded"), format!("given\trw\t{dir}\tmoved\n"));
+    assert!(ok(&world.revoke_now("ded", &dir, &["--gone"])));
+    assert_eq!(world.list("ded"), "");
+    // Let go again, and the drive away: it holds the agent's deletion up no more than a folder said deleted.
+    sh(&format!("set -e; mkdir {dir}; chown -R {PERSON}: {dir}"));
+    assert!(ok(&world.grant("ded", &dir, false)));
+    sh(&format!("umount {mount}"));
+    assert!(ok(&world.revoke_now("ded", &dir, &["--drive-gone"])));
+    let out = world.client(&["remove", "--agent", "ded"]);
+    assert!(ok(&out), "{}", said(&out));
+}
+
+#[test]
+fn a_group_left_without_its_user_does_not_hold_the_agent_up() {
+    // A helper stopped between `groupadd` and `useradd`, or `userdel` under `USERGROUPS_ENAB no`, left `nr-<id>`: the
+    // next `groupadd` of that name was refused, for good.
+    let world = world_or_skip!();
+    sh("groupadd --system nr-lft");
+    let out = world.agent("lft", "true");
+    assert!(ok(&out), "{}", said(&out));
+    assert_eq!(id("-g", "nr-lft"), id("-u", "nr-lft"));
+    assert!(ok(&world.client(&["remove", "--agent", "lft"])));
 }
 
 #[test]

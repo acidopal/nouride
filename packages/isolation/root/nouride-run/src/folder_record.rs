@@ -77,6 +77,9 @@ pub struct Skipped {
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Record {
     pub given: Vec<Given>,
+    /// Grants on a drive the person said is gone for good (`--drive-gone`), kept as they were: they hold no deletion up,
+    /// and are listed again, to be taken back, once that drive is connected after all. A line `let-go\t` and a grant's.
+    pub let_go: Vec<Given>,
     pub passed: Vec<Passed>,
     pub skipped: Vec<Skipped>,
 }
@@ -94,7 +97,12 @@ impl Record {
         for line in text.split('\n').filter(|line| !line.is_empty()) {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
-                ["given", agent, access, opened, had, stuck, ident, path] => record.given.push(Given {
+                [kind @ ("given" | "let-go"), agent, access, opened, had, stuck, ident, path] => (if *kind == "given" {
+                    &mut record.given
+                } else {
+                    &mut record.let_go
+                })
+                .push(Given {
                     agent: agent.to_string(),
                     access: Access::parse(access.as_bytes()).ok_or_else(damaged)?,
                     opened: *opened == "open",
@@ -132,6 +140,7 @@ impl Record {
         let paths = self
             .given
             .iter()
+            .chain(self.let_go.iter())
             .map(|g| &g.path)
             .chain(self.passed.iter().map(|p| &p.path))
             .chain(self.skipped.iter().map(|s| &s.grant));
@@ -142,7 +151,12 @@ impl Record {
             ));
         }
         let mut out = String::new();
-        for g in &self.given {
+        let kinds = self
+            .given
+            .iter()
+            .map(|g| ("given", g))
+            .chain(self.let_go.iter().map(|g| ("let-go", g)));
+        for (kind, g) in kinds {
             let opened = if g.opened { "open" } else { "-" };
             let had = format!(
                 "{}{}{}",
@@ -151,7 +165,7 @@ impl Record {
                 if g.had_service_default { "d" } else { "-" }
             );
             out.push_str(&format!(
-                "given\t{}\t{}\t{opened}\t{had}\t{}\t{}\t{}\n",
+                "{kind}\t{}\t{}\t{opened}\t{had}\t{}\t{}\t{}\n",
                 g.agent,
                 g.access.word(),
                 g.stuck,
@@ -227,6 +241,7 @@ mod tests {
     #[test]
     fn the_record_reads_back_as_written_and_a_damaged_one_is_an_error() {
         let record = Record {
+            let_go: vec![],
             given: vec![
                 Given {
                     agent: "nouva".into(),
@@ -281,6 +296,14 @@ mod tests {
             }],
         };
         assert_eq!(Record::parse(&record.render().unwrap()).unwrap(), record);
+        // A grant let go on a drive said gone: a line of its own kind, read back as it was.
+        let let_go = Record {
+            let_go: record.given.clone(),
+            ..Record::default()
+        };
+        let text = let_go.render().unwrap();
+        assert!(text.starts_with("let-go\t"), "{text}");
+        assert_eq!(Record::parse(&text).unwrap(), let_go);
         assert!(Record::parse("given\tnouva\twx\t-\t--\t0\tf:1:-\t/x\n").is_err());
         assert!(Record::parse("given\tnouva\trw\t-\t---\tmany\tf:1:-\t/x\n").is_err());
         assert!(Record::parse("given\tnouva\trw\t-\t---\t0\t/x\n").is_err());
@@ -295,6 +318,7 @@ mod tests {
     #[test]
     fn the_drop_in_opens_what_was_opened_and_goes_with_the_last() {
         let mut record = Record {
+            let_go: vec![],
             given: vec![
                 Given {
                     agent: "nouva".into(),
@@ -348,6 +372,7 @@ mod tests {
             "/srv/x\r",
         ] {
             let record = Record {
+                let_go: vec![],
                 given: vec![given(bad, false)],
                 passed: vec![],
                 skipped: vec![],
@@ -357,6 +382,7 @@ mod tests {
         // A path the unit cannot hold as it is: a space, a quote, a specifier.
         for bad in ["/srv/my data", "/srv/%h", "/srv/x\nExecStartPre=+/srv/run"] {
             let record = Record {
+                let_go: vec![],
                 given: vec![given(bad, true)],
                 passed: vec![],
                 skipped: vec![],
@@ -364,6 +390,7 @@ mod tests {
             assert!(record.drop_in().is_err(), "{bad:?}");
         }
         let fine = Record {
+            let_go: vec![],
             given: vec![given("/srv/data", true)],
             passed: vec![],
             skipped: vec![],

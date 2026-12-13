@@ -134,6 +134,11 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
     // Its own group first, under the same number: `useradd --user-group` gives the group the user's number only inside
     // the system accounts' range, and took one from that range for a number outside it, where the next package's group
     // could take it again once the agent was removed.
+    // A group of its name left without its user (a helper stopped between the two, `USERGROUPS_ENAB no` at a removal):
+    // taken away first, where no member is in it, or `groupadd` refused that id for good.
+    if lookup_group(&name).is_some() && lookup_user(&name).is_none() && no_members(&name) {
+        let _ = run("groupdel", &[&name]);
+    }
     let made = run("groupadd", &["--system", "--gid", &uid, &name]).and_then(|()| {
         let made = run(
             "useradd",
@@ -170,6 +175,15 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
         }
         (Err(reason), _) => Err(reason),
         (Ok(()), _) => Err(format!("{name} was made and cannot be found")),
+    }
+}
+
+/// Whether group `name` names no member beside the users it is the own group of.
+fn no_members(name: &str) -> bool {
+    let Ok(c) = CString::new(name) else { return false };
+    unsafe {
+        let group = libc::getgrnam(c.as_ptr());
+        !group.is_null() && (*(*group).gr_mem).is_null()
     }
 }
 
@@ -243,12 +257,7 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
             std::io::Error::last_os_error()
         ));
     }
-    let mut buf = [0u8; 32];
-    let n = unsafe { libc::pread(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
-    let kept: u32 = std::str::from_utf8(&buf[..n.max(0) as usize])
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(0);
+    let marked = read_marks(&fd);
     let map = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let Some(range) = agent_uids(&map("/proc/self/uid_map"), &map("/proc/self/gid_map")) else {
         return Err(format!(
@@ -267,7 +276,13 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
             && !subordinate.iter().any(|range| range.contains(&uid))
     };
     // Above the highest an agent ever had in this range; an agent made by a release before it keeps its system number.
-    let high = kept.max(highest_agent_uid());
+    let kept = marks(&marked)
+        .into_iter()
+        .filter(|(start, _)| start == range.start())
+        .map(|(_, high)| high)
+        .max()
+        .unwrap_or(0);
+    let high = kept.max(highest_agent_uid(&range));
     let mut uid = if range.contains(&high) {
         high + 1
     } else {
@@ -301,25 +316,60 @@ fn none_left(range: &std::ops::RangeInclusive<u32>, people: &std::ops::RangeIncl
     )
 }
 
-/// Written down once a user is made under `uid`, where it is the highest yet.
+/// The highest number given in each of the agents' ranges, from the record's text: a line `<range's start> <highest>`
+/// each. One mark served both: a machine that gave numbers above 65535 and then held only the range below them took the
+/// lowest free number there, a removed agent's among them. A bare number, the record before ranges, counts for the
+/// range that holds it.
+fn marks(text: &str) -> Vec<(u32, u32)> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let first: u32 = parts.next()?.parse().ok()?;
+            match parts.next() {
+                Some(high) => Some((first, high.parse().ok()?)),
+                None => AGENT_UIDS
+                    .iter()
+                    .find(|range| range.contains(&first))
+                    .map(|range| (*range.start(), first)),
+            }
+        })
+        .collect()
+}
+
+/// The record's text with `uid` marked in its range where it is the highest given there.
+fn marked_with(text: &str, uid: u32) -> String {
+    let Some(range) = AGENT_UIDS.iter().find(|range| range.contains(&uid)) else {
+        return text.to_string();
+    };
+    let mut all = marks(text);
+    match all.iter_mut().find(|(start, _)| start == range.start()) {
+        Some((_, high)) => *high = (*high).max(uid),
+        None => all.push((*range.start(), uid)),
+    }
+    all.iter().map(|(start, high)| format!("{start} {high}\n")).collect()
+}
+
+/// The record of agents' numbers as its file holds it.
+fn read_marks(fd: &std::os::fd::OwnedFd) -> String {
+    use std::os::fd::AsRawFd;
+    let mut buf = [0u8; 512];
+    let n = unsafe { libc::pread(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
+    String::from_utf8_lossy(&buf[..n.max(0) as usize]).into_owned()
+}
+
+/// Written down once a user is made under `uid`, where it is the highest yet in its range.
 fn given_uid(fd: &std::os::fd::OwnedFd, uid: u32) {
     use std::os::fd::AsRawFd;
-    let text = format!("{uid}\n");
+    let text = marked_with(&read_marks(fd), uid);
     unsafe {
-        let mut buf = [0u8; 32];
-        let n = libc::pread(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0);
-        let kept: u32 = std::str::from_utf8(&buf[..n.max(0) as usize])
-            .ok()
-            .and_then(|t| t.trim().parse().ok())
-            .unwrap_or(0);
-        if uid > kept && libc::ftruncate(fd.as_raw_fd(), 0) == 0 {
+        if libc::ftruncate(fd.as_raw_fd(), 0) == 0 {
             libc::pwrite(fd.as_raw_fd(), text.as_ptr().cast(), text.len(), 0);
         }
     }
 }
 
-/// The highest number of an agent's user on this machine now (one this helper marked).
-fn highest_agent_uid() -> u32 {
+/// The highest number in `range` of an agent's user on this machine now (one this helper marked).
+fn highest_agent_uid(range: &std::ops::RangeInclusive<u32>) -> u32 {
     let mut high = 0;
     unsafe {
         libc::setpwent();
@@ -329,7 +379,7 @@ fn highest_agent_uid() -> u32 {
                 break;
             }
             let gecos = CStr::from_ptr((*entry).pw_gecos).to_string_lossy();
-            if gecos.starts_with(&marker("")) {
+            if gecos.starts_with(&marker("")) && range.contains(&(*entry).pw_uid) {
                 high = high.max((*entry).pw_uid);
             }
         }
@@ -532,6 +582,10 @@ fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {
             .err()
             .unwrap_or_else(|| format!("{name} was removed and is still there")));
     }
+    // Its own group, where `userdel` left it (`USERGROUPS_ENAB no`): gone with it, so the id is made again cleanly.
+    if ours && lookup_group(&name) == Some(gid) && no_members(&name) {
+        let _ = run("groupdel", &[&name]);
+    }
     Ok(Removed::Gone { left })
 }
 
@@ -573,6 +627,23 @@ mod tests {
             gid: uid,
             gecos: gecos.into(),
         }
+    }
+
+    #[test]
+    fn each_range_keeps_its_own_highest_number() {
+        assert_eq!(
+            marks("65536 70000\n60706 60710\n"),
+            vec![(65536, 70000), (60706, 60710)]
+        );
+        // The record before ranges: a bare number, for the range that holds it.
+        assert_eq!(marks("70001\n"), vec![(65536, 70001)]);
+        // Only the range below 65536 held now: its own mark is written beside the other's, never under it.
+        assert_eq!(marked_with("65536 70000\n", 60707), "65536 70000\n60706 60707\n");
+        assert_eq!(
+            marked_with("65536 70000\n60706 60710\n", 60708),
+            "65536 70000\n60706 60710\n"
+        );
+        assert_eq!(marked_with("", 65540), "65536 65540\n");
     }
 
     #[test]

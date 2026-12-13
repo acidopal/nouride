@@ -73,15 +73,20 @@ pub fn mount_id(mountinfo: &str, dev: libc::dev_t) -> u64 {
     hash | (1 << 63)
 }
 
-/// The block devices with a filesystem UUID, by their real path: `/dev/disk/by-uuid`, read in `/dev`, never a mount.
-fn uuids() -> Vec<(PathBuf, String)> {
+/// The block devices with a filesystem UUID, by their device number: `/dev/disk/by-uuid`, udev's links in `/dev`, never
+/// a mount.
+fn uuids() -> Vec<(u64, String)> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
     std::fs::read_dir("/dev/disk/by-uuid")
         .map(|names| {
             names
                 .flatten()
                 .filter_map(|entry| {
-                    let device = std::fs::canonicalize(entry.path()).ok()?;
-                    Some((device, entry.file_name().to_string_lossy().into_owned()))
+                    let device = std::fs::metadata(entry.path()).ok()?;
+                    device
+                        .file_type()
+                        .is_block_device()
+                        .then(|| (device.rdev(), entry.file_name().to_string_lossy().into_owned()))
                 })
                 .collect()
         })
@@ -90,14 +95,27 @@ fn uuids() -> Vec<(PathBuf, String)> {
 
 /// A mount table line's drive, as a hash: `uuid <UUID>` where its source is a block device with one, else `src <type>
 /// <source>`. Read from the table's text alone.
-fn drive_in(line: &str, uuids: &[(PathBuf, String)]) -> Option<u64> {
+fn drive_in(line: &str, uuids: &[(u64, String)]) -> Option<u64> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let own = line.split(' ').nth(2).and_then(|numbers| {
+        let (major, minor) = numbers.split_once(':')?;
+        Some(libc::makedev(major.parse().ok()?, minor.parse().ok()?))
+    });
     let mut after = line.split(" - ").nth(1)?.split(' ');
     let (kind, source) = (after.next()?, after.next()?);
-    // A FUSE source is whatever its mounter named it: one that climbs out of /dev with `..` is never followed.
-    let device = (source.starts_with("/dev/") && !source.split('/').any(|part| part == ".."))
-        .then(|| std::fs::canonicalize(source).ok())
-        .flatten();
-    let key = match device.and_then(|device| uuids.iter().find(|(at, _)| *at == device).map(|(_, uuid)| uuid.clone())) {
+    // The device by its number, never by resolving the source: a FUSE source is whatever its mounter named it, a link
+    // in /dev/shm or a path climbing out of /dev. The line's own device first; then the source where it is itself a
+    // block device node under /dev, looked at without following it (a btrfs subvolume's device is in no line).
+    let named = (source.starts_with("/dev/") && !source.split('/').any(|part| part == ".."))
+        .then(|| std::fs::symlink_metadata(source).ok())
+        .flatten()
+        .filter(|node| node.file_type().is_block_device())
+        .map(|node| node.rdev());
+    let uuid = [own, named]
+        .into_iter()
+        .flatten()
+        .find_map(|device| uuids.iter().find(|(at, _)| *at == device).map(|(_, uuid)| uuid.clone()));
+    let key = match uuid {
         Some(uuid) => format!("uuid {uuid}"),
         None => format!("src {kind} {source}"),
     };
@@ -152,7 +170,7 @@ fn mount_path(field: &str) -> PathBuf {
 }
 
 /// Every mount point in the mount table's text: what a walk does not step into, so one that hangs is never touched.
-pub fn mount_points() -> Vec<PathBuf> {
+pub fn mount_points() -> std::collections::HashSet<PathBuf> {
     std::fs::read_to_string("/proc/self/mountinfo")
         .unwrap_or_default()
         .lines()
@@ -575,13 +593,34 @@ mod tests {
 
     #[test]
     fn a_source_that_climbs_out_of_dev_is_not_followed() {
-        // `/dev/../tmp` resolves to a folder that is there: followed, it would be taken for the device listed at it.
         let line = "40 22 0:60 / /mnt/f rw - fuse.x /dev/../tmp rw";
         // Its type and source, as any share's; never a device's path resolved through where it names.
-        assert_eq!(
-            drive_in(line, &[(PathBuf::from("/tmp"), "u-1".into())]),
-            drive_in(line, &[])
+        assert_eq!(drive_in(line, &[(0, "u-1".into())]), drive_in(line, &[]));
+        // A line's own device with a UUID is that UUID's drive.
+        let disk = "41 22 8:1 / /mnt/d rw - ext4 /dev/whatever rw";
+        assert_ne!(
+            drive_in(disk, &[(libc::makedev(8, 1), "u-2".into())]),
+            drive_in(disk, &[])
         );
+        // A source that is a link to a block device node is never followed; the node itself is read (as root alone,
+        // who may make one).
+        if unsafe { libc::geteuid() } == 0 {
+            let at = format!("/dev/shm/nr-node-{}", std::process::id());
+            let node = std::ffi::CString::new(format!("{at}-blk")).unwrap();
+            assert_eq!(
+                unsafe { libc::mknod(node.as_ptr(), libc::S_IFBLK | 0o600, libc::makedev(7, 99)) },
+                0
+            );
+            std::os::unix::fs::symlink(format!("{at}-blk"), format!("{at}-link")).unwrap();
+            let uuids = [(libc::makedev(7, 99), "u-3".to_string())];
+            let linked = format!("42 22 0:61 / /mnt/l rw - fuse.x {at}-link rw");
+            let itself = format!("43 22 0:62 / /mnt/n rw - btrfs {at}-blk rw");
+            let followed = drive_in(&linked, &uuids) != drive_in(&linked, &[]);
+            let read = drive_in(&itself, &uuids) != drive_in(&itself, &[]);
+            let _ = std::fs::remove_file(format!("{at}-link"));
+            let _ = std::fs::remove_file(format!("{at}-blk"));
+            assert!(!followed && read, "followed {followed}, read {read}");
+        }
     }
 
     #[test]

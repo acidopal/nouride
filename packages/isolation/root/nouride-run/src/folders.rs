@@ -624,6 +624,23 @@ pub enum Now {
     DriveGone,
 }
 
+/// `path` resolved through its links, a few seconds at most: None where it resolves to nothing; refused where it does
+/// not answer.
+fn resolved_within(path: &Path) -> Result<Option<PathBuf>, String> {
+    let (said, heard) = std::sync::mpsc::channel();
+    let asked = path.to_path_buf();
+    std::thread::spawn(move || {
+        let _ = said.send(resolve(&asked).ok());
+    });
+    heard.recv_timeout(ANSWERS_WITHIN).map_err(|_| {
+        format!(
+            "{} did not answer within {} seconds: a drive there may not be answering. Try again once it does.",
+            path.display(),
+            ANSWERS_WITHIN.as_secs()
+        )
+    })
+}
+
 /// Each of `paths` opened once, a few seconds at most each, before the lock is taken: a hard NFS mount that stopped
 /// answering held every grant, revoke and removal of the machine behind the one waiting on it.
 fn answering(paths: &[&Path]) -> Result<(), String> {
@@ -644,19 +661,32 @@ fn answering(paths: &[&Path]) -> Result<(), String> {
 pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<String, String> {
     plain(given)?;
     enter(&place.host)?;
-    match now {
-        Now::At(said) => answering(&[given, said])?,
-        _ => answering(&[given])?,
+    // Before the lock: the path as named, what it resolves to through a link, and every grant of the agent's there, each
+    // given a few seconds; a link into a mount that does not answer held the lock while it was resolved.
+    let real = resolved_within(given)?;
+    let held = place.record()?;
+    let mut paths: Vec<&Path> = vec![given];
+    paths.extend(real.as_deref());
+    paths.extend(
+        held.given
+            .iter()
+            .chain(held.let_go.iter())
+            .filter(|g| g.agent == agent)
+            .map(|g| g.path.as_path()),
+    );
+    if let Now::At(said) = now {
+        paths.push(said);
     }
+    answering(&paths)?;
     let _lock = place.lock()?;
     let mut record = place.record()?;
-    let real = resolve(given).ok();
-    let Some(found) = record
-        .given
-        .iter()
-        .find(|held| held.agent == agent && (held.path == given || Some(&held.path) == real.as_ref()))
-        .cloned()
-    else {
+    let names = |held: &Given| held.agent == agent && (held.path == given || Some(&held.path) == real.as_ref());
+    // One let go on a drive said gone, asked again: its drive came back, and it is taken back as any grant is.
+    if let Some(back) = record.let_go.iter().position(names) {
+        let back = record.let_go.remove(back);
+        record.given.push(back);
+    }
+    let Some(found) = record.given.iter().find(|held| names(held)).cloned() else {
         return Ok("absent\n".into());
     };
     let at = match now {
@@ -667,7 +697,9 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     // as such, and never let go for gone: back, its files would bear the agent's entries for the next user of its number.
     if at.is_none() && !folder_ident::mounted(&found.ident) {
         if matches!(now, Now::DriveGone) {
-            take_back(place, &mut record, &found, None)?;
+            // Kept as it was, apart: a drive that comes back after all is listed again, its grant taken back then.
+            record.given.retain(|held| held != &found);
+            record.let_go.push(found.clone());
             place.keep(&record)?;
             if found.opened {
                 place.open_for_daemon(&record)?;
@@ -853,12 +885,28 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     let paths: Vec<&Path> = held
         .given
         .iter()
+        .chain(held.let_go.iter())
         .filter(|found| found.agent == agent)
         .map(|found| found.path.as_path())
         .collect();
     answering(&paths)?;
     let _lock = place.lock()?;
     let mut record = place.record()?;
+    // Grants let go on a drive said gone hold nothing up: taken back where the drive is back, else let go with the user,
+    // whose number nothing is given again.
+    let let_go: Vec<Given> = record
+        .let_go
+        .iter()
+        .filter(|held| held.agent == agent)
+        .cloned()
+        .collect();
+    record.let_go.retain(|held| held.agent != agent);
+    for back in let_go
+        .into_iter()
+        .filter(|held| folder_ident::mounted(&held.ident) && locate(held).is_some())
+    {
+        record.given.push(back);
+    }
     let theirs: Vec<Given> = record
         .given
         .iter()
@@ -911,13 +959,19 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
 pub fn list(place: &Place, agent: &str) -> Result<String, String> {
     enter(&place.host)?;
     let record = place.record()?;
+    // One let go on a drive said gone is listed again once that drive is connected: its rights there work again.
+    let back = record.let_go.iter().filter(|held| folder_ident::mounted(&held.ident));
     Ok(record
         .given
         .iter()
+        .chain(back)
         .filter(|held| held.agent == agent)
         .map(|held| {
             let state = if held.stuck > 0 {
                 format!("\tstuck={}", held.stuck)
+            } else if !folder_ident::answers(&held.path, ANSWERS_WITHIN) {
+                // A drive that does not answer is, to the person, one not there: nothing waits on it here either.
+                "\toffline".to_string()
             } else if still_there(held).is_some() {
                 String::new()
             } else if folder_ident::mounted(&held.ident) {

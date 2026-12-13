@@ -62,6 +62,8 @@ pub fn valid_agent(id: &str) -> bool {
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
         && !RESERVED.contains(&id)
+        // `nr-gone-<number>` is a removed agent's kept account (`account::tombstone`).
+        && !id.starts_with("gone-")
 }
 
 /// The user an agent's commands run as.
@@ -253,6 +255,7 @@ mod tests {
             "root",
             "shared",
             "skills",
+            "gone-940",
             "Nouva",
             "nou va",
             "-x",
