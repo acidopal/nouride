@@ -38,6 +38,8 @@ import {
   listDir,
   readFileBytes,
   readTextFileIfExists,
+  hardlinksProtected,
+  refuseAgentCommands,
   runAgentCommandsThrough,
   removePath,
   runCommand,
@@ -47,6 +49,7 @@ import {
 import { privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import type { KeptFolders } from "@/boot/kept-folders.ts";
+import { INSTALLED_UNIT, installedUnitParams } from "@/service/drift.ts";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { agentsOwnHome } from "@/modules/toolchain/facts.ts";
 import { SHARED_HOME_TOOLS, shareTools } from "@/modules/toolchain/shared-tools.ts";
@@ -274,11 +277,21 @@ export async function settleAgentUsers(input: {
   agent: (id: string) => LoadedAgent | undefined;
   /** How the helper is found; a test's own. */
   find?: (folders: HelperFolders) => Promise<AgentUsersFinding>;
+  /** Whether the installed unit was written for agents of their own users; a test's own. */
+  unitHasAgentUsers?: () => Promise<boolean>;
 }): Promise<AgentUsersBoot> {
   if (isRoot() && (await refreshHelper(dirname(dirname(input.config.daemon.dataDir))))) log.info("the helper was brought up to this release's", { binary: HELPER_BINARY });
   const finding = await (input.find ?? findHelper)(helperFolders(input.config, input.kept));
   const users = finding.users;
   if (!users) {
+    // Where the unit was written for agents of their own users, its `/home` is open: the helper is that wall, and with
+    // it gone the daemon's own user would be every agent's. Nothing runs as an agent then, said, until it answers.
+    if (await (input.unitHasAgentUsers ?? installedUnitHasAgentUsers)()) {
+      const reason = `this install runs each agent as its own user, and the root helper did not answer when Nouride started (${finding.reason}). Run the installer again, or \`nouride doctor\`, then restart Nouride`;
+      refuseAgentCommands(reason);
+      log.error("no agent's command runs: the root helper did not answer, and this install runs each agent as its own user", { reason: finding.reason });
+      return { finding, ready: async () => {}, remove: async () => ({ how: "none" }), own: () => false };
+    }
     log.warn("agents' commands run as the daemon's own user", { reason: finding.reason });
     return { finding, ready: async () => {}, remove: async () => ({ how: "none" }), own: () => false };
   }
@@ -290,6 +303,7 @@ export async function settleAgentUsers(input: {
     putUnder: (id, args) => putUnderCommand(users, id, args, id ? confine(id) : { landlock: "off", writable: [] }),
     getUnder: (id, args) => getUnderCommand(users, id, args, confine(id)),
   });
+  if (hardlinksProtected() === false) log.error("fs.protected_hardlinks is 0: an agent can link a file it cannot read into its own folder and read it through Nouride's file tools; set it to 1", {});
   log.info("each agent's commands run as its own user", {
     through: users.through,
     ...(finding.version ? { helper: finding.version } : {}),
@@ -352,4 +366,10 @@ export async function settleAgentUsers(input: {
       if (ready.length > 0) log.info("agents ready as their own users", { agents: ready, ms: Date.now() - started });
     },
   };
+}
+
+/** Whether this machine's installed unit is the one written for agents of their own users (`/home` open to them). */
+async function installedUnitHasAgentUsers(): Promise<boolean> {
+  const text = await readTextFileIfExists(INSTALLED_UNIT).catch(() => null);
+  return text !== null && installedUnitParams(text)?.agentUsers === true;
 }

@@ -8,7 +8,7 @@
  * inode). Anything else is refused as moved while it was read.
  */
 
-import { closeSync, constants, existsSync, fstatSync, openSync, read, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, read, readFileSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { relative } from "node:path";
 import { escapes } from "./path.ts";
 
@@ -121,4 +121,18 @@ export function closeBeneath(opened: Beneath): void {
 /** The words a tool says of a file that moved while it was read: the same everywhere. */
 export function movedWhileRead(shown: string): string {
   return `\`${shown}\` changed while it was read (a link put where it was), so it was not read. Read it again once it stays put.`;
+}
+
+/**
+ * Whether the kernel refuses a hard link to a file the linker cannot read (`fs.protected_hardlinks`): without it, a file
+ * an agent links into its own folder is beneath its folders by every check `openBeneath` makes. Null off Linux, or where
+ * it cannot be read.
+ */
+export function hardlinksProtected(): boolean | null {
+  if (process.platform !== "linux") return null;
+  try {
+    return readFileSync("/proc/sys/fs/protected_hardlinks", "utf8").trim() !== "0";
+  } catch {
+    return null;
+  }
 }

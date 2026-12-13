@@ -35,7 +35,7 @@ export async function service(args: string[]): Promise<void> {
     SYSTEMD_UNIT_NAME,
     LAUNCHD_LABEL,
   } = await import("@/service/unit.ts");
-  const { compareInstalledUnit, helperIsThere, INSTALLED_UNIT, staleSizes, systemdVersion, versionOf } = await import("@/service/drift.ts");
+  const { compareInstalledUnit, helperAnswers, INSTALLED_UNIT, staleSizes, systemdVersion, versionOf } = await import("@/service/drift.ts");
 
   if (action === "diff") {
     /**
@@ -44,7 +44,7 @@ export async function service(args: string[]): Promise<void> {
      * one `KillMode` check said so, for one directive.
      */
     const installed = await readTextFileIfExists(INSTALLED_UNIT).catch(() => null);
-    const compared = compareInstalledUnit(installed, { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: helperIsThere() });
+    const compared = compareInstalledUnit(installed, { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: await helperAnswers() });
     // The sizes measured when it was written, against this machine now: a resized container keeps its old ceiling.
     const sizes = installed === null ? [] : staleSizes(installed, { memoryHighBytes: softMemoryCeiling(), tmpSizeBytes: tmpfsCeiling() });
     emit({ unit: INSTALLED_UNIT, ours: compared !== null, added: compared?.added ?? [], removed: compared?.removed ?? [], privileged: compared?.privileged ?? false, staleSizes: sizes });

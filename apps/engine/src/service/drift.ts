@@ -11,8 +11,8 @@
  * ceiling, `/tmp` size and environment — so only what the template changed is a difference, not the machine.
  */
 
-import { readTextFileIfExists, runCommand, statFile, systemProgram, writeTextFileAtomic } from "@nouride/runtime";
-import { HELPER_SOCKET } from "@nouride/isolation";
+import { agentCommandsHaveOwnUsers, readTextFileIfExists, runCommand, statFile, systemProgram, writeTextFileAtomic } from "@nouride/runtime";
+import { HELPER_BINARY, HELPER_SOCKET } from "@nouride/isolation";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { systemdUnit, type UnitParams } from "@/service/unit.ts";
 
@@ -39,9 +39,14 @@ export function parseSystemdVersion(text: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** Whether the root helper's socket is there now: nothing else says each agent still runs as its own user. */
-export function helperIsThere(): boolean {
-  return statFile(HELPER_SOCKET) !== null;
+/**
+ * Whether the root helper answers now (`info`, over its socket): a socket file left behind by a socket unit still
+ * active, with the helper gone or failing, said the agents still ran as their own users.
+ */
+export async function helperAnswers(socket = HELPER_SOCKET, binary = HELPER_BINARY): Promise<boolean> {
+  if (statFile(socket) === null || statFile(binary) === null) return false;
+  const answer = await run([binary, "info", "--socket", socket]);
+  return answer?.exitCode === 0;
 }
 
 /** `refreshPrivilegedUnit` against this machine: the installed unit, kept as `.previous` when replaced, and systemd. */
@@ -57,7 +62,8 @@ export async function refreshInstalledUnit(log: RefreshDeps["log"]): Promise<boo
     reload: async () => (await run([systemProgram("systemctl"), "daemon-reload"]))?.exitCode === 0,
     ...versionOf(version),
     ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}),
-    helper: helperIsThere(),
+    // What boot found, not a file on disk: the daemon runs agents' commands through the helper or it does not.
+    helper: agentCommandsHaveOwnUsers(),
     root: process.getuid?.() === 0,
     log,
   });
