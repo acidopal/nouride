@@ -44,7 +44,7 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
   const proc = Bun.spawn({
     cmd: line.cmd,
     ...ownGroupSpawnOptions(),
-    cwd: opts.cwd,
+    cwd: line.cwd,
     env: opts.env,
     // A value to feed, or nothing to read. `"ignore"` and not `"inherit"`: a child that inherits a
     // terminal can block forever on input nobody is there to type.
@@ -155,10 +155,10 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
 export function commandLine(
   cmd: string[],
   opts: { env?: Record<string, string>; limits?: SandboxOptions["limits"]; agent?: string; cwd?: string; exitPath?: string },
-): { cmd: string[]; pidFile?: string } {
+): { cmd: string[]; pidFile?: string; cwd: string | undefined } {
   const work = withLimits(withBackgroundPriority(withBinFirst(cmd, opts.env)), opts.limits);
   const own = asItsAgent(work, opts.agent, opts.cwd);
-  return { cmd: withOwnProcessGroup(inCommandsCgroup(withExitFile(own.cmd, opts.exitPath))), ...(own.pidFile ? { pidFile: own.pidFile } : {}) };
+  return { cmd: withOwnProcessGroup(inCommandsCgroup(withExitFile(own.cmd, opts.exitPath))), ...(own.pidFile ? { pidFile: own.pidFile } : {}), cwd: own.cwd };
 }
 
 /**
@@ -220,7 +220,7 @@ export function spawnLongLived(
     // signal to `uv` alone left the server running (issue #11 on nouride-releases).
     cmd: withOwnProcessGroup(inCommandsCgroup(own.cmd)),
     ...ownGroupSpawnOptions(),
-    cwd: opts.cwd,
+    cwd: own.cwd,
     env: opts.env,
     stdin: "pipe",
     stdout: "pipe",
@@ -350,7 +350,7 @@ export function spawnInteractive(
   const own = asItsAgent(terminal ?? argv, opts.agent, opts.cwd);
   const proc = Bun.spawn({
     cmd: inCommandsCgroup(own.cmd),
-    ...(opts.cwd ? { cwd: opts.cwd } : {}),
+    ...(own.cwd ? { cwd: own.cwd } : {}),
     ...(opts.env ? { env: opts.env } : {}),
     stdin: "pipe",
     stdout: "pipe",

@@ -28,6 +28,8 @@
 import { commandSegments, looseSegments } from "@nouride/policy";
 import { basename, isAbsolute, join, listDir, normalize, readTextFileSync, relative, statFile } from "@nouride/runtime";
 import { plural } from "@nouride/shared";
+import { containsSecret, maskSecrets } from "@nouride/secrets";
+import { egressValues } from "@/commons/egress.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
 
@@ -353,4 +355,25 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
         ? `\n[${hidden} secret ${plural(hidden, "value")} hidden, so they stay out of this conversation. A command uses them without printing them: \`set -a; . ${path}; set +a; <command>\`.]`
         : `\n[${hidden} secret ${plural(hidden, "value")} hidden, so they stay out of this conversation. The program that needs them reads this file itself.]`,
   };
+}
+
+/**
+ * Every value the daemon holds, for `send_file`: the store's, its own (the control token, the credentials folder's
+ * files) and what was sent in chat. With the store's alone, a key copied from the credentials folder into a text file
+ * was sent as it was.
+ */
+export function everyDaemonValue(store: () => Record<string, string>, own?: () => Record<string, string>, held?: { values(): Record<string, string> }): () => Record<string, string> {
+  return () => ({ ...store(), ...own?.(), ...held?.values() });
+}
+
+/**
+ * Whether a file sent to a chat holds a credential, which nothing can mask once it is there: one of the agent's, as its
+ * commands' output is masked; or one of the daemon's (those worth masking, `egressValues`), matched whole, as everything
+ * leaving the daemon is. Matched by its first characters, a key in the credentials folder (kept whole by `hideValues`)
+ * refused every file holding any PEM block, a public certificate's too. Each set on its own: merged by name, a variable
+ * of the agent's named as one of the daemon's hid its value.
+ */
+export function holdsCredential(text: string, agentEnv: Record<string, string> | undefined, daemon: Record<string, string> | undefined): boolean {
+  if (agentEnv && containsSecret(text, agentEnv)) return true;
+  return daemon !== undefined && maskSecrets(text, egressValues(daemon), { whole: true }) !== text;
 }

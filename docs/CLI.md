@@ -515,13 +515,15 @@ as `config.toml.bak.1`, the agent reloaded, the change in the audit log. `add` p
 relative path is read against where the command runs. Admin only; the agent's Skills tab does the same, and an agent
 asks for one itself with its `skill_root` tool, which an admin answers in the chat at every approval level.
 
-### `nouride agent folder add|rm|list <id> [<path>] [--read-only]`
+### `nouride agent folder add|rm|list <id> [<path>] [--read-only] [--now-at <path> | --gone]`
 
 ```bash
 nouride agent folder add nouva /home/peb/projects            # read and write
 nouride agent folder add nouva /home/peb/photos --read-only  # read only
 nouride agent folder list nouva
 nouride agent folder rm nouva /home/peb/photos
+nouride agent folder rm nouva /home/peb/photos --now-at /home/peb/archive/photos   # moved, and not found
+nouride agent folder rm nouva /home/peb/photos --gone                              # moved, and deleted
 ```
 
 The folders an agent works in beside its own (0.8.64), as its Folders card on the dashboard does it: where each agent
@@ -529,7 +531,11 @@ is its own user, the root helper lets `nr-<agent>` in (an ACL on the folder and 
 the folders above it, refused for `/`, the system's folders, a whole home, a folder of keys and Nouride's own); then
 the folder is written into `[workspace] roots` or `read_only_roots` as the Files tab saves the pack. A folder outside
 `/home` and the install that the agent writes is opened for the service by one restart, when nothing is running. `rm`
-takes the rights back, then the line. Each prints one sentence: "Nouva can read and write /home/peb/projects." A
+takes the rights back, then the line; the helper knows a folder it gave by its filesystem, inode and birth time, so
+one moved or renamed is found (on its filesystem, from the nearest folder still there and the top of the home it was
+in, a few seconds at most) and taken back where it went. One not found changes nothing: `rm` says so, and `--now-at`
+names where it is (taken back only if it is that folder) or `--gone` says it was deleted. `list` says `moved` of a
+folder not where it was given, and an agent with one is not deleted until it is taken back. Each prints one sentence: "Nouva can read and write /home/peb/projects." A
 relative path is read against where the command runs. Admin only; an agent asks for one itself (`folder`, and its file
 tools refused at a folder), which an admin answers at every approval level.
 

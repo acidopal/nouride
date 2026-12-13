@@ -55,7 +55,7 @@ describe("a mission handed out from inside another", () => {
     const first = await h.start("write the notes", { parentId: parent.id });
     const second = await h.start("write the changelog", { parentId: parent.id });
     expect(h.store.get(second.id)!.status).toBe("queued");
-    expect(h.told.filter((one) => one.mission === second.id).at(-1)!.text).toContain(`nova works on one mission at a time and is on "write the notes"`);
+    expect(h.told.filter((one) => one.mission === second.id).at(-1)!.text).toContain(`Nova works on one mission at a time and is on "write the notes"`);
     h.turn(h.store.get(first.id)!, {}, () => h.missions.claim(first.id, { kind: "fail", reason: "no access to the wiki", report: "" }));
     await h.settle();
     expect(h.store.get(second.id)!.status).toBe("running");
@@ -70,7 +70,7 @@ describe("a mission handed out from inside another", () => {
     expect(blockedBy({ id: "msn_other", agentId: "nox", workdir: "/work/site", parentId: null } as Mission, [parent], { perAgent: 1, maxRunning: 4 }, same)).toBe(`"The release" is working in the same folder (/work/site)`);
     // A child's own child there is none of (one level only), and a child is held by what its parent is not: another's work.
     const busy = { id: "msn_busy", title: "The audit", agentId: "nox", workdir: "/work/else", status: "running", startedAt: 1, parentId: null } as Mission;
-    expect(blockedBy({ id: "msn_child", agentId: "nox", workdir: "/work/site", parentId: parent.id } as Mission, [parent, busy], { perAgent: 1, maxRunning: 4 }, same)).toBe(`nox works on one mission at a time and is on "The audit"`);
+    expect(blockedBy({ id: "msn_child", agentId: "nox", workdir: "/work/site", parentId: parent.id } as Mission, [parent, busy], { perAgent: 1, maxRunning: 4 }, same, () => "Nox")).toBe(`Nox works on one mission at a time and is on "The audit"`);
   });
 
   test("how it went is on its parent's page — an end that came while the parent waited for a person is not lost", async () => {

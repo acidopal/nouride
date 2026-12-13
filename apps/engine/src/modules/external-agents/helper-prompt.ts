@@ -34,13 +34,15 @@ export interface HelperAnswer {
   tokens: number | null;
 }
 
-export async function promptOnce(cli: CliConnection, text: string, model?: string): Promise<HelperAnswer> {
+export async function promptOnce(cli: CliConnection, text: string, model?: string, runs?: (key: string, at: number, ended: boolean) => void): Promise<HelperAnswer> {
   const key = `helper|${(asked += 1)}`;
   const mode = modesOf(cli.row, cli.row.modes?.all ? "all" : "risky");
   const note = (line: string) => log.info("a helper prompt's session kept what its CLI had", { agent_id: cli.agentId, said: line });
   const sessionId = await cli.session(key, cli.launch.cwd, undefined, [], async (id) => cli.settle(id, { mode, ...(model ? { model } : {}), note }));
   const done = cli.use(sessionId);
   let said = "";
+  // When it ran, as a chat's prompt is kept: a command begun meanwhile is no chat's to show (`left-running.ts`).
+  runs?.(key, Date.now(), false);
   try {
     const answered = await cli.prompt(
       sessionId,
@@ -52,6 +54,7 @@ export async function promptOnce(cli: CliConnection, text: string, model?: strin
     );
     return { text: said.trim(), tokens: answered.usage?.totalTokens ?? null };
   } finally {
+    runs?.(key, Date.now(), true);
     done();
     cli.forget(key);
   }

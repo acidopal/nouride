@@ -18,7 +18,7 @@ export interface BarActions {
   phone: boolean;
   setPhone: (phone: boolean) => void;
   /** Edit words, or what ends the edit session ("Done", "Discard") while it is open; absent for someone who only reads. */
-  edit?: { label: string; onPress: () => void; disabled?: boolean; editing: boolean };
+  edit?: { label: string; onPress: () => void; disabled?: boolean; editing: boolean; /** Why it waits, said beside it. */ reason?: string };
   /** Asks the agent to share the page; absent where the page came from no conversation. */
   share?: () => void;
 }
@@ -42,7 +42,7 @@ function Actions({ edit, share }: Pick<BarActions, "edit" | "share">) {
   return (
     <>
       {edit ? (
-        <button type="button" className={PILL} onClick={edit.onPress} disabled={edit.disabled} {...(edit.editing ? { "data-edit-done": "" } : { "data-edit": "" })}>
+        <button type="button" className={PILL} onClick={edit.onPress} disabled={edit.disabled} {...(edit.reason ? { title: edit.reason } : {})} {...(edit.editing ? { "data-edit-done": "" } : { "data-edit": "" })}>
           {edit.editing ? null : <Pencil size={14} aria-hidden="true" />} {edit.label}
         </button>
       ) : null}

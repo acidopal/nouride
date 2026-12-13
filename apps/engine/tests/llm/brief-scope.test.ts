@@ -27,4 +27,11 @@ describe("the brief's scope", () => {
     const task = (tool.definition.parameters as { properties: { task: { description: string } } }).properties.task.description;
     for (const rule of RULES) expect(task).toContain(rule);
   });
+
+  test("`ask_agent`'s task asks for English back: the asker puts what reaches the person in their language", () => {
+    // Asked "answer in Indonesian" by the agent that asked, an agent answered so: work between agents is English.
+    const tool = createAskAgentTool({ peers: () => ["nero"], run: async () => ({}) as never });
+    const task = (tool.definition.parameters as { properties: { task: { description: string } } }).properties.task.description;
+    expect(task).toContain("Never ask them for another language: what comes back is English, as all work between agents is, and you put what reaches the person in theirs.");
+  });
 });

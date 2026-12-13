@@ -44,7 +44,7 @@ import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
 import { pageLinks, pageNames } from "./page-links.ts";
 import { pageOfJobWake } from "./pages-owed.ts";
-import { pageMadeSince } from "./active-artifact.ts";
+import { pageOfJob } from "./active-artifact.ts";
 
 const log = createLogger("pipeline.turn");
 
@@ -366,7 +366,7 @@ export class TurnRunner {
    */
   private pagesFor(turn: TurnState): { pages: string[]; links: MessageLink[] } {
     const { agent, envelope, record } = turn;
-    const ofJob = pageOfJobWake(envelope, (id) => this.ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, since));
+    const ofJob = pageOfJobWake(envelope, agent.config.id, (id) => this.ctx.deps.jobs?.get(id) ?? null, (job) => pageOfJob(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, job, this.ctx.pagesOwed));
     // The command's page only where no answer here gave a way to it yet: the turn that started it may have.
     const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob && !this.ctx.pagesOwed.isGiven(turn.session.id, ofJob) ? [ofJob] : [])]);
     return { pages, links: pageLinks(pages, this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id) };

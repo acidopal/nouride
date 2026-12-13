@@ -7,9 +7,10 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { agentCommandsHaveOwnUsers, basename, dirname, expandHome, fileExists, join, readHeadBytes, readTextFile, realPath, resolveWithin, statFile } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, closeBeneath, dirname, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, realPath, resolveWithin, type Beneath } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
+import { BEFORE_WINDOW_BYTES, CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
@@ -184,6 +185,21 @@ const OWN_CONFIG_REFUSAL =
   // The way to a saved key, named where an agent looking for one is refused: it wrote the person a paragraph instead.
   " A saved credential your commands lack: `nouride secret give <name> --to <your id> [--only <program>]`, which a person answers, or ask the person to give it to you on the Secrets page.";
 
+/**
+ * A file of the agent's read whole through what was opened (`openBeneath`), for an edit or an append: what it was
+ * before is what the edit is made against, so it is never read through a link swapped in after the check.
+ */
+function readWithin(ctx: ToolContext, path: string, shown: string): { text: string } | { error: string } {
+  const opened = openBeneath(rootsFor(ctx, "write"), path);
+  if (opened === "missing") return { error: `No such file: ${shown}` };
+  if (opened === "moved") return { error: movedWhileRead(shown) };
+  try {
+    return { text: new TextDecoder().decode(readBeneath(opened)) };
+  } finally {
+    closeBeneath(opened);
+  }
+}
+
 function canResolve(root: string, raw: string): boolean {
   try {
     resolveWithin(root, raw);
@@ -260,14 +276,30 @@ async function readOne(
   images?: ReadImages,
 ): Promise<ToolResult> {
     const path = resolve(ctx, rawPath, "path", "read");
+    // Opened once, and read through what was opened: a link swapped in after the check is never followed.
+    const opened = openBeneath(rootsFor(ctx, "read"), path);
+    if (opened === "missing") return fail(`No such file: ${rawPath}`);
+    if (opened === "moved") return fail(movedWhileRead(rawPath));
+    try {
+      return await readOpened(opened, path, rawPath, args, ctx, images);
+    } finally {
+      closeBeneath(opened);
+    }
+}
+
+/**
+ * What `readOne` opened, read: every guard decided on the file as opened (`at`, where the kernel has it), never on the
+ * path checked before the open, which a folder swapped for a link in between made another file.
+ */
+async function readOpened(opened: Beneath, path: string, rawPath: string, args: Record<string, unknown>, ctx: ToolContext, images?: ReadImages): Promise<ToolResult> {
+    const stat = { size: opened.size };
+    const at = opened.at;
     // Nouride's own secrets are refused; any other credential file is read with its values hidden.
-    if (credentialKind(path) === "own") return fail(ownSecretRefusal(rawPath));
-    const stat = statFile(path);
-    if (!stat) return fail(`No such file: ${rawPath}`);
-    if (stat.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
+    if (credentialKind(at) === "own") return fail(ownSecretRefusal(rawPath));
+    if (opened.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
     // A picture is looked at, not decoded — before the text ceiling, which a screenshot is usually over.
-    const picture = images ? viewableImage(path) : null;
-    if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture });
+    const picture = images ? viewableImage(at) : null;
+    if (images && picture) return await lookAt(images, ctx, { path, at, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
     const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;
@@ -305,7 +337,7 @@ async function readOne(
      * Checked after the size guard so a 40 MB PDF still gets the size message, which is the more
      * actionable of the two.
      */
-    const document = documentKindFor(path);
+    const document = documentKindFor(at);
     if (document) return fail(documentReadMessage(rawPath, document));
 
     /**
@@ -315,35 +347,30 @@ async function readOne(
      * binary, and reading the whole file to find out it is unreadable is the cost this avoids on a
      * large one.
      */
-    if (looksBinary(await readHeadBytes(path, HEAD_SNIFF_BYTES))) {
+    if (looksBinary(readBeneath(opened, 0, Math.min(HEAD_SNIFF_BYTES, stat.size)))) {
       return fail(binaryReadMessage(rawPath));
     }
 
-    const { text, note } = maskCredentials(path, await readTextFile(path));
     // Recorded even for a partial read: an agent that has seen part of a file has enough context to
     // know it is replacing something, which is the judgement the write guard is protecting.
     markRead(ctx.agentId, path);
-
+    // A credential file is masked whole before any window is cut from it: a private key's lines are hidden by its whole
+    // block, which a window starting inside it would not hold. Such a file is small; any other is read a piece at a time.
+    const whole = () => maskCredentials(at, new TextDecoder().decode(readBeneath(opened)));
     if (!windowed) {
+      const { text, note } = whole();
       return ok(`${text}${note}`, { bytes: stat.size });
     }
-
-    const lines = text.split("\n");
-    const slice = lines.slice(offset - 1, limit === undefined ? undefined : offset - 1 + limit);
-    const joined = slice.join("\n");
-
-    // A window with no `limit` on a huge file is still a whole-file read in disguise. Capped on the
-    // returned bytes rather than refused, because the offset says the agent knows where it is going.
-    if (joined.length > MAX_READ_BYTES) {
-      const kept = joined.slice(0, MAX_READ_BYTES);
-      const keptLines = kept.split("\n").length;
-      return ok(
-        `${kept}\n[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${keptLines} lines; continue with offset ${offset + keptLines - 1}]`,
-        { lines: keptLines, totalLines: lines.length, truncated: true },
-      );
+    if (credentialKind(at) !== null && stat.size > CREDENTIAL_FILE_BYTES) return fail(`${rawPath} is ${Math.round(stat.size / 1024)}KB, too big for a credential file to be read here.`);
+    const masked = credentialKind(at) !== null ? whole() : null;
+    const window = masked ? windowOfText(masked.text, offset, limit, MAX_READ_BYTES) : await readWindow(opened, offset, limit, MAX_READ_BYTES);
+    const total = window.total === null ? {} : { totalLines: window.total };
+    if (window.unreached) return fail(`\`${rawPath}\` has fewer than ${offset} lines in its first ${BEFORE_WINDOW_BYTES / 1024 / 1024}MB, and nothing past them is read to look for line ${offset}. Search it with \`grep\` instead.`);
+    if (window.cut) {
+      const cut = `[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${window.lines} lines; continue with offset ${offset + window.lines - 1}]`;
+      return ok(`${window.text}\n${cut}`, { lines: window.lines, ...total, truncated: true });
     }
-
-    return ok(`${joined}${note}`, { lines: slice.length, totalLines: lines.length });
+    return ok(`${window.text}${masked?.note ?? ""}`, { lines: window.lines, ...total });
 }
 
 /** Headings and notes around the files of a batch, kept out of what the files themselves may use. */
@@ -518,7 +545,9 @@ export const writeTool: Tool = {
        * Appending replaces nothing, so it needs no read first — and marks nothing read: the agent has not seen the rest.
        */
       if (args.append === true) {
-        const before = existed ? await readTextFile(path) : "";
+        const read = existed ? readWithin(ctx, path, String(args.path)) : { text: "" };
+        if ("error" in read) return fail(read.error);
+        const before = read.text;
         await writeAgentFile(ctx, path, before + content);
         return ok(
           `${existed ? "Appended to" : "Created"} ${basename(path)} (+${content.length} chars, ${before.length + content.length} in all).`,
@@ -590,7 +619,9 @@ export const editTool: Tool = {
     const replaceAll = args.replace_all === true;
 
     return await withFileLock(path, async () => {
-      const original = await readTextFile(path);
+      const read = readWithin(ctx, path, String(args.path));
+      if ("error" in read) return fail(read.error);
+      const original = read.text;
       const occurrences = countOccurrences(original, oldString);
 
       /**
@@ -686,7 +717,9 @@ export const multiEditTool: Tool = {
     if (!(await fileExists(path))) return fail(`No such file: ${args.path as string}`);
 
     return await withFileLock(path, async () => {
-      const original = await readTextFile(path);
+      const read = readWithin(ctx, path, String(args.path));
+      if ("error" in read) return fail(read.error);
+      const original = read.text;
       let text = original;
 
       for (const [index, edit] of edits.list.entries()) {

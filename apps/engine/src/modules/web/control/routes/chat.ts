@@ -524,6 +524,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     const window = deps.turns.stepsSince(turn.id, Math.max(0, after - 1));
     const anchor = after > 0 && window[0]?.seq === after ? window[0] : undefined;
     const steps = anchor ? window.slice(1) : window;
+    const output = deps.turns.outputOf(turn.id);
 
     return c.json({
       /**
@@ -542,6 +543,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
         steps: withDurations(steps, anchor?.at ?? turn.startedAt),
         /** The client's next `after`. Sent rather than inferred, so an empty batch is unambiguous. */
         cursor: window.length > 0 ? window[window.length - 1]!.seq : after,
+        ...(output ? { output } : {}),
       },
     } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
   });

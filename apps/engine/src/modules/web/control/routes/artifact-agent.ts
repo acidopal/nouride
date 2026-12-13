@@ -4,7 +4,7 @@
  *
  *   POST /artifacts/link   { agent?, path }     the page's link (and its path), its ids given, the check's findings
  *   GET  /artifacts/check?agent=&path=          the engine's check (`artifact-check.ts`)
- *   GET  /artifacts/about?agent=&path=          its title and a hash of its bytes: the chat's card, and its page's reload
+ *   GET  /artifacts/about?agent=&path=          its title, a hash of its bytes and of its picture: the chat's card, and its page's reload
  *
  * The agent is the one the `nouride` tool names (`NOURIDE_AGENT_ID`, set from the turn, never by the agent); there is
  * no flag for another. Its path is held here to its own folder, on the real path: a path in another agent's folder, or
@@ -97,8 +97,9 @@ export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDe
     if ("ok" in asked) return c.json({ error: asked.plain, plain: asked.plain }, asked.status);
     const place = artifactPlace(deps, c.get("principal"), asked.agent, asked.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
-    const read = await readPage(place);
+    const read = await readPage(place, true);
     if ("status" in read) return c.json({ error: read.plain, plain: read.plain }, read.status);
-    return c.json({ ok: true, title: titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)), sha256: createHash("sha256").update(read.bytes).digest("hex") } satisfies ArtifactAbout);
+    const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    return c.json({ ok: true, title: titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)), sha256: sha256(read.bytes), picture: read.picture ? sha256(read.picture) : null } satisfies ArtifactAbout);
   });
 }

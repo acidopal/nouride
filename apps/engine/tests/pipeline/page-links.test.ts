@@ -15,6 +15,8 @@ import type { Tool } from "@nouride/shared";
 import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
+import { stepsInto, TurnRecorder } from "@/modules/turns/recorder.ts";
+import { beginDelegated } from "@/modules/pipeline/delegated-turn.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -177,7 +179,7 @@ describe("a page made by work the answering turn did not do", () => {
         return {
           linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
           // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
-          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000 } : null) : () => []) }) as never,
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", agentId: "nouva", startedAt: Date.now() - 60_000, endedAt: null, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => []) }) as never,
         };
       },
     });
@@ -189,7 +191,8 @@ describe("a page made by work the answering turn did not do", () => {
     const before = gateway.sent.length;
     bench.pipeline.queueTurn(envelope({ id: "wake-1", timestamp: Date.now(), ...chat, senderId: SYSTEM_SENDER, text: "[system] Background job job_1 finished.", mentions: ["nouva"], raw: { via: "job completion", job: "job_1", outcome: "finished" } }));
     await bench.pipeline.idle();
-    return { first: gateway.sent.slice(0, before), woken: gateway.sent.slice(before) };
+    const wokenTurn = bench.turns.forChat("telegram:main", "-100814").find((turn) => turn.messageId === "wake-1");
+    return { first: gateway.sent.slice(0, before), woken: gateway.sent.slice(before), steps: wokenTurn?.steps ?? [] };
   }
 
   test("the turn a background command's end woke gives the way to the page that command wrote, though it says nothing", async () => {
@@ -198,10 +201,25 @@ describe("a page made by work the answering turn did not do", () => {
     expect(woken.map((msg) => [msg.text, msg.links])).toEqual([["kopi-senja", [{ label: "Open page", url: expect.stringContaining("/dashboard/artifacts/nouva/artifacts/kopi-senja/index.html?from=") }]]]);
   });
 
+  test("the page a background command wrote is a step of the turn its end woke, so the dashboard draws its card", async () => {
+    // A sales dashboard a backgrounded one-second script wrote had no card on the dashboard: cards are drawn from a
+    // turn's own steps (`tool_done.page`), and the job's run was no step of any turn.
+    const { steps } = await answeredThenWoken(false);
+    expect(steps.map((step) => [step.kind, step.name, step.page ?? null])).toEqual([
+      ["tool", "exec", null],
+      ["tool_done", "exec", PAGE],
+    ]);
+    // The command said as any call is: its line, with a credential's shape taken out.
+    expect(steps[0]!.text).toContain("python3 make_dashboard.py");
+    expect(steps[0]!.text).not.toContain("sk-live-0123456789abcdefghij");
+  });
+
   test("not a second time where the turn that started the command wrote the page and answered with its link", async () => {
-    const { first, woken } = await answeredThenWoken(true);
+    const { first, woken, steps } = await answeredThenWoken(true);
     expect(linked(first)).toHaveLength(1);
     expect(woken).toEqual([]);
+    // Nor a second card: the turn that wrote it carries it.
+    expect(steps.filter((step) => step.page)).toEqual([]);
   });
 
   test("a command that failed after it wrote its page: its step's page counts as any other", async () => {
@@ -234,14 +252,57 @@ describe("a page made by work the answering turn did not do", () => {
   });
 
   test("the turn a background command's end woke is looked for the page that command wrote, from when it began", () => {
-    const jobs = new Map([["job_cmd", { kind: "command" as const, startedAt: 4_000 }], ["job_helper", { kind: "helper" as const, startedAt: 5_000 }], ["job_ask", { kind: "ask" as const, startedAt: 6_000 }]]);
+    const jobs = new Map([["job_cmd", { kind: "command" as const, agentId: "nouva", startedAt: 4_000 }], ["job_helper", { kind: "helper" as const, agentId: "nouva", startedAt: 5_000 }], ["job_ask", { kind: "ask" as const, agentId: "nouva", startedAt: 6_000 }], ["job_rex", { kind: "command" as const, agentId: "rex", startedAt: 7_000 }]]);
     const asked: number[] = [];
-    const look = (raw: unknown) => pageOfJobWake({ raw }, (id) => jobs.get(id) ?? null, (since) => (asked.push(since), PAGE));
+    const look = (raw: unknown) => pageOfJobWake({ raw }, "nouva", (id) => jobs.get(id) ?? null, (job) => (asked.push(job.startedAt), PAGE));
     expect(look({ via: "job", job: "job_cmd" })).toBe(PAGE);
     expect(asked).toEqual([4_000]);
     // A helper's and an asked agent's work is theirs; a person's message and a job no longer kept name none.
     expect([look({ job: "job_helper" }), look({ job: "job_ask" }), look({ job: "job_gone" }), look({}), look(null)]).toEqual([null, null, null, null, null]);
+    // Another agent's command, its end reported to this one: its page is not looked for among this agent's.
+    expect(look({ job: "job_rex" })).toBeNull();
     expect(asked).toEqual([4_000]);
+  });
+
+  test("a page a step of another conversation's turn carried is that conversation's, with no answer's link yet", () => {
+    // No link goes out on an install with no public address, to a person with no account, or before the answer: the
+    // page a DM's turn wrote while a group's job ran was the group's card.
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const record = TurnRecorder.begin({ begin: () => "turn-1" } as never, {} as never)!;
+    record.onPage = (page) => owed.carried("dm", page);
+    record.step("tool_done", "write ok", { callId: "c1", name: "write", page: "/p9" });
+    record.step("tool_done", "write ok", { callId: "c2", name: "write", page: "/p9" });
+    expect([owed.givenElsewhere("/p9", "group", before), owed.givenElsewhere("/p9", "dm", before)]).toEqual([true, false]);
+  });
+
+  test("so is a page a step of a background ask's turn carried, as a turn begun by a message's", () => {
+    // Only turns begun by a message told whose a page was: a page an agent wrote in a helper's or an asked turn while
+    // its background command ran could still be that command's card.
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const turn = beginDelegated({ begin: () => "turn-2" } as never, { sessionId: "helper-chat", by: "nouva", gatewayId: "web:dashboard", chatId: "c1", job: { log: () => {} } } as never, owed)!;
+    turn.step("tool_done", "write ok", { callId: "c3", name: "write", page: "/p10" });
+    expect(owed.givenElsewhere("/p10", "group", before)).toBe(true);
+  });
+
+  test("and a page an asked agent's step carried in the foreground, written into the asking turn", () => {
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const steps = stepsInto({ step: () => {} } as never, "turn-3", { via: "ask_agent", by: "rex", onPage: (page) => owed.carried("asking-chat", page) })!;
+    steps("tool_done", "write ok", { callId: "c4", name: "write", page: "/p11" });
+    expect(owed.givenElsewhere("/p11", "rex-chat", before)).toBe(true);
+  });
+
+  test("a page another conversation's answer carried since a time is that conversation's", () => {
+    const owed = new PagesOwed();
+    const before = Date.now();
+    owed.given("dm", ["/p1"]);
+    expect(owed.givenElsewhere("/p1", "group", before)).toBe(true);
+    // Its own, or given before the time asked about: not another's.
+    expect(owed.givenElsewhere("/p1", "dm", before)).toBe(false);
+    expect(owed.givenElsewhere("/p1", "group", Date.now() + 1_000)).toBe(false);
+    expect(owed.givenElsewhere("/p2", "group", before)).toBe(false);
   });
 });
 

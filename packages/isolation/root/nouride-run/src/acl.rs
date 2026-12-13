@@ -162,6 +162,45 @@ impl Acl {
             .collect())
     }
 
+    /// The access ACL a file made with `mode` gets under this default ACL, as the kernel makes it: the owner's and
+    /// others' entries held to the mode's bits, and the mask (the owning group's entry where there is no mask) to its
+    /// group bits.
+    pub fn created(&self, mode: u32) -> Acl {
+        let bits = |shift: u32| ((mode >> shift) & 7) as u16;
+        let masked = self.of(MASK).is_some();
+        Acl(self
+            .0
+            .iter()
+            .map(|entry| match entry.tag {
+                USER_OBJ => Entry {
+                    perm: entry.perm & bits(6),
+                    ..*entry
+                },
+                OTHER => Entry {
+                    perm: entry.perm & bits(0),
+                    ..*entry
+                },
+                MASK => Entry {
+                    perm: entry.perm & bits(3),
+                    ..*entry
+                },
+                GROUP_OBJ if !masked => Entry {
+                    perm: entry.perm & bits(3),
+                    ..*entry
+                },
+                _ => *entry,
+            })
+            .collect())
+    }
+
+    /// The mode bits the owner, the owning group and others are left with where the ACL goes: `base`'s, so the
+    /// owning group keeps what the mask let it have, not the mask.
+    pub fn base_mode(&self) -> u32 {
+        let base = self.base();
+        let of = |tag: u16| u32::from(base.of(tag).unwrap_or(0));
+        (of(USER_OBJ) << 6) | (of(GROUP_OBJ) << 3) | of(OTHER)
+    }
+
     /// Neither the owning group nor others write; the mask and every named entry as they were.
     pub fn without_group_writing(&self) -> Acl {
         Acl(self
@@ -290,7 +329,12 @@ pub fn write(fd: RawFd, kind: &CStr, acl: &Acl) -> io::Result<()> {
 
 /// The default ACL taken off a folder.
 pub fn remove_default(fd: RawFd) -> io::Result<()> {
-    match check(unsafe { libc::fremovexattr(fd, DEFAULT.as_ptr()) }) {
+    remove(fd, DEFAULT)
+}
+
+/// `kind`'s ACL taken off an open file: none left of it is not an error.
+pub fn remove(fd: RawFd, kind: &CStr) -> io::Result<()> {
+    match check(unsafe { libc::fremovexattr(fd, kind.as_ptr()) }) {
         Err(err) if err.raw_os_error() == Some(libc::ENODATA) => Ok(()),
         other => other.map(|_| ()),
     }
@@ -425,6 +469,38 @@ mod tests {
         assert_eq!(base.under_umask(0o022), Acl::from_mode(0o755));
         assert_eq!(base.under_umask(0o077), Acl::from_mode(0o700));
         assert_eq!(Acl::from_mode(0o775).base().under_umask(0o027), Acl::from_mode(0o750));
+    }
+
+    #[test]
+    fn a_file_made_under_a_default_acl_gets_it_held_to_the_rights_it_was_made_with() {
+        let default = Acl(vec![
+            entry(USER_OBJ, 7, UNDEFINED),
+            entry(USER, 7, 2000),
+            entry(GROUP_OBJ, 5, UNDEFINED),
+            entry(MASK, 7, UNDEFINED),
+            entry(OTHER, 5, UNDEFINED),
+        ]);
+        let made = default.created(0o640);
+        assert_eq!(made.of(USER_OBJ), Some(6));
+        assert_eq!(made.of(MASK), Some(4), "the mask is held to the group bits");
+        assert_eq!(
+            made.user(2000),
+            Some(7),
+            "a named entry is as the default has it, under the mask"
+        );
+        assert_eq!(made.of(GROUP_OBJ), Some(5));
+        assert_eq!(made.of(OTHER), Some(0));
+        // No mask: the owning group's own entry is held instead.
+        assert_eq!(Acl::from_mode(0o775).created(0o750), Acl::from_mode(0o750));
+        // What the owning group is left with where the ACL goes: its own entry under the mask, never the mask.
+        let wide_mask = Acl(vec![
+            entry(USER_OBJ, 6, UNDEFINED),
+            entry(USER, 7, 2000),
+            entry(GROUP_OBJ, 0, UNDEFINED),
+            entry(MASK, 7, UNDEFINED),
+            entry(OTHER, 0, UNDEFINED),
+        ]);
+        assert_eq!(wide_mask.base_mode(), 0o600);
     }
 
     #[test]

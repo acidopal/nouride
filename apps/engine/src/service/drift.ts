@@ -11,7 +11,8 @@
  * ceiling, `/tmp` size and environment — so only what the template changed is a difference, not the machine.
  */
 
-import { readTextFileIfExists, runCommand, statFile, systemProgram, writeTextFileAtomic } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, readTextFileIfExists, runCommand, statFile, systemProgram, writeTextFileAtomic } from "@nouride/runtime";
+import { HELPER_BINARY, HELPER_SOCKET } from "@nouride/isolation";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { systemdUnit, type UnitParams } from "@/service/unit.ts";
 
@@ -38,6 +39,16 @@ export function parseSystemdVersion(text: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
+/**
+ * Whether the root helper answers now (`info`, over its socket): a socket file left behind by a socket unit still
+ * active, with the helper gone or failing, said the agents still ran as their own users.
+ */
+export async function helperAnswers(socket = HELPER_SOCKET, binary = HELPER_BINARY): Promise<boolean> {
+  if (statFile(socket) === null || statFile(binary) === null) return false;
+  const answer = await run([binary, "info", "--socket", socket]);
+  return answer?.exitCode === 0;
+}
+
 /** `refreshPrivilegedUnit` against this machine: the installed unit, kept as `.previous` when replaced, and systemd. */
 export async function refreshInstalledUnit(log: RefreshDeps["log"]): Promise<boolean> {
   const version = await systemdVersion();
@@ -51,6 +62,8 @@ export async function refreshInstalledUnit(log: RefreshDeps["log"]): Promise<boo
     reload: async () => (await run([systemProgram("systemctl"), "daemon-reload"]))?.exitCode === 0,
     ...versionOf(version),
     ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}),
+    // What boot found, not a file on disk: the daemon runs agents' commands through the helper or it does not.
+    helper: agentCommandsHaveOwnUsers(),
     root: process.getuid?.() === 0,
     log,
   });
@@ -121,13 +134,20 @@ export function unitDrift(installed: string, expected: string): { added: string[
   return { added: [...want].filter((line) => !have.has(line)), removed: [...have].filter((line) => !want.has(line)) };
 }
 
-/** The installed unit against what this version writes, or null when there is none of ours to compare. */
-export function compareInstalledUnit(installed: string | null, systemdVersion?: number, keyFile?: string): { expected: string; added: string[]; removed: string[]; privileged: boolean } | null {
+/**
+ * The installed unit against what this version writes, or null when there is none of ours to compare. `helper`: whether
+ * the root helper's socket is there, so each agent still runs as its own user: a unit written for that keeps `/home`
+ * writable, and with the helper gone the agents share the service's user again, whose rights would be the only wall
+ * there, so `ProtectHome=read-only` is what is due.
+ */
+export function compareInstalledUnit(installed: string | null, now: { systemdVersion?: number; keyFile?: string; helper: boolean }): { expected: string; added: string[]; removed: string[]; privileged: boolean } | null {
   if (installed === null) return null;
-  const read = installedUnitParams(installed, systemdVersion);
+  const read = installedUnitParams(installed, now.systemdVersion);
   if (!read) return null;
+  const { agentUsers, serviceHome, ...rest } = read;
+  const kept = agentUsers && now.helper ? { ...rest, agentUsers, ...(serviceHome ? { serviceHome } : {}) } : rest;
   // The key's file where `install.sh` (or a root daemon) made it since the unit was written (0.8.19).
-  const params = keyFile ? { ...read, keyFile } : read;
+  const params = now.keyFile ? { ...kept, keyFile: now.keyFile } : kept;
   const expected = systemdUnit(params);
   return { expected, ...unitDrift(installed, expected), privileged: params.privileged === true };
 }
@@ -142,6 +162,8 @@ export interface RefreshDeps {
   systemdVersion?: number;
   /** Root's file of the secret store's key, when there is one: the unit loads it (0.8.19). */
   keyFile?: string;
+  /** Whether the root helper's socket is there (`compareInstalledUnit`). */
+  helper: boolean;
   /** Whether this process runs as root — the only one that can write the unit. */
   root: boolean;
   log: { info(message: string, data: Record<string, unknown>): void; warn(message: string, data: Record<string, unknown>): void };
@@ -157,7 +179,7 @@ export interface RefreshDeps {
  */
 export async function refreshPrivilegedUnit(deps: RefreshDeps): Promise<boolean> {
   if (!deps.root) return false;
-  const compared = compareInstalledUnit(await deps.read(), deps.systemdVersion, deps.keyFile);
+  const compared = compareInstalledUnit(await deps.read(), { ...(deps.systemdVersion ? { systemdVersion: deps.systemdVersion } : {}), ...(deps.keyFile ? { keyFile: deps.keyFile } : {}), helper: deps.helper });
   if (!compared || !compared.privileged) return false;
   if (compared.added.length === 0 && compared.removed.length === 0) return false;
   await deps.write(compared.expected);

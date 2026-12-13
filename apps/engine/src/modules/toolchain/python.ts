@@ -84,13 +84,14 @@ export async function ensurePythonEnv(
   current = { state: "creating" };
   const made = await run([input.python, "-m", "venv", "--system-site-packages", dir], sandbox(120_000));
   if (made.exitCode !== 0) {
-    const why = lastLine(made.stderr || made.stdout) || `exit ${made.exitCode ?? "killed"}`;
+    // Debian ships the venv module and keeps pip's wheels in a separate package. Its last line alone named only the
+    // command that failed ("Failing command: …/python3"), in the journal of a fresh Debian install.
+    const why = /ensurepip|python3[\d.]*-venv/.test(made.stderr + made.stdout) ? "the python3-venv package is not installed" : lastLine(made.stderr || made.stdout) || `exit ${made.exitCode ?? "killed"}`;
     // What venv made before it stopped — an env with no pip — goes, or the next boot sets it aside as a stale one and
     // tries again: a box without python3-venv gathered one more copy every start.
     removePath(dir);
     log.warn("could not create the shared Python env", { dir, why });
-    // Debian ships the venv module and keeps pip's wheels in a separate package.
-    return (current = { state: "failed", why: /ensurepip|python3[\d.]*-venv/.test(made.stderr + made.stdout) ? "the python3-venv package is not installed" : why });
+    return (current = { state: "failed", why });
   }
   log.info("the shared Python env is ready", { dir, version });
   return (current = { state: "ready", version });

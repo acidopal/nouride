@@ -107,6 +107,31 @@ describe("its states", () => {
     expect(seen).toEqual(["0.2 1440 expanded-left first beside", "0.8 1440 expanded-right last beside", "0.2 390 expanded last sheet"]);
   });
 
+  test("on a phone, a notice stands above the chat at the page's foot, floating or minimized, and not once it is closed", async () => {
+    // Mission notices covered the floating chat's send button and its Minimize until each was dismissed.
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    keep("nouride-page-chat", "floating");
+    answer(AT_REST);
+    const lift = () => dom.document.documentElement.style.getPropertyValue("--toast-lift");
+    const seen = { floating: "", minimized: "", closed: "x" };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => shownAs() === "floating" && lift() !== "", 3_000, "the floating chat lifting the notices");
+        seen.floating = lift();
+        press("[data-page-chat-minimize]");
+        await eventually(() => shownAs() === "minimized", 2_000, "minimized");
+        seen.minimized = lift();
+        press("[data-page-chat] [data-page-chat-close]");
+        await eventually(() => shownAs() === "none", 2_000, "closed");
+        seen.closed = lift();
+      });
+    } finally {
+      dom.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
+    // By the chat's own height, 12 px above it: happy-dom draws no layout, so its height reads 0 here.
+    expect(seen).toEqual({ floating: "12px", minimized: "12px", closed: "" });
+  });
+
   test("on a phone, expanded, the sheet put away by Escape or a swipe floats the chat again: it does not close it", async () => {
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     keep("nouride-page-chat", "expanded");

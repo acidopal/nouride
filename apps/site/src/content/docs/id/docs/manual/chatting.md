@@ -551,6 +551,10 @@ dan mission tampilnya di halaman lain, dan dari chat kamu tahu cuma dari kata-ka
 itu:
 
 - perintah di background, dengan barisnya sendiri;
+- perintah yang ditinggal jalan oleh CLI coding agent setelah jawabannya (`run_in_background` Claude Code), dengan nama
+  CLI-nya, "left running", dan perintahnya seperti yang ditulis agent, secret-nya disamarkan (0.8.64). Itu milik CLI-nya
+  sendiri: gak punya halaman dan gak ada Stop, selesai sendiri, dan CLI-nya bilang hasilnya di chat. Dibaca di Linux dan
+  macOS;
 - server (dev server, tunnel), yang bilang ia melayani sampai dihentikan;
 - helper dengan goal-nya, dan agent yang ditanya dengan namanya dan apa yang ditanyakan;
 - mission dengan namanya: working, needs you, atau draft yang belum dimulai.
@@ -569,9 +573,10 @@ Di Telegram, Discord, dan WhatsApp, `/status` menyebut daftar yang sama di bawah
 
 ```
 State: working (3 jobs, 2 missions)
-Running from this chat (3):
+Running from this chat (4):
 - A command · 4m: `bun run build`
 - A server · 2h 10m · serves until stopped: `bun run dev`
+- A command Claude Code left running · 3m: `whisper talk.mp3 --model small`
 - A mission · 35m · working: Tidy the old logs
 And 2 more from other chats.
 ```

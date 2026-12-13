@@ -153,6 +153,18 @@ impl World {
         self.client(&["revoke", "--agent", agent, "--", path])
     }
 
+    /// A revoke saying where the folder is now (`--now-at <path>`) or that it is gone (`--gone`).
+    fn revoke_now(&self, agent: &str, path: &str, now: &[&str]) -> Output {
+        let mut args = vec!["revoke", "--agent", agent];
+        args.extend(now);
+        args.extend(["--", path]);
+        self.client(&args)
+    }
+
+    fn list(&self, agent: &str) -> String {
+        text(&self.client(&["list", "--agent", agent]).stdout)
+    }
+
     fn look(&self, agent: &str, path: &str) -> Output {
         self.client(&["look", "--agent", agent, "--", path])
     }
@@ -946,7 +958,7 @@ fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
     let world = world_or_skip!();
     let dir = project("umask");
     sh("cp /etc/login.defs /tmp/nr-login.defs.orig 2>/dev/null; touch /etc/login.defs; sed -i '/^UMASK/d' /etc/login.defs; echo 'UMASK 077' >> /etc/login.defs");
-    let out = world.grant("fq", &dir, false);
+    let out = world.grant("fum", &dir, false);
     sh("if [ -f /tmp/nr-login.defs.orig ]; then cp /tmp/nr-login.defs.orig /etc/login.defs; else rm -f /etc/login.defs; fi");
     assert!(ok(&out), "{}", said(&out));
     assert!(ok(&as_user(PERSON, &format!("echo private > {dir}/new.env"))));
@@ -954,5 +966,802 @@ fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
         !ok(&as_user(GROUPMATE, &format!("cat {dir}/new.env"))),
         "the group reads no more than the umask lets it"
     );
-    assert!(ok(&world.revoke("fq", &dir)));
+    assert!(ok(&world.revoke("fum", &dir)));
+}
+
+/// A folder's ACL written raw, as `setfacl` would write it: `(tag, perm, id)` entries, the kernel's tags (1 the owner,
+/// 2 a user, 4 the owning group, 8 a group, 0x10 the mask, 0x20 others).
+fn set_acl(path: &str, which: &str, entries: &[(u16, u16, u32)]) {
+    let mut bytes = 2u32.to_le_bytes().to_vec();
+    let mut sorted = entries.to_vec();
+    sorted.sort_by_key(|(tag, _, id)| (*tag, *id));
+    for (tag, perm, id) in sorted {
+        bytes.extend(tag.to_le_bytes());
+        bytes.extend(perm.to_le_bytes());
+        bytes.extend(id.to_le_bytes());
+    }
+    let name = std::ffi::CString::new(format!("system.posix_acl_{which}")).unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let done = unsafe { libc::setxattr(c_path.as_ptr(), name.as_ptr(), bytes.as_ptr().cast(), bytes.len(), 0) };
+    assert_eq!(done, 0, "{path}: {}", std::io::Error::last_os_error());
+}
+
+/// The groups one of a path's ACLs names.
+fn named_groups(path: &str, which: &str) -> Vec<u32> {
+    let name = std::ffi::CString::new(format!("system.posix_acl_{which}")).unwrap();
+    let c_path = std::ffi::CString::new(path).unwrap();
+    let mut buf = vec![0u8; 4096];
+    let n = unsafe { libc::getxattr(c_path.as_ptr(), name.as_ptr(), buf.as_mut_ptr().cast(), buf.len()) };
+    if n < 4 {
+        return vec![];
+    }
+    let (entries, _) = buf[4..n as usize].as_chunks::<8>();
+    entries
+        .iter()
+        .filter(|entry| u16::from_le_bytes([entry[0], entry[1]]) == 0x08)
+        .map(|entry| u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]))
+        .collect()
+}
+
+#[test]
+fn what_the_agent_made_keeps_no_entry_it_set_itself_once_handed_over() {
+    let world = world_or_skip!();
+    let base = format!("/srv/nr-m4-{}", std::process::id());
+    let groupmate = id("-u", GROUPMATE);
+    // Two folders of the person's that others pass, as /srv/data is: one with no default ACL, one with the person's own.
+    sh(&format!(
+        "set -e; rm -rf {base}; mkdir -p {base}/plain {base}/theirs; chown {PERSON}: {base}/plain {base}/theirs
+         chmod 0755 {base} {base}/plain {base}/theirs"
+    ));
+    set_acl(
+        &format!("{base}/theirs"),
+        "default",
+        &[
+            (0x01, 7, u32::MAX),
+            (0x02, 5, groupmate),
+            (0x04, 5, u32::MAX),
+            (0x10, 5, u32::MAX),
+            (0x20, 5, u32::MAX),
+        ],
+    );
+    // Another agent, in nr-agents as every agent is.
+    assert!(ok(&world.agent("fx", "true")));
+    let nr_agents: u32 = text(
+        &Command::new("getent")
+            .args(["group", "nr-agents"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .split(':')
+    .nth(2)
+    .unwrap()
+    .trim()
+    .parse()
+    .unwrap();
+    for name in ["plain", "theirs"] {
+        let dir = format!("{base}/{name}");
+        assert!(ok(&world.grant("fw", &dir, false)));
+        assert!(ok(
+            &world.agent("fw", &format!("mkdir {dir}/made && echo x > {dir}/made/file.txt"))
+        ));
+        // What the agent may do to what it owns: every agent let in, and others let write, in its default too.
+        let open = [
+            (0x01, 7, u32::MAX),
+            (0x04, 5, u32::MAX),
+            (0x08, 7, nr_agents),
+            (0x10, 7, u32::MAX),
+            (0x20, 7, u32::MAX),
+        ];
+        set_acl(&format!("{dir}/made"), "access", &open);
+        set_acl(&format!("{dir}/made"), "default", &open);
+        set_acl(&format!("{dir}/made/file.txt"), "access", &open);
+        assert!(
+            ok(&world.agent("fx", &format!("echo y >> {dir}/made/file.txt"))),
+            "{name}: before, another agent writes there through the agent's own entry"
+        );
+        assert!(ok(&world.revoke("fw", &dir)));
+        assert!(
+            !ok(&world.agent("fx", &format!("echo z >> {dir}/made/file.txt"))),
+            "{name}: another agent no longer writes what it made"
+        );
+        assert!(!ok(&world.agent("fx", &format!("touch {dir}/made/new-by-fx"))));
+        for made in [format!("{dir}/made"), format!("{dir}/made/file.txt")] {
+            assert!(
+                !named_groups(&made, "access").contains(&nr_agents),
+                "{made}: the agent's group entry is gone"
+            );
+            assert!(
+                !named_groups(&made, "default").contains(&nr_agents),
+                "{made}: and from its default"
+            );
+            assert_eq!(mode(&made) & 0o002, 0, "{made}: others do not write");
+        }
+        // What the person makes there now has nothing of the agent's making.
+        assert!(ok(&as_user(
+            PERSON,
+            &format!("umask 022; echo p > {dir}/made/by-person.txt")
+        )));
+        let new = format!("{dir}/made/by-person.txt");
+        assert!(!named_groups(&new, "access").contains(&nr_agents), "{new}");
+        assert_eq!(
+            mode(&new) & 0o007,
+            0o004,
+            "{new}: others read at most, as the folder's own default says"
+        );
+        // The person's own default ACL is what the folder the agent made has now, as if they had made it.
+        if name == "theirs" {
+            assert!(named_users(&format!("{dir}/made"), "default").contains(&groupmate));
+            assert!(named_users(&new, "access").contains(&groupmate));
+        }
+    }
+}
+
+#[test]
+fn a_default_acl_the_person_set_that_names_nobody_is_still_there_after_the_grant_goes() {
+    let world = world_or_skip!();
+    let dir = project("own-default");
+    let others_read = [(0x01, 7, u32::MAX), (0x04, 5, u32::MAX), (0x20, 4, u32::MAX)];
+    set_acl(&dir, "default", &others_read);
+    assert!(ok(&world.grant("fy", &dir, false)));
+    assert!(ok(&world.revoke("fy", &dir)));
+    assert!(ok(&as_user(PERSON, &format!("umask 077; echo p > {dir}/after.txt"))));
+    assert_eq!(
+        mode(&format!("{dir}/after.txt")) & 0o007,
+        0o004,
+        "a file the person makes there is as their own default ACL says, not their umask"
+    );
+}
+
+#[test]
+fn a_take_back_that_leaves_what_the_agent_made_keeps_the_grant_and_its_user_on_revoke_too() {
+    let world = world_or_skip!();
+    let dir = project("stuck-revoke");
+    assert!(ok(&world.grant("fz", &dir, false)));
+    assert!(ok(&world.agent(
+        "fz",
+        &format!("p={dir}/deep; i=0; while [ $i -lt 520 ]; do p=$p/d; i=$((i+1)); done; mkdir -p $p")
+    )));
+    // Deleted with its files stuck: the user is kept, and so is the grant.
+    assert!(!ok(&world.client(&["remove", "--agent", "fz"])));
+    // An agent made again under the id has the same user, and its card's Remove asks the helper to take it back.
+    for attempt in 1..=2 {
+        let out = world.revoke("fz", &dir);
+        assert!(ok(&out), "attempt {attempt}: {}", said(&out));
+        let stuck: u64 = text(&out.stdout)
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix("stuck="))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(stuck > 0, "attempt {attempt}: says what is stuck: {}", said(&out));
+        let listed = text(&world.client(&["list", "--agent", "fz"]).stdout);
+        assert_eq!(
+            listed,
+            format!("given\trw\t{dir}\tstuck={stuck}\n"),
+            "attempt {attempt}: the grant is kept"
+        );
+    }
+    let out = world.client(&["remove", "--agent", "fz"]);
+    assert!(!ok(&out), "{}", said(&out));
+    assert!(
+        Command::new("id").arg("nr-fz").output().unwrap().status.success(),
+        "the user is kept while its files are in the person's folder"
+    );
+    // Taken away by the person, the next Remove takes the grant back whole, and the delete goes through.
+    sh(&format!("rm -rf {dir}/deep"));
+    let out = world.revoke("fz", &dir);
+    assert!(text(&out.stdout).contains("stuck=0"), "{}", said(&out));
+    assert_eq!(text(&world.client(&["list", "--agent", "fz"]).stdout), "");
+    assert!(ok(&world.client(&["remove", "--agent", "fz"])));
+}
+
+/// Whether `uid` is named in either ACL of `path` or of anything in it.
+fn named_anywhere(path: &str, uid: u32) -> bool {
+    let out = Command::new("find").args([path, "-xdev"]).output().unwrap();
+    text(&out.stdout)
+        .lines()
+        .any(|at| named_users(at, "access").contains(&uid) || named_users(at, "default").contains(&uid))
+}
+
+#[test]
+fn a_folder_moved_inside_the_home_is_found_and_taken_back_where_it_went() {
+    let world = world_or_skip!();
+    let dir = project("moved-near");
+    assert!(ok(&world.grant("mva", &dir, false)));
+    assert!(ok(&world.agent("mva", &format!("echo made > {dir}/made.txt"))));
+    let went = format!("/home/{PERSON}/archive/2026/moved-near-renamed");
+    sh(&format!(
+        "set -e; mkdir -p /home/{PERSON}/archive/2026; chown -R {PERSON}: /home/{PERSON}/archive; mv {dir} {went}"
+    ));
+    // Moved, the agent's rights went with it: what N1(a) found.
+    assert!(ok(&world.agent("mva", &format!("echo still > {went}/a.txt"))));
+    assert_eq!(world.list("mva"), format!("given\trw\t{dir}\tmoved\n"));
+    // Another folder made where it was is not it: given again there, refused while the first is still the agent's.
+    sh(&format!("mkdir {dir}; chown {PERSON}: {dir}"));
+    let again = world.grant("mva", &dir, false);
+    assert!(
+        !ok(&again) && said(&again).contains("since moved or removed"),
+        "{}",
+        said(&again)
+    );
+    // Remove looks for it by what it is, finds it, and takes it back there.
+    let out = world.revoke("mva", &dir);
+    assert!(ok(&out), "{}", said(&out));
+    assert!(text(&out.stdout).contains(&format!("\nat={went}\n")), "{}", said(&out));
+    let uid = id("-u", "nr-mva");
+    assert!(
+        !named_anywhere(&went, uid),
+        "no entry of the agent's is left where it went"
+    );
+    assert!(!named_anywhere(&dir, uid), "nor on the folder made in its place");
+    assert_eq!(
+        fs::metadata(format!("{went}/made.txt")).unwrap().uid(),
+        id("-u", PERSON)
+    );
+    assert!(!ok(&world.agent("mva", &format!("echo x > {went}/a.txt"))));
+    assert_eq!(world.list("mva"), "");
+}
+
+#[test]
+fn a_folder_moved_where_it_is_not_found_is_kept_until_the_person_says_where_it_is() {
+    let world = world_or_skip!();
+    let dir = project("moved-far");
+    assert!(ok(&world.grant("mvb", &dir, false)));
+    // Out of the home it was in, where nothing looks.
+    let far = format!("{}/far-away", world.root.display());
+    sh(&format!("mv {dir} {far}"));
+    let out = world.revoke("mvb", &dir);
+    assert!(ok(&out) && text(&out.stdout) == "moved\n", "{}", said(&out));
+    // Nothing changed: still the agent's where it went, and listed as moved.
+    assert!(ok(&world.agent("mvb", &format!("echo x > {far}/a.txt"))));
+    assert_eq!(world.list("mvb"), format!("given\trw\t{dir}\tmoved\n"));
+    // Another folder named as where it is now: refused, nothing changed.
+    let other = project("not-it");
+    let out = world.revoke_now("mvb", &dir, &["--now-at", &other]);
+    assert!(!ok(&out) && said(&out).contains("is not the folder"), "{}", said(&out));
+    assert_eq!(world.list("mvb"), format!("given\trw\t{dir}\tmoved\n"));
+    // Deleted meanwhile, the agent keeps its user, said why.
+    let out = world.client(&["remove", "--agent", "mvb"]);
+    assert!(
+        !ok(&out) && said(&out).contains("was moved and is not found"),
+        "{}",
+        said(&out)
+    );
+    assert!(Command::new("id").arg("nr-mvb").output().unwrap().status.success());
+    // Named where it is: taken back there, and the delete goes through.
+    let uid = id("-u", "nr-mvb");
+    let out = world.revoke_now("mvb", &dir, &["--now-at", &far]);
+    assert!(
+        ok(&out) && text(&out.stdout).contains(&format!("\nat={far}\n")),
+        "{}",
+        said(&out)
+    );
+    assert!(!named_anywhere(&far, uid));
+    assert_eq!(world.list("mvb"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "mvb"])));
+    sh(&format!("rm -rf {far} {other}"));
+}
+
+#[test]
+fn a_folder_deleted_is_taken_off_the_record_once_the_person_says_it_is_gone() {
+    let world = world_or_skip!();
+    let dir = project("deleted");
+    let near = project("gone-but-found");
+    assert!(ok(&world.grant("mvc", &dir, false)));
+    assert!(ok(&world.grant("mvc", &near, true)));
+    sh(&format!("rm -rf {dir}; mv {near} /home/{PERSON}/gone-but-found-2"));
+    assert_eq!(world.revoke("mvc", &dir).stdout, b"moved\n");
+    let out = world.revoke_now("mvc", &dir, &["--gone"]);
+    assert!(ok(&out) && text(&out.stdout).starts_with("revoked "), "{}", said(&out));
+    // Said to be gone where it is still found: taken back where it is.
+    let out = world.revoke_now("mvc", &near, &["--gone"]);
+    assert!(
+        ok(&out) && text(&out.stdout).contains(&format!("\nat=/home/{PERSON}/gone-but-found-2\n")),
+        "{}",
+        said(&out)
+    );
+    assert!(!named_anywhere(
+        &format!("/home/{PERSON}/gone-but-found-2"),
+        id("-u", "nr-mvc")
+    ));
+    assert_eq!(world.list("mvc"), "");
+    // Both said at once is no request.
+    let out = world.revoke_now("mvc", &dir, &["--gone", "--now-at", &near]);
+    assert!(!ok(&out));
+    assert!(ok(&world.client(&["remove", "--agent", "mvc"])));
+}
+
+#[test]
+fn a_folder_of_keys_is_known_by_its_birth_too_and_a_line_naming_another_folder_is_dropped() {
+    let world = world_or_skip!();
+    let dir = project("keys-born");
+    sh(&format!(
+        "set -e; mkdir -p {dir}/.aws; echo secret > {dir}/.aws/credentials; chmod 0700 {dir}/.aws; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(ok(&world.agent("kbt", &format!("mv {dir}/.aws {dir}/aws-old"))));
+    assert!(ok(&world.revoke("kbt", &dir)));
+    let record = fs::read_to_string(RECORD).unwrap();
+    let line = record
+        .lines()
+        .find(|line| line.starts_with("skip\tkbt\t") && line.ends_with(&format!("\t{dir}")))
+        .unwrap_or_else(|| panic!("a skip line for {dir}: {record}"))
+        .to_string();
+    let ident = line.split('\t').nth(2).unwrap();
+    let parts: Vec<&str> = ident.split(':').collect();
+    // A folder of keys keeps its drive and when it was seen, as a grant does: known on its drive under another fsid,
+    // and by its birth once its filesystem says births.
+    assert_eq!(parts.len(), 5, "{ident}");
+    assert_ne!(parts[3], "-", "{ident}");
+    assert!(parts[4].parse::<i64>().is_ok(), "{ident}");
+    assert_ne!(
+        parts[2], "-",
+        "this filesystem keeps birth times, so the test can say one"
+    );
+    // The same filesystem and inode, born at another time: what a line says once its folder is deleted and the inode
+    // given to a folder made later. That folder is not the one of keys.
+    let reused = format!("{}:{}:1.000000000:-:-", parts[0], parts[1]);
+    fs::write(RECORD, record.replace(&line, &line.replace(ident, &reused))).unwrap();
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
+    let after = fs::read_to_string(RECORD).unwrap();
+    assert!(
+        !after.contains(&reused),
+        "the line naming another folder is dropped: {after}"
+    );
+    // Its own line, born when it was, still leaves it out.
+    assert!(ok(&world.revoke("kbt", &dir)));
+    let after = fs::read_to_string(RECORD).unwrap();
+    fs::write(RECORD, format!("{after}{line}\n")).unwrap();
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(!ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
+    assert!(ok(&world.revoke("kbt", &dir)));
+}
+
+#[test]
+fn nothing_starts_as_an_agent_and_nothing_is_given_it_while_it_is_being_removed() {
+    let world = world_or_skip!();
+    let dir = project("removing");
+    let other = project("removing-other");
+    // A tree its removal takes a while to walk, so a command can be asked for in the middle of it.
+    sh(&format!(
+        "set -e; mkdir -p {dir}/many; cd {dir}/many; seq -f f%g 1 40000 | xargs touch; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("rmv", &dir, false)));
+    assert!(ok(&world.agent("rmv", "true")));
+    let remover = thread::spawn(move || world.client(&["remove", "--agent", "rmv"]));
+    // Seen from outside: the agent's lock held alone, which only its removal does.
+    let lock = std::ffi::CString::new("/var/lib/nouride-run/removing/rmv.lock").unwrap();
+    let held = || {
+        let fd = unsafe { libc::open(lock.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+        if fd < 0 {
+            return false;
+        }
+        let busy = unsafe { libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB) } != 0;
+        unsafe { libc::close(fd) };
+        busy
+    };
+    let started = std::time::Instant::now();
+    while !held() {
+        assert!(!remover.is_finished(), "the removal was over before it was seen");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "the removal never held the lock"
+        );
+    }
+    // Marked removed while it is under way: a helper killed between `userdel` and its end leaves the mark. Written the
+    // moment after the lock is held: looked for until it is there, before the removal is over.
+    let marked = std::time::Instant::now();
+    while fs::read_to_string("/var/lib/nouride-run/removing/rmv.lock").unwrap() != "removed\n" {
+        assert!(
+            !remover.is_finished() && marked.elapsed() < std::time::Duration::from_secs(5),
+            "not marked removed while under way"
+        );
+    }
+    let late = world.agent("rmv", &format!("touch {dir}/late"));
+    let given = world.grant("rmv", &other, false);
+    let removed = remover.join().unwrap();
+    assert!(ok(&removed), "{}", said(&removed));
+    assert!(
+        !ok(&late) && said(&late).contains("rmv is being removed"),
+        "{}",
+        said(&late)
+    );
+    assert!(
+        !ok(&given) && said(&given).contains("rmv is being removed"),
+        "{}",
+        said(&given)
+    );
+    assert!(!Path::new(&format!("{dir}/late")).exists());
+    assert!(!Command::new("id").arg("nr-rmv").output().unwrap().status.success());
+    assert!(
+        !fs::read_to_string(RECORD).unwrap().contains("\trmv\t"),
+        "nothing given was left"
+    );
+    sh(&format!("rm -rf {dir} {other}"));
+}
+
+/// The daemon's view, where `path` is read-only as `ProtectSystem=strict` leaves it, and a grant asked from there.
+fn grant_in_daemon_view(world: &World, agent: &str, path: &str) -> Output {
+    let script = format!(
+        "mount --bind {path} {path} && mount -o remount,ro,bind {path} \
+         && exec setpriv --reuid={uid} --regid={gid} --clear-groups {BIN} grant --socket {socket} --agent {agent} -- {path}",
+        uid = world.service_uid,
+        gid = world.service_gid,
+        socket = world.socket.display(),
+    );
+    Command::new("unshare")
+        .args(["--mount", "--propagation", "private", "sh", "-c", &script])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_folder_moved_under_a_name_that_breaks_a_line_puts_nothing_of_it_in_the_record_or_the_unit() {
+    let world = world_or_skip!();
+    // An agent with write on the tree around another agent's folder renames it under a name of its choosing, and makes
+    // that folder's take-back stuck: what the helper then writes must hold nothing of that name.
+    let cases: [(&str, String, &str); 2] = [
+        ("inj", "/srv/nr-inj".to_string(), "x\nExecStartPre=+/srv/nr-inj-run"),
+        ("int", format!("/home/{PERSON}/nr-int"), "x\tpassed\tint\t7\t"),
+    ];
+    for (agent, dir, name) in cases {
+        sh(&format!(
+            "set -e; rm -rf {dir}; mkdir -p {dir}; chown {PERSON}: {dir}; rm -f {RELOADS}"
+        ));
+        let opened = dir.starts_with("/srv");
+        let given = if opened {
+            grant_in_daemon_view(world, agent, &dir)
+        } else {
+            world.grant(agent, &dir, false)
+        };
+        assert!(ok(&given), "{agent}: {}", said(&given));
+        assert!(ok(&world.agent(
+            agent,
+            &format!("p={dir}/deep; i=0; while [ $i -lt 520 ]; do p=$p/d; i=$((i+1)); done; mkdir -p $p")
+        )));
+        let parent = Path::new(&dir).parent().unwrap().join(name);
+        fs::create_dir_all(&parent).unwrap();
+        fs::rename(&dir, parent.join("run")).unwrap();
+        let out = world.revoke(agent, &dir);
+        assert!(ok(&out), "{agent}: {}", said(&out));
+        assert!(text(&out.stdout).contains("stuck="), "{agent}: {}", said(&out));
+        assert!(
+            !text(&out.stdout).contains(name) && !text(&out.stdout).contains("ExecStartPre"),
+            "{agent}: {}",
+            said(&out)
+        );
+        let record = fs::read_to_string(RECORD).unwrap();
+        assert!(
+            !record.contains(name) && !record.contains("ExecStartPre"),
+            "{agent}: the record holds nothing of the name: {record}"
+        );
+        // Kept where it was given: found again by what it is, never by its path.
+        assert_eq!(
+            world.list(agent),
+            format!("given\trw\t{dir}\tstuck={}\n", stuck_of(&out)),
+            "{agent}"
+        );
+        if opened {
+            let drop_in = fs::read_to_string(DROP_IN).unwrap();
+            assert!(
+                !drop_in.contains("ExecStartPre"),
+                "{agent}: the unit holds nothing of the name: {drop_in}"
+            );
+        }
+        // The person clears what is stuck: taken back whole where it went, the record and the unit as they were.
+        sh(&format!("rm -rf '{}'", parent.join("run").join("deep").display()));
+        assert!(ok(&world.revoke(agent, &dir)));
+        assert_eq!(world.list(agent), "");
+        fs::remove_dir_all(&parent).unwrap();
+    }
+}
+
+/// How much a take-back said was stuck.
+fn stuck_of(out: &Output) -> u64 {
+    text(&out.stdout)
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("stuck="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+#[test]
+fn where_it_is_now_through_a_link_is_held_to_plain_text_as_what_was_typed() {
+    let world = world_or_skip!();
+    let dir = project("now-at-link");
+    assert!(ok(&world.grant("nal", &dir, false)));
+    let odd = format!("/home/{PERSON}/odd\nname");
+    fs::create_dir_all(&odd).unwrap();
+    fs::rename(&dir, format!("{odd}/now-at-link")).unwrap();
+    let link = format!("/home/{PERSON}/plain-link");
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(format!("{odd}/now-at-link"), &link).unwrap();
+    let out = world.revoke_now("nal", &dir, &["--now-at", &link]);
+    assert!(!ok(&out), "{}", said(&out));
+    assert!(
+        said(&out).contains("is not a folder's full path in plain text"),
+        "{}",
+        said(&out)
+    );
+    assert_eq!(world.list("nal"), format!("given\trw\t{dir}\tmoved\n"));
+    // Moved back by the person, it is taken back where it was given.
+    fs::rename(format!("{odd}/now-at-link"), &dir).unwrap();
+    assert!(ok(&world.revoke("nal", &dir)));
+    fs::remove_file(&link).unwrap();
+    fs::remove_dir_all(&odd).unwrap();
+}
+
+#[test]
+fn a_take_back_the_disk_refuses_keeps_the_grant_and_the_user_where_the_persons_files_still_name_the_agent() {
+    let world = world_or_skip!();
+    // Only the person's files, each with the agent's entry the grant gave: nothing the agent made to hand over.
+    let dir = project("ro-take");
+    assert!(ok(&world.grant("rot", &dir, false)));
+    let uid = id("-u", "nr-rot");
+    assert!(named_anywhere(&dir, uid));
+    // The folder's filesystem read-only now, as a NAS that went read-only or a disk remounted after errors.
+    sh(&format!("mount --bind {dir} {dir} && mount -o remount,ro,bind {dir}"));
+    let out = world.revoke("rot", &dir);
+    let stuck = stuck_of(&out);
+    assert!(stuck > 0, "the entries left are stuck, not only left: {}", said(&out));
+    assert_eq!(world.list("rot"), format!("given\trw\t{dir}\tstuck={stuck}\n"));
+    // Deleted: refused, its user kept while its entries are on the person's files.
+    assert!(!ok(&world.client(&["remove", "--agent", "rot"])));
+    assert!(Command::new("id").arg("nr-rot").output().unwrap().status.success());
+    // Writable again: taken back whole, and the delete goes through.
+    sh(&format!("umount {dir}"));
+    let out = world.revoke("rot", &dir);
+    assert!(text(&out.stdout).contains("stuck=0"), "{}", said(&out));
+    assert!(!named_anywhere(&dir, uid));
+    assert!(ok(&world.client(&["remove", "--agent", "rot"])));
+}
+
+#[test]
+fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_kept() {
+    let world = world_or_skip!();
+    let mount = format!("/mnt/nr-drive-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    // A drive of its own, by its source's name, as a real one is by its UUID.
+    let source = format!("nrdrive-ofl-{}", std::process::id());
+    sh(&format!("set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 {source} {mount}; mkdir {dir}; echo p > {dir}/p.txt; chown -R {PERSON}: {dir}"));
+    assert!(ok(&world.grant("ofl", &dir, false)));
+    // The drive taken away: its folder is no more found than a moved one, and is said to be offline.
+    sh(&format!("umount {mount}"));
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\toffline\n"));
+    let out = world.revoke("ofl", &dir);
+    assert!(ok(&out), "{}", said(&out));
+    assert_eq!(text(&out.stdout), "offline\n");
+    // Never let go as gone: back, its files would bear the agent's entries for the next user of its number.
+    let gone = world.revoke_now("ofl", &dir, &["--gone"]);
+    assert!(
+        !ok(&gone) && said(&gone).contains("is not connected"),
+        "{}",
+        said(&gone)
+    );
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\toffline\n"));
+    let out = world.client(&["remove", "--agent", "ofl"]);
+    assert!(
+        !ok(&out) && said(&out).contains("on a drive that is not connected"),
+        "{}",
+        said(&out)
+    );
+    assert!(Command::new("id").arg("nr-ofl").output().unwrap().status.success());
+    // Connected again, under another device number: the drive is there, so it is no longer offline. This one is empty
+    // (a tmpfs keeps nothing), so the folder is moved, and the person may say it is gone: there is a way out.
+    sh(&format!("mount -t tmpfs -o mode=0755 {source} {mount}"));
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\tmoved\n"));
+    let gone = world.revoke_now("ofl", &dir, &["--gone"]);
+    assert!(ok(&gone), "{}", said(&gone));
+    assert_eq!(world.list("ofl"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "ofl"])));
+    sh(&format!("umount {mount}"));
+}
+
+#[test]
+fn a_folder_on_a_drive_gone_for_good_is_let_go_and_never_while_it_is_connected() {
+    let world = world_or_skip!();
+    let mount = format!("/mnt/nr-dead-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    let source = format!("nrdrive-dead-{}", std::process::id());
+    sh(&format!(
+        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 {source} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("ded", &dir, false)));
+    // Connected: not gone, whatever the person says; its folder is taken back as it is.
+    let refused = world.revoke_now("ded", &dir, &["--drive-gone"]);
+    assert!(
+        !ok(&refused) && said(&refused).contains("is connected, so it is not gone"),
+        "{}",
+        said(&refused)
+    );
+    assert_eq!(world.list("ded"), format!("given\trw\t{dir}\n"));
+    // Not connected, and said to be gone for good: off the list while the drive is away.
+    sh(&format!("umount {mount}"));
+    let gone = world.revoke_now("ded", &dir, &["--drive-gone"]);
+    assert!(ok(&gone), "{}", said(&gone));
+    assert_eq!(text(&gone.stdout), "revoked changed=0 left=0 stuck=0\n");
+    assert_eq!(world.list("ded"), "");
+    // Named again while the drive is still away: nothing of it is taken out of its line to answer.
+    assert_eq!(text(&world.revoke("ded", &dir).stdout), "absent\n");
+    // It came back after all: listed again, its rights there working again, and taken back as any grant is. (A tmpfs
+    // keeps nothing, so the folder is not there: moved, said gone.)
+    sh(&format!("mount -t tmpfs -o mode=0755 {source} {mount}"));
+    assert_eq!(world.list("ded"), format!("given\trw\t{dir}\tmoved\n"));
+    assert!(ok(&world.revoke_now("ded", &dir, &["--gone"])));
+    assert_eq!(world.list("ded"), "");
+    // Let go again, and the drive away: it holds the agent's deletion up no more than a folder said deleted.
+    sh(&format!("set -e; mkdir {dir}; chown -R {PERSON}: {dir}"));
+    assert!(ok(&world.grant("ded", &dir, false)));
+    sh(&format!("umount {mount}"));
+    assert!(ok(&world.revoke_now("ded", &dir, &["--drive-gone"])));
+    let out = world.client(&["remove", "--agent", "ded"]);
+    assert!(ok(&out), "{}", said(&out));
+}
+
+#[test]
+fn a_drive_let_go_under_a_home_hands_back_what_it_passed_through_the_home() {
+    // A NAS mounted under a 0750 home: the agent was given `--x` on the home to reach it. Said gone for good, the home
+    // kept that entry with no grant listed.
+    let world = world_or_skip!();
+    let mount = format!("/home/{PERSON}/nas-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    // The drive's root is the person's, 0750: the agent is passed through it too.
+    sh(&format!(
+        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0750,uid=$(id -u {PERSON}),gid=$(id -g {PERSON}) nrdrive-home-{} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}",
+        std::process::id()
+    ));
+    assert!(ok(&world.grant("dgh", &dir, false)));
+    let agent = id("-u", "nr-dgh");
+    assert!(named_users(&format!("/home/{PERSON}"), "access").contains(&agent));
+    sh(&format!("umount {mount}"));
+    assert!(ok(&world.revoke_now("dgh", &dir, &["--drive-gone"])));
+    assert!(!named_users(&format!("/home/{PERSON}"), "access").contains(&agent));
+    // What it passed on the drive's own root stays with its let-go line: the empty folder under it is not that root.
+    let record = fs::read_to_string(RECORD).unwrap();
+    assert!(
+        record
+            .lines()
+            .any(|line| line.starts_with("passed\tdgh\t") && line.ends_with(&format!("\t{mount}"))),
+        "{record}"
+    );
+    assert!(ok(&world.client(&["remove", "--agent", "dgh"])));
+    sh(&format!("rmdir {mount}"));
+}
+
+#[test]
+fn a_group_left_without_its_user_does_not_hold_the_agent_up() {
+    // A helper stopped between `groupadd` and `useradd`, or `userdel` under `USERGROUPS_ENAB no`, left `nr-<id>`: the
+    // next `groupadd` of that name was refused, for good.
+    let world = world_or_skip!();
+    sh("groupadd --system nr-lft");
+    let out = world.agent("lft", "true");
+    assert!(ok(&out), "{}", said(&out));
+    assert_eq!(id("-g", "nr-lft"), id("-u", "nr-lft"));
+    assert!(ok(&world.client(&["remove", "--agent", "lft"])));
+}
+
+#[test]
+fn a_drive_mounted_somewhere_else_is_looked_in_there() {
+    let world = world_or_skip!();
+    let first = format!("/mnt/nr-here-{}", std::process::id());
+    let then = format!("/mnt/nr-there-{}", std::process::id());
+    let source = format!("nrdrive-mv-{}", std::process::id());
+    sh(&format!("set -e; mkdir -p {first} {then}; mount -t tmpfs -o mode=0755 {source} {first}; mkdir {first}/proj; chown -R {PERSON}: {first}/proj"));
+    assert!(ok(&world.grant("mvd", &format!("{first}/proj"), false)));
+    // The same drive, now mounted at another place and no longer at the first.
+    sh(&format!("set -e; mount --bind {first} {then}; umount {first}"));
+    let out = world.revoke("mvd", &format!("{first}/proj"));
+    assert!(ok(&out), "{}", said(&out));
+    assert!(
+        text(&out.stdout).contains(&format!("at={then}/proj\n")),
+        "{}",
+        text(&out.stdout)
+    );
+    assert_eq!(world.list("mvd"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "mvd"])));
+    sh(&format!("umount {then}"));
+}
+
+#[test]
+fn a_new_agent_user_is_given_a_number_in_the_agents_own_range_beside_no_subordinate_ids() {
+    // In the system accounts' range, the next package's `adduser --system` took a removed agent's number.
+    let world = world_or_skip!();
+    let held = std::fs::read_to_string("/etc/subuid").ok();
+    sh("echo 'nr-test-sub:65536:5' >> /etc/subuid");
+    assert!(ok(&world.agent("rng", "true")));
+    let uid = id("-u", "nr-rng");
+    let gid = id("-g", "nr-rng");
+    match held {
+        Some(text) => std::fs::write("/etc/subuid", text).unwrap(),
+        None => drop(std::fs::remove_file("/etc/subuid")),
+    }
+    assert!((65541..=99999).contains(&uid), "{uid}");
+    // Its own group under the same number, not one of the system accounts' a package's group could take again.
+    assert_eq!(gid, uid);
+    assert!(ok(&world.client(&["remove", "--agent", "rng"])));
+    let group = Command::new("getent").args(["group", "nr-rng"]).output().unwrap();
+    assert!(!group.status.success(), "the agent's group is gone with it");
+}
+
+#[test]
+fn an_agent_made_with_a_system_number_keeps_it_taken_once_removed() {
+    // Made by a release before agents had numbers of their own: one of the system accounts', which the next package's
+    // `adduser --system` took once it was given back.
+    let world = world_or_skip!();
+    sh("useradd --system --uid 940 --user-group --groups nr-agents --comment 'nouride agent old' --no-create-home --shell /bin/sh nr-old");
+    let out = world.client(&["remove", "--agent", "old"]);
+    assert!(ok(&out), "{}", said(&out));
+    assert!(!Command::new("id").arg("nr-old").output().unwrap().status.success());
+    let kept = text(&Command::new("getent").args(["passwd", "940"]).output().unwrap().stdout);
+    assert!(
+        kept.starts_with("nr-gone-940:") && kept.trim_end().ends_with("nologin"),
+        "{kept}"
+    );
+    assert!(!kept.contains("nouride agent old"), "{kept}");
+    let group = text(&Command::new("getent").args(["group", "940"]).output().unwrap().stdout);
+    assert!(group.starts_with("nr-gone-940:"), "{group}");
+    let groups = text(&Command::new("id").args(["-Gn", "nr-gone-940"]).output().unwrap().stdout);
+    assert_eq!(groups.trim(), "nr-gone-940");
+    let status = text(
+        &Command::new("passwd")
+            .args(["-S", "nr-gone-940"])
+            .output()
+            .unwrap()
+            .stdout,
+    );
+    assert_eq!(status.split(' ').nth(1), Some("L"), "{status}");
+    sh("userdel nr-gone-940");
+}
+
+#[test]
+fn an_agent_removed_has_nothing_started_as_it_again_until_it_is_made_again() {
+    let world = world_or_skip!();
+    assert!(ok(&world.agent("tmb", "true")));
+    let first = id("-u", "nr-tmb");
+    let out = world.client(&["remove", "--agent", "tmb"]);
+    assert!(ok(&out), "{}", said(&out));
+    // A run still on its way, or asked for by anything that kept the id: refused, and no user made again.
+    let late = world.agent("tmb", "true");
+    assert!(
+        !ok(&late) && said(&late).contains("tmb was removed: nothing runs as it until it is made again"),
+        "{}",
+        said(&late)
+    );
+    assert!(!Command::new("id").arg("nr-tmb").output().unwrap().status.success());
+    // An agent never run, removed: absent, and refused after it all the same.
+    let out = world.client(&["remove", "--agent", "tmz"]);
+    assert_eq!(text(&out.stdout), "absent\n", "{}", said(&out));
+    assert!(!ok(&world.agent("tmz", "true")));
+    // Made again by the daemon: it runs, under a number never given to an agent before.
+    assert!(ok(&world.client(&["made", "--agent", "tmb"])));
+    assert!(ok(&world.agent("tmb", "true")));
+    let again = id("-u", "nr-tmb");
+    assert!(again > first, "uid {again} is above {first}, never given again");
+}
+
+#[test]
+fn a_removal_waits_for_what_is_starting_for_a_time_then_is_refused() {
+    let world = world_or_skip!();
+    assert!(ok(&world.agent("twt", "true")));
+    // Held shared, as a grant walking a drive that hangs holds it.
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .open("/var/lib/nouride-run/removing/twt.lock")
+        .unwrap();
+    assert_eq!(
+        unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&lock), libc::LOCK_SH) },
+        0
+    );
+    let started = std::time::Instant::now();
+    let out = world.client(&["remove", "--agent", "twt"]);
+    assert!(
+        !ok(&out) && said(&out).contains("is still being started after 30 seconds"),
+        "{}",
+        said(&out)
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(60));
+    assert!(Command::new("id").arg("nr-twt").output().unwrap().status.success());
+    drop(lock);
+    assert!(ok(&world.client(&["remove", "--agent", "twt"])));
 }

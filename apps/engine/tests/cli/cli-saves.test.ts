@@ -80,6 +80,16 @@ describe("a save from the CLI says what happened", () => {
     });
   }
 
+  test("`people set --note \"\"` takes a note away; with no `--note` the note is left as it is", async () => {
+    // Walked: an empty `--note` was dropped, so the command could write a note and never take one away.
+    const sent: unknown[] = [];
+    const client = { ...daemon({}), post: async <T>(_path: string, body: unknown) => (sent.push(body), { ok: true }) as T } as unknown as Client;
+    await peopleCommand(client, ["set", "sam", "--name", "Sam", "--note", ""]);
+    await peopleCommand(client, ["set", "sam", "--name", "Sam"]);
+    await peopleCommand(client, ["set", "sam", "--name", "Sam", "--note", "Likes it short."]);
+    expect(sent).toEqual([{ key: "sam", name: "Sam", notes: "" }, { key: "sam", name: "Sam" }, { key: "sam", name: "Sam", notes: "Likes it short." }]);
+  });
+
   test("an answer that says nothing of a restart changed nothing read at boot: applied", async () => {
     await access(daemon({ mode: "pair" }), ["mode", "pair"]);
     expect(said()).toContain("access mode is now pair: applied");

@@ -10,7 +10,7 @@
  * without keeping it each one would run ffmpeg once per large picture.
  */
 
-import { join, makeTempDir, readFileBytes, removePath, statFile, tempDir } from "@nouride/runtime";
+import { createHash, join, makeTempDir, readFileBytes, removePath, statFile, tempDir, writeFileAtomic } from "@nouride/runtime";
 import { createLogger, imageSize, sniffImageMime } from "@nouride/shared";
 import { findFfmpeg, runFfmpeg, type FfmpegDeps } from "./ffmpeg.ts";
 
@@ -43,11 +43,12 @@ export class ImageShrinker {
    * The picture at `path`, no longer than `maxSide` pixels on a side, or `null` where no copy can be made: no ffmpeg
    * on this machine, a file it cannot read, a copy that came out no smaller. Never throws.
    */
-  async shrink(path: string, maxSide: number): Promise<SmallerImage | null> {
-    const stat = statFile(path);
-    if (!stat) return null;
-    // The file's size and time with its path: a file written again under the same name is another picture.
-    const key = [path, stat.size, stat.mtimeMs, maxSide].join("\u0000");
+  async shrink(path: string, maxSide: number, bytes?: Uint8Array): Promise<SmallerImage | null> {
+    const stat = bytes ? null : statFile(path);
+    if (!bytes && !stat) return null;
+    // The file's size and time with its path: a file written again under the same name is another picture. Given its
+    // bytes, what they are: a picture already read is made smaller from those, never from its path again.
+    const key = [path, bytes ? createHash("sha256").update(bytes).digest("hex") : `${stat!.size}\u0000${stat!.mtimeMs}`, maxSide].join("\u0000");
     const known = this.kept.get(key);
     if (known !== undefined) {
       this.kept.delete(key);
@@ -58,19 +59,25 @@ export class ImageShrinker {
     const ffmpeg = findFfmpeg(this.deps);
     // Not kept: ffmpeg installed a minute from now is found by the next request.
     if (!ffmpeg) return null;
-    const made = await this.make(ffmpeg, path, maxSide);
+    const made = await this.make(ffmpeg, path, maxSide, bytes);
     this.keep(key, made);
     return made;
   }
 
-  private async make(ffmpeg: string, path: string, maxSide: number): Promise<SmallerImage | null> {
+  private async make(ffmpeg: string, path: string, maxSide: number, given?: Uint8Array): Promise<SmallerImage | null> {
     let work = "";
     try {
-      const original = sniffImageMime(await readFileBytes(path));
+      const original = sniffImageMime(given ?? (await readFileBytes(path)));
       // A photograph stays one: as PNG it would weigh several times what it did. Everything else is a screenshot or a
       // drawing more often than not, where JPEG smears the text a model is asked to read.
       const photo = original === "image/jpeg";
       work = makeTempDir(tempDir(), "nouride-picture-");
+      // Bytes already read are what ffmpeg reads, from a copy of the daemon's own.
+      if (given) {
+        const copy = join(work, "original");
+        await writeFileAtomic(copy, given);
+        path = copy;
+      }
       const out = join(work, photo ? "smaller.jpg" : "smaller.png");
       const fit = `scale='min(${maxSide},iw)':'min(${maxSide},ih)':force_original_aspect_ratio=decrease`;
       const ran = await (this.deps.run ?? runFfmpeg)(ffmpeg, path, ["-loglevel", "error", "-frames:v", "1", "-vf", fit, ...(photo ? ["-q:v", "3"] : []), out]);

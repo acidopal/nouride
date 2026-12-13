@@ -6,8 +6,9 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { sessionIdFor, type MessageEnvelope } from "@nouride/shared";
 import type { MissionWorksOn } from "@nouride/wire";
@@ -44,7 +45,7 @@ afterEach(async () => {
 });
 
 /** One agent, `nouva`, on `pack`, its chat, its missions, its coding CLI where `cli` says, and the missions' routes. */
-async function daemon(pack: string, options: { cli?: boolean } = {}) {
+async function daemon(pack: string, options: { cli?: boolean | Record<string, string>; now?: () => number } = {}) {
   let missions!: Missions;
   let bench!: Bench;
   let service: ExternalAgents | undefined;
@@ -61,11 +62,12 @@ async function daemon(pack: string, options: { cli?: boolean } = {}) {
       mkdirSync(own, { recursive: true });
       if (options.cli) {
         service = new ExternalAgents({
-          rows: () => [{ id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE_CLI], install: "a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: {}, instructionFile: "AGENTS.md" }],
+          rows: () => [{ id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE_CLI], install: "a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: typeof options.cli === "object" ? options.cli : {}, instructionFile: "AGENTS.md" }],
           workspaceDir: () => config.daemon.workspaceDir,
           secretsFor: () => ({}),
           sessions: { load: () => ({}), save: () => {} },
           models: externalModelsState(stateRows()),
+          ...(options.now ? { now: options.now } : {}),
         });
         clis.push(service);
       }
@@ -222,5 +224,45 @@ describe("a model picked for a mission, on a coding CLI", () => {
     await d.chat("hello");
     const id = d.start(true);
     expect(await d.pick(id, "huge")).toMatchObject({ status: 400, body: { error: "its coding CLI does not offer `huge` (it offers: small, big)" } });
+  }, 30_000);
+
+  test("with nothing listed yet, its CLI is asked first, and one it does not offer is refused all the same", async () => {
+    // After `agents update` the lists are let go until a session lists them again; a pick then was taken as written,
+    // and met the CLI's refusal at the mission's next turn. No chat first here: no session of it has listed anything.
+    const d = await daemon(PACK, { cli: true });
+    const id = d.start(true);
+    expect(d.cli().models.of("nouva")).toEqual([]);
+    expect(await d.pick(id, "huge")).toMatchObject({ status: 400, body: { error: "its coding CLI does not offer `huge` (it offers: small, big)" } });
+    expect((await d.pick(id, "big")).status).toBe(200);
+  }, 30_000);
+
+  test("a CLI that offers none is asked once, and a disabled agent's is never started to ask", async () => {
+    // Asked again every ten minutes for good, a CLI that lists nothing was started for each look at a picker.
+    const starts = join(mkdtempSync(join(tmpdir(), "nr-starts-")), "starts");
+    let at = Date.now();
+    const d = await daemon(PACK, { cli: { FAKE_MODELS: "none", FAKE_STARTS: starts }, now: () => at });
+    const id = d.start(true);
+    expect((await d.pick(id, "huge")).status).toBe(200);
+    // Past the ten minutes its sign-in check stands: asked again, it was started again.
+    at += 11 * 60_000;
+    expect((await d.pick(id, "other")).status).toBe(200);
+    expect(readFileSync(starts, "utf8")).toBe("started\nsession\n");
+    const off = await daemon(PACK, { cli: { FAKE_STARTS: `${starts}-off` } });
+    (off.bench.registry.get("nouva")!.config as { enabled: boolean }).enabled = false;
+    expect((await off.pick(off.start(true), "huge")).status).toBe(200);
+    expect(existsSync(`${starts}-off`)).toBe(false);
+    rmSync(dirname(starts), { recursive: true, force: true });
+  }, 30_000);
+
+  test("a CLI that could not say because it is signed out is asked again, not remembered as offering none", async () => {
+    const starts = join(mkdtempSync(join(tmpdir(), "nr-starts-")), "starts");
+    let at = Date.now();
+    const d = await daemon(PACK, { cli: { FAKE_MODE: "auth", FAKE_STARTS: starts }, now: () => at });
+    const id = d.start(true);
+    expect((await d.pick(id, "huge")).status).toBe(200);
+    at += 11 * 60_000;
+    expect((await d.pick(id, "huge")).status).toBe(200);
+    expect(readFileSync(starts, "utf8").split("\n").filter((line) => line === "refused")).toHaveLength(2);
+    rmSync(dirname(starts), { recursive: true, force: true });
   }, 30_000);
 });

@@ -44,9 +44,9 @@ export function helperCliModel(external: CliTiers, asked: string | undefined): s
  * whatever the agent's page had chosen.
  */
 export const askThroughCli =
-  (clis: { connection(agent: LoadedAgent): Promise<CliConnection> }) =>
+  (clis: { connection(agent: LoadedAgent): Promise<CliConnection>; promptRuns?(agentId: string, key: string, at: number, ended: boolean): void }) =>
   async (agent: LoadedAgent, text: string, model?: string): Promise<HelperAnswer> =>
-    promptOnce(await clis.connection(agent), text, helperCliModel(agent.config.external ?? {}, model));
+    promptOnce(await clis.connection(agent), text, helperCliModel(agent.config.external ?? {}, model), (key, at, ended) => clis.promptRuns?.(agent.config.id, key, at, ended));
 
 /** `named`: what answered, for the usage's record: the CLI as it is called. */
 export function providerThroughCli(ask: (text: string, model?: string) => Promise<HelperAnswer>, named: string): LLMProvider {

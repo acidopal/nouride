@@ -330,7 +330,8 @@ ditanya untuk memilihnya. Percakapan yang dimulai ulang dengan `/new` tetap mula
 
 Yang dibilang CLI sendiri di antara giliran sampai ke chat. Claude Code lanjut tanpa pesan saat perintah yang ia
 tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu datang sebagai pesan agent sendiri,
-seperti hasil job background. Begitu juga helper yang dinyalakan Claude Code di background (0.8.39): giliran agent di
+seperti hasil job background. Selama perintah itu jalan, chat menampilkannya di atas kotak ketik, dengan nama CLI-nya,
+"left running", dan barisnya (0.8.64; lihat [yang sedang dijalankan agent](/id/docs/manual/chatting/#yang-sedang-dijalankan-agent-dilihat-dari-chat-nya)). Begitu juga helper yang dinyalakan Claude Code di background (0.8.39): giliran agent di
 chat selesai begitu ia selesai dengan bagiannya, chat bebas selama helper kerja, dan hasilnya datang sebagai pesan
 agent sendiri. Giliran sebuah misi tetap menunggu helper seperti itu. Kalau kamu nulis duluan, pesan itu datang sebelum jawaban buat pesanmu. Kalau Nouride
 dihentikan langsung atau crash waktu perintah itu masih jalan, agent bilang begitu setelah restart.
@@ -550,7 +551,9 @@ tab Brain. Nama itu dicek ke daftar model yang ditawarkan CLI (0.8.38), dan bala
 `fable` adalah Fable yang mana pun yang dimiliki versi yang ter-install. Nama yang gak dimiliki CLI ditolak beserta
 daftar yang dia punya, bukan baru ketahuan saat pesan berikutnya gagal. `/model` saja menyebut model sekarang dan
 pilihannya, dan `/model default` kembali ke model milik agent. Selama CLI belum menyebut daftarnya (sebelum sesi
-pertamanya, atau setelah update), nama diterima apa adanya dan balasannya bilang belum dicek.
+pertamanya, atau setelah update), nama diterima apa adanya dan balasannya bilang belum dicek. Pemilih model di dashboard
+dan model sebuah misi menanyai CLI-nya dulu, yang membuka sesi tanpa memanggil model, jadi keduanya menampilkan daftar
+yang ditawarkan.
 
 `/effort high` mengatur seberapa lama CLI berpikir di chat itu, mulai pesan berikutnya, di atas effort milik agent;
 sesinya diubah selagi berjalan, jadi CLI tetap memegang percakapannya. Hanya level yang ditawarkan CLI untuk model yang

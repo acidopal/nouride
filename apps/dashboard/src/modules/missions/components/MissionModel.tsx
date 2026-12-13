@@ -72,7 +72,7 @@ export function MissionModel({ mission, writable }: { mission: Pick<MissionView,
               <p className="text-xs text-base-content/65">
                 For this mission only{mission.startedAt === null ? ", from its first turn" : ". From its next turn: the one at work ends on the model it began on"}. Its agent's chats and other missions keep theirs.
               </p>
-              <Field label="Model" hint={noList ? `${cli?.name ?? "Its coding app"} lists its models after its first answer: a name typed is taken as it is.` : cli ? `One ${cli.name} offers.` : "Pick one from the list, or type a model's name and press Enter."}>
+              <Field label="Model" hint={noList ? `${cli?.name ?? "Its coding app"} did not say which models it offers: a name typed is taken as it is.` : cli ? `One ${cli.name} offers.` : "Pick one from the list, or type a model's name and press Enter."}>
                 <Combobox options={cli ? cli.models.map((entry) => entry.value) : chatModels(listed.data?.models ?? [])} describe={named} loading={choices.isLoading || listed.isLoading} value={typed ?? on.model ?? ""} onChange={setTyped} onPick={choose} disabled={pick.isPending} placeholder={ownName} listOnPress={wide} />
               </Field>
               {on.chosen && (

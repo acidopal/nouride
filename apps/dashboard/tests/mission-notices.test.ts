@@ -49,6 +49,13 @@ describe("which change is new", () => {
     expect(newNotices([ASKING], answered.kept).announce.map((one) => one.as)).toEqual(["needs you"]);
   });
 
+  test("one the reader stopped or accepted themself is announced as any is: nothing asks whose change it was", () => {
+    // The walk saw no notice for a mission the walker changed itself, and asked whether that was a rule: it is not one.
+    const seen = newNotices([AT_WORK, { ...AT_WORK, id: "m2" }], {});
+    const changed = newNotices([{ ...AT_WORK, status: "stopped", seen: "ended" }, { ...DONE, id: "m2" }], seen.kept);
+    expect(changed.announce.map((one) => [one.mission.id, one.as])).toEqual([["m1", "stopped"], ["m2", "done"]]);
+  });
+
   test("only the missions listed are kept", () => {
     expect(Object.keys(newNotices([AT_WORK], { gone: "done", m1: "" }).kept)).toEqual(["m1"]);
   });

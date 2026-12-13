@@ -12,7 +12,7 @@
  * writes the pack (`files.ts`): the version before kept, the agent reloaded, audited.
  */
 
-import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, resolve, statFile, type FolderReach } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, privacyLetsInLater, resolve, statFile, type FolderReach } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { FileService } from "./files.ts";
@@ -22,10 +22,14 @@ import {
   closedSentence,
   containerSentence,
   missingSentence,
+  movedSentence,
+  offlineSentence,
+  notFoundSentence,
   OLD_HELPER,
   OPENING,
   opensSentence,
   strayedSentence,
+  stuckSentence,
   unknownSentence,
   privacySentence,
   sharedClosedSentence,
@@ -34,14 +38,29 @@ import {
 
 export type { FolderAccess };
 
+/**
+ * Where a folder to take away is now, where it is not where it was given and the helper did not find it: where the
+ * person says it is (`at`), or `gone`, deleted.
+ */
+export type FolderNow = { at: string } | { gone: true } | { driveGone: true };
+
 /** The root helper's word, as `boot/agent-folders.ts` reads it. */
 export interface FolderHelper {
   grant(agentId: string, path: string, readOnly: boolean): Promise<{ how: "given" | "opens"; folder: string; replaced: string[] } | { how: "old" } | { how: "unknown" } | { how: "refused"; why: string }>;
-  /** The agent's grants as the helper keeps them; null where it cannot say (an earlier release's helper). */
-  list(agentId: string): Promise<{ path: string; access: FolderAccess }[] | null>;
-  revoke(agentId: string, path: string): Promise<{ how: "revoked" | "absent" } | { how: "old" } | { how: "refused"; why: string }>;
-  /** At once: a tool's gate asks it before a person is asked (`tools/folder-ask.ts`). */
-  look(agentId: string, path: string): { how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string };
+  /**
+   * The agent's grants as the helper keeps them; null where it cannot say (an earlier release's helper). `stuck`: what
+   * the agent made there that its last take-back could not hand over, for which the helper keeps the grant. `moved`:
+   * its folder is no longer where it was given.
+   */
+  list(agentId: string): Promise<{ path: string; access: FolderAccess; stuck: number; moved: boolean; offline: boolean }[] | null>;
+  /** Taken back wherever its folder is now: found by what it is (`at`), or `moved` where it was not found. */
+  revoke(
+    agentId: string,
+    path: string,
+    now?: FolderNow,
+  ): Promise<{ how: "revoked"; stuck: number; at?: string } | { how: "absent" } | { how: "moved" } | { how: "offline" } | { how: "old" } | { how: "refused"; why: string }>;
+  /** Before a tool's gate, which asks a person with what it found (`tools/folder-ask.ts`): briefly, never holding anything up. */
+  look(agentId: string, path: string): Promise<{ how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string }>;
   /** Whether the agent's commands, as its own user, read the folder, and write it where `access` says so. */
   reaches(agentId: string, path: string, access: FolderAccess): Promise<boolean>;
 }
@@ -56,15 +75,19 @@ export type FolderHost = { kind: "users"; helper: FolderHelper } | { kind: "mac"
 export interface FolderRow {
   path: string;
   access: FolderAccess;
-  /** `stray`: given by the helper and in no line of the agent's settings (a save that failed, a line deleted by hand). */
-  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray";
+  /**
+   * `stray`: given by the helper and in no line of the agent's settings (a save that failed, a line deleted by hand).
+   * `stuck`: taken back but for what the agent made there that could not be handed over, kept by the helper.
+   * `moved`: the helper's grant, its folder no longer where it was given (moved, renamed or deleted).
+   */
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray" | "stuck" | "moved" | "offline";
   /** The state in a sentence, or null where it is ready. */
   said: string | null;
   fix: "grant" | "check" | null;
 }
 
 /** Why a change was not made, for the route to answer with a status. Each comes with its sentence. */
-export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved";
+export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved" | "stuck" | "moved" | "offline";
 
 export type FolderChange =
   | { ok: true; path: string; access: FolderAccess; said: string; opens: boolean; replaced: string[] }
@@ -144,12 +167,26 @@ export class Folders {
   }
 
   private privacyClosed(path: string): boolean {
-    const top = this.deps.host.kind === "mac" ? privacyKept(path, this.deps.places.ownHome) : null;
+    const top = this.privacyTop(path);
     if (!top) return false;
-    if (Date.now() - (this.letIn.get(top) ?? 0) < 60_000) return false;
     if (!privacyLetsIn(top)) return true;
     this.letIn.set(top, Date.now());
     return false;
+  }
+
+  /** `privacyClosed`, its child waited for without holding anything up: for `look`, which a person's question waits on. */
+  private async privacyClosedLater(path: string): Promise<boolean> {
+    const top = this.privacyTop(path);
+    if (!top) return false;
+    if (!(await privacyLetsInLater(top))) return true;
+    this.letIn.set(top, Date.now());
+    return false;
+  }
+
+  /** The privacy-kept folder macOS has not been found to let Nouride into in the last minute, that `path` is in. */
+  private privacyTop(path: string): string | null {
+    const top = this.deps.host.kind === "mac" ? privacyKept(path, this.deps.places.ownHome) : null;
+    return top && Date.now() - (this.letIn.get(top) ?? 0) >= 60_000 ? top : null;
   }
 
   /** The folders the agent's settings name now: a turn's own were read when it began, before one given in it. */
@@ -166,13 +203,28 @@ export class Folders {
       ...agent.config.workspaceRoots.map((path) => ({ path, access: "write" as const })),
       ...agent.config.workspaceReadOnlyRoots.map((path) => ({ path, access: "read" as const })),
     ];
-    const listed = await Promise.all(rows.map(async ({ path, access }) => ({ path, access, ...(await this.stateOf(agentId, path, access)) })));
-    // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
     const host = this.deps.host;
     const kept = host.kind === "users" ? ((await host.helper.list(agentId)) ?? []) : [];
+    const name = this.nameOf(agentId);
+    // What the helper keeps for what could not be handed over, or for a folder moved, is said as that, whether or not a
+    // line still names it.
+    const keptFor = (path: string) => kept.find((held) => held.path === path && (held.stuck > 0 || held.moved || held.offline));
+    const heldRow = (held: { path: string; access: FolderAccess; stuck: number; offline: boolean }): FolderRow =>
+      held.stuck > 0
+        ? { path: held.path, access: held.access, state: "stuck", said: stuckSentence(name, held.path, held.stuck), fix: null }
+        : held.offline
+          ? { path: held.path, access: held.access, state: "offline", said: offlineSentence(name, held.path), fix: null }
+          : { path: held.path, access: held.access, state: "moved", said: movedSentence(name, held.path), fix: null };
+    const listed = await Promise.all(
+      rows.map(async ({ path, access }) => {
+        const held = keptFor(path);
+        return held ? heldRow({ ...held, access }) : { path, access, ...(await this.stateOf(agentId, path, access)) };
+      }),
+    );
+    // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
     const strays = kept
       .filter((held) => !rows.some((row) => row.path === held.path))
-      .map((held) => ({ path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(this.nameOf(agentId), held.path), fix: null }));
+      .map((held) => (held.stuck > 0 || held.moved || held.offline ? heldRow(held) : { path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(name, held.path), fix: null }));
     return [...listed, ...strays];
   }
 
@@ -207,18 +259,18 @@ export class Folders {
    * since a folder behind a person's home is closed to Nouride's own user. Where nothing here can let the agent in, a
    * folder Nouride's own user does not reach as `access` asks is refused before anyone is asked: a yes would give nothing.
    */
-  look(agentId: string, given: string, access: FolderAccess = "read"): { folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string } {
+  async look(agentId: string, given: string, access: FolderAccess = "read"): Promise<{ folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string }> {
     const checked = this.check(agentId, given);
     const path = "path" in checked ? checked.path : fullPath(given);
     if (!path) return checked as { refused: FolderRefusal; error: string };
     const host = this.deps.host;
     if (host.kind === "users") {
-      const found = host.helper.look(agentId, path);
+      const found = await host.helper.look(agentId, path);
       if (found.how === "folder") return { folder: found.folder, has: found.has === "rw" ? "write" : found.has === "r" ? "read" : null };
       return found.how === "old" ? { refused: "old", error: OLD_HELPER } : { refused: "refused", error: found.why };
     }
     // Nothing in a folder macOS keeps from Nouride is looked at: the look would wait on macOS's question.
-    if (this.privacyClosed(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
+    if (await this.privacyClosedLater(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
     // The nearest folder that is there: a file's own, or the one a path not made yet would go in.
     let near = path;
     while (near !== "/" && statFile(near)?.isDirectory !== true) near = resolve(near, "..");
@@ -228,7 +280,7 @@ export class Folders {
     if (held) return { folder: held[0], has: held[1] };
     const again = this.check(agentId, folder);
     if (!("path" in again)) return again;
-    const reach = this.reach(folder);
+    const reach = (await this.privacyClosedLater(folder)) ? "privacy" : folderReach(folder);
     const reaches = reach === "privacy" || reach === "writable" || (access === "read" && reach !== "closed");
     return reaches ? { folder, has: null } : { refused: "refused", error: sharedClosedSentence(host.user, folder, host.kind === "shared") };
   }
@@ -280,25 +332,40 @@ export class Folders {
     return opensSentence(path, this.deps.restartSeconds?.() ?? null);
   }
 
-  /** Take a folder away: its rights taken back first, then its line. Named as the card lists it, or as written. */
-  async remove(input: { agentId: string; path: string; actor: string; details?: Record<string, unknown> }): Promise<FolderChange> {
+  /**
+   * Take a folder away: its rights taken back first, wherever its folder is now, then its line. Named as the card lists
+   * it, or as written. `now`: where the person says a folder that was not found is now, or that it was deleted.
+   */
+  async remove(input: { agentId: string; path: string; actor: string; now?: FolderNow; details?: Record<string, unknown> }): Promise<FolderChange> {
     const agent = this.deps.registry.get(input.agentId);
     if (!agent) return { ok: false, refused: "agent", error: `No agent called "${input.agentId}".` };
     const path = fullPath(input.path) ?? input.path.trim();
     let access: FolderAccess | null = agent.config.workspaceRoots.includes(path) ? "write" : agent.config.workspaceReadOnlyRoots.includes(path) ? "read" : null;
+    let stuck = 0;
+    let foundAt: string | undefined;
     const host = this.deps.host;
     if (host.kind === "users") {
       // Taken back whether or not a line names it: one the helper gave and no line names is a stray the card shows.
-      const revoked = await host.helper.revoke(input.agentId, path);
+      const revoked = await host.helper.revoke(input.agentId, path, input.now);
       if (revoked.how === "refused") return { ok: false, refused: "refused", error: revoked.why };
-      if (revoked.how === "revoked") access ??= "write";
+      // Not found where it went: nothing changed, and the line stays until the person says where it is.
+      if (revoked.how === "moved") return { ok: false, refused: "moved", error: notFoundSentence(this.nameOf(input.agentId), path) };
+      if (revoked.how === "offline") return { ok: false, refused: "offline", error: offlineSentence(this.nameOf(input.agentId), path, true) };
+      if (revoked.how === "revoked") {
+        access ??= "write";
+        stuck = revoked.stuck;
+        foundAt = revoked.at;
+      }
     }
     if (!access) return { ok: false, refused: "unknown", error: `${path} is not one of ${input.agentId}'s folders.` };
     const gone = (lists: Lists, same: Same) => ({ write: lists.write.filter((one) => !same(one, path)), read: lists.read.filter((one) => !same(one, path)) });
-    const saved = await this.write(input.agentId, input.actor, gone, { removed: path, ...input.details });
+    const saved = await this.write(input.agentId, input.actor, gone, { removed: path, ...(foundAt ? { foundAt } : {}), ...input.details });
     if (saved) return saved;
+    // Off its settings, as asked; still on its card for what is left, which the helper keeps until Remove hands it over.
+    if (stuck > 0) return { ok: false, refused: "stuck", error: stuckSentence(this.nameOf(input.agentId), path, stuck) };
     this.opening.delete(path);
-    return { ok: true, path, access, said: `${this.nameOf(input.agentId)} no longer works in ${path}.`, opens: false, replaced: [] };
+    const said = `${this.nameOf(input.agentId)} no longer works in ${path}${foundAt ? `, found moved to ${foundAt}` : ""}.`;
+    return { ok: true, path, access, said, opens: false, replaced: [] };
   }
 
   /** The pack's file with its lists changed, saved as the Files tab saves it; null once saved, or why it was not. */

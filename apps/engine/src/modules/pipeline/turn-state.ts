@@ -26,6 +26,10 @@ import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
 import { wakeCause } from "./job-wakes.ts";
 import { isSystemEvent } from "./deps.ts";
+import { pageOfJob } from "./active-artifact.ts";
+import { jobWake } from "./pages-owed.ts";
+import { redact } from "@nouride/secrets";
+import { describeToolCall } from "@/commons/activity.ts";
 
 /** The cause of a person's turn that took answers held for the rest of their call, when nothing else caused it. */
 const ANSWERS_IN = "answers in";
@@ -164,11 +168,27 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
         }
       : {}),
   }, ctx.deps.appliance?.() ? APPLIANCE_REPLY_FLUSH : undefined);
+  if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
+  if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
   return {
     ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };
+}
+
+/**
+ * The page a background command wrote, as a step of the turn its end woke: the command, then its end carrying the page
+ * (`tool_done.page`). The dashboard draws its card from that step, and a chat app's answer carries its way from the
+ * same record. A page written by a job had neither on the dashboard: Nova backgrounded a one-second script that wrote
+ * a sales dashboard, and the person asked where it was. Not where this conversation was given that page already.
+ */
+function jobPageStep(ctx: TurnContext, record: TurnRecorder, envelope: MessageEnvelope, at: { agentId: string; sessionId: string }): void {
+  const woke = jobWake(envelope, at.agentId, (id) => ctx.deps.jobs?.get(id) ?? null, (job) => pageOfJob(ctx.deps.sessions, ctx.deps.config.daemon.workspaceDir, at, job, ctx.pagesOwed));
+  if (!woke || ctx.pagesOwed.isGiven(at.sessionId, woke.page)) return;
+  // Said as the executor says a call (`saidOf`): its line, a credential's shape taken out.
+  record.step("tool", redact(describeToolCall("exec", { command: woke.job.command })).text, { callId: woke.id, name: "exec" });
+  record.step("tool_done", "exec ok", { callId: woke.id, name: "exec", error: false, outcome: "ok", page: woke.page });
 }
 
 /** The mission told how its turn ended, once — whichever ending gets there first. */

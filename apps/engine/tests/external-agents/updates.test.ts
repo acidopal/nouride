@@ -8,7 +8,7 @@ import { BUILT_IN_CLIS, type PlanEntry, type SessionUpdate } from "@nouride/acp"
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import { eventually } from "../wait.ts";
 
-function reader(sent = false, quietMs?: number) {
+function reader(sent = false, quietMs?: number, says: ConstructorParameters<typeof UpdateReader>[2] = {}) {
   const said: string[] = [];
   const preambles: string[] = [];
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
@@ -17,15 +17,36 @@ function reader(sent = false, quietMs?: number) {
   const read = new UpdateReader(
     { text: (delta) => said.push(delta), activity: (kind, text, detail) => steps.push({ kind, text, ...(detail ? { detail } : {}) }), plan: (entries) => plans.push(entries), preamble: async (words) => (preambles.push(words), sent) },
     () => now,
-    {},
+    says,
     quietMs,
   );
   return { read, said, steps, plans, preambles, tick: (ms: number) => void (now += ms) };
 }
 
+/** Codex's own warnings, as its row says them. */
+const CODEX_NOTICE = BUILT_IN_CLIS.find((row) => row.id === "codex")!.notice!;
+
 const text = (sessionUpdate: "agent_message_chunk" | "agent_thought_chunk", value: string): SessionUpdate => ({ sessionUpdate, content: { type: "text", text: value } });
 
 describe("a CLI's turn", () => {
+  test("what Codex's connector says of its own transport is not the agent's words: kept out of the reply, the rest kept", () => {
+    const r = reader(false, undefined, { notice: CODEX_NOTICE });
+    r.read.read(text("agent_message_chunk", "Warning: Falling back from WebSockets to HTTPS transport. stream disconnected before completion: failed to lookup address information: Try again\n"));
+    r.read.read(text("agent_message_chunk", "Done: "));
+    r.read.read(text("agent_message_chunk", "two files. A line that says Warning: Falling back from WebSockets is kept."));
+    r.read.end();
+    expect(r.read.text).toBe("Done: two files. A line that says Warning: Falling back from WebSockets is kept.");
+    // Arrived in one with the answer: only the warning is cut.
+    const one = reader(false, undefined, { notice: CODEX_NOTICE });
+    one.read.read(text("agent_message_chunk", "stream disconnected before completion: reconnecting\nSemua beres."));
+    one.read.end();
+    expect(one.read.text).toBe("Semua beres.");
+    // Another CLI's words are its own, whatever they say.
+    const other = reader();
+    other.read.read(text("agent_message_chunk", "Warning: Falling back from WebSockets to HTTPS transport."));
+    expect(other.read.text).toBe("Warning: Falling back from WebSockets to HTTPS transport.");
+  });
+
   test("its reply streams as deltas; a thought is one reasoning step, written when something else begins", () => {
     const r = reader();
     r.read.read(text("agent_thought_chunk", "Reading the "));

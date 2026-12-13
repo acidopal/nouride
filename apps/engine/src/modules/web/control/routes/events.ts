@@ -253,7 +253,7 @@ export function registerEventRoutes(control: ControlApp, deps: ControlDeps): voi
               if ("seq" in item && item.seq > last) last = item.seq;
               continue;
             }
-            if (!("seq" in item)) out += named("thinking", { turnId: item.turnId, text: item.text });
+            if (!("seq" in item)) out += item.callId ? named("output", { turnId: item.turnId, callId: item.callId, line: item.text }) : named("thinking", { turnId: item.turnId, text: item.text });
             else if (item.seq > last) {
               out += frame(item);
               last = item.seq;

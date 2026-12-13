@@ -242,9 +242,11 @@ describe("a job that succeeded", () => {
 describe("the language it is reported in", () => {
   // Nix's DM on 0.8.7: a job's English `du` output was reported in English to a person writing Indonesian, and read as a
   // message from somewhere else. An asked agent's answer and a helper's result named the person's language; this did not.
-  test("the person's, whatever the output's — a success, a failure and a job the deadline stopped alike", () => {
+  test("the person's, whatever the output's — a success, a failure, a job with its own instruction and one the deadline stopped alike", () => {
     const close = "Write it in the person's language, whatever language the output above is in.";
     expect(jobWakeMessage(completion())).toContain(close);
+    // A job that said what to do once it ended: what the agent then says reached an Indonesian chat in English.
+    expect(jobWakeMessage(completion({ onComplete: "tell them the build is ready" }))).toContain(close);
     expect(jobWakeMessage(completion({ status: "failed", exitCode: 1 }))).toContain(close);
     expect(jobWakeMessage({ ...completion({ status: "killed" }), stop: { by: "deadline", limitMs: 1_800_000 } })).toContain(close);
   });

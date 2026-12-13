@@ -18,7 +18,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { whichBinary } from "@nouride/runtime";
@@ -92,6 +92,8 @@ describe("what the skill tells an agent", () => {
 
   test("one command a round; the sheet is what is read, and four rounds at most", () => {
     expect(skill).toContain("node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out --browser-dir <private>/browser --size 4:5");
+    // In the foreground: as a background job, the round's pictures went to a turn that only reported the job.
+    expect(skill.replace(/\s+/g, " ")).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
     expect(flat).toContain("One command a round. This is all of it: there is nothing to look up in its `--help`.");
     expect(flat).toContain("`sheet.png` and the check pictures, all in **one** `read` call");
     expect(flat).toContain("Read a single `slide-NN.png` only when the sheet leaves a question about that slide: each picture you read is carried by every step after it.");
@@ -325,6 +327,17 @@ describe("the script, run as an agent runs it", () => {
       // What is read next is the sheet alone: there is no check picture to read.
       expect(clean.out.split("\n").find((l) => l.startsWith("next:"))).toEndWith(join(dir, "sheet.png"));
       expect(clean.out).toContain("slide 1: 13 word(s), largest text 112px: nothing measured wrong");
+      // A file outside artifacts/<name>/ has nothing written beside it.
+      expect(existsSync(join(PAGES, "preview.png"))).toBe(false);
+    }, 60_000);
+
+    test("its first slide beside a carousel in artifacts/<name>/ as preview.png, the picture on its card", () => {
+      const page = join(out, "own/artifacts/promo/index.html");
+      mkdirSync(join(out, "own/artifacts/promo"), { recursive: true });
+      copyFileSync(join(PAGES, "good.html"), page);
+      const drew = run([page, "--browser-dir", BROWSER!, "--out", join(out, "promo-out"), ...chromium]);
+      expect(drew.code).toBe(0);
+      expect(readFileSync(join(out, "own/artifacts/promo/preview.png"))).toEqual(readFileSync(join(out, "promo-out/slide-01.png")));
     }, 60_000);
 
     test("the planted faults are each found on their slide, with where the fix is; a full-screen slide is held to its covered bands", () => {

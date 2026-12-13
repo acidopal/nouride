@@ -30,7 +30,7 @@ type Activity = NonNullable<SandboxResult["activity"]>;
 export const SNAPSHOT_ADVICE = "Take a snapshot instead: `tail -n 100`, `journalctl -n 100 --no-pager`, `docker logs --tail 100`, `ps aux`.";
 
 /** The most a foreground command may wait in an ordinary turn. */
-const FOREGROUND_MAX_MS = 240_000;
+export const FOREGROUND_MAX_MS = 240_000;
 
 /**
  * How long a foreground command waits: what the call asked for, from a second up to `max`, or `fallback` when it asked

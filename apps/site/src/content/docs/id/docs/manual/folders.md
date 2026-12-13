@@ -46,8 +46,11 @@ dari card atau CLI gak ditanya lagi.
 
 ## Apa yang berubah saat folder diberikan
 
-Di instalasi Linux dari installer, tiap agent menjalankan perintahnya sebagai user-nya sendiri, `nr-<agent>`.
-Menambahkan folder mengizinkan user itu masuk, dan gak ada yang lain yang berubah:
+Di instalasi Linux dari installer, tiap agent menjalankan perintahnya sebagai user-nya sendiri, `nr-<agent>`, dengan
+nomor sendiri yang gak pernah dikasih ke apa pun lagi: dari 65536 sampai 99999, atau, di container yang cuma dikasih
+65536 id (LXC unprivileged), dari 60706 sampai 61183, yaitu total 478 agent sepanjang umur mesin itu. Lewat dari itu,
+perintah agent baru ditolak dengan "no number is left in 60706..=61183 for another agent's user". Menambahkan folder
+mengizinkan user itu masuk, dan gak ada yang lain yang berubah:
 
 - user agent mendapat read dan write (atau read) pada folder itu dan apa yang kamu miliki di dalamnya, begitu juga
   untuk apa yang dibuat di dalamnya nanti;
@@ -71,8 +74,11 @@ kalimat:
 - folder yang bukan milik seseorang: milik root, akun sistem, user Nouride sendiri, atau agent lain;
 - folder berisi key (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, password store);
 - folder tersembunyi di puncak sebuah home (`~/.config`, `~/.local`, `~/.cargo`…) dan `~/bin`, beserta isinya: di
-  situ ada apa yang berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya. Project
-  dengan nama berawalan titik di puncak sebuah home (`~/.dotfiles`) juga ditolak;
+  situ ada apa yang berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya. Project yang
+  disimpan di situ juga ditolak: dotfiles di `~/.dotfiles`, setup editor di `~/.vim` atau `~/.emacs.d`, script di
+  `~/bin`. Supaya agent bisa mengerjakannya, kasih dia clone di tempat lain (`git clone ~/.dotfiles ~/projects/dotfiles`)
+  lalu bawa sendiri perubahannya kembali, setelah kamu baca dulu: apa yang ada di folder-folder itu berjalan sebagai
+  kamu;
 - `.nouride` milik Nouride sendiri, dan folder yang memuatnya;
 - folder di dalam folder yang sudah dimiliki agent, dan folder yang melingkupi folder yang boleh ditulisnya
   sementara kamu cuma memberi hak baca;
@@ -81,6 +87,39 @@ kalimat:
 
 File di dalam folder yang milik orang lain, folder berisi key di dalamnya, dan mount di dalamnya dibiarkan apa
 adanya. Menghapus sebuah folder, atau menghapus agent-nya, mengambil kembali persis apa yang diberikan.
+
+**Folder yang dipindah atau diganti namanya.** Helper mengenali folder yang ia berikan dari apa folder itu (drive-nya,
+inode-nya, dan kapan folder itu dibuat), bukan cuma dari path-nya, jadi hak agent gak tertinggal di folder yang kamu
+pindahkan. Barisnya bilang "/home/you/projects is not where Nouva was let into it: moved, renamed or deleted. Remove
+looks for where it went." **Remove** mencarinya di drive yang sama, di home kamu (atau dari puncak drive tempatnya),
+selama beberapa detik, lalu mengambilnya kembali di tempatnya sekarang. Kalau gak ketemu, gak ada yang berubah, dan
+barisnya bertanya di mana folder itu sekarang, atau apakah sudah dihapus. Dari terminal:
+
+```bash
+nouride agent folder rm nouva /home/you/projects --now-at /home/you/archive/projects
+nouride agent folder rm nouva /home/you/projects --gone    # sudah dihapus
+```
+
+Folder itu diambil kembali cuma di tempat folder yang sama persis: folder lain yang disebut di sana ditolak. Agent yang
+punya folder yang dipindah dan belum diambil kembali gak bisa dihapus sampai Remove mengambilnya kembali.
+
+**Folder di drive yang lagi gak terhubung** (NAS atau disk USB yang dicabut) gak dibilang dipindah: barisnya bilang
+folder itu "is on a drive that is not connected now", dan **Remove** serta `nouride agent folder rm` bilang untuk
+menyambungkan drive-nya lalu menekan Remove lagi. Disk yang dicolok lagi di port lain, atau share yang di-mount lagi,
+tetap drive yang sama: helper mengenali disk dari UUID-nya dan share dari sumber mount-nya. Folder itu gak bisa dibilang
+sudah dihapus selama drive-nya gak ada, dan agent-nya gak bisa dihapus sampai folder itu diambil kembali: begitu
+drive-nya balik, hak agent itu ikut balik.
+
+Drive yang gak bakal balik lagi (rusak, atau sudah di-wipe) bisa dibilang hilang untuk selamanya: setelah Remove bilang
+drive-nya gak terhubung, barisnya menawarkan **The drive is gone for good**, dan dari terminal:
+
+```bash
+nouride agent folder rm nouva /mnt/usb/photos --drive-gone
+```
+
+Barisnya hilang, dan agent-nya bisa dihapus. Bilang begitu cuma untuk drive yang memang sudah gak ada: drive yang
+ternyata balik lagi masih membawa hak agent itu di folder tersebut, dan barisnya muncul lagi untuk di-Remove saat itu.
+Ditolak selama drive-nya terhubung.
 
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder

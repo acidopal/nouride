@@ -12,7 +12,7 @@
  */
 
 import { skipsApproval } from "@nouride/policy";
-import type { Tool, ToolContext } from "@nouride/shared";
+import { clip, type Tool, type ToolContext } from "@nouride/shared";
 import { CHECK_OUTPUT_CHARS, CHECK_TIMEOUT_MS } from "./limits.ts";
 
 export interface CheckResult {
@@ -52,6 +52,28 @@ export function checkRefusal(command: string, exec: Pick<Tool, "gate">, ctx: Too
     (decision.action === "refuse" && decision.unasked !== undefined && skipsApproval("balanced", decision.unasked.hardlineClass));
   if (unattended) return null;
   return decision.action === "refuse" ? decision.reason : "it is one even `balanced` asks a person about";
+}
+
+/** Words a shell knows itself: never taken for a sentence's first word. */
+const SHELL_WORDS = new Set(["test", "true", "false", "cd", "echo", "exit", "export", "set", "unset", "source", "if", "for", "while", "until", "case", "function", "time", "command", "type", "eval", "exec", "return", "read", "wait", "printf", "pwd"]);
+
+/**
+ * Why a check is a sentence, not a command, or null: an agent drafted a mission whose checks were prose ("The mission
+ * result contains exactly three short Indonesian lines …"), which ran at `done` as a program named "The" and failed,
+ * three times, until the mission stuck. Said at the draft instead. Narrow on purpose, since a check that is a command
+ * must never be refused: its first word plain letters, no word of the shell's, no program on the agent's PATH
+ * (`onPath`), and the rest reading as words, not arguments: four words or more, the next one plain letters too, and
+ * either a capital first word or nothing after it that a command line has (a flag, a path, `=`, a pipe, `&`, `;`, `<`,
+ * `>`, `$`). `bun test`, `./scripts/check.sh`, `cd w && make`, `mytool --check` all pass it.
+ */
+export function proseCheck(command: string, onPath: (word: string) => boolean): string | null {
+  const words = command.trim().split(/\s+/);
+  const [first = "", second = ""] = words;
+  if (!/^[A-Za-z][A-Za-z'-]*$/.test(first) || SHELL_WORDS.has(first) || onPath(first)) return null;
+  if (words.length < 4 || !/^[A-Za-z][A-Za-z'-]*$/.test(second)) return null;
+  const commandLike = words.slice(1).some((word) => /[-/.=|&;<>$]/.test(word.replace(/[.,]$/, "")));
+  if (!/^[A-Z]/.test(first) && commandLike) return null;
+  return `The check \`${clip(command.trim(), 80, 0)}\` is a sentence, not a command: each check is run as a command that exits 0 when the work is done, so write what to run, like \`test -s notes.md\` or \`grep -q "done" report.md\`. What only a person can judge goes in \`review\`.`;
 }
 
 /**

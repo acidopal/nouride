@@ -204,7 +204,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
    * at, so nobody who could not see the caller's turn sees the peer's — and marked as the peer's (`via`, `by`). Once it is
    * in the background they are its job's log instead: that turn has ended.
    */
-  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id });
+  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id, onPage: (page) => ctx.pagesOwed.carried(request.ctx.sessionId, page) });
   /** What each of its requests carried (0.7.26): the asking turn's lines while it waits, its own turn's once it moved. */
   const lines = contextInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id });
   const executor = brainFor(ctx.deps.externalAgents, peer, {
@@ -428,7 +428,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         chatId: request.ctx.chatId,
         senderId: request.ctx.senderId,
         prompt: request.task,
-      });
+      }, ctx.pagesOwed);
       record?.step("note", `moved to the background as ${to.id}${request.ctx.turnId ? ` (its steps before this are turn ${request.ctx.turnId}'s)` : ""}`);
       // The last thing it says in the chat, until its answer comes back through the agent that asked.
       void progress?.seal("working in the background");
@@ -589,6 +589,13 @@ function spokenThere(ctx: TurnContext, request: PeerTurnRequest): string | undef
   return theirs ? clipTrimmed(oneLine(theirs.text), SPOKEN_MAX) : undefined;
 }
 
+/**
+ * The language of an answer only the agent that asked reads: English, as all work between agents is, whatever the brief
+ * asks for. Asked in a brief to answer "in Indonesian", an agent did, and its answer was relayed in the person's
+ * language by the one that asked all the same. A room's answer is the people's to read, and in their language.
+ */
+export const ANSWER_IN_ENGLISH = (from: string) => `Write it in English, whatever language the brief asks for: ${from} puts what reaches the person in their language.`;
+
 /** What an asked agent says of the brief itself — the words that carry the rule, asserted by a test. */
 export const ASKED_TO_SAY =
   "If you do anything outside this brief, or the brief cannot be followed as written, say so explicitly in your report.";
@@ -624,6 +631,7 @@ function briefing(request: PeerTurnRequest, shown = false, spoken?: string): str
     `nothing you write here appears in any conversation: ${request.from} is the one talking to the`,
     "person, and will relay what you say. So: do the work, then report it. What you did, what came of",
     "it, anything that failed, and anything they need to pass on. No greeting and no sign-off.",
+    ANSWER_IN_ENGLISH(request.from),
     // 0.8.7: a relayed report described a brief nobody wrote. The brief is kept with the job (`work` job) to check
     // against; the asked agent says where it went past it, or could not follow it, so the check has words to find.
     ASKED_TO_SAY,

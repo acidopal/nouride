@@ -314,6 +314,13 @@ secret worked before 0.7.4. The old list form, `exec_secrets = ["twit_auth_token
 a pack that still has it does not load, and the message names the table to write instead. Bind each secret to
 the commands that need it.
 
+An agent that asked for a saved secret with `nouride secret give <name> --to <itself> --only <program>` and got your
+yes is not asked again for the first command that uses it: that yes covers the agent's first run of a command handed
+that secret alone, in the same turn (the work on the one message that asked), within ten minutes, where nothing else
+about the command would ask. The question says so: "…and its first run here is not asked again". It counts only for
+your yes to that very question, not for an answer by the approval level or a time-out. A second run, a later message
+(in a group, another person's), or a command that asks for another reason asks as above.
+
 An agent on a coding CLI runs its commands in the CLI's own shell, which holds the secrets kept for every command
 and no other. One kept for some commands reaches its command through Nouride's `exec`, lent to the CLI where the
 agent's Tools turn it on: [Secrets on a coding CLI](/en/docs/manual/external-agents/#secrets-on-a-coding-cli).

@@ -107,14 +107,15 @@ describe("a message's pictures", () => {
     await eventually(() => dialog() === null, 1_000, "closed by a press on the backdrop");
   });
 
-  test("one picture alone opens with no count and no buttons to go", async () => {
+  test("one picture alone opens on the preview page, as any other file does, and no lightbox before it", async () => {
+    // A press on it opened a lightbox, and only that box's "open" reached the page with its name, size and download.
     const host = await mount([picture("only.png")]);
-    host.querySelector<HTMLButtonElement>("button")!.click();
-    await eventually(() => shownName() === "only.png", 2_000, "the picture");
-    expect(counter()).toBeNull();
-    expect(dialog()!.querySelector('[aria-label="The next picture"]')).toBeNull();
-    // A photo is opened at its own size, capped to the window: only a drawing is stretched to it.
-    expect(dialog()!.querySelector("img")!.className).not.toContain("w-[min(92vw,64rem)]");
+    const link = host.querySelector<HTMLAnchorElement>("a[data-view]")!;
+    expect(link.getAttribute("href")).toContain("/view?src=");
+    expect(link.getAttribute("href")).toContain("name=only.png");
+    expect(host.querySelector("button")).toBeNull();
+    link.click();
+    expect(dialog()).toBeNull();
   });
 });
 

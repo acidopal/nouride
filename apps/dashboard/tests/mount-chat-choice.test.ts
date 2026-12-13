@@ -372,7 +372,8 @@ describe("an agent a coding CLI answers", () => {
       expect(says(host)).toBe("Claude Code's own");
       button(host)!.click();
       await eventually(() => panel() !== null, 3_000, "the panel");
-      expect(panel()!.textContent).toContain("Claude Code lists its models after its first answer.");
+      // Asked before the list is drawn (`/chat/choices`), a CLI with none to give could not say: never "after its first answer".
+      expect(panel()!.textContent).toContain("Claude Code did not say which models it offers: a name typed is taken as it is.");
       const link = panel()!.querySelector("a") as HTMLAnchorElement;
       expect(link.textContent).toBe("Nouva's own page");
       expect(link.getAttribute("href")).toEndWith("/agents/nouva/cli");

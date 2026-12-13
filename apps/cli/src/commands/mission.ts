@@ -41,7 +41,8 @@ export async function mission(client: Client, args: string[]): Promise<void> {
     else if (m.status === "waiting" && m.waitKind === "after") say(`\n  Not started: ${m.reason ?? "the one it was to start after did not end done"}. To start it anyway: nouride mission continue ${m.id}; to drop it: nouride mission stop ${m.id}`);
     else if (m.reason) say(`\n  ${m.status === "waiting" ? "Waiting for" : "Why"}: ${m.reason}`);
     if (m.report) say(`\n  Report: ${m.report}`);
-    if (m.files.length > 0) say(`  Files: ${m.files.join(", ")}`);
+    // Each by its path in its folder, and what became of it: sent to its chat, or held back for what its name says it holds.
+    if (m.files.length > 0) say(`\n  Files:\n${m.files.map((file) => `    ${file.path}${file.send ? ` ${DIM}(sent to its chat)${RESET}` : file.held ? ` ${DIM}(held back: its name says it may hold credentials)${RESET}` : ""}`).join("\n")}`);
     // None from a daemon before 0.8.10: this binary's CLI talks to the old one until it restarts.
     const told = m.told ?? [];
     if (told.length > 0) {

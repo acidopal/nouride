@@ -880,6 +880,11 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
     );
     assert_eq!(processes_of(tau), 1, "nothing of the shared number was ended");
     sh("id nr-tau >/dev/null");
+    // Refused with its user still there: the removed mark taken back, and it runs as before.
+    assert!(
+        world.sh_as("tau", "true").status.success(),
+        "a refused removal left tau unable to run"
+    );
 
     // An agent that never ran a command has no user: said, and not a failure.
     let absent = remove(world.service_uid, "never-ran");
@@ -961,6 +966,12 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
     assert!(world.run("psi", &["true"]).status.success());
     // Removed twice is absent the second time.
     assert_eq!(text(&remove(world.service_uid, "omega").stdout), "absent\n");
+    // Nothing starts as it once it is removed, until the daemon says it is made again (`removing.rs`).
+    assert!(!world.run("omega", &["true"]).status.success());
+    assert!(world
+        .client(world.service_uid, &["made", "--agent", "omega"], &[], None)
+        .status
+        .success());
     // And an agent made again under the id gets a user and its folder as any new agent does.
     assert!(world.run("omega", &["true"]).status.success());
 }

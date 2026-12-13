@@ -4,6 +4,13 @@ Every change to [events.lock.json](./events.lock.json) is a line here, under the
 in [../EVENTS.md](../EVENTS.md); `apps/engine/tests/contracts/events-contract.test.ts` refuses a version with no
 heading here.
 
+## 1.11 — Nouride 0.8.64
+
+- A frame `output`, with `turnId`, `callId` and `line`: the last line a running call has printed so far, for a call
+  that runs a while (a command, or a coding CLI's command where its connector reports output while it runs). Not a
+  row, as `thinking` is not: never written, never replayed. `GET /sessions/<id>/live` answers the newest one with the
+  running turn as `output`. A reader that knows no `output` frame ignores it, as it ignores any frame it does not know.
+
 ## 1.10 — Nouride 0.8.46
 
 - `tool_done` may carry `liveEdit`: the id of a change an agent wrote to what the person has open on a dashboard page

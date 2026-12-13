@@ -29,8 +29,8 @@
  */
 
 import { BUILT_IN_CLIS, helpersUpdate, type CliRow, type CliUse, type McpServer } from "@nouride/acp";
-import { contained, createLogger, NourideError, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
-import { agentCommandsHaveOwnUsers, commandsRunningUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
+import { clip, contained, createLogger, NourideError, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
+import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -62,7 +62,8 @@ import { CliJobs, type InstallShared } from "./cli-jobs.ts";
 import type { NewestVersions } from "./newest.ts";
 import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
-import { LeftRunning, type LeftRunningFile } from "./left-running.ts";
+import { KeptMasked } from "./kept-masked.ts";
+import { LeftRunning, type CommandLeft, type LeftRunningFile } from "./left-running.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
 import { CliSkills } from "./skills.ts";
 import { answeringOf, CliContexts, CliSpending } from "./usage.ts";
@@ -87,6 +88,8 @@ const PROBE_MS = 60_000;
  * not one session opens, and external agents are not offered. Rounded up from the largest.
  */
 const CLI_SESSION_BYTES = 512 * 1024 * 1024;
+/** The most of a command's line a chat's row shows: a line, not the script. */
+const LEFT_LINE = 200;
 
 /** A sign-in as it stands, and the profile it signs in. */
 type ProfileLogin = LoginView & { profile: string };
@@ -163,6 +166,8 @@ export interface ExternalAgentsDeps {
   idleMs?: number;
   /** How many commands a CLI's process still runs (`commandsRunningUnder`). */
   commandsUnder?: (pid: number) => number;
+  /** What those commands are, each with its line and start (`commandsListedUnder`). */
+  commandsListed?: (pid: number) => readonly CommandUnder[];
   /** The chats whose CLI was left running a command, by session (`left-running.ts`). */
   leftRunning?: LeftRunningFile;
   /**
@@ -205,6 +210,8 @@ export class ExternalAgents implements RunnerHost {
   readonly models: OfferedModels;
   /** The efforts each agent's CLI offered for the model its last session was on, the one it is set to marked. */
   readonly efforts: OfferedModels;
+  /** Agents whose CLI was asked for its models and offered none: not asked again until another CLI or version answers. */
+  private readonly noneOffered = new Set<string>();
   /** Nouride's tools as the CLIs reach them, for `/mcp/agent`. */
   // Asked at each new token, not here: a field is set before the constructor's `deps` is.
   readonly lent = new LentTools(() => this.deps.lentKey?.(), (agentId) => this.known(agentId));
@@ -284,7 +291,7 @@ export class ExternalAgents implements RunnerHost {
       ...(deps.now ? { now: deps.now } : {}),
     });
     this.ownWords = new OwnWords((chat) => this.onOwnWords?.(chat), deps.quietMs);
-    this.left = new LeftRunning(deps.leftRunning, deps.commandsUnder ?? commandsRunningUnder);
+    this.left = new LeftRunning(deps.leftRunning, deps.commandsUnder ?? commandsRunningUnder, deps.commandsListed ?? commandsListedUnder);
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
       runningEntries: () => [...this.running],
@@ -298,7 +305,11 @@ export class ExternalAgents implements RunnerHost {
       setUnavailable: (agentId, reason) => this.setUnavailable(agentId, reason),
       unavailable: (agentId) => this.unavailable(agentId),
       forgetScan: () => void (this.scanned.forget(), this.parts.clear()),
-      newVersion: (cliId, agentId, opened) => renewLists(this, agentId, opened, deps.agentsOn?.(cliId) ?? []),
+      newVersion: (cliId, agentId, opened) => {
+        for (const on of deps.agentsOn?.(cliId) ?? []) this.noneOffered.delete(on);
+        this.noneOffered.delete(agentId);
+        renewLists(this, agentId, opened, deps.agentsOn?.(cliId) ?? []);
+      },
       ...(deps.versions ? { versions: deps.versions } : {}),
     });
     this.jobs = new CliJobs({ row: (id) => this.row(id), scan: (fresh) => this.scan(fresh), updates: this.updates, there: (cliId, there) => this.updates.there(this.row(cliId), there, deps.agentsOn?.(cliId) ?? []), ...(deps.installShared ? { install: deps.installShared } : {}), ...(deps.audit ? { audit: deps.audit } : {}) });
@@ -458,6 +469,7 @@ export class ExternalAgents implements RunnerHost {
    * for some minutes, and its list of models stayed empty until its first message.
    */
   letGoOffered(agentId: string): void {
+    this.noneOffered.delete(agentId);
     this.models.forget(agentId);
     this.efforts.forget(agentId);
     this.checks.forget((agent) => agent === agentId);
@@ -932,6 +944,29 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
+   * What the agent's CLI offers, asked of it where nothing is listed yet: the sign-in check on the profile in use opens a
+   * session, calls no model, and keeps what it offers, as a CLI set on an agent is asked at once (`answered-by.ts`).
+   * After `agents update` the lists are let go until a session lists them again, and a mission's model was taken as
+   * written meanwhile. Waited for at most `waitMs`; then what is there. A CLI that offers none is asked once, not every
+   * ten minutes for good, until another CLI or another version of it answers.
+   */
+  async offeredNow(agent: LoadedAgent, waitMs: number): Promise<CliModel[]> {
+    const listed = this.models.of(agent.config.id);
+    if (listed.length > 0 || !agent.config.external || this.noneOffered.has(agent.config.id)) return listed;
+    const asked = this.checks.ask(agent, agent.config.external.profile ?? "default", false);
+    const stop = AbortSignal.timeout(waitMs);
+    // Remembered only where the CLI answered signed in: signed out, held by an update or not installed, it is asked
+    // again once that is put right, not left with an empty picker until its first message.
+    const answered = await new Promise<boolean>((resolve) => {
+      stop.addEventListener("abort", () => resolve(false), { once: true });
+      asked.then((found) => resolve(found.signedIn === true), () => resolve(false));
+    });
+    const now = this.models.of(agent.config.id);
+    if (answered && now.length === 0) this.noneOffered.add(agent.config.id);
+    return now;
+  }
+
+  /**
    * The same list at once, for a page: each as last found, and one whose answer no longer stands asked again behind
    * it (`SignInChecks.glance`), saying `checking` until that lands.
    */
@@ -1049,8 +1084,21 @@ export class ExternalAgents implements RunnerHost {
     return this.left.commandsOf(connection);
   }
 
-  leftRunning(key: string, chat: OwnChat): void {
-    this.left.note(key, chat);
+  leftRunning(key: string, chat: OwnChat, since: number): void {
+    this.left.note(key, chat, this.running.get(chat.agentId), since);
+  }
+
+  promptRuns(agentId: string, key: string, at: number, ended: boolean): void {
+    if (ended) this.left.promptEnded(agentId, key, at);
+    else this.left.promptStarted(agentId, key, at);
+  }
+
+  /**
+   * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`): its
+   * line masked of every credential the CLI could have met, as what the CLI says is, and cut to a line.
+   */
+  leftIn(gatewayId: string, chatId: string): CommandLeft[] {
+    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)()).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
   }
 
   /** The chats whose CLI's command the last process was stopped with — taken at the start, to be told. */

@@ -84,8 +84,10 @@ const size = (name: string) => JSON.stringify(tools.get(name)!.definition).lengt
 // 5,040 for a step's `id` (~16, at 5,036): an agent that changes the automation a person has open writes it back whole,
 // and a step it keeps is written with the id it was shown under. Without the field a model that follows the schema
 // leaves it off, and the daemon cannot tell the step it changed from a new one: what the tool has no word for (a
-// turn's own model, where a command runs) was then dropped from every step.
-const PER_TOOL = 5_040;
+// turn's own model, where a command runs) was then dropped from every step. 5,090 for `schedule` saying it proposes an
+// automation, never a mission (5,090): asked for a small mission, a coding CLI agent proposed one of these and called it
+// a mission draft.
+const PER_TOOL = 5_090;
 /** All of them together, which no single agent holds but the default-rich ones come close to. */
 // 32,500 since exec's `service`: a server started as an ordinary job ended the turn and never woke it,
 // and the parameter that fixes it has to say when to use it instead of `background`. 32,800 since
@@ -235,8 +237,12 @@ const PER_TOOL = 5_040;
 // `mission`'s `after` (measured at 54,420): a draft that waits for another mission to end done, where two missions on
 // one repository were started an hour apart by hand and the second was held back by its brief alone. 54,610 with
 // `mission`'s `attachments` (measured at 54,607): a screenshot sent with "make a mission to fix this" stayed in the
-// chat and the mission never saw it; the field says where the refs come from and what becomes of the files.
-const TOTAL = 54_610;
+// chat and the mission never saw it; the field says where the refs come from and what becomes of the files. 54,670
+// with `schedule` an automation, never a mission (measured at 54,661). 54,810 with `ask_agent`'s task asking for no
+// other language than English (measured at 54,804): asked "in Indonesian" by the agent that asked, an agent answered so.
+// 54,840 with `exec`'s `timeout_ms` saying that more than its most is a background job (measured at 54,838): under it a
+// timeout is a kill limit, where a one-second render given 120000 to be safe became a job that ended its turn.
+const TOTAL = 54_840;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -263,9 +269,11 @@ const TOTAL = 54_610;
  * 37,547 against 54,279). 39,070 with `session` sent by its own name again (measured at 39,068 against 54,279): a
  * program that asks is run with it at once, where one more round trip to open it is a command left waiting at its
  * prompt. 39,210 with `mission`'s `after` (measured at 39,209 against 54,420). 39,400 with its `attachments` (measured
- * at 39,396 against 54,607).
+ * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
+ * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
+ * 54,804). 39,610 with `exec`'s `timeout_ms` saying what makes it a background job (measured at 39,605 against 54,838).
  */
-const SENT = 39_400;
+const SENT = 39_610;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

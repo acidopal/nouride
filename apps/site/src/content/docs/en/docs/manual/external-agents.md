@@ -313,7 +313,8 @@ of a model to pick them. A conversation started over with `/new` begins with not
 
 What the CLI says by itself between turns reaches the chat. Claude Code goes on with no message when a command it
 left running in the background ends: it reads the output and says what came of it. That arrives as the agent's own
-message, as a background job's result does. The same holds for a helper that Claude Code starts in the background
+message, as a background job's result does. While such a command runs, the chat lists it above the box you type in,
+by the CLI's name, "left running" and its line (0.8.64; see [what an agent has running](/en/docs/manual/chatting/#what-an-agent-has-running-from-its-chat)). The same holds for a helper that Claude Code starts in the background
 (0.8.39): the agent's turn in a chat ends once it has said its part, the chat is free while the helper works, and
 what came of it arrives as the agent's own message. A mission's turn waits for such helpers instead. If you write first, it comes before the answer to your message. If
 Nouride is stopped at once or crashes while such a command runs, the agent says so after the restart.
@@ -524,7 +525,8 @@ tab. A name is checked against the models the CLI offers (0.8.38), and the reply
 whichever Fable the installed version has. A name the CLI does not have is refused with the list of the ones it has,
 instead of the next message failing. `/model` alone says the model now and the ones offered, and `/model default` goes
 back to the agent's own. While the CLI has not said its list yet (before its first session, or after an update), a name
-is taken as written and the reply says it is not checked.
+is taken as written and the reply says it is not checked. The dashboard's model picker and a mission's model ask the CLI
+first, which opens a session and calls no model, so they list what it offers.
 
 `/effort high` sets how long the CLI thinks in that chat, from the next message, over the agent's own effort; the
 session is set to it as it runs, so the CLI keeps the conversation. Only a level the CLI offers for the model it is on

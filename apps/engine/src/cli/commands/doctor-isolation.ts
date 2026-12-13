@@ -13,7 +13,7 @@ import type { Check } from "@/cli/commands/doctor-checks.ts";
  * them (`/health`'s `agentUsers`): one running them through a socket that is not there now is one whose every agent's
  * command fails — not a host without the helper.
  */
-export function agentUsersChecks(finding: AgentUsersFinding, o: { expected: boolean; landlock: LandlockMode; running?: "socket" | "local" | null }): Check[] {
+export function agentUsersChecks(finding: AgentUsersFinding, o: { expected: boolean; landlock: LandlockMode; running?: "socket" | "local" | null; hardlinks?: boolean | null }): Check[] {
   if (!finding.users && o.running === "socket") {
     return [
       {
@@ -40,6 +40,11 @@ export function agentUsersChecks(finding: AgentUsersFinding, o: { expected: bool
     out.push({ level: "bad", message: `landlock: required, and this kernel's is ${lacking}, so no agent's command runs`, hint: 'Turn it on in the kernel, or set [security.exec] landlock = "auto".' });
   } else if (kernel.startsWith("none")) out.push({ level: "ok", message: `landlock: ${o.landlock}, and this kernel's is ${lacking}; each agent's own user is the wall` });
   else if (kernel) out.push({ level: "ok", message: `landlock: ${o.landlock}, this kernel's ${kernel}` });
+  // A file an agent cannot read, linked into a folder of its own with a hard link, reads as one of its own files: the
+  // kernel refuses such a link only with `fs.protected_hardlinks` on (Debian's default, and most systems').
+  if (o.hardlinks === false) {
+    out.push({ level: "bad", message: "fs.protected_hardlinks is 0: an agent can link a file it cannot read into its own folder and read it through Nouride's file tools", hint: "sudo sysctl -w fs.protected_hardlinks=1, and set it in /etc/sysctl.d/ to keep it." });
+  }
   return out;
 }
 

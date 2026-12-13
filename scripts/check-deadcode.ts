@@ -96,6 +96,9 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "packages/persona/src/skill-requirements.ts": {
     clearSoftwareCache: "which programs are installed is cached for the process; a test that changes PATH clears it",
   },
+  "packages/runtime/src/process-commands.ts": {
+    commandsInPs: "macOS answers `ps`, which a Linux test cannot ask as macOS does: the reading is held to a macOS listing",
+  },
   "packages/runtime/src/process-cgroup.ts": {
     forgetCommandIsolation: "where commands are moved to is module state; a test that split a cgroup of its own making forgets it",
   },

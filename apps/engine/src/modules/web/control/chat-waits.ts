@@ -56,7 +56,7 @@ export function roomJobs(deps: ControlDeps, principal: Principal, gatewayId: str
  */
 function runningFor(deps: ControlDeps, principal: Principal, gatewayId: string, chatId: string, agents: string[]): RunningHere {
   const { rows, elsewhere } = runningIn(
-    { waitedIn: (gateway, chat) => deps.pipeline?.waitedIn(gateway, chat) ?? [], jobs: deps.jobs, missions: deps.missions, approvals: deps.approvals },
+    { waitedIn: (gateway, chat) => deps.pipeline?.waitedIn(gateway, chat) ?? [], jobs: deps.jobs, missions: deps.missions, approvals: deps.approvals, cliLeft: (gateway, chat) => deps.externalAgents?.leftIn(gateway, chat) ?? [] },
     { gatewayId, chatId, agents, endedFor: ENDED_SHOWN_MS },
   );
   const writes = atLeast(principal, "operator");

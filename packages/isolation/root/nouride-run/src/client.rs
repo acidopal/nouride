@@ -184,8 +184,10 @@ fn exec_here(settings: &Settings, request: &Request) -> i32 {
     let Some(service) = crate::account::lookup_user(&settings.service_user) else {
         return refused(&format!("the service user {} does not exist", settings.service_user));
     };
-    match prepare(settings, &service, 0, &request) {
-        Ok(becoming) => {
+    // Held until this process becomes the command: closed on exec.
+    let held = crate::removing::starting(&request.agent);
+    match held.and_then(|held| Ok((held, prepare(settings, &service, 0, &request)?))) {
+        Ok((_held, becoming)) => {
             let err = unsafe { becoming.become_and_exec() };
             eprintln!("nouride-run: {err}");
             if err.raw_os_error() == Some(libc::ENOENT) {
@@ -209,6 +211,28 @@ pub fn groups(target: &Target, agent: String, groups: Vec<String>) -> i32 {
     if target.local.is_some() {
         return match crate::account::set_groups(&request.agent, &request.groups) {
             Ok(()) => 0,
+            Err(reason) => refused(&reason),
+        };
+    }
+    match connect(target) {
+        Ok(stream) => converse(stream, &request, false, None),
+        Err(err) => refused(&err.to_string()),
+    }
+}
+
+/// `made`: the daemon makes the agent again, or anew, and its starts are no longer refused for an earlier removal.
+pub fn made(target: &Target, agent: String) -> i32 {
+    let request = Request {
+        op: Some(Op::Made),
+        agent,
+        ..Default::default()
+    };
+    if target.local.is_some() {
+        return match crate::removing::made(&request.agent) {
+            Ok(()) => {
+                println!("made");
+                0
+            }
             Err(reason) => refused(&reason),
         };
     }

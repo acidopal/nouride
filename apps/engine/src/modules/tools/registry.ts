@@ -378,6 +378,8 @@ export interface AgentToolset {
    * that would have been refused whatever they answered.
    */
   gate(name: string, args: Record<string, unknown>, ctx: ToolContext): GateDecision;
+  /** What the tool's gate needs found out first, awaited right before `gate` (`Tool.beforeGate`). */
+  beforeGate?(name: string, args: Record<string, unknown>, ctx: ToolContext): Promise<void>;
   /** Per-agent blocked command patterns, applied by `exec`. */
   blockedPatterns: string[];
   /**
@@ -725,6 +727,7 @@ export function resolveToolset(
     get: (name) => resolved.get(name),
     requiresApproval: (name) => approvalRequired.includes(name),
     parallelSafe: (name) => resolved.get(name)?.parallelSafe === true,
+    beforeGate: async (name, args, ctx) => void (await resolved.get(name)?.beforeGate?.(args, ctx)),
     gate: (name, args, ctx) => {
       const tool = resolved.get(name);
       if (!tool) return { action: "refuse", reason: `unknown tool "${name}"` };

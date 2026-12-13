@@ -47,7 +47,8 @@ const VALID_AGENT_ID = /^[a-z][a-z0-9-]{1,31}$/;
 /** Ids the router or the filesystem would fight over. */
 // `skills` is the pool directory and `shared` may hold `.credentials`; `discoverAgents` skips both, so
 // a pack created under either name would be written and then never load.
-const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system", "nouride", "default"]);
+// `agents` and `creds`: the root helper's users `nr-agents` and `nr-creds` would be its groups' names.
+const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system", "nouride", "default", "agents", "creds"]);
 
 /**
  * What "no terminal" has to mean, or it means nothing.
@@ -203,6 +204,8 @@ export class SetupService {
     const id = raw.trim().toLowerCase();
     if (!VALID_AGENT_ID.test(id)) return { error: "An agent id is 2–32 characters: lowercase letters, digits and hyphens, starting with a letter.", why: "id" };
     if (RESERVED_AGENT_IDS.has(id)) return { error: `"${id}" is reserved.`, why: "reserved" };
+    // `nr-gone-<number>` is a removed agent's account the root helper keeps, its number with it.
+    if (/^gone-\d+$/.test(id)) return { error: `"${id}" is reserved: "gone-" and a number names a removed agent's kept account.`, why: "reserved" };
     if (this.deps.registry.get(id)) return { error: `An agent called "${id}" already exists.`, why: "taken" };
     // On disk but not in the registry: a pack that failed to load, or somebody's files. Overwriting would destroy
     // whatever is there — including a MEMORY.md that exists nowhere else — while looking like a fresh create.

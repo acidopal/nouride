@@ -41,6 +41,7 @@ export interface ChatFollower {
  */
 export const MARKS = {
   thinking: "doing",
+  output: "doing",
   reasoning: "thinking",
   tool: "doing",
   tool_done: "said",
@@ -51,7 +52,7 @@ export const MARKS = {
 } as const satisfies Record<ActivityKind, "doing" | "thinking" | "said">;
 
 /** The kinds drawn as progress: what the turn did, not what was said to it or about its cost. */
-const DRAWN = new Set<string>(Object.keys(MARKS).filter((kind) => kind !== "thinking"));
+const DRAWN = new Set<string>(Object.keys(MARKS).filter((kind) => kind !== "thinking" && kind !== "output"));
 const RECONNECT_MS = 3_000;
 /** Three keep-alives missed: the connection is gone even if nothing said so. */
 const IDLE_MS = 45_000;

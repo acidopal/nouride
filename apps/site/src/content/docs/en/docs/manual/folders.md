@@ -45,8 +45,11 @@ again.
 
 ## What a folder given changes
 
-On a Linux install from the installer, each agent runs its commands as its own user, `nr-<agent>`. Adding a folder
-lets that user in, and nothing else changes:
+On a Linux install from the installer, each agent runs its commands as its own user, `nr-<agent>`, under a number
+of its own that is never given to anything again: from 65536 to 99999, or, in a container given only 65536 ids (an
+unprivileged LXC), from 60706 to 61183, which is 478 agents made in all over the machine's life. Past that, a new
+agent's command is refused with "no number is left in 60706..=61183 for another agent's user". Adding a folder lets
+that user in, and nothing else changes:
 
 - the agent's user gets read and write (or read) on the folder and what you own in it, and the same for what is
   made in it later;
@@ -68,8 +71,10 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 - a folder that is not a person's: root's, a system account's, Nouride's own user's or another agent's;
 - a folder of keys (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, a password store);
 - a hidden folder at the top of a home (`~/.config`, `~/.local`, `~/.cargo`…) and `~/bin`, with what is in them:
-  they hold what runs as that person, their settings, hooks and what is on their `PATH`. A project kept under a
-  dot name at the top of a home (`~/.dotfiles`) is refused too;
+  they hold what runs as that person, their settings, hooks and what is on their `PATH`. A project kept there is
+  refused too: dotfiles in `~/.dotfiles`, an editor's setup in `~/.vim` or `~/.emacs.d`, scripts in `~/bin`. For an
+  agent to work on one, give it a clone elsewhere (`git clone ~/.dotfiles ~/projects/dotfiles`) and bring its changes
+  back yourself, reading them first: what is in those folders runs as you;
 - Nouride's own `.nouride`, and a folder that holds it;
 - a folder inside one the agent has already, and one around a folder it may write when you give only reading;
 - a filesystem that keeps no ACLs (some USB drives and network shares): Nouride never changes who owns your files to
@@ -77,6 +82,37 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 
 A file inside the folder that belongs to someone else, a folder of keys inside it, and a mount inside it are left as
 they are. Removing a folder, or deleting the agent, takes back exactly what was given.
+
+**A folder moved or renamed.** The helper knows a folder it gave by what it is (its drive, its inode and when it was
+made), not only by its path, so the agent's rights do not stay behind on a folder you moved. Its row says "/home/you/projects
+is not where Nouva was let into it: moved, renamed or deleted. Remove looks for where it went." **Remove** looks for
+it on the same drive, in your home (or from the top of the drive it is on), for a few seconds, and takes it back where
+it is. Not found, nothing changes, and the row asks where it is now, or whether it was deleted. From a terminal:
+
+```bash
+nouride agent folder rm nouva /home/you/projects --now-at /home/you/archive/projects
+nouride agent folder rm nouva /home/you/projects --gone    # it was deleted
+```
+
+It is taken back only where that very folder is: another folder named there is refused. An agent with a folder moved
+and not taken back is not deleted until Remove has taken it back.
+
+**A folder on a drive that is not connected** (a NAS or a USB disk unplugged) is not said to be moved: its row says it
+"is on a drive that is not connected now", and **Remove** and `nouride agent folder rm` say to connect the drive and
+press Remove again. A disk plugged in again at another port, or a share mounted again, is still that drive: the helper
+knows a disk by its UUID and a share by where it is mounted from. It cannot be said to be deleted while the drive is
+away, and the agent is not deleted until it is taken back: back, the drive would bring the agent's rights back with it.
+
+A drive that will never come back (it died, or was wiped) can be said to be gone for good: after Remove has said it is
+not connected, the row offers **The drive is gone for good**, and from a terminal:
+
+```bash
+nouride agent folder rm nouva /mnt/usb/photos --drive-gone
+```
+
+Its row goes, and the agent can be deleted. Say it only of a drive that is really gone: one that comes back after
+all still carries the agent's rights on that folder, and the row shows again, to be removed then. It is refused while
+the drive is connected.
 
 The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
 asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this

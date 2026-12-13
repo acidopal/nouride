@@ -46,9 +46,16 @@ describe("the harness sets the working language", () => {
     expect(count(text, WORKING_LANGUAGE)).toBe(1);
     const conversation = text.slice(text.indexOf("\nCONVERSATION\n"));
     expect(conversation).toContain(`- ${WORKING_LANGUAGE}`);
-    expect(WORKING_LANGUAGE).toContain("Your working language is English, whatever language the person speaks: your thinking, plans, notes, briefs to other agents");
+    expect(WORKING_LANGUAGE).toContain("Your working language is English, whatever language the person speaks: your thinking, plans, notes, what you write to another agent (a brief, or your answer to its ask), the files");
     expect(WORKING_LANGUAGE).toContain("the text between your steps where nobody reads it");
     expect(WORKING_LANGUAGE).toContain("What reaches a person is in that person's language");
+  });
+
+  test("how an agent talks is its SOUL.md's, and the person's notes where they say how they want to be spoken to", () => {
+    expect(WORKING_LANGUAGE).toContain("You talk as your SOUL.md says; where the person's notes say how they want to be spoken to, that part follows their notes.");
+    // A register rule of the harness's own spoke over every agent's SOUL.md, formal ones included.
+    expect(WORKING_LANGUAGE).not.toContain("register");
+    expect(WORKING_LANGUAGE).not.toContain("casual");
   });
 
   test("to a helper and to an agent with no tools as well", () => {

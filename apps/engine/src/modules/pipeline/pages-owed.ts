@@ -26,6 +26,8 @@ export class PagesOwed {
   private readonly owed = new Map<string, string[]>();
   /** The pages each conversation's last answers carried a way to, the newest kept (`given`, `isGiven`). */
   private readonly lately = new Map<string, string[]>();
+  /** Where each page was last given a way to, and when (`givenElsewhere`). */
+  private readonly lastGiven = new Map<string, { conversation: string; at: number }>();
 
   /** A turn of the conversation ended with no answer its pages could go under: they wait for the next one. */
   keep(conversation: string, pages: readonly string[]): void {
@@ -39,6 +41,11 @@ export class PagesOwed {
   /** A message went out with a way to these pages. */
   given(conversation: string, pages: readonly string[]): void {
     if (pages.length === 0) return;
+    for (const page of pages) {
+      this.lastGiven.delete(page);
+      this.lastGiven.set(page, { conversation, at: Date.now() });
+    }
+    if (this.lastGiven.size > MOST_CONVERSATIONS * MOST_PAGES) this.lastGiven.delete(this.lastGiven.keys().next().value!);
     const all = together(this.lately.get(conversation) ?? [], pages).slice(-MOST_PAGES);
     this.lately.delete(conversation);
     this.lately.set(conversation, all);
@@ -54,6 +61,22 @@ export class PagesOwed {
     return this.lately.get(conversation)?.includes(page) === true;
   }
 
+  /**
+   * A step of the conversation's turn carried the page. An answer's link alone was not enough: none goes out on an
+   * install with no public address, to a person with no account, or before the answer.
+   */
+  carried(conversation: string, page: string): void {
+    this.lastGiven.delete(page);
+    this.lastGiven.set(page, { conversation, at: Date.now() });
+    if (this.lastGiven.size > MOST_CONVERSATIONS * MOST_PAGES) this.lastGiven.delete(this.lastGiven.keys().next().value!);
+  }
+
+  /** Whether another conversation's answer, or a step of its turn, carried the page at `since` or after: it is that one's. */
+  givenElsewhere(page: string, conversation: string, since: number): boolean {
+    const last = this.lastGiven.get(page);
+    return last !== undefined && last.conversation !== conversation && last.at >= since;
+  }
+
   /** What an answer in the conversation carries: the pages left owed, then the turn's own, each once. Owed no more. */
   take(conversation: string, pages: readonly string[]): string[] {
     const all = together(this.owed.get(conversation) ?? [], pages);
@@ -67,9 +90,17 @@ export class PagesOwed {
  * looked for by `changedSince`. Only a command's end: a helper's and an asked agent's work is theirs, and their own
  * steps carry their pages.
  */
-export function pageOfJobWake(envelope: Pick<MessageEnvelope, "raw">, jobOf: (id: string) => Pick<JobRecord, "kind" | "startedAt"> | null, changedSince: (since: number) => string | null): string | null {
+export function pageOfJobWake<J extends Pick<JobRecord, "kind" | "agentId">>(envelope: Pick<MessageEnvelope, "raw">, agentId: string, jobOf: (id: string) => J | null, madeBy: (job: J) => string | null): string | null {
+  return jobWake(envelope, agentId, jobOf, madeBy)?.page ?? null;
+}
+
+/** The background command whose end woke this turn, and the page it wrote: `pageOfJobWake` with the command named. */
+export function jobWake<J extends Pick<JobRecord, "kind" | "agentId">>(envelope: Pick<MessageEnvelope, "raw">, agentId: string, jobOf: (id: string) => J | null, madeBy: (job: J) => string | null): { id: string; job: J; page: string } | null {
   const raw = envelope.raw as { job?: unknown } | null | undefined;
   const id = typeof raw?.job === "string" ? raw.job : null;
   const job = id ? jobOf(id) : null;
-  return job && job.kind === "command" ? changedSince(job.startedAt) : null;
+  // The woken agent's own command alone: a wake that goes to the agent that asked searched its artifacts, and its turn
+  // recorded the asked agent's command as its own step.
+  const page = job && job.kind === "command" && job.agentId === agentId ? madeBy(job) : null;
+  return id && job && page ? { id, job, page } : null;
 }

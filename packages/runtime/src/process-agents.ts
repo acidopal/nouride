@@ -41,9 +41,23 @@ const gone = new Set<string>();
 const pidFiles = new Map<number, string>();
 let made = 0;
 
+/**
+ * Why no agent's command runs at all, where this install runs each agent as its own user and the helper did not answer
+ * at boot: run as the daemon's own user instead, every agent's command would reach every other agent's folder and every
+ * person's folder given to any of them, with nothing said. Null where commands run as they should.
+ */
+let refusing: string | null = null;
+
 /** Run agents' commands through the helper from now on — or, with null, as the daemon's user again. */
 export function runAgentCommandsThrough(commands: AgentCommands | null): void {
   through = commands;
+  refusing = null;
+}
+
+/** No agent's command runs from now on, for `reason`: what the daemon's own commands do is unchanged. */
+export function refuseAgentCommands(reason: string): void {
+  through = null;
+  refusing = reason;
 }
 
 /** `agent`'s user is being removed with it: from here on nothing is run or written as that agent. */
@@ -58,6 +72,7 @@ export function agentUserBack(agent: string): void {
 
 /** Refused, by name: a command for an agent that was deleted is a fault of whoever still asks for it. */
 function refuseGone(agent: string): void {
+  if (refusing) throw new NourideError("agent_users_missing", `no agent's command runs: ${refusing}`, `No agent's command runs on this install now: ${refusing}`);
   if (gone.has(agent)) throw new NourideError("agent_deleted", `the agent ${agent} was deleted, and nothing runs or is written as its user any more`, "That agent has been deleted.");
 }
 
@@ -77,6 +92,7 @@ export function agentReadableMode(): number {
 
 /** The command line that writes a file as `agent`; null where agents' commands run as the daemon's user. */
 export function putAsAgent(agent: string, path: string): string[] | null {
+  if (refusing) refuseGone(agent);
   if (!through) return null;
   refuseGone(agent);
   return through.put(agent, path);
@@ -84,6 +100,7 @@ export function putAsAgent(agent: string, path: string): string[] | null {
 
 /** The command line that writes a new file in a tree as `agent` or the daemon; null where there is no helper. */
 export function putUnderAs(agent: string | null, args: readonly string[]): string[] | null {
+  if (agent && refusing) refuseGone(agent);
   if (!through) return null;
   if (agent) refuseGone(agent);
   return through.putUnder(agent, args);
@@ -91,6 +108,7 @@ export function putUnderAs(agent: string | null, args: readonly string[]): strin
 
 /** The command line that reads files in a tree as `agent`; null where there is no helper. */
 export function getUnderAs(agent: string, args: readonly string[]): string[] | null {
+  if (refusing) refuseGone(agent);
   if (!through) return null;
   refuseGone(agent);
   return through.getUnder(agent, args);
@@ -98,14 +116,18 @@ export function getUnderAs(agent: string, args: readonly string[]): string[] | n
 
 /**
  * `cmd` as `agent` runs it: behind the client where boot found the helper, unchanged otherwise. The pid file, when
- * there is one, is the caller's to `trackCommand` once it has the client's pid.
+ * there is one, is the caller's to `trackCommand` once it has the client's pid. `cwd`: where the process the daemon
+ * starts starts. Behind the client that is `/`, and the helper, which makes the agent's own folder where it is not
+ * yet, takes the command where it was asked: started in that folder itself, a coding CLI messaged the moment its
+ * agent was made failed before the helper made it, and was said not to be installed.
  */
-export function asItsAgent(cmd: string[], agent: string | undefined, cwd: string | undefined): { cmd: string[]; pidFile?: string } {
-  if (!through || !agent) return { cmd };
+export function asItsAgent(cmd: string[], agent: string | undefined, cwd: string | undefined): { cmd: string[]; pidFile?: string; cwd: string | undefined } {
+  if (agent && refusing) refuseGone(agent);
+  if (!through || !agent) return { cmd, cwd };
   refuseGone(agent);
   made += 1;
   const pidFile = join(tmpdir(), `nouride-command-${process.pid}-${made}.pid`);
-  return { cmd: [...through.prefix(agent, cwd, pidFile), ...cmd], pidFile };
+  return { cmd: [...through.prefix(agent, cwd, pidFile), ...cmd], pidFile, cwd: "/" };
 }
 
 /** The client `clientPid` writes its command's pid to `pidFile`. Forgotten, and the file removed, by `untrackCommand`. */

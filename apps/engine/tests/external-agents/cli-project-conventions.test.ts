@@ -121,7 +121,7 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     // Where no card is drawn, in a chat app, the page's pictures go with it; its link is the `nouride` tool's, which
     // this agent does not hold (`what-runs.test.ts` has one that does): it is told the link is the daemon's to add.
     expect(written).toContain(
-      "Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with `send_file`. Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.\n",
+      "Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with `send_file`. Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.\n",
     );
     expect(written).not.toContain("nouride artifact link");
     // And its answer says what the page shows: agents ended theirs with how they had checked it.

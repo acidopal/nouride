@@ -542,7 +542,7 @@ describe("a file from text", () => {
 
   test("refused holding a credential's value, or past the size an install takes; said when the chat would not take it", async () => {
     sent = [];
-    expect(await sendTextFile(sender(), context(), "report.md", "deploy with tok-4f9a2c71e0")).toBe("it holds the value of one of the agent's credentials, and a file sent to a chat goes as it is: nothing can mask it there.");
+    expect(await sendTextFile(sender(), context(), "report.md", "deploy with tok-4f9a2c71e0")).toBe("it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.");
     expect(await sendTextFile(sender(8), context(), "report.md", "longer than eight")).toBe("it is 17B, over the 8B limit for this install.");
     expect(sent).toHaveLength(0);
     delivered = false;

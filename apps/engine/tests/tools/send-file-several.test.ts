@@ -82,7 +82,7 @@ describe("several files in one call", () => {
     }
     // The same refusal of a text holding one of the agent's credentials as for one file.
     const leaking = await tool({ childEnv: { DEPLOY_TOKEN: "DEPLOY-VALUE-123456" } }).execute({ paths: [paths[0], "carousel/notes.txt"] }, ctx);
-    expect(leaking.content).toStartWith("Nothing was sent: `carousel/notes.txt` contains the value of one of your credentials");
+    expect(leaking.content).toStartWith("Nothing was sent: `carousel/notes.txt` contains the value of a credential");
     expect(together).toEqual([]);
     expect(alone).toEqual([]);
   });

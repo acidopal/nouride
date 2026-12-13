@@ -48,7 +48,9 @@ export const agentsApi = {
   /** A folder added, or given again at the same access (the row's Fix). An admin's. */
   addAgentFolder: (agent: string, path: string, access: "write" | "read") => post<FolderChanged>(`${control}/agents/${agent}/folders`, { path, access }),
 
-  removeAgentFolder: (agent: string, path: string) => request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}`, { method: "DELETE" }),
+  /** `now`: where a folder moved and not found is now, or that it was deleted. */
+  removeAgentFolder: (agent: string, path: string, now?: { at: string } | { gone: true } | { driveGone: true }) =>
+    request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}${!now ? "" : "at" in now ? `&now-at=${encodeURIComponent(now.at)}` : "driveGone" in now ? "&drive-gone=1" : "&gone=1"}`, { method: "DELETE" }),
 
   /** One folder of the host's and the folders in it, as Nouride's own user sees them. An admin's. */
   browseFolders: (path: string) => request<FolderBrowse>(`${control}/folders/browse?path=${encodeURIComponent(path)}`),

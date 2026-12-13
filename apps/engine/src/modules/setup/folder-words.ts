@@ -36,6 +36,37 @@ export function strayedSentence(name: string, path: string): string {
   return `${name} was let into ${path}, which its settings no longer name. Remove takes it back.`;
 }
 
+/**
+ * What the agent made in a folder and a take-back could not hand to the folder's owner (deeper than the helper goes,
+ * or changed while it went): the helper keeps the grant, and Remove walks again.
+ */
+export function stuckSentence(name: string, path: string, stuck: number): string {
+  return `${stuck} ${stuck === 1 ? "thing" : "things"} ${name} made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+}
+
+/**
+ * A grant the helper keeps whose folder is no longer where it was given: moved, renamed or deleted. Its rights went with
+ * it, so Remove looks for it by what it is (`folder_ident.rs`).
+ */
+export function movedSentence(name: string, path: string): string {
+  return `${path} is not where ${name} was let into it: moved, renamed or deleted. Remove looks for where it went.`;
+}
+
+/**
+ * A grant whose folder is on a drive not connected now: not found, and never said to be moved or gone, since the drive
+ * back would bring the agent's rights back with it. Remove tries again once it is. The card's row and the command's
+ * list say it alike; the command line's own flag only in what a command is refused with (`flag`): the card showed
+ * `(--drive-gone)` where its button is the way.
+ */
+export function offlineSentence(name: string, path: string, flag = false): string {
+  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead${flag ? " (--drive-gone)" : ""}.`;
+}
+
+/** Looked for and not found: nothing changed, and the person says where it is now, or that it was deleted. */
+export function notFoundSentence(name: string, path: string): string {
+  return `${path}, which ${name} was let into, was moved and is not found: say where it is now (--now-at <path>), or that it was deleted (--gone).`;
+}
+
 /** A grant whose answer never came (its time ran out): the helper may have gone on, and its list says. */
 export function unknownSentence(name: string, path: string): string {
   return `Letting ${name} into ${path} took too long to be sure of. Its Folders card says whether it is in.`;
@@ -49,10 +80,12 @@ export function closedSentence(name: string, path: string): string {
 /**
  * Where the agents share Nouride's own user, which the folder keeps out: nothing Nouride does lets it in. On Linux the
  * installer is the way to an agent of its own user, which Nouride can let in itself; elsewhere the folder's rights are.
+ * One sentence, the way on in it: two read as a lecture beside a folder's row.
  */
 export function sharedClosedSentence(user: string, path: string, installer: boolean): string {
-  const way = installer ? " Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself." : "";
-  return `Nouride runs as ${user} here, and ${user} is not let into ${path}.${way}`;
+  return installer
+    ? `Every agent here runs as ${user}, which cannot open ${path} until Nouride is installed with its installer, which lets each agent in as its own user.`
+    : `Every agent here runs as ${user}, which cannot open ${path}.`;
 }
 
 export function missingSentence(path: string): string {
@@ -80,7 +113,8 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "other";
+  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck"
+  | "not-found" | "not-it" | "offline" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -100,12 +134,16 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["nested", /^The agent already has (?<name>.+), which holds (?<path>.+)\.$/],
   ["around", /^The agent can write (?<name>.+), inside (?<path>.+): take that one away first/],
   ["unit", /^(?<path>.+) cannot be opened for writing where Nouride runs:/],
-  ["shared-closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+?)\. Installed with its installer, /],
-  ["closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+)\.$/],
+  ["shared-closed", /^Every agent here runs as (?<name>[^ ]+), which cannot open (?<path>.+?) until Nouride is installed with its installer,/],
+  ["closed", /^Every agent here runs as (?<name>[^ ]+), which cannot open (?<path>.+)\.$/],
   ["late", /^Letting (?<name>.+?) into (?<path>.+) took too long to be sure of\./],
   ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
   ["path", /^"(?<path>.+)" is not a full path:/],
   ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],
+  ["stuck", /^(?<name>\d+ things?) .+? made in (?<path>.+) could not be handed to the folder's owner,/],
+  ["not-found", /^(?<path>.+), which (?<name>.+?) was let into, was moved and is not found:/],
+  ["not-it", /^(?<path>.+) is not the folder the agent was let into as (?<name>.+)\.$/],
+  ["offline", /^(?<path>.+) is on a drive that is not connected now,/],
 ];
 
 /** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */

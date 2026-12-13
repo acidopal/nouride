@@ -139,11 +139,15 @@ right subject, not blurred, not cut. Brand logos come from the brand's own press
 
 ## 5. Render, measure and look, every round
 
+It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background
+job, which hands the round's pictures and the answer that goes with them to a later turn that only reports the job.
+
 ```sh
 node SL/scripts/render.mjs artifacts/<name>/index.html --out <work>/deck-render --browser-dir <private>/browser
 ```
 
-It writes into `--out`, never beside the deck (the page's folder is what a Share serves): `deck.pdf`, `slide-01.png` …, `sheet.png`, `notes.md`,
+It writes into `--out` (the page's folder is what a Share serves), and beside the deck only `preview.png`, slide 1
+again, the picture on the deck's card in the dashboard's chat: `deck.pdf`, `slide-01.png` …, `sheet.png`, `notes.md`,
 `check.json`, and a `check-NN.png` for each slide with findings, each finding outlined in red and numbered. It prints:
 
 ```text

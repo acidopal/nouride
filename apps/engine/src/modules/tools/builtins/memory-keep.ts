@@ -5,16 +5,19 @@
  * is the one part of `memory_write` that reads files and talks to collections.
  */
 
-import { basename, readFileBytes, resolveWithin, statFile } from "@nouride/runtime";
+import { basename, closeBeneath, movedWhileRead, openBeneath, readBeneath, resolveWithin, statFile } from "@nouride/runtime";
 import type { ToolContext, ToolResult } from "@nouride/shared";
 import { sentName, storedName } from "@/modules/attachments/store.ts";
 import { memoryTextIsEnglish, TITLE_MAX, type Memory, type Speaker } from "@/modules/memory/index.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
 
 /** A file the agent may hand over: one under the roots this turn may read, a chat's attachments among them. */
+function rootsOf(ctx: ToolContext): string[] {
+  return [ctx.workspaceDir, ...ctx.workspaceRoots, ...(ctx.privateDir ? [ctx.privateDir] : []), ...(ctx.readOnlyRoots ?? [])];
+}
+
 function fileWithin(ctx: ToolContext, asked: string): string | null {
-  const roots = [ctx.workspaceDir, ...ctx.workspaceRoots, ...(ctx.privateDir ? [ctx.privateDir] : []), ...(ctx.readOnlyRoots ?? [])];
-  for (const root of roots) {
+  for (const root of rootsOf(ctx)) {
     try {
       const path = resolveWithin(root, asked);
       if (statFile(path) && !statFile(path)!.isDirectory) return path;
@@ -76,7 +79,15 @@ export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> 
   if (asked) {
     const path = fileWithin(ctx, asked);
     if (!path) return { content: `No file "${asked}" that you may read here: an attachment of this chat, or one in your workspace.`, isError: true };
-    file = { name: nameAsSent(path, ctx, files), bytes: await readFileBytes(path) };
+    // Read through what was opened, beneath the roots it was found in: never through a link swapped in since.
+    const opened = openBeneath(rootsOf(ctx), path);
+    if (opened === "missing") return { content: `No file "${asked}" that you may read here: an attachment of this chat, or one in your workspace.`, isError: true };
+    if (opened === "moved") return { content: movedWhileRead(asked), isError: true };
+    try {
+      file = { name: nameAsSent(path, ctx, files), bytes: readBeneath(opened) };
+    } finally {
+      closeBeneath(opened);
+    }
   }
   const result = await knowledge.keep(speaker, {
     collection,

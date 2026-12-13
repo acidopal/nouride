@@ -27,8 +27,21 @@ sentence or two. Never send the person its
 path, the file to download, or a server or a tunnel of your own to see their own work, and never the words of a command
 that failed (`nouride: command not found`): the page is on the card.
 
-In a chat app, where no card is drawn, and none is to be named: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool,
-prints the page's link: send that one. Never write a dashboard address yourself. Where the dashboard has no public
+**Its picture on the card** is `preview.png` beside `index.html`: the skill's own script writes it each round (the
+first screen of a mockup, slide 1 of a deck or a carousel, the diagram or the chart), and the card shows it over the
+page's title. Nothing to do for it; a page with none keeps the card's mark.
+
+In a chat app, where no card is drawn, and none is to be named, send its pictures by what it is, as its skill says:
+
+| What it is | What is sent |
+|---|---|
+| A diagram or a chart | One picture: its PNG |
+| A mockup or a page | Two: the first screen at a desktop's width and at a phone's |
+| Slides | `deck.pdf` |
+| A carousel | Its slides, as one album |
+
+`nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints the page's link: send that one
+with them. Never write a dashboard address yourself. Where the dashboard has no public
 address it says so and prints the page's path: tell the person where it is. Without the `nouride` tool, say the page
 is on the dashboard, in your chat there, and send the pictures your skill drew of it.
 

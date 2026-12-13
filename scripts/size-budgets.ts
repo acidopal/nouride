@@ -31,16 +31,16 @@ export const BUDGET: Record<string, Budget> = {
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the tiers' two efforts, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 446,
-    why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
+    lines: 448,
+    why: "the dashboard chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 710,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and one a session kept, lent tools and their key, versions, installs, use, masked words",
+    lines: 739,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's), sign-ins, models kept or asked for once, lent tools, versions, installs, use, masked words, commands left running",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 518,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model (a kept one marked), each prompt, what a session is told first, steering, usage, calls, masking, its own web reads told on",
+    lines: 522,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt and when it runs, what a session is told first, steering, usage, calls, masking, its own web reads told on",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -64,24 +64,24 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model, report and brief sent, its agent's tool off",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 467,
-    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; what the daemon hands out itself, `secret_save` on a coding CLI too",
+    lines: 469,
+    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
     lines: 436,
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
   "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 430,
-    why: "the file tools (`read`, `write`, `edit`, `multi_edit`) with what each declares to the executor, and the one `resolve` every path goes through, so the path guards are read in one place; a pack refused",
+    lines: 456,
+    why: "the file tools (`read`, `write`, `edit`, `multi_edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 535,
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 515,
-    why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on (chat, asked agent, memory), marks",
+    lines: 517,
+    why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on, marks, a running call's line",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 630,

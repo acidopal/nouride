@@ -5,6 +5,7 @@
  *   GET  /preview/artifact/edit?agent=&path=&channel=         the page for editing: only the engine's script runs
  *   POST /artifacts/ids     { agent, path }                   ids given to text elements without one
  *   POST /artifacts/edit    { agent, path, edits: [{ id, before, after }] }   words saved into the file
+ *   GET  /artifacts/picture?agent=&path=                      the picture on the page's card, `preview.png` beside it
  *
  * Who may open what is `artifact-place.ts`'s. Every read of an artifact's files, its pictures too, is the agent's own
  * (`readUnder`), and every write (`writeUnder` with the hash of what was read, so a write of the agent's in between
@@ -14,7 +15,7 @@
  * before it changes the page again.
  */
 
-import { createHash, randomHex, readUnder, statFile, writeUnder } from "@nouride/runtime";
+import { createHash, randomHex, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
 import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -29,6 +30,16 @@ import { ARTIFACT_EDIT_PATH, asPage, framedOnly, PAGE, PREVIEW_PATH, PREVIEW_CSP
 const ARTIFACT_MAX = 2 * 1024 * 1024;
 /** `changes.jsonl` is read whole to append to it: past this it is the agent's to trim, and a save says so. */
 const CHANGES_MAX = 4 * 1024 * 1024;
+/**
+ * The picture a skill draws of a page, beside it in its own folder of `artifacts/`: the page's card shows it. A PNG
+ * alone, by its first bytes: served from the dashboard's address, anything else could be a page or a script. Past
+ * `PICTURE_MAX` bytes, or `PIXELS_MAX` pixels by its own header (a small file that says 30000 by 30000 decodes to
+ * gigabytes in the tab that draws the card), the card draws its mark. Both choices.
+ */
+const PICTURE = "preview.png";
+const PICTURE_MAX = 4 * 1024 * 1024;
+const PIXELS_MAX = 4096 * 4096;
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 type Placed = Extract<ArtifactPlace, { ok: true }>;
 
@@ -48,13 +59,34 @@ async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const text = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 
-/** The page and, read with it, `changes.jsonl` beside it; or why not. */
-export async function readPage(place: Placed): Promise<{ bytes: Uint8Array; changes: Uint8Array | null } | { status: 404 | 413; plain: string }> {
+/** The page's picture's path, for a page in a folder of its own under `artifacts/`; null for any other page. */
+const picturePath = (place: Placed) => (place.folder.startsWith("artifacts/") ? `${place.folder}/${PICTURE}` : null);
+
+/** What was read at the picture's path, where it is a PNG no larger than `PICTURE_MAX`, nor than `PIXELS_MAX` drawn. */
+function pictureIn(read: ReadOne | undefined): Uint8Array | null {
+  if (!read || !("bytes" in read) || read.bytes.length > PICTURE_MAX || read.bytes.length < 24) return null;
+  const bytes = read.bytes;
+  if (!PNG.every((byte, i) => bytes[i] === byte) || new TextDecoder().decode(bytes.subarray(12, 16)) !== "IHDR") return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const [width, height] = [view.getUint32(16), view.getUint32(20)];
+  return width > 0 && height > 0 && width * height <= PIXELS_MAX ? bytes : null;
+}
+
+/** The page and, read with it, `changes.jsonl` beside it, and its picture where asked: one read as the agent. */
+export async function readPage(place: Placed, withPicture = false): Promise<{ bytes: Uint8Array; changes: Uint8Array | null; picture: Uint8Array | null } | { status: 404 | 413; plain: string }> {
   const changesPath = place.folder ? `${place.folder}/changes.jsonl` : "changes.jsonl";
-  const [page, changes] = await readUnder(place.agent, { under: place.under, paths: [place.path, changesPath], maxBytes: ARTIFACT_MAX + CHANGES_MAX });
+  const picture = withPicture ? picturePath(place) : null;
+  const paths = [place.path, changesPath, ...(picture ? [picture] : [])];
+  const [page, changes, pictured] = await readUnder(place.agent, { under: place.under, paths, maxBytes: ARTIFACT_MAX + CHANGES_MAX + (picture ? PICTURE_MAX : 0) });
   if (!page || "why" in page) return page && page.why === "too-large" ? { status: 413, plain: "This page is too large to open here." } : { status: 404, plain: "That artifact is not there." };
   if (page.bytes.length > ARTIFACT_MAX) return { status: 413, plain: "This page is too large to open here." };
-  return { bytes: page.bytes, changes: changes && "bytes" in changes ? changes.bytes : null };
+  return { bytes: page.bytes, changes: changes && "bytes" in changes ? changes.bytes : null, picture: pictureIn(pictured) };
+}
+
+/** The page's picture alone, as the agent reads it; or null. */
+async function pictureOf(place: Placed): Promise<Uint8Array | null> {
+  const path = picturePath(place);
+  return path ? pictureIn((await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: PICTURE_MAX }))[0]) : null;
 }
 
 /** Its pictures beside it, read as the agent, put into the page as `data:`. */
@@ -135,6 +167,16 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     const nonce = randomHex(24);
     const page = forEdit(await pictured(place, text(read.bytes)), (rest) => `<script nonce="${nonce}">${editScript(channel)}</script>\n${hidden(rest, known())}`, masked);
     return c.body(page, 200, { ...PAGE, "Content-Security-Policy": PREVIEW_CSP.replace("script-src 'unsafe-inline'", `script-src 'nonce-${nonce}'`) });
+  });
+
+  // Read as the agent, by whoever may open the page. Kept by no cache: a private page's picture stays in no browser
+  // after its person signs out.
+  control.get("/artifacts/picture", async (c) => {
+    const place = placeOf(c, c.req.query("agent"), c.req.query("path"));
+    if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    const picture = await pictureOf(place);
+    if (!picture) return c.json({ error: "no picture", plain: "This page has no picture." }, 404);
+    return c.body(new Uint8Array(picture), 200, { "Content-Type": "image/png", "Cache-Control": "private, no-store" });
   });
 
   control.post("/artifacts/ids", async (c) => {

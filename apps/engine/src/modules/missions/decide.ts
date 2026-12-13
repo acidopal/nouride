@@ -152,6 +152,7 @@ export function blockedBy(
   open: readonly Mission[],
   settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   repoOf: (workdir: string) => string = repositoryOf,
+  nameOf: (agentId: string) => string = (agentId) => agentId,
 ): string | null {
   const others = open.filter((other) => other.id !== mission.parentId);
   const busy = others.filter((other) => other.status === "running" || other.status === "checking");
@@ -161,7 +162,8 @@ export function blockedBy(
   // Its own number where its pack names one (0.8.11), the daemon's otherwise.
   const slots = settings.slotsOf?.(mission.agentId) ?? settings.perAgent;
   if (mine.length >= slots) {
-    return `${mission.agentId} works on ${atATime(slots)} at a time and is on ${listed(mine)}`;
+    // Its name as people know it: "nova works on…" read as a word nobody uses for it.
+    return `${nameOf(mission.agentId)} works on ${atATime(slots)} at a time and is on ${listed(mine)}`;
   }
   if (busy.length >= settings.maxRunning) {
     return `this machine runs ${atATime(settings.maxRunning)} at a time and is running ${listed(busy)}`;
@@ -181,8 +183,9 @@ export function heldBack(
   open: readonly Mission[],
   settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   get: (id: string) => Mission | null,
+  nameOf?: (agentId: string) => string,
 ): string | null {
-  return heldByFirst(mission, get)?.waits ?? blockedBy(mission, open, settings);
+  return heldByFirst(mission, get)?.waits ?? blockedBy(mission, open, settings, undefined, nameOf);
 }
 
 /**

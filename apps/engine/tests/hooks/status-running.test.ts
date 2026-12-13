@@ -73,6 +73,7 @@ describe("a row in words", () => {
       said([
         row({ id: "j1", kind: "command", command: "bun run build" }),
         row({ id: "j2", kind: "command", command: "bun run dev", service: true, startedAt: NOW - 26 * 60 * MINUTE }),
+        row({ id: "cli:nix:11", kind: "command", command: "whisper talk.mp3", agentId: "nix", cli: "Claude Code", stoppable: false }),
         row({ id: "j3", kind: "helper", command: "helper: Check the links", task: "Check the links", state: "working" }),
         row({ id: "w1", kind: "ask", command: "ask nox: Deployed?", agentId: "nox", task: "Deployed?", state: "done", waited: true }),
         row({ id: "w2", kind: "helper", command: "helper: Read the log", task: "Read the log", state: "failed", waited: true }),
@@ -80,9 +81,10 @@ describe("a row in words", () => {
         row({ id: "m2", kind: "mission", command: "Sort the photos", draft: true }),
       ]),
     ).toEqual([
-      "Running from this chat (7):",
+      "Running from this chat (8):",
       "- A command · 5m: `bun run build`",
       "- A server · 1d · serves until stopped: `bun run dev`",
+      "- A command Claude Code left running · 5m: `whisper talk.mp3`",
       "- A helper · 5m · working: Check the links",
       "- Nox, asked · 5m · done: Deployed?",
       "- A helper · 5m · failed: Read the log",

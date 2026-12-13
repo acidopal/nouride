@@ -159,8 +159,9 @@ Do these every time; write the results down, they go with the answer.
 
 **A chart made for a person is a page on the dashboard (an artifact)**, written with it from its first line:
 `--page <private>/artifacts/<name>/index.html` puts the chart in one HTML file as inline SVG, its words text, and the
-dashboard puts a card under your answer with Open, which is the preview. Ask nothing about how to deliver it. The PNG
-(`--out`) is the same figure, for a chat app and for a document; it goes in a folder of your own **outside the page's
+dashboard puts a card under your answer with Open, which is the preview, with the PNG on it, written beside the page as
+`preview.png`. Ask nothing about how to deliver it. The PNG (`--out`) is the same figure, for a chat app and for a
+document; it goes in a folder of your own **outside the page's
 folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there. `<private>` is
 your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts
 in), the one `artifacts/` is in: its whole path, never the folder above it. `<name>` is short, from the request
@@ -245,8 +246,8 @@ together. Then answer:
 
 - **On the dashboard** the page is on its card: one line on what it shows, and anything odd. Never its path, the file
   to download, or a server or a tunnel of your own to see it.
-- **In a chat app** (your message's header names the platform), where no card is drawn and none is to be named: `send_file` the PNG with that
-  line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride`
+- **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn and none is to be named: `send_file` the PNG, one
+  picture, with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride`
   tool, prints it. Never write a dashboard address yourself.
 
 If your model cannot see images, say so and send the printed numbers with it. A chart only for a document or a
@@ -276,8 +277,9 @@ dark, the colours). What your script keeps from it, every time:
 - money and numbers through `numfmt.py`'s `Formatter`, in the reader's locale and the data's currency (above);
 - every plotted number printed, and the totals checked against each other and against §4;
 - the rules in `references/charts.md`: bars from zero, one colour per series, no dual axes, no pie past six parts;
-- the page as chart.py writes it: `svgpage.write_page(page, svgpage.figure_svg(fig), ...)` after the PNG is saved,
-  never a chart drawn by hand in SVG or a chart library in the page;
+- the page as chart.py writes it: `svgpage.write_page(page, svgpage.figure_svg(fig), png=<the PNG>, ...)` after the
+  PNG is saved, which puts the PNG beside the page as `preview.png` (the picture on its card), never a chart drawn by
+  hand in SVG or a chart library in the page;
 - then `read` the PNG and do the same look-check. A label cut off at the edge and a number spilling out of its tile are
   what a layout of your own gets wrong first; the example's first draft had both.
 

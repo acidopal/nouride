@@ -9,7 +9,8 @@
   diagram.py example                               # a spec to start from
 
 --page writes the diagram as a page on the dashboard (an artifact): one HTML file with Graphviz's SVG inline, its
-words text, as wide as the page up to its own size. The PNG beside the .svg is the same layout, for a chat app.
+words text, as wide as the page up to its own size, and preview.png beside it, the PNG again: the picture on the page's
+card in the dashboard's chat. The PNG beside the .svg is the same layout, for a chat app.
 --out goes outside the page's folder: that folder is what a Share serves.
 
 Standard library only; needs Graphviz's `dot`. Prints what it wrote, how many arrows cross, and every warning; exits 1
@@ -285,7 +286,7 @@ def report(made, warnings):
         if path.endswith(".png"):
             w, h = png_size(path)
             line += f", {w}x{h} px"
-            if max(w, h) > 5 * min(w, h):
+            if max(w, h) > 5 * min(w, h) and os.path.basename(path) != "preview.png":
                 warnings.append(f"the picture is {w}x{h}: very long and thin, unreadable on a phone. Switch direction (LR <-> TB) or split it")
         print(line + ")")
     for w in warnings:
@@ -348,6 +349,16 @@ def write_page(page, svg_path, title, theme, caption="", lang=""):
     return page
 
 
+def write_preview(page, png_path):
+    """preview.png beside a page in artifacts/<name>/, the same picture: the dashboard shows it on the page's card."""
+    folder = os.path.dirname(os.path.abspath(page))
+    if "artifacts" not in folder.split(os.sep)[:-1]:
+        return None
+    preview = os.path.join(folder, "preview.png")
+    shutil.copyfile(png_path, preview)
+    return preview
+
+
 def quote_attr(text):
     return '"' + html.escape(str(text), quote=True) + '"'
 
@@ -395,6 +406,7 @@ def main():
         made = [dot_path, *render(dot_path, args.out, warnings)]
         if args.page:
             made.append(write_page(args.page, f"{args.out}.svg", spec.get("title", ""), spec.get("theme", "light"), spec.get("caption", ""), spec.get("lang", "")))
+            made += [p for p in [write_preview(args.page, f"{args.out}.png")] if p]
     else:
         if not os.path.exists(args.file):
             fail(f"no file {args.file}")
@@ -402,6 +414,7 @@ def main():
         made = render(args.file, args.out, warnings)
         if args.page:
             made.append(write_page(args.page, f"{args.out}.svg", args.title or "", args.theme))
+            made += [p for p in [write_preview(args.page, f"{args.out}.png")] if p]
     crossing_check(dot_path, warnings)
     report(made, warnings)
 

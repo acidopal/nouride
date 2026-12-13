@@ -10,8 +10,8 @@ import { deleteAgent, summarize, type AgentDeleteDeps } from "../agent-delete.ts
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 
-/** A refusal's status: gone is not found, the orchestrator is a state to change first. */
-const STATUS = { missing: 404, orchestrator: 409 } as const;
+/** A refusal's status: gone is not found, the orchestrator and a folder moved are states to change first. */
+const STATUS = { missing: 404, orchestrator: 409, moved: 409 } as const;
 
 export function registerAgentDeleteRoutes(control: ControlApp, deps: ControlDeps): void {
   const reach = (): AgentDeleteDeps => ({ ...deps, mcp: deps.mcp, account: deps.agentAccounts?.remove, ownUsers: deps.agentAccounts?.own });

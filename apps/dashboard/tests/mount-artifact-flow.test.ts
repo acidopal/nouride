@@ -31,7 +31,8 @@ const card = () => dom.document.querySelector("[data-artifact-card]") as unknown
 const view = () => dom.document.querySelector("[data-artifact-view]") as unknown as HTMLElement | null;
 const frame = () => (view()?.querySelector("iframe") ?? null) as HTMLIFrameElement | null;
 const press = (root: Element, selector: string) => (root.querySelector(selector) as HTMLElement).click();
-const SHARE_ASK = "Share this page with someone outside the dashboard, with a link they can open: artifacts/pempek/index.html";
+// By its title: the page's path in the person's own box was an engineer's word.
+const SHARE_ASK = 'Share the page "Pempek Cek Ayu" with someone outside the dashboard, with a link they can open.';
 /** The chat's box that holds `text`, wherever the conversation is drawn. */
 const boxHolding = (text: string) => ([...dom.document.querySelectorAll("textarea[data-composer]")] as unknown as HTMLTextAreaElement[]).find((box) => box.value === text) ?? null;
 
@@ -83,6 +84,57 @@ describe("a reply whose step wrote a page", () => {
       said = card()!.textContent ?? "";
     });
     expect(said).toBe("Pempek Cek AyuWritten 1 min agoOpen");
+  });
+});
+
+describe("the picture its skill drew of the page", () => {
+  const picture = () => (card()?.querySelector("img") ?? null) as HTMLImageElement | null;
+
+  test("is on the card, over its line, at an address that carries the picture's hash; a press on it opens the page", async () => {
+    // A person sees what was made in the chat itself, as a chat app shows a picture, not a page's icon.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: "ccc" }), "/artifacts/check": ok(CHECKED) });
+    const seen = { src: "", box: [] as string[], mark: true, hidden: "", text: "", opened: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => picture() !== null, 3_000, "the picture");
+      const url = new URL(picture()!.getAttribute("src")!, "http://localhost");
+      seen.src = `${url.pathname} ${url.searchParams.get("agent")} ${url.searchParams.get("path")} ${url.searchParams.get("v")}`;
+      const box = card()!.querySelector("[data-artifact-picture]") as HTMLElement;
+      // One shape whatever the picture's, so the chat does not move when it loads.
+      seen.box = box.className.split(" ");
+      seen.hidden = `${box.getAttribute("aria-hidden")} ${box.getAttribute("tabindex")}`;
+      seen.mark = card()!.querySelector('[aria-hidden="true"].h-11') !== null;
+      seen.text = card()!.textContent ?? "";
+      box.click();
+      await eventually(() => frame() !== null, 3_000, "the page beside the chat");
+      seen.opened = true;
+    });
+    expect(seen.src).toBe("/api/control/artifacts/picture nouva artifacts/pempek/index.html ccc");
+    expect(seen.box).toEqual(expect.arrayContaining(["aspect-[16/10]", "w-full"]));
+    // Open is the way for a keyboard and a screen reader; the picture is the pointer's.
+    expect(seen.hidden).toBe("true -1");
+    expect(seen.mark).toBe(false);
+    expect(seen.text).toBe("Pempek Cek AyuMade 1 min agoOpen");
+    expect(seen.opened).toBe(true);
+  });
+
+  test("none drawn, the card keeps its mark; one that does not load leaves the card as it is without one", async () => {
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: null }), "/artifacts/check": ok(CHECKED) });
+    let none = { picture: true, mark: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => card()?.textContent?.includes("Pempek Cek Ayu") === true, 3_000, "the card");
+      none = { picture: picture() !== null, mark: card()!.querySelector('[aria-hidden="true"].h-11') !== null };
+    });
+    expect(none).toEqual({ picture: false, mark: true });
+
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: "ddd" }), "/artifacts/check": ok(CHECKED) });
+    let failed = { picture: true, mark: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => picture() !== null, 3_000, "the picture");
+      picture()!.dispatchEvent(new dom.window.Event("error") as unknown as Event);
+      await eventually(() => picture() === null, 2_000, "the picture gone");
+      failed = { picture: picture() !== null, mark: card()!.querySelector('[aria-hidden="true"].h-11') !== null };
+    });
+    expect(failed).toEqual({ picture: false, mark: true });
   });
 });
 
@@ -228,6 +280,8 @@ describe("full screen", () => {
     }
     expect(seen.opened).toBe("0");
     expect(seen.line).not.toContain("changed just now");
+    // Whose page, never the folder it is in.
+    expect(seen.line).not.toContain("artifacts/");
     expect(seen.changed).toBe("1");
     expect(seen.after).toContain("changed just now");
   });
@@ -253,6 +307,28 @@ describe("full screen", () => {
     }
     expect(seen).toEqual({ open: true, after: false, box: SHARE_ASK });
     expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
+  });
+
+  test("while a turn of its conversation works, Edit words waits and says why; once it ends, it opens", async () => {
+    // A coding CLI's turn went on minutes after the page showed its first change, and wrote it again over the words the
+    // person had saved meanwhile.
+    const running = { turn: { id: "turn_1", chatId: "c", startedAt: Date.now() - 5_000, steps: [] }, jobs: [] };
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok(running) });
+    const seen = { disabled: false, reason: "", line: "", after: true };
+    await renderPage(FULL, async () => {
+      const edit = () => view()?.querySelector<HTMLButtonElement>("[data-edit]") ?? null;
+      await eventually(() => edit()?.disabled === true && Boolean(edit()?.title), 3_000, "Edit words waiting");
+      seen.disabled = edit()!.disabled;
+      seen.reason = edit()!.title;
+      seen.line = view()!.querySelector("[data-artifact-bar]")?.textContent ?? "";
+      answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: { ...running.turn, endedAt: Date.now() }, jobs: [] }) });
+      await eventually(() => edit()?.disabled === false, 5_000, "Edit words open again");
+      seen.after = edit()!.disabled;
+    });
+    expect(seen.disabled).toBe(true);
+    expect(seen.reason).toBe("Nouva is still working on this page: Edit words opens when it is done.");
+    expect(seen.line).toContain("still working on it");
+    expect(seen.after).toBe(false);
   });
 
   test("on a phone, Edit words from the ⋯ menu puts the menu away too: it stood over the words to edit", async () => {

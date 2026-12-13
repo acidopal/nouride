@@ -93,7 +93,10 @@ async function pictureAt(path: string, maxBytes: number | undefined): Promise<Co
  */
 function whereFrom(req: TurnRequest): string {
   const chat = req.chatType === "dm" ? "DM" : req.chatType === "group" ? `group${req.roomName ? ` "${req.roomName}"` : ""}` : undefined;
+  // In a group, that the message is to it: the mention that named it is taken off, and Claude Code on a smaller model
+  // took the message for the same words just sent to another agent, or for one to nobody, and kept to that.
+  const to = req.chatType === "group" && !req.systemEvent ? "this message is to you" : undefined;
   // Only where this turn holds the tool: named to an agent with it off, the header promised a call it could not make.
   const agents = req.otherAgents?.names.length && req.toolset.get("ask_agent") ? `ask_agent: ${req.otherAgents.names.join(", ")}` : undefined;
-  return `[${[req.gateway, chat, agents].filter(Boolean).join(" · ")}] `;
+  return `[${[req.gateway, chat, to, agents].filter(Boolean).join(" · ")}] `;
 }

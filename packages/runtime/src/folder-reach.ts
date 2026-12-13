@@ -7,6 +7,7 @@
 
 import { accessSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
+import { runCommand } from "./process.ts";
 
 export type FolderReach = "missing" | "file" | "closed" | "privacy" | "read-only-mount" | "readable" | "writable";
 
@@ -62,6 +63,11 @@ export function privacyAsks(path: string): boolean {
  */
 export function privacyLetsIn(top: string, timeoutMs = 2_000): boolean {
   return runShortSync(["/bin/ls", top], timeoutMs).exitCode === 0;
+}
+
+/** `privacyLetsIn` without holding anything up while the child waits: for a look a person's question waits on. */
+export async function privacyLetsInLater(top: string, timeoutMs = 2_000): Promise<boolean> {
+  return (await runCommand(["/bin/ls", top], { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs, maxOutputBytes: 64 * 1024 })).exitCode === 0;
 }
 
 /**

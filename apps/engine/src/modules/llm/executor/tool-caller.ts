@@ -34,6 +34,7 @@ import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
+import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import type { CallRan } from "@/modules/llm/project-notes.ts";
 import type { ExecutorDeps, ToolControl, TurnRequest } from "./types.ts";
@@ -67,6 +68,9 @@ interface LentCall {
   lent: true;
   approvalWaitMs?: number;
 }
+
+/** A call whose lookup before its gate failed: refused in words, the detail in the log. */
+const LOOKUP_FAILED = "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.";
 
 export class ToolCaller {
   constructor(private readonly deps: ExecutorDeps) {}
@@ -305,6 +309,8 @@ export class ToolCaller {
 
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,
     // the question the second look puts in its place (0.8.0).
+    // What the gate needs found out first, asked without holding the daemon up: the gate itself answers at once.
+    if (!(await this.lookedUpFirst(req, call, ctx))) return { content: LOOKUP_FAILED, isError: true };
     const decided = toolset.gate(call.name, call.arguments, ctx);
     const decision = (await this.secondLookAt(req, call, tool, ctx, decided)) ?? decided;
 
@@ -469,10 +475,11 @@ export class ToolCaller {
     req.journal?.started([call.id]);
     const startedAt = Date.now();
     Object.assign(seen, { call, ctx, startedAt });
+    const output = this.outputLineOf(call);
     try {
       // Raced against the turn's stop: a tool that ignores its signal no longer holds the chat (`stopped-call.ts`).
       const result = await untilStopped(
-        tool.execute(call.arguments, approved ? { ...ctx, approved } : ctx),
+        tool.execute(call.arguments, { ...ctx, ...(approved ? { approved } : {}), ...(output ? { outputPiece: output.piece } : {}) }),
         req.signal,
         this.deps.stoppedCallGraceMs ?? STOPPED_CALL_GRACE_MS,
         { tool: call.name, agentId: agent.config.id, ...(req.turnId ? { turnId: req.turnId } : {}) },
@@ -530,7 +537,26 @@ export class ToolCaller {
       logToolThrow(log, call.name, err, { agent_id: agent.config.id, turn_id: req.turnId });
       // Sanitized: the model gets a usable summary, the log keeps the detail (§17.2 item 5).
       return { content: `Tool "${call.name}" failed: ${toUserMessage(err)}`, isError: true };
+    } finally {
+      output?.stop();
     }
+  }
+
+  /** What the call's gate needs found out first (`Tool.beforeGate`): one that fails is the call's refusal, its detail logged. */
+  private async lookedUpFirst(req: TurnRequest, call: ToolCall, ctx: ToolContext): Promise<boolean> {
+    try {
+      await req.toolset.beforeGate?.(call.name, call.arguments, ctx);
+      return true;
+    } catch (err) {
+      logToolThrow(log, call.name, err, { agent_id: ctx.agentId, turn_id: req.turnId });
+      return false;
+    }
+  }
+
+  /** A running call's last line of output, for whoever watches the turn (`commons/output-line.ts`): none with no watcher. */
+  private outputLineOf(call: ToolCall): PrintedLines | null {
+    const onActivity = this.deps.onActivity;
+    return onActivity ? new PrintedLines(new OutputLine((line) => void onActivity("output", line, { callId: call.id, name: call.name }))) : null;
   }
 
 

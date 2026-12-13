@@ -103,7 +103,7 @@ export function startBackgroundCommand(
     // as it likes, which makes an allocation that never stops worse here, not better.
     cmd: line.cmd,
     ...ownGroupSpawnOptions(),
-    cwd: opts.cwd,
+    cwd: line.cwd,
     env: opts.env,
     // `ignore`, not `inherit`: a background child must never be able to read the daemon's stdin, and
     // inheriting it would let an interactive command block forever waiting for input nobody will send.

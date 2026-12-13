@@ -19,12 +19,15 @@ pub enum Op {
     Remove,
     /// Give the agent a person's folder (`argv`: the path, then `r` or `rw`): `folders.rs`.
     Grant,
-    /// Take a folder given back (`argv`: the path).
+    /// Take a folder given back (`argv`: the path where it was given; then `at` and where the person says it is now, or
+    /// `gone` where they say it was deleted).
     Revoke,
     /// The folder to ask for, for a path the agent was refused at (`argv`: the path). Nothing is changed.
     Look,
     /// The agent's grants, as the helper keeps them. Nothing is changed.
     List,
+    /// The agent made again, or anew, by the daemon: what its removal left refusing every start as it is let go.
+    Made,
 }
 
 #[derive(Debug, Default)]
@@ -46,7 +49,9 @@ const MAX_WRITABLE: usize = 64;
 const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
 /// Ids an agent may not have, whatever the pattern says: the names `agents/` reserves, and `root`.
-const RESERVED: &[&str] = &["root", "shared", "skills"];
+/// `agents` and `creds` would be the users `nr-agents` and `nr-creds`: the names of the groups every agent and the
+/// credentials folder are given by.
+const RESERVED: &[&str] = &["root", "shared", "skills", "agents", "creds"];
 
 /// An agent id that can be a user's name: `nr-` and at most 29 more of `[a-z0-9-]`, starting with a letter or digit.
 /// Everything else names nothing — `../root`, `root`, `Nouva`, an empty id.
@@ -59,6 +64,8 @@ pub fn valid_agent(id: &str) -> bool {
             .iter()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
         && !RESERVED.contains(&id)
+        // `nr-gone-<number>` is a removed agent's kept account (`account::tombstone`).
+        && !id.strip_prefix("gone-").is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The user an agent's commands run as.
@@ -78,6 +85,7 @@ impl Request {
             Some(Op::Revoke) => "revoke",
             Some(Op::Look) => "look",
             Some(Op::List) => "list",
+            Some(Op::Made) => "made",
         };
         write_frame(out, frame::OP, op.as_bytes())?;
         write_frame(out, frame::AGENT, self.agent.as_bytes())?;
@@ -135,6 +143,7 @@ impl Request {
                         b"revoke" => Op::Revoke,
                         b"look" => Op::Look,
                         b"list" => Op::List,
+                        b"made" => Op::Made,
                         other => return Err(format!("no such operation: {}", String::from_utf8_lossy(other))),
                     })
                 }
@@ -205,20 +214,29 @@ impl Request {
     }
 }
 
-/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`); a list
-/// names none.
+/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`); a revoke
+/// may say where the folder is now (`at` and its full path) or that it is gone; a list names none.
 fn folder_arguments(request: &Request) -> Result<(), String> {
+    let argv = &request.argv;
     let wanted = match request.op {
         Some(Op::Grant) => 2,
-        Some(Op::Revoke) | Some(Op::Look) => 1,
-        Some(Op::List) if request.argv.is_empty() => return Ok(()),
+        Some(Op::Revoke) => match argv.get(1).map(Vec::as_slice) {
+            None => 1,
+            Some(b"gone" | b"drive-gone") => 2,
+            Some(b"at") if argv.get(2).is_some_and(|now| now.first() == Some(&b'/')) => 3,
+            Some(_) => {
+                return Err("a folder taken back is said to be at a full path now, gone, or on a drive gone".into())
+            }
+        },
+        Some(Op::Look) => 1,
+        Some(Op::List) if argv.is_empty() => return Ok(()),
         Some(Op::List) => return Err("a list names no folder".into()),
         _ => return Ok(()),
     };
-    if request.argv.len() != wanted || request.argv[0].first() != Some(&b'/') {
+    if argv.len() != wanted || argv[0].first() != Some(&b'/') {
         return Err("a folder is named by its full path, once".into());
     }
-    if wanted == 2 && crate::folder_record::Access::parse(&request.argv[1]).is_none() {
+    if request.op == Some(Op::Grant) && crate::folder_record::Access::parse(&argv[1]).is_none() {
         return Err("a folder is given to read (r) or to read and write (rw)".into());
     }
     Ok(())
@@ -230,7 +248,16 @@ mod tests {
 
     #[test]
     fn an_agent_id_is_a_user_name_or_nothing() {
-        for ok in ["nouva", "nix", "a", "agent-2", "0day", "a2345678901234567890123456789"] {
+        for ok in [
+            "nouva",
+            "nix",
+            "a",
+            "agent-2",
+            "0day",
+            "a2345678901234567890123456789",
+            "gone-fishing",
+            "gone-",
+        ] {
             assert!(valid_agent(ok), "{ok}");
         }
         for bad in [
@@ -239,6 +266,9 @@ mod tests {
             "root",
             "shared",
             "skills",
+            "gone-940",
+            "agents",
+            "creds",
             "Nouva",
             "nou va",
             "-x",
@@ -354,6 +384,24 @@ mod tests {
             assert!(Request::read_from(&mut wire(&[v1, (frame::OP, op), agent, path, end]).as_slice()).is_ok());
             assert!(refusal(&[v1, (frame::OP, op), agent, end]).contains("full path, once"));
         }
+        // A revoke may say where the folder is now, that it is gone, or that its drive is; nothing else.
+        let revoke = (frame::OP, &b"revoke"[..]);
+        let (at, gone) = ((frame::ARG, &b"at"[..]), (frame::ARG, &b"gone"[..]));
+        let drive_gone = (frame::ARG, &b"drive-gone"[..]);
+        let now = (frame::ARG, &b"/srv/moved"[..]);
+        for ok in [
+            vec![v1, revoke, agent, path, at, now, end],
+            vec![v1, revoke, agent, path, gone, end],
+            vec![v1, revoke, agent, path, drive_gone, end],
+        ] {
+            assert!(Request::read_from(&mut wire(&ok).as_slice()).is_ok());
+        }
+        assert!(refusal(&[v1, revoke, agent, path, at, end]).contains("at a full path now, gone, or on a drive gone"));
+        assert!(refusal(&[v1, revoke, agent, path, at, (frame::ARG, &b"moved"[..]), end]).contains("full path now"));
+        assert!(refusal(&[v1, revoke, agent, path, (frame::ARG, &b"rw"[..]), end]).contains("on a drive gone"));
+        assert!(refusal(&[v1, revoke, agent, path, drive_gone, now, end]).contains("full path, once"));
+        assert!(refusal(&[v1, revoke, agent, path, gone, now, end]).contains("full path, once"));
+        assert!(refusal(&[v1, (frame::OP, &b"look"[..]), agent, path, gone, end]).contains("full path, once"));
         // Never for a name that is no agent's.
         assert!(refusal(&[
             v1,

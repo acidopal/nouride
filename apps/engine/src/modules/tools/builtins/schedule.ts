@@ -74,10 +74,12 @@ const ONCE_AND_FOR = "Add `once` when it should tell one time and then stop, and
  */
 const TOLD_WHEN = "To be told when something happens, a `script` that prints only once it has and exits 0 until then (`if`, not `&&`), with `once`.";
 
+// An automation, said so first and last: asked for a small mission ("misi kecil"), an agent on a coding CLI proposed one
+// of these, to be started by hand, and told the person a mission draft was made.
 const DESCRIPTION =
-  "Propose work that runs later: on a schedule, when a webhook is called, or when a person starts it. It stays off " +
-  "until a person turns it on from the card this posts here. Say so in one line. Use it for anything asked at a time " +
-  "or again and again. The cheapest that does the job: `text` is sent as written, `command` runs a shell line, " +
+  "Propose an automation, never a mission: work that runs later, on a schedule, when a webhook is called, or when a " +
+  "person starts it. It stays off until a person turns it on from the card this posts here. For what is asked at a " +
+  "time or again and again; a mission asked for, however small, is `mission`. The cheapest that does the job: `text` is sent as written, `command` runs a shell line, " +
   "`script` runs a program you write, `prompt` is one turn of yours, `mission` is long work that is checked. " +
   SCRIPT_OR_PROMPT +
   " Several in order are `steps`. " +
@@ -493,7 +495,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         const page = options.linkFor?.(ctx, { kind: "schedule", job: job.id });
         return {
           content:
-            `Proposed as ${job.id}.${elsewhere ? ` Each run's result goes to ${describeAddress(options.chats(agentId), elsewhere)}, not here.` : ""} It stays off until a person turns it on ` +
+            `Proposed as ${job.id}, an automation, not a mission.${elsewhere ? ` Each run's result goes to ${describeAddress(options.chats(agentId), elsewhere)}, not here.` : ""} It stays off until a person turns it on ` +
             (posted ? "from its card here" : "from the Automations page (its card could not be posted here)") +
             `. Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
           isError: false,

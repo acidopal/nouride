@@ -515,10 +515,21 @@ describe("auto-backgrounding long-running commands", () => {
     expect(waitSeconds(["gh", "run", "view", "1"])).toBe(0);
   });
 
-  test("an explicit long timeout outranks a quick-looking flag", () => {
-    // The model saying "this takes three minutes" is better evidence than the shape of the argv, and
-    // it is about the command as a whole.
-    expect(shouldAutoBackground(["make", "--dry-run"], 180_000, true)).toBe(true);
+  test("a timeout past what a foreground command may wait outranks a quick-looking flag; one under it is a kill limit", () => {
+    // Asking for more than a turn holds is better evidence than the shape of the argv, and it is about the command as
+    // a whole.
+    expect(shouldAutoBackground(["make", "--dry-run"], 300_000, true)).toBe(true);
+    // Under it, a limit given to be safe: at 120000 and up a one-second render became a job, and the turn it ended never
+    // sent the round's pictures to the chat (walked in Telegram).
+    expect(shouldAutoBackground(["make", "--dry-run"], 180_000, true)).toBe(false);
+    expect(shouldAutoBackground(["node", "render.mjs"], 120_000, true)).toBe(false);
+    expect(shouldAutoBackground(["node", "render.mjs"], 240_000, true)).toBe(false);
+    expect(shouldAutoBackground(["node", "render.mjs"], 240_001, true)).toBe(true);
+  });
+
+  test("`timeout_ms` says what it does past its most: a background job, as the rule decides", () => {
+    const timeout = (createExecTool(base).definition.parameters as { properties: { timeout_ms: { description: string } } }).properties.timeout_ms.description;
+    expect(timeout).toContain("max 240000: more runs it as a background job.");
   });
 
   test("`-n` is a dry run only where it means one", () => {
@@ -568,7 +579,7 @@ describe("auto-backgrounding long-running commands", () => {
     const asked = { ...ctx(), askedBy: "nix" };
 
     // A wait that would have gone to the background runs here, and its output is read.
-    const waited = await tool.execute({ command: ["pwd"], timeout_ms: 180_000 }, asked);
+    const waited = await tool.execute({ command: ["pwd"], timeout_ms: 300_000 }, asked);
     expect(started).toEqual([]);
     expect(waited.content).toContain(agentDir);
     expect(waited.metadata?.background).toBeUndefined();
@@ -588,7 +599,7 @@ describe("auto-backgrounding long-running commands", () => {
     expect(killed.content).toContain("its end is reported to nix, which asked you");
 
     // The same calls in an agent's own turn are as before.
-    const own = await tool.execute({ command: ["pwd"], timeout_ms: 180_000 }, ctx());
+    const own = await tool.execute({ command: ["pwd"], timeout_ms: 300_000 }, ctx());
     expect(own.content).toContain("chosen automatically");
   });
 
@@ -614,7 +625,7 @@ describe("auto-backgrounding long-running commands", () => {
       startJob: () => ({ id: "job_1", logPath: "/tmp/job_1.log" }),
     });
 
-    const result = await tool.execute({ command: ["pwd"], timeout_ms: 180_000, background: false }, ctx());
+    const result = await tool.execute({ command: ["pwd"], timeout_ms: 300_000, background: false }, ctx());
 
     expect(result.isError).toBe(false);
     expect(result.content).toContain(agentDir);
@@ -726,7 +737,7 @@ describe("auto-backgrounding long-running commands", () => {
 
   test("falls back to the foreground when jobs are unavailable", async () => {
     const tool = createExecTool(base);
-    const result = await tool.execute({ command: ["pwd"], timeout_ms: 180_000 }, ctx());
+    const result = await tool.execute({ command: ["pwd"], timeout_ms: 300_000 }, ctx());
     expect(result.isError).toBe(false);
     expect(result.content).toContain(agentDir);
     expect(result.metadata?.background).toBeUndefined();

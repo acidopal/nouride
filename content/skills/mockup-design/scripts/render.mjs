@@ -21,14 +21,17 @@
 //                                              one picture is too small to judge. -1 is what a frame holds
 //   home-desktop-check.png                     the page with each finding outlined in red and numbered as in the list
 //   check.json                                 the findings, for a program
-// and prints, per screen and width, each finding. Exit 0 when nothing was found, 4 when something was (the files are
+// and, beside the first screen's file (index.html where it is one of them) in artifacts/<name>/, preview.png: its first
+// window at a desktop's width, the picture on the page's card in the dashboard's chat. Nothing else is written beside a
+// screen.
+// It prints, per screen and width, each finding. Exit 0 when nothing was found, 4 when something was (the files are
 // written either way), 1 bad arguments, 2 a screen cannot be loaded, 3 Playwright or a browser missing.
 //
 // What is measured, and why each number, is in judge.mjs beside this file. None of it is about how a page looks.
 
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { drawFrames, isColour } from "./frame.mjs";
 import { FIXES, VIEWPORTS, judge, whereInFile } from "./judge.mjs";
@@ -393,6 +396,14 @@ for (const screen of screens) {
     results.push({ screen: screen.name, width: pass.width, dark: pass.dark, label, title: facts.page.title, tall, windows, read, check, findings, texts: facts.texts.length });
   }
 }
+// preview.png is written only for a page in a folder of its own under an artifacts/ folder, as the dashboard reads it.
+const inArtifacts = (file) => dirname(resolve(file)).split(sep).slice(0, -1).includes("artifacts");
+// The picture on the page's card: the first screen's first window, light, at a desktop's width where one was drawn.
+// A screen given as an address has no folder of its own to put it in.
+const coverScreen = screens.find((screen) => screen.name === "index") ?? screens[0];
+const cover = results.filter((r) => r.screen === coverScreen.name && !r.dark).sort((a, b) => Number(b.width === "desktop") - Number(a.width === "desktop"))[0]?.read[0];
+const preview = cover && !isAddress(coverScreen.from) && inArtifacts(coverScreen.from) ? join(dirname(coverScreen.from), "preview.png") : null;
+if (preview) copyFileSync(cover, preview);
 // The devices, where they were asked for: each screen's first window at a phone's width and at a desktop's, as it
 // was just drawn (not the dark pass), with the browser that drew it.
 const framed = [];
@@ -421,6 +432,7 @@ let total = 0;
 const kinds = new Set();
 console.log(`${screens.length} screen(s), each at ${opt.widths.map((w) => `${w} ${VIEWPORTS[w].width}x${VIEWPORTS[w].height}`).join(" and ")}${opt.dark ? ", light and dark" : ""}`);
 console.log(`wrote ${out}/: NAME-WIDTH.png (the whole page), NAME-WIDTH-N.png (one window each), check.json${framed.length ? ", NAME-phone.png, NAME-laptop.png, NAME-devices.png (the first window in a device)" : ""}`);
+if (preview) console.log(`wrote ${preview}: the picture on the page's card in the dashboard's chat`);
 for (const r of results) {
   const head = `${r.screen} at ${r.width}${r.dark ? ", dark" : ""} (${VIEWPORTS[r.width].width} wide, ${r.tall}px tall)`;
   if (!r.findings.length) { console.log(`${head}: nothing measured wrong`); continue; }

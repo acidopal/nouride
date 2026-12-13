@@ -15,7 +15,8 @@
 //   sheet.png           every slide small, 4 to a row - the whole deck in one picture
 //   notes.md            the speaker notes, slide by slide
 //   check.json          the findings, for a program
-// and prints, per slide: its title, its word count, and each finding. Exit 0 when nothing was found, 4 when something
+// and preview.png beside a deck in artifacts/<name>/, slide 1 again: the picture on the deck's card in the dashboard's chat. It prints,
+// per slide: its title, its word count, and each finding. Exit 0 when nothing was found, 4 when something
 // was (the files are written either way), 1 bad arguments, 2 the deck cannot be loaded, 3 Playwright or a browser missing.
 //
 // Measured on every slide:
@@ -33,8 +34,8 @@
 // And once for the deck: which of the fonts the deck asks for are not on this machine (the next one in the list is used).
 
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const W = 1280, H = 720;
@@ -299,6 +300,11 @@ if (!opt.only) {
   rmSync(sheetHtml, { force: true });
 }
 await browser.close();
+// preview.png is written only for a page in a folder of its own under an artifacts/ folder, as the dashboard reads it.
+const inArtifacts = (file) => dirname(resolve(file)).split(sep).slice(0, -1).includes("artifacts");
+// The deck's card shows its first slide, where this run drew it.
+const preview = inArtifacts(deck) && results.some((r) => r.n === 1 && (!opt.only || opt.only.has(1))) ? join(dirname(deck), "preview.png") : null;
+if (preview) copyFileSync(join(out, "slide-01.png"), preview);
 
 writeFileSync(join(out, "notes.md"), results.map((r) => `## ${r.n}. ${r.title || "(no title)"}\n\n${r.notes || "(no notes)"}\n`).join("\n"));
 writeFileSync(join(out, "check.json"), JSON.stringify(results.map(({ n, title, words, findings }) => ({ n, title, words, findings: findings.map(({ kind, what }) => ({ kind, what })) })), null, 1));
@@ -307,6 +313,7 @@ writeFileSync(join(out, "check.json"), JSON.stringify(results.map(({ n, title, w
 let total = 0;
 console.log(`${results.length} slide(s) from ${deck}`);
 console.log(`wrote ${out}/: ${opt.pdf ? "deck.pdf, " : ""}slide-NN.png${opt.only ? "" : ", sheet.png"}, notes.md, check.json`);
+if (preview) console.log(`wrote ${preview}: slide 1, the picture on the deck's card in the dashboard's chat`);
 for (const r of results) {
   if (opt.only && !opt.only.has(r.n)) continue;
   const head = `slide ${r.n} "${r.title.slice(0, 60) || "(no title)"}" - ${r.words} words${r.notes ? "" : ", no notes"}`;

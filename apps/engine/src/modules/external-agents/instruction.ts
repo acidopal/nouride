@@ -58,14 +58,15 @@ const LEFT_RUNNING =
  * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
  * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
  * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
- * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: the
- * link its own with the `nouride` tool, the daemon's under its reply without (`DAEMON_LINKS_PAGE`).
+ * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: which
+ * pictures its skill says (a diagram one, a mockup two); the link its own with the `nouride` tool, the daemon's under
+ * its reply without (`DAEMON_LINKS_PAGE`).
  */
 const cliPages = (nouride: boolean): string =>
   "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
   "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
   `${SAY_WHAT_IT_SHOWS}. ` +
-  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
+  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -158,6 +159,13 @@ export function foldersLine(own: string, write: readonly string[], read: readonl
 export const BEHIND_ENTRY =
   "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
 
+/**
+ * A mission asked for is a mission, whatever its size: asked for "misi kecil", Codex proposed an automation started by
+ * hand (`schedule`) and said a mission draft was made. The rule before it says short work is not a mission's, which a model
+ * read against "small".
+ */
+const MISSION_NOT_SCHEDULE = 'A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.';
+
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -172,6 +180,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
+
 function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; asks: boolean; notes: boolean; schedules: boolean; attachments: boolean; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean; folders?: string }): string {
   const lines = [
     BEGIN,
@@ -200,7 +209,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
-    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
+    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS} ${MISSION_NOT_SCHEDULE}`] : []),
   ];
   const files: [string, string | undefined][] = [["IDENTITY.md", input.persona.identity], ["SOUL.md", input.persona.soul], ["AGENTS.md", input.persona.agents], ["MEMORY.md", input.persona.memory]];
   for (const [name, file] of files) {

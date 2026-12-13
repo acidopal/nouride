@@ -92,6 +92,8 @@ export interface Pulse {
   gatewayId?: string;
   chatId?: string;
   text: string;
+  /** The running call a line of output is of (`output`, 1.11); absent on a model call's `thinking`. */
+  callId?: string;
 }
 
 export interface EventsPort {

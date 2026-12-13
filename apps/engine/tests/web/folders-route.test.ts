@@ -45,11 +45,11 @@ const helper: FolderHelper = {
     asked.push(`grant ${agentId} ${path}${readOnly ? " read" : ""}`);
     return answer.grant;
   },
-  revoke: async (agentId, path) => {
-    asked.push(`revoke ${agentId} ${path}`);
+  revoke: async (agentId, path, now) => {
+    asked.push(`revoke ${agentId} ${path}${!now ? "" : "at" in now ? ` now-at ${now.at}` : "driveGone" in now ? " drive-gone" : " gone"}`);
     return answer.revoke;
   },
-  look: () => ({ how: "folder", folder: project, has: null }),
+  look: async () => ({ how: "folder", folder: project, has: null }),
   reaches: async () => answer.reaches,
   list: async () => answer.list,
 };
@@ -100,7 +100,7 @@ beforeEach(async () => {
   files = new FileService({ agentsDir, configPath: join(dir, "config.toml"), registry, config, audit });
   asked = [];
   restarts = [];
-  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked" }, reaches: true, list: [] };
+  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked", stuck: 0 }, reaches: true, list: [] };
   app = appFor({ kind: "users", helper });
 });
 afterEach(() => {
@@ -217,12 +217,82 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   });
 
   test("what the helper gave and no line names is on the card, and Remove takes it back with no line to take", async () => {
-    answer.list = [{ path: "/srv/old", access: "read" }];
+    answer.list = [{ path: "/srv/old", access: "read", stuck: 0, moved: false, offline: false }];
     expect((await list()).folders).toEqual([{ path: "/srv/old", access: "read", state: "stray", said: "Nix was let into /srv/old, which its settings no longer name. Remove takes it back.", fix: null }]);
     const res = await remove("/srv/old");
     expect(res.status).toBe(200);
     expect(asked).toEqual(["revoke nix /srv/old"]);
     expect(packText()).toBe(PACK);
+  });
+
+  test("what the agent made that could not be handed over keeps the folder on its card, said once, until Remove hands it over", async () => {
+    await add(project);
+    answer.revoke = { how: "revoked", stuck: 3 };
+    const res = await remove(project);
+    expect(res.status).toBe(409);
+    const said = `3 things Nix made in ${project} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+    expect(((await res.json()) as { error: string; plain: string }).error).toBe(said);
+    // Off its settings, as asked, and on its card for what is left: the helper keeps the grant.
+    expect(packText()).toBe(PACK);
+    answer.list = [{ path: project, access: "write", stuck: 3, moved: false, offline: false }];
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "stuck", said, fix: null }]);
+    answer.revoke = { how: "revoked", stuck: 0 };
+    answer.list = [];
+    expect((await remove(project)).status).toBe(200);
+    expect((await list()).folders).toEqual([]);
+  });
+
+  test("a folder on a drive not connected is said so, and Remove keeps it until the drive is back", async () => {
+    await add(project);
+    answer.list = [{ path: project, access: "write", stuck: 0, moved: false, offline: true }];
+    // The card's row in its own words, with no flag of the command line's: its button is the way.
+    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead.`;
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "offline", said, fix: null }]);
+    answer.revoke = { how: "offline" };
+    const kept = await remove(project);
+    expect(kept.status).toBe(409);
+    const body = (await kept.json()) as { error: string; plain: string };
+    expect(body.error).toBe(`${said.slice(0, -1)} (--drive-gone).`);
+    expect(body.plain).toBe(`${project} is on a drive that is not connected now. Connect it, then press Remove again.`);
+    expect(packText()).toContain(project);
+  });
+
+  test("a folder moved since it was given is said so, taken back where it is found, and asked where it is when it is not", async () => {
+    await add(project);
+    answer.list = [{ path: project, access: "write", stuck: 0, moved: true, offline: false }];
+    const said = `${project} is not where Nix was let into it: moved, renamed or deleted. Remove looks for where it went.`;
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "moved", said, fix: null }]);
+    // Not found: nothing changed, the line kept, and the person asked where it is now.
+    answer.revoke = { how: "moved" };
+    const lost = await remove(project);
+    expect(lost.status).toBe(409);
+    const body = (await lost.json()) as { error: string; plain: string };
+    expect(body.error).toBe(`${project}, which Nix was let into, was moved and is not found: say where it is now (--now-at <path>), or that it was deleted (--gone).`);
+    expect(body.plain).toBe(`${project} was moved since Nix was let into it, and is not found. Say where it is now, or that it was deleted.`);
+    expect(packText()).toContain(project);
+    // Where the person says it is: only that very folder is taken back there, the helper's word.
+    answer.revoke = { how: "refused", why: `/srv/elsewhere is not the folder the agent was let into as ${project}.` };
+    const wrong = await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=${encodeURIComponent("/srv/elsewhere")}`);
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as { plain: string }).plain).toBe(`/srv/elsewhere is not the folder the agent was let into as ${project}.`);
+    answer.revoke = { how: "revoked", stuck: 0, at: "/srv/projects-2026" };
+    const found = await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=${encodeURIComponent("/srv/projects-2026/")}`);
+    expect(found.status).toBe(200);
+    expect(((await found.json()) as { said: string }).said).toBe(`Nix no longer works in ${project}, found moved to /srv/projects-2026.`);
+    expect(packText()).toBe(PACK);
+    expect(asked.slice(1)).toEqual([`revoke nix ${project}`, `revoke nix ${project} now-at /srv/elsewhere`, `revoke nix ${project} now-at /srv/projects-2026`]);
+    // Gone, said so; both at once, or a place that is not a full path, are no request.
+    await add(project);
+    answer.revoke = { how: "revoked", stuck: 0 };
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1`)).status).toBe(200);
+    expect(asked.at(-1)).toBe(`revoke nix ${project} gone`);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1&now-at=%2Fsrv`)).status).toBe(400);
+    // A drive gone for good, said so: passed on as that; with another of them, no request.
+    await add(project);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&drive-gone=1`)).status).toBe(200);
+    expect(asked.at(-1)).toBe(`revoke nix ${project} drive-gone`);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&drive-gone=1&gone=1`)).status).toBe(400);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=srv`)).status).toBe(400);
   });
 
   test("a grant whose answer never came is not named as given; one whose line cannot be written is taken back", async () => {
@@ -277,31 +347,31 @@ describe("where the agents share Nouride's own user, the folder is named and wha
       chmodSync(closed, 0o000);
       const rows = (await list()).folders;
       chmodSync(closed, 0o700);
-      const installer = "Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.";
-      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Nouride runs as nouride here, and nouride is not let into ${join(closed, "inside")}. ${installer}`, fix: null });
+      const installer = "until Nouride is installed with its installer, which lets each agent in as its own user.";
+      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Every agent here runs as nouride, which cannot open ${join(closed, "inside")} ${installer}`, fix: null });
       // One Nouride's user cannot reach is not given at all: nothing here could let the agent in, so it is said, not named.
       const shut = join(dir, "shut");
       mkdirSync(shut, { mode: 0o500 });
       const refused = await add(shut);
       chmodSync(shut, 0o700);
       expect(refused.status).toBe(400);
-      expect(((await refused.json()) as { plain: string }).plain).toBe(`Nouride runs as nouride here, and nouride is not let into ${shut}. ${installer}`);
+      expect(((await refused.json()) as { plain: string }).plain).toBe(`Every agent here runs as nouride, which cannot open ${shut} ${installer}`);
       expect(registry.get("nix")?.config.workspaceRoots).not.toContain(shut);
     }
     expect(asked).toEqual([]);
   });
 
-  test("the folder to ask for is the repository a path is in, else the nearest folder that is there", () => {
+  test("the folder to ask for is the repository a path is in, else the nearest folder that is there", async () => {
     const folders = new Folders({ registry, files, host: { kind: "shared", user: "nouride" }, places: { nouride: join(dir, "install", ".nouride"), workspaceDir: join(dir, "install", ".nouride", "workspace") } });
     mkdirSync(join(project, "app", ".git"), { recursive: true });
-    expect(folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
-    expect(folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+    expect(await folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
+    expect(await folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
     if (process.getuid?.() === 0) return;
     // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
     const shut = join(dir, "shut-look");
     mkdirSync(shut, { mode: 0o500 });
-    expect(folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Nouride runs as nouride here, and nouride is not let into ${shut}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.` });
-    expect(folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
+    expect(await folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Every agent here runs as nouride, which cannot open ${shut} until Nouride is installed with its installer, which lets each agent in as its own user.` });
+    expect(await folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
     chmodSync(shut, 0o700);
   });
 

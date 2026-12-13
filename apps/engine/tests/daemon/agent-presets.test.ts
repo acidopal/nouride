@@ -146,7 +146,8 @@ describe("creating an agent from a preset", () => {
 
   test("each preset has a starting SOUL, written when the form sends none, and the person's own kept (0.8.1)", async () => {
     // Nobody should have to write a system prompt to make an agent.
-    for (const preset of PRESETS) expect(preset.soul).toContain("Answer in the language you are spoken to in.");
+    // Its language and its tone: how an agent talks is its SOUL.md's, and a preset's follows the person writing.
+    for (const preset of PRESETS) expect(preset.soul).toContain("- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.");
     const { setup } = await service();
     await setup.createAgent(input("scout", { preset: "researcher", systemPrompt: "  " }));
     expect(await readTextFile(join(agentsDir, "scout", "SOUL.md"))).toBe(`# SOUL\n\n${presetOf("researcher").soul}\n`);

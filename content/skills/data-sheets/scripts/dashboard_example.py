@@ -298,7 +298,7 @@ def main() -> None:
     print(f"wrote {a.out} ({int(SIZE_IN[0] * DPI)}x{int(SIZE_IN[1] * DPI)} px)")
     if a.page:
         # The same figure as the PNG, so the page and the picture a chat app is sent show one thing.
-        svgpage.write_page(a.page, svgpage.figure_svg(fig, th["bg"]), title=title, lang=fmt.tag, source=os.path.basename(a.file), background=th["bg"], color=th["fg"])
+        svgpage.write_page(a.page, svgpage.figure_svg(fig, th["bg"]), png=a.out, title=title, lang=fmt.tag, source=os.path.basename(a.file), background=th["bg"], color=th["fg"])
         print(f"wrote the page {a.page}: the dashboard inline as SVG, the same figure as the PNG")
     print("next: `read` the PNG and do the look-check (references/charts.md) before sending it")
 

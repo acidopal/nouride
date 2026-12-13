@@ -58,7 +58,11 @@ function isVideo(file: TurnAttachment): boolean {
   return file.mimeType.startsWith("video/") || file.kind === "video";
 }
 
-function ImageTile({ src, file, onOpen }: { src: string; file: TurnAttachment; onOpen: () => void }) {
+/**
+ * A picture of a message, not one of an album: it opens on the preview page, as a PDF or any other file does. It opened a
+ * lightbox first, and only that box's "open" reached the page with the picture's name, size and download.
+ */
+function ImageTile({ src, file }: { src: string; file: TurnAttachment }) {
   const [broken, setBroken] = useState(false);
 
   if (broken) {
@@ -71,23 +75,17 @@ function ImageTile({ src, file, onOpen }: { src: string; file: TurnAttachment; o
   }
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
+    <ToView
+      src={src}
+      name={file.name}
       className="group relative rounded-xl overflow-hidden border border-base-content/[0.12] bg-base-200/50 hover:border-primary/40 transition-colors"
       title={`${file.name}${file.bytes === undefined ? "" : ` · ${formatBytes(file.bytes)}`}`}
     >
-      <img
-        src={src}
-        alt={file.name}
-        loading="lazy"
-        onError={() => setBroken(true)}
-        className="max-h-48 max-w-[260px] object-cover block cursor-zoom-in"
-      />
+      <img src={src} alt={file.name} loading="lazy" onError={() => setBroken(true)} className="max-h-48 max-w-[260px] object-cover block" />
       <span className="absolute inset-x-0 bottom-0 px-2 py-1 bg-black/55 text-white text-[10px] font-mono truncate opacity-0 group-hover:opacity-100 transition-opacity">
         {file.name}
       </span>
-    </button>
+    </ToView>
   );
 }
 
@@ -230,8 +228,8 @@ export function AttachmentList({
     return src && !broken.has(src) && (isImage(file) || isVideo(file)) ? [{ src, name: file.name, video: !isImage(file) }] : [];
   });
   const album = media.length > 1;
-  // The gallery is the album where there is one, and else the one picture: a video alone plays where it is.
-  const pictures = album ? media : media.filter((one) => !one.video);
+  // The gallery is the album's: a picture alone opens on the preview page, and a video alone plays where it is.
+  const pictures = album ? media : [];
   const inAlbum = new Set(album ? media.map((one) => one.src) : []);
   const below = files.flatMap((file, index) => {
     const src = api.attachmentUrl(sessionId, file);
@@ -259,12 +257,7 @@ export function AttachmentList({
           {below.map(({ file, index, src }) => {
             if (isImage(file) && src) {
               return (
-                <ImageTile
-                  key={`${file.name}-${index}`}
-                  src={src}
-                  file={file}
-                  onOpen={() => setOpen(pictures.findIndex((picture) => picture.src === src))}
-                />
+                <ImageTile key={`${file.name}-${index}`} src={src} file={file} />
               );
             }
             if (isAudio(file) && src) {

@@ -135,8 +135,10 @@ describe("proposing one that watches", () => {
 describe("proposing", () => {
   test("the tool tells the model when to reach for it, the cheapest kind first, and that a person turns it on", () => {
     const words = tool.definition.description;
-    expect(words).toContain("Use it for anything asked at a time or again and again.");
-    expect(words).toContain("It stays off until a person turns it on from the card this posts here. Say so in one line.");
+    // An automation, said first: asked for a small mission, a coding CLI agent proposed one and called it a mission draft.
+    expect(words).toStartWith("Propose an automation, never a mission: work that runs later");
+    expect(words).toContain("For what is asked at a time or again and again; a mission asked for, however small, is `mission`.");
+    expect(words).toContain("It stays off until a person turns it on from the card this posts here.");
     expect(words).toContain("The cheapest that does the job: `text` is sent as written");
     expect(words).toContain("propose it again with `replaces`");
   });

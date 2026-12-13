@@ -52,6 +52,8 @@ export const codex: CliRow = {
     "When a command needs the network, or failed for want of it, run it again asking for escalated permissions for that one command, with a line saying why: " +
     "the person is asked, and it runs on their yes. Do that before you say something could not be reached or done.",
   steering: true,
+  // Its transport's own warnings, passed on as the agent's words above its answer, and as the chat's preview line.
+  notice: /^\s*(?:Warning: )?(?:Falling back from WebSockets to HTTPS transport|stream disconnected before completion)[^\n]*(?:\n|$)/,
   instructionFile: "AGENTS.md",
   // A person's own override file beside it is read in its place, as Codex's documentation says.
   profileInstructionFile: "AGENTS.md",

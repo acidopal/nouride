@@ -32,7 +32,7 @@ const log = createLogger("control.agent-delete");
 /** What the delete reaches of the daemon: the control routes' own, and the agents' users (`boot/agent-users.ts`). */
 export type AgentDeleteDeps = Pick<
   ControlDeps,
-  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit"
+  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders"
 > & {
   /** The agent's connections to its connectors, closed with it. */
   mcp?: { disconnectAgent(agentId: string): Promise<void> | void } | undefined;
@@ -42,7 +42,7 @@ export type AgentDeleteDeps = Pick<
   ownUsers?: (() => boolean) | undefined;
 };
 
-export type Refused = { error: string; why: "missing" | "orchestrator"; plain: string };
+export type Refused = { error: string; why: "missing" | "orchestrator" | "moved"; plain: string };
 
 /** The words for an agent that is the orchestrator, the same wherever the refusal is shown. */
 const ORCHESTRATOR = "You need at least an orchestrator. Make another agent the orchestrator first.";
@@ -51,6 +51,33 @@ function refusal(deps: Pick<AgentDeleteDeps, "ctx" | "registry">, agentId: strin
   if (!deps.registry.get(agentId)) return { error: `no agent "${agentId}"`, why: "missing", plain: "This agent is not there any more. Reload the page." };
   if (deps.ctx.config.daemon.orchestrator === agentId) return { error: ORCHESTRATOR, why: "orchestrator", plain: ORCHESTRATOR };
   return null;
+}
+
+/**
+ * A folder given to the agent and moved since, kept by the helper: its rights went with it, and a delete would keep the
+ * agent's user for it with no card left to say where it went. Remove on the Folders card looks for it, or asks.
+ */
+async function movedRefusal(deps: Pick<AgentDeleteDeps, "folders" | "registry">, agentId: string): Promise<Refused | null> {
+  const rows = (await deps.folders?.list(agentId)) ?? [];
+  const name = deps.registry.get(agentId)?.config.displayName ?? agentId;
+  // On a drive not connected: its rights come back with the drive, so it is connected and removed first.
+  const offline = rows.filter((row) => row.state === "offline").map((row) => row.path);
+  if (offline.length > 0) {
+    const one = offline.length === 1;
+    return {
+      error: `${agentId} was let into ${offline.join(" and ")}, on a drive not connected now: connect it, then remove ${one ? "it" : "them"} from its folders first`,
+      why: "moved",
+      plain: `${offline.join(" and ")} ${one ? "is" : "are"} on a drive that is not connected now. Connect it, then remove ${one ? "it" : "them"} on ${name}'s Folders card first.`,
+    };
+  }
+  const moved = rows.filter((row) => row.state === "moved").map((row) => row.path);
+  if (moved.length === 0) return null;
+  const one = moved.length === 1;
+  return {
+    error: `${agentId} was let into ${moved.join(" and ")}, moved since: remove ${one ? "it" : "them"} from its folders first`,
+    why: "moved",
+    plain: `${moved.join(" and ")} ${one ? "was" : "were"} moved since ${name} was let in. Remove ${one ? "it" : "them"} on ${name}'s Folders card first: Remove looks for where ${one ? "it" : "they"} went.`,
+  };
 }
 
 /** Whether a step of a job is given to `agentId`: its own turn or mission, or one of those started together. */
@@ -112,7 +139,7 @@ function counts(deps: AgentDeleteDeps, agentId: string): Counts {
 
 /** What a delete would take, for the dialog that asks: counted, and its folders weighed. Refused for the orchestrator. */
 export async function summarize(deps: AgentDeleteDeps, agentId: string): Promise<AgentDeletion | Refused> {
-  const refused = refusal(deps, agentId);
+  const refused = refusal(deps, agentId) ?? (await movedRefusal(deps, agentId));
   if (refused) return refused;
   const agent = deps.registry.get(agentId)!;
   return {
@@ -159,7 +186,7 @@ async function endWork(deps: AgentDeleteDeps, agentId: string, by: string): Prom
  * `notes`, since half a delete put back is not something this can do.
  */
 export async function deleteAgent(deps: AgentDeleteDeps, agentId: string, by: string): Promise<AgentDeleted | Refused> {
-  const refused = refusal(deps, agentId);
+  const refused = refusal(deps, agentId) ?? (await movedRefusal(deps, agentId));
   if (refused) return refused;
   const took = counts(deps, agentId);
   const paths = folders(deps, agentId);

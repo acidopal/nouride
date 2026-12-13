@@ -1,13 +1,15 @@
 /**
  * The folders an agent works in beside its own, on its Workspace tab. Each row says whether the agent reaches it, and
  * the daemon's own sentence where it does not, with the one way on (Fix lets the agent in again, Check looks again after
- * a switch in macOS). An admin adds and removes folders; anyone who sees the agent sees the list.
+ * a switch in macOS). An admin adds and removes folders; anyone who sees the agent sees the list. A folder moved since
+ * it was given is looked for by Remove; not found, the row asks where it is now, or whether it was deleted.
  */
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Folder, Plus } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { ApiError } from "@/commons/lib/api.client";
 import type { AgentFolder } from "@nouride/wire";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -34,11 +36,23 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
       await refresh();
     },
   });
+  // The folder whose Remove found it moved and not found, asked where it is now.
+  const [asking, setAsking] = useState<string | null>(null);
+  // The folder whose Remove found its drive not connected: asked whether that drive is gone for good.
+  const [driveAway, setDriveAway] = useState<string | null>(null);
+  const [where, setWhere] = useState("");
   const remove = useMutation({
-    mutationFn: (folder: AgentFolder) => api.removeAgentFolder(agentId, folder.path),
+    mutationFn: ({ folder, now }: { folder: AgentFolder; now?: { at: string } | { gone: true } | { driveGone: true } }) => api.removeAgentFolder(agentId, folder.path, now),
     onSuccess: async (answer) => {
+      setAsking(null);
+      setDriveAway(null);
+      setWhere("");
       saved(answer, answer.said);
       await refresh();
+    },
+    onError: (error, { folder }) => {
+      if (folder.state === "moved" && error instanceof ApiError && error.status === 409) setAsking(folder.path);
+      if (folder.state === "offline" && error instanceof ApiError && error.status === 409) setDriveAway(folder.path);
     },
   });
 
@@ -84,10 +98,44 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
                       </button>
                     ) : null}
                     {editable ? (
-                      <button type="button" className="btn btn-ghost btn-xs rounded-lg text-error hover:bg-error/10" disabled={remove.isPending} onClick={() => remove.mutate(folder)} aria-label={`Remove ${folder.path}`}>
+                      <button type="button" className="btn btn-ghost btn-xs rounded-lg text-error hover:bg-error/10" disabled={remove.isPending} onClick={() => remove.mutate({ folder })} aria-label={`Remove ${folder.path}`}>
                         Remove
                       </button>
                     ) : null}
+                  </div>
+                ) : null}
+                {asking === folder.path && editable ? (
+                  <form
+                    className="basis-full space-y-2 pl-7"
+                    aria-label={`Where ${folder.path} is now`}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (where.trim()) remove.mutate({ folder, now: { at: where.trim() } });
+                    }}
+                  >
+                    <input
+                      className="input input-sm w-full rounded-lg font-mono"
+                      aria-label="Where it is now"
+                      placeholder="Where it is now, from /"
+                      value={where}
+                      onChange={(event) => setWhere(event.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" className="btn btn-outline btn-xs rounded-full" disabled={remove.isPending || !where.trim()}>
+                        Remove from there
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-xs rounded-lg" disabled={remove.isPending} onClick={() => remove.mutate({ folder, now: { gone: true } })}>
+                        It was deleted
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+                {driveAway === folder.path && editable ? (
+                  <div className="basis-full space-y-2 pl-7" role="group" aria-label={`Whether the drive of ${folder.path} is gone for good`}>
+                    <p className="text-xs text-base-content/70">Only if it died or was wiped. Back after all, the folder shows here again, {who}'s rights on it working, to be removed then.</p>
+                    <button type="button" className="btn btn-outline btn-xs rounded-full" disabled={remove.isPending} onClick={() => remove.mutate({ folder, now: { driveGone: true } })}>
+                      The drive is gone for good
+                    </button>
                   </div>
                 ) : null}
               </li>

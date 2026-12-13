@@ -149,6 +149,14 @@ pub fn serve(settings: &Settings) -> i32 {
             let _ = send(&out, frame::EXIT, b"code 0");
             0
         }
+        Some(Op::Made) => match crate::removing::made(&request.agent) {
+            Ok(()) => {
+                let _ = send(&out, frame::STDOUT, b"made\n");
+                let _ = send(&out, frame::EXIT, b"code 0");
+                0
+            }
+            Err(reason) => refuse(reason),
+        },
         Some(Op::Groups) => match account::set_groups(&request.agent, &request.groups) {
             Ok(()) => {
                 let _ = send(&out, frame::EXIT, b"code 0");
@@ -188,8 +196,11 @@ pub fn serve(settings: &Settings) -> i32 {
             }
             Err(reason) => refuse(reason),
         },
-        Some(Op::Run) | None => match prepare(settings, &service, cred.pid, &request) {
-            Ok(becoming) => run(becoming, input, &out),
+        // Nothing starts as an agent being removed: held shared until its command has started.
+        Some(Op::Run) | None => match crate::removing::starting(&request.agent)
+            .and_then(|held| Ok((held, prepare(settings, &service, cred.pid, &request)?)))
+        {
+            Ok((held, becoming)) => run(becoming, input, &out, held),
             Err(reason) => refuse(reason),
         },
     }
@@ -208,7 +219,15 @@ pub fn folder_op(settings: &Settings, daemon_pid: Option<libc::pid_t>, request: 
                 .ok_or("a folder is given to read (r) or to read and write (rw)")?;
             folders::grant(&place, &request.agent, path, access)
         }
-        Some(Op::Revoke) => folders::revoke(&place, &request.agent, path),
+        Some(Op::Revoke) => {
+            let now = match (request.argv.get(1).map(Vec::as_slice), request.argv.get(2)) {
+                (Some(b"at"), Some(at)) => folders::Now::At(PathBuf::from(std::ffi::OsStr::from_bytes(at))),
+                (Some(b"gone"), _) => folders::Now::Gone,
+                (Some(b"drive-gone"), _) => folders::Now::DriveGone,
+                _ => folders::Now::Found,
+            };
+            folders::revoke(&place, &request.agent, path, &now)
+        }
         Some(Op::List) => folders::list(&place, &request.agent),
         _ => folders::look(&place, &request.agent, path),
     }
@@ -315,7 +334,7 @@ fn mount_namespace_of(pid: libc::pid_t) -> Result<Option<OwnedFd>, String> {
         .map_err(|err| format!("the daemon's view of the files: {err}"))
 }
 
-fn run(becoming: Becoming, mut input: File, out: &Out) -> i32 {
+fn run(becoming: Becoming, mut input: File, out: &Out, held: crate::removing::Held) -> i32 {
     let mut command = Command::new(Path::new("/nonexistent/nouride-run-child"));
     command
         .env_clear()
@@ -326,7 +345,10 @@ fn run(becoming: Becoming, mut input: File, out: &Out) -> i32 {
     unsafe {
         command.pre_exec(move || Err(becoming.become_and_exec()));
     }
-    let mut child = match command.spawn() {
+    // Started, or not: either way a removal of the agent may begin, and ends this one with the rest.
+    let spawned = command.spawn();
+    drop(held);
+    let mut child = match spawned {
         Ok(child) => child,
         Err(err) => {
             let reason = match err.raw_os_error() {

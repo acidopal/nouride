@@ -228,7 +228,7 @@ function ChoicePanel({
         <p className="mt-0.5 text-xs text-base-content/65">For this conversation only, from your next message. Everywhere else {name} keeps its own.</p>
       </div>
 
-      <Field label="Model" hint={noList ? `${cliName} lists its models after its first answer.` : cli ? `One ${cliName} offers, or another name it takes.` : "Pick one from the list, or type a model's name and press Enter."}>
+      <Field label="Model" hint={noList ? `${cliName} did not say which models it offers: a name typed is taken as it is.` : cli ? `One ${cliName} offers, or another name it takes.` : "Pick one from the list, or type a model's name and press Enter."}>
         <Combobox options={options} describe={named} loading={loading} value={model} onChange={onType} onPick={chooseModel} disabled={busy} placeholder={cli ? `${cliName}'s own` : view.model.own} listOnPress={wide} />
       </Field>
       {noList ? (

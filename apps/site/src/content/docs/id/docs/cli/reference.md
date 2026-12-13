@@ -169,7 +169,10 @@ nouride agent delete <id>         # permanen, setelah id-nya diketik: yang membu
 nouride agent skill-root add <id> <path>   # dia mengambil skill di .agents/skills project itu sebagai miliknya
 nouride agent skill-root rm  <id> <path>
 nouride agent folder add <id> <path> [--read-only]   # folder tempat dia bekerja di samping miliknya, diizinkan masuk di tempat dia user sendiri
-nouride agent folder rm  <id> <path>                 # diambil kembali, berikut hak aksesnya
+nouride agent folder rm  <id> <path>                 # diambil kembali, berikut hak aksesnya, ke mana pun folder itu dipindah
+nouride agent folder rm  <id> <path> --now-at <path> # dipindah dan gak ketemu: di mana sekarang
+nouride agent folder rm  <id> <path> --gone          # dipindah dan gak ketemu: sudah dihapus
+nouride agent folder rm  <id> <path> --drive-gone    # di drive yang gak terhubung dan sudah hilang untuk selamanya
 nouride agent folder list <id>                       # folder-nya, dan apakah masing-masing terjangkau
 nouride acp [--agent <id>]        # agent di Zed atau editor ACP lain; editor yang menjalankan ini
 ```
@@ -394,7 +397,7 @@ nouride access revoke|reset|unblock <gateway:sender>
 nouride access mode [allowlist|pair]           # lihat atau ganti, tanpa restart
 
 nouride people
-nouride people set <key|platform:akun> --name <nama> [--note <catatan>]
+nouride people set <key|platform:akun> --name <nama> [--note <catatan>]   # --note "" menghapusnya
 nouride people remove <key|platform:akun>
 ```
 

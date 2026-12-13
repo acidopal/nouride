@@ -330,6 +330,15 @@ export abstract class TurnStore {
   /** A model call of a running turn under way, said to whoever watches it and kept nowhere — `EventedTurnStore`. */
   abstract pulse(turnId: string, text: string): void;
 
+  /**
+   * A running call's last line of output (stream 1.11, `output`): said to whoever watches, and kept with the call while
+   * the turn runs, for the live view; none kept once the turn ends.
+   */
+  abstract output(turnId: string, callId: string, line: string): void;
+
+  /** The newest line of output of the turn's running call, or null — `output`. */
+  abstract outputOf(turnId: string): { callId: string; line: string } | null;
+
   /** What one model request of a turn carried (0.7.26) — a row of the stream, not a step: `EventedTurnStore`. */
   abstract context(turnId: string, line: TurnEventData["context"]): void;
 

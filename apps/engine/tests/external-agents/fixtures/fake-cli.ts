@@ -77,12 +77,15 @@
  * it is reopened.
  */
 
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
 import { sleep } from "../../wait.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
+// `FAKE_STARTS=<file>`: a line for each start of this CLI and each session it opens, so a test counts how often the
+// daemon asked it.
+if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "started\n");
 let sessions = 0;
 const waiting = new Map<string, () => void>();
 const servers = new Map<string, McpServer[]>();
@@ -132,9 +135,13 @@ const server = new AcpServer({
       told = methodId;
     },
     newSession: async ({ cwd, mcpServers }) => {
-      if (mode === "auth" || existsSync(join(process.env.FAKE_HOME ?? "/nonexistent", "signed-out"))) throw authRequired("Authentication required");
+      if (mode === "auth" || existsSync(join(process.env.FAKE_HOME ?? "/nonexistent", "signed-out"))) {
+        if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "refused\n");
+        throw authRequired("Authentication required");
+      }
       if (process.env.FAKE_NEEDS_TOLD && told !== process.env.FAKE_NEEDS_TOLD) throw authRequired("Authentication required: no auth method id provided");
       sessions += 1;
+      if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "session\n");
       process.stderr.write(`cwd:${cwd}\n`);
       if (mode === "overloaded") process.stderr.write("[mcp] server 'github' not found\n");
       servers.set(`s${sessions}`, mcpServers);

@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { realpath } from "node:fs/promises";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
@@ -48,8 +49,8 @@ const helper: FolderHelper = {
     granted.push(`${agentId} ${path}${readOnly ? " read" : ""}`);
     return { how: "given", folder: path, replaced: [] };
   },
-  revoke: async () => ({ how: "revoked" }),
-  look: (_agentId, path) => {
+  revoke: async () => ({ how: "revoked", stuck: 0 }),
+  look: async (_agentId, path) => {
     const other = others.find((one) => path.startsWith(`${one}/`));
     if (other) return { how: "folder", folder: other, has: null };
     return "refused" in looked ? { how: "refused", why: looked.refused } : { how: "folder", ...looked };
@@ -77,16 +78,17 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function parts() {
+function parts(more: { lookUp?: (path: string) => Promise<unknown>; prepareFails?: true } = {}) {
   const files = new FileService({ agentsDir: join(root, "agents"), configPath: join(root, "config.toml"), registry, config: {} as GlobalConfig, audit: { record: () => {} } as never });
   const folders = new Folders({ registry, files, host: { kind: "users", helper }, places: { nouride: join(root, "install", ".nouride"), workspaceDir: join(root, "install", ".nouride", "workspace") } });
-  const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null });
+  const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null, ...(more.lookUp ? { lookUp: more.lookUp } : {}) });
+  if (more.prepareFails) asks.prepare = async () => Promise.reject(new Error("the root helper is not answering"));
   return { asks, folderTool: createFolderTool(asks) };
 }
 
 /** One call through the executor's caller, with the toolset an agent is resolved to, answered as `answer` says. */
-async function call(name: string, args: Record<string, unknown>, answer: "approved" | "denied" = "approved") {
-  const { asks, folderTool } = parts();
+async function call(name: string, args: Record<string, unknown>, answer: "approved" | "denied" = "approved", more: Parameters<typeof parts>[0] = {}) {
+  const { asks, folderTool } = parts(more);
   const agent = registry.get("nix")!;
   const toolset = resolveToolset(agent, createBuiltinTools({ security: DEFAULT_CONFIG.security }), DEFAULT_CONFIG.security, { folderTool, folderAsks: asks });
   const asked: ApprovalAsk[] = [];
@@ -164,7 +166,9 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
 
   test("a yes that is not to this very question gives nothing", async () => {
     const { asks } = parts();
-    const question = asks.toAsk({ agentId: "nix", gatewayId: "telegram:nix", chatId: "555" }, [{ path: join(project, "a"), access: "write" }]);
+    const wants = [{ path: join(project, "a"), access: "write" as const }];
+    await asks.prepare({ agentId: "nix" }, wants);
+    const question = asks.toAsk({ agentId: "nix", gatewayId: "telegram:nix", chatId: "555" }, wants);
     if (!("folders" in question)) throw new Error("expected a question");
     const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceRoots: [workspace] } as unknown as ToolContext;
     const tries: [string, Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason">][] = [
@@ -196,6 +200,9 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const tool = withFolderAsk("write", inner, asks);
     const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceDir: workspace, workspaceRoots: [workspace], ownFolders: [workspace] } as unknown as ToolContext;
     const args = { path: join(project, "config.toml"), content: "x" };
+    // The gate asks at once, from what was looked up before it.
+    expect(tool.fixedList!(args, ctx)).toBeNull();
+    await tool.beforeGate!(args, ctx);
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "folder", reason: `Nix asks to read and write ${project}.` });
     answers.set("apr_1", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
     expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });
@@ -229,6 +236,52 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const own = await call("write", { path: join(workspace, "fine.md"), content: "ok" });
     expect(own.asked).toEqual([]);
     expect(own.result.isError).toBe(false);
+  });
+});
+
+describe("a path that does not answer", () => {
+  test("its lookup is made off the daemon's thread and given up after three seconds: the call refused, nobody asked, nothing looked up again", async () => {
+    const hung = join(root, "hung");
+    const looked: string[] = [];
+    // Released at the end: a lookup still hanging is kept as one, and a lookup beside it is not made.
+    let release = () => {};
+    const lookUp = (path: string) => (looked.push(path), path.startsWith(hung) ? new Promise<void>((done) => (release = done)) : realpath(path));
+    try {
+      const { result, asked } = await call("read", { path: join(hung, "x.txt") }, "approved", { lookUp });
+      expect(asked).toEqual([]);
+      expect(result).toEqual({ content: `\`${join(hung, "x.txt")}\` did not answer a lookup within 3 seconds, or one beside it has not yet, so nothing was done with it: a drive there may not be answering.`, isError: true });
+      expect(granted).toEqual([]);
+    } finally {
+      release();
+      await Promise.resolve();
+    }
+  }, 15_000);
+
+  test("a call with no id is kept by its session, tool and paths: refused at its run, never looked up there again", async () => {
+    // Keyed by the call's id alone, a call with none kept no slow path, and its gate and run looked it up on the
+    // daemon's own thread all the same.
+    const hung = join(root, "hung-no-id");
+    let release = () => {};
+    const { asks } = parts({ lookUp: (path) => (path.startsWith(hung) ? new Promise<void>((done) => (release = done)) : realpath(path)) });
+    const ran: string[] = [];
+    const inner = { definition: { name: "read", description: "", parameters: { type: "object" } }, requiresApproval: false, execute: async () => (ran.push("ran"), { content: "read", isError: false }) } as never;
+    const tool = withFolderAsk("read", inner, asks);
+    const ctx = { agentId: "nix", sessionId: "ses_9", chatId: "555", gateway: "telegram", gatewayId: "telegram:nix", senderId: "555", workspaceDir: workspace, workspaceRoots: [workspace], signal: new AbortController().signal } as never;
+    try {
+      await tool.beforeGate!({ path: join(hung, "x.txt") }, ctx);
+      const result = await tool.execute({ path: join(hung, "x.txt") }, ctx);
+      expect(result).toMatchObject({ isError: true, content: expect.stringContaining("did not answer a lookup within 3 seconds") });
+      expect(ran).toEqual([]);
+    } finally {
+      release();
+      await Promise.resolve();
+    }
+  }, 15_000);
+
+  test("a lookup before the gate that fails is the call's refusal, said, never an error past the turn", async () => {
+    const { result, asked } = await call("write", { path: join(project, "notes.md"), content: "x" }, "approved", { prepareFails: true });
+    expect(asked).toEqual([]);
+    expect(result).toEqual({ content: "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.", isError: true });
   });
 });
 

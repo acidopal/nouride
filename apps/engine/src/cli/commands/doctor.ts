@@ -12,8 +12,8 @@ import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
 import { SQLITE_HINT, sqliteCapabilities } from "@/db/index.ts";
-import { compareInstalledUnit, INSTALLED_UNIT, systemdVersion } from "@/service/drift.ts";
-import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
+import { compareInstalledUnit, helperAnswers, INSTALLED_UNIT, systemdVersion, versionOf } from "@/service/drift.ts";
+import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
 import { agentUserChecks, agentUsersChecks, commandProbeCheck, readAccounts, rootReachCheck } from "@/cli/commands/doctor-isolation.ts";
@@ -90,7 +90,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // Whether each agent's commands run as its own user, and why not — asked as boot asks it, of the daemon's situation:
   // root is whether the daemon is, which an operator's sudo does not change.
   const isolation = await isolationOf(config);
-  const isolationLines = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto" });
+  const isolationLines = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", hardlinks: hardlinksProtected() });
   // Where they are, so a daemon that turns out to run its agents' commands through a socket that is gone can replace them.
   const isolationAt = results.length;
   for (const check of isolationLines) add(check.level, check.message, check.hint);
@@ -98,7 +98,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // The installed unit against the one this version writes. Updates replace the binary and never the unit, so it keeps
   // what it was installed with — a guard that restores less than an update swaps, a restart that kills the command a
   // turn is running — and this used to check one directive of it, `KillMode`.
-  const drift = compareInstalledUnit(await readTextFileIfExists(INSTALLED_UNIT).catch(() => null), (await systemdVersion()) ?? undefined, statFile(SYSTEM_KEY_FILE) ? SYSTEM_KEY_FILE : undefined);
+  const drift = compareInstalledUnit(await readTextFileIfExists(INSTALLED_UNIT).catch(() => null), { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: await helperAnswers() });
   if (drift && drift.added.length + drift.removed.length > 0) {
     const named = [...drift.added, ...drift.removed].map((line) => line.split("=")[0]).filter((key, i, all) => all.indexOf(key) === i);
     add(
@@ -177,7 +177,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   const health = await fetch(`${client.baseUrl}/health`).then((res) => res.json() as Promise<{ issues?: string[]; memory?: { rssBytes?: unknown; heapUsedBytes?: unknown }; commands?: Record<string, unknown>; agentUsers?: { through?: "socket" | "local" | null } }>).catch(() => null);
   const through = health?.agentUsers?.through;
   if (through === "socket" && !isolation.finding.users) {
-    const checks = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", running: through });
+    const checks = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", running: through, hardlinks: hardlinksProtected() });
     results.splice(isolationAt, isolationLines.length, ...checks);
   }
   const footprint = memoryCheck(health?.memory);

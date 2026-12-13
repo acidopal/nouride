@@ -12,6 +12,8 @@ import {
   clientPrefix,
   findAgentUsers,
   groupsCommand,
+  madeCommand,
+  madeOf,
   HELPER_BINARY,
   HELPER_SOCKET,
   putCommand,
@@ -38,6 +40,8 @@ import {
   listDir,
   readFileBytes,
   readTextFileIfExists,
+  hardlinksProtected,
+  refuseAgentCommands,
   runAgentCommandsThrough,
   removePath,
   runCommand,
@@ -47,6 +51,7 @@ import {
 import { privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import type { KeptFolders } from "@/boot/kept-folders.ts";
+import { INSTALLED_UNIT, installedUnitParams } from "@/service/drift.ts";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { agentsOwnHome } from "@/modules/toolchain/facts.ts";
 import { SHARED_HOME_TOOLS, shareTools } from "@/modules/toolchain/shared-tools.ts";
@@ -58,7 +63,7 @@ const CREDENTIALS_GROUP = "nr-creds";
 
 /** An id that can be a user's name, as the helper has it (`valid_agent` in `request.rs`). */
 export function canHaveOwnUser(id: string): boolean {
-  return /^[a-z0-9][a-z0-9-]{0,28}$/.test(id) && !["root", "shared", "skills"].includes(id);
+  return /^[a-z0-9][a-z0-9-]{0,28}$/.test(id) && !["root", "shared", "skills", "agents", "creds"].includes(id) && !/^gone-\d+$/.test(id);
 }
 
 /** What the helper serves, from this config: what `nouride service install` writes into its unit, and boot asks back. */
@@ -92,6 +97,9 @@ const SANDBOX = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, m
 async function makeReady(users: AgentUsers, agent: LoadedAgent, prefix: (agent: string, cwd: string) => string[], cwd: string): Promise<string | null> {
   const id = agent.config.id;
   if (!canHaveOwnUser(id)) return `"${id}" cannot be a user's name (lowercase letters, digits and dashes, at most 29); rename agents/${id}`;
+  // An agent loaded is one the daemon has: what an earlier removal of that id left refusing its starts is let go first.
+  const again = madeOf(await runCommand(madeCommand(users, id), SANDBOX));
+  if (again.how === "refused") return again.why;
   const made = await runCommand([...prefix(id, cwd), "true"], SANDBOX);
   if (made.exitCode !== 0) return made.stderr.trim() || `exit ${made.exitCode}`;
   const groups = agent.config.credentials === false ? [] : [CREDENTIALS_GROUP];
@@ -173,7 +181,8 @@ async function seedHome(id: string, home: string, shared: string, stage: string,
   }
   const script = [
     entries.length > 0 ? 'tar -xf "$0" -C "$HOME"' : "true",
-    "command -v git >/dev/null && { git config --global --get-all safe.directory | grep -qx '[*]' || git config --global --add safe.directory '*'; }",
+    // A machine without git has none to set: an `&&` here ended the seed before its mark, silently, at every start.
+    "{ ! command -v git >/dev/null || git config --global --get-all safe.directory | grep -qx '[*]' || git config --global --add safe.directory '*'; }",
     `: > "$HOME/${SEEDED}"`,
   ].join(" && ");
   const seeded = await runCommand([...prefix(id), "sh", "-c", script, tarball], { ...SANDBOX, env: { PATH: "/usr/bin:/bin", HOME: home }, timeoutMs: 300_000 });
@@ -273,11 +282,21 @@ export async function settleAgentUsers(input: {
   agent: (id: string) => LoadedAgent | undefined;
   /** How the helper is found; a test's own. */
   find?: (folders: HelperFolders) => Promise<AgentUsersFinding>;
+  /** Whether the installed unit was written for agents of their own users; a test's own. */
+  unitHasAgentUsers?: () => Promise<boolean>;
 }): Promise<AgentUsersBoot> {
   if (isRoot() && (await refreshHelper(dirname(dirname(input.config.daemon.dataDir))))) log.info("the helper was brought up to this release's", { binary: HELPER_BINARY });
   const finding = await (input.find ?? findHelper)(helperFolders(input.config, input.kept));
   const users = finding.users;
   if (!users) {
+    // Where the unit was written for agents of their own users, its `/home` is open: the helper is that wall, and with
+    // it gone the daemon's own user would be every agent's. Nothing runs as an agent then, said, until it answers.
+    if (await (input.unitHasAgentUsers ?? installedUnitHasAgentUsers)()) {
+      const reason = `this install runs each agent as its own user, and the root helper did not answer when Nouride started (${finding.reason}). Run the installer again, or \`nouride doctor\`, then restart Nouride`;
+      refuseAgentCommands(reason);
+      log.error("no agent's command runs: the root helper did not answer, and this install runs each agent as its own user", { reason: finding.reason });
+      return { finding, ready: async () => {}, remove: async () => ({ how: "none" }), own: () => false };
+    }
     log.warn("agents' commands run as the daemon's own user", { reason: finding.reason });
     return { finding, ready: async () => {}, remove: async () => ({ how: "none" }), own: () => false };
   }
@@ -289,6 +308,7 @@ export async function settleAgentUsers(input: {
     putUnder: (id, args) => putUnderCommand(users, id, args, id ? confine(id) : { landlock: "off", writable: [] }),
     getUnder: (id, args) => getUnderCommand(users, id, args, confine(id)),
   });
+  if (hardlinksProtected() === false) log.error("fs.protected_hardlinks is 0: an agent can link a file it cannot read into its own folder and read it through Nouride's file tools; set it to 1", {});
   log.info("each agent's commands run as its own user", {
     through: users.through,
     ...(finding.version ? { helper: finding.version } : {}),
@@ -351,4 +371,10 @@ export async function settleAgentUsers(input: {
       if (ready.length > 0) log.info("agents ready as their own users", { agents: ready, ms: Date.now() - started });
     },
   };
+}
+
+/** Whether this machine's installed unit is the one written for agents of their own users (`/home` open to them). */
+async function installedUnitHasAgentUsers(): Promise<boolean> {
+  const text = await readTextFileIfExists(INSTALLED_UNIT).catch(() => null);
+  return text !== null && installedUnitParams(text)?.agentUsers === true;
 }

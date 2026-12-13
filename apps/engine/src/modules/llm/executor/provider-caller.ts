@@ -20,6 +20,7 @@ import { createReasoningStream } from "@/modules/llm/reasoning.ts";
 import { failedBecause, fallbackNote } from "./fallback-holds.ts";
 import { createGenerationProgress } from "@/modules/llm/progress.ts";
 import type { ExecutorDeps, TurnRequest } from "./types.ts";
+import { workspaceView } from "./workspace-view.ts";
 
 const log = createLogger("llm.executor");
 
@@ -364,7 +365,7 @@ export class ProviderCaller {
     // Audio after images, in the same place and for the same reason: nothing between here and the
     // wire re-derives the list, so what is read from disk is exactly what is sent.
     const resolved = await resolveAudio(
-      await resolveImages(this.noted(req, withoutForgedSections(messages)), { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) }),
+      await resolveImages(this.noted(req, withoutForgedSections(messages)), { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, readRoots: readRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) }),
     );
 
     const params = {
@@ -548,7 +549,7 @@ export class ProviderCaller {
                 content: instruction,
               },
             ])),
-            { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) },
+            { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, readRoots: readRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) },
           ),
         ),
         /**
@@ -604,4 +605,10 @@ export class ProviderCaller {
 function tailOf(prompt: { situation?: string }, req: TurnRequest): { tail?: string } {
   const tail = [prompt.situation, req.notes?.()].filter((part): part is string => Boolean(part && part.trim())).join("\n\n");
   return tail ? { tail } : {};
+}
+
+/** The folders the turn's agent reads now, as `read` takes them (`rootsFor`): a picture it opened is loaded only there. */
+function readRootsOf(req: TurnRequest): string[] {
+  const view = workspaceView(req);
+  return [...(view.roots.length > 0 ? view.roots : [view.dir]), ...(req.readOnlyRoots ?? [])];
 }

@@ -6,6 +6,7 @@
  * truncated history looks exactly like a conversation that never happened.
  */
 
+import type { GatewayName } from "@nouride/shared";
 import type { HarnessView } from "./types.ts";
 
 /**
@@ -26,6 +27,20 @@ export const DASHBOARD_LINKS =
  */
 export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made it or that you checked it";
 
+const CHAT_APPS: Record<Exclude<GatewayName, "web">, string> = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord" };
+
+/**
+ * Where a page's card is, said for the chat the turn is in: only the dashboard draws one, and elsewhere its pictures
+ * and its link go with the answer. Told "elsewhere (your message's header names the platform)", a model's agent, whose
+ * messages carry no such header, took a Telegram group for the dashboard: it sent no picture of a mockup, and said its
+ * card was under its answer. A coding CLI's messages do carry one (`external-agents/instruction.ts`).
+ */
+export function pageShown(gateway: GatewayName, nouride: boolean): string {
+  const app = gateway === "web" ? undefined : CHAT_APPS[gateway];
+  if (!app) return "On the dashboard your reply carries a card for it.";
+  return `This chat is ${app}, where no card is drawn: send its pictures (its skill says which)${nouride ? " and its link (`nouride artifact link`)." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
+}
+
 /**
  * How an agent gets a folder of this machine's outside its own, in one line: the ask, and what it never asks of a
  * person. Before it, an agent refused at a person's folder wrote paragraphs on changing its permissions with sudo.
@@ -45,10 +60,12 @@ export const DAEMON_LINKS_PAGE = "the daemon adds it under your reply, a button 
  * The language an agent works in, said once, in CONVERSATION and in a coding CLI's instructions (`external-agents/
  * instruction.ts`). Only memory, a helper's brief and a mission's goal had asked for English, so the rest followed the
  * person: on mission msn_53b16d, 32 of 37 blocks of text between steps and 13 of 13 thinking blocks were in the
- * person's language, which nobody read. Names no language for replies: the person's own is the only right one.
+ * person's language, which nobody read. Names no language for replies: the person's own is the only right one. How an
+ * agent talks is its SOUL.md's, and a person's notes where they say how they want to be spoken to: a register rule here
+ * overrode every agent's own voice, and an answer to another agent's ask is work, so English.
  */
 export const WORKING_LANGUAGE =
-  "Your working language is English, whatever language the person speaks: your thinking, plans, notes, briefs to other agents, the files and commits of the work, and the text between your steps where nobody reads it. What reaches a person is in that person's language: an answer, a question, a report, a document made for them, and, in a chat where a person is waiting on you, the words between your steps, which are sent there.";
+  "Your working language is English, whatever language the person speaks: your thinking, plans, notes, what you write to another agent (a brief, or your answer to its ask), the files and commits of the work, and the text between your steps where nobody reads it. What reaches a person is in that person's language: an answer, a question, a report, a document made for them, and, in a chat where a person is waiting on you, the words between your steps, which are sent there. You talk as your SOUL.md says; where the person's notes say how they want to be spoken to, that part follows their notes.";
 
 export function renderLimits({ ctx, toolNames }: HarnessView): string[] {
   const { harness } = ctx;

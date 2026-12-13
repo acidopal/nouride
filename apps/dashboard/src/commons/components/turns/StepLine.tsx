@@ -10,7 +10,7 @@
 
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import type { TurnStep } from "@nouride/wire";
+import type { LiveTurn, TurnStep } from "@nouride/wire";
 import { StepFeed } from "@/commons/components/turns/Steps";
 import { countedSteps, formatElapsed, newestStep, openCall } from "@/commons/lib/steps";
 import { cn } from "@/commons/lib/utils";
@@ -21,16 +21,23 @@ import { cn } from "@/commons/lib/utils";
  */
 const LONG_STEP_MS = 10_000;
 
-/** What the line says the agent is doing: its newest call, with how long it has run once that is long. */
-function doingNow(steps: TurnStep[], elapsedMs: number): string {
+/**
+ * What the line says the agent is doing: its newest call, how long it has run once that is long (`ran`, never cut with
+ * the call's text: a long command hid it), and the last line that call printed where the daemon has one of it
+ * (`LiveTurn.output`).
+ */
+function doingNow(steps: TurnStep[], elapsedMs: number, output: LiveTurn["output"]): { text: string; ran: string | null; printed: string | null } {
   const open = openCall(steps, elapsedMs);
-  return open && open.forMs >= LONG_STEP_MS ? `${open.text} · for ${formatElapsed(open.forMs)}` : newestStep(steps);
+  if (!open || open.forMs < LONG_STEP_MS) return { text: newestStep(steps), ran: null, printed: null };
+  const printed = output && open.callId === output.callId ? output.line : null;
+  return { text: open.text, ran: formatElapsed(open.forMs), printed };
 }
 
-export function LiveStepLine({ steps, elapsedMs, running }: { steps: TurnStep[]; elapsedMs: number; running: boolean }) {
+export function LiveStepLine({ steps, elapsedMs, running, output }: { steps: TurnStep[]; elapsedMs: number; running: boolean; output?: LiveTurn["output"] }) {
   const [open, setOpen] = useState(false);
   const list = useId();
   const counted = countedSteps(steps).length;
+  const now = running ? doingNow(steps, elapsedMs, output) : null;
   return (
     <div className="flex w-full max-w-xl flex-col gap-2">
       <button
@@ -42,13 +49,20 @@ export function LiveStepLine({ steps, elapsedMs, running }: { steps: TurnStep[];
       >
         <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full text-success", running ? "halo animate-pulse bg-success" : "bg-success/70")} />
         <span className="sr-only">{running ? "Working:" : "Finished:"}</span>
-        <span className="min-w-0 truncate font-semibold">{running ? doingNow(steps, elapsedMs) : "Finished"}</span>
+        <span className="min-w-0 truncate font-semibold">{now ? now.text : "Finished"}</span>
+        {now?.ran ? <span className="shrink-0 font-semibold tabular-nums">· for {now.ran}</span> : null}
         <span className="shrink-0 tabular-nums text-base-content/65">
           · {counted} {counted === 1 ? "step" : "steps"} · {formatElapsed(elapsedMs)}
         </span>
         <span className="hidden shrink-0 font-semibold text-secondary sm:inline">{open ? "Hide steps" : "Show steps"}</span>
         <ChevronDown size={16} aria-hidden="true" className={cn("shrink-0 text-secondary transition-transform duration-150", open && "rotate-180")} />
       </button>
+      {now?.printed ? (
+        <p className="max-w-full self-start truncate px-3 font-mono text-xs text-base-content/65" title={now.printed}>
+          <span className="sr-only">Last line printed: </span>
+          {now.printed}
+        </p>
+      ) : null}
       <div id={list} hidden={!open}>
         {open ? <StepFeed steps={steps} elapsedMs={elapsedMs} running={running} bare /> : null}
       </div>

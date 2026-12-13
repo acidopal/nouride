@@ -7,10 +7,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatMessage, ContentPart, ImageRefPart } from "@nouride/shared";
+import { FILE_IMAGE_REF, type ChatMessage, type ContentPart, type ImageRefPart } from "@nouride/shared";
 import { createProvider } from "@nouride/llm";
 import { resolveImages } from "@/modules/llm/images.ts";
 
@@ -56,6 +56,52 @@ describe("resolving", () => {
     expect(parts[2].data).toBe(pngBytes(16).toString("base64"));
   });
 
+  test("a picture `read` opened is sent from where it was opened, never through a link put there since", async () => {
+    // `read` hands over the path it resolved (`openBeneath`); the picture itself is read here, at the next request.
+    const real = realpathSync(dir);
+    const opened = (name: string): ImageRefPart => ({ type: "image_ref", ref: `${FILE_IMAGE_REF}${join(real, name)}`, localPath: join(real, name), mimeType: "image/png", filename: name });
+    writeFileSync(join(real, "shot.png"), pngBytes(16));
+    const roots = { readRoots: [real] };
+    const [first] = await resolveImages([userWith(opened("shot.png"))], roots);
+    expect(partsOf(first!)[2]?.type).toBe("image");
+    // Another folder's picture, linked in where the opened one was: not sent.
+    mkdirSync(join(real, "other"));
+    writeFileSync(join(real, "other", "theirs.png"), pngBytes(24));
+    rmSync(join(real, "shot.png"));
+    symlinkSync(join(real, "other", "theirs.png"), join(real, "shot.png"));
+    const [second] = await resolveImages([userWith(opened("shot.png"))], roots);
+    expect(partsOf(second!).some((part) => part.type === "image")).toBe(false);
+    // A folder on the way made a link out: not sent either.
+    mkdirSync(join(real, "sub"));
+    writeFileSync(join(real, "sub", "a.png"), pngBytes(16));
+    const [inSub] = await resolveImages([userWith(opened("sub/a.png"))], roots);
+    expect(partsOf(inSub!)[2]?.type).toBe("image");
+    rmSync(join(real, "sub"), { recursive: true });
+    mkdirSync(join(real, "elsewhere"));
+    writeFileSync(join(real, "elsewhere", "a.png"), pngBytes(32));
+    symlinkSync(join(real, "elsewhere"), join(real, "sub"));
+    const [linked] = await resolveImages([userWith(opened("sub/a.png"))], roots);
+    expect(partsOf(linked!).some((part) => part.type === "image")).toBe(false);
+  });
+
+  test("a picture `read` opened is loaded only from the folders the agent reads now, and never with none said", async () => {
+    // A path kept in the conversation is never trusted alone: it was checked when `read` opened it, and is checked again.
+    const real = realpathSync(dir);
+    mkdirSync(join(real, "mine"));
+    mkdirSync(join(real, "theirs"));
+    writeFileSync(join(real, "mine", "a.png"), pngBytes(16));
+    writeFileSync(join(real, "theirs", "b.png"), pngBytes(16));
+    const kept = (path: string): ImageRefPart => ({ type: "image_ref", ref: `${FILE_IMAGE_REF}${path}`, localPath: path, mimeType: "image/png", filename: "x.png" });
+    const shown = async (path: string, readRoots?: string[]) =>
+      partsOf((await resolveImages([userWith(kept(path))], readRoots ? { readRoots } : {}))[0]!).some((part) => part.type === "image");
+    expect(await shown(join(real, "mine", "a.png"), [join(real, "mine")])).toBe(true);
+    // Another folder the daemon reads, but the agent does not: not loaded, whatever the conversation kept.
+    expect(await shown(join(real, "theirs", "b.png"), [join(real, "mine")])).toBe(false);
+    // A folder the agent no longer reads, and a request that says none.
+    expect(await shown(join(real, "mine", "a.png"), [join(real, "theirs")])).toBe(false);
+    expect(await shown(join(real, "mine", "a.png"))).toBe(false);
+  });
+
   test("messages with no images are returned untouched", async () => {
     /**
      * Identity, not a copy. Most turns carry no pictures and this runs on every one of them; a
@@ -80,7 +126,7 @@ describe("resolving", () => {
 
 describe("the budget", () => {
   /** Room in a request for exactly `n` of the 16-byte test pictures: each travels as 24 bytes of base64. */
-  const roomFor = (n: number) => ({ maxBytes: n * 24 });
+  const roomFor = (n: number) => ({ maxBytes: n * 24, readRoots: [dir] });
   const opened = (name: string): ImageRefPart => {
     const part = image(name);
     return { ...part, ref: `file:${part.localPath}` };
@@ -90,7 +136,7 @@ describe("the budget", () => {
     // Four was the most a request carried. Live, an agent reviewing a video lost each set of stills as it opened the next
     // and re-read them, or decided they had never reached it. So there is no limit on pictures.
     const twelve = Array.from({ length: 12 }, (_, i) => opened(`still-${i}.png`));
-    const out = await resolveImages([userWith(...twelve)]);
+    const out = await resolveImages([userWith(...twelve)], { readRoots: [dir] });
     expect(partsOf(out[0]!).filter((part) => part.type === "image")).toHaveLength(12);
   });
 
@@ -144,7 +190,7 @@ describe("the budget", () => {
   test("a picture opened again later points there, rather than saying to read it again", async () => {
     const shot = opened("shot.png");
     const reply: ChatMessage = { role: "assistant", content: "once more" };
-    const out = await resolveImages([userWith(shot), reply, userWith(shot)]);
+    const out = await resolveImages([userWith(shot), reply, userWith(shot)], { readRoots: [dir] });
     const older = partsOf(out[0]!)[1];
     expect(older?.type === "text" ? older.text : "").toContain("opened again further down, and shown there");
     expect(partsOf(out[2]!).some((part) => part.type === "image")).toBe(true);
@@ -245,7 +291,7 @@ describe("a picture too large on a side", () => {
 
   test("a file the agent opened is named by its path, which is what it would read again", async () => {
     const opened: ImageRefPart = { ...sized("shot.png", 9000, 400), ref: "file:/work/shot.png" };
-    const [message] = await resolveImages([userWith(opened)], { fit: { maxSide: 2576 } });
+    const [message] = await resolveImages([userWith(opened)], { fit: { maxSide: 2576 }, readRoots: [dir] });
     expect(textOf(message!)).toContain("[image: /work/shot.png: 9000x400 pixels");
   });
 

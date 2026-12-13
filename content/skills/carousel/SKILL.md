@@ -166,7 +166,9 @@ has happened:
 
 ## 4. Render, measure and look, every round
 
-One command a round. This is all of it: there is nothing to look up in its `--help`.
+One command a round. This is all of it: there is nothing to look up in its `--help`. It takes seconds: run it in the
+foreground and wait for it (with `exec`, `background: false`), never as a background job, which hands the round's
+pictures and the answer that goes with them to a later turn that only reports the job.
 
 ```sh
 node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out --browser-dir <private>/browser --size 4:5
@@ -175,7 +177,8 @@ node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out
 `--size` is the shape from step 1 (`4:5`, `1:1`, `3:4`, `9:16`, or a size of their own as `1200x1500`). Add `--pdf`
 when it is posted as a document (LinkedIn), for `carousel.pdf`, a page a slide.
 
-It writes into `--out`, never beside the page (the page's folder is what a Share serves): `slide-01.png`, `slide-02.png` and so on, each slide at its exact
+It writes into `--out` (the page's folder is what a Share serves), and beside the page only `preview.png`, slide 1
+again, the picture on its card in the dashboard's chat: `slide-01.png`, `slide-02.png` and so on, each slide at its exact
 size, which is what the person is sent; `sheet.png`, every slide in one picture, numbered, which is what **you**
 read; and `check-03.png` for a slide where something was found, each finding outlined in red and numbered. It prints:
 

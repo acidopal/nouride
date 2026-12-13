@@ -94,7 +94,9 @@ describe("it is an adapter, not a second implementation", () => {
   test("answering an approval asks a person through it, and listing them does not", () => {
     // An agent could once answer the queue — its own request included. Listing what is waiting is how an agent tells
     // somebody, and stays free of the list.
-    const answer = build().gate!({ args: ["approvals", "allow-always", "apr_1"] }, ctx);
+    // Another agent's ordinary question: one of its own, or one only an admin answers, is refused before the gate.
+    const another = (id: string) => (id === "apr_1" ? ({ agentId: "rex", status: "pending", tool: "exec", hardlineClass: "config" } as never) : null);
+    const answer = createNourideCliTool({ exec: createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } }), installDir: install, command: binary, approval: another }).gate!({ args: ["approvals", "allow-always", "apr_1"] }, ctx);
     expect(answer).toMatchObject({ action: "ask", grantable: false, hardlineClass: "access" });
     expect(build().gate!({ args: ["approvals"] }, ctx)).not.toHaveProperty("hardlineClass");
   });
@@ -282,6 +284,49 @@ describe("what it refuses", () => {
   });
 });
 
+describe("an answer to a question put to a person", () => {
+  // At `trusted` an answer is never put to a person, and the CLI's own check is read from the environment: an agent
+  // could answer its own folder question with `approvals allow-once` and take the folder.
+  const kept: Record<string, { agentId: string; status: "pending"; tool: string; hardlineClass?: "folder" | "persona" | "people" | "config" | "unwatched" }> = {
+    apr_own: { agentId: "nouva", status: "pending", tool: "read", hardlineClass: "folder" },
+    apr_folder: { agentId: "rex", status: "pending", tool: "read", hardlineClass: "folder" },
+    apr_persona: { agentId: "rex", status: "pending", tool: "persona", hardlineClass: "persona" },
+    apr_plain: { agentId: "rex", status: "pending", tool: "exec", hardlineClass: "config" },
+    apr_held: { agentId: "rex", status: "pending", tool: "exec", hardlineClass: "unwatched" },
+  };
+  const tool = () =>
+    createNourideCliTool({ exec: createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } }), installDir: install, command: binary, approval: (id) => (kept[id] as never) ?? null });
+  const refusal = async (args: string[]) => {
+    const t = tool();
+    const gated = t.gate?.({ args }, ctx);
+    const ran = await t.execute({ args }, ctx);
+    return { gate: gated && "action" in gated ? gated.action : null, ran: ran.isError === true ? String(ran.content) : null };
+  };
+
+  test("its own, one only an admin answers, or one it does not name: refused before anyone is asked, at every level", async () => {
+    for (const args of [["approvals", "allow-once", "apr_own"], ["approvals", "deny", "apr_own"], ["approvals", "allow-always", "apr_folder"], ["approvals", "always", "apr_persona"], ["approvals", "allow-once"], ["approvals", "allow-once", "apr_gone"]]) {
+      const { gate, ran } = await refusal(args);
+      expect({ args, gate }).toEqual({ args, gate: "refuse" });
+      expect(ran, args.join(" ")).not.toBeNull();
+      expect(ran, args.join(" ")).not.toContain("argv:");
+    }
+    expect((await refusal(["approvals", "allow-once", "apr_own"])).ran).toContain("That question is your own, and it was put to a person");
+    expect((await refusal(["approvals", "allow-once", "apr_folder"])).ran).toContain("Only an admin answers that question, in its chat or on the dashboard: never an agent");
+  });
+
+  test("another agent's question asked at every level (the second look's, in work nobody watches): refused, though no admin's", async () => {
+    // At `trusted` the `access` class asks nobody: another agent's `allow-once` answered what a person had to see.
+    const { gate, ran } = await refusal(["approvals", "allow-once", "apr_held"]);
+    expect(gate).toBe("refuse");
+    expect(ran).toContain("That question is put to a person at every level, so a person answers it");
+  });
+
+  test("another agent's question that is not an admin's goes on to the gate, as before; listing them is not an answer", async () => {
+    expect((await refusal(["approvals", "allow-once", "apr_plain"])).ran).toBeNull();
+    expect((await refusal(["approvals", "list"])).ran).toBeNull();
+  });
+});
+
 describe("what the model reads", () => {
   test("the CLI's terminal colours are taken out — they are tokens that say nothing to a model", async () => {
     // Live (2026-10-20): `nouride provider` reached the model as `\x1b[32m●\x1b[0m \x1b[1mnougate\x1b[0m …`.
@@ -346,7 +391,8 @@ describe("the programs every agent runs (0.8.0)", () => {
       blocked: [],
       policy: { mode: "full", ask: "off", askFallback: "deny", allowlist: [], blocked: [] } as never,
     });
-    return createNourideCliTool({ exec, installDir: install, command: binary, changesSharedTools: (agentId) => agentId === orchestrator });
+    const another = (id: string) => (id === "apr_1" ? ({ agentId: "rex", status: "pending", tool: "exec", hardlineClass: "config" } as never) : null);
+    return createNourideCliTool({ exec, installDir: install, command: binary, changesSharedTools: (agentId) => agentId === orchestrator, approval: another });
   };
 
   test("are the orchestrator's to install and update — refused to any other agent before anything is asked", async () => {
@@ -382,7 +428,7 @@ describe("the programs every agent runs (0.8.0)", () => {
     // The orchestrator's: what `tools run` would refuse is refused as before.
     expect(tool("nouva").gate!({ args: ["--json", "tools", "run", "--", "ln", "-s", "/a", "/b"] }, ctx)).toMatchObject({ action: "refuse", reason: expect.stringContaining("runs an installer") });
     // And what the policy decides is decided on the same words: asked, never answered by `balanced` itself.
-    expect(tool("nouva").gate!({ args: ["--json", "approvals", "allow-always"] }, ctx)).toMatchObject({ action: "ask", hardlineClass: "access" });
+    expect(tool("nouva").gate!({ args: ["--json", "approvals", "allow-always", "apr_1"] }, ctx)).toMatchObject({ action: "ask", hardlineClass: "access" });
     expect(tool("nouva").gate!({ args: ["--json", "agent", "external", "kuro", "claude-code"] }, ctx)).toMatchObject({ action: "ask", hardlineClass: "config" });
   });
 

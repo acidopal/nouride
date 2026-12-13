@@ -24,11 +24,15 @@ import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
 import { PageChat } from "./PageChat";
 import { useEditing } from "./use-editing";
-import { usePageChatState, useUnseen } from "./use-page-chat";
+import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 
-/** What Share writes in the box of the conversation the page came from, for the person to send: the agent's `share-preview` skill does the rest. */
-const shareAsk = (path: string) => `Share this page with someone outside the dashboard, with a link they can open: ${path}`;
+/**
+ * What Share writes in the box of the conversation the page came from, for the person to send: the agent's
+ * `share-preview` skill does the rest. The page by its title: a file's path in their own box was an engineer's word, and
+ * the agent knows its pages by title as well as by path.
+ */
+const shareAsk = (title: string) => `Share the page "${title}" with someone outside the dashboard, with a link they can open.`;
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
   const { agentId, path } = at;
@@ -49,6 +53,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
+  // While its conversation's turn works on it, the person's words wait: saved meanwhile, the turn wrote over them.
+  const working = useTurnRunning(from ?? "", writer && !editing.channel);
+  const waits = working ? `${who} is still working on this page: Edit words opens when it is done.` : undefined;
 
   const save = useMutation({
     mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path, edits }),
@@ -70,13 +77,13 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     phone,
     setPhone,
     ...(writer
-      ? { edit: editing.channel ? { label: changes.length > 0 ? "Discard" : "Done", onPress: editing.end, editing: true } : { label: "Edit words", onPress: editing.begin, disabled: !ready, editing: false } }
+      ? { edit: editing.channel ? { label: changes.length > 0 ? "Discard" : "Done", onPress: editing.end, editing: true } : { label: "Edit words", onPress: editing.begin, disabled: !ready || working, editing: false, ...(waits ? { reason: waits } : {}) } }
       : {}),
     ...(from && writer
       ? {
           // In the box, not sent, as an Ask button's: the chat beside the page, or over it full screen, shown to take it.
           share: () => {
-            putInChat(from, shareAsk(path));
+            putInChat(from, shareAsk(title));
             if (mode === "full" && chatState !== "expanded") setChatState("floating");
           },
         }
@@ -91,7 +98,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         <FullBar
           at={at}
           title={title}
-          line={changedAt ? `${who} · changed just now` : `${who} · ${path.replace(/\/index\.html$/, "")}`}
+          // Whose page, and when it changed: never the folder it is in, a path in a person's bar.
+          line={working ? `${who} · still working on it` : changedAt ? `${who} · changed just now` : who}
           actions={actions}
           {...(from ? { from } : {})}
           {...(chatted && chatState === "closed" ? { chat: { who, unseen, onOpen: () => setChatState("floating") } } : {})}

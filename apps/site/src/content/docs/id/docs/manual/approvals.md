@@ -326,6 +326,14 @@ sesi interaktif, seperti cara kerja semua secret sebelum 0.7.4. Bentuk daftar ya
 `exec_secrets = ["twit_auth_token"]`, berarti itu; sejak 0.8.0 pack yang masih memakainya gak dimuat, dan
 pesannya menyebut tabel yang harus ditulis. Ikat tiap secret ke perintah yang memakainya.
 
+Agent yang meminta secret tersimpan dengan `nouride secret give <name> --to <dirinya> --only <program>` dan kamu
+setujui gak ditanya lagi untuk perintah pertama yang memakainya: persetujuan itu mencakup perintah pertama agent itu
+yang menerima secret tersebut saja, di giliran yang sama (pekerjaan atas satu pesan yang memintanya), dalam sepuluh
+menit, kalau gak ada hal lain dari perintahnya yang perlu ditanyakan. Pertanyaannya bilang begitu: "…and its first run
+here is not asked again". Ini cuma berlaku untuk persetujuanmu atas pertanyaan itu sendiri, bukan jawaban dari tingkat
+persetujuan atau batas waktu. Perintah kedua, pesan berikutnya (di grup, pesan orang lain), atau perintah yang perlu
+ditanyakan karena alasan lain tetap bertanya seperti di atas.
+
 Agent di coding CLI menjalankan perintahnya di shell CLI sendiri, yang cuma memegang secret yang disimpan untuk
 semua perintah. Secret yang disimpan untuk beberapa perintah sampai ke perintahnya lewat `exec` Nouride, yang
 dipinjamkan ke CLI kalau Tools agent-nya menyalakannya:

@@ -344,8 +344,10 @@ export function jobWakeMessage(completion: JobCompletion, chain?: WakeChain): st
         ? // Explicit opt-in instruction: the agent asked to be told what to do next, so tell it
           // directly rather than leaving it to infer from context. Framed as an instruction, not
           // a suggestion, so the model acts rather than reports.
+          // What it then says is in the person's language too: the one branch without the close, its replies to a wake
+          // came in English to an Indonesian chat.
           `\n\nInstruction for this completion: ${job.onComplete}` +
-          `\nDo not re-run the job unless the instruction above says to. No greeting, no name.`
+          `\nDo not re-run the job unless the instruction above says to.${REPORT_CLOSE}`
         : /**
            * No opt-in: report the completion. **This job, not the next one.**
            *

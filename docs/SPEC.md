@@ -206,8 +206,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   that turn, its reply opening with a line that says so. Not a turn the CLI had begun to answer, nor one a person
   stopped (`pipeline/brain.ts`).
 - **Run as the agent:** one CLI process per agent, started at its first turn and stopped after five quiet minutes —
-  not while a command it left running in the background still runs (0.8.6, `commandsRunningUnder`), which a restart
-  waits for as for a background job (§14.2) — as the agent's own user, from its own folder. A profile is a folder in it (`.cli/<cli>/<profile>`), pointed at by the
+  not while a command it left running in the background still runs (0.8.6, `commandsRunningUnder`; macOS too since
+  0.8.64), which a restart waits for as for a background job (§14.2), and which its chat lists while it runs, a row
+  with the CLI's name, its line masked and when it began (0.8.64, `left-running.ts`) — as the agent's own user, from its own folder. A profile is a folder in it (`.cli/<cli>/<profile>`), pointed at by the
   CLI's own variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) — two agents can hold two accounts of one CLI. Each
   conversation keeps its session, reopened after a restart where the CLI can.
 - **A session begun new is told what was said (0.8.55, `external-agents/earlier-talk.ts`):** one opened, not

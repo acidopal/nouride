@@ -164,6 +164,8 @@ export function startRefusal(
     now: number;
     /** Why a check would not run unattended, as the gate says — `MissionsDeps.checkRefusal`. */
     checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null;
+    /** Why a check is a sentence, not a command — `MissionsDeps.checkProse`. */
+    checkProse?: (request: Pick<StartRequest, "agentId">, command: string) => string | null;
     /** A brief file's text, or null where it cannot be read — `MissionsDeps.readBrief`. */
     readBrief?: (path: string) => string | null;
   },
@@ -186,6 +188,8 @@ export function startRefusal(
   // A check that would ask a person never runs (`checks.ts`), and a mission cannot change its own: refused now, while
   // whoever wrote it is here to write another, not after the work is done.
   for (const check of checks) {
+    const prose = check.trim() ? deps.checkProse?.(request, check.trim()) : null;
+    if (prose) return prose;
     const why = check.trim() ? deps.checkRefusal?.(request, check.trim()) : null;
     if (why) return `The check \`${check.trim()}\` would not run: ${why}. Checks run with nobody to ask and none of your credentials, so each must only read what is here: a file, a local branch, tests in the worktree.`;
   }

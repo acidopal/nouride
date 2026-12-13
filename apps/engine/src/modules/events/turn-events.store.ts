@@ -139,6 +139,20 @@ export class EventedTurnStore extends TurnStore {
     if (seqs.length > 0) this.emit(turnId, "unstep", { steps: [...seqs] });
   }
 
+  /** Each running turn's newest line of output, with the call it is of: what the live view draws under that call. */
+  private readonly outputs = new Map<string, { callId: string; line: string }>();
+
+  override output(turnId: string, callId: string, line: string): void {
+    const where = this.live.get(turnId);
+    if (!where) return;
+    this.outputs.set(turnId, { callId, line });
+    this.events.pulse({ turnId, agentId: where.agentId, gatewayId: where.gatewayId, chatId: where.chatId, text: line, callId });
+  }
+
+  override outputOf(turnId: string): { callId: string; line: string } | null {
+    return this.outputs.get(turnId) ?? null;
+  }
+
   /** Only of a turn still running: a pulse is now or never. */
   override pulse(turnId: string, text: string): void {
     const where = this.live.get(turnId);
@@ -192,6 +206,7 @@ export class EventedTurnStore extends TurnStore {
       });
     });
     this.live.delete(turnId);
+    this.outputs.delete(turnId);
     this.counters.delete(turnId);
     this.lines.delete(turnId);
   }

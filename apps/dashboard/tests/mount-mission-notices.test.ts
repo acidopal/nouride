@@ -50,6 +50,22 @@ afterEach(() => {
 });
 
 describe("a mission's notice, on any page", () => {
+  test("on a phone, one stands at a time, the newest, saying how many more: four filled the screen over a page's chat", async () => {
+    const three = ["msn_a", "msn_b", "msn_c"].map((id, at) => ({ ...AT_WORK, id, title: `Mission ${at + 1}` }));
+    missions(three);
+    const seen = { shown: 0, behind: 0, more: "" };
+    await renderPage("/agents", async (_host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      missions(three.map((one) => ({ ...one, status: "done", seen: "done", reviewed: true, endedAt: Date.now() })));
+      await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+      await eventually(() => notices().length === 3, 3_000, "the notices");
+      seen.behind = notices().filter((one) => one.hasAttribute("data-notice-behind") && one.className.includes("max-sm:hidden")).length;
+      seen.shown = notices().length - seen.behind;
+      seen.more = dom.document.querySelector("[data-notices-more]")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+    });
+    expect(seen).toEqual({ shown: 1, behind: 2, more: "and 2 more" });
+  });
+
   test("one that ends while the page is open: a toast with its name, its agent, Open and Dismiss; Open opens it", async () => {
     missions([AT_WORK]);
     const seen = { before: -1, words: "", buttons: [] as string[], at: "" };

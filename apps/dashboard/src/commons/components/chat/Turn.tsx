@@ -466,6 +466,7 @@ export function LiveTurnView({
         <LiveStepLine
           steps={turn.steps}
           running={turn.status === "running"}
+          {...(turn.output ? { output: turn.output } : {})}
           // The daemon's own clock while it runs, and the recorded duration once it is over — so the
           // number stops moving at the value the record will keep.
           elapsedMs={

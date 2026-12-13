@@ -25,6 +25,9 @@ const STATUS: Record<FolderRefusal, 400 | 404 | 409> = {
   unknown: 404,
   conflict: 409,
   unsaved: 400,
+  stuck: 409,
+  moved: 409,
+  offline: 409,
 };
 
 const UNAVAILABLE = { error: "folders are not available on this daemon", plain: NOT_RUNNING };
@@ -67,9 +70,9 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
     case "unit":
       return `${path} cannot be opened for writing: its name holds a space, a quote, % or a backslash. Read only works, or name a folder without one.`;
     case "shared-closed":
-      return `Nouride runs as ${name} here, and ${name} is not let into ${path}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.`;
+      return `Every agent here runs as ${name}, which cannot open ${path} until Nouride is installed with its installer, which lets each agent in as its own user.`;
     case "closed":
-      return `Nouride runs as ${name} here, and ${name} is not let into ${path}.`;
+      return `Every agent here runs as ${name}, which cannot open ${path}.`;
     case "late":
       return `Letting ${name} into ${path} took too long to be sure of. Its Folders card says whether it is in.`;
     case "container":
@@ -78,6 +81,14 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return "Name the folder by its full path, starting with /.";
     case "old":
       return "The part of Nouride that lets an agent into a folder is from an earlier release. Running the installer again brings it up to date.";
+    case "stuck":
+      return `${name} the agent made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+    case "not-found":
+      return `${path} was moved since ${name} was let into it, and is not found. Say where it is now, or that it was deleted.`;
+    case "not-it":
+      return `${path} is not the folder the agent was let into as ${name}.`;
+    case "offline":
+      return `${path} is on a drive that is not connected now. Connect it, then press Remove again.`;
     case "other":
       return `${path} was not given to the agent. Details says why.`;
   }
@@ -122,7 +133,15 @@ export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): vo
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
     const path = c.req.query("path") ?? "";
     if (!path.trim()) return c.json({ error: "path must name one of the agent's folders", plain: "Name the folder to take away." }, 400);
-    const result = await deps.folders.remove({ agentId: c.req.param("id"), path, actor: principal.actor });
+    // A folder moved and not found: where the person says it is now, or that it was deleted; one on a drive not
+    // connected: that the drive is gone for good.
+    const at = c.req.query("now-at")?.trim();
+    const gone = c.req.query("gone") === "1";
+    const driveGone = c.req.query("drive-gone") === "1";
+    if ([at !== undefined, gone, driveGone].filter(Boolean).length > 1) return c.json({ error: "now-at, gone and drive-gone are one or another", plain: "Say one of them: where the folder is now, that it was deleted, or that its drive is gone for good." }, 400);
+    if (at !== undefined && !isAbsolute(at)) return c.json({ error: "now-at must be a full path", plain: "Name where the folder is now by its full path, starting with /." }, 400);
+    const now = at ? { at: resolve(at) } : gone ? { gone: true as const } : driveGone ? { driveGone: true as const } : undefined;
+    const result = await deps.folders.remove({ agentId: c.req.param("id"), path, actor: principal.actor, ...(now ? { now } : {}) });
     if (!result.ok) {
       const answer = refused(result, path);
       return c.json(answer.body, answer.status);

@@ -37,6 +37,7 @@ export const APPLIANCE_REPLY_FLUSH: ReplyFlush = { ms: 1_000, chars: 1_024 };
 /** Which activity kinds become permanent steps — every one but `thinking`, a byte count every few hundred ms. */
 const STEP_KINDS: Record<ActivityKind, TurnStepKind | null> = {
   thinking: null,
+  output: null,
   reasoning: "reasoning",
   tool: "tool",
   tool_done: "tool_done",
@@ -51,6 +52,8 @@ export interface DelegatedSteps {
   via: "delegate" | "ask_agent";
   /** The agent that takes them — the turn's own for a helper, which runs as it; the peer for `ask_agent`. */
   by: string;
+  /** Told of each page a step carries, as a turn's own recorder is (`TurnRecorder.onPage`). */
+  onPage?: (page: string) => void;
 }
 
 /**
@@ -68,7 +71,9 @@ export function stepsInto(
   const mark = as.via === "delegate" ? "↳ " : `[${as.by}] `;
   return (kind, text, detail) => {
     const mapped = STEP_KINDS[kind];
+    if (kind === "tool_done" && typeof detail?.page === "string") as.onPage?.(detail.page);
     try {
+      if (kind === "output") return typeof detail?.callId === "string" ? store.output(turnId, detail.callId, text) : undefined;
       if (!mapped) return store.pulse(turnId, `${mark}${text}`);
       store.step(turnId, mapped, `${mark}${text}`, { ...detail, via: as.via, by: as.by });
     } catch (err) {
@@ -109,6 +114,8 @@ export class TurnRecorder {
   worked = 0;
   /** The dashboard pages the turn's calls made or changed (`tool_done.page`), in the order they were, each once. */
   readonly pages: string[] = [];
+  /** Told of each page as a step first carries it: whose conversation a page is, before any answer carries its link. */
+  onPage?: (page: string) => void;
 
   private constructor(
     private readonly store: TurnsPort,
@@ -138,8 +145,13 @@ export class TurnRecorder {
     if (kind === "tool_done" && detail?.error !== true && detail?.name !== "plan") this.worked += 1;
     // A failed step's page too: whoever says the step decides whether it carries one (a command that failed after it
     // wrote its page does; a refused call's own page never reaches here).
-    if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) this.pages.push(detail.page);
+    if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) {
+      this.pages.push(detail.page);
+      this.onPage?.(detail.page);
+    }
     try {
+      // A running call's last line is no step either: said to whoever watches, and kept with the call while it runs.
+      if (kind === "output") return typeof detail?.callId === "string" ? this.store.output(this.id, detail.callId, text) : undefined;
       // `thinking` is no step: said to whoever watches now (the stream's `thinking` frame), and kept nowhere.
       if (!mapped) return this.store.pulse(this.id, text);
       this.store.step(this.id, mapped, text, detail);

@@ -5,7 +5,7 @@
  * tools once both exist (`connect`), the way the job store is.
  */
 
-import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
+import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, whichBinary, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import { contained, createLogger, newId, type GlobalConfig, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
 import { sessionIdFor } from "@nouride/shared";
@@ -14,7 +14,8 @@ import { givenFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import { missionNotice, type ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
-import { checkRefusal, runChecks } from "@/modules/missions/checks.ts";
+import { checkRefusal, proseCheck, runChecks } from "@/modules/missions/checks.ts";
+import { ownUserEnv } from "@/modules/toolchain/env.ts";
 import { MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
@@ -309,6 +310,7 @@ export function buildMissions(params: {
       exists: (agentId) => params.registry.get(agentId)?.config.enabled === true,
       asleep: (agentId) => params.registry.isPaused(agentId),
       privateDir: (agentId) => privateWorkspace(params.config().daemon.workspaceDir, agentId),
+      nameOf: (agentId) => params.registry.get(agentId)?.config.displayName ?? agentId,
       missionOff: (agentId) => missionOffFor(params.registry.get(agentId)),
     },
     notes: params.notes,
@@ -431,6 +433,8 @@ export function buildMissions(params: {
     pageOf: (mission) => params.linkFor?.({ gatewayId: mission.gatewayId, chatId: mission.chatId, senderId: mission.startedBy }, { kind: "mission", id: mission.id }) ?? null,
     sendReport: async (mission) => (mission.report ? await sendAsFile(mission, "report.md", mission.report) : "this daemon cannot send files for that agent."),
     sendBrief: (mission, text) => sendAsFile(mission, BRIEF_FILE, text),
+    // Its first word looked for where the agent's own commands look: its own programs, then every agent's.
+    checkProse: (request, command) => proseCheck(command, (word) => whichBinary(word, ownUserEnv(privateWorkspace(params.config().daemon.workspaceDir, request.agentId), process.env.NOURIDE_PATH ?? process.env.PATH ?? "").PATH!) !== null),
     checkRefusal: (request, command) => {
       const exec = late?.exec();
       const workdir = request.workdir ?? join(privateWorkspace(params.config().daemon.workspaceDir, request.agentId), "missions");

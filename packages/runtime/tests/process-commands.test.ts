@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commandsRunningUnder } from "../src/process-commands.ts";
+import { commandsInPs, commandsListedUnder, commandsRunningUnder } from "../src/process-commands.ts";
 import { withOwnProcessGroup } from "../src/process-group.ts";
 import { eventually } from "./wait.ts";
 
@@ -61,5 +61,45 @@ describe.skipIf(!linux)("the commands a process still runs", () => {
 describe.skipIf(linux)("the commands a process still runs, off Linux", () => {
   test("are not read: none is counted", () => {
     expect(commandsRunningUnder(process.pid)).toBe(0);
+  });
+});
+
+describe.skipIf(!linux)("what such a command is", () => {
+  test("its line as the agent wrote it, out of the shell Claude Code wraps it in, and when it began", async () => {
+    const before = Date.now();
+    // As Claude Code runs one: a shell in a session of its own that reads its snapshot, then evals the command.
+    const wrapped = String.raw`true 2>/dev/null || true && eval 'sleep 31 && echo '\''done'\''' < /dev/null && pwd -P >| /dev/null`;
+    // Under a process as a CLI is: `sh` here, with the shell beside it in a session of its own.
+    const proc = Bun.spawn(withOwnProcessGroup(["sh", "-c", 'setsid bash -c "$W" & wait']), { env: { ...process.env, W: wrapped }, stdout: "ignore", stderr: "ignore" });
+    try {
+      await eventually(() => commandsListedUnder(proc.pid).length === 1, 4_000, "the command in its own session to be listed");
+      const [command] = commandsListedUnder(proc.pid);
+      expect(command!.line).toBe("sleep 31 && echo 'done'");
+      expect(command!.startedAt).toBeGreaterThanOrEqual(before - 1_500);
+      expect(command!.startedAt).toBeLessThanOrEqual(Date.now() + 1_500);
+    } finally {
+      // Its own session's shell first: the process's group does not hold it.
+      for (const one of commandsListedUnder(proc.pid)) process.kill(-one.group, "SIGKILL");
+      process.kill(-proc.pid, "SIGKILL");
+    }
+  });
+});
+
+describe("what macOS answers", () => {
+  test("a command is one leading its own group with the process up its parents; its line and start read from `ps`", () => {
+    const listing = [
+      "  500     1   500 Ss   Sun Dec 13 14:00:00 2026 claude --acp",
+      "  510   500   500 S    Sun Dec 13 14:00:05 2026 node helper.js",
+      "  520   500   520 Ss   Sun Dec 13 14:01:00 2026 /bin/zsh -c source /Users/x/.claude/shell-snapshots/snap.sh && eval 'whisper talk.mp3 --model small' < /dev/null && pwd -P >| /tmp/claude-1-cwd",
+      "  521   520   520 S    Sun Dec 13 14:01:00 2026 whisper talk.mp3 --model small",
+      "  530   520   530 Z    Sun Dec 13 14:01:02 2026 (true)",
+      "  600     1   600 Ss   Sun Dec 13 13:00:00 2026 /usr/sbin/sshd",
+    ].join("\n");
+    expect(commandsInPs(listing, 500)).toEqual([{ group: 520, line: "whisper talk.mp3 --model small", startedAt: new Date("Sun Dec 13 14:01:00 2026").getTime() }]);
+    expect(commandsInPs(listing, 600)).toEqual([]);
+    expect(commandsInPs("", 500)).toEqual([]);
+    // One a command left running began later, a group of its own: when that command began, beside its own start.
+    const spawned = `${listing}\n  540   521   540 Ss   Sun Dec 13 14:05:00 2026 worker --spawned`;
+    expect(commandsInPs(spawned, 500).find((one) => one.group === 540)).toEqual({ group: 540, line: "worker --spawned", startedAt: new Date("Sun Dec 13 14:05:00 2026").getTime(), aboveAt: new Date("Sun Dec 13 14:01:00 2026").getTime() });
   });
 });
