@@ -327,15 +327,15 @@ describe("where the agents share Nouride's own user, the folder is named and wha
       chmodSync(closed, 0o000);
       const rows = (await list()).folders;
       chmodSync(closed, 0o700);
-      const installer = "Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.";
-      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Nouride runs as nouride here, and nouride is not let into ${join(closed, "inside")}. ${installer}`, fix: null });
+      const installer = "until Nouride is installed with its installer, which lets each agent in as its own user.";
+      expect(rows.find((row) => row.path === join(closed, "inside"))).toEqual({ path: join(closed, "inside"), access: "write", state: "closed", said: `Every agent here runs as nouride, which cannot open ${join(closed, "inside")} ${installer}`, fix: null });
       // One Nouride's user cannot reach is not given at all: nothing here could let the agent in, so it is said, not named.
       const shut = join(dir, "shut");
       mkdirSync(shut, { mode: 0o500 });
       const refused = await add(shut);
       chmodSync(shut, 0o700);
       expect(refused.status).toBe(400);
-      expect(((await refused.json()) as { plain: string }).plain).toBe(`Nouride runs as nouride here, and nouride is not let into ${shut}. ${installer}`);
+      expect(((await refused.json()) as { plain: string }).plain).toBe(`Every agent here runs as nouride, which cannot open ${shut} ${installer}`);
       expect(registry.get("nix")?.config.workspaceRoots).not.toContain(shut);
     }
     expect(asked).toEqual([]);
@@ -350,7 +350,7 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
     const shut = join(dir, "shut-look");
     mkdirSync(shut, { mode: 0o500 });
-    expect(await folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Nouride runs as nouride here, and nouride is not let into ${shut}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.` });
+    expect(await folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Every agent here runs as nouride, which cannot open ${shut} until Nouride is installed with its installer, which lets each agent in as its own user.` });
     expect(await folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
     chmodSync(shut, 0o700);
   });

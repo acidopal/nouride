@@ -70,10 +70,12 @@ export function closedSentence(name: string, path: string): string {
 /**
  * Where the agents share Nouride's own user, which the folder keeps out: nothing Nouride does lets it in. On Linux the
  * installer is the way to an agent of its own user, which Nouride can let in itself; elsewhere the folder's rights are.
+ * One sentence, the way on in it: two read as a lecture beside a folder's row.
  */
 export function sharedClosedSentence(user: string, path: string, installer: boolean): string {
-  const way = installer ? " Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself." : "";
-  return `Nouride runs as ${user} here, and ${user} is not let into ${path}.${way}`;
+  return installer
+    ? `Every agent here runs as ${user}, which cannot open ${path} until Nouride is installed with its installer, which lets each agent in as its own user.`
+    : `Every agent here runs as ${user}, which cannot open ${path}.`;
 }
 
 export function missingSentence(path: string): string {
@@ -122,8 +124,8 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["nested", /^The agent already has (?<name>.+), which holds (?<path>.+)\.$/],
   ["around", /^The agent can write (?<name>.+), inside (?<path>.+): take that one away first/],
   ["unit", /^(?<path>.+) cannot be opened for writing where Nouride runs:/],
-  ["shared-closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+?)\. Installed with its installer, /],
-  ["closed", /^Nouride runs as (?<name>[^ ]+) here, and [^ ]+ is not let into (?<path>.+)\.$/],
+  ["shared-closed", /^Every agent here runs as (?<name>[^ ]+), which cannot open (?<path>.+?) until Nouride is installed with its installer,/],
+  ["closed", /^Every agent here runs as (?<name>[^ ]+), which cannot open (?<path>.+)\.$/],
   ["late", /^Letting (?<name>.+?) into (?<path>.+) took too long to be sure of\./],
   ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
   ["path", /^"(?<path>.+)" is not a full path:/],
