@@ -26,6 +26,7 @@ import { HANDLE_IN_ARGV, heldForCommand, heldValues, notHeld, SecretGuard, withH
 import { ownSecretCommandRefusal, ownSecretNamed, valuesForCommand } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource } from "@/modules/tools/credential-output.ts";
 import { credentialSendAsk, credentialSent } from "@/modules/tools/credential-send.ts";
+import { takeGiven } from "@/modules/tools/given-once.ts";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
 
 export interface ExecToolOptions {
@@ -257,8 +258,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Every grant is bound to the files the command runs.
       const secrets = ctx.checkOnly ? [] : (options.childEnv?.forCommand(ctx.agentId, command.argv).bound ?? []);
       const binding = grantBinding(command.argv, cwd.path, ctx.workspaceRoots, ctx.agentId, secrets);
-      const outcome = secretGate(
-        decideExec({
+      const policy = decideExec({
           policy: toExecPolicy(options),
           request: { argv: command.argv, cwd: cwd.path, agentId: ctx.agentId, ...binding.digest },
           grantKey: binding.key,
@@ -266,10 +266,11 @@ export function createExecTool(options: ExecToolOptions): Tool {
           canAsk: options.canAsk?.() ?? true,
           // The `nouride` tool runs as the daemon's user, whatever the agents run as: its own state is in its reach.
           ownStateByOs: !ctx.ownCliTool && agentCommandsHaveOwnUsers(),
-        }),
-        secrets,
-        binding.pinned,
-      );
+        });
+      // The first run a person's yes to giving that secret covers: the secret's question, never another of the fixed
+      // list's; what the level answers by itself stays the level's (`given-once.ts`).
+      const covered = secrets.length > 0 && (policy.action === "run" || (policy.action === "ask" && !policy.hardline)) && takeGiven(ctx, secrets);
+      const outcome = covered ? policy : secretGate(policy, secrets, binding.pinned);
 
       if (outcome.action === "run") return guarded ?? { action: "run", via: outcome.via, grantKey: binding.key };
 

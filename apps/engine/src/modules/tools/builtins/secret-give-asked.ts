@@ -25,6 +25,22 @@ function listed(words: readonly string[]): string {
   return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+/** The secret `nouride secret give <name> --to <agent>` gives, and to whom; null for any other command. */
+export function secretGiven(argv: readonly string[]): { name: string; to: string } | null {
+  const [verb, action, ...rest] = argv;
+  if ((verb !== "secret" && verb !== "secrets") || action !== "give") return null;
+  let to = "";
+  let name = "";
+  for (let at = 0; at < rest.length; at += 1) {
+    const word = rest[at]!;
+    if (VALUED.has(word)) {
+      if (word === "--to") to = rest[at + 1] ?? "";
+      at += 1;
+    } else if (!word.startsWith("-") && !name) name = word;
+  }
+  return name && to ? { name, to } : null;
+}
+
 /**
  * The sentence for `argv` (the CLI's words after `nouride`, as it dispatches them) asked by `asker`; null for any
  * other command, or one missing the agent it names, which the CLI refuses before anything is asked. With no full stop

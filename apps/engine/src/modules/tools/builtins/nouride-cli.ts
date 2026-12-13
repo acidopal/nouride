@@ -38,7 +38,8 @@ import type { Tool, ToolContext } from "@nouride/shared";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
-import { secretGiveAsked } from "./secret-give-asked.ts";
+import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
+import { noteGiven } from "@/modules/tools/given-once.ts";
 
 export interface NourideCliOptions {
   /** The real `exec` tool. Its gate and sandbox are used verbatim. */
@@ -330,6 +331,9 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
       const reason = refused(args, ctx);
       if (reason) return { content: `${reason}.`, isError: true };
       const result = await options.exec.execute(asExecArgs(args, ctx), withInstallRoot(ctx));
+      // A person's yes to giving a secret to this agent's own commands covers its first run (`given-once.ts`).
+      const gave = ctx.approved && !result.isError ? secretGiven(cliArgv(args) ?? []) : null;
+      if (gave && gave.to === ctx.agentId) noteGiven(ctx, gave.name);
       const said = withoutColour(result.content);
       // The tool's own rules, with the first answer of a turn they apply to (`nouride-rules.ts`).
       const rules = rulesWith(cliArgv(args) ?? [], ctx);
