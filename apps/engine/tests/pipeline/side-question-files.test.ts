@@ -444,6 +444,8 @@ describe("what a side question is told of the files sent with it", () => {
     expect(asked).toContain("where you can open it.]\n[list.png: a picture, shown to you with this question.]\n\nis it complete?");
     // Nothing said of files where none was sent.
     expect(sideQuestionMessage("q", "", "")).not.toContain("Sent with this question");
+    // An answer named the prompt's own part it read ("bagian DYNAMIC"): what it knows is said, never where it is written.
+    expect(sideQuestionMessage("q", "", "")).toContain("Never name a part of what you were given or its markers (NOURIDE:…, DYNAMIC): say what you know, not where it was written.");
     expect(sideQuestionMessage("q", "", "", { names: [], text: "" })).not.toContain("Sent with this question");
   });
 });
