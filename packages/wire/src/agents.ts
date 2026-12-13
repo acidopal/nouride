@@ -14,7 +14,7 @@ export interface SkillRoot {
 export interface AgentFolder {
   path: string;
   access: "write" | "read";
-  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray";
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray" | "stuck";
   /** The state in a sentence, or null where it is ready. */
   said: string | null;
   /** The one way on from the card: let the agent in again, or look again after macOS's switch. */

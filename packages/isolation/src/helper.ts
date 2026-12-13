@@ -178,17 +178,28 @@ export function grantOf(answer: HelperAnswer): FolderGrant {
   return refusalOf(answer);
 }
 
-/** What `revoke` did: taken back, or nothing this helper had given there. */
-export type FolderRevoke = { how: "revoked" | "absent" } | { how: "old" } | { how: "refused"; why: string };
+/**
+ * What `revoke` did: taken back, or nothing this helper had given there. `stuck`: what the agent made there that could
+ * not be handed over, for which the helper keeps the grant, to be asked again.
+ */
+export type FolderRevoke = { how: "revoked"; stuck: number } | { how: "absent" } | { how: "old" } | { how: "refused"; why: string };
 
 export function revokeOf(answer: HelperAnswer): FolderRevoke {
-  const { first } = fieldsOf(answer.stdout);
-  if (answer.exitCode === 0 && (first === "revoked" || first === "absent")) return { how: first };
+  const { first, fields } = fieldsOf(answer.stdout);
+  if (answer.exitCode === 0 && first === "revoked") return { how: "revoked", stuck: Number(fields.get("stuck")?.[0] ?? 0) };
+  if (answer.exitCode === 0 && first === "absent") return { how: "absent" };
   return refusalOf(answer);
 }
 
+/** A grant as the helper keeps it: `stuck`, what its last take-back could not hand over (0: nothing). */
+interface HeldFolder {
+  path: string;
+  access: "r" | "rw";
+  stuck: number;
+}
+
 /** The agent's grants as the helper keeps them, or `old` where this helper does not know the operation. */
-export type FolderList = { how: "list"; given: { path: string; access: "r" | "rw" }[] } | { how: "old" } | { how: "refused"; why: string };
+export type FolderList = { how: "list"; given: HeldFolder[] } | { how: "old" } | { how: "refused"; why: string };
 
 export function listOf(answer: HelperAnswer): FolderList {
   if (answer.exitCode !== 0) return refusalOf(answer);
@@ -196,8 +207,8 @@ export function listOf(answer: HelperAnswer): FolderList {
     .split("\n")
     .filter((line) => line.startsWith("given\t"))
     .map((line) => line.split("\t"))
-    .filter((parts): parts is [string, "r" | "rw", string] => parts.length === 3 && (parts[1] === "r" || parts[1] === "rw"))
-    .map(([, access, path]) => ({ path, access }));
+    .filter((parts) => (parts.length === 3 || parts.length === 4) && (parts[1] === "r" || parts[1] === "rw"))
+    .map(([, access, path, state]) => ({ path: path!, access: access as "r" | "rw", stuck: Number(/^stuck=(\d+)$/.exec(state ?? "")?.[1] ?? 0) }));
   return { how: "list", given };
 }
 

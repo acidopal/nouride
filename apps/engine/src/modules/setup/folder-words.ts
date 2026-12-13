@@ -36,6 +36,14 @@ export function strayedSentence(name: string, path: string): string {
   return `${name} was let into ${path}, which its settings no longer name. Remove takes it back.`;
 }
 
+/**
+ * What the agent made in a folder and a take-back could not hand to the folder's owner (deeper than the helper goes,
+ * or changed while it went): the helper keeps the grant, and Remove walks again.
+ */
+export function stuckSentence(name: string, path: string, stuck: number): string {
+  return `${stuck} ${stuck === 1 ? "thing" : "things"} ${name} made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+}
+
 /** A grant whose answer never came (its time ran out): the helper may have gone on, and its list says. */
 export function unknownSentence(name: string, path: string): string {
   return `Letting ${name} into ${path} took too long to be sure of. Its Folders card says whether it is in.`;
@@ -80,7 +88,7 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "other";
+  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -106,6 +114,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["container", /^This folder is not inside Nouride's container\. Start it with `-v (?<path>[^:]+):/],
   ["path", /^"(?<path>.+)" is not a full path:/],
   ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],
+  ["stuck", /^(?<name>\d+ things?) .+? made in (?<path>.+) could not be handed to the folder's owner,/],
 ];
 
 /** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */

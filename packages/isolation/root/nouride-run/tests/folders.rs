@@ -1100,3 +1100,45 @@ fn a_default_acl_the_person_set_that_names_nobody_is_still_there_after_the_grant
         "a file the person makes there is as their own default ACL says, not their umask"
     );
 }
+
+#[test]
+fn a_take_back_that_leaves_what_the_agent_made_keeps_the_grant_and_its_user_on_revoke_too() {
+    let world = world_or_skip!();
+    let dir = project("stuck-revoke");
+    assert!(ok(&world.grant("fz", &dir, false)));
+    assert!(ok(&world.agent(
+        "fz",
+        &format!("p={dir}/deep; i=0; while [ $i -lt 520 ]; do p=$p/d; i=$((i+1)); done; mkdir -p $p")
+    )));
+    // Deleted with its files stuck: the user is kept, and so is the grant.
+    assert!(!ok(&world.client(&["remove", "--agent", "fz"])));
+    // An agent made again under the id has the same user, and its card's Remove asks the helper to take it back.
+    for attempt in 1..=2 {
+        let out = world.revoke("fz", &dir);
+        assert!(ok(&out), "attempt {attempt}: {}", said(&out));
+        let stuck: u64 = text(&out.stdout)
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix("stuck="))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(stuck > 0, "attempt {attempt}: says what is stuck: {}", said(&out));
+        let listed = text(&world.client(&["list", "--agent", "fz"]).stdout);
+        assert_eq!(
+            listed,
+            format!("given\trw\t{dir}\tstuck={stuck}\n"),
+            "attempt {attempt}: the grant is kept"
+        );
+    }
+    let out = world.client(&["remove", "--agent", "fz"]);
+    assert!(!ok(&out), "{}", said(&out));
+    assert!(
+        Command::new("id").arg("nr-fz").output().unwrap().status.success(),
+        "the user is kept while its files are in the person's folder"
+    );
+    // Taken away by the person, the next Remove takes the grant back whole, and the delete goes through.
+    sh(&format!("rm -rf {dir}/deep"));
+    let out = world.revoke("fz", &dir);
+    assert!(text(&out.stdout).contains("stuck=0"), "{}", said(&out));
+    assert_eq!(text(&world.client(&["list", "--agent", "fz"]).stdout), "");
+    assert!(ok(&world.client(&["remove", "--agent", "fz"])));
+}

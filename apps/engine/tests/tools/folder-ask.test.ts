@@ -48,7 +48,7 @@ const helper: FolderHelper = {
     granted.push(`${agentId} ${path}${readOnly ? " read" : ""}`);
     return { how: "given", folder: path, replaced: [] };
   },
-  revoke: async () => ({ how: "revoked" }),
+  revoke: async () => ({ how: "revoked", stuck: 0 }),
   look: (_agentId, path) => {
     const other = others.find((one) => path.startsWith(`${one}/`));
     if (other) return { how: "folder", folder: other, has: null };

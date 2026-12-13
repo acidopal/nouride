@@ -116,15 +116,17 @@ describe("the client's command line", () => {
     expect(grantOf({ exitCode: 125, stdout: "", stderr: "nouride-run: no such operation: grant\n" })).toEqual({ how: "old" });
     expect(grantOf({ exitCode: 0, stdout: "given changed=1 left=0\n", stderr: "" }).how).toBe("refused");
 
-    expect(revokeOf({ exitCode: 0, stdout: "revoked changed=4 left=0\n", stderr: "" })).toEqual({ how: "revoked" });
+    expect(revokeOf({ exitCode: 0, stdout: "revoked changed=4 left=0 stuck=0\n", stderr: "" })).toEqual({ how: "revoked", stuck: 0 });
+    // What it could not hand over is said, and the helper keeps the grant for it.
+    expect(revokeOf({ exitCode: 0, stdout: "revoked changed=4 left=3 stuck=2\n", stderr: "" })).toEqual({ how: "revoked", stuck: 2 });
     // Stopped before it answered: not a refusal, since the helper may have gone on and given it.
     expect(grantOf({ exitCode: null, stdout: "", stderr: "" })).toEqual({ how: "unknown" });
     expect(listCommand(users, "nouva")).toEqual([HELPER_BINARY, "list", "--socket", HELPER_SOCKET, "--agent", "nouva"]);
-    expect(listOf({ exitCode: 0, stdout: "given\trw\t/home/peb/projects\ngiven\tr\t/home/peb/my photos\n", stderr: "" })).toEqual({
+    expect(listOf({ exitCode: 0, stdout: "given\trw\t/home/peb/projects\ngiven\tr\t/home/peb/my photos\tstuck=3\n", stderr: "" })).toEqual({
       how: "list",
       given: [
-        { path: "/home/peb/projects", access: "rw" },
-        { path: "/home/peb/my photos", access: "r" },
+        { path: "/home/peb/projects", access: "rw", stuck: 0 },
+        { path: "/home/peb/my photos", access: "r", stuck: 3 },
       ],
     });
     expect(revokeOf({ exitCode: 0, stdout: "absent\n", stderr: "" })).toEqual({ how: "absent" });

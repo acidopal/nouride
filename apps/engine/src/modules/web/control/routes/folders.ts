@@ -25,6 +25,7 @@ const STATUS: Record<FolderRefusal, 400 | 404 | 409> = {
   unknown: 404,
   conflict: 409,
   unsaved: 400,
+  stuck: 409,
 };
 
 const UNAVAILABLE = { error: "folders are not available on this daemon", plain: NOT_RUNNING };
@@ -78,6 +79,8 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return "Name the folder by its full path, starting with /.";
     case "old":
       return "The part of Nouride that lets an agent into a folder is from an earlier release. Running the installer again brings it up to date.";
+    case "stuck":
+      return `${name} the agent made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
     case "other":
       return `${path} was not given to the agent. Details says why.`;
   }

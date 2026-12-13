@@ -40,6 +40,9 @@ pub struct Given {
     /// Nouride's own user had an entry in the folder's default ACL, apart from one on the folder itself.
     pub had_service_default: bool,
     pub had_owner: bool,
+    /// What the agent made there that its last take-back could not hand over: the grant is kept while any is left, so
+    /// asking again walks again, and the agent's user stays while its files are in the person's folder.
+    pub stuck: u64,
     pub path: PathBuf,
 }
 
@@ -72,7 +75,7 @@ fn damaged() -> String {
 }
 
 impl Record {
-    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|-><d|->\t<path>`, `passed\t<who>\t<perm|->\t<path>` and
+    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|-><d|->\t<stuck>\t<path>`, `passed\t<who>\t<perm|->\t<path>` and
     /// `skip\t<agent>\t<dev>:<ino>\t<grant>`. Anything else is an error, never a line dropped: a grant forgotten is one
     /// never taken back.
     pub fn parse(text: &str) -> Result<Record, String> {
@@ -80,13 +83,14 @@ impl Record {
         for line in text.split('\n').filter(|line| !line.is_empty()) {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
-                ["given", agent, access, opened, had, path] => record.given.push(Given {
+                ["given", agent, access, opened, had, stuck, path] => record.given.push(Given {
                     agent: agent.to_string(),
                     access: Access::parse(access.as_bytes()).ok_or_else(damaged)?,
                     opened: *opened == "open",
                     had_service: had.starts_with('s'),
                     had_owner: had.as_bytes().get(1) == Some(&b'o'),
                     had_service_default: had.as_bytes().get(2) == Some(&b'd'),
+                    stuck: stuck.parse().map_err(|_| damaged())?,
                     path: PathBuf::from(path),
                 }),
                 ["passed", agent, had, path] => record.passed.push(Passed {
@@ -124,9 +128,10 @@ impl Record {
                 if g.had_service_default { "d" } else { "-" }
             );
             out.push_str(&format!(
-                "given\t{}\t{}\t{opened}\t{had}\t{}\n",
+                "given\t{}\t{}\t{opened}\t{had}\t{}\t{}\n",
                 g.agent,
                 g.access.word(),
+                g.stuck,
                 g.path.display()
             ));
         }
@@ -188,6 +193,7 @@ mod tests {
                     had_service: false,
                     had_owner: true,
                     had_service_default: true,
+                    stuck: 0,
                     path: "/home/tester/projects".into(),
                 },
                 Given {
@@ -197,6 +203,7 @@ mod tests {
                     had_service: true,
                     had_owner: false,
                     had_service_default: false,
+                    stuck: 3,
                     path: "/home/tester/photos 2026".into(),
                 },
                 Given {
@@ -206,6 +213,7 @@ mod tests {
                     had_service: false,
                     had_owner: false,
                     had_service_default: false,
+                    stuck: 0,
                     path: "/srv/data".into(),
                 },
             ],
@@ -228,7 +236,8 @@ mod tests {
             }],
         };
         assert_eq!(Record::parse(&record.render()).unwrap(), record);
-        assert!(Record::parse("given\tnouva\twx\t-\t--\t/x\n").is_err());
+        assert!(Record::parse("given\tnouva\twx\t-\t--\t0\t/x\n").is_err());
+        assert!(Record::parse("given\tnouva\trw\t-\t---\tmany\t/x\n").is_err());
         assert!(Record::parse("passed\tnouva\tx\t/x\n").is_err());
         assert!(Record::parse("skip\tnouva\t12\t/x\n").is_err());
         assert!(Record::parse("something else\n").is_err());
@@ -247,6 +256,7 @@ mod tests {
                     had_service: false,
                     had_owner: false,
                     had_service_default: false,
+                    stuck: 0,
                     path: "/srv/data".into(),
                 },
                 Given {
@@ -256,6 +266,7 @@ mod tests {
                     had_service: false,
                     had_owner: false,
                     had_service_default: false,
+                    stuck: 0,
                     path: "/home/tester/projects".into(),
                 },
             ],

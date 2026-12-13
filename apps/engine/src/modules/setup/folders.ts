@@ -26,6 +26,7 @@ import {
   OPENING,
   opensSentence,
   strayedSentence,
+  stuckSentence,
   unknownSentence,
   privacySentence,
   sharedClosedSentence,
@@ -37,9 +38,12 @@ export type { FolderAccess };
 /** The root helper's word, as `boot/agent-folders.ts` reads it. */
 export interface FolderHelper {
   grant(agentId: string, path: string, readOnly: boolean): Promise<{ how: "given" | "opens"; folder: string; replaced: string[] } | { how: "old" } | { how: "unknown" } | { how: "refused"; why: string }>;
-  /** The agent's grants as the helper keeps them; null where it cannot say (an earlier release's helper). */
-  list(agentId: string): Promise<{ path: string; access: FolderAccess }[] | null>;
-  revoke(agentId: string, path: string): Promise<{ how: "revoked" | "absent" } | { how: "old" } | { how: "refused"; why: string }>;
+  /**
+   * The agent's grants as the helper keeps them; null where it cannot say (an earlier release's helper). `stuck`: what
+   * the agent made there that its last take-back could not hand over, for which the helper keeps the grant.
+   */
+  list(agentId: string): Promise<{ path: string; access: FolderAccess; stuck: number }[] | null>;
+  revoke(agentId: string, path: string): Promise<{ how: "revoked"; stuck: number } | { how: "absent" } | { how: "old" } | { how: "refused"; why: string }>;
   /** At once: a tool's gate asks it before a person is asked (`tools/folder-ask.ts`). */
   look(agentId: string, path: string): { how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string };
   /** Whether the agent's commands, as its own user, read the folder, and write it where `access` says so. */
@@ -56,15 +60,18 @@ export type FolderHost = { kind: "users"; helper: FolderHelper } | { kind: "mac"
 export interface FolderRow {
   path: string;
   access: FolderAccess;
-  /** `stray`: given by the helper and in no line of the agent's settings (a save that failed, a line deleted by hand). */
-  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray";
+  /**
+   * `stray`: given by the helper and in no line of the agent's settings (a save that failed, a line deleted by hand).
+   * `stuck`: taken back but for what the agent made there that could not be handed over, kept by the helper.
+   */
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray" | "stuck";
   /** The state in a sentence, or null where it is ready. */
   said: string | null;
   fix: "grant" | "check" | null;
 }
 
 /** Why a change was not made, for the route to answer with a status. Each comes with its sentence. */
-export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved";
+export type FolderRefusal = "agent" | "path" | "refused" | "missing" | "old" | "unknown" | "conflict" | "unsaved" | "stuck";
 
 export type FolderChange =
   | { ok: true; path: string; access: FolderAccess; said: string; opens: boolean; replaced: string[] }
@@ -166,13 +173,25 @@ export class Folders {
       ...agent.config.workspaceRoots.map((path) => ({ path, access: "write" as const })),
       ...agent.config.workspaceReadOnlyRoots.map((path) => ({ path, access: "read" as const })),
     ];
-    const listed = await Promise.all(rows.map(async ({ path, access }) => ({ path, access, ...(await this.stateOf(agentId, path, access)) })));
-    // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
     const host = this.deps.host;
     const kept = host.kind === "users" ? ((await host.helper.list(agentId)) ?? []) : [];
+    const name = this.nameOf(agentId);
+    // What the helper keeps for what could not be handed over is said as that, whether or not a line still names it.
+    const stuck = (path: string) => kept.find((held) => held.path === path && held.stuck > 0);
+    const listed = await Promise.all(
+      rows.map(async ({ path, access }) => {
+        const held = stuck(path);
+        return held ? { path, access, state: "stuck" as const, said: stuckSentence(name, path, held.stuck), fix: null } : { path, access, ...(await this.stateOf(agentId, path, access)) };
+      }),
+    );
+    // What the helper gave and no line names any more is not out of sight: its rights are still on the folder.
     const strays = kept
       .filter((held) => !rows.some((row) => row.path === held.path))
-      .map((held) => ({ path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(this.nameOf(agentId), held.path), fix: null }));
+      .map((held) =>
+        held.stuck > 0
+          ? { path: held.path, access: held.access, state: "stuck" as const, said: stuckSentence(name, held.path, held.stuck), fix: null }
+          : { path: held.path, access: held.access, state: "stray" as const, said: strayedSentence(name, held.path), fix: null },
+      );
     return [...listed, ...strays];
   }
 
@@ -286,17 +305,23 @@ export class Folders {
     if (!agent) return { ok: false, refused: "agent", error: `No agent called "${input.agentId}".` };
     const path = fullPath(input.path) ?? input.path.trim();
     let access: FolderAccess | null = agent.config.workspaceRoots.includes(path) ? "write" : agent.config.workspaceReadOnlyRoots.includes(path) ? "read" : null;
+    let stuck = 0;
     const host = this.deps.host;
     if (host.kind === "users") {
       // Taken back whether or not a line names it: one the helper gave and no line names is a stray the card shows.
       const revoked = await host.helper.revoke(input.agentId, path);
       if (revoked.how === "refused") return { ok: false, refused: "refused", error: revoked.why };
-      if (revoked.how === "revoked") access ??= "write";
+      if (revoked.how === "revoked") {
+        access ??= "write";
+        stuck = revoked.stuck;
+      }
     }
     if (!access) return { ok: false, refused: "unknown", error: `${path} is not one of ${input.agentId}'s folders.` };
     const gone = (lists: Lists, same: Same) => ({ write: lists.write.filter((one) => !same(one, path)), read: lists.read.filter((one) => !same(one, path)) });
     const saved = await this.write(input.agentId, input.actor, gone, { removed: path, ...input.details });
     if (saved) return saved;
+    // Off its settings, as asked; still on its card for what is left, which the helper keeps until Remove hands it over.
+    if (stuck > 0) return { ok: false, refused: "stuck", error: stuckSentence(this.nameOf(input.agentId), path, stuck) };
     this.opening.delete(path);
     return { ok: true, path, access, said: `${this.nameOf(input.agentId)} no longer works in ${path}.`, opens: false, replaced: [] };
   }

@@ -100,7 +100,7 @@ beforeEach(async () => {
   files = new FileService({ agentsDir, configPath: join(dir, "config.toml"), registry, config, audit });
   asked = [];
   restarts = [];
-  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked" }, reaches: true, list: [] };
+  answer = { grant: { how: "given", folder: project, replaced: [] }, revoke: { how: "revoked", stuck: 0 }, reaches: true, list: [] };
   app = appFor({ kind: "users", helper });
 });
 afterEach(() => {
@@ -217,12 +217,29 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   });
 
   test("what the helper gave and no line names is on the card, and Remove takes it back with no line to take", async () => {
-    answer.list = [{ path: "/srv/old", access: "read" }];
+    answer.list = [{ path: "/srv/old", access: "read", stuck: 0 }];
     expect((await list()).folders).toEqual([{ path: "/srv/old", access: "read", state: "stray", said: "Nix was let into /srv/old, which its settings no longer name. Remove takes it back.", fix: null }]);
     const res = await remove("/srv/old");
     expect(res.status).toBe(200);
     expect(asked).toEqual(["revoke nix /srv/old"]);
     expect(packText()).toBe(PACK);
+  });
+
+  test("what the agent made that could not be handed over keeps the folder on its card, said once, until Remove hands it over", async () => {
+    await add(project);
+    answer.revoke = { how: "revoked", stuck: 3 };
+    const res = await remove(project);
+    expect(res.status).toBe(409);
+    const said = `3 things Nix made in ${project} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+    expect(((await res.json()) as { error: string; plain: string }).error).toBe(said);
+    // Off its settings, as asked, and on its card for what is left: the helper keeps the grant.
+    expect(packText()).toBe(PACK);
+    answer.list = [{ path: project, access: "write", stuck: 3 }];
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "stuck", said, fix: null }]);
+    answer.revoke = { how: "revoked", stuck: 0 };
+    answer.list = [];
+    expect((await remove(project)).status).toBe(200);
+    expect((await list()).folders).toEqual([]);
   });
 
   test("a grant whose answer never came is not named as given; one whose line cannot be written is taken back", async () => {

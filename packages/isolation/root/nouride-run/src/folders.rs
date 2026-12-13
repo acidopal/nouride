@@ -499,6 +499,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         had_service,
         had_service_default,
         had_owner,
+        stuck: 0,
         path: path.clone(),
     });
     for (key, _, had, folder) in &passes {
@@ -572,8 +573,8 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     Ok(said)
 }
 
-/// The grant of `given` taken back from the agent. Prints `revoked changed=<n> left=<n>`, or `absent` where this helper
-/// gave the agent nothing there.
+/// The grant of `given` taken back from the agent. Prints `revoked changed=<n> left=<n> stuck=<n>`, or `absent` where
+/// this helper gave the agent nothing there. With anything stuck the grant is kept, to be asked again.
 pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String> {
     plain(given)?;
     enter(&place.host)?;
@@ -593,11 +594,16 @@ pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String
     if found.opened {
         place.open_for_daemon(&record)?;
     }
-    Ok(format!("revoked changed={} left={}\n", counts.changed, counts.left))
+    Ok(format!(
+        "revoked changed={} left={} stuck={}\n",
+        counts.changed, counts.left, counts.stuck
+    ))
 }
 
 /// One grant taken off the files and out of the record: the agent's entries, what it made handed to the folder's
-/// owner, and the entries above it put back as they were where no other grant needs them.
+/// owner, and the entries above it put back as they were where no other grant needs them. A grant whose hand-over left
+/// anything of the agent's stays in the record, with the folders above it: dropped, asking again found nothing to walk,
+/// and deleting the agent freed its user's number with its files still in the person's folder.
 fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts, String> {
     record.given.retain(|held| held != found);
     let user = lookup_user(&user_of(&found.agent)).filter(|user| user.gecos == account::marker(&found.agent));
@@ -631,6 +637,12 @@ fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts
             &Change::Take { kept: &kept },
             &skip,
         );
+    }
+    if counts.stuck > 0 {
+        record.given.push(Given {
+            stuck: counts.stuck,
+            ..found.clone()
+        });
     }
     // The folders of keys it left out stay in the record: the next grant of this folder, to any agent, leaves them out.
     let mut left = Vec::new();
@@ -677,15 +689,12 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     let opened = theirs.iter().any(|held| held.opened);
     let mut stuck = 0;
     for found in &theirs {
-        let counts = take_back(place, &mut record, found)?;
-        // Kept while anything of the agent's is left there: dropped, a delete asked again found nothing to walk and
-        // freed the user's number with its files still in the person's folder.
-        if counts.stuck > 0 {
-            record.given.push(found.clone());
-            stuck += counts.stuck;
-        }
+        stuck += take_back(place, &mut record, found)?.stuck;
     }
-    record.passed.retain(|passed| passed.agent != agent);
+    // What a kept grant still needs above it stays with it.
+    if stuck == 0 {
+        record.passed.retain(|passed| passed.agent != agent);
+    }
     place.keep(&record)?;
     if opened {
         place.open_for_daemon(&record)?;
@@ -699,15 +708,23 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     Ok(theirs.len())
 }
 
-/// The agent's grants as this helper keeps them, a `given\t<r|rw>\t<path>` line each: what its card shows beside its
-/// settings, so one given and never written there is not out of sight.
+/// The agent's grants as this helper keeps them, a `given\t<r|rw>\t<path>` line each, with `\tstuck=<n>` where its
+/// take-back left what the agent made there: what its card shows beside its settings, so one given and never written
+/// there, or kept for what is stuck, is not out of sight.
 pub fn list(place: &Place, agent: &str) -> Result<String, String> {
     let record = place.record()?;
     Ok(record
         .given
         .iter()
         .filter(|held| held.agent == agent)
-        .map(|held| format!("given\t{}\t{}\n", held.access.word(), held.path.display()))
+        .map(|held| {
+            let state = if held.stuck > 0 {
+                format!("\tstuck={}", held.stuck)
+            } else {
+                String::new()
+            };
+            format!("given\t{}\t{}{state}\n", held.access.word(), held.path.display())
+        })
         .collect())
 }
 
