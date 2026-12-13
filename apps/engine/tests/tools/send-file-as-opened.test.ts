@@ -111,6 +111,21 @@ describe("the daemon's own secrets", () => {
     expect(sent).toEqual([]);
   });
 
+  test("a key of the daemon's is matched whole: a file holding any PEM block goes, one holding a line of the key does not", async () => {
+    // A private key kept whole was matched by its first eight characters, its PEM header's, and every text file with
+    // a public certificate in it was refused as holding a credential.
+    const line = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB";
+    const key = `-----BEGIN OPENSSH PRIVATE KEY-----\n${line}\n-----END OPENSSH PRIVATE KEY-----`;
+    const values = () => ({ "id_ed25519#1": key, "id_ed25519#2": line });
+    const dir = folder();
+    writeFileSync(join(dir, "cert.txt"), "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ0VSVA==\n-----END CERTIFICATE-----\n");
+    writeFileSync(join(dir, "copied.txt"), `the key: ${line}\n`);
+    const sent: Attachment[] = [];
+    expect((await tool(sent, values).execute({ path: "cert.txt" }, ctx(dir))).isError).toBeFalsy();
+    expect(String((await tool(sent, values).execute({ path: "copied.txt" }, ctx(dir))).content)).toContain("contains the value of a credential");
+    expect(sent.map((one) => one.filename)).toEqual(["cert.txt"]);
+  });
+
   test("a report written from text too", async () => {
     const sent: Attachment[] = [];
     const options = { send: async (_ctx: ToolContext, attachment: Attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024, daemonValues: () => ({ NOUGATE_KEY: KEY }) };

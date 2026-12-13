@@ -28,6 +28,7 @@
 import { commandSegments, looseSegments } from "@nouride/policy";
 import { basename, isAbsolute, join, listDir, normalize, readTextFileSync, relative, statFile } from "@nouride/runtime";
 import { plural } from "@nouride/shared";
+import { containsSecret, maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
@@ -366,12 +367,13 @@ export function everyDaemonValue(store: () => Record<string, string>, own?: () =
 }
 
 /**
- * The values a file sent to a chat is checked for: the agent's credentials and the daemon's own (those worth masking,
- * `egressValues`); null where neither is given. A file on a chat platform goes byte for byte, and nothing masks it.
+ * Whether a file sent to a chat holds a credential, which nothing can mask once it is there: one of the agent's, as its
+ * commands' output is masked; or one of the daemon's (those worth masking, `egressValues`), matched whole, as everything
+ * leaving the daemon is. Matched by its first characters, a key in the credentials folder (kept whole by `hideValues`)
+ * refused every file holding any PEM block, a public certificate's too. Each set on its own: merged by name, a variable
+ * of the agent's named as one of the daemon's hid its value.
  */
-export function sentValues(agentEnv: Record<string, string> | undefined, daemon: Record<string, string> | undefined): Record<string, string> | null {
-  if (!agentEnv && !daemon) return null;
-  // Under names of their own: merged by name, a variable of the agent's named as one of the daemon's hid its value.
-  const daemons = Object.entries(daemon ? egressValues(daemon) : {}).map(([name, value]) => [`daemon ${name}`, value]);
-  return { ...Object.fromEntries(daemons), ...(agentEnv ?? {}) };
+export function holdsCredential(text: string, agentEnv: Record<string, string> | undefined, daemon: Record<string, string> | undefined): boolean {
+  if (agentEnv && containsSecret(text, agentEnv)) return true;
+  return daemon !== undefined && maskSecrets(text, egressValues(daemon), { whole: true }) !== text;
 }

@@ -36,8 +36,7 @@ import {
 import { rootsFor } from "@/modules/tools/builtins/files.ts";
 import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
 import { captionWithPage, readsAsPage } from "@/modules/tools/builtins/file-page.ts";
-import { credentialKind, credentialSendRefusal, sentValues } from "@/modules/tools/credential-files.ts";
-import { containsSecret } from "@nouride/secrets";
+import { credentialKind, credentialSendRefusal, holdsCredential } from "@/modules/tools/credential-files.ts";
 import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 const log = createLogger("tools.attach");
@@ -461,8 +460,7 @@ async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx
   const filename = basename(resolved);
   const extension = extname(filename).toLowerCase();
   const buffer = Buffer.from(readBeneath(opened));
-  const env = sentValues(options.childEnv?.(ctx.agentId), options.daemonValues?.());
-  if (env && !looksBinary(buffer.subarray(0, 4096)) && containsSecret(new TextDecoder().decode(buffer), env)) {
+  if (!looksBinary(buffer.subarray(0, 4096)) && holdsCredential(new TextDecoder().decode(buffer), options.childEnv?.(ctx.agentId), options.daemonValues?.())) {
     return { error: `\`${raw}\` contains the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there. Take the value out, or send the file without it.` };
   }
   /**
@@ -638,8 +636,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
 export async function sendTextFile(options: Pick<SendFileOptions, "send" | "maxBytes" | "childEnv" | "daemonValues">, ctx: ToolContext, filename: string, text: string): Promise<string | null> {
   const buffer = new TextEncoder().encode(text);
   if (buffer.byteLength > options.maxBytes) return `it is ${formatBytes(buffer.byteLength)}, over the ${formatBytes(options.maxBytes)} limit for this install.`;
-  const env = sentValues(options.childEnv?.(ctx.agentId), options.daemonValues?.());
-  if (env && containsSecret(text, env)) return "it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.";
+  if (holdsCredential(text, options.childEnv?.(ctx.agentId), options.daemonValues?.())) return "it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.";
   const extension = extname(filename).toLowerCase();
   const sent = await options.send(ctx, { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: MIME_BY_EXTENSION[extension] ?? "text/plain", filename, size: buffer.byteLength });
   if (!sent.delivered) return undelivered(filename, sent.refused);
