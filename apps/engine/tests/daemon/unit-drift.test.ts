@@ -39,13 +39,13 @@ describe("reading a unit back", () => {
   test("gives what it was written with, so only the template's changes are differences", () => {
     for (const params of [ORDINARY, BOX]) {
       expect(installedUnitParams(systemdUnit(params), 252)).toEqual(params);
-      expect(compareInstalledUnit(systemdUnit(params), 252)).toMatchObject({ added: [], removed: [] });
+      expect(compareInstalledUnit(systemdUnit(params), { systemdVersion: 252, helper: true })).toMatchObject({ added: [], removed: [] });
     }
   });
 
   test("a unit that is not ours is not compared", () => {
     expect(installedUnitParams("[Service]\nExecStart=/usr/bin/something\n")).toBeNull();
-    expect(compareInstalledUnit(null)).toBeNull();
+    expect(compareInstalledUnit(null, { helper: true })).toBeNull();
   });
 
   test("an older unit's missing directives are named, comments not counted", () => {
@@ -68,6 +68,7 @@ describe("a privileged install rewrites its own unit", () => {
     },
     systemdVersion: 252,
     root: true,
+    helper: true,
     log: { info: () => undefined, warn: () => undefined },
     ...overrides,
   });

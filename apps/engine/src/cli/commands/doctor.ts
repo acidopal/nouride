@@ -12,7 +12,7 @@ import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
 import { SQLITE_HINT, sqliteCapabilities } from "@/db/index.ts";
-import { compareInstalledUnit, INSTALLED_UNIT, systemdVersion } from "@/service/drift.ts";
+import { compareInstalledUnit, helperIsThere, INSTALLED_UNIT, systemdVersion, versionOf } from "@/service/drift.ts";
 import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
@@ -98,7 +98,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // The installed unit against the one this version writes. Updates replace the binary and never the unit, so it keeps
   // what it was installed with — a guard that restores less than an update swaps, a restart that kills the command a
   // turn is running — and this used to check one directive of it, `KillMode`.
-  const drift = compareInstalledUnit(await readTextFileIfExists(INSTALLED_UNIT).catch(() => null), (await systemdVersion()) ?? undefined, statFile(SYSTEM_KEY_FILE) ? SYSTEM_KEY_FILE : undefined);
+  const drift = compareInstalledUnit(await readTextFileIfExists(INSTALLED_UNIT).catch(() => null), { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: helperIsThere() });
   if (drift && drift.added.length + drift.removed.length > 0) {
     const named = [...drift.added, ...drift.removed].map((line) => line.split("=")[0]).filter((key, i, all) => all.indexOf(key) === i);
     add(

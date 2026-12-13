@@ -48,12 +48,12 @@ describe("the unit", () => {
       .replace(/^Delegate=yes\n/m, "")
       .replace(/^Environment=NOURIDE_CGROUP=delegated\n/m, "")
       .replace(/^ProtectControlGroups=private$/m, "ProtectControlGroups=true");
-    const drift = compareInstalledUnit(before, 257);
+    const drift = compareInstalledUnit(before, { systemdVersion: 257, helper: true });
     expect(drift?.added).toEqual(expect.arrayContaining(["Delegate=yes", "Environment=NOURIDE_CGROUP=delegated", "ProtectControlGroups=private"]));
     expect(drift?.removed).toContain("ProtectControlGroups=true");
     // The marker is the template's own line, not an environment the install chose: kept out of what is read back.
     expect(installedUnitParams(systemdUnit({ ...ORDINARY, env: { PORT: "18300" }, systemdVersion: 252 }), 252)?.env).toEqual({ PORT: "18300" });
-    expect(compareInstalledUnit(systemdUnit({ ...ORDINARY, systemdVersion: 252 }), 252)).toMatchObject({ added: [], removed: [] });
+    expect(compareInstalledUnit(systemdUnit({ ...ORDINARY, systemdVersion: 252 }), { systemdVersion: 252, helper: true })).toMatchObject({ added: [], removed: [] });
   });
 });
 

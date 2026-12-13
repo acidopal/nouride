@@ -222,9 +222,20 @@ describe("systemdUnit", () => {
     // The installer's account lives in the install: nothing under /home to keep.
     expect(systemdUnit({ ...params, agentUsers: true, serviceHome: "/srv/nouride/.nouride/home" })).not.toContain("ReadOnlyPaths=");
     // Read back from the unit, so a refresh writes the same.
-    expect(compareInstalledUnit(unit)).toMatchObject({ added: [], removed: [] });
+    expect(compareInstalledUnit(unit, { helper: true })).toMatchObject({ added: [], removed: [] });
     expect(installedUnitParams(unit)).toMatchObject({ agentUsers: true, serviceHome: "/home/nouride" });
     expect(installedUnitParams(systemdUnit(params))?.agentUsers).toBeUndefined();
+  });
+
+  test("with the root helper gone, the agents share the service's user again: a refresh closes /home", () => {
+    // Its rights would be the only wall in /home, so it is read-only again, as where the agents never had users.
+    const unit = systemdUnit({ ...params, agentUsers: true, serviceHome: "/home/nouride" });
+    const gone = compareInstalledUnit(unit, { helper: false });
+    expect(gone?.expected).toBe(systemdUnit(params));
+    expect(gone?.added).toContain("ProtectHome=read-only");
+    expect(gone?.removed).toEqual(expect.arrayContaining(["ReadWritePaths=-/home", "ReadOnlyPaths=-/home/nouride"]));
+    // The helper there, the unit is as it should be.
+    expect(compareInstalledUnit(unit, { helper: true })).toMatchObject({ added: [], removed: [] });
   });
 
   test("hardens the daemon against itself, and still lets it write its own data", () => {

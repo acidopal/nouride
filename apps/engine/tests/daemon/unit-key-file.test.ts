@@ -30,8 +30,8 @@ describe("the key's file in the unit", () => {
 
   test("a unit written before the file existed is told the one line it lacks; one that has it, nothing", () => {
     const before = systemdUnit(BASE);
-    expect(compareInstalledUnit(before, 257, "/etc/nouride/nouride.env")).toMatchObject({ added: ["EnvironmentFile=-/etc/nouride/nouride.env"], removed: [] });
-    expect(compareInstalledUnit(systemdUnit({ ...BASE, keyFile: "/etc/nouride/nouride.env" }), 257, "/etc/nouride/nouride.env")).toMatchObject({ added: [], removed: [] });
-    expect(compareInstalledUnit(before, 257)).toMatchObject({ added: [], removed: [] });
+    expect(compareInstalledUnit(before, { systemdVersion: 257, keyFile: "/etc/nouride/nouride.env", helper: true })).toMatchObject({ added: ["EnvironmentFile=-/etc/nouride/nouride.env"], removed: [] });
+    expect(compareInstalledUnit(systemdUnit({ ...BASE, keyFile: "/etc/nouride/nouride.env" }), { systemdVersion: 257, keyFile: "/etc/nouride/nouride.env", helper: true })).toMatchObject({ added: [], removed: [] });
+    expect(compareInstalledUnit(before, { systemdVersion: 257, helper: true })).toMatchObject({ added: [], removed: [] });
   });
 });
