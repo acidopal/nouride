@@ -238,8 +238,9 @@ const PER_TOOL = 5_090;
 // one repository were started an hour apart by hand and the second was held back by its brief alone. 54,610 with
 // `mission`'s `attachments` (measured at 54,607): a screenshot sent with "make a mission to fix this" stayed in the
 // chat and the mission never saw it; the field says where the refs come from and what becomes of the files. 54,670
-// with `schedule` an automation, never a mission (measured at 54,661).
-const TOTAL = 54_670;
+// with `schedule` an automation, never a mission (measured at 54,661). 54,810 with `ask_agent`'s task asking for no
+// other language than English (measured at 54,804): asked "in Indonesian" by the agent that asked, an agent answered so.
+const TOTAL = 54_810;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -267,9 +268,10 @@ const TOTAL = 54_670;
  * program that asks is run with it at once, where one more round trip to open it is a command left waiting at its
  * prompt. 39,210 with `mission`'s `after` (measured at 39,209 against 54,420). 39,400 with its `attachments` (measured
  * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
- * mission (measured at 39,428).
+ * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
+ * 54,804).
  */
-const SENT = 39_430;
+const SENT = 39_580;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

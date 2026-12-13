@@ -197,6 +197,9 @@ export function createAskAgentTool(options: AskAgentToolOptions): Tool {
               "What you want done, in full. They start with no memory of this conversation, so " +
               "include the context they need: what was asked, what you have already done, and what " +
               "you want back from them. " +
+              // Asked to answer "in Indonesian" by the agent that asked, an agent did, and the work between them was not
+              // in English: the answer is the asker's to put in the person's language.
+              "Never ask them for another language: what comes back is English, as all work between agents is, and you put what reaches the person in theirs. " +
               BRIEF_SCOPE,
           },
           asks: {
