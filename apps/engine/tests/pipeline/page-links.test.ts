@@ -177,7 +177,7 @@ describe("a page made by work the answering turn did not do", () => {
         return {
           linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
           // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
-          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => []) }) as never,
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", agentId: "nouva", startedAt: Date.now() - 60_000, endedAt: null, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => []) }) as never,
         };
       },
     });
@@ -250,14 +250,27 @@ describe("a page made by work the answering turn did not do", () => {
   });
 
   test("the turn a background command's end woke is looked for the page that command wrote, from when it began", () => {
-    const jobs = new Map([["job_cmd", { kind: "command" as const, startedAt: 4_000 }], ["job_helper", { kind: "helper" as const, startedAt: 5_000 }], ["job_ask", { kind: "ask" as const, startedAt: 6_000 }]]);
+    const jobs = new Map([["job_cmd", { kind: "command" as const, agentId: "nouva", startedAt: 4_000 }], ["job_helper", { kind: "helper" as const, agentId: "nouva", startedAt: 5_000 }], ["job_ask", { kind: "ask" as const, agentId: "nouva", startedAt: 6_000 }], ["job_rex", { kind: "command" as const, agentId: "rex", startedAt: 7_000 }]]);
     const asked: number[] = [];
-    const look = (raw: unknown) => pageOfJobWake({ raw }, (id) => jobs.get(id) ?? null, (since) => (asked.push(since), PAGE));
+    const look = (raw: unknown) => pageOfJobWake({ raw }, "nouva", (id) => jobs.get(id) ?? null, (job) => (asked.push(job.startedAt), PAGE));
     expect(look({ via: "job", job: "job_cmd" })).toBe(PAGE);
     expect(asked).toEqual([4_000]);
     // A helper's and an asked agent's work is theirs; a person's message and a job no longer kept name none.
     expect([look({ job: "job_helper" }), look({ job: "job_ask" }), look({ job: "job_gone" }), look({}), look(null)]).toEqual([null, null, null, null, null]);
+    // Another agent's command, its end reported to this one: its page is not looked for among this agent's.
+    expect(look({ job: "job_rex" })).toBeNull();
     expect(asked).toEqual([4_000]);
+  });
+
+  test("a page another conversation's answer carried since a time is that conversation's", () => {
+    const owed = new PagesOwed();
+    const before = Date.now();
+    owed.given("dm", ["/p1"]);
+    expect(owed.givenElsewhere("/p1", "group", before)).toBe(true);
+    // Its own, or given before the time asked about: not another's.
+    expect(owed.givenElsewhere("/p1", "dm", before)).toBe(false);
+    expect(owed.givenElsewhere("/p1", "group", Date.now() + 1_000)).toBe(false);
+    expect(owed.givenElsewhere("/p2", "group", before)).toBe(false);
   });
 });
 

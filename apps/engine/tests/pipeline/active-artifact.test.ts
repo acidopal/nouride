@@ -15,7 +15,7 @@ import { sessionId } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { activeArtifactNote, artifactIn, pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
+import { activeArtifactNote, artifactIn, pageMadeSince, pageOfJob, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
 import { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import { registerArtifactAgentRoutes } from "@/modules/web/control/routes/artifact-agent.ts";
 import { registerActiveArtifactRoutes } from "@/modules/web/control/routes/active-artifact.ts";
@@ -163,6 +163,15 @@ describe("a step that names no file it wrote", () => {
     utimesSync(join(own, "notes/later.html"), new Date(began + 9_000), new Date(began + 9_000));
     expect(pageMadeSince(sessions, workspace, at, began + 5_000)).toBeNull();
     expect(pageMadeSince(sessions, workspace, { agentId: "rex", sessionId: idOf(B) }, began + 5_000)).toBeNull();
+    // A background command's: changed before its end, and not a page another conversation was given since it began.
+    // Ended half a second in, a second's slack after: the deck (changed at one second) is its, the kopi (at two) is not.
+    const job = { startedAt: began, endedAt: began + 500 };
+    const nobody = { givenElsewhere: () => false };
+    expect(pageOfJob(sessions, workspace, at, job, nobody)).toBe("/artifacts/nova/artifacts/deck/slides.html");
+    const ended = { startedAt: began, endedAt: began + 3_000 };
+    expect(pageOfJob(sessions, workspace, at, ended, nobody)).toBe("/artifacts/nova/artifacts/kopi/index.html");
+    const kopiTheirs = { givenElsewhere: (page: string) => page.endsWith("kopi/index.html") };
+    expect(pageOfJob(sessions, workspace, at, ended, kopiTheirs)).toBe("/artifacts/nova/artifacts/deck/slides.html");
   });
 });
 

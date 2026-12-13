@@ -78,14 +78,28 @@ export function artifactsOf(workspaceDir: string, agentId: string): string[] {
  * write's does. Without it the reply had no card, and the page was opened only by typing its address. A second's
  * slack under the step's start, for a file system that keeps whole seconds.
  */
-export function pageMadeSince(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, since: number): string | null {
+export function pageMadeSince(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, since: number, within: { until?: number; besides?: (page: string) => boolean } = {}): string | null {
   const own = privateWorkspace(workspaceDir, at.agentId);
   let newest: { path: string; at: number } | null = null;
   for (const path of artifactsOf(workspaceDir, at.agentId)) {
     const changed = statFile(join(own, path))?.mtimeMs ?? 0;
-    if (changed >= since - 1_000 && (!newest || changed > newest.at)) newest = { path, at: changed };
+    if (changed < since - 1_000 || (within.until !== undefined && changed > within.until)) continue;
+    if (within.besides?.(pagePath({ kind: "artifact", agentId: at.agentId, path }))) continue;
+    if (!newest || changed > newest.at) newest = { path, at: changed };
   }
   return newest ? stepAtArtifact(sessions, workspaceDir, at, newest.path) : null;
+}
+
+/**
+ * The page a background command of the agent's wrote, for the turn its end woke: changed between its start and its end
+ * (a second's slack), and none another conversation's answer carried a way to since it began. Nova's page for a DM,
+ * written while her twenty-minute job ran for a group, came to the group with the job's end, as its active page.
+ */
+export function pageOfJob(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, job: { startedAt: number; endedAt: number | null }, owed: { givenElsewhere(page: string, conversation: string, since: number): boolean }): string | null {
+  return pageMadeSince(sessions, workspaceDir, at, job.startedAt, {
+    until: (job.endedAt ?? Date.now()) + 1_000,
+    besides: (page) => owed.givenElsewhere(page, at.sessionId, job.startedAt),
+  });
 }
 
 /**

@@ -26,7 +26,7 @@ import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
 import { wakeCause } from "./job-wakes.ts";
 import { isSystemEvent } from "./deps.ts";
-import { pageMadeSince } from "./active-artifact.ts";
+import { pageOfJob } from "./active-artifact.ts";
 import { jobWake } from "./pages-owed.ts";
 import { redact } from "@nouride/secrets";
 import { describeToolCall } from "@/commons/activity.ts";
@@ -183,7 +183,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
  * a sales dashboard, and the person asked where it was. Not where this conversation was given that page already.
  */
 function jobPageStep(ctx: TurnContext, record: TurnRecorder, envelope: MessageEnvelope, at: { agentId: string; sessionId: string }): void {
-  const woke = jobWake(envelope, (id) => ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(ctx.deps.sessions, ctx.deps.config.daemon.workspaceDir, at, since));
+  const woke = jobWake(envelope, at.agentId, (id) => ctx.deps.jobs?.get(id) ?? null, (job) => pageOfJob(ctx.deps.sessions, ctx.deps.config.daemon.workspaceDir, at, job, ctx.pagesOwed));
   if (!woke || ctx.pagesOwed.isGiven(at.sessionId, woke.page)) return;
   // Said as the executor says a call (`saidOf`): its line, a credential's shape taken out.
   record.step("tool", redact(describeToolCall("exec", { command: woke.job.command })).text, { callId: woke.id, name: "exec" });
