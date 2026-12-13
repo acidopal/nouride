@@ -168,12 +168,34 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
 
 /// Where the highest number this helper gave an agent's user is kept, and held while one is made (`next_uid`).
 const UIDS: &str = "uids";
-/// Agents' numbers: a range of their own, which no other allocator gives out. In the system accounts' (100 to 999), the
-/// next package's `adduser --system` took a removed agent's number, and with it what that agent left where Nouride
-/// cannot reach; and agents used up the few hundred numbers packages need. Above the login accounts' (`UID_MAX`, 60000
-/// by default) and the 16-bit `nobody`, below the subordinate ids a container is given (from 100000 by default); each
-/// number checked against `/etc/subuid`, `/etc/subgid` and login.defs where it is given.
-const AGENT_UIDS: std::ops::RangeInclusive<u32> = 65536..=99999;
+/// Agents' numbers: ranges of their own, which no other allocator gives out (systemd's table of ids has both unused). In
+/// the system accounts' (100 to 999), the next package's `adduser --system` took a removed agent's number, and with it
+/// what that agent left where Nouride cannot reach; and agents used up the few hundred numbers packages need. The first
+/// the machine's user namespace holds whole is the agents' (`agent_uids`): above the 16-bit ids, below the subordinate
+/// ids a container is given (from 100000 by default); or, in a container given only 65536 ids (an unprivileged LXC's),
+/// where no number above 65535 exists, between systemd's greeter users and its dynamic service users. Each number is
+/// checked against `/etc/subuid`, `/etc/subgid` and login.defs where it is given.
+const AGENT_UIDS: [std::ops::RangeInclusive<u32>; 2] = [65536..=99999, 60706..=61183];
+
+/// The agents' range on this machine: the first of `AGENT_UIDS` that the user namespace's maps (`/proc/self/uid_map`,
+/// `gid_map`) hold whole, users and groups alike. None where neither is held.
+fn agent_uids(uid_map: &str, gid_map: &str) -> Option<std::ops::RangeInclusive<u32>> {
+    AGENT_UIDS
+        .iter()
+        .find(|range| holds(uid_map, range) && holds(gid_map, range))
+        .cloned()
+}
+
+/// Whether one line of a user namespace's map (`inside outside count`) holds every id of `range`.
+fn holds(map: &str, range: &std::ops::RangeInclusive<u32>) -> bool {
+    map.lines().any(|line| {
+        let mut parts = line.split_whitespace().map(|part| part.parse::<u64>().ok());
+        let (Some(Some(inside)), Some(Some(_)), Some(Some(count))) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        inside <= u64::from(*range.start()) && u64::from(*range.end()) < inside + count
+    })
+}
 
 /// The number the next agent's user is made under, above every number an agent's user ever had, with the lock that holds
 /// it until the user is made.
@@ -212,6 +234,16 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0);
+    let map = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    let Some(range) = agent_uids(&map("/proc/self/uid_map"), &map("/proc/self/gid_map")) else {
+        return Err(format!(
+            "this machine's user namespace holds neither {}..={} nor {}..={}, the numbers agents' users are made under",
+            AGENT_UIDS[0].start(),
+            AGENT_UIDS[0].end(),
+            AGENT_UIDS[1].start(),
+            AGENT_UIDS[1].end()
+        ));
+    };
     let logins = crate::folder_rules::login_defs(&std::fs::read_to_string("/etc/login.defs").unwrap_or_default());
     let subordinate = [subordinate("/etc/subuid"), subordinate("/etc/subgid")].concat();
     let free = |uid: u32| {
@@ -221,19 +253,19 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
     };
     // Above the highest an agent ever had in this range; an agent made by a release before it keeps its system number.
     let high = kept.max(highest_agent_uid());
-    let mut uid = if AGENT_UIDS.contains(&high) {
+    let mut uid = if range.contains(&high) {
         high + 1
     } else {
-        *AGENT_UIDS.start()
+        *range.start()
     };
-    while AGENT_UIDS.contains(&uid) && !free(uid) {
+    while range.contains(&uid) && !free(uid) {
         uid += 1;
     }
-    if !AGENT_UIDS.contains(&uid) {
+    if !range.contains(&uid) {
         return Err(format!(
             "no number is left in {}..={} for another agent's user",
-            AGENT_UIDS.start(),
-            AGENT_UIDS.end()
+            range.start(),
+            range.end()
         ));
     }
     Ok((fd, uid))
@@ -471,6 +503,23 @@ mod tests {
             gid: uid,
             gecos: gecos.into(),
         }
+    }
+
+    #[test]
+    fn the_agents_range_is_the_first_the_user_namespace_holds_whole() {
+        // The machine's own namespace: every id.
+        let all = "         0          0 4294967295\n";
+        assert_eq!(agent_uids(all, all), Some(65536..=99999));
+        // An unprivileged LXC's 65536 ids: nothing above 65535, so the range below it.
+        let lxc = "         0     100000      65536\n";
+        assert_eq!(agent_uids(lxc, lxc), Some(60706..=61183));
+        // Users mapped wide, groups not: the groups decide, as the user's own group takes its number.
+        assert_eq!(agent_uids(all, lxc), Some(60706..=61183));
+        // Held only across two lines, or in part: not held. A map that holds neither: none.
+        let split = "0 100000 80000\n80000 300000 50000\n";
+        assert_eq!(agent_uids(split, split), Some(60706..=61183));
+        assert_eq!(agent_uids("0 100000 61000\n", "0 100000 61000\n"), None);
+        assert_eq!(agent_uids("", ""), None);
     }
 
     #[test]
