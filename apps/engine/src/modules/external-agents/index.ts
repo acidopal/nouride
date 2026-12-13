@@ -937,6 +937,24 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
+   * What the agent's CLI offers, asked of it where nothing is listed yet: the sign-in check on the profile in use opens a
+   * session, calls no model, and keeps what it offers, as a CLI set on an agent is asked at once (`answered-by.ts`).
+   * After `agents update` the lists are let go until a session lists them again, and a mission's model was taken as
+   * written meanwhile. Waited for at most `waitMs`; then what is there.
+   */
+  async offeredNow(agent: LoadedAgent, waitMs: number): Promise<CliModel[]> {
+    const listed = this.models.of(agent.config.id);
+    if (listed.length > 0 || !agent.config.external) return listed;
+    const asked = this.checks.ask(agent, agent.config.external.profile ?? "default", false);
+    const stop = AbortSignal.timeout(waitMs);
+    await new Promise<void>((resolve) => {
+      stop.addEventListener("abort", () => resolve(), { once: true });
+      asked.then(() => resolve(), () => resolve());
+    });
+    return this.models.of(agent.config.id);
+  }
+
+  /**
    * The same list at once, for a page: each as last found, and one whose answer no longer stands asked again behind
    * it (`SignInChecks.glance`), saying `checking` until that lands.
    */

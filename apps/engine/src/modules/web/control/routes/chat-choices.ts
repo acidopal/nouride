@@ -94,6 +94,9 @@ export function keepFirstChoice(deps: ControlDeps, agent: LoadedAgent, chatId: s
   return null;
 }
 
+/** How long a choice waits for a CLI with nothing listed to say what it offers: it starts the CLI, a few seconds. */
+export const OFFERED_WAIT_MS = 30_000;
+
 /** What a conversation of this agent is answered with; `sessionId` absent for one that has not begun. */
 function choicesOf(deps: ControlDeps, agent: LoadedAgent, sessionId?: string): ChatChoices {
   const chosen = sessionId ? deps.pipeline.chatChoice(sessionId, agent.config.external !== undefined) : {};
@@ -123,13 +126,17 @@ function pickedHere(deps: ControlDeps, session: Pick<Session, "gatewayId" | "cha
 export function registerChatChoiceRoutes(control: ControlApp, deps: ControlDeps): void {
   const readerIn = (c: { get(key: "principal"): Principal }) => readerOf(c.get("principal"), deps.ctx.config.people);
 
-  /** What a conversation is answered with, or what a new one with this agent would be. */
-  control.get("/chat/choices", (c) => {
+  /**
+   * What a conversation is answered with, or what a new one with this agent would be. A coding CLI with no models listed
+   * yet is asked first, so the picker lists them (`ExternalAgents.offeredNow`).
+   */
+  control.get("/chat/choices", async (c) => {
     const named = c.req.query("session")?.trim();
     const session = named ? conversationNamed(deps, named) : null;
     if (named && (!session || !mayOpen(deps, readerIn(c), session))) return c.json(NOT_THERE, 404);
     const agent = deps.registry.get(session?.agentId ?? c.req.query("agent")?.trim() ?? "");
     if (!agent) return c.json({ error: "no such agent", plain: "That agent is not there any more. Reload the page." }, 404);
+    if (agent.config.external) await deps.externalAgents?.offeredNow(agent, OFFERED_WAIT_MS);
     // The conversation's id by its key: one whose first turn is still running has no row yet, and is found by that turn.
     return c.json(choicesOf(deps, agent, session ? sessionIdFor(session) : undefined) satisfies ChatChoices);
   });

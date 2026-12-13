@@ -39,7 +39,8 @@ afterEach(() => {
 
 interface Options {
   /** A coding CLI answers the agent: what it offers, and the model its pack names. */
-  cli?: { models: { value: string; name?: string }[]; efforts: string[]; packModel?: string; runsOn?: string };
+  /** `asked`: what its CLI lists once asked, where `models` is empty (`offeredNow`); absent, it could not say. */
+  cli?: { models: { value: string; name?: string }[]; efforts: string[]; packModel?: string; runsOn?: string; asked?: { value: string; name?: string }[] };
   /** What the provider's own list answers: names, or a failure. */
   listed?: string[] | "fails";
 }
@@ -68,6 +69,8 @@ async function daemon(options: Options = {}) {
 
   const rooms = new RoomStore(bench.db);
   const probes: string[] = [];
+  const asks: string[] = [];
+  let listed = options.cli?.models ?? [];
   const audits: Record<string, unknown>[] = [];
   const deps = {
     local,
@@ -89,7 +92,12 @@ async function daemon(options: Options = {}) {
       ? {
           externalAgents: {
             row: (id: string) => (id === "claude" ? { id, name: "Claude Code" } : undefined),
-            models: { of: () => options.cli!.models, runsOn: () => options.cli!.runsOn ?? null },
+            models: { of: () => listed, runsOn: () => options.cli!.runsOn ?? null },
+            offeredNow: async () => {
+              asks.push("nouva");
+              if (listed.length === 0 && options.cli!.asked) listed = options.cli!.asked;
+              return listed;
+            },
             efforts: { of: () => options.cli!.efforts.map((value) => ({ value })) },
           },
         }
@@ -117,7 +125,7 @@ async function daemon(options: Options = {}) {
   };
   const choices = (who: Who, query: string) => call<ChatChoices & { error?: string }>(who, "GET", `/chat/choices?${query}`);
   const choose = (who: Who, body: Record<string, unknown>) => call<ChatChoices & { error?: string; plain?: string }>(who, "POST", "/chat/choices", body);
-  return { bench, bot, local, rooms, carried, probes, audits, call, send, choices, choose };
+  return { bench, bot, local, rooms, carried, probes, asks, audits, call, send, choices, choose };
 }
 
 describe("what a conversation is answered with", () => {
@@ -367,6 +375,16 @@ describe("an agent a coding CLI answers", () => {
     expect(body.model).toEqual({ own: "" });
     expect(body.efforts).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(body.cli).toEqual({ id: "claude", name: "Claude Code", models: [] });
+    // Its CLI was asked first, and could not say.
+    expect(h.asks).toEqual(["nouva"]);
+  });
+
+  test("with nothing listed yet, its CLI is asked first, and the picker lists what it offers", async () => {
+    // After `agents update` the lists are let go until a session lists them again: the picker said a typed name was
+    // taken as it was, where installing or switching the CLI lists them at once.
+    const h = await daemon({ cli: { models: [], efforts: [], asked: [{ value: "default", name: "Opus 5.5" }, { value: "sonnet" }] } });
+    expect((await h.choices("rina", "agent=nouva")).body.cli).toEqual({ id: "claude", name: "Claude Code", models: [{ value: "default", name: "Opus 5.5" }, { value: "sonnet" }] });
+    expect(h.asks).toEqual(["nouva"]);
   });
 
   test("a level its CLI does not offer for the model it is on is refused in the page's words, and one it offers is kept", async () => {

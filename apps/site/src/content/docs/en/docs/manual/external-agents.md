@@ -525,7 +525,8 @@ tab. A name is checked against the models the CLI offers (0.8.38), and the reply
 whichever Fable the installed version has. A name the CLI does not have is refused with the list of the ones it has,
 instead of the next message failing. `/model` alone says the model now and the ones offered, and `/model default` goes
 back to the agent's own. While the CLI has not said its list yet (before its first session, or after an update), a name
-is taken as written and the reply says it is not checked.
+is taken as written and the reply says it is not checked. The dashboard's model picker and a mission's model ask the CLI
+first, which opens a session and calls no model, so they list what it offers.
 
 `/effort high` sets how long the CLI thinks in that chat, from the next message, over the agent's own effort; the
 session is set to it as it runs, so the CLI keeps the conversation. Only a level the CLI offers for the model it is on

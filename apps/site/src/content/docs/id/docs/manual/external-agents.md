@@ -551,7 +551,9 @@ tab Brain. Nama itu dicek ke daftar model yang ditawarkan CLI (0.8.38), dan bala
 `fable` adalah Fable yang mana pun yang dimiliki versi yang ter-install. Nama yang gak dimiliki CLI ditolak beserta
 daftar yang dia punya, bukan baru ketahuan saat pesan berikutnya gagal. `/model` saja menyebut model sekarang dan
 pilihannya, dan `/model default` kembali ke model milik agent. Selama CLI belum menyebut daftarnya (sebelum sesi
-pertamanya, atau setelah update), nama diterima apa adanya dan balasannya bilang belum dicek.
+pertamanya, atau setelah update), nama diterima apa adanya dan balasannya bilang belum dicek. Pemilih model di dashboard
+dan model sebuah misi menanyai CLI-nya dulu, yang membuka sesi tanpa memanggil model, jadi keduanya menampilkan daftar
+yang ditawarkan.
 
 `/effort high` mengatur seberapa lama CLI berpikir di chat itu, mulai pesan berikutnya, di atas effort milik agent;
 sesinya diubah selagi berjalan, jadi CLI tetap memegang percakapannya. Hanya level yang ditawarkan CLI untuk model yang

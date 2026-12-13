@@ -223,4 +223,14 @@ describe("a model picked for a mission, on a coding CLI", () => {
     const id = d.start(true);
     expect(await d.pick(id, "huge")).toMatchObject({ status: 400, body: { error: "its coding CLI does not offer `huge` (it offers: small, big)" } });
   }, 30_000);
+
+  test("with nothing listed yet, its CLI is asked first, and one it does not offer is refused all the same", async () => {
+    // After `agents update` the lists are let go until a session lists them again; a pick then was taken as written,
+    // and met the CLI's refusal at the mission's next turn. No chat first here: no session of it has listed anything.
+    const d = await daemon(PACK, { cli: true });
+    const id = d.start(true);
+    expect(d.cli().models.of("nouva")).toEqual([]);
+    expect(await d.pick(id, "huge")).toMatchObject({ status: 400, body: { error: "its coding CLI does not offer `huge` (it offers: small, big)" } });
+    expect((await d.pick(id, "big")).status).toBe(200);
+  }, 30_000);
 });

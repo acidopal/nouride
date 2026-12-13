@@ -9,8 +9,8 @@
  * choice makes its row, which its first turn takes up.
  *
  * Whoever may change the mission may pick, since a choice changes what it costs. An ended one is not changed. A coding
- * CLI's pick is held to the models it offers, once a session of it has listed them; a model's name is not checked, as
- * `/model` does not check one, and a wrong one meets its provider's answer at the next turn.
+ * CLI's pick is held to the models it offers, the CLI asked first where none is listed yet; a model's name is not
+ * checked, as `/model` does not check one, and a wrong one meets its provider's answer at the next turn.
  */
 
 import type { MissionWorksOn } from "@nouride/wire";
@@ -20,7 +20,7 @@ import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor } from "../whose.ts";
-import { modelChoice } from "./chat-choices.ts";
+import { modelChoice, OFFERED_WAIT_MS } from "./chat-choices.ts";
 
 /** Registered before `/missions/:id/:verb`, which would take `model` for a verb it does not know. */
 export function registerMissionModelRoute(control: ControlApp, deps: ControlDeps): void {
@@ -39,8 +39,9 @@ export function registerMissionModelRoute(control: ControlApp, deps: ControlDeps
     const agent = deps.registry.get(mission.agentId);
     if (!agent) return c.json({ error: "no such agent", plain: "Its agent is not there any more." }, 404);
     // A coding CLI switches a session only to a model it offers: one it does not is refused here, with what it offers,
-    // rather than met as its own model at the next turn. None listed yet (no session has opened): taken as written.
-    const offered = agent.config.external ? (deps.externalAgents?.models.of(agent.config.id).map((one) => one.value) ?? []) : [];
+    // rather than met as its own model at the next turn. None listed yet (a CLI just updated): the CLI is asked first.
+    // Still none (it could not say): taken as written.
+    const offered = agent.config.external && deps.externalAgents ? (await deps.externalAgents.offeredNow(agent, OFFERED_WAIT_MS)).map((one) => one.value) : [];
     if (read.model !== null && offered.length > 0 && !offered.includes(read.model)) {
       return c.json({ error: `its coding CLI does not offer \`${read.model}\` (it offers: ${offered.join(", ")})`, plain: "Its coding app does not offer that model. Pick one from the list." }, 400);
     }
