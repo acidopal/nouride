@@ -188,7 +188,7 @@ describe("/btw", () => {
 
   test("what it is told carries the owner's rule: itself, their language, a question answered, a request sent to the chat", () => {
     const asked = sideQuestionMessage("what do you think of effort?", "They said: hi\nYou said: hello", "Asked: check the release");
-    expect(asked).toContain("Answer it as yourself, in your own voice and in the language it was asked in");
+    expect(asked).toContain("Answer it as yourself, in your own voice and in the language and register it was asked in");
     expect(asked).toContain("From here you can do nothing: no tools, nothing run, nothing changed.");
     expect(asked).toContain("If it asks you to do something, or the answer needs something looked up or run, say so in a sentence, in your voice and their language: that it is better said in the chat itself, where you can do it.");
     expect(asked).toContain("[The conversation so far:]\nThey said: hi\nYou said: hello");

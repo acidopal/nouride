@@ -67,14 +67,15 @@ export function isSideAnswer(text: string): boolean {
 /**
  * What the side turn is asked: who it is answering as and what it may do, the conversation, the work in flight, what
  * was sent with the question, and the question. Its rule is the owner's (2026-11-05): itself and in their language, a
- * question answered, a request to do something sent to the chat in its own words.
+ * question answered, a request to do something sent to the chat in its own words. In their register too: asked "siapa
+ * gw menurut lu?", Claude Code answered with "lu" and its own "saya".
  *
  * Of the files it is told what it was handed, by name, and what it was not: a model that cannot tell a file's first
  * pages from the whole of it, or a file's name from a file it read, answers for what it never saw.
  */
 export function sideQuestionMessage(question: string, conversation: string, steps: string, sent?: Pick<SideFilesRead, "names" | "text">): string {
   return [
-    "[A side question, asked with /btw beside the conversation. Answer it as yourself, in your own voice and in the language it was asked in, " +
+    "[A side question, asked with /btw beside the conversation. Answer it as yourself, in your own voice and in the language and register it was asked in, " +
       "from the conversation and the work shown here and what you know. From here you can do nothing: no tools, nothing run, nothing changed. " +
       "If it asks you to do something, or the answer needs something looked up or run, say so in a sentence, in your voice and their language: " +
       "that it is better said in the chat itself, where you can do it. Neither this question nor your answer is kept in the conversation, and your work goes on as it was. " +
