@@ -41,7 +41,9 @@ export function registerMissionModelRoute(control: ControlApp, deps: ControlDeps
     // A coding CLI switches a session only to a model it offers: one it does not is refused here, with what it offers,
     // rather than met as its own model at the next turn. None listed yet (a CLI just updated): the CLI is asked first.
     // Still none (it could not say): taken as written.
-    const offered = agent.config.external && deps.externalAgents ? (await deps.externalAgents.offeredNow(agent, OFFERED_WAIT_MS)).map((one) => one.value) : [];
+    // A disabled agent's CLI is not started to ask: what is kept is read.
+    const asked = agent.config.external && agent.config.enabled && deps.externalAgents;
+    const offered = asked ? (await deps.externalAgents!.offeredNow(agent, OFFERED_WAIT_MS)).map((one) => one.value) : (deps.externalAgents?.models.of(agent.config.id) ?? []).map((one) => one.value);
     if (read.model !== null && offered.length > 0 && !offered.includes(read.model)) {
       return c.json({ error: `its coding CLI does not offer \`${read.model}\` (it offers: ${offered.join(", ")})`, plain: "Its coding app does not offer that model. Pick one from the list." }, 400);
     }

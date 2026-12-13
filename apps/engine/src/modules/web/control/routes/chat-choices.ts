@@ -139,7 +139,10 @@ export function registerChatChoiceRoutes(control: ControlApp, deps: ControlDeps)
     if (named && (!session || !mayOpen(deps, readerIn(c), session))) return c.json(NOT_THERE, 404);
     const agent = deps.registry.get(session?.agentId ?? c.req.query("agent")?.trim() ?? "");
     if (!agent) return c.json({ error: "no such agent", plain: "That agent is not there any more. Reload the page." }, 404);
-    if (agent.config.external) await deps.externalAgents?.offeredNow(agent, OFFERED_WAIT_MS);
+    // Its CLI started only for someone who could start a conversation with it, and only where it would answer one: a
+    // viewer, or a disabled or paused agent, gets what is kept, as a reader's look started any agent's CLI before.
+    const mayStart = atLeast(c.get("principal"), "operator") && agent.config.enabled && !deps.registry.isPaused(agent.config.id);
+    if (agent.config.external && mayStart) await deps.externalAgents?.offeredNow(agent, OFFERED_WAIT_MS);
     // The conversation's id by its key: one whose first turn is still running has no row yet, and is found by that turn.
     return c.json(choicesOf(deps, agent, session ? sessionIdFor(session) : undefined) satisfies ChatChoices);
   });

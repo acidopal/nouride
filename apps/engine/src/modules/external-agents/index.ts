@@ -210,6 +210,8 @@ export class ExternalAgents implements RunnerHost {
   readonly models: OfferedModels;
   /** The efforts each agent's CLI offered for the model its last session was on, the one it is set to marked. */
   readonly efforts: OfferedModels;
+  /** Agents whose CLI was asked for its models and offered none: not asked again until another CLI or version answers. */
+  private readonly noneOffered = new Set<string>();
   /** Nouride's tools as the CLIs reach them, for `/mcp/agent`. */
   // Asked at each new token, not here: a field is set before the constructor's `deps` is.
   readonly lent = new LentTools(() => this.deps.lentKey?.(), (agentId) => this.known(agentId));
@@ -303,7 +305,11 @@ export class ExternalAgents implements RunnerHost {
       setUnavailable: (agentId, reason) => this.setUnavailable(agentId, reason),
       unavailable: (agentId) => this.unavailable(agentId),
       forgetScan: () => void (this.scanned.forget(), this.parts.clear()),
-      newVersion: (cliId, agentId, opened) => renewLists(this, agentId, opened, deps.agentsOn?.(cliId) ?? []),
+      newVersion: (cliId, agentId, opened) => {
+        for (const on of deps.agentsOn?.(cliId) ?? []) this.noneOffered.delete(on);
+        this.noneOffered.delete(agentId);
+        renewLists(this, agentId, opened, deps.agentsOn?.(cliId) ?? []);
+      },
       ...(deps.versions ? { versions: deps.versions } : {}),
     });
     this.jobs = new CliJobs({ row: (id) => this.row(id), scan: (fresh) => this.scan(fresh), updates: this.updates, there: (cliId, there) => this.updates.there(this.row(cliId), there, deps.agentsOn?.(cliId) ?? []), ...(deps.installShared ? { install: deps.installShared } : {}), ...(deps.audit ? { audit: deps.audit } : {}) });
@@ -463,6 +469,7 @@ export class ExternalAgents implements RunnerHost {
    * for some minutes, and its list of models stayed empty until its first message.
    */
   letGoOffered(agentId: string): void {
+    this.noneOffered.delete(agentId);
     this.models.forget(agentId);
     this.efforts.forget(agentId);
     this.checks.forget((agent) => agent === agentId);
@@ -940,18 +947,21 @@ export class ExternalAgents implements RunnerHost {
    * What the agent's CLI offers, asked of it where nothing is listed yet: the sign-in check on the profile in use opens a
    * session, calls no model, and keeps what it offers, as a CLI set on an agent is asked at once (`answered-by.ts`).
    * After `agents update` the lists are let go until a session lists them again, and a mission's model was taken as
-   * written meanwhile. Waited for at most `waitMs`; then what is there.
+   * written meanwhile. Waited for at most `waitMs`; then what is there. A CLI that offers none is asked once, not every
+   * ten minutes for good, until another CLI or another version of it answers.
    */
   async offeredNow(agent: LoadedAgent, waitMs: number): Promise<CliModel[]> {
     const listed = this.models.of(agent.config.id);
-    if (listed.length > 0 || !agent.config.external) return listed;
+    if (listed.length > 0 || !agent.config.external || this.noneOffered.has(agent.config.id)) return listed;
     const asked = this.checks.ask(agent, agent.config.external.profile ?? "default", false);
     const stop = AbortSignal.timeout(waitMs);
-    await new Promise<void>((resolve) => {
-      stop.addEventListener("abort", () => resolve(), { once: true });
-      asked.then(() => resolve(), () => resolve());
+    const answered = await new Promise<boolean>((resolve) => {
+      stop.addEventListener("abort", () => resolve(false), { once: true });
+      asked.then(() => resolve(true), () => resolve(false));
     });
-    return this.models.of(agent.config.id);
+    const now = this.models.of(agent.config.id);
+    if (answered && now.length === 0) this.noneOffered.add(agent.config.id);
+    return now;
   }
 
   /**

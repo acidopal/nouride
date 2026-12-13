@@ -387,6 +387,19 @@ describe("an agent a coding CLI answers", () => {
     expect(h.asks).toEqual(["nouva"]);
   });
 
+  test("its CLI is started to ask only for someone who could talk to it, and only where it would answer", async () => {
+    // A reader's look started any agent's CLI, a disabled one's too, as its user with its secrets.
+    const h = await daemon({ cli: { models: [], efforts: [], asked: [{ value: "default" }] } });
+    expect((await h.choices("tamu", "agent=nouva")).body.cli?.models).toEqual([]);
+    expect(h.asks).toEqual([]);
+    (h.bench.registry.get("nouva")!.config as { enabled: boolean }).enabled = false;
+    expect((await h.choices("rina", "agent=nouva")).body.cli?.models).toEqual([]);
+    expect(h.asks).toEqual([]);
+    (h.bench.registry.get("nouva")!.config as { enabled: boolean }).enabled = true;
+    expect((await h.choices("rina", "agent=nouva")).body.cli?.models).toEqual([{ value: "default" }]);
+    expect(h.asks).toEqual(["nouva"]);
+  });
+
   test("a level its CLI does not offer for the model it is on is refused in the page's words, and one it offers is kept", async () => {
     const h = await daemon({ cli: CLI });
     const sessionId = sessionIdFor({ agentId: "nouva", gatewayId: h.local.id, chatId: "web-1" });
