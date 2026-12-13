@@ -36,7 +36,7 @@ export async function announceDraft(deps: MissionsDeps, mission: Mission, brief?
   }
   // What the dispatcher would hold it back for were it started now: said, so a start is known to be a place in the queue.
   const settings = deps.settings();
-  const behind = heldBack(mission, deps.store.open(), settings, (id) => deps.store.get(id));
+  const behind = heldBack(mission, deps.store.open(), settings, (id) => deps.store.get(id), (agentId) => deps.agents.nameOf?.(agentId) ?? agentId);
   const whole = paged(draftNotice(mission, has, changed, behind, ownLimits(mission, settings)), deps.pageOf?.(mission));
   // Its one notice: sent when it is made, rewritten where it stands when it changes (`draft-notices.ts`). A daemon
   // with no such chat (a test bench) says it as any notice.

@@ -81,7 +81,9 @@ export function roadRowLine(mission: MissionView, name: string): string {
   }
   // What it waits for, in the words its page and its chat say it by: "starts soon" alone named nothing, and a mission
   // queued behind another read on Work as if it were about to start.
-  if (mission.status === "queued") return mission.queuedFor ? `${name} · queued: ${mission.queuedFor}` : `${name} · starts soon`;
+  // A reason that names the agent already ("Nero works on one mission at a time…") is not led by its name twice.
+  if (mission.status === "queued" && mission.queuedFor) return mission.queuedFor.startsWith(`${name} `) ? `queued: ${mission.queuedFor}` : `${name} · queued: ${mission.queuedFor}`;
+  if (mission.status === "queued") return `${name} · starts soon`;
   if (mission.status === "checking") return `${name} · ${howLong(mission.workedMs ?? 0)} so far · checking the work`;
   const active = list?.active ? oneLine(list.active) : "";
   const at = counted ? `at step ${Math.min(list.done + 1, list.total)} of ${list.total}${active ? `: ${active}` : ""}` : active ? `at ${active}` : "";

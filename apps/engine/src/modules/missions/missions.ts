@@ -273,7 +273,7 @@ export class Missions implements TurnShaper {
     // One started here is marked so in `open` itself: the next one is decided against it.
     for (const mission of open.filter((one) => one.status === "queued" && !first(one)?.ask)) {
       // An asleep agent's missions wait, marked so, and start when it wakes.
-      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${mission.agentId} is asleep` : blockedBy(mission, open, settings));
+      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId} is asleep` : blockedBy(mission, open, settings, undefined, this.deps.agents.nameOf));
       if (blocked) {
         if (!this.toldQueued.has(mission.id)) {
           this.toldQueued.set(mission.id, blocked);

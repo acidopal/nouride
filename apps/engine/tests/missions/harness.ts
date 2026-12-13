@@ -128,7 +128,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     ...(options.jobAllowed ? { jobAllowed: options.jobAllowed } : {}),
     store,
     settings: () => settings,
-    agents: { exists: (id) => agents.has(id), asleep: (id) => asleep.has(id), privateDir: (id) => `/work/private/${id}`, missionOff: (id) => (missionOff.has(id) ? `${id[0]!.toUpperCase()}${id.slice(1)}` : null) },
+    // Each agent's name as people know it, not its id: "Nova", as a pack's display name says it.
+    agents: { exists: (id) => agents.has(id), asleep: (id) => asleep.has(id), privateDir: (id) => `/work/private/${id}`, nameOf: (id) => `${id[0]!.toUpperCase()}${id.slice(1)}`, missionOff: (id) => (missionOff.has(id) ? `${id[0]!.toUpperCase()}${id.slice(1)}` : null) },
     notes,
     jobs: { running: (agentId) => jobs.get(agentId) ?? [], kill: (id) => (killed.push(id), true) },
     parked: (mission) => parked.get(mission.id) ?? [],

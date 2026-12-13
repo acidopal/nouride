@@ -309,6 +309,7 @@ export function buildMissions(params: {
       exists: (agentId) => params.registry.get(agentId)?.config.enabled === true,
       asleep: (agentId) => params.registry.isPaused(agentId),
       privateDir: (agentId) => privateWorkspace(params.config().daemon.workspaceDir, agentId),
+      nameOf: (agentId) => params.registry.get(agentId)?.config.displayName ?? agentId,
       missionOff: (agentId) => missionOffFor(params.registry.get(agentId)),
     },
     notes: params.notes,

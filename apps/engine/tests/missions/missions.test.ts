@@ -843,7 +843,7 @@ describe("an asleep agent's missions", () => {
     h.asleep.add("nova");
     const waiting = await h.start("the second");
     expect(h.store.get(waiting.id)!.status).toBe("queued");
-    expect(h.told.find((one) => one.mission === waiting.id)!.text).toContain("nova is asleep");
+    expect(h.told.find((one) => one.mission === waiting.id)!.text).toContain("Nova is asleep");
     h.turn(running);
     h.queued.length = 0;
     h.asleep.delete("nova");
@@ -873,7 +873,7 @@ describe("the tool's answer to a start", () => {
     // The dispatcher's own reason, as the queue notice gives the chat: in a person's words, by the other's name, no
     // setting and no id of the other (it said "nova already runs msn_… (per_agent 1)").
     const said = h.told.filter((one) => one.mission === queued.id).at(-1)!.text;
-    expect(said).toBe(`⏳ A test mission (${queued.id.slice(0, 10)}) is queued: nova works on one mission at a time and is on "one". It starts by itself.`);
+    expect(said).toBe(`⏳ A test mission (${queued.id.slice(0, 10)}) is queued: Nova works on one mission at a time and is on "one". It starts by itself.`);
     expect(said).not.toContain(first.id.slice(0, 10));
   });
 
@@ -885,12 +885,12 @@ describe("the tool's answer to a start", () => {
     const fourth = await h.start("four", { agentId: "nox" });
     expect(h.store.get(fourth.id)!.status).toBe("queued");
     const fourthSaid = h.told.find((one) => one.mission === fourth.id)!.text;
-    expect(fourthSaid).toMatch(/is queued: nox works on 3 missions at a time and is on "\w+", "\w+" and "\w+"\. It starts by itself\.$/);
+    expect(fourthSaid).toMatch(/is queued: Nox works on 3 missions at a time and is on "\w+", "\w+" and "\w+"\. It starts by itself\.$/);
     for (const name of ["one", "two", "three"]) expect(fourthSaid).toContain(`"${name}"`);
     const first = await h.start("five");
     const second = await h.start("six");
     expect([h.store.get(first.id)!.status, h.store.get(second.id)!.status]).toEqual(["running", "queued"]);
-    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`nova works on one mission at a time and is on "five"`);
+    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`Nova works on one mission at a time and is on "five"`);
   });
 
   test("queued behind the box's limit once started, the chat is told the missions running and how many the machine runs, set or not, never the setting", async () => {
