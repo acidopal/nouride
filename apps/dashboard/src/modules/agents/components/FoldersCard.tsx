@@ -110,7 +110,7 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
                     }}
                   >
                     <input
-                      className="input input-sm input-bordered w-full rounded-lg font-mono"
+                      className="input input-sm w-full rounded-lg font-mono"
                       aria-label="Where it is now"
                       placeholder="Where it is now, from /"
                       value={where}
