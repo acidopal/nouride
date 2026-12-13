@@ -190,7 +190,7 @@ describe("credential files", () => {
     writeFileSync(join(workspace, "report.md"), "# all fine\n");
 
     expect((await tool.execute({ path: ".env" }, ctx())).content).toContain("holds credentials");
-    expect((await tool.execute({ path: "deploy.sh" }, ctx())).content).toContain("contains the value of one of your credentials");
+    expect((await tool.execute({ path: "deploy.sh" }, ctx())).content).toContain("contains the value of a credential");
     expect((await tool.execute({ path: "report.md" }, ctx())).isError).toBe(false);
     expect(sent.map((attachment) => attachment.filename)).toEqual(["report.md"]);
   });

@@ -196,8 +196,9 @@ export function buildTools(deps: {
       // The same knob that bounds what this install accepts. "How big a file this daemon moves" is
       // one question, and two numbers would drift until one of them was wrong.
       maxBytes: config.attachments.maxSizeMb * 1024 * 1024,
-      // So a file holding one of the agent's credentials is refused rather than posted unmasked.
+      // So a file holding one of the agent's credentials, or one of the daemon's own, is refused rather than posted unmasked.
       childEnv,
+      daemonValues: () => secrets.knownValues(),
       // A markdown file of the workspace goes with the link to the Workspace tab that draws it, for an admin.
       pageOf: (toolCtx, file) => workspaceFileLink(deps.linkFor, { root: filesRoot(configPath, config.daemon.dataDir), workspace: config.daemon.workspaceDir }, toolCtx, file),
     },

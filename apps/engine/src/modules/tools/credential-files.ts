@@ -28,6 +28,7 @@
 import { commandSegments, looseSegments } from "@nouride/policy";
 import { basename, isAbsolute, join, listDir, normalize, readTextFileSync, relative, statFile } from "@nouride/runtime";
 import { plural } from "@nouride/shared";
+import { egressValues } from "@/commons/egress.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
 
@@ -353,4 +354,13 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
         ? `\n[${hidden} secret ${plural(hidden, "value")} hidden, so they stay out of this conversation. A command uses them without printing them: \`set -a; . ${path}; set +a; <command>\`.]`
         : `\n[${hidden} secret ${plural(hidden, "value")} hidden, so they stay out of this conversation. The program that needs them reads this file itself.]`,
   };
+}
+
+/**
+ * The values a file sent to a chat is checked for: the agent's credentials and the daemon's own (those worth masking,
+ * `egressValues`); null where neither is given. A file on a chat platform goes byte for byte, and nothing masks it.
+ */
+export function sentValues(agentEnv: Record<string, string> | undefined, daemon: Record<string, string> | undefined): Record<string, string> | null {
+  if (!agentEnv && !daemon) return null;
+  return { ...(daemon ? egressValues(daemon) : {}), ...(agentEnv ?? {}) };
 }
