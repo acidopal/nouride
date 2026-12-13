@@ -176,21 +176,27 @@ function namedPaths(name: string, args: Record<string, unknown>): string[] {
  */
 const slowPaths = new Map<string, string[]>();
 
+/**
+ * The call's key: its id, or where it has none, its session, tool and paths. Without one a slow path was never kept, and
+ * the gate and the run looked it up on the daemon's own thread all the same.
+ */
+const callKey = (name: string, args: Record<string, unknown>, ctx: ToolContext) => ctx.callId ?? `${ctx.sessionId}\u0000${name}\u0000${namedPaths(name, args).join("\u0000")}`;
+
 /** Each path of the call looked up without holding the daemon, before anything here looks it up as it runs. */
 async function lookUpLater(name: string, args: Record<string, unknown>, ctx: ToolContext, asks: FolderAsks): Promise<void> {
   const paths = namedPaths(name, args).filter((raw) => raw.trim());
   const answered = await Promise.all(paths.map((raw) => asks.answers(expandAgentHome(ctx, raw))));
   const slow = paths.filter((_, index) => !answered[index]);
-  if (ctx.callId === undefined) return;
-  if (slow.length > 0) slowPaths.set(ctx.callId, slow);
-  else slowPaths.delete(ctx.callId);
+  const key = callKey(name, args, ctx);
+  if (slow.length > 0) slowPaths.set(key, slow);
+  else slowPaths.delete(key);
   if (slowPaths.size > LOOKS_KEPT) slowPaths.delete(slowPaths.keys().next().value!);
 }
 
 /** Why a call is refused when a path it names did not answer its lookup; null where every path did. */
-function tooSlow(ctx: ToolContext): string | null {
-  const slow = ctx.callId === undefined ? undefined : slowPaths.get(ctx.callId);
-  return slow ? `\`${slow[0]}\` took more than ${PATH_LOOKUP_MS / 1000} seconds to look up, so nothing was done with it: a drive there may not be answering.` : null;
+function tooSlow(name: string, args: Record<string, unknown>, ctx: ToolContext): string | null {
+  const slow = slowPaths.get(callKey(name, args, ctx));
+  return slow ? `\`${slow[0]}\` did not answer a lookup within ${PATH_LOOKUP_MS / 1000} seconds, or one beside it has not yet, so nothing was done with it: a drive there may not be answering.` : null;
 }
 
 /** The paths of a call that its agent's folders do not hold, as given. */
@@ -223,14 +229,14 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
     async beforeGate(args, given) {
       const ctx = asks.current(given);
       await lookUpLater(name, args, ctx, asks);
-      if (tooSlow(ctx)) return;
+      if (tooSlow(name, args, ctx)) return;
       const wants = outside(name, args, ctx);
       if (wants.length > 0) await asks.prepare(ctx, wants);
       await tool.beforeGate?.(args, ctx);
     },
     fixedList(args, given) {
       const ctx = asks.current(given);
-      if (tooSlow(ctx)) return null;
+      if (tooSlow(name, args, ctx)) return null;
       const wants = outside(name, args, ctx);
       if (wants.length === 0) return tool.fixedList?.(args, ctx) ?? null;
       const question = asks.toAsk(ctx, wants);
@@ -238,7 +244,7 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
     },
     async execute(args, given): Promise<ToolResult> {
       const ctx = asks.current(given);
-      const slow = tooSlow(ctx);
+      const slow = tooSlow(name, args, ctx);
       if (slow) return { content: slow, isError: true };
       const wants = outside(name, args, ctx);
       if (wants.length === 0) return tool.execute(args, ctx);

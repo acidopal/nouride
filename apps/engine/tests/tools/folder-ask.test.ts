@@ -243,11 +243,39 @@ describe("a path that does not answer", () => {
   test("its lookup is made off the daemon's thread and given up after three seconds: the call refused, nobody asked, nothing looked up again", async () => {
     const hung = join(root, "hung");
     const looked: string[] = [];
-    const lookUp = (path: string) => (looked.push(path), path.startsWith(hung) ? new Promise(() => {}) : realpath(path));
-    const { result, asked } = await call("read", { path: join(hung, "x.txt") }, "approved", { lookUp });
-    expect(asked).toEqual([]);
-    expect(result).toEqual({ content: `\`${join(hung, "x.txt")}\` took more than 3 seconds to look up, so nothing was done with it: a drive there may not be answering.`, isError: true });
-    expect(granted).toEqual([]);
+    // Released at the end: a lookup still hanging is kept as one, and a lookup beside it is not made.
+    let release = () => {};
+    const lookUp = (path: string) => (looked.push(path), path.startsWith(hung) ? new Promise<void>((done) => (release = done)) : realpath(path));
+    try {
+      const { result, asked } = await call("read", { path: join(hung, "x.txt") }, "approved", { lookUp });
+      expect(asked).toEqual([]);
+      expect(result).toEqual({ content: `\`${join(hung, "x.txt")}\` did not answer a lookup within 3 seconds, or one beside it has not yet, so nothing was done with it: a drive there may not be answering.`, isError: true });
+      expect(granted).toEqual([]);
+    } finally {
+      release();
+      await Promise.resolve();
+    }
+  }, 15_000);
+
+  test("a call with no id is kept by its session, tool and paths: refused at its run, never looked up there again", async () => {
+    // Keyed by the call's id alone, a call with none kept no slow path, and its gate and run looked it up on the
+    // daemon's own thread all the same.
+    const hung = join(root, "hung-no-id");
+    let release = () => {};
+    const { asks } = parts({ lookUp: (path) => (path.startsWith(hung) ? new Promise<void>((done) => (release = done)) : realpath(path)) });
+    const ran: string[] = [];
+    const inner = { definition: { name: "read", description: "", parameters: { type: "object" } }, requiresApproval: false, execute: async () => (ran.push("ran"), { content: "read", isError: false }) } as never;
+    const tool = withFolderAsk("read", inner, asks);
+    const ctx = { agentId: "nix", sessionId: "ses_9", chatId: "555", gateway: "telegram", gatewayId: "telegram:nix", senderId: "555", workspaceDir: workspace, workspaceRoots: [workspace], signal: new AbortController().signal } as never;
+    try {
+      await tool.beforeGate!({ path: join(hung, "x.txt") }, ctx);
+      const result = await tool.execute({ path: join(hung, "x.txt") }, ctx);
+      expect(result).toMatchObject({ isError: true, content: expect.stringContaining("did not answer a lookup within 3 seconds") });
+      expect(ran).toEqual([]);
+    } finally {
+      release();
+      await Promise.resolve();
+    }
   }, 15_000);
 
   test("a lookup before the gate that fails is the call's refusal, said, never an error past the turn", async () => {
