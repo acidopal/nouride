@@ -1478,3 +1478,28 @@ fn where_it_is_now_through_a_link_is_held_to_plain_text_as_what_was_typed() {
     fs::remove_file(&link).unwrap();
     fs::remove_dir_all(&odd).unwrap();
 }
+
+#[test]
+fn a_take_back_the_disk_refuses_keeps_the_grant_and_the_user_where_the_persons_files_still_name_the_agent() {
+    let world = world_or_skip!();
+    // Only the person's files, each with the agent's entry the grant gave: nothing the agent made to hand over.
+    let dir = project("ro-take");
+    assert!(ok(&world.grant("rot", &dir, false)));
+    let uid = id("-u", "nr-rot");
+    assert!(named_anywhere(&dir, uid));
+    // The folder's filesystem read-only now, as a NAS that went read-only or a disk remounted after errors.
+    sh(&format!("mount --bind {dir} {dir} && mount -o remount,ro,bind {dir}"));
+    let out = world.revoke("rot", &dir);
+    let stuck = stuck_of(&out);
+    assert!(stuck > 0, "the entries left are stuck, not only left: {}", said(&out));
+    assert_eq!(world.list("rot"), format!("given\trw\t{dir}\tstuck={stuck}\n"));
+    // Deleted: refused, its user kept while its entries are on the person's files.
+    assert!(!ok(&world.client(&["remove", "--agent", "rot"])));
+    assert!(Command::new("id").arg("nr-rot").output().unwrap().status.success());
+    // Writable again: taken back whole, and the delete goes through.
+    sh(&format!("umount {dir}"));
+    let out = world.revoke("rot", &dir);
+    assert!(text(&out.stdout).contains("stuck=0"), "{}", said(&out));
+    assert!(!named_anywhere(&dir, uid));
+    assert!(ok(&world.client(&["remove", "--agent", "rot"])));
+}

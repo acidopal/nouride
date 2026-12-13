@@ -141,10 +141,7 @@ impl Walk<'_> {
         // named in an entry of its own (`g:nr-agents:rwx`, a default `o::rwx`) keeps a way in.
         let made = st.st_uid == who.agent;
         if made {
-            if check(unsafe { libc::fchown(fd, who.owner, who.owner_gid) }).is_err() {
-                self.counts.stuck += 1;
-                return Err(std::io::Error::last_os_error());
-            }
+            check(unsafe { libc::fchown(fd, who.owner, who.owner_gid) })?;
             let inherited = match parent {
                 Some(parent) => acl::read(parent, acl::DEFAULT)?,
                 None => None,
@@ -198,7 +195,15 @@ impl Walk<'_> {
         match done {
             Ok(true) => self.counts.changed += 1,
             Ok(false) => {}
-            Err(_) => self.counts.left += 1,
+            Err(_) => {
+                self.counts.left += 1;
+                // Taking back, a file that still bears the agent (its own, or an entry naming it) is stuck: counted only as
+                // left, its grant was dropped and its user's number freed with the entry still there for the next user
+                // given it (a read-only remount, a full disk, an error of the disk itself).
+                if matches!(self.change, Change::Take { .. }) && bears(fd, self.who.agent) {
+                    self.counts.stuck += 1;
+                }
+            }
         }
     }
 
@@ -228,8 +233,10 @@ impl Walk<'_> {
 
     fn walk_in(&mut self, dir: RawFd, path: &Path, dev: libc::dev_t, depth: u32) {
         let taking = matches!(self.change, Change::Take { .. });
+        // Taking back, what cannot be listed, opened or reached may still bear the agent's entries: stuck, never only left.
         let Ok(names) = entries(dir) else {
             self.counts.left += 1;
+            self.counts.stuck += u64::from(taking);
             return;
         };
         for name in names {
@@ -262,16 +269,12 @@ impl Walk<'_> {
             let cap = if taking { HAND_OVER_DEPTH } else { MAX_DEPTH };
             if is_dir && depth + 1 >= cap {
                 self.counts.left += 1;
-                if agents {
-                    self.counts.stuck += 1;
-                }
+                self.counts.stuck += u64::from(taking);
                 continue;
             }
             let Some((fd, st)) = open_entry(dir, &name, &seen) else {
                 self.counts.left += 1;
-                if agents && taking {
-                    self.counts.stuck += 1;
-                }
+                self.counts.stuck += u64::from(taking);
                 continue;
             };
             // A file linked from elsewhere too is read, never written: its other names are the person's elsewhere.
@@ -290,6 +293,16 @@ impl Walk<'_> {
             }
         }
     }
+}
+
+/// Whether an open file bears the agent: owned by it, or named by it in either of its ACLs. Unreadable, it may.
+fn bears(fd: RawFd, agent: u32) -> bool {
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if check(unsafe { libc::fstat(fd, &mut st) }).is_err() {
+        return true;
+    }
+    let named = |which| acl::read(fd, which).map(|acl| acl.is_some_and(|acl| acl.user(agent).is_some()));
+    st.st_uid == agent || named(acl::ACCESS).unwrap_or(true) || named(acl::DEFAULT).unwrap_or(true)
 }
 
 /// The access ACL an open file has now, read again after it was written.
@@ -312,14 +325,24 @@ fn rebuild(fd: RawFd, st: &libc::stat, dir: bool, inherited: Option<&Acl>, umask
         }
         None => {
             let bits = acl::access_of(fd, st.st_mode)?.base_mode() & !umask & 0o777;
+            // Never setuid or setgid: `st` is from before the chown, which cleared them, and put back they made a file the
+            // person now owns run as the person until `shut`. The mode first, then the ACL gone: in between, the group bits
+            // would still be the agent's old mask. A folder keeps its sticky bit.
+            check(unsafe { libc::fchmod(fd, rebuilt_mode(st.st_mode, bits, dir)) })?;
             acl::remove(fd, acl::ACCESS)?;
             if dir {
                 acl::remove_default(fd)?;
             }
-            check(unsafe { libc::fchmod(fd, (st.st_mode & 0o7000) | bits) })?;
         }
     }
     Ok(())
+}
+
+/// The mode a file the agent made is given back with, where no default ACL above says it: `bits`, and a folder's sticky
+/// bit, never setuid or setgid.
+fn rebuilt_mode(mode: libc::mode_t, bits: libc::mode_t, dir: bool) -> libc::mode_t {
+    let sticky = if dir { mode & 0o1000 } else { 0 };
+    sticky | (bits & 0o777)
 }
 
 /// What the agent made, once it is the owner's: no setuid or setgid, and neither its group nor others write it. With an
@@ -416,6 +439,15 @@ pub fn unpass(fd: RawFd, st: &libc::stat, agent: u32, had: Option<u16>) -> std::
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn what_the_agent_made_is_given_back_never_setuid_or_setgid_and_a_folder_keeps_its_sticky_bit() {
+        assert_eq!(rebuilt_mode(0o104755, 0o755, false), 0o755);
+        assert_eq!(rebuilt_mode(0o102755, 0o750, false), 0o750);
+        assert_eq!(rebuilt_mode(0o047777, 0o755, true), 0o1755);
+        assert_eq!(rebuilt_mode(0o040755, 0o755, true), 0o755);
+    }
+
     use super::*;
 
     #[test]
