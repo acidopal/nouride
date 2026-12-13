@@ -168,6 +168,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
         }
       : {}),
   }, ctx.deps.appliance?.() ? APPLIANCE_REPLY_FLUSH : undefined);
+  if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
   if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
   return {
     ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,

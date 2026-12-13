@@ -111,6 +111,8 @@ export class TurnRecorder {
   worked = 0;
   /** The dashboard pages the turn's calls made or changed (`tool_done.page`), in the order they were, each once. */
   readonly pages: string[] = [];
+  /** Told of each page as a step first carries it: whose conversation a page is, before any answer carries its link. */
+  onPage?: (page: string) => void;
 
   private constructor(
     private readonly store: TurnsPort,
@@ -140,7 +142,10 @@ export class TurnRecorder {
     if (kind === "tool_done" && detail?.error !== true && detail?.name !== "plan") this.worked += 1;
     // A failed step's page too: whoever says the step decides whether it carries one (a command that failed after it
     // wrote its page does; a refused call's own page never reaches here).
-    if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) this.pages.push(detail.page);
+    if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) {
+      this.pages.push(detail.page);
+      this.onPage?.(detail.page);
+    }
     try {
       // A running call's last line is no step either: said to whoever watches, and kept with the call while it runs.
       if (kind === "output") return typeof detail?.callId === "string" ? this.store.output(this.id, detail.callId, text) : undefined;

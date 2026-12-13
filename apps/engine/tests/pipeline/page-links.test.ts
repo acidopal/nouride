@@ -15,6 +15,7 @@ import type { Tool } from "@nouride/shared";
 import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
+import { TurnRecorder } from "@/modules/turns/recorder.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -260,6 +261,18 @@ describe("a page made by work the answering turn did not do", () => {
     // Another agent's command, its end reported to this one: its page is not looked for among this agent's.
     expect(look({ job: "job_rex" })).toBeNull();
     expect(asked).toEqual([4_000]);
+  });
+
+  test("a page a step of another conversation's turn carried is that conversation's, with no answer's link yet", () => {
+    // No link goes out on an install with no public address, to a person with no account, or before the answer: the
+    // page a DM's turn wrote while a group's job ran was the group's card.
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const record = TurnRecorder.begin({ begin: () => "turn-1" } as never, {} as never)!;
+    record.onPage = (page) => owed.carried("dm", page);
+    record.step("tool_done", "write ok", { callId: "c1", name: "write", page: "/p9" });
+    record.step("tool_done", "write ok", { callId: "c2", name: "write", page: "/p9" });
+    expect([owed.givenElsewhere("/p9", "group", before), owed.givenElsewhere("/p9", "dm", before)]).toEqual([true, false]);
   });
 
   test("a page another conversation's answer carried since a time is that conversation's", () => {

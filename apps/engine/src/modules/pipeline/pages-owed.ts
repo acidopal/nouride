@@ -61,7 +61,17 @@ export class PagesOwed {
     return this.lately.get(conversation)?.includes(page) === true;
   }
 
-  /** Whether another conversation's answer carried a way to the page at `since` or after: it is that conversation's page. */
+  /**
+   * A step of the conversation's turn carried the page. An answer's link alone was not enough: none goes out on an
+   * install with no public address, to a person with no account, or before the answer.
+   */
+  carried(conversation: string, page: string): void {
+    this.lastGiven.delete(page);
+    this.lastGiven.set(page, { conversation, at: Date.now() });
+    if (this.lastGiven.size > MOST_CONVERSATIONS * MOST_PAGES) this.lastGiven.delete(this.lastGiven.keys().next().value!);
+  }
+
+  /** Whether another conversation's answer, or a step of its turn, carried the page at `since` or after: it is that one's. */
   givenElsewhere(page: string, conversation: string, since: number): boolean {
     const last = this.lastGiven.get(page);
     return last !== undefined && last.conversation !== conversation && last.at >= since;
