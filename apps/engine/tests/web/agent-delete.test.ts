@@ -67,7 +67,7 @@ interface Install {
  * An install with an orchestrator (`nouva`) and two more agents: `rex`, with one of everything a delete takes and
  * everything it keeps, and `milo`, another agent whose things must be as they were afterwards.
  */
-async function install(over: { account?: ControlDeps["agentAccounts"] } = {}): Promise<Install> {
+async function install(over: { account?: ControlDeps["agentAccounts"]; folders?: ControlDeps["folders"] } = {}): Promise<Install> {
   bench = await pipelineBench({ agents: ["nouva", "rex", "milo"], config: { daemon: { orchestrator: "nouva" } } });
   const { config, db, dataDir, agentsDir, registry, providers } = bench;
   const workspace = join(dataDir, "workspace");
@@ -144,6 +144,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"] } = {}): P
     externalAgents: { stop: (agentId: string) => void asked.push(`stop cli of ${agentId}`), stopLogin: (agentId: string) => void asked.push(`stop sign-in of ${agentId}`) },
     mcp: { status: () => [], toolList: () => undefined, disconnectAgent: (agentId: string) => void asked.push(`close connectors of ${agentId}`) },
     ...(over.account ? { agentAccounts: over.account } : {}),
+    ...(over.folders ? { folders: over.folders } : {}),
   } as unknown as ControlDeps);
 
   // In the users' table for the principal: an admin by the control token, an operator by a stand-in header the guard does not take.
@@ -243,6 +244,23 @@ describe("what a delete would take", () => {
     expect(await orchestrator.json()).toMatchObject({ plain: "You need at least an orchestrator. Make another agent the orchestrator first." });
     expect((await i.call("/agents/nobody/delete")).status).toBe(404);
     expect((await i.call("/agents/rex/delete", { as: "operator" })).status).toBe(401);
+  });
+
+  test("is refused while a folder it was let into is moved and not taken back, said with the way on, nothing touched", async () => {
+    let rows = [{ path: "/home/peb/projects", access: "write", state: "moved", said: "", fix: null }];
+    const i = await install({ folders: { list: async (agentId: string) => (agentId === "rex" ? rows : []) } as unknown as ControlDeps["folders"] });
+    const plain = "/home/peb/projects was moved since Rex was let in. Remove it on Rex's Folders card first: Remove looks for where it went.";
+    const asked = await i.call("/agents/rex/delete");
+    expect(asked.status).toBe(409);
+    expect(await asked.json()).toMatchObject({ plain });
+    const res = await i.call("/agents/rex/delete", { body: { confirm: "rex" } });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ plain });
+    expect(i.asked).toEqual([]);
+    expect(i.running.get("rex")).toEqual(["job_rex_build"]);
+    // Taken back, the delete goes on.
+    rows = [];
+    expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
   });
 
   test("an account that is not an admin's is refused by the routes themselves, the question and the delete, before anything is read", async () => {

@@ -26,6 +26,7 @@ const STATUS: Record<FolderRefusal, 400 | 404 | 409> = {
   conflict: 409,
   unsaved: 400,
   stuck: 409,
+  moved: 409,
 };
 
 const UNAVAILABLE = { error: "folders are not available on this daemon", plain: NOT_RUNNING };
@@ -81,6 +82,10 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return "The part of Nouride that lets an agent into a folder is from an earlier release. Running the installer again brings it up to date.";
     case "stuck":
       return `${name} the agent made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
+    case "not-found":
+      return `${path} was moved since ${name} was let into it, and is not found. Say where it is now, or that it was deleted.`;
+    case "not-it":
+      return `${path} is not the folder the agent was let into as ${name}.`;
     case "other":
       return `${path} was not given to the agent. Details says why.`;
   }
@@ -125,7 +130,13 @@ export function registerFolderRoutes(control: ControlApp, deps: ControlDeps): vo
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
     const path = c.req.query("path") ?? "";
     if (!path.trim()) return c.json({ error: "path must name one of the agent's folders", plain: "Name the folder to take away." }, 400);
-    const result = await deps.folders.remove({ agentId: c.req.param("id"), path, actor: principal.actor });
+    // A folder moved and not found: where the person says it is now, or that it was deleted.
+    const at = c.req.query("now-at")?.trim();
+    const gone = c.req.query("gone") === "1";
+    if (at && gone) return c.json({ error: "now-at and gone are one or the other", plain: "Say where the folder is now, or that it was deleted, not both." }, 400);
+    if (at !== undefined && !isAbsolute(at)) return c.json({ error: "now-at must be a full path", plain: "Name where the folder is now by its full path, starting with /." }, 400);
+    const now = at ? { at: resolve(at) } : gone ? { gone: true as const } : undefined;
+    const result = await deps.folders.remove({ agentId: c.req.param("id"), path, actor: principal.actor, ...(now ? { now } : {}) });
     if (!result.ok) {
       const answer = refused(result, path);
       return c.json(answer.body, answer.status);

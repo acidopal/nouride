@@ -164,7 +164,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride agent skill-root <add|rm> <id> <path>   a folder whose .agents/skills it takes as its own skills
   nouride agent folder add <id> <path> [--read-only]   a folder it works in beside its own, let in where it is its
                                    own user; --read-only: it reads and never writes it
-  nouride agent folder rm <id> <path>       taken away, its rights with it
+  nouride agent folder rm <id> <path> [--now-at <path> | --gone]   taken away, its rights with it, wherever it went
   nouride agent folder list <id>            its folders, and whether each reaches
   nouride gateway [list]           Gateway connection status
   nouride gateway add --platform <p> --name <n> --agent <id> --stdin

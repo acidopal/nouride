@@ -45,8 +45,8 @@ const helper: FolderHelper = {
     asked.push(`grant ${agentId} ${path}${readOnly ? " read" : ""}`);
     return answer.grant;
   },
-  revoke: async (agentId, path) => {
-    asked.push(`revoke ${agentId} ${path}`);
+  revoke: async (agentId, path, now) => {
+    asked.push(`revoke ${agentId} ${path}${!now ? "" : "at" in now ? ` now-at ${now.at}` : " gone"}`);
     return answer.revoke;
   },
   look: () => ({ how: "folder", folder: project, has: null }),
@@ -217,7 +217,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   });
 
   test("what the helper gave and no line names is on the card, and Remove takes it back with no line to take", async () => {
-    answer.list = [{ path: "/srv/old", access: "read", stuck: 0 }];
+    answer.list = [{ path: "/srv/old", access: "read", stuck: 0, moved: false }];
     expect((await list()).folders).toEqual([{ path: "/srv/old", access: "read", state: "stray", said: "Nix was let into /srv/old, which its settings no longer name. Remove takes it back.", fix: null }]);
     const res = await remove("/srv/old");
     expect(res.status).toBe(200);
@@ -234,12 +234,45 @@ describe("where each agent is its own user, the helper lets it in, then its pack
     expect(((await res.json()) as { error: string; plain: string }).error).toBe(said);
     // Off its settings, as asked, and on its card for what is left: the helper keeps the grant.
     expect(packText()).toBe(PACK);
-    answer.list = [{ path: project, access: "write", stuck: 3 }];
+    answer.list = [{ path: project, access: "write", stuck: 3, moved: false }];
     expect((await list()).folders).toEqual([{ path: project, access: "write", state: "stuck", said, fix: null }]);
     answer.revoke = { how: "revoked", stuck: 0 };
     answer.list = [];
     expect((await remove(project)).status).toBe(200);
     expect((await list()).folders).toEqual([]);
+  });
+
+  test("a folder moved since it was given is said so, taken back where it is found, and asked where it is when it is not", async () => {
+    await add(project);
+    answer.list = [{ path: project, access: "write", stuck: 0, moved: true }];
+    const said = `${project} is not where Nix was let into it: moved, renamed or deleted. Remove looks for where it went.`;
+    expect((await list()).folders).toEqual([{ path: project, access: "write", state: "moved", said, fix: null }]);
+    // Not found: nothing changed, the line kept, and the person asked where it is now.
+    answer.revoke = { how: "moved" };
+    const lost = await remove(project);
+    expect(lost.status).toBe(409);
+    const body = (await lost.json()) as { error: string; plain: string };
+    expect(body.error).toBe(`${project}, which Nix was let into, was moved and is not found: say where it is now (--now-at <path>), or that it was deleted (--gone).`);
+    expect(body.plain).toBe(`${project} was moved since Nix was let into it, and is not found. Say where it is now, or that it was deleted.`);
+    expect(packText()).toContain(project);
+    // Where the person says it is: only that very folder is taken back there, the helper's word.
+    answer.revoke = { how: "refused", why: `/srv/elsewhere is not the folder the agent was let into as ${project}.` };
+    const wrong = await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=${encodeURIComponent("/srv/elsewhere")}`);
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as { plain: string }).plain).toBe(`/srv/elsewhere is not the folder the agent was let into as ${project}.`);
+    answer.revoke = { how: "revoked", stuck: 0, at: "/srv/projects-2026" };
+    const found = await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=${encodeURIComponent("/srv/projects-2026/")}`);
+    expect(found.status).toBe(200);
+    expect(((await found.json()) as { said: string }).said).toBe(`Nix no longer works in ${project}, found moved to /srv/projects-2026.`);
+    expect(packText()).toBe(PACK);
+    expect(asked.slice(1)).toEqual([`revoke nix ${project}`, `revoke nix ${project} now-at /srv/elsewhere`, `revoke nix ${project} now-at /srv/projects-2026`]);
+    // Gone, said so; both at once, or a place that is not a full path, are no request.
+    await add(project);
+    answer.revoke = { how: "revoked", stuck: 0 };
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1`)).status).toBe(200);
+    expect(asked.at(-1)).toBe(`revoke nix ${project} gone`);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1&now-at=%2Fsrv`)).status).toBe(400);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=srv`)).status).toBe(400);
   });
 
   test("a grant whose answer never came is not named as given; one whose line cannot be written is taken back", async () => {

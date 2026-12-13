@@ -101,9 +101,16 @@ export function grantCommand(users: AgentUsers, agent: string, path: string, rea
   return [users.binary, "grant", ...where(users), "--agent", agent, ...(readOnly ? ["--read-only"] : []), "--", path];
 }
 
-/** The command that takes a folder given back (`op: revoke`). */
-export function revokeCommand(users: AgentUsers, agent: string, path: string): string[] {
-  return [users.binary, "revoke", ...where(users), "--agent", agent, "--", path];
+/**
+ * Where a folder to take back is now, where it is not where it was given and the helper did not find it: where the
+ * person says it is (`at`, taken back there only if it is that folder), or `gone`, deleted.
+ */
+export type FolderNow = { at: string } | { gone: true };
+
+/** The command that takes a folder given back (`op: revoke`), wherever it is now (`folders.rs`). */
+export function revokeCommand(users: AgentUsers, agent: string, path: string, now?: FolderNow): string[] {
+  const said = !now ? [] : "at" in now ? ["--now-at", now.at] : ["--gone"];
+  return [users.binary, "revoke", ...where(users), "--agent", agent, ...said, "--", path];
 }
 
 /** The command that lists the agent's grants as the helper keeps them (`op: list`). */
@@ -180,22 +187,30 @@ export function grantOf(answer: HelperAnswer): FolderGrant {
 
 /**
  * What `revoke` did: taken back, or nothing this helper had given there. `stuck`: what the agent made there that could
- * not be handed over, for which the helper keeps the grant, to be asked again.
+ * not be handed over, for which the helper keeps the grant, to be asked again. `at`: where the folder was found, moved
+ * since it was given. `moved`: not where it was given and not found, nothing changed, the grant kept for the person to
+ * say where it is (`FolderNow`).
  */
-export type FolderRevoke = { how: "revoked"; stuck: number } | { how: "absent" } | { how: "old" } | { how: "refused"; why: string };
+export type FolderRevoke = { how: "revoked"; stuck: number; at?: string } | { how: "absent" } | { how: "moved" } | { how: "old" } | { how: "refused"; why: string };
 
 export function revokeOf(answer: HelperAnswer): FolderRevoke {
   const { first, fields } = fieldsOf(answer.stdout);
-  if (answer.exitCode === 0 && first === "revoked") return { how: "revoked", stuck: Number(fields.get("stuck")?.[0] ?? 0) };
+  const at = fields.get("at")?.[0];
+  if (answer.exitCode === 0 && first === "revoked") return { how: "revoked", stuck: Number(fields.get("stuck")?.[0] ?? 0), ...(at ? { at } : {}) };
   if (answer.exitCode === 0 && first === "absent") return { how: "absent" };
+  if (answer.exitCode === 0 && first === "moved") return { how: "moved" };
   return refusalOf(answer);
 }
 
-/** A grant as the helper keeps it: `stuck`, what its last take-back could not hand over (0: nothing). */
+/**
+ * A grant as the helper keeps it: `stuck`, what its last take-back could not hand over (0: nothing); `moved`, its folder
+ * is no longer where it was given.
+ */
 interface HeldFolder {
   path: string;
   access: "r" | "rw";
   stuck: number;
+  moved: boolean;
 }
 
 /** The agent's grants as the helper keeps them, or `old` where this helper does not know the operation. */
@@ -208,7 +223,7 @@ export function listOf(answer: HelperAnswer): FolderList {
     .filter((line) => line.startsWith("given\t"))
     .map((line) => line.split("\t"))
     .filter((parts) => (parts.length === 3 || parts.length === 4) && (parts[1] === "r" || parts[1] === "rw"))
-    .map(([, access, path, state]) => ({ path: path!, access: access as "r" | "rw", stuck: Number(/^stuck=(\d+)$/.exec(state ?? "")?.[1] ?? 0) }));
+    .map(([, access, path, state]) => ({ path: path!, access: access as "r" | "rw", stuck: Number(/^stuck=(\d+)$/.exec(state ?? "")?.[1] ?? 0), moved: state === "moved" }));
   return { how: "list", given };
 }
 

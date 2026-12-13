@@ -165,7 +165,9 @@ nouride agent delete <id>         # for good, after its id is typed: what makes 
 nouride agent skill-root add <id> <path>   # it takes the skills in that project's .agents/skills as its own
 nouride agent skill-root rm  <id> <path>
 nouride agent folder add <id> <path> [--read-only]   # a folder it works in beside its own, let in where it is its own user
-nouride agent folder rm  <id> <path>                 # taken away, its rights with it
+nouride agent folder rm  <id> <path>                 # taken away, its rights with it, wherever the folder was moved
+nouride agent folder rm  <id> <path> --now-at <path> # moved and not found: where it is now
+nouride agent folder rm  <id> <path> --gone          # moved and not found: it was deleted
 nouride agent folder list <id>                       # its folders, and whether each reaches
 nouride acp [--agent <id>]        # an agent in Zed or another ACP editor; the editor runs this
 ```

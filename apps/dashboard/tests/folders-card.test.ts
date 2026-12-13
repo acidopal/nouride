@@ -52,6 +52,8 @@ interface Served {
   editable?: boolean;
   folders?: unknown[];
   refuse?: { error: string; plain: string };
+  /** A Remove answered 409, moved and not found, until it says where the folder is now or that it is gone. */
+  lost?: boolean;
 }
 
 type Call = { method: string; path: string; body?: unknown };
@@ -75,6 +77,9 @@ function serve(options: Served = {}): { calls: Call[]; reads: () => number } {
     }
     calls.push({ method, path: `${url.pathname}${url.search}`, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
     if (method === "POST" && options.refuse) return json(options.refuse, 400);
+    if (method === "DELETE" && options.lost && !url.searchParams.has("now-at") && !url.searchParams.has("gone")) {
+      return json({ error: "/srv/old, which Nova was let into, was moved and is not found", plain: "/srv/old was moved since Nova was let into it, and is not found. Say where it is now, or that it was deleted." }, 409);
+    }
     const body = init?.body ? JSON.parse(String(init.body)) : {};
     return json(method === "POST" ? { ok: true, path: body.path, access: body.access, said: `Nova can read and write ${body.path}.`, opens: false, replaced: [] } : { ok: true, path: "/srv/data", access: "write", said: "Nova no longer works in /srv/data.", opens: false, replaced: [] });
   }) as typeof fetch;
@@ -153,6 +158,32 @@ describe("an agent's folders", () => {
     button(host, "Remove /srv/data")!.click();
     await eventually(() => served.calls.length === 1, 2_000, "the removal");
     expect(served.calls).toEqual([{ method: "DELETE", path: "/api/control/agents/nova/folders?path=%2Fsrv%2Fdata" }]);
+  });
+
+  test("a folder moved and not found asks where it is now, or whether it was deleted, and Remove says so", async () => {
+    const moved = { path: "/srv/old", access: "write", state: "moved", said: "/srv/old is not where Nova was let into it: moved, renamed or deleted. Remove looks for where it went.", fix: null };
+    const served = serve({ folders: [...FOLDERS, moved], lost: true });
+    const host = await mount();
+    await eventually(() => rows(host).length === 5, 2_000, "the rows");
+    expect(rows(host)[4]).toContain("Remove looks for where it went.");
+    const asked = () => host.querySelector('form[aria-label="Where /srv/old is now"]') as HTMLFormElement | null;
+    expect(asked()).toBeNull();
+    button(host, "Remove /srv/old")!.click();
+    await eventually(() => asked() !== null, 2_000, "the question");
+    expect(text(host)).toContain("Say where it is now, or that it was deleted.");
+    const field = asked()!.querySelector('input[aria-label="Where it is now"]') as HTMLInputElement;
+    expect(button(asked()!, "Remove from there")!.disabled).toBe(true);
+    type(field, " /srv/old-2026 ");
+    await eventually(() => button(asked()!, "Remove from there")!.disabled === false, 2_000, "the button");
+    button(asked()!, "Remove from there")!.click();
+    await eventually(() => served.calls.length === 2, 2_000, "the second removal");
+    expect(served.calls[1]).toEqual({ method: "DELETE", path: "/api/control/agents/nova/folders?path=%2Fsrv%2Fold&now-at=%2Fsrv%2Fold-2026" });
+    await eventually(() => asked() === null, 2_000, "the question gone");
+    button(host, "Remove /srv/old")!.click();
+    await eventually(() => asked() !== null, 2_000, "asked again");
+    button(asked()!, "It was deleted")!.click();
+    await eventually(() => served.calls.length === 4, 2_000, "the removal said gone");
+    expect(served.calls[3]!.path).toBe("/api/control/agents/nova/folders?path=%2Fsrv%2Fold&gone=1");
   });
 
   test("with no folders it says the agent works in its own alone", async () => {

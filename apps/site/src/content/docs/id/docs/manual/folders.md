@@ -82,6 +82,21 @@ kalimat:
 File di dalam folder yang milik orang lain, folder berisi key di dalamnya, dan mount di dalamnya dibiarkan apa
 adanya. Menghapus sebuah folder, atau menghapus agent-nya, mengambil kembali persis apa yang diberikan.
 
+**Folder yang dipindah atau diganti namanya.** Helper mengenali folder yang ia berikan dari apa folder itu (drive-nya,
+inode-nya, dan kapan folder itu dibuat), bukan cuma dari path-nya, jadi hak agent gak tertinggal di folder yang kamu
+pindahkan. Barisnya bilang "/home/you/projects is not where Nouva was let into it: moved, renamed or deleted. Remove
+looks for where it went." **Remove** mencarinya di drive yang sama, di home kamu (atau dari puncak drive tempatnya),
+selama beberapa detik, lalu mengambilnya kembali di tempatnya sekarang. Kalau gak ketemu, gak ada yang berubah, dan
+barisnya bertanya di mana folder itu sekarang, atau apakah sudah dihapus. Dari terminal:
+
+```bash
+nouride agent folder rm nouva /home/you/projects --now-at /home/you/archive/projects
+nouride agent folder rm nouva /home/you/projects --gone    # sudah dihapus
+```
+
+Folder itu diambil kembali cuma di tempat folder yang sama persis: folder lain yang disebut di sana ditolak. Agent yang
+punya folder yang dipindah dan belum diambil kembali gak bisa dihapus sampai Remove mengambilnya kembali.
+
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
 milik seseorang mana pun yang gak ditolak di halaman ini, tapi gak pernah ke milik root atau sistem.

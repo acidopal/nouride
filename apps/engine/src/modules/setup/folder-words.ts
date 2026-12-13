@@ -44,6 +44,19 @@ export function stuckSentence(name: string, path: string, stuck: number): string
   return `${stuck} ${stuck === 1 ? "thing" : "things"} ${name} made in ${path} could not be handed to the folder's owner, so it is still listed; Remove tries again.`;
 }
 
+/**
+ * A grant the helper keeps whose folder is no longer where it was given: moved, renamed or deleted. Its rights went with
+ * it, so Remove looks for it by what it is (`folder_ident.rs`).
+ */
+export function movedSentence(name: string, path: string): string {
+  return `${path} is not where ${name} was let into it: moved, renamed or deleted. Remove looks for where it went.`;
+}
+
+/** Looked for and not found: nothing changed, and the person says where it is now, or that it was deleted. */
+export function notFoundSentence(name: string, path: string): string {
+  return `${path}, which ${name} was let into, was moved and is not found: say where it is now (--now-at <path>), or that it was deleted (--gone).`;
+}
+
 /** A grant whose answer never came (its time ran out): the helper may have gone on, and its list says. */
 export function unknownSentence(name: string, path: string): string {
   return `Letting ${name} into ${path} took too long to be sure of. Its Folders card says whether it is in.`;
@@ -88,7 +101,8 @@ export const OLD_HELPER =
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
   | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
-  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck" | "other";
+  | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck"
+  | "not-found" | "not-it" | "other";
 
 const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["machine", /^\/ is the whole machine/],
@@ -115,6 +129,8 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["path", /^"(?<path>.+)" is not a full path:/],
   ["old", /^The part of Nouride that lets an agent into a folder was installed by an earlier release\./],
   ["stuck", /^(?<name>\d+ things?) .+? made in (?<path>.+) could not be handed to the folder's owner,/],
+  ["not-found", /^(?<path>.+), which (?<name>.+?) was let into, was moved and is not found:/],
+  ["not-it", /^(?<path>.+) is not the folder the agent was let into as (?<name>.+)\.$/],
 ];
 
 /** The kind of a folder's refusal, its folder, and the name it holds (a home's owner, a folder of keys, a grant). */

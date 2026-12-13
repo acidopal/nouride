@@ -22,6 +22,7 @@ export {
   type AgentUsersFinding,
   type FolderGrant,
   type FolderList,
+  type FolderNow,
   type FolderLook,
   type FolderRevoke,
   type HelperFolders,

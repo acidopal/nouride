@@ -28,10 +28,10 @@ async function folderHost(finding: AgentUsersFinding): Promise<FolderHost> {
   if (users) {
     const helper: FolderHelper = {
       grant: async (agentId, path, readOnly) => grantOf(await runCommand(grantCommand(users, agentId, path, readOnly), { ...SANDBOX, timeoutMs: GRANT_TIMEOUT_MS })),
-      revoke: async (agentId, path) => revokeOf(await runCommand(revokeCommand(users, agentId, path), { ...SANDBOX, timeoutMs: GRANT_TIMEOUT_MS })),
+      revoke: async (agentId, path, now) => revokeOf(await runCommand(revokeCommand(users, agentId, path, now), { ...SANDBOX, timeoutMs: GRANT_TIMEOUT_MS })),
       list: async (agentId) => {
         const listed = listOf(await runCommand(listCommand(users, agentId), SANDBOX));
-        return listed.how === "list" ? listed.given.map((held) => ({ path: held.path, access: held.access === "rw" ? ("write" as const) : ("read" as const), stuck: held.stuck })) : null;
+        return listed.how === "list" ? listed.given.map((held) => ({ ...held, access: held.access === "rw" ? ("write" as const) : ("read" as const) })) : null;
       },
       // Asked by a gate, which answers at once: `look` reads a few folders' entries, and a folder that does not answer
       // in three seconds (a mount that hangs) is no folder to ask for.

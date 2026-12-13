@@ -78,6 +78,20 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 A file inside the folder that belongs to someone else, a folder of keys inside it, and a mount inside it are left as
 they are. Removing a folder, or deleting the agent, takes back exactly what was given.
 
+**A folder moved or renamed.** The helper knows a folder it gave by what it is (its drive, its inode and when it was
+made), not only by its path, so the agent's rights do not stay behind on a folder you moved. Its row says "/home/you/projects
+is not where Nouva was let into it: moved, renamed or deleted. Remove looks for where it went." **Remove** looks for
+it on the same drive, in your home (or from the top of the drive it is on), for a few seconds, and takes it back where
+it is. Not found, nothing changes, and the row asks where it is now, or whether it was deleted. From a terminal:
+
+```bash
+nouride agent folder rm nouva /home/you/projects --now-at /home/you/archive/projects
+nouride agent folder rm nouva /home/you/projects --gone    # it was deleted
+```
+
+It is taken back only where that very folder is: another folder named there is refused. An agent with a folder moved
+and not taken back is not deleted until Remove has taken it back.
+
 The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
 asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this
 page does not refuse, though never into root's or the system's.
