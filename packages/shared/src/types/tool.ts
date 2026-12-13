@@ -220,10 +220,11 @@ export interface ToolContext {
    */
   approved?: { id: string; preview?: ApprovalPreview };
   /**
-   * The line a running call is at, for whoever watches the turn: handed by the tool caller, fed by a tool whose output
-   * arrives while it runs (`exec`). Said under the call's step while it runs long, and kept with no step.
+   * What a running call prints, a piece at a time as it arrives, for whoever watches the turn: handed by the tool caller,
+   * fed by a tool whose output arrives while it runs (`exec`), after its own masker. Masked again as a stream, then cut
+   * into the line the call is at, said under its step while it runs long and kept with no step.
    */
-  outputLine?: (text: string) => void;
+  outputPiece?: (piece: string) => void;
   signal: AbortSignal;
 }
 

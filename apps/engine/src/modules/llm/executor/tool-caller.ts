@@ -34,7 +34,7 @@ import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
-import { OutputLine } from "@/commons/output-line.ts";
+import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import type { CallRan } from "@/modules/llm/project-notes.ts";
 import type { ExecutorDeps, ToolControl, TurnRequest } from "./types.ts";
@@ -476,7 +476,7 @@ export class ToolCaller {
     try {
       // Raced against the turn's stop: a tool that ignores its signal no longer holds the chat (`stopped-call.ts`).
       const result = await untilStopped(
-        tool.execute(call.arguments, { ...ctx, ...(approved ? { approved } : {}), ...(output ? { outputLine: (text: string) => output.line(text) } : {}) }),
+        tool.execute(call.arguments, { ...ctx, ...(approved ? { approved } : {}), ...(output ? { outputPiece: output.piece } : {}) }),
         req.signal,
         this.deps.stoppedCallGraceMs ?? STOPPED_CALL_GRACE_MS,
         { tool: call.name, agentId: agent.config.id, ...(req.turnId ? { turnId: req.turnId } : {}) },
@@ -540,9 +540,9 @@ export class ToolCaller {
   }
 
   /** A running call's last line of output, for whoever watches the turn (`commons/output-line.ts`): none with no watcher. */
-  private outputLineOf(call: ToolCall): OutputLine | null {
+  private outputLineOf(call: ToolCall): PrintedLines | null {
     const onActivity = this.deps.onActivity;
-    return onActivity ? new OutputLine((line) => void onActivity("output", line, { callId: call.id, name: call.name })) : null;
+    return onActivity ? new PrintedLines(new OutputLine((line) => void onActivity("output", line, { callId: call.id, name: call.name }))) : null;
   }
 
 

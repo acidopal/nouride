@@ -13,6 +13,7 @@
 
 import { maskSecrets, SecretMasker } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
+import { valuesByLine } from "@/commons/output-line.ts";
 
 export class KeptMasked {
   /** The reply as it streams, from its first piece to its prompt's end. */
@@ -33,6 +34,15 @@ export class KeptMasked {
   delta(text: string): string {
     this.stream ??= new SecretMasker(egressValues(this.known()), { whole: true });
     return this.stream.push(text);
+  }
+
+  /**
+   * A masker for one running command's output as its CLI reports it, piece by piece: its values whole, and each line of
+   * one over several lines, so a key printed in part, or split between two reports, is not shown in part.
+   */
+  printed(): (piece: string) => string {
+    const masker = new SecretMasker(valuesByLine(egressValues(this.known())), { whole: true });
+    return (piece) => masker.push(piece);
   }
 
   /** What the stream still holds, at its prompt's end. */

@@ -12,7 +12,7 @@ import { clip, contained, createLogger } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
 import { lentToolOf, PATH_KEYS } from "./permission.ts";
 import { PromptSpend } from "./usage.ts";
-import { LastLine, OUTPUT_LINE_MS, OutputLine } from "@/commons/output-line.ts";
+import { OUTPUT_LINE_MS, OutputLine, PrintedLines } from "@/commons/output-line.ts";
 
 const log = createLogger("external-agents");
 
@@ -64,8 +64,8 @@ interface OpenCall {
   placed: boolean;
   /** The dashboard page of what it works at, where that is an artifact of the agent's: its step carries it once it ends. */
   page?: string;
-  /** The line its command is at, from the output its CLI reports while it runs (`commons/output-line.ts`). */
-  output?: { last: LastLine; said: OutputLine };
+  /** The line its command is at, from the output its CLI reports while it runs, masked as a stream first (`commons/output-line.ts`). */
+  output?: { mask: (piece: string) => string; lines: PrintedLines };
 }
 
 /** The fields of `update` the CLI set, over what was seen of the call before. */
@@ -115,9 +115,10 @@ export class UpdateReader {
      * asked with (`LentTools.readOutside`). `worksAt`: told where a call of the agent's own works, a file or a folder,
      * once its CLI says: a project there has conventions its next turn is told (`ProjectNotes.stepped`), and an artifact
      * there is answered with its page, which the step carries once it ends well. `madeSince`: for a call that named no
-     * artifact, the page of the one changed since it began.
+     * artifact, the page of the one changed since it began. `masked`: a masker for one running command's output, as a
+     * stream (`KeptMasked.printed`).
      */
-    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; notice?: CliRow["notice"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null; madeSince?: (since: number) => string | null } = {},
+    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; notice?: CliRow["notice"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null; madeSince?: (since: number) => string | null; masked?: () => (piece: string) => string } = {},
     private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
   ) {}
 
@@ -325,7 +326,7 @@ export class UpdateReader {
       // A helper's call still open goes on behind the turn: it is not cut off, and is not said to be.
       if (!call.own) continue;
       if (!call.announced) this.announced(id, call);
-      call.output?.said.stop();
+      call.output?.lines.stop();
       this.sink.activity("tool_done", `${call.name} did not finish`, { callId: id, name: call.name, error: true, outcome: "failed" });
       // Its CLI never said how its read of the web ended: outside content still, for all that is known of it.
       this.done.push({ name: call.name, ok: false, ...(call.outside ? { outside: true as const } : {}) });
@@ -387,9 +388,11 @@ export class UpdateReader {
   private outputOf(callId: string, open: OpenCall, update: ToolCall): void {
     const piece = terminalPiece(update._meta);
     if (piece === null) return;
-    open.output ??= { last: new LastLine(), said: new OutputLine((line) => this.sink.activity("output", line, { callId, name: open.name }), OUTPUT_LINE_MS, this.now) };
-    const line = open.output.last.push(piece);
-    if (line !== null) open.output.said.line(line);
+    open.output ??= {
+      mask: this.says.masked?.() ?? ((text) => text),
+      lines: new PrintedLines(new OutputLine((line) => this.sink.activity("output", line, { callId, name: open.name }), OUTPUT_LINE_MS, this.now)),
+    };
+    open.output.lines.piece(open.output.mask(piece));
   }
 
   /** Its `tool` step, after the reply's words before it — said to the chat first, so they stand above the bubble. */
@@ -416,7 +419,7 @@ export class UpdateReader {
     const open = this.open.get(call.toolCallId);
     if (!open) return;
     if (!open.announced) this.announced(call.toolCallId, open, call.title);
-    open.output?.said.stop();
+    open.output?.lines.stop();
     this.open.delete(call.toolCallId);
     this.spend.step();
     const failed = call.status === "failed";

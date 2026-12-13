@@ -7,14 +7,15 @@
 
 import { describe, expect, test } from "bun:test";
 import type { SessionUpdate } from "@nouride/acp";
+import { KeptMasked } from "@/modules/external-agents/kept-masked.ts";
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import { OutputLine } from "@/commons/output-line.ts";
 import { eventually } from "../wait.ts";
 
-function reader() {
+function reader(masked?: () => (piece: string) => string) {
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
   let now = 1_000;
-  const read = new UpdateReader({ text: () => {}, activity: (kind, text, detail) => steps.push({ kind, text, ...(detail ? { detail } : {}) }), plan: () => {}, preamble: async () => false }, () => now);
+  const read = new UpdateReader({ text: () => {}, activity: (kind, text, detail) => steps.push({ kind, text, ...(detail ? { detail } : {}) }), plan: () => {}, preamble: async () => false }, () => now, masked ? { masked } : {});
   return { read, steps, outputs: () => steps.filter((step) => step.kind === "output"), tick: (ms: number) => void (now += ms) };
 }
 
@@ -55,5 +56,18 @@ describe("a CLI's command while it runs", () => {
     r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { claudeCode: { toolName: "Bash" } } });
     r.read.end();
     expect(r.outputs()).toEqual([]);
+  });
+
+  test("its pieces masked as a stream before they are cut into lines: a value its CLI met, split between two reports, never shows in part", () => {
+    const r = reader(() => new KeptMasked(() => ({ GH_TOKEN: "ghp_0123456789abcdefghij" })).printed());
+    r.read.read(started);
+    r.read.read(piece("pushing with ghp_0123"));
+    r.tick(3_000);
+    r.read.read(piece("456789abcdefghij\n"));
+    r.tick(3_000);
+    r.read.read(piece("done\n"));
+    expect(r.outputs().length).toBeGreaterThan(0);
+    expect(r.outputs().some((step) => step.text.includes("ghp_0123"))).toBe(false);
+    expect(r.outputs().at(-1)?.text).toBe("done");
   });
 });

@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { Tool, ToolContext } from "@nouride/shared";
 import { OutputCapture } from "@/modules/tools/builtins/exec-output.ts";
 import { withSecretMask } from "@/modules/tools/secret-mask.ts";
-import { LastLine, OUTPUT_LINE_CHARS, OutputLine } from "@/commons/output-line.ts";
+import { LastLine, OUTPUT_LINE_CHARS, OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import { eventually } from "../wait.ts";
 
 const KEY = "sk-live-0123456789abcdef";
@@ -60,32 +60,45 @@ describe("the line a call is at", () => {
   });
 });
 
-describe("masked as the result is", () => {
-  test("`exec`'s output: the line is told after the credentials handed to the command are masked, a value split across pieces too", () => {
+describe("masked as the result is, as a stream, before it is cut into lines", () => {
+  /** What a call printed, through the secret mask as the registry wraps every tool, cut into lines as the caller does. */
+  async function printedLines(pieces: string[], known: Record<string, string>, own: Record<string, string> = {}): Promise<string[]> {
     const lines: string[] = [];
-    const capture = new OutputCapture({ env: { DEPLOY_KEY: KEY }, diskCapChars: 1_000_000, onLine: (line) => lines.push(line) });
-    capture.push("stdout", "uploading\n");
-    capture.push("stdout", `using ${KEY.slice(0, 10)}`);
-    capture.push("stdout", `${KEY.slice(10)} now\n`);
-    capture.finish();
-    expect(lines.at(-1)).toContain("now");
-    expect(lines.some((line) => line.includes(KEY) || line.includes(KEY.slice(0, 10)))).toBe(false);
-  });
-
-  test("any tool's line: masked against what the agent's commands hold, as its result is", async () => {
-    const told: string[] = [];
     const tool = {
       definition: { name: "exec", description: "", parameters: { type: "object", properties: {} } },
       requiresApproval: false,
       async execute(_args: Record<string, unknown>, ctx: ToolContext) {
-        ctx.outputLine?.(`token ${KEY} sent`);
+        for (const piece of pieces) ctx.outputPiece?.(piece);
         return { content: "ok", isError: false };
       },
     } as unknown as Tool;
-    const masked = withSecretMask(tool, () => ({ DEPLOY_KEY: KEY }));
-    await masked.execute({}, { agentId: "nouva", outputLine: (line: string) => told.push(line) } as unknown as ToolContext);
-    expect(told).toHaveLength(1);
-    expect(told[0]).not.toContain(KEY);
-    expect(told[0]).toContain("sent");
+    const cut = new PrintedLines(new OutputLine((line) => lines.push(line), 0));
+    await withSecretMask(tool, () => known, () => own).execute({}, { agentId: "nouva", outputPiece: cut.piece } as unknown as ToolContext);
+    return lines;
+  }
+
+  test("`exec`'s pieces: masked of the credentials handed to the command before they leave it, a value split across two too", () => {
+    const pieces: string[] = [];
+    const capture = new OutputCapture({ env: { DEPLOY_KEY: KEY }, diskCapChars: 1_000_000, onPiece: (piece) => pieces.push(piece) });
+    capture.push("stdout", "uploading\n");
+    capture.push("stdout", `using ${KEY.slice(0, 10)}`);
+    capture.push("stdout", `${KEY.slice(10)} now\n`);
+    capture.finish();
+    expect(pieces.join("")).toContain("now");
+    expect(pieces.some((piece) => piece.includes(KEY.slice(0, 10)))).toBe(false);
+  });
+
+  test("a value known to the conversation, split between two pieces: no line ever holds its first part", async () => {
+    const lines = await printedLines(["A=sk-0123", "456789abcdef\n", "done\n"], { SENT_KEY: "sk-0123456789abcdef" });
+    expect(lines.some((line) => line.includes("sk-0123"))).toBe(false);
+    expect(lines.at(-1)).toBe("done");
+  });
+
+  test("the daemon's own values, whole, and a key printed a line at a time: none of its lines shown", async () => {
+    const pem = ["-----BEGIN PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj", "-----END PRIVATE KEY-----"].join("\n");
+    const lines = await printedLines(["token nr_ctl_3f9a", "1c2b7d\n", `${pem.split("\n")[1]}\n`, "tail\n"], {}, { CONTROL: "nr_ctl_3f9a1c2b7d", KEY_FILE: pem });
+    expect(lines.some((line) => line.includes("nr_ctl_3f9a"))).toBe(false);
+    expect(lines.some((line) => line.includes("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"))).toBe(false);
+    expect(lines.at(-1)).toBe("tail");
   });
 });

@@ -22,7 +22,6 @@
 import { agentReadableMode, openAppendFile, type AppendFile, type TextFilter } from "@nouride/runtime";
 import { createLogger, type SpooledOutput } from "@nouride/shared";
 import { SecretMasker } from "@nouride/secrets";
-import { LastLine } from "@/commons/output-line.ts";
 
 const log = createLogger("tools.exec");
 
@@ -38,8 +37,8 @@ export interface CaptureOptions {
   printed?: () => TextFilter;
   /** Most characters written to disk; past it the command keeps running and the file stops. */
   diskCapChars: number;
-  /** Told the last line with anything in it as the output arrives, masked as what is kept (`ToolContext.outputLine`). */
-  onLine?: (line: string) => void;
+  /** Told each piece of the output as it arrives, masked as what is kept (`ToolContext.outputPiece`). */
+  onPiece?: (piece: string) => void;
   /** Held whole below this. */
   memoryChars?: number;
   /**
@@ -82,8 +81,6 @@ export class OutputCapture {
   private capped = false;
   private failed = false;
   private opened = false;
-  /** The lines as they arrive, per stream: a line is whole within one. */
-  private readonly lines = { stdout: new LastLine(), stderr: new LastLine() };
 
   constructor(private readonly options: CaptureOptions) {
     this.memoryChars = options.memoryChars ?? MEMORY_CHARS;
@@ -96,8 +93,7 @@ export class OutputCapture {
   readonly push = (stream: "stdout" | "stderr", text: string): void => {
     const kept = this.maskers[stream].push(this.printed ? this.printed[stream].push(text) : text);
     this.accept(stream, kept);
-    const line = this.options.onLine && kept ? this.lines[stream].push(kept) : null;
-    if (line !== null) this.options.onLine?.(line);
+    if (kept) this.options.onPiece?.(kept);
   };
 
   /** Release what the maskers held back and say what was kept. Call once, after the command ends. */

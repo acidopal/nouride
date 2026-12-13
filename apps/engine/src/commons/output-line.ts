@@ -2,6 +2,9 @@
  * A running call's last line of output, as whoever watches its turn sees it under the step that runs long: one line,
  * cut, said at most once in a few seconds, the latest kept. A command prints thousands of lines a second; the step
  * needs the one it is at. Fed by `exec` as its output arrives and by a coding CLI's reports of a running command.
+ *
+ * Cut into lines only once masked as a stream: masked a line at a time against whole values, a value the pipe split
+ * between two reads showed its first half, and a key over several lines showed each of them.
  */
 
 import { clip, contained, createLogger } from "@nouride/shared";
@@ -82,4 +85,33 @@ export class OutputLine {
     this.lastAt = this.now();
     this.say(line);
   }
+}
+
+/** Pieces of what a call prints, already masked as a stream, cut into the line it is at and said through `said`. */
+export class PrintedLines {
+  private readonly last = new LastLine();
+
+  constructor(private readonly said: OutputLine) {}
+
+  readonly piece = (piece: string): void => {
+    const line = this.last.push(piece);
+    if (line !== null) this.said.line(line);
+  };
+
+  stop(): void {
+    this.said.stop();
+  }
+}
+
+/**
+ * The values to mask a stream of output against: each whole, and each line of one that holds several (a key file's,
+ * eight characters at least), since output can show a key's lines without the whole of it.
+ */
+export function valuesByLine(values: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = { ...values };
+  for (const [name, value] of Object.entries(values)) {
+    if (!value.includes("\n")) continue;
+    for (const [index, line] of value.split(/\r?\n/).entries()) if (line.trim().length >= 8) out[`${name}#${index + 1}`] = line.trim();
+  }
+  return out;
 }
