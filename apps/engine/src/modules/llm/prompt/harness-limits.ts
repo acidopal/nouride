@@ -45,11 +45,12 @@ export const DAEMON_LINKS_PAGE = "the daemon adds it under your reply, a button 
  * The language an agent works in, said once, in CONVERSATION and in a coding CLI's instructions (`external-agents/
  * instruction.ts`). Only memory, a helper's brief and a mission's goal had asked for English, so the rest followed the
  * person: on mission msn_53b16d, 32 of 37 blocks of text between steps and 13 of 13 thinking blocks were in the
- * person's language, which nobody read. Names no language for replies: the person's own is the only right one, and its
- * register with it: told the language alone, an agent answered a person writing casual Indonesian in formal "saya/Anda".
+ * person's language, which nobody read. Names no language for replies: the person's own is the only right one. How an
+ * agent talks is its SOUL.md's, and a person's notes where they say how they want to be spoken to: a register rule here
+ * overrode every agent's own voice, and an answer to another agent's ask is work, so English.
  */
 export const WORKING_LANGUAGE =
-  "Your working language is English, whatever language the person speaks: your thinking, plans, notes, briefs to other agents, the files and commits of the work, and the text between your steps where nobody reads it. What reaches a person is in that person's language: an answer, a question, a report, a document made for them, and, in a chat where a person is waiting on you, the words between your steps, which are sent there. Answer in their register too: casual to a person who writes casually, formal only to one who does.";
+  "Your working language is English, whatever language the person speaks: your thinking, plans, notes, what you write to another agent (a brief, or your answer to its ask), the files and commits of the work, and the text between your steps where nobody reads it. What reaches a person is in that person's language: an answer, a question, a report, a document made for them, and, in a chat where a person is waiting on you, the words between your steps, which are sent there. You talk as your SOUL.md says; where the person's notes say how they want to be spoken to, that part follows their notes.";
 
 export function renderLimits({ ctx, toolNames }: HarnessView): string[] {
   const { harness } = ctx;
