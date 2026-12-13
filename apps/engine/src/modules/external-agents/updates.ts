@@ -114,9 +114,19 @@ export class UpdateReader {
      * there is answered with its page, which the step carries once it ends well. `madeSince`: for a call that named no
      * artifact, the page of the one changed since it began.
      */
-    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null; madeSince?: (since: number) => string | null } = {},
+    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; notice?: CliRow["notice"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null; madeSince?: (since: number) => string | null } = {},
     private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
   ) {}
+
+  /** A message's text without what the CLI says of itself at its start (`CliRow.notice`), each such line logged. */
+  private withoutNotice(said: string): string {
+    let left = said;
+    for (let found = this.says.notice?.exec(left); found && found[0]; found = this.says.notice?.exec(left)) {
+      log.info("a coding CLI's own warning was kept out of the agent's words", { warning: clip(found[0].trim(), 300, 0) });
+      left = left.slice(found[0].length);
+    }
+    return left;
+  }
 
   /** When the CLI's own turn last ended, where nothing of the agent's own came since; null while it works. */
   private endedAt: number | null = null;
@@ -227,7 +237,7 @@ export class UpdateReader {
     }
     switch (update.sessionUpdate) {
       case "agent_message_chunk": {
-        const said = blockText(update.content);
+        const said = this.withoutNotice(blockText(update.content));
         if (!said) return;
         // A CLI's messages around its steps arrive as one stream of chunks: joined as they came, one message ended where
         // the next began — "…sama branch lain.Masih audit." on the live box. A step between them is a paragraph.

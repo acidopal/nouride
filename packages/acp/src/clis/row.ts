@@ -233,6 +233,12 @@ export interface CliRow {
    */
   ended?: { usage: string };
   /**
+   * What the CLI says of itself in the agent's words, at the start of one of its messages: its connector passes its
+   * own warnings on as the agent's text (Codex's transport falling back). Kept out of the reply and the chat, and
+   * logged. Absent: everything it says is the agent's.
+   */
+  notice?: RegExp;
+  /**
    * Not yet run on a real account: offered with an Experimental label where CLIs are listed and picked, and it names no
    * `tested` versions. Its start, its handshake and its sign-in were seen on a machine with no account; a turn was not.
    */
