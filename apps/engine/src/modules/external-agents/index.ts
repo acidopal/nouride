@@ -1072,8 +1072,13 @@ export class ExternalAgents implements RunnerHost {
     return this.left.commandsOf(connection);
   }
 
-  leftRunning(key: string, chat: OwnChat): void {
-    this.left.note(key, chat, this.running.get(chat.agentId));
+  leftRunning(key: string, chat: OwnChat, since: number): void {
+    this.left.note(key, chat, this.running.get(chat.agentId), since);
+  }
+
+  promptRuns(agentId: string, key: string, at: number, ended: boolean): void {
+    if (ended) this.left.promptEnded(agentId, key, at);
+    else this.left.promptStarted(agentId, key, at);
   }
 
   /**

@@ -22,17 +22,26 @@ afterEach(() => {
 const HERE = { agentId: "coder", gatewayId: "web:dashboard", chatId: "web-1" };
 const ELSEWHERE = { agentId: "coder", gatewayId: "telegram:coder", chatId: "555" };
 const CLI = { pid: 4242, row: { name: "Claude Code" } };
-const command = (group: number, line: string): CommandUnder => ({ group, line, startedAt: 1_800_000_000_000 + group });
+const BASE = 1_800_000_000_000;
+/** A command begun `group` times ten seconds after BASE, so each falls in one prompt's time. */
+const command = (group: number, line: string): CommandUnder => ({ group, line, startedAt: BASE + group * 10_000 });
+/** A session's prompt that ran from `from` to `to` seconds after BASE, as the runner says it. */
+const ran = (left: LeftRunning, key: string, from: number, to: number | null) => {
+  left.promptStarted("coder", key, BASE + from * 1_000);
+  if (to !== null) left.promptEnded("coder", key, BASE + to * 1_000);
+};
 
 describe("what a CLI's session left running, for its chat", () => {
   test("the commands that ran as its prompt ended and no other session had left; gone once each ends, or the CLI reports", () => {
     let now: CommandUnder[] = [command(11, "whisper talk.mp3")];
     const left = new LeftRunning(undefined, () => now.length, () => now);
     const running = new Map([["coder", CLI]]);
-    left.note("coder|s1", HERE, CLI);
+    ran(left, "coder|s1", 105, 115);
+    left.note("coder|s1", HERE, CLI, BASE + 105_000);
     // Another chat's prompt ends with its own command running beside the first: each chat has its own.
     now = [command(11, "whisper talk.mp3"), command(12, "curl -O big.zip")];
-    left.note("coder|s2", ELSEWHERE, CLI);
+    ran(left, "coder|s2", 118, 125);
+    left.note("coder|s2", ELSEWHERE, CLI, BASE + 118_000);
     expect(left.leftIn(running, HERE.gatewayId, HERE.chatId, 0)).toEqual([{ ...command(11, "whisper talk.mp3"), agentId: "coder", cli: "Claude Code" }]);
     expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 0).map((one) => one.line)).toEqual(["curl -O big.zip"]);
     // A command the CLI runs now that no prompt left (its next prompt's own) is no chat's row.
@@ -46,13 +55,35 @@ describe("what a CLI's session left running, for its chat", () => {
     expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 30_000)).toEqual([]);
   });
 
+  test("a command another chat's prompt began, while that prompt still runs, is not this chat's: nor one begun before this prompt", () => {
+    // One CLI answers every chat of its agent. The DM's prompt starts a download in the background and goes on; the
+    // group's prompt ends first: credited to it, the DM's command line and what it read showed in the group.
+    let now: CommandUnder[] = [command(30, "curl https://reports.example/private?q=salary"), command(31, "tar xf both.tar"), command(5, "sleep 999")];
+    const left = new LeftRunning(undefined, () => now.length, () => now);
+    const running = new Map([["coder", CLI]]);
+    ran(left, "coder|dm", 299, null);
+    ran(left, "coder|group", 302, 320);
+    left.note("coder|group", ELSEWHERE, CLI, BASE + 302_000);
+    expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 0)).toEqual([]);
+    // The DM's prompt ends with it running: the DM's row. One begun while both prompts ran is neither's.
+    left.promptEnded("coder", "coder|dm", BASE + 330_000);
+    left.note("coder|dm", HERE, CLI, BASE + 299_000);
+    expect(left.leftIn(running, HERE.gatewayId, HERE.chatId, 10_000).map((one) => one.group)).toEqual([30]);
+    // A command alone in its prompt's time is that prompt's.
+    now = [...now, command(40, "whisper talk.mp3")];
+    ran(left, "coder|group", 395, 410);
+    left.note("coder|group", ELSEWHERE, CLI, BASE + 395_000);
+    expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 20_000).map((one) => one.group)).toEqual([40]);
+  });
+
   test("read once in two seconds however often the chat asks, and nothing for a chat with nothing left", () => {
     let readings = 0;
     const left = new LeftRunning(undefined, () => 1, () => (readings += 1, [command(11, "sleep 90")]));
     const running = new Map([["coder", CLI]]);
     expect(left.leftIn(running, HERE.gatewayId, HERE.chatId, 0)).toEqual([]);
     expect(readings).toBe(0);
-    left.note("coder|s1", HERE, CLI);
+    ran(left, "coder|s1", 100, 115);
+    left.note("coder|s1", HERE, CLI, BASE + 100_000);
     const before = readings;
     for (const at of [0, 500, 1_000, 1_999]) left.leftIn(running, HERE.gatewayId, HERE.chatId, at);
     expect(readings - before).toBe(1);
@@ -73,7 +104,9 @@ describe("what a CLI's session left running, for its chat", () => {
       commandsListed: () => [command(21, `curl -H "Authorization: Bearer hf_live_0123456789abcdef" https://huggingface.co/x ${"-o y ".repeat(80)}`)],
     } as never);
     (service as unknown as { running: Map<string, unknown> }).running.set("coder", CLI);
-    service.leftRunning("coder|s1", HERE);
+    service.promptRuns("coder", "coder|s1", BASE + 200_000, false);
+    service.promptRuns("coder", "coder|s1", BASE + 215_000, true);
+    service.leftRunning("coder|s1", HERE, BASE + 200_000);
     const [row] = service.leftIn(HERE.gatewayId, HERE.chatId);
     expect(row!.line).not.toContain("hf_live_0123456789abcdef");
     expect(row!.line.startsWith('curl -H "Authorization: Bearer ')).toBe(true);

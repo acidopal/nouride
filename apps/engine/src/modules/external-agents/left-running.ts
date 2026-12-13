@@ -25,6 +25,10 @@ import type { OwnChat } from "./own-words.ts";
 const REPORT_GRACE_MS = 30_000;
 /** How long one reading of a CLI's commands is used again: a chat's live view asks every second or two. */
 const LISTED_FOR_MS = 2_000;
+/** A command's start as the process table says it is read to the second: a command the prompt started may read as begun a moment before it. */
+const START_SLACK_MS = 1_000;
+/** How long an ended prompt's time is kept, to tell whose a command begun then was. */
+const PROMPTS_KEPT_MS = 60 * 60 * 1000;
 
 /** A command a session's prompt left running that still runs, in its chat (`leftIn`). */
 export interface CommandLeft extends CommandUnder {
@@ -53,6 +57,8 @@ export class LeftRunning {
   private readonly groups = new Map<string, Set<number>>();
   /** The last reading of each CLI's commands, by its pid. */
   private readonly listed = new Map<number, { at: number; commands: readonly CommandUnder[] }>();
+  /** When each session's prompts ran, by agent: a command begun while two of them ran is neither's to show. */
+  private readonly prompts = new Map<string, { key: string; from: number; to: number | null }[]>();
 
   constructor(
     private readonly file: LeftRunningFile | undefined,
@@ -85,13 +91,33 @@ export class LeftRunning {
     });
   }
 
-  /** A session's prompt left a command running in its chat, under `connection`'s CLI. */
-  note(key: string, chat: OwnChat, connection?: Pick<CliConnection, "pid">): void {
+  /** A session's prompt began, at `at`. */
+  promptStarted(agentId: string, key: string, at: number): void {
+    const kept = (this.prompts.get(agentId) ?? []).filter((prompt) => prompt.to === null || at - prompt.to < PROMPTS_KEPT_MS);
+    this.prompts.set(agentId, [...kept, { key, from: at, to: null }]);
+  }
+
+  /** A session's prompt ended, at `at`. */
+  promptEnded(agentId: string, key: string, at: number): void {
+    const open = (this.prompts.get(agentId) ?? []).findLast((prompt) => prompt.key === key && prompt.to === null);
+    if (open) open.to = at;
+  }
+
+  /**
+   * A session's prompt, begun at `since`, left a command running in its chat, under `connection`'s CLI. The commands
+   * that are its: begun during that prompt, while no other session of the agent's was at a prompt, and left by no other.
+   * One CLI process answers every chat of its agent: credited to whichever prompt ended first, a command another chat's
+   * prompt started, its line and what it read, was shown in this one.
+   */
+  note(key: string, chat: OwnChat, connection?: Pick<CliConnection, "pid">, since?: number): void {
     this.left = { ...this.left, [key]: chat };
     this.file?.save(this.left);
-    if (connection?.pid === undefined) return;
+    if (connection?.pid === undefined || since === undefined) return;
     const others = new Set([...this.groups].flatMap(([at, groups]) => (at === key ? [] : [...groups])));
-    const mine = this.listedUnder(connection.pid).flatMap((command) => (others.has(command.group) ? [] : [command.group]));
+    const anotherAt = (at: number) => (this.prompts.get(chat.agentId) ?? []).some((prompt) => prompt.key !== key && prompt.from <= at + START_SLACK_MS && (prompt.to === null || at - START_SLACK_MS <= prompt.to));
+    const mine = this.listedUnder(connection.pid).flatMap((command) =>
+      others.has(command.group) || command.startedAt === null || command.startedAt < since - START_SLACK_MS || anotherAt(command.startedAt) ? [] : [command.group],
+    );
     this.groups.set(key, new Set([...(this.groups.get(key) ?? []), ...mine]));
   }
 
