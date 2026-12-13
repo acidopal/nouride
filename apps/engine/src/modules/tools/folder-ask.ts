@@ -10,7 +10,7 @@
  * user, and the agent then wrote the person paragraphs on how to change the folder's permissions.
  */
 
-import { resolveWithin } from "@nouride/runtime";
+import { lookedUpWithin, resolveWithin } from "@nouride/runtime";
 import type { ApprovalRequest, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { FolderAccess } from "@/modules/setup/folder-words.ts";
@@ -24,6 +24,8 @@ const MOST_PATHS = 3;
 /** How long a lookup is kept: the gate and the call it lets through ask about the same path, a moment apart. */
 const LOOK_HOLDS_MS = 30_000;
 const LOOKS_KEPT = 256;
+/** How long a path a call names may take to look up before the call is refused: a drive there may not be answering. */
+const PATH_LOOKUP_MS = 3_000;
 
 /** What an agent is told when a folder it was given opens for writing only after Nouride's restart. */
 export const AFTER_RESTART = "Nothing more can be written there before then: end your turn with what you have done. Once Nouride is back you are told, and go on where you stopped.";
@@ -50,6 +52,8 @@ export interface FolderAsks {
   give(ctx: ToolContext, question: FolderQuestion): Promise<{ ok: true; said: string; opens: boolean } | { ok: false; error: string }>;
   /** The call's context with the folders the agent's settings name now: one given earlier in the turn is in them. */
   current(ctx: ToolContext): ToolContext;
+  /** Whether a path answered its lookup in time, asked without holding the daemon (`lookedUpWithin`). */
+  answers(path: string): Promise<boolean>;
 }
 
 export interface FolderAsksDeps {
@@ -58,6 +62,8 @@ export interface FolderAsksDeps {
   denied?: (gatewayId: string, chatId: string, sinceMs: number) => readonly string[];
   /** A question as it stands, by its id: what a yes is checked against. */
   approval: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason"> | null;
+  /** How a path is looked up off the daemon's thread. Absent: `realpath`, given `PATH_LOOKUP_MS`. */
+  lookUp?: (path: string) => Promise<unknown>;
 }
 
 export function createFolderAsks(deps: FolderAsksDeps): FolderAsks {
@@ -69,6 +75,7 @@ export function createFolderAsks(deps: FolderAsksDeps): FolderAsks {
     return kept && Date.now() - kept.at < LOOK_HOLDS_MS ? kept.found : null;
   };
   return {
+    answers: (path) => lookedUpWithin(path, PATH_LOOKUP_MS, deps.lookUp),
     async prepare(ctx, wants) {
       if (new Set(wants.map((want) => want.path)).size > MOST_PATHS) return;
       await Promise.all(
@@ -156,11 +163,41 @@ const PATHS: Record<string, { keys: readonly string[]; access: FolderAccess }> =
 /** The file tools that ask for a folder when refused at one. */
 export const ASKING_TOOLS: readonly string[] = Object.keys(PATHS);
 
+/** The paths a file tool's call names, as given. */
+function namedPaths(name: string, args: Record<string, unknown>): string[] {
+  const of = PATHS[name];
+  if (!of) return [];
+  return of.keys.flatMap((key) => (typeof args[key] === "string" ? [args[key]] : Array.isArray(args[key]) ? (args[key] as unknown[]).filter((one): one is string => typeof one === "string") : []));
+}
+
+/**
+ * The paths of a call that took too long to look up, from the lookup made before its gate (`lookedUpWithin`): kept by
+ * the call, so its gate and its run refuse it at once and never look again on the daemon's own thread.
+ */
+const slowPaths = new Map<string, string[]>();
+
+/** Each path of the call looked up without holding the daemon, before anything here looks it up as it runs. */
+async function lookUpLater(name: string, args: Record<string, unknown>, ctx: ToolContext, asks: FolderAsks): Promise<void> {
+  const paths = namedPaths(name, args).filter((raw) => raw.trim());
+  const answered = await Promise.all(paths.map((raw) => asks.answers(expandAgentHome(ctx, raw))));
+  const slow = paths.filter((_, index) => !answered[index]);
+  if (ctx.callId === undefined) return;
+  if (slow.length > 0) slowPaths.set(ctx.callId, slow);
+  else slowPaths.delete(ctx.callId);
+  if (slowPaths.size > LOOKS_KEPT) slowPaths.delete(slowPaths.keys().next().value!);
+}
+
+/** Why a call is refused when a path it names did not answer its lookup; null where every path did. */
+function tooSlow(ctx: ToolContext): string | null {
+  const slow = ctx.callId === undefined ? undefined : slowPaths.get(ctx.callId);
+  return slow ? `\`${slow[0]}\` took more than ${PATH_LOOKUP_MS / 1000} seconds to look up, so nothing was done with it: a drive there may not be answering.` : null;
+}
+
 /** The paths of a call that its agent's folders do not hold, as given. */
 function outside(name: string, args: Record<string, unknown>, ctx: ToolContext): FolderWant[] {
   const of = PATHS[name];
   if (!of) return [];
-  const given = of.keys.flatMap((key) => (typeof args[key] === "string" ? [args[key]] : Array.isArray(args[key]) ? (args[key] as unknown[]).filter((one): one is string => typeof one === "string") : []));
+  const given = namedPaths(name, args);
   const roots = rootsFor(ctx, of.access === "write" ? "write" : "read");
   const held = (raw: string) =>
     roots.some((root) => {
@@ -185,12 +222,15 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
     ...tool,
     async beforeGate(args, given) {
       const ctx = asks.current(given);
+      await lookUpLater(name, args, ctx, asks);
+      if (tooSlow(ctx)) return;
       const wants = outside(name, args, ctx);
       if (wants.length > 0) await asks.prepare(ctx, wants);
       await tool.beforeGate?.(args, ctx);
     },
     fixedList(args, given) {
       const ctx = asks.current(given);
+      if (tooSlow(ctx)) return null;
       const wants = outside(name, args, ctx);
       if (wants.length === 0) return tool.fixedList?.(args, ctx) ?? null;
       const question = asks.toAsk(ctx, wants);
@@ -198,6 +238,8 @@ export function withFolderAsk(name: string, tool: Tool, asks: FolderAsks): Tool 
     },
     async execute(args, given): Promise<ToolResult> {
       const ctx = asks.current(given);
+      const slow = tooSlow(ctx);
+      if (slow) return { content: slow, isError: true };
       const wants = outside(name, args, ctx);
       if (wants.length === 0) return tool.execute(args, ctx);
       await asks.prepare(ctx, wants);

@@ -69,6 +69,9 @@ interface LentCall {
   approvalWaitMs?: number;
 }
 
+/** A call whose lookup before its gate failed: refused in words, the detail in the log. */
+const LOOKUP_FAILED = "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.";
+
 export class ToolCaller {
   constructor(private readonly deps: ExecutorDeps) {}
 
@@ -307,7 +310,7 @@ export class ToolCaller {
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,
     // the question the second look puts in its place (0.8.0).
     // What the gate needs found out first, asked without holding the daemon up: the gate itself answers at once.
-    await toolset.beforeGate?.(call.name, call.arguments, ctx);
+    if (!(await this.lookedUpFirst(req, call, ctx))) return { content: LOOKUP_FAILED, isError: true };
     const decided = toolset.gate(call.name, call.arguments, ctx);
     const decision = (await this.secondLookAt(req, call, tool, ctx, decided)) ?? decided;
 
@@ -536,6 +539,17 @@ export class ToolCaller {
       return { content: `Tool "${call.name}" failed: ${toUserMessage(err)}`, isError: true };
     } finally {
       output?.stop();
+    }
+  }
+
+  /** What the call's gate needs found out first (`Tool.beforeGate`): one that fails is the call's refusal, its detail logged. */
+  private async lookedUpFirst(req: TurnRequest, call: ToolCall, ctx: ToolContext): Promise<boolean> {
+    try {
+      await req.toolset.beforeGate?.(call.name, call.arguments, ctx);
+      return true;
+    } catch (err) {
+      logToolThrow(log, call.name, err, { agent_id: ctx.agentId, turn_id: req.turnId });
+      return false;
     }
   }
 

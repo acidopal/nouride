@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { realpath } from "node:fs/promises";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
@@ -77,16 +78,17 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function parts() {
+function parts(more: { lookUp?: (path: string) => Promise<unknown>; prepareFails?: true } = {}) {
   const files = new FileService({ agentsDir: join(root, "agents"), configPath: join(root, "config.toml"), registry, config: {} as GlobalConfig, audit: { record: () => {} } as never });
   const folders = new Folders({ registry, files, host: { kind: "users", helper }, places: { nouride: join(root, "install", ".nouride"), workspaceDir: join(root, "install", ".nouride", "workspace") } });
-  const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null });
+  const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null, ...(more.lookUp ? { lookUp: more.lookUp } : {}) });
+  if (more.prepareFails) asks.prepare = async () => Promise.reject(new Error("the root helper is not answering"));
   return { asks, folderTool: createFolderTool(asks) };
 }
 
 /** One call through the executor's caller, with the toolset an agent is resolved to, answered as `answer` says. */
-async function call(name: string, args: Record<string, unknown>, answer: "approved" | "denied" = "approved") {
-  const { asks, folderTool } = parts();
+async function call(name: string, args: Record<string, unknown>, answer: "approved" | "denied" = "approved", more: Parameters<typeof parts>[0] = {}) {
+  const { asks, folderTool } = parts(more);
   const agent = registry.get("nix")!;
   const toolset = resolveToolset(agent, createBuiltinTools({ security: DEFAULT_CONFIG.security }), DEFAULT_CONFIG.security, { folderTool, folderAsks: asks });
   const asked: ApprovalAsk[] = [];
@@ -234,6 +236,24 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const own = await call("write", { path: join(workspace, "fine.md"), content: "ok" });
     expect(own.asked).toEqual([]);
     expect(own.result.isError).toBe(false);
+  });
+});
+
+describe("a path that does not answer", () => {
+  test("its lookup is made off the daemon's thread and given up after three seconds: the call refused, nobody asked, nothing looked up again", async () => {
+    const hung = join(root, "hung");
+    const looked: string[] = [];
+    const lookUp = (path: string) => (looked.push(path), path.startsWith(hung) ? new Promise(() => {}) : realpath(path));
+    const { result, asked } = await call("read", { path: join(hung, "x.txt") }, "approved", { lookUp });
+    expect(asked).toEqual([]);
+    expect(result).toEqual({ content: `\`${join(hung, "x.txt")}\` took more than 3 seconds to look up, so nothing was done with it: a drive there may not be answering.`, isError: true });
+    expect(granted).toEqual([]);
+  }, 15_000);
+
+  test("a lookup before the gate that fails is the call's refusal, said, never an error past the turn", async () => {
+    const { result, asked } = await call("write", { path: join(project, "notes.md"), content: "x" }, "approved", { prepareFails: true });
+    expect(asked).toEqual([]);
+    expect(result).toEqual({ content: "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.", isError: true });
   });
 });
 
