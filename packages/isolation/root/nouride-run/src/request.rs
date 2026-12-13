@@ -218,9 +218,11 @@ fn folder_arguments(request: &Request) -> Result<(), String> {
         Some(Op::Grant) => 2,
         Some(Op::Revoke) => match argv.get(1).map(Vec::as_slice) {
             None => 1,
-            Some(b"gone") => 2,
+            Some(b"gone" | b"drive-gone") => 2,
             Some(b"at") if argv.get(2).is_some_and(|now| now.first() == Some(&b'/')) => 3,
-            Some(_) => return Err("a folder taken back is said to be at a full path now, or gone".into()),
+            Some(_) => {
+                return Err("a folder taken back is said to be at a full path now, gone, or on a drive gone".into())
+            }
         },
         Some(Op::Look) => 1,
         Some(Op::List) if argv.is_empty() => return Ok(()),
@@ -366,19 +368,22 @@ mod tests {
             assert!(Request::read_from(&mut wire(&[v1, (frame::OP, op), agent, path, end]).as_slice()).is_ok());
             assert!(refusal(&[v1, (frame::OP, op), agent, end]).contains("full path, once"));
         }
-        // A revoke may say where the folder is now, or that it is gone; nothing else.
+        // A revoke may say where the folder is now, that it is gone, or that its drive is; nothing else.
         let revoke = (frame::OP, &b"revoke"[..]);
         let (at, gone) = ((frame::ARG, &b"at"[..]), (frame::ARG, &b"gone"[..]));
+        let drive_gone = (frame::ARG, &b"drive-gone"[..]);
         let now = (frame::ARG, &b"/srv/moved"[..]);
         for ok in [
             vec![v1, revoke, agent, path, at, now, end],
             vec![v1, revoke, agent, path, gone, end],
+            vec![v1, revoke, agent, path, drive_gone, end],
         ] {
             assert!(Request::read_from(&mut wire(&ok).as_slice()).is_ok());
         }
-        assert!(refusal(&[v1, revoke, agent, path, at, end]).contains("at a full path now, or gone"));
+        assert!(refusal(&[v1, revoke, agent, path, at, end]).contains("at a full path now, gone, or on a drive gone"));
         assert!(refusal(&[v1, revoke, agent, path, at, (frame::ARG, &b"moved"[..]), end]).contains("full path now"));
-        assert!(refusal(&[v1, revoke, agent, path, (frame::ARG, &b"rw"[..]), end]).contains("or gone"));
+        assert!(refusal(&[v1, revoke, agent, path, (frame::ARG, &b"rw"[..]), end]).contains("on a drive gone"));
+        assert!(refusal(&[v1, revoke, agent, path, drive_gone, now, end]).contains("full path, once"));
         assert!(refusal(&[v1, revoke, agent, path, gone, now, end]).contains("full path, once"));
         assert!(refusal(&[v1, (frame::OP, &b"look"[..]), agent, path, gone, end]).contains("full path, once"));
         // Never for a name that is no agent's.

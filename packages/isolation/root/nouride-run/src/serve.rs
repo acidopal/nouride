@@ -223,6 +223,7 @@ pub fn folder_op(settings: &Settings, daemon_pid: Option<libc::pid_t>, request: 
             let now = match (request.argv.get(1).map(Vec::as_slice), request.argv.get(2)) {
                 (Some(b"at"), Some(at)) => folders::Now::At(PathBuf::from(std::ffi::OsStr::from_bytes(at))),
                 (Some(b"gone"), _) => folders::Now::Gone,
+                (Some(b"drive-gone"), _) => folders::Now::DriveGone,
                 _ => folders::Now::Found,
             };
             folders::revoke(&place, &request.agent, path, &now)

@@ -8,7 +8,7 @@
 //! an edit) read as it, and what they write is written as the agent (`put`). It writes nothing there itself.
 
 use crate::acl::{self, Acl, R, W, X};
-use crate::folder_ident::{born_at, fsid_of, Ident};
+use crate::folder_ident::{born_at, mount_points, Ident};
 use crate::folder_rules::key_in;
 use crate::fsafe::{check, cstr, entries, open_at, stat_at};
 use std::ffi::OsStr;
@@ -89,6 +89,12 @@ struct Walk<'a> {
     skip: &'a [Ident],
     /// The filesystem walked: the walk stays on it.
     fsid: u64,
+    /// The drive it is on (`folder_ident::drive_of`): a folder of keys left out is known on it under another fsid too.
+    drive: Option<u64>,
+    /// When the walk began, in seconds: kept with a folder of keys it leaves out, as a grant keeps its time.
+    at: i64,
+    /// The mount points beneath the folder walked: left as they are before anything there is looked at.
+    mounts: Vec<std::path::PathBuf>,
     counts: Counts,
 }
 
@@ -210,18 +216,14 @@ impl Walk<'_> {
     /// Whether `name` in `dir` is a folder of keys an earlier walk left out: its filesystem and inode, and its birth. One
     /// born after is a folder made under an inode given out again, not it, and its line is said to be stale.
     fn skipped(&mut self, dir: RawFd, name: &[u8], seen: &libc::stat) -> bool {
-        let Some(line) = self
-            .skip
-            .iter()
-            .find(|line| line.fsid == self.fsid && line.ino == seen.st_ino)
-        else {
+        let Some(line) = skip_line(self.skip, self.fsid, self.drive, seen.st_ino) else {
             return false;
         };
         let now = Ident {
             fsid: self.fsid,
             ino: seen.st_ino,
             born: born_at(dir, name),
-            drive: None,
+            drive: self.drive,
             granted: None,
         };
         if line.is(&now) {
@@ -242,6 +244,12 @@ impl Walk<'_> {
             return;
         };
         for name in names {
+            // Another filesystem mounted here is left as it is, before it is looked at: one that does not answer would
+            // hold the walk, and the helper's lock with it.
+            if !self.mounts.is_empty() && self.mounts.contains(&path.join(OsStr::from_bytes(&name))) {
+                self.counts.left += 1;
+                continue;
+            }
             let Ok(seen) = stat_at(dir, &name) else { continue };
             let is_dir = kind(&seen) == libc::S_IFDIR;
             // A link, a device, a socket or a pipe: no rights of its own to give, and nothing to follow.
@@ -260,10 +268,10 @@ impl Walk<'_> {
                         fsid: self.fsid,
                         ino: seen.st_ino,
                         born: born_at(dir, &name),
-                        drive: None,
-                        granted: None,
+                        drive: self.drive,
+                        granted: Some(self.at),
                     };
-                    if !self.counts.skipped.contains(&ident) {
+                    if !self.counts.skipped.iter().any(|kept| kept.same(&ident)) {
                         self.counts.skipped.push(ident);
                     }
                 }
@@ -398,14 +406,23 @@ pub fn walk(top: &OwnedFd, path: &Path, who: Who, change: &Change, skip: &[Ident
         change,
         skip,
         fsid: 0,
+        drive: None,
+        at: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs() as i64),
+        mounts: mount_points()
+            .into_iter()
+            .filter(|mount| mount.as_path() != path && mount.starts_with(path))
+            .collect(),
         counts: Counts::default(),
     };
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
-    let Ok(fsid) = fsid_of(top.as_raw_fd()) else {
+    let Ok(on) = Ident::of(top.as_raw_fd()) else {
         walk.counts.left += 1;
         return walk.counts;
     };
-    walk.fsid = fsid;
+    walk.fsid = on.fsid;
+    walk.drive = on.drive;
     if check(unsafe { libc::fstat(top.as_raw_fd(), &mut st) }).is_err() {
         walk.counts.left += 1;
         return walk.counts;
@@ -441,8 +458,48 @@ pub fn unpass(fd: RawFd, st: &libc::stat, agent: u32, had: Option<u16>) -> std::
     Ok(())
 }
 
+/// The line of a folder of keys left out for inode `ino` of the filesystem walked: on its fsid, or on its drive where
+/// the fsid moved (XFS, vfat and exFAT take theirs from the device number, which changes across a reboot).
+fn skip_line(skip: &[Ident], fsid: u64, drive: Option<u64>, ino: u64) -> Option<&Ident> {
+    skip.iter()
+        .filter(|line| line.fsid == fsid || (line.drive.is_some() && line.drive == drive))
+        .find(|line| line.ino == ino)
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_folder_of_keys_left_out_is_known_on_its_drive_and_by_the_time_it_was_seen() {
+        let line = Ident {
+            fsid: 1,
+            ino: 7,
+            born: Some((50, 0)),
+            drive: Some(9),
+            granted: Some(100),
+        };
+        // The drive's fsid moved: found by the drive, and the same folder by its birth.
+        let found = skip_line(std::slice::from_ref(&line), 2, Some(9), 7).unwrap();
+        assert!(found.is(&Ident {
+            fsid: 2,
+            granted: None,
+            ..line
+        }));
+        assert!(skip_line(std::slice::from_ref(&line), 2, Some(8), 7).is_none());
+        assert!(skip_line(std::slice::from_ref(&line), 2, None, 7).is_none());
+        // Seen when its filesystem kept no birth, which it keeps now: the same folder where it was born before.
+        let unborn = Ident { born: None, ..line };
+        assert!(unborn.is(&Ident {
+            born: Some((90, 0)),
+            granted: None,
+            ..line
+        }));
+        assert!(!unborn.is(&Ident {
+            born: Some((150, 0)),
+            granted: None,
+            ..line
+        }));
+    }
 
     #[test]
     fn what_the_agent_made_is_given_back_never_setuid_or_setgid_and_a_folder_keeps_its_sticky_bit() {

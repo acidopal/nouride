@@ -93,8 +93,8 @@ fn uuids() -> Vec<(PathBuf, String)> {
 fn drive_in(line: &str, uuids: &[(PathBuf, String)]) -> Option<u64> {
     let mut after = line.split(" - ").nth(1)?.split(' ');
     let (kind, source) = (after.next()?, after.next()?);
-    let device = source
-        .starts_with("/dev/")
+    // A FUSE source is whatever its mounter named it: one that climbs out of /dev with `..` is never followed.
+    let device = (source.starts_with("/dev/") && !source.split('/').any(|part| part == ".."))
         .then(|| std::fs::canonicalize(source).ok())
         .flatten();
     let key = match device.and_then(|device| uuids.iter().find(|(at, _)| *at == device).map(|(_, uuid)| uuid.clone())) {
@@ -109,13 +109,87 @@ fn drive_in(line: &str, uuids: &[(PathBuf, String)]) -> Option<u64> {
     Some(hash | (1 << 63))
 }
 
-/// The drive the filesystem of device `dev` is, from `mountinfo` (`drive_in`).
-pub fn drive_of(mountinfo: &str, dev: libc::dev_t) -> Option<u64> {
+/// The drive a folder is on, from `mountinfo` (`drive_in`): the line of its mount (`statx`'s mount id, the table's first
+/// field), else the line of its device. A btrfs subvolume's device is in no line of the table: found by its device
+/// alone, its drive was never known and an unplugged one read as moved.
+pub fn drive_of(mountinfo: &str, mount: Option<u64>, dev: libc::dev_t) -> Option<u64> {
     let wanted = format!("{}:{}", libc::major(dev), libc::minor(dev));
-    let line = mountinfo
-        .lines()
-        .find(|line| line.split(' ').nth(2) == Some(wanted.as_str()))?;
+    let by_mount = mount.and_then(|id| {
+        let id = id.to_string();
+        mountinfo
+            .lines()
+            .find(|line| line.split(' ').next() == Some(id.as_str()))
+    });
+    let line = by_mount.or_else(|| {
+        mountinfo
+            .lines()
+            .find(|line| line.split(' ').nth(2) == Some(wanted.as_str()))
+    })?;
     drive_in(line, &uuids())
+}
+
+/// A mount point as the table writes it, its escapes (`\040` for a space) read.
+fn mount_path(field: &str) -> PathBuf {
+    let bytes = field.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let octal = bytes
+            .get(at + 1..at + 4)
+            .filter(|digits| digits.iter().all(|d| (b'0'..=b'7').contains(d)));
+        match (bytes[at], octal) {
+            (b'\\', Some(digits)) => {
+                out.push(digits.iter().fold(0u8, |n, d| n.wrapping_mul(8) + (d - b'0')));
+                at += 4;
+            }
+            (byte, _) => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    PathBuf::from(OsStr::from_bytes(&out))
+}
+
+/// Every mount point in the mount table's text: what a walk does not step into, so one that hangs is never touched.
+pub fn mount_points() -> Vec<PathBuf> {
+    std::fs::read_to_string("/proc/self/mountinfo")
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.split(' ').nth(4).map(mount_path))
+        .collect()
+}
+
+/// Where `drive` is mounted now other than above `was` (where it still is, and is looked in already): a drive mounted
+/// somewhere else than it was is looked in there too. The disk `/` is on is never searched whole for it.
+pub fn drive_mounts(drive: Option<u64>, was: &Path) -> Vec<PathBuf> {
+    let Some(drive) = drive else { return vec![] };
+    let uuids = uuids();
+    std::fs::read_to_string("/proc/self/mountinfo")
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| drive_in(line, &uuids) == Some(drive))
+        .filter_map(|line| line.split(' ').nth(4).map(mount_path))
+        .filter(|mount| !was.starts_with(mount))
+        .collect()
+}
+
+/// Whether `path` answers within `within`: opened and looked at in a thread of its own, so a drive that does not answer
+/// leaves that thread waiting, never the helper's lock. Each connection is a process of its own (`Accept=yes`), and this
+/// is asked after it has entered the namespace it decides in.
+pub fn answers(path: &Path, within: Duration) -> bool {
+    let path = path.to_path_buf();
+    done_within(within, move || drop(open_dir(&path)))
+}
+
+/// Whether `work`, run in a thread of its own, ends within `within`.
+fn done_within(within: Duration, work: impl FnOnce() + Send + 'static) -> bool {
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        work();
+        let _ = said.send(());
+    });
+    heard.recv_timeout(within).is_ok()
 }
 
 /// Whether `drive` is mounted now: decided from the text of the mount table, no mount point opened, so a share that does
@@ -126,6 +200,13 @@ pub fn mounted(ident: &Ident) -> bool {
     let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let uuids = uuids();
     mountinfo.lines().any(|line| drive_in(line, &uuids) == Some(drive))
+}
+
+/// The id of the mount `fd` is on (`statx`'s `STATX_MNT_ID`); None where the kernel does not say.
+fn mount_of(fd: RawFd) -> Option<u64> {
+    let mut sx: libc::statx = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::statx(fd, c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_MNT_ID, &mut sx) };
+    (rc == 0 && sx.stx_mask & libc::STATX_MNT_ID != 0).then_some(sx.stx_mnt_id)
 }
 
 /// When `name` in `dir` was made, no link followed; `dir` itself where `name` is empty. None where the filesystem keeps
@@ -150,9 +231,15 @@ impl Ident {
             fsid: fsid_of(fd)?,
             ino: st.st_ino,
             born: born_at(fd, b""),
-            drive: drive_of(&mountinfo, st.st_dev),
+            drive: drive_of(&mountinfo, mount_of(fd), st.st_dev),
             granted: None,
         })
+    }
+
+    /// The same folder as `other` by what it is (filesystem, inode, birth), whatever else either says: a folder of keys
+    /// seen again on a later walk is one line, not another.
+    pub fn same(&self, other: &Ident) -> bool {
+        (self.fsid, self.ino, self.born) == (other.fsid, other.ino, other.born)
     }
 
     /// Whether `now` is this folder, as recorded: its inode, on the same filesystem, with its birth.
@@ -285,6 +372,8 @@ fn mount_top(path: &Path) -> PathBuf {
 /// The folder `ident` is, looked for beneath each of `starts` in turn, nearest folders first, on its own filesystem and
 /// through no link, until `deadline`: where it is now, opened. None where it was not found in that time.
 pub fn find(ident: &Ident, starts: &[PathBuf], deadline: Instant) -> Option<(PathBuf, OwnedFd)> {
+    let mut mounts = mount_points();
+    mounts.retain(|mount| starts.iter().any(|start| mount != start && mount.starts_with(start)));
     let mut listed = 0;
     let mut done: Vec<PathBuf> = Vec::new();
     for start in starts {
@@ -307,13 +396,18 @@ pub fn find(ident: &Ident, starts: &[PathBuf], deadline: Instant) -> Option<(Pat
             let Ok(dir) = open_dir(&folder) else { continue };
             let Ok(names) = entries(dir.as_raw_fd()) else { continue };
             for name in names {
+                let child = folder.join(OsStr::from_bytes(&name));
+                // Another filesystem, left before it is looked at: a share mounted there that does not answer would
+                // hold this search, and the helper's lock with it.
+                if mounts.contains(&child) {
+                    continue;
+                }
                 let Ok(seen) = stat_at(dir.as_raw_fd(), &name) else {
                     continue;
                 };
                 if !is_dir(&seen) || seen.st_dev != dev {
                     continue;
                 }
-                let child = folder.join(OsStr::from_bytes(&name));
                 if seen.st_ino == ident.ino {
                     if let Ok(fd) = open_at(dir.as_raw_fd(), &name) {
                         if Ident::of(fd.as_raw_fd()).is_ok_and(|now| ident.is(&now)) {
@@ -458,12 +552,74 @@ mod tests {
     #[test]
     fn a_drive_is_its_uuid_where_its_device_has_one_and_else_its_type_and_source() {
         let table = "22 1 8:1 / / rw - ext4 /dev/nonexistent-sda1 rw\n35 22 0:40 / /mnt/nas rw - nfs4 nas:/share rw\n36 22 0:41 / /mnt/b rw - tmpfs nrdrive rw\n";
-        let nas = drive_of(table, libc::makedev(0, 40));
-        let again = drive_of(&table.replace("0:40", "0:51"), libc::makedev(0, 51));
+        let nas = drive_of(table, None, libc::makedev(0, 40));
+        let again = drive_of(&table.replace("0:40", "0:51"), None, libc::makedev(0, 51));
         // Mounted again under another device number: the same drive.
         assert!(nas.is_some() && nas == again);
-        assert_ne!(nas, drive_of(table, libc::makedev(0, 41)));
-        assert_eq!(drive_of(table, libc::makedev(9, 9)), None);
+        assert_ne!(nas, drive_of(table, None, libc::makedev(0, 41)));
+        assert_eq!(drive_of(table, None, libc::makedev(9, 9)), None);
+    }
+
+    #[test]
+    fn a_folder_whose_device_is_in_no_line_is_on_the_drive_of_its_mount() {
+        // A btrfs subvolume: its own device (0:77) in no line, its mount (36) on the share's line.
+        let table =
+            "22 1 8:1 / / rw - ext4 /dev/nonexistent-sda1 rw\n36 22 0:40 /@home /home rw - btrfs nas:/pool rw\n";
+        let home = drive_of(table, Some(36), libc::makedev(0, 77));
+        assert!(home.is_some());
+        assert_eq!(home, drive_of(table, None, libc::makedev(0, 40)));
+        assert_eq!(drive_of(table, None, libc::makedev(0, 77)), None);
+        // A mount id the table does not hold: its device's line, as without one.
+        assert_eq!(drive_of(table, Some(99), libc::makedev(0, 40)), home);
+    }
+
+    #[test]
+    fn a_source_that_climbs_out_of_dev_is_not_followed() {
+        // `/dev/../tmp` resolves to a folder that is there: followed, it would be taken for the device listed at it.
+        let line = "40 22 0:60 / /mnt/f rw - fuse.x /dev/../tmp rw";
+        // Its type and source, as any share's; never a device's path resolved through where it names.
+        assert_eq!(
+            drive_in(line, &[(PathBuf::from("/tmp"), "u-1".into())]),
+            drive_in(line, &[])
+        );
+    }
+
+    #[test]
+    fn a_folder_that_does_not_answer_is_waited_for_a_few_seconds_at_most() {
+        let started = Instant::now();
+        assert!(!done_within(Duration::from_millis(200), || std::thread::sleep(
+            Duration::from_secs(5)
+        )));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(done_within(Duration::from_secs(2), || {}));
+        assert!(answers(Path::new("/nonexistent/nr-answers"), Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn a_mount_point_is_read_with_its_escapes() {
+        assert_eq!(mount_path("/mnt/my\\040disk"), PathBuf::from("/mnt/my disk"));
+        assert_eq!(mount_path("/a\\134b"), PathBuf::from("/a\\b"));
+        assert_eq!(mount_path("/plain"), PathBuf::from("/plain"));
+    }
+
+    #[test]
+    fn the_same_folder_of_keys_is_one_line_whatever_else_is_said() {
+        let seen = Ident {
+            fsid: 5,
+            ino: 9,
+            born: Some((10, 0)),
+            drive: Some(3),
+            granted: Some(100),
+        };
+        assert!(seen.same(&Ident {
+            drive: None,
+            granted: Some(200),
+            ..seen
+        }));
+        assert!(!seen.same(&Ident {
+            born: Some((11, 0)),
+            ..seen
+        }));
     }
 
     #[test]

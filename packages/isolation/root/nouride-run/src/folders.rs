@@ -28,7 +28,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const RECORD: &[u8] = b"folders";
 /// Where a folder is opened for the daemon: a drop-in of its unit, written whole from the record.
@@ -578,7 +578,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     );
     record.skipped.retain(|line| !counts.stale.contains(&line.ident));
     for found in &counts.skipped {
-        if !skip.contains(found) {
+        if !skip.iter().any(|kept| kept.same(found)) {
             skip.push(*found);
             record.skipped.push(Skipped {
                 agent: agent.to_string(),
@@ -608,6 +608,9 @@ fn now_secs() -> i64 {
         .map_or(0, |since| since.as_secs() as i64)
 }
 
+/// How long a grant's folder is given to answer before the lock is taken (`folder_ident::answers`).
+const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
+
 /// Where a folder to take back is now.
 pub enum Now {
     /// Where it was given while it is still that folder; else looked for by what it is (`folder_ident::find`).
@@ -616,6 +619,22 @@ pub enum Now {
     At(PathBuf),
     /// Gone, the person says: taken back wherever it is still found, its line dropped where it is not.
     Gone,
+    /// On a drive gone for good, the person says (one that died, or was wiped): its line dropped while that drive is not
+    /// connected, as a folder gone is. Asked of a drive that is connected, refused: what is there is taken back as it is.
+    DriveGone,
+}
+
+/// Each of `paths` opened once, a few seconds at most each, before the lock is taken: a hard NFS mount that stopped
+/// answering held every grant, revoke and removal of the machine behind the one waiting on it.
+fn answering(paths: &[&Path]) -> Result<(), String> {
+    match paths.iter().find(|path| !folder_ident::answers(path, ANSWERS_WITHIN)) {
+        None => Ok(()),
+        Some(path) => Err(format!(
+            "{} did not answer within {} seconds: a drive there may not be answering. Try again once it does.",
+            path.display(),
+            ANSWERS_WITHIN.as_secs()
+        )),
+    }
 }
 
 /// The grant of `given` taken back from the agent, wherever its folder is now. Prints `revoked changed=<n> left=<n>
@@ -625,6 +644,10 @@ pub enum Now {
 pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<String, String> {
     plain(given)?;
     enter(&place.host)?;
+    match now {
+        Now::At(said) => answering(&[given, said])?,
+        _ => answering(&[given])?,
+    }
     let _lock = place.lock()?;
     let mut record = place.record()?;
     let real = resolve(given).ok();
@@ -638,18 +661,32 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     };
     let at = match now {
         Now::At(said) => Some(said_at(said, &found)?),
-        Now::Found | Now::Gone => locate(&found),
+        Now::Found | Now::Gone | Now::DriveGone => locate(&found),
     };
     // Not found, and no filesystem mounted now is the one it was on: a drive not connected, never a folder gone. Said
     // as such, and never let go for gone: back, its files would bear the agent's entries for the next user of its number.
     if at.is_none() && !folder_ident::mounted(&found.ident) {
+        if matches!(now, Now::DriveGone) {
+            take_back(place, &mut record, &found, None)?;
+            place.keep(&record)?;
+            if found.opened {
+                place.open_for_daemon(&record)?;
+            }
+            return Ok("revoked changed=0 left=0 stuck=0\n".into());
+        }
         if matches!(now, Now::Gone) {
             return Err(format!(
-                "The drive {} was on is not connected: connect it, then remove the folder again.",
+                "The drive {} was on is not connected: connect it, then remove the folder again. If that drive is gone for good, say so instead.",
                 found.path.display()
             ));
         }
         return Ok("offline\n".into());
+    }
+    if matches!(now, Now::DriveGone) {
+        return Err(format!(
+            "The drive {} was on is connected, so it is not gone: remove the folder as it is.",
+            found.path.display()
+        ));
     }
     if at.is_none() && !matches!(now, Now::Gone) {
         return Ok("moved\n".into());
@@ -699,7 +736,12 @@ fn locate(found: &Given) -> Option<(PathBuf, OwnedFd)> {
         return Some((found.path.clone(), fd));
     }
     let homes: Vec<PathBuf> = accounts().into_iter().map(|(_, _, home, _)| home).collect();
-    let starts = folder_ident::starts(&found.path, &homes);
+    let mut starts = folder_ident::starts(&found.path, &homes);
+    for mount in folder_ident::drive_mounts(found.ident.drive, &found.path) {
+        if !starts.contains(&mount) {
+            starts.push(mount);
+        }
+    }
     folder_ident::find(&found.ident, &starts, Instant::now() + folder_ident::LOOKING)
 }
 
@@ -807,6 +849,14 @@ fn take_back(
 /// over keeps the user, said why.
 pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     enter(&place.host)?;
+    let held = place.record()?;
+    let paths: Vec<&Path> = held
+        .given
+        .iter()
+        .filter(|found| found.agent == agent)
+        .map(|found| found.path.as_path())
+        .collect();
+    answering(&paths)?;
     let _lock = place.lock()?;
     let mut record = place.record()?;
     let theirs: Vec<Given> = record

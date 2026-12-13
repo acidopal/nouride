@@ -124,10 +124,7 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
             "this system has no {AGENTS_GROUP} group — run install.sh again"
         ));
     }
-    let shell = ["/usr/sbin/nologin", "/sbin/nologin", "/bin/false"]
-        .into_iter()
-        .find(|path| Path::new(path).exists())
-        .unwrap_or("/bin/false");
+    let shell = no_login();
     let home = home.to_string_lossy().into_owned();
     let comment = marker(agent);
     // A number never given to an agent before: one a removed agent's files may still bear somewhere Nouride cannot reach
@@ -174,6 +171,14 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
         (Err(reason), _) => Err(reason),
         (Ok(()), _) => Err(format!("{name} was made and cannot be found")),
     }
+}
+
+/// The shell of an account nobody logs in to.
+fn no_login() -> &'static str {
+    ["/usr/sbin/nologin", "/sbin/nologin", "/bin/false"]
+        .into_iter()
+        .find(|path| Path::new(path).exists())
+        .unwrap_or("/bin/false")
 }
 
 /// Where the highest number this helper gave an agent's user is kept, and held while one is made (`next_uid`).
@@ -272,13 +277,28 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
         uid += 1;
     }
     if !range.contains(&uid) {
-        return Err(format!(
-            "no number is left in {}..={} for another agent's user",
-            range.start(),
-            range.end()
-        ));
+        return Err(none_left(&range, &(logins.uid_min..=logins.uid_max)));
     }
     Ok((fd, uid))
+}
+
+/// Why no number is left for another agent's user in `range`: login.defs giving it to people (`people`), where it does,
+/// which no number running out would put right.
+fn none_left(range: &std::ops::RangeInclusive<u32>, people: &std::ops::RangeInclusive<u32>) -> String {
+    if people.contains(range.start()) || people.contains(range.end()) {
+        return format!(
+            "login.defs gives people's accounts {}..={} (UID_MIN to UID_MAX), over the agents' {}..={}, and an agent's user is never made among them",
+            people.start(),
+            people.end(),
+            range.start(),
+            range.end()
+        );
+    }
+    format!(
+        "no number is left in {}..={} for another agent's user",
+        range.start(),
+        range.end()
+    )
 }
 
 /// Written down once a user is made under `uid`, where it is the highest yet.
@@ -335,6 +355,34 @@ fn subordinate(path: &str) -> Vec<std::ops::Range<u32>> {
 /// Whether a user or a group has `id` already.
 fn taken(id: u32) -> bool {
     unsafe { !libc::getpwuid(id).is_null() || !libc::getgrgid(id).is_null() }
+}
+
+/// A removed agent's user whose number is one of the system accounts', kept under `nr-gone-<uid>` with its own group:
+/// locked, expired, no shell, in no other group, its comment no longer this helper's mark, so no agent is it again and
+/// the number stays taken.
+fn tombstone(name: &str, uid: libc::uid_t, gid: libc::gid_t, agent: &str) -> Result<(), String> {
+    let kept = format!("nr-gone-{uid}");
+    if lookup_group(name) == Some(gid) {
+        run("groupmod", &["--new-name", &kept, name])?;
+    }
+    let comment = format!("nouride removed agent {agent}");
+    run(
+        "usermod",
+        &[
+            "--lock",
+            "--expiredate",
+            "1",
+            "--shell",
+            no_login(),
+            "--groups",
+            "",
+            "--comment",
+            &comment,
+            "--login",
+            &kept,
+            name,
+        ],
+    )
 }
 
 /// What `remove` did, said back to the daemon in one line.
@@ -458,14 +506,26 @@ fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {
         // Best effort: a machine without one of them, or with a link there, has nothing of the agent's to hand over.
         left += leave::hand_over_at(Path::new(dir), handing, false).unwrap_or(0);
     }
+    // An agent made before agents had numbers of their own holds one of the system accounts': given back, the next
+    // package's `adduser --system` took it, with what the agent left where Nouride cannot reach. Such a user is kept,
+    // its number with it, as an account nothing runs as (`tombstone`). One in the agents' range goes: no other
+    // allocator gives those numbers out.
+    let ours = AGENT_UIDS.iter().any(|range| range.contains(&uid));
+    let leave = || {
+        if ours {
+            run("userdel", &[&name])
+        } else {
+            tombstone(&name, uid, gid, agent)
+        }
+    };
     // A process just killed may not be reaped yet, and `userdel` then says the user is busy: asked again, shortly.
-    let mut gone = run("userdel", &[&name]);
+    let mut gone = leave();
     for _ in 0..5 {
         if gone.is_ok() || lookup_user(&name).is_none() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
-        gone = run("userdel", &[&name]);
+        gone = leave();
     }
     if lookup_user(&name).is_some() {
         return Err(gone
@@ -513,6 +573,17 @@ mod tests {
             gid: uid,
             gecos: gecos.into(),
         }
+    }
+
+    #[test]
+    fn a_range_login_defs_gives_to_people_is_said_as_such() {
+        assert!(
+            none_left(&(65536..=99999), &(1000..=99999)).starts_with("login.defs gives people's accounts 1000..=99999")
+        );
+        assert_eq!(
+            none_left(&(65536..=99999), &(1000..=60000)),
+            "no number is left in 65536..=99999 for another agent's user"
+        );
     }
 
     #[test]

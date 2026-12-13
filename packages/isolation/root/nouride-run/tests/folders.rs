@@ -1289,9 +1289,11 @@ fn a_folder_of_keys_is_known_by_its_birth_too_and_a_line_naming_another_folder_i
         .to_string();
     let ident = line.split('\t').nth(2).unwrap();
     let parts: Vec<&str> = ident.split(':').collect();
-    // A folder of keys keeps no drive and no grant time: its filesystem, its inode and its birth.
+    // A folder of keys keeps its drive and when it was seen, as a grant does: known on its drive under another fsid,
+    // and by its birth once its filesystem says births.
     assert_eq!(parts.len(), 5, "{ident}");
-    assert_eq!(&parts[3..], ["-", "-"], "{ident}");
+    assert_ne!(parts[3], "-", "{ident}");
+    assert!(parts[4].parse::<i64>().is_ok(), "{ident}");
     assert_ne!(
         parts[2], "-",
         "this filesystem keeps birth times, so the test can say one"
@@ -1557,6 +1559,55 @@ fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_k
 }
 
 #[test]
+fn a_folder_on_a_drive_gone_for_good_is_let_go_and_never_while_it_is_connected() {
+    let world = world_or_skip!();
+    let mount = format!("/mnt/nr-dead-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    let source = format!("nrdrive-dead-{}", std::process::id());
+    sh(&format!(
+        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 {source} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("ded", &dir, false)));
+    // Connected: not gone, whatever the person says; its folder is taken back as it is.
+    let refused = world.revoke_now("ded", &dir, &["--drive-gone"]);
+    assert!(
+        !ok(&refused) && said(&refused).contains("is connected, so it is not gone"),
+        "{}",
+        said(&refused)
+    );
+    assert_eq!(world.list("ded"), format!("given\trw\t{dir}\n"));
+    // The drive died: not connected, and said to be gone for good. Its line goes, and the agent may be deleted.
+    sh(&format!("umount {mount}"));
+    let gone = world.revoke_now("ded", &dir, &["--drive-gone"]);
+    assert!(ok(&gone), "{}", said(&gone));
+    assert_eq!(text(&gone.stdout), "revoked changed=0 left=0 stuck=0\n");
+    assert_eq!(world.list("ded"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "ded"])));
+}
+
+#[test]
+fn a_drive_mounted_somewhere_else_is_looked_in_there() {
+    let world = world_or_skip!();
+    let first = format!("/mnt/nr-here-{}", std::process::id());
+    let then = format!("/mnt/nr-there-{}", std::process::id());
+    let source = format!("nrdrive-mv-{}", std::process::id());
+    sh(&format!("set -e; mkdir -p {first} {then}; mount -t tmpfs -o mode=0755 {source} {first}; mkdir {first}/proj; chown -R {PERSON}: {first}/proj"));
+    assert!(ok(&world.grant("mvd", &format!("{first}/proj"), false)));
+    // The same drive, now mounted at another place and no longer at the first.
+    sh(&format!("set -e; mount --bind {first} {then}; umount {first}"));
+    let out = world.revoke("mvd", &format!("{first}/proj"));
+    assert!(ok(&out), "{}", said(&out));
+    assert!(
+        text(&out.stdout).contains(&format!("at={then}/proj\n")),
+        "{}",
+        text(&out.stdout)
+    );
+    assert_eq!(world.list("mvd"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "mvd"])));
+    sh(&format!("umount {then}"));
+}
+
+#[test]
 fn a_new_agent_user_is_given_a_number_in_the_agents_own_range_beside_no_subordinate_ids() {
     // In the system accounts' range, the next package's `adduser --system` took a removed agent's number.
     let world = world_or_skip!();
@@ -1575,6 +1626,36 @@ fn a_new_agent_user_is_given_a_number_in_the_agents_own_range_beside_no_subordin
     assert!(ok(&world.client(&["remove", "--agent", "rng"])));
     let group = Command::new("getent").args(["group", "nr-rng"]).output().unwrap();
     assert!(!group.status.success(), "the agent's group is gone with it");
+}
+
+#[test]
+fn an_agent_made_with_a_system_number_keeps_it_taken_once_removed() {
+    // Made by a release before agents had numbers of their own: one of the system accounts', which the next package's
+    // `adduser --system` took once it was given back.
+    let world = world_or_skip!();
+    sh("useradd --system --uid 940 --user-group --groups nr-agents --comment 'nouride agent old' --no-create-home --shell /bin/sh nr-old");
+    let out = world.client(&["remove", "--agent", "old"]);
+    assert!(ok(&out), "{}", said(&out));
+    assert!(!Command::new("id").arg("nr-old").output().unwrap().status.success());
+    let kept = text(&Command::new("getent").args(["passwd", "940"]).output().unwrap().stdout);
+    assert!(
+        kept.starts_with("nr-gone-940:") && kept.trim_end().ends_with("nologin"),
+        "{kept}"
+    );
+    assert!(!kept.contains("nouride agent old"), "{kept}");
+    let group = text(&Command::new("getent").args(["group", "940"]).output().unwrap().stdout);
+    assert!(group.starts_with("nr-gone-940:"), "{group}");
+    let groups = text(&Command::new("id").args(["-Gn", "nr-gone-940"]).output().unwrap().stdout);
+    assert_eq!(groups.trim(), "nr-gone-940");
+    let status = text(
+        &Command::new("passwd")
+            .args(["-S", "nr-gone-940"])
+            .output()
+            .unwrap()
+            .stdout,
+    );
+    assert_eq!(status.split(' ').nth(1), Some("L"), "{status}");
+    sh("userdel nr-gone-940");
 }
 
 #[test]
