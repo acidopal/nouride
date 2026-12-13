@@ -16,6 +16,7 @@ import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
 import { TurnRecorder } from "@/modules/turns/recorder.ts";
+import { beginDelegated } from "@/modules/pipeline/delegated-turn.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -273,6 +274,16 @@ describe("a page made by work the answering turn did not do", () => {
     record.step("tool_done", "write ok", { callId: "c1", name: "write", page: "/p9" });
     record.step("tool_done", "write ok", { callId: "c2", name: "write", page: "/p9" });
     expect([owed.givenElsewhere("/p9", "group", before), owed.givenElsewhere("/p9", "dm", before)]).toEqual([true, false]);
+  });
+
+  test("so is a page a step of a background ask's turn carried, as a turn begun by a message's", () => {
+    // Only turns begun by a message told whose a page was: a page an agent wrote in a helper's or an asked turn while
+    // its background command ran could still be that command's card.
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const turn = beginDelegated({ begin: () => "turn-2" } as never, { sessionId: "helper-chat", by: "nouva", gatewayId: "web:dashboard", chatId: "c1", job: { log: () => {} } } as never, owed)!;
+    turn.step("tool_done", "write ok", { callId: "c3", name: "write", page: "/p10" });
+    expect(owed.givenElsewhere("/p10", "group", before)).toBe(true);
   });
 
   test("a page another conversation's answer carried since a time is that conversation's", () => {

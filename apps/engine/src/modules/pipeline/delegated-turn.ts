@@ -105,7 +105,7 @@ export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): stri
 }
 
 /** Start one, and name it in the job's log. Undefined where nothing records turns, or the record could not be begun. */
-export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedStart): DelegatedTurn | undefined {
+export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedStart, pages?: { carried(conversation: string, page: string): void }): DelegatedTurn | undefined {
   const record = TurnRecorder.begin(turns, {
     sessionId: start.sessionId,
     agentId: start.by,
@@ -116,6 +116,8 @@ export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedSta
     cause: { via: start.via, job: start.job.id, ...(start.parent ? { parent: start.parent } : {}) },
   });
   if (!record) return undefined;
+  // Whose conversation a page its steps carry is (`PagesOwed.carried`), as a turn begun by a message is told.
+  if (pages) record.onPage = (page) => pages.carried(start.sessionId, page);
   start.job.log(`· its turn is ${record.id}: \`nouride turns show ${record.id}\``);
   return {
     id: record.id,

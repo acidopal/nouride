@@ -146,7 +146,7 @@ async function runBackgroundHelper(ctx: TurnContext, parent: LoadedAgent, reques
     chatId: request.ctx.chatId,
     senderId: request.ctx.senderId,
     prompt: renderBrief(request.brief),
-  });
+  }, ctx.pagesOwed);
   const executor = helperExecutor(ctx, parent, request, {
     onActivity: (kind, text, detail) => {
       steps.step(kind);

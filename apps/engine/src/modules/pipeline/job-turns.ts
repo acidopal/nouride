@@ -199,6 +199,8 @@ export class JobTurns {
       prompt: request.message.trim() || request.job.name,
       cause: { via: SCHEDULED, job: request.job.id },
     }, this.ctx.deps.appliance?.() ? APPLIANCE_REPLY_FLUSH : undefined);
+    // Whose conversation a page its steps carry is (`PagesOwed.carried`), as a turn begun by a message is told.
+    if (record) record.onPage = (page) => this.ctx.pagesOwed.carried(session.id, page);
     let finished = false;
     const close = (patch: Parameters<TurnRecorder["finish"]>[0]): void => {
       if (finished) return;

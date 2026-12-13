@@ -428,7 +428,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         chatId: request.ctx.chatId,
         senderId: request.ctx.senderId,
         prompt: request.task,
-      });
+      }, ctx.pagesOwed);
       record?.step("note", `moved to the background as ${to.id}${request.ctx.turnId ? ` (its steps before this are turn ${request.ctx.turnId}'s)` : ""}`);
       // The last thing it says in the chat, until its answer comes back through the agent that asked.
       void progress?.seal("working in the background");

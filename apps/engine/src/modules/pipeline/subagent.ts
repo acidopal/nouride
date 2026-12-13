@@ -218,7 +218,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
         chatId: request.ctx.chatId,
         senderId: request.ctx.senderId,
         prompt: renderBrief(request.brief),
-      });
+      }, ctx.pagesOwed);
       record?.step("note", `moved to the background as ${to.id}${request.ctx.turnId ? ` (its steps before this are turn ${request.ctx.turnId}'s)` : ""}`);
       return true;
     },
