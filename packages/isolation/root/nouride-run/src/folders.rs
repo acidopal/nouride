@@ -17,6 +17,7 @@
 //! opened before any namespace is entered, and written through those descriptors.
 
 use crate::account::{self, lookup_user};
+use crate::folder_ident::{self, Ident};
 use crate::folder_record::{Access, Given, Passed, Record, Skipped, STATE};
 use crate::folder_rules::{self, holds_everyone, home_of, inside, Defs, Owner, Rules};
 use crate::folder_walk::{self, Change, Counts, Kept, Who};
@@ -27,6 +28,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 const RECORD: &[u8] = b"folders";
 /// Where a folder is opened for the daemon: a drop-in of its unit, written whole from the record.
@@ -400,6 +402,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     if let Some(why) = refusal_of(place, agent, &path, Some(&st)) {
         return Err(why);
     }
+    let ident = Ident::of(top.as_raw_fd()).map_err(|err| format!("{}: {err}", path.display()))?;
     if !crate::acl::kept_on(top.as_raw_fd()) {
         return Err(format!(
             "The filesystem at {} keeps no ACLs, so the agent cannot be let in without changing who owns the files there.",
@@ -444,6 +447,13 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         .iter()
         .find(|held| held.agent == agent && held.path == path)
         .cloned();
+    // Given again where another folder now stands: the one given first is still the agent's, wherever it went.
+    if before.as_ref().is_some_and(|held| !held.ident.is(&ident)) {
+        return Err(format!(
+            "The agent was let into another folder at {}, since moved or removed: take that one away first, and Remove looks for where it went.",
+            path.display()
+        ));
+    }
     let was_opened = before.as_ref().is_some_and(|held| held.opened);
     let opens = access == Access::Write && daemon_read_only && !was_opened;
     if opens {
@@ -500,6 +510,7 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         had_service_default,
         had_owner,
         stuck: 0,
+        ident,
         path: path.clone(),
     });
     for (key, _, had, folder) in &passes {
@@ -549,12 +560,13 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         },
         &skip,
     );
-    for inode in &counts.skipped {
-        if !skip.contains(inode) {
-            skip.push(*inode);
+    record.skipped.retain(|line| !counts.stale.contains(&line.ident));
+    for found in &counts.skipped {
+        if !skip.contains(found) {
+            skip.push(*found);
             record.skipped.push(Skipped {
                 agent: agent.to_string(),
-                inode: *inode,
+                ident: *found,
                 grant: path.clone(),
             });
         }
@@ -573,9 +585,21 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     Ok(said)
 }
 
-/// The grant of `given` taken back from the agent. Prints `revoked changed=<n> left=<n> stuck=<n>`, or `absent` where
-/// this helper gave the agent nothing there. With anything stuck the grant is kept, to be asked again.
-pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String> {
+/// Where a folder to take back is now.
+pub enum Now {
+    /// Where it was given while it is still that folder; else looked for by what it is (`folder_ident::find`).
+    Found,
+    /// Where the person says it is: taken back there only if it is that folder.
+    At(PathBuf),
+    /// Gone, the person says: taken back wherever it is still found, its line dropped where it is not.
+    Gone,
+}
+
+/// The grant of `given` taken back from the agent, wherever its folder is now. Prints `revoked changed=<n> left=<n>
+/// stuck=<n>`, with `at=<path>` where the folder was found moved; `moved` where it is not where it was and was not
+/// found, with nothing changed and the grant kept for the person to say where it is; or `absent` where this helper gave
+/// the agent nothing there. With anything stuck the grant is kept, to be asked again.
+pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<String, String> {
     plain(given)?;
     enter(&place.host)?;
     let _lock = place.lock()?;
@@ -589,58 +613,122 @@ pub fn revoke(place: &Place, agent: &str, given: &Path) -> Result<String, String
     else {
         return Ok("absent\n".into());
     };
-    let counts = take_back(place, &mut record, &found)?;
+    let at = match now {
+        Now::At(said) => Some(said_at(said, &found)?),
+        Now::Found | Now::Gone => locate(&found),
+    };
+    if at.is_none() && !matches!(now, Now::Gone) {
+        return Ok("moved\n".into());
+    }
+    let moved_to = at
+        .as_ref()
+        .map(|(path, _)| path.clone())
+        .filter(|path| *path != found.path);
+    let counts = take_back(place, &mut record, &found, at)?;
     place.keep(&record)?;
     if found.opened {
         place.open_for_daemon(&record)?;
     }
-    Ok(format!(
+    let mut said = format!(
         "revoked changed={} left={} stuck={}\n",
         counts.changed, counts.left, counts.stuck
-    ))
+    );
+    if let Some(to) = moved_to {
+        said.push_str(&format!("at={}\n", to.display()));
+    }
+    Ok(said)
+}
+
+/// The folder the person says a grant's folder is now: theirs to name, taken back only where it is that very folder.
+fn said_at(said: &Path, found: &Given) -> Result<(PathBuf, OwnedFd), String> {
+    plain(said)?;
+    let path = resolve(said)?;
+    let fd = open_folder(&path)?;
+    let now = Ident::of(fd.as_raw_fd()).map_err(|err| format!("{}: {err}", path.display()))?;
+    if !found.ident.is(&now) {
+        return Err(format!(
+            "{} is not the folder the agent was let into as {}.",
+            path.display(),
+            found.path.display()
+        ));
+    }
+    Ok((path, fd))
+}
+
+/// Where a grant's folder is now: where it was given while that is still it, else where it is found by what it is, on
+/// its own filesystem beneath the home or the filesystem it was in. None where it was not found.
+fn locate(found: &Given) -> Option<(PathBuf, OwnedFd)> {
+    if let Some(fd) = still_there(found) {
+        return Some((found.path.clone(), fd));
+    }
+    let homes: Vec<PathBuf> = accounts().into_iter().map(|(_, _, home, _)| home).collect();
+    let starts = folder_ident::starts(&found.path, &homes);
+    folder_ident::find(&found.ident, &starts, Instant::now() + folder_ident::LOOKING)
+}
+
+/// The grant's folder, opened where it was given, while it is still that folder.
+fn still_there(found: &Given) -> Option<OwnedFd> {
+    let fd = open_dir(&found.path).ok()?;
+    Ident::of(fd.as_raw_fd())
+        .is_ok_and(|now| found.ident.is(&now))
+        .then_some(fd)
 }
 
 /// One grant taken off the files and out of the record: the agent's entries, what it made handed to the folder's
 /// owner, and the entries above it put back as they were where no other grant needs them. A grant whose hand-over left
 /// anything of the agent's stays in the record, with the folders above it: dropped, asking again found nothing to walk,
 /// and deleting the agent freed its user's number with its files still in the person's folder.
-fn take_back(place: &Place, record: &mut Record, found: &Given) -> Result<Counts, String> {
+/// `at`: where its folder is now and opened, found by what it is; None where it is gone, which leaves nothing to walk.
+fn take_back(
+    place: &Place,
+    record: &mut Record,
+    found: &Given,
+    at: Option<(PathBuf, OwnedFd)>,
+) -> Result<Counts, String> {
     record.given.retain(|held| held != found);
     let user = lookup_user(&user_of(&found.agent)).filter(|user| user.gecos == account::marker(&found.agent));
     let mut counts = Counts::default();
+    let top_path = at.as_ref().map_or(found.path.clone(), |(path, _)| path.clone());
     // Its user gone, every entry named a number nobody holds: there is nothing of the agent's to take off.
-    // A folder that is not there any more, or not where it was, holds nothing of the agent's to take off either.
-    if let (Some(user), Ok(top)) = (&user, open_dir(&found.path)) {
+    if let (Some(user), Some((path, top))) = (&user, at) {
         let st = stat_fd(top.as_raw_fd())?;
+        // Another grant inside this folder went where it went.
+        let now_of = |other: &PathBuf| match other.strip_prefix(&found.path) {
+            Ok(rest) if !rest.as_os_str().is_empty() => path.join(rest),
+            Ok(_) => path.clone(),
+            Err(_) => other.clone(),
+        };
         let writing: Vec<PathBuf> = record
             .given
             .iter()
             .filter(|held| held.access == Access::Write)
-            .map(|held| held.path.clone())
+            .map(|held| now_of(&held.path))
             .collect();
-        let any: Vec<PathBuf> = record.given.iter().map(|held| held.path.clone()).collect();
+        let any: Vec<PathBuf> = record.given.iter().map(|held| now_of(&held.path)).collect();
         // Nouride's own user passes through toward another grant below too, not only reads inside one.
         // What was there before the grant is the folder's own entry, kept there alone: below it the grant put the same
         // entry on every file, and kept, Nouride's own user went on reading files it never could, 0600 ones too.
-        let kept = |at: &Path| Kept {
-            owner: (found.had_owner && at == found.path) || writing.iter().any(|other| inside(at, other)),
-            service_default: (found.had_service_default && at == found.path)
-                || any.iter().any(|other| inside(at, other) || inside(other, at)),
-            service: (found.had_service && at == found.path)
-                || any.iter().any(|other| inside(at, other) || inside(other, at)),
+        let kept = |here: &Path| Kept {
+            owner: (found.had_owner && here == path) || writing.iter().any(|other| inside(here, other)),
+            service_default: (found.had_service_default && here == path)
+                || any.iter().any(|other| inside(here, other) || inside(other, here)),
+            service: (found.had_service && here == path)
+                || any.iter().any(|other| inside(here, other) || inside(other, here)),
         };
         let skip = record.skips();
         counts = folder_walk::walk(
             &top,
-            &found.path,
+            &path,
             place.who(user.uid, &st),
             &Change::Take { kept: &kept },
             &skip,
         );
+        record.skipped.retain(|line| !counts.stale.contains(&line.ident));
     }
     if counts.stuck > 0 {
         record.given.push(Given {
             stuck: counts.stuck,
+            path: top_path,
             ..found.clone()
         });
     }
@@ -688,30 +776,44 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
         .collect();
     let opened = theirs.iter().any(|held| held.opened);
     let mut stuck = 0;
+    // A folder moved and not found is kept, as it is: its rights are on it wherever it went, and the person says where.
+    let mut moved: Vec<String> = Vec::new();
     for found in &theirs {
-        stuck += take_back(place, &mut record, found)?.stuck;
+        match locate(found) {
+            Some(at) => stuck += take_back(place, &mut record, found, Some(at))?.stuck,
+            None => moved.push(found.path.display().to_string()),
+        }
     }
     // What a kept grant still needs above it stays with it.
-    if stuck == 0 {
+    if stuck == 0 && moved.is_empty() {
         record.passed.retain(|passed| passed.agent != agent);
     }
     place.keep(&record)?;
     if opened {
         place.open_for_daemon(&record)?;
     }
+    let mut why = Vec::new();
     if stuck > 0 {
-        return Err(format!(
-            "{stuck} of what {} made in folders it was given could not be handed over, so the user is left",
+        why.push(format!(
+            "{stuck} of what {} made in folders it was given could not be handed over",
             user_of(agent)
         ));
+    }
+    if !moved.is_empty() {
+        why.push(format!("{} was moved and is not found", moved.join(" and ")));
+    }
+    if !why.is_empty() {
+        return Err(format!("{}, so the user is left", why.join(", and ")));
     }
     Ok(theirs.len())
 }
 
 /// The agent's grants as this helper keeps them, a `given\t<r|rw>\t<path>` line each, with `\tstuck=<n>` where its
-/// take-back left what the agent made there: what its card shows beside its settings, so one given and never written
-/// there, or kept for what is stuck, is not out of sight.
+/// take-back left what the agent made there, and `\tmoved` where its folder is no longer where it was given: what its
+/// card shows beside its settings, so one given and never written there, kept for what is stuck, or moved, is not out
+/// of sight.
 pub fn list(place: &Place, agent: &str) -> Result<String, String> {
+    enter(&place.host)?;
     let record = place.record()?;
     Ok(record
         .given
@@ -720,6 +822,8 @@ pub fn list(place: &Place, agent: &str) -> Result<String, String> {
         .map(|held| {
             let state = if held.stuck > 0 {
                 format!("\tstuck={}", held.stuck)
+            } else if still_there(held).is_none() {
+                "\tmoved".to_string()
             } else {
                 String::new()
             };

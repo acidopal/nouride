@@ -19,7 +19,8 @@ pub enum Op {
     Remove,
     /// Give the agent a person's folder (`argv`: the path, then `r` or `rw`): `folders.rs`.
     Grant,
-    /// Take a folder given back (`argv`: the path).
+    /// Take a folder given back (`argv`: the path where it was given; then `at` and where the person says it is now, or
+    /// `gone` where they say it was deleted).
     Revoke,
     /// The folder to ask for, for a path the agent was refused at (`argv`: the path). Nothing is changed.
     Look,
@@ -205,20 +206,27 @@ impl Request {
     }
 }
 
-/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`); a list
-/// names none.
+/// A folder operation names one absolute path, and a grant whether it reads (`r`) or reads and writes (`rw`); a revoke
+/// may say where the folder is now (`at` and its full path) or that it is gone; a list names none.
 fn folder_arguments(request: &Request) -> Result<(), String> {
+    let argv = &request.argv;
     let wanted = match request.op {
         Some(Op::Grant) => 2,
-        Some(Op::Revoke) | Some(Op::Look) => 1,
-        Some(Op::List) if request.argv.is_empty() => return Ok(()),
+        Some(Op::Revoke) => match argv.get(1).map(Vec::as_slice) {
+            None => 1,
+            Some(b"gone") => 2,
+            Some(b"at") if argv.get(2).is_some_and(|now| now.first() == Some(&b'/')) => 3,
+            Some(_) => return Err("a folder taken back is said to be at a full path now, or gone".into()),
+        },
+        Some(Op::Look) => 1,
+        Some(Op::List) if argv.is_empty() => return Ok(()),
         Some(Op::List) => return Err("a list names no folder".into()),
         _ => return Ok(()),
     };
-    if request.argv.len() != wanted || request.argv[0].first() != Some(&b'/') {
+    if argv.len() != wanted || argv[0].first() != Some(&b'/') {
         return Err("a folder is named by its full path, once".into());
     }
-    if wanted == 2 && crate::folder_record::Access::parse(&request.argv[1]).is_none() {
+    if request.op == Some(Op::Grant) && crate::folder_record::Access::parse(&argv[1]).is_none() {
         return Err("a folder is given to read (r) or to read and write (rw)".into());
     }
     Ok(())
@@ -354,6 +362,21 @@ mod tests {
             assert!(Request::read_from(&mut wire(&[v1, (frame::OP, op), agent, path, end]).as_slice()).is_ok());
             assert!(refusal(&[v1, (frame::OP, op), agent, end]).contains("full path, once"));
         }
+        // A revoke may say where the folder is now, or that it is gone; nothing else.
+        let revoke = (frame::OP, &b"revoke"[..]);
+        let (at, gone) = ((frame::ARG, &b"at"[..]), (frame::ARG, &b"gone"[..]));
+        let now = (frame::ARG, &b"/srv/moved"[..]);
+        for ok in [
+            vec![v1, revoke, agent, path, at, now, end],
+            vec![v1, revoke, agent, path, gone, end],
+        ] {
+            assert!(Request::read_from(&mut wire(&ok).as_slice()).is_ok());
+        }
+        assert!(refusal(&[v1, revoke, agent, path, at, end]).contains("at a full path now, or gone"));
+        assert!(refusal(&[v1, revoke, agent, path, at, (frame::ARG, &b"moved"[..]), end]).contains("full path now"));
+        assert!(refusal(&[v1, revoke, agent, path, (frame::ARG, &b"rw"[..]), end]).contains("or gone"));
+        assert!(refusal(&[v1, revoke, agent, path, gone, now, end]).contains("full path, once"));
+        assert!(refusal(&[v1, (frame::OP, &b"look"[..]), agent, path, gone, end]).contains("full path, once"));
         // Never for a name that is no agent's.
         assert!(refusal(&[
             v1,

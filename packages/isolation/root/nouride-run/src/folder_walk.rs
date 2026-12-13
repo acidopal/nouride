@@ -8,6 +8,7 @@
 //! an edit) read as it, and what they write is written as the agent (`put`). It writes nothing there itself.
 
 use crate::acl::{self, Acl, R, W, X};
+use crate::folder_ident::{born_at, fsid_of, Ident};
 use crate::folder_rules::key_in;
 use crate::fsafe::{check, cstr, entries, open_at, stat_at};
 use std::ffi::OsStr;
@@ -60,8 +61,10 @@ pub struct Counts {
     pub left: u64,
     /// The agent's own entries a take could not hand over.
     pub stuck: u64,
-    /// Folders of keys inside, left out by inode: a later walk leaves them out whatever they are named then.
-    pub skipped: Vec<(u64, u64)>,
+    /// Folders of keys inside, left out by what they are: a later walk leaves them out whatever they are named then.
+    pub skipped: Vec<Ident>,
+    /// Folders of keys an earlier walk left out whose inode is another folder now (born later): their lines go.
+    pub stale: Vec<Ident>,
 }
 
 fn kind(st: &libc::stat) -> u32 {
@@ -82,8 +85,10 @@ fn rights(write: bool, dir: bool, mode: u32) -> u16 {
 struct Walk<'a> {
     who: Who,
     change: &'a Change<'a>,
-    /// Folders of keys a grant before left out, by (dev, ino).
-    skip: &'a [(u64, u64)],
+    /// Folders of keys a grant before left out.
+    skip: &'a [Ident],
+    /// The filesystem walked: the walk stays on it.
+    fsid: u64,
     counts: Counts,
 }
 
@@ -197,6 +202,30 @@ impl Walk<'_> {
         }
     }
 
+    /// Whether `name` in `dir` is a folder of keys an earlier walk left out: its filesystem and inode, and its birth. One
+    /// born after is a folder made under an inode given out again, not it, and its line is said to be stale.
+    fn skipped(&mut self, dir: RawFd, name: &[u8], seen: &libc::stat) -> bool {
+        let Some(line) = self
+            .skip
+            .iter()
+            .find(|line| line.fsid == self.fsid && line.ino == seen.st_ino)
+        else {
+            return false;
+        };
+        let now = Ident {
+            fsid: self.fsid,
+            ino: seen.st_ino,
+            born: born_at(dir, name),
+        };
+        if line.is(&now) {
+            return true;
+        }
+        if !self.counts.stale.contains(line) {
+            self.counts.stale.push(*line);
+        }
+        false
+    }
+
     fn walk_in(&mut self, dir: RawFd, path: &Path, dev: libc::dev_t, depth: u32) {
         let taking = matches!(self.change, Change::Take { .. });
         let Ok(names) = entries(dir) else {
@@ -213,13 +242,19 @@ impl Walk<'_> {
             let child = path.join(OsStr::from_bytes(&name));
             let agents = seen.st_uid == self.who.agent;
             let theirs = seen.st_uid != self.who.owner && !agents;
-            let inode: (u64, u64) = (seen.st_dev, seen.st_ino);
-            // A folder of keys is left out by its name and, once left out, by its inode: renamed, it is still one.
-            let keys = is_dir && (key_in(&child).is_some() || self.skip.contains(&inode));
+            // A folder of keys is left out by its name and, once left out, by what it is: renamed, it is still one.
+            let keys = is_dir && (key_in(&child).is_some() || self.skipped(dir, &name, &seen));
             // What the agent made is handed over wherever it is, a folder of keys of its own making too.
             if seen.st_dev != dev || theirs || (keys && !(taking && agents)) {
-                if keys && !self.counts.skipped.contains(&inode) {
-                    self.counts.skipped.push(inode);
+                if keys && seen.st_dev == dev {
+                    let ident = Ident {
+                        fsid: self.fsid,
+                        ino: seen.st_ino,
+                        born: born_at(dir, &name),
+                    };
+                    if !self.counts.skipped.contains(&ident) {
+                        self.counts.skipped.push(ident);
+                    }
                 }
                 self.counts.left += 1;
                 continue;
@@ -329,15 +364,21 @@ fn open_entry(dir: RawFd, name: &[u8], seen: &libc::stat) -> Option<(OwnedFd, li
 }
 
 /// The folder itself, then everything in it, as `change` says. `top` is the folder, opened by `fsafe::open_dir`;
-/// `skip`, the folders of keys an earlier walk of it left out.
-pub fn walk(top: &OwnedFd, path: &Path, who: Who, change: &Change, skip: &[(u64, u64)]) -> Counts {
+/// `skip`, the folders of keys an earlier walk left out.
+pub fn walk(top: &OwnedFd, path: &Path, who: Who, change: &Change, skip: &[Ident]) -> Counts {
     let mut walk = Walk {
         who,
         change,
         skip,
+        fsid: 0,
         counts: Counts::default(),
     };
     let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    let Ok(fsid) = fsid_of(top.as_raw_fd()) else {
+        walk.counts.left += 1;
+        return walk.counts;
+    };
+    walk.fsid = fsid;
     if check(unsafe { libc::fstat(top.as_raw_fd(), &mut st) }).is_err() {
         walk.counts.left += 1;
         return walk.counts;

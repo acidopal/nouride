@@ -153,6 +153,18 @@ impl World {
         self.client(&["revoke", "--agent", agent, "--", path])
     }
 
+    /// A revoke saying where the folder is now (`--now-at <path>`) or that it is gone (`--gone`).
+    fn revoke_now(&self, agent: &str, path: &str, now: &[&str]) -> Output {
+        let mut args = vec!["revoke", "--agent", agent];
+        args.extend(now);
+        args.extend(["--", path]);
+        self.client(&args)
+    }
+
+    fn list(&self, agent: &str) -> String {
+        text(&self.client(&["list", "--agent", agent]).stdout)
+    }
+
     fn look(&self, agent: &str, path: &str) -> Output {
         self.client(&["look", "--agent", agent, "--", path])
     }
@@ -1141,4 +1153,163 @@ fn a_take_back_that_leaves_what_the_agent_made_keeps_the_grant_and_its_user_on_r
     assert!(text(&out.stdout).contains("stuck=0"), "{}", said(&out));
     assert_eq!(text(&world.client(&["list", "--agent", "fz"]).stdout), "");
     assert!(ok(&world.client(&["remove", "--agent", "fz"])));
+}
+
+/// Whether `uid` is named in either ACL of `path` or of anything in it.
+fn named_anywhere(path: &str, uid: u32) -> bool {
+    let out = Command::new("find").args([path, "-xdev"]).output().unwrap();
+    text(&out.stdout)
+        .lines()
+        .any(|at| named_users(at, "access").contains(&uid) || named_users(at, "default").contains(&uid))
+}
+
+#[test]
+fn a_folder_moved_inside_the_home_is_found_and_taken_back_where_it_went() {
+    let world = world_or_skip!();
+    let dir = project("moved-near");
+    assert!(ok(&world.grant("mva", &dir, false)));
+    assert!(ok(&world.agent("mva", &format!("echo made > {dir}/made.txt"))));
+    let went = format!("/home/{PERSON}/archive/2026/moved-near-renamed");
+    sh(&format!(
+        "set -e; mkdir -p /home/{PERSON}/archive/2026; chown -R {PERSON}: /home/{PERSON}/archive; mv {dir} {went}"
+    ));
+    // Moved, the agent's rights went with it: what N1(a) found.
+    assert!(ok(&world.agent("mva", &format!("echo still > {went}/a.txt"))));
+    assert_eq!(world.list("mva"), format!("given\trw\t{dir}\tmoved\n"));
+    // Another folder made where it was is not it: given again there, refused while the first is still the agent's.
+    sh(&format!("mkdir {dir}; chown {PERSON}: {dir}"));
+    let again = world.grant("mva", &dir, false);
+    assert!(
+        !ok(&again) && said(&again).contains("since moved or removed"),
+        "{}",
+        said(&again)
+    );
+    // Remove looks for it by what it is, finds it, and takes it back there.
+    let out = world.revoke("mva", &dir);
+    assert!(ok(&out), "{}", said(&out));
+    assert!(text(&out.stdout).contains(&format!("\nat={went}\n")), "{}", said(&out));
+    let uid = id("-u", "nr-mva");
+    assert!(
+        !named_anywhere(&went, uid),
+        "no entry of the agent's is left where it went"
+    );
+    assert!(!named_anywhere(&dir, uid), "nor on the folder made in its place");
+    assert_eq!(
+        fs::metadata(format!("{went}/made.txt")).unwrap().uid(),
+        id("-u", PERSON)
+    );
+    assert!(!ok(&world.agent("mva", &format!("echo x > {went}/a.txt"))));
+    assert_eq!(world.list("mva"), "");
+}
+
+#[test]
+fn a_folder_moved_where_it_is_not_found_is_kept_until_the_person_says_where_it_is() {
+    let world = world_or_skip!();
+    let dir = project("moved-far");
+    assert!(ok(&world.grant("mvb", &dir, false)));
+    // Out of the home it was in, where nothing looks.
+    let far = format!("{}/far-away", world.root.display());
+    sh(&format!("mv {dir} {far}"));
+    let out = world.revoke("mvb", &dir);
+    assert!(ok(&out) && text(&out.stdout) == "moved\n", "{}", said(&out));
+    // Nothing changed: still the agent's where it went, and listed as moved.
+    assert!(ok(&world.agent("mvb", &format!("echo x > {far}/a.txt"))));
+    assert_eq!(world.list("mvb"), format!("given\trw\t{dir}\tmoved\n"));
+    // Another folder named as where it is now: refused, nothing changed.
+    let other = project("not-it");
+    let out = world.revoke_now("mvb", &dir, &["--now-at", &other]);
+    assert!(!ok(&out) && said(&out).contains("is not the folder"), "{}", said(&out));
+    assert_eq!(world.list("mvb"), format!("given\trw\t{dir}\tmoved\n"));
+    // Deleted meanwhile, the agent keeps its user, said why.
+    let out = world.client(&["remove", "--agent", "mvb"]);
+    assert!(
+        !ok(&out) && said(&out).contains("was moved and is not found"),
+        "{}",
+        said(&out)
+    );
+    assert!(Command::new("id").arg("nr-mvb").output().unwrap().status.success());
+    // Named where it is: taken back there, and the delete goes through.
+    let uid = id("-u", "nr-mvb");
+    let out = world.revoke_now("mvb", &dir, &["--now-at", &far]);
+    assert!(
+        ok(&out) && text(&out.stdout).contains(&format!("\nat={far}\n")),
+        "{}",
+        said(&out)
+    );
+    assert!(!named_anywhere(&far, uid));
+    assert_eq!(world.list("mvb"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "mvb"])));
+    sh(&format!("rm -rf {far} {other}"));
+}
+
+#[test]
+fn a_folder_deleted_is_taken_off_the_record_once_the_person_says_it_is_gone() {
+    let world = world_or_skip!();
+    let dir = project("deleted");
+    let near = project("gone-but-found");
+    assert!(ok(&world.grant("mvc", &dir, false)));
+    assert!(ok(&world.grant("mvc", &near, true)));
+    sh(&format!("rm -rf {dir}; mv {near} /home/{PERSON}/gone-but-found-2"));
+    assert_eq!(world.revoke("mvc", &dir).stdout, b"moved\n");
+    let out = world.revoke_now("mvc", &dir, &["--gone"]);
+    assert!(ok(&out) && text(&out.stdout).starts_with("revoked "), "{}", said(&out));
+    // Said to be gone where it is still found: taken back where it is.
+    let out = world.revoke_now("mvc", &near, &["--gone"]);
+    assert!(
+        ok(&out) && text(&out.stdout).contains(&format!("\nat=/home/{PERSON}/gone-but-found-2\n")),
+        "{}",
+        said(&out)
+    );
+    assert!(!named_anywhere(
+        &format!("/home/{PERSON}/gone-but-found-2"),
+        id("-u", "nr-mvc")
+    ));
+    assert_eq!(world.list("mvc"), "");
+    // Both said at once is no request.
+    let out = world.revoke_now("mvc", &dir, &["--gone", "--now-at", &near]);
+    assert!(!ok(&out));
+    assert!(ok(&world.client(&["remove", "--agent", "mvc"])));
+}
+
+#[test]
+fn a_folder_of_keys_is_known_by_its_birth_too_and_a_line_naming_another_folder_is_dropped() {
+    let world = world_or_skip!();
+    let dir = project("keys-born");
+    sh(&format!(
+        "set -e; mkdir -p {dir}/.aws; echo secret > {dir}/.aws/credentials; chmod 0700 {dir}/.aws; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(ok(&world.agent("kbt", &format!("mv {dir}/.aws {dir}/aws-old"))));
+    assert!(ok(&world.revoke("kbt", &dir)));
+    let record = fs::read_to_string(RECORD).unwrap();
+    let line = record
+        .lines()
+        .find(|line| line.starts_with("skip\tkbt\t") && line.ends_with(&format!("\t{dir}")))
+        .unwrap_or_else(|| panic!("a skip line for {dir}: {record}"))
+        .to_string();
+    let ident = line.split('\t').nth(2).unwrap();
+    let parts: Vec<&str> = ident.split(':').collect();
+    assert_eq!(parts.len(), 3, "{ident}");
+    assert_ne!(
+        parts[2], "-",
+        "this filesystem keeps birth times, so the test can say one"
+    );
+    // The same filesystem and inode, born at another time: what a line says once its folder is deleted and the inode
+    // given to a folder made later. That folder is not the one of keys.
+    let reused = format!("{}:{}:1.000000000", parts[0], parts[1]);
+    fs::write(RECORD, record.replace(&line, &line.replace(ident, &reused))).unwrap();
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
+    let after = fs::read_to_string(RECORD).unwrap();
+    assert!(
+        !after.contains(&reused),
+        "the line naming another folder is dropped: {after}"
+    );
+    // Its own line, born when it was, still leaves it out.
+    assert!(ok(&world.revoke("kbt", &dir)));
+    let after = fs::read_to_string(RECORD).unwrap();
+    fs::write(RECORD, format!("{after}{line}\n")).unwrap();
+    assert!(ok(&world.grant("kbt", &dir, false)));
+    assert!(!ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
+    assert!(ok(&world.revoke("kbt", &dir)));
 }

@@ -1,7 +1,9 @@
-//! What the helper gave (`folders.rs`), kept as text in its own state, root's: each folder given and how, each entry it
-//! put on a folder above one and what that entry was before, and each folder of keys a walk left out, by inode. Written
-//! before any file is touched, so a grant cut off part way is still one `revoke` takes back.
+//! What the helper gave (`folders.rs`), kept as text in its own state, root's: each folder given, how, and which folder
+//! it was (`folder_ident.rs`), each entry it put on a folder above one and what that entry was before, and each folder
+//! of keys a walk left out, by what it is. Written before any file is touched, so a grant cut off part way is still one
+//! `revoke` takes back.
 
+use crate::folder_ident::Ident;
 use std::path::PathBuf;
 
 pub const STATE: &str = "/var/lib/nouride-run";
@@ -43,6 +45,8 @@ pub struct Given {
     /// What the agent made there that its last take-back could not hand over: the grant is kept while any is left, so
     /// asking again walks again, and the agent's user stays while its files are in the person's folder.
     pub stuck: u64,
+    /// The folder it was when given: a folder moved or renamed since is found by it, and one made in its place is not it.
+    pub ident: Ident,
     pub path: PathBuf,
 }
 
@@ -55,11 +59,11 @@ pub struct Passed {
     pub path: PathBuf,
 }
 
-/// A folder of keys a walk of a grant left out, by (dev, ino).
+/// A folder of keys a walk of a grant left out, by what it is: renamed, it is still one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Skipped {
     pub agent: String,
-    pub inode: (u64, u64),
+    pub ident: Ident,
     pub grant: PathBuf,
 }
 
@@ -75,15 +79,15 @@ fn damaged() -> String {
 }
 
 impl Record {
-    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|-><d|->\t<stuck>\t<path>`, `passed\t<who>\t<perm|->\t<path>` and
-    /// `skip\t<agent>\t<dev>:<ino>\t<grant>`. Anything else is an error, never a line dropped: a grant forgotten is one
+    /// A line each: `given\t<agent>\t<r|rw>\t<open|->\t<s|-><o|-><d|->\t<stuck>\t<ident>\t<path>`,
+    /// `passed\t<who>\t<perm|->\t<path>` and `skip\t<agent>\t<ident>\t<grant>`. Anything else is an error, never a line dropped: a grant forgotten is one
     /// never taken back.
     pub fn parse(text: &str) -> Result<Record, String> {
         let mut record = Record::default();
         for line in text.split('\n').filter(|line| !line.is_empty()) {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
-                ["given", agent, access, opened, had, stuck, path] => record.given.push(Given {
+                ["given", agent, access, opened, had, stuck, ident, path] => record.given.push(Given {
                     agent: agent.to_string(),
                     access: Access::parse(access.as_bytes()).ok_or_else(damaged)?,
                     opened: *opened == "open",
@@ -91,6 +95,7 @@ impl Record {
                     had_owner: had.as_bytes().get(1) == Some(&b'o'),
                     had_service_default: had.as_bytes().get(2) == Some(&b'd'),
                     stuck: stuck.parse().map_err(|_| damaged())?,
+                    ident: Ident::parse(ident).ok_or_else(damaged)?,
                     path: PathBuf::from(path),
                 }),
                 ["passed", agent, had, path] => record.passed.push(Passed {
@@ -102,14 +107,11 @@ impl Record {
                     },
                     path: PathBuf::from(path),
                 }),
-                ["skip", agent, inode, grant] => {
-                    let (dev, ino) = inode.split_once(':').ok_or_else(damaged)?;
-                    record.skipped.push(Skipped {
-                        agent: agent.to_string(),
-                        inode: (dev.parse().map_err(|_| damaged())?, ino.parse().map_err(|_| damaged())?),
-                        grant: PathBuf::from(grant),
-                    })
-                }
+                ["skip", agent, ident, grant] => record.skipped.push(Skipped {
+                    agent: agent.to_string(),
+                    ident: Ident::parse(ident).ok_or_else(damaged)?,
+                    grant: PathBuf::from(grant),
+                }),
                 _ => return Err(damaged()),
             }
         }
@@ -128,10 +130,11 @@ impl Record {
                 if g.had_service_default { "d" } else { "-" }
             );
             out.push_str(&format!(
-                "given\t{}\t{}\t{opened}\t{had}\t{}\t{}\n",
+                "given\t{}\t{}\t{opened}\t{had}\t{}\t{}\t{}\n",
                 g.agent,
                 g.access.word(),
                 g.stuck,
+                g.ident.render(),
                 g.path.display()
             ));
         }
@@ -141,10 +144,9 @@ impl Record {
         }
         for s in &self.skipped {
             out.push_str(&format!(
-                "skip\t{}\t{}:{}\t{}\n",
+                "skip\t{}\t{}\t{}\n",
                 s.agent,
-                s.inode.0,
-                s.inode.1,
+                s.ident.render(),
                 s.grant.display()
             ));
         }
@@ -170,10 +172,13 @@ impl Record {
 
     /// Every folder of keys a walk left out, whichever agent's grant found it: renamed by one agent, a folder of keys
     /// is still one for the next, and after its grant is taken back.
-    pub fn skips(&self) -> Vec<(u64, u64)> {
-        let mut all: Vec<(u64, u64)> = self.skipped.iter().map(|s| s.inode).collect();
-        all.sort_unstable();
-        all.dedup();
+    pub fn skips(&self) -> Vec<Ident> {
+        let mut all: Vec<Ident> = Vec::new();
+        for skipped in &self.skipped {
+            if !all.contains(&skipped.ident) {
+                all.push(skipped.ident);
+            }
+        }
         all
     }
 }
@@ -181,6 +186,12 @@ impl Record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ID: Ident = Ident {
+        fsid: 0x0801_0000_cafe,
+        ino: 1234567,
+        born: Some((1_765_000_000, 42)),
+    };
 
     #[test]
     fn the_record_reads_back_as_written_and_a_damaged_one_is_an_error() {
@@ -194,6 +205,7 @@ mod tests {
                     had_owner: true,
                     had_service_default: true,
                     stuck: 0,
+                    ident: ID,
                     path: "/home/tester/projects".into(),
                 },
                 Given {
@@ -204,6 +216,7 @@ mod tests {
                     had_owner: false,
                     had_service_default: false,
                     stuck: 3,
+                    ident: Ident { born: None, ..ID },
                     path: "/home/tester/photos 2026".into(),
                 },
                 Given {
@@ -214,6 +227,7 @@ mod tests {
                     had_owner: false,
                     had_service_default: false,
                     stuck: 0,
+                    ident: ID,
                     path: "/srv/data".into(),
                 },
             ],
@@ -231,18 +245,20 @@ mod tests {
             ],
             skipped: vec![Skipped {
                 agent: "nouva".into(),
-                inode: (2049, 1234567),
+                ident: ID,
                 grant: "/home/tester/projects".into(),
             }],
         };
         assert_eq!(Record::parse(&record.render()).unwrap(), record);
-        assert!(Record::parse("given\tnouva\twx\t-\t--\t0\t/x\n").is_err());
-        assert!(Record::parse("given\tnouva\trw\t-\t---\tmany\t/x\n").is_err());
+        assert!(Record::parse("given\tnouva\twx\t-\t--\t0\tf:1:-\t/x\n").is_err());
+        assert!(Record::parse("given\tnouva\trw\t-\t---\tmany\tf:1:-\t/x\n").is_err());
+        assert!(Record::parse("given\tnouva\trw\t-\t---\t0\t/x\n").is_err());
         assert!(Record::parse("passed\tnouva\tx\t/x\n").is_err());
         assert!(Record::parse("skip\tnouva\t12\t/x\n").is_err());
+        assert!(Record::parse("skip\tnouva\t2049:1234567\t/x\n").is_err());
         assert!(Record::parse("something else\n").is_err());
         assert_eq!(Record::parse("").unwrap(), Record::default());
-        assert_eq!(record.skips(), vec![(2049, 1234567)]);
+        assert_eq!(record.skips(), vec![ID]);
     }
 
     #[test]
@@ -257,6 +273,7 @@ mod tests {
                     had_owner: false,
                     had_service_default: false,
                     stuck: 0,
+                    ident: ID,
                     path: "/srv/data".into(),
                 },
                 Given {
@@ -267,6 +284,7 @@ mod tests {
                     had_owner: false,
                     had_service_default: false,
                     stuck: 0,
+                    ident: ID,
                     path: "/home/tester/projects".into(),
                 },
             ],

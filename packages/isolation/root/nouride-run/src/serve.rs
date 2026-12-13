@@ -208,7 +208,14 @@ pub fn folder_op(settings: &Settings, daemon_pid: Option<libc::pid_t>, request: 
                 .ok_or("a folder is given to read (r) or to read and write (rw)")?;
             folders::grant(&place, &request.agent, path, access)
         }
-        Some(Op::Revoke) => folders::revoke(&place, &request.agent, path),
+        Some(Op::Revoke) => {
+            let now = match (request.argv.get(1).map(Vec::as_slice), request.argv.get(2)) {
+                (Some(b"at"), Some(at)) => folders::Now::At(PathBuf::from(std::ffi::OsStr::from_bytes(at))),
+                (Some(b"gone"), _) => folders::Now::Gone,
+                _ => folders::Now::Found,
+            };
+            folders::revoke(&place, &request.agent, path, &now)
+        }
         Some(Op::List) => folders::list(&place, &request.agent),
         _ => folders::look(&place, &request.agent, path),
     }
