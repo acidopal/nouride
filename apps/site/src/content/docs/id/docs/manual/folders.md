@@ -102,8 +102,10 @@ punya folder yang dipindah dan belum diambil kembali gak bisa dihapus sampai Rem
 
 **Folder di drive yang lagi gak terhubung** (NAS atau disk USB yang dicabut) gak dibilang dipindah: barisnya bilang
 folder itu "is on a drive that is not connected now", dan **Remove** serta `nouride agent folder rm` bilang untuk
-menyambungkan drive-nya lalu menekan Remove lagi. Folder itu gak bisa dibilang sudah dihapus selama drive-nya gak ada, dan
-agent-nya gak bisa dihapus sampai folder itu diambil kembali: begitu drive-nya balik, hak agent itu ikut balik.
+menyambungkan drive-nya lalu menekan Remove lagi. Disk yang dicolok lagi di port lain, atau share yang di-mount lagi,
+tetap drive yang sama: helper mengenali disk dari UUID-nya dan share dari sumber mount-nya. Folder itu gak bisa dibilang
+sudah dihapus selama drive-nya gak ada, dan agent-nya gak bisa dihapus sampai folder itu diambil kembali: begitu
+drive-nya balik, hak agent itu ikut balik.
 
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
