@@ -146,6 +146,7 @@ const STATE: Record<WaitState, { words: string; tone: string }> = {
 /** How a job's row stands, in its words. A server is at work for as long as it is there, so its words say what ends it. */
 function standing(job: RunningJob): { key: string; words: string; tone: string } {
   if (job.service) return { key: "working", words: "serves until stopped", tone: "text-base-content/65" };
+  if (job.cli) return { key: "working", words: "left running", tone: "text-base-content/65" };
   const state = job.state ?? "working";
   return { key: state, ...STATE[state] };
 }
@@ -153,7 +154,8 @@ function standing(job: RunningJob): { key: string; words: string; tone: string }
 /** The page a job's row opens. One a turn still waits on is that turn's step, with no page yet. */
 function Opens({ job, children }: { job: RunningJob; children: ReactNode }) {
   const shape = "flex min-w-0 flex-1 items-start gap-2 rounded-md";
-  if (job.waited) return <div className={shape}>{children}</div>;
+  // Nor a command a coding CLI left running: the CLI's own, which no page of Nouride's follows.
+  if (job.waited || job.cli) return <div className={shape}>{children}</div>;
   return (
     <Link to="/jobs/$jobId" params={{ jobId: job.id }} title="Open its page" className={`${shape} ${OPENS}`}>
       {children}
@@ -166,7 +168,7 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
   const [stopping, setStopping] = useState(false);
   const face = useAgentFace(job.kind === "ask" ? job.agentId : undefined);
   const stands = standing(job);
-  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? "Helper" : job.service ? "Server" : null;
+  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? "Helper" : job.service ? "Server" : (job.cli ?? null);
   // Not where the daemon said its stop would be refused: a button that does nothing reads as a fault.
   const stoppable = onStop && open(job) && job.stoppable !== false;
   const given = job.task ?? job.command;
@@ -201,7 +203,7 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
                 <span className={stands.tone}>{stands.words}</span>
               </span>
               {asked ? null : (
-                <span className={job.service ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
+                <span className={job.service || job.cli ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
                   {given}
                 </span>
               )}

@@ -1,7 +1,8 @@
 /**
  * What one conversation has running or waiting, a row each: the agents and helpers its turns asked and wait on
- * (`waited.ts`), the background work started from it (a command, a server, a helper, an ask), and the missions that
- * report to it. And how many more things the same agents have running from other conversations, as a number.
+ * (`waited.ts`), the background work started from it (a command, a server, a helper, an ask), what an agent's coding CLI
+ * left running in it past its answer, and the missions that report to it. And how many more things the same agents
+ * have running from other conversations, as a number.
  *
  * One reading for both places that say it: the strip over the dashboard chat's message box (the live reads,
  * `web/control/chat-waits.ts`) and `/status` on every platform (`hooks/builtins/running.ts`). Two readings would
@@ -22,6 +23,7 @@ import { retryAt } from "@/modules/missions/decide.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import { isFinal, type Mission } from "@/modules/missions/types.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
+import type { CliCommandLeft } from "./brain.ts";
 import type { WaitedWork } from "./waited.ts";
 
 /** Where each kind is read from. One that is absent has nothing: a process without background jobs, or without missions. */
@@ -30,6 +32,8 @@ export interface RunningSources {
   jobs?: Pick<JobsPort, "running" | "isService"> | undefined;
   missions?: Pick<Missions, "forChat" | "openFor" | "retryAttempt" | "queuedFor" | "now"> | undefined;
   approvals?: { pending(): readonly { agentId: string; chatId: string }[] } | undefined;
+  /** What the agents' coding CLIs left running in a chat (`ExternalBrains.leftIn`). */
+  cliLeft?: ((gatewayId: string, chatId: string) => readonly CliCommandLeft[]) | undefined;
 }
 
 export interface RunningIn {
@@ -72,10 +76,19 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
     rows: [
       ...waited,
       ...(store ? jobs.filter(here).map((job) => jobRow(job, store.isService(job.id), state)) : []),
+      ...(from.cliLeft?.(at.gatewayId, at.chatId) ?? []).filter((left) => at.agents.includes(left.agentId)).map(cliRow),
       ...missions.map((mission) => missionRow(mission, kept!, now)).sort((a, b) => a.startedAt - b.startedAt),
     ],
     elsewhere: jobsElsewhere + missionsElsewhere,
   };
+}
+
+/**
+ * A command a coding CLI left running: its own, not a job of Nouride's, so it has no page here and no stop; it ends by
+ * itself, or with its CLI.
+ */
+function cliRow(left: CliCommandLeft): RunningJob {
+  return { id: `cli:${left.agentId}:${left.group}`, command: left.line, startedAt: left.startedAt ?? Date.now(), kind: "command", agentId: left.agentId, cli: left.cli, stoppable: false };
 }
 
 /** A background job's row. `kind`, so the strip can say a helper is one: its `command` is its goal. */

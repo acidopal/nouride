@@ -133,7 +133,8 @@ export class TurnControl {
 
   /** What one conversation has running or waiting, and what this agent runs from other chats, as `/status` lists it (`running-here.ts`). */
   runningHere(agentId: string, gatewayId: string, chatId: string): RunningIn {
-    const { jobs, missionCommands: missions, approvals } = this.o.deps;
-    return runningIn({ waitedIn: (gateway, chat) => this.waitedIn(gateway, chat), jobs, missions, approvals }, { gatewayId, chatId, agents: [agentId] });
+    const { jobs, missionCommands: missions, approvals, externalAgents } = this.o.deps;
+    const cliLeft = externalAgents?.leftIn ? (gateway: string, chat: string) => externalAgents.leftIn!(gateway, chat) : undefined;
+    return runningIn({ waitedIn: (gateway, chat) => this.waitedIn(gateway, chat), jobs, missions, approvals, cliLeft }, { gatewayId, chatId, agents: [agentId] });
   }
 }

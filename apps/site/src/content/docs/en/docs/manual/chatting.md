@@ -528,6 +528,9 @@ a mission were listed on other pages, and in the chat you knew of them only by t
 0.8.63 the same strip above the box you type in lists everything the conversation has running or waiting:
 
 - a command in the background, by its own line;
+- a command an agent's coding CLI left running past its answer (Claude Code's `run_in_background`), by the CLI's
+  name, "left running" and the command as the agent wrote it, its secrets masked (0.8.64). It is the CLI's own: it has
+  no page and no Stop, it ends by itself, and the CLI says what came of it in the chat. It is read on Linux and macOS;
 - a server (a dev server, a tunnel), which says that it serves until stopped;
 - a helper by its goal, and an agent asked by its name and what it was asked;
 - a mission by its name: working, needs you, or a draft that has not started.
@@ -546,9 +549,10 @@ On Telegram, Discord and WhatsApp, `/status` says the same list under its state 
 
 ```
 State: working (3 jobs, 2 missions)
-Running from this chat (3):
+Running from this chat (4):
 - A command · 4m: `bun run build`
 - A server · 2h 10m · serves until stopped: `bun run dev`
+- A command Claude Code left running · 3m: `whisper talk.mp3 --model small`
 - A mission · 35m · working: Tidy the old logs
 And 2 more from other chats.
 ```

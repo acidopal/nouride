@@ -13,6 +13,19 @@ import { NourideError, type LoadedAgent } from "@nouride/shared";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { TYPING_REFRESH_MS, type ExecutorDeps, type TurnBrain, type TurnRequest, type TurnResult } from "@/modules/llm/executor/types.ts";
 
+/** A command an agent's coding CLI left running in a chat that still runs (`ExternalBrains.leftIn`). */
+export interface CliCommandLeft {
+  agentId: string;
+  /** The CLI by its name: "Claude Code". */
+  cli: string;
+  /** The process leading the command, which names its row. */
+  group: number;
+  /** Its line, masked and cut. */
+  line: string;
+  /** Milliseconds since the epoch; null where the system did not say. */
+  startedAt: number | null;
+}
+
 /** What answers an agent its coding CLI answers, as `/status` tells it (0.8.8). */
 export interface CliAnswering {
   /** The CLI by its name: "Claude Code". */
@@ -45,6 +58,8 @@ export interface ExternalBrains {
   forgetSession?(agentId: string, gatewayId: string, chatId: string): void;
   /** The commands the CLIs left running in the background, as a restart waits for them (0.8.6). */
   working?(): { id: string; command: string; startedAt: number }[];
+  /** What a chat's CLI sessions left running that still runs, a row each for the chat (`left-running.ts`). */
+  leftIn?(gatewayId: string, chatId: string): readonly CliCommandLeft[];
   /**
    * What the agent's CLI takes in a prompt besides text — pictures, sound — as it said itself; null for an agent its
    * own model answers. What a message's attachments are told decides by it (0.8.7).

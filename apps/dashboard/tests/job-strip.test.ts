@@ -44,3 +44,19 @@ describe("background jobs, while they run", () => {
     ]);
   });
 });
+
+describe("a command a coding CLI left running", () => {
+  test("the CLI's own: said by the CLI's name, its line whole, no page to open and no stop", async () => {
+    const left = [{ id: "cli:coder:11", kind: "command", command: "whisper talk.mp3 --model small", startedAt: Date.now() - 240_000, agentId: "coder", cli: "Claude Code", stoppable: false }] as RunningJob[];
+    answer({ "/sessions/ses_1/live": { status: 200, body: { turn: LIVE.turn, jobs: left } } });
+    let seen: { text: string; links: number; stops: number } | null = null;
+    await renderPage("/chat/ses_1", async (host) => {
+      const row = () => host.querySelector<HTMLElement>('[data-waiting="cli:coder:11"]');
+      await eventually(() => row() !== null, 3_000, "the CLI's command's row");
+      seen = { text: row()!.textContent ?? "", links: row()!.querySelectorAll("a").length, stops: row()!.querySelectorAll("button").length };
+    });
+    expect(seen!.text).toMatch(/^Claude Codeleft runningwhisper talk\.mp3 --model small4m/);
+    expect(seen!.links).toBe(0);
+    expect(seen!.stops).toBe(0);
+  });
+});

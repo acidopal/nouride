@@ -313,6 +313,11 @@ export interface RunningJob {
   waited?: true;
   /** A command started as a server: it serves until someone stops it. */
   service?: true;
+  /**
+   * A command the agent's coding CLI left running past its answer, by the CLI's name ("Claude Code"): the CLI's own,
+   * with no page and no stop here. Absent on every other row, and from an older daemon.
+   */
+  cli?: string;
   /** A mission nobody has started yet: it waits in the backlog for a person's start, and has no state besides. */
   draft?: true;
   /** The reader may not stop it: its stop would be refused. Absent where they may, and from a daemon before the field. */
