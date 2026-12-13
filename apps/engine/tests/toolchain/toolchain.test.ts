@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { arch as osArch, platform as osPlatform, tmpdir } from "node:os";
-import type { GlobalConfig, SandboxResult } from "@nouride/shared";
+import { addLogSink, type GlobalConfig, type SandboxResult } from "@nouride/shared";
 import { settleToolchain } from "@/boot/toolchain.ts";
 import { agentBins, composePath, ownUserEnv, pythonEnvDir, toolchainEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
 import { agentsOwnHome, describeHost, hostReadRoots, installedTools } from "@/modules/toolchain/facts.ts";
@@ -188,12 +188,20 @@ describe("the shared Python env", () => {
     expect(readFileSync(join(nouride, "opt", aside!, "requirements.txt"), "utf8")).toBe("pandas==2.3.1\n");
   });
 
-  test("a missing python3-venv is named, so the hint can say what to install", async () => {
-    const failing = fakePython("3.13", { venvFails: "The virtual environment was not created successfully because ensurepip is not\navailable.  On Debian/Ubuntu systems, you need to install the python3-venv\npackage" });
-    expect(await ensurePythonEnv(pythonEnvDir(nouride), { python: "/usr/bin/python3", env: {}, run: failing.run })).toEqual({
-      state: "failed",
-      why: "the python3-venv package is not installed",
-    });
+  test("a missing python3-venv is named, so the hint can say what to install, and the journal says the same", async () => {
+    const failing = fakePython("3.13", { venvFails: "The virtual environment was not created successfully because ensurepip is not\navailable.  On Debian/Ubuntu systems, you need to install the python3-venv\npackage\n\nFailing command: /srv/nouride/.nouride/opt/python/bin/python3" });
+    const warned: unknown[] = [];
+    let listening = true;
+    addLogSink((entry) => void (listening && entry.message === "could not create the shared Python env" && warned.push(entry.data?.why)));
+    try {
+      expect(await ensurePythonEnv(pythonEnvDir(nouride), { python: "/usr/bin/python3", env: {}, run: failing.run })).toEqual({
+        state: "failed",
+        why: "the python3-venv package is not installed",
+      });
+    } finally {
+      listening = false;
+    }
+    expect(warned).toEqual(["the python3-venv package is not installed"]);
   });
 
   test("a failed build leaves nothing, so the next boot does not set a half-made env aside again", async () => {
