@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -72,6 +72,32 @@ function standIn(made: Buffer | null) {
 
 describe("around ffmpeg", () => {
   const which = () => "/usr/bin/ffmpeg";
+
+  test("given the picture as already read, ffmpeg reads a copy of those bytes, never the path again", async () => {
+    // A picture `read` opened is read through what was opened (`openExactly`); the file at its path may be another now.
+    let input = "";
+    let seen: Buffer | null = null;
+    let runs = 0;
+    const run = async (_ffmpeg: string, at: string, args: string[]) => {
+      runs += 1;
+      input = at;
+      seen = readFileSync(at);
+      writeFileSync(args.at(-1)!, png(550, 2576));
+      return { ok: true, stderr: "" };
+    };
+    const path = file("chat.png", png(10, 10));
+    const read = png(1280, 6000);
+    const shrinker = new ImageShrinker({ which, run });
+    const copy = await shrinker.shrink(path, 2576, read);
+    expect(copy?.mimeType).toBe("image/png");
+    expect(input).not.toBe(path);
+    expect(seen!.equals(read)).toBe(true);
+    // Kept by what the bytes are: the same bytes again make nothing new, other bytes do.
+    await shrinker.shrink(path, 2576, read);
+    expect(runs).toBe(1);
+    await shrinker.shrink(path, 2576, png(1300, 6000));
+    expect(runs).toBe(2);
+  });
 
   test("asks for the picture to fit the bound on both sides, its shape kept, and hands back what was made", async () => {
     const { runs, run } = standIn(png(550, 2576));

@@ -7,10 +7,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatMessage, ContentPart, ImageRefPart } from "@nouride/shared";
+import { FILE_IMAGE_REF, type ChatMessage, type ContentPart, type ImageRefPart } from "@nouride/shared";
 import { createProvider } from "@nouride/llm";
 import { resolveImages } from "@/modules/llm/images.ts";
 
@@ -54,6 +54,33 @@ describe("resolving", () => {
     expect(parts[2].mimeType).toBe("image/png");
     // The 16 bytes asserted as the value, so a broken encoder cannot pass by producing *something* base64-shaped.
     expect(parts[2].data).toBe(pngBytes(16).toString("base64"));
+  });
+
+  test("a picture `read` opened is sent from where it was opened, never through a link put there since", async () => {
+    // `read` hands over the path it resolved (`openBeneath`); the picture itself is read here, at the next request.
+    const real = realpathSync(dir);
+    const opened = (name: string): ImageRefPart => ({ type: "image_ref", ref: `${FILE_IMAGE_REF}${join(real, name)}`, localPath: join(real, name), mimeType: "image/png", filename: name });
+    writeFileSync(join(real, "shot.png"), pngBytes(16));
+    const [first] = await resolveImages([userWith(opened("shot.png"))]);
+    expect(partsOf(first!)[2]?.type).toBe("image");
+    // Another folder's picture, linked in where the opened one was: not sent.
+    mkdirSync(join(real, "other"));
+    writeFileSync(join(real, "other", "theirs.png"), pngBytes(24));
+    rmSync(join(real, "shot.png"));
+    symlinkSync(join(real, "other", "theirs.png"), join(real, "shot.png"));
+    const [second] = await resolveImages([userWith(opened("shot.png"))]);
+    expect(partsOf(second!).some((part) => part.type === "image")).toBe(false);
+    // A folder on the way made a link out: not sent either.
+    mkdirSync(join(real, "sub"));
+    writeFileSync(join(real, "sub", "a.png"), pngBytes(16));
+    const [inSub] = await resolveImages([userWith(opened("sub/a.png"))]);
+    expect(partsOf(inSub!)[2]?.type).toBe("image");
+    rmSync(join(real, "sub"), { recursive: true });
+    mkdirSync(join(real, "elsewhere"));
+    writeFileSync(join(real, "elsewhere", "a.png"), pngBytes(32));
+    symlinkSync(join(real, "elsewhere"), join(real, "sub"));
+    const [linked] = await resolveImages([userWith(opened("sub/a.png"))]);
+    expect(partsOf(linked!).some((part) => part.type === "image")).toBe(false);
   });
 
   test("messages with no images are returned untouched", async () => {

@@ -7,7 +7,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { agentCommandsHaveOwnUsers, basename, dirname, expandHome, fileExists, join, readHeadBytes, readTextFile, realPath, resolveWithin, statFile } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, closeBeneath, dirname, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, realPath, resolveWithin, type Beneath } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
@@ -184,6 +184,21 @@ const OWN_CONFIG_REFUSAL =
   // The way to a saved key, named where an agent looking for one is refused: it wrote the person a paragraph instead.
   " A saved credential your commands lack: `nouride secret give <name> --to <your id> [--only <program>]`, which a person answers, or ask the person to give it to you on the Secrets page.";
 
+/**
+ * A file of the agent's read whole through what was opened (`openBeneath`), for an edit or an append: what it was
+ * before is what the edit is made against, so it is never read through a link swapped in after the check.
+ */
+function readWithin(ctx: ToolContext, path: string, shown: string): { text: string } | { error: string } {
+  const opened = openBeneath(rootsFor(ctx, "write"), path);
+  if (opened === "missing") return { error: `No such file: ${shown}` };
+  if (opened === "moved") return { error: movedWhileRead(shown) };
+  try {
+    return { text: new TextDecoder().decode(readBeneath(opened)) };
+  } finally {
+    closeBeneath(opened);
+  }
+}
+
 function canResolve(root: string, raw: string): boolean {
   try {
     resolveWithin(root, raw);
@@ -262,12 +277,24 @@ async function readOne(
     const path = resolve(ctx, rawPath, "path", "read");
     // Nouride's own secrets are refused; any other credential file is read with its values hidden.
     if (credentialKind(path) === "own") return fail(ownSecretRefusal(rawPath));
-    const stat = statFile(path);
-    if (!stat) return fail(`No such file: ${rawPath}`);
-    if (stat.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
+    // Opened once, and read through what was opened: a link swapped in after the check is never followed.
+    const opened = openBeneath(rootsFor(ctx, "read"), path);
+    if (opened === "missing") return fail(`No such file: ${rawPath}`);
+    if (opened === "moved") return fail(movedWhileRead(rawPath));
+    try {
+      return await readOpened(opened, path, rawPath, args, ctx, images);
+    } finally {
+      closeBeneath(opened);
+    }
+}
+
+/** What `readOne` opened, read: every guard on the file as opened, never on the path again. */
+async function readOpened(opened: Beneath, path: string, rawPath: string, args: Record<string, unknown>, ctx: ToolContext, images?: ReadImages): Promise<ToolResult> {
+    const stat = { size: opened.size };
+    if (opened.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
     // A picture is looked at, not decoded — before the text ceiling, which a screenshot is usually over.
     const picture = images ? viewableImage(path) : null;
-    if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture });
+    if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
     const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;
@@ -315,11 +342,11 @@ async function readOne(
      * binary, and reading the whole file to find out it is unreadable is the cost this avoids on a
      * large one.
      */
-    if (looksBinary(await readHeadBytes(path, HEAD_SNIFF_BYTES))) {
+    if (looksBinary(readBeneath(opened, 0, Math.min(HEAD_SNIFF_BYTES, stat.size)))) {
       return fail(binaryReadMessage(rawPath));
     }
 
-    const { text, note } = maskCredentials(path, await readTextFile(path));
+    const { text, note } = maskCredentials(path, new TextDecoder().decode(readBeneath(opened)));
     // Recorded even for a partial read: an agent that has seen part of a file has enough context to
     // know it is replacing something, which is the judgement the write guard is protecting.
     markRead(ctx.agentId, path);
@@ -518,7 +545,9 @@ export const writeTool: Tool = {
        * Appending replaces nothing, so it needs no read first — and marks nothing read: the agent has not seen the rest.
        */
       if (args.append === true) {
-        const before = existed ? await readTextFile(path) : "";
+        const read = existed ? readWithin(ctx, path, String(args.path)) : { text: "" };
+        if ("error" in read) return fail(read.error);
+        const before = read.text;
         await writeAgentFile(ctx, path, before + content);
         return ok(
           `${existed ? "Appended to" : "Created"} ${basename(path)} (+${content.length} chars, ${before.length + content.length} in all).`,
@@ -590,7 +619,9 @@ export const editTool: Tool = {
     const replaceAll = args.replace_all === true;
 
     return await withFileLock(path, async () => {
-      const original = await readTextFile(path);
+      const read = readWithin(ctx, path, String(args.path));
+      if ("error" in read) return fail(read.error);
+      const original = read.text;
       const occurrences = countOccurrences(original, oldString);
 
       /**
@@ -686,7 +717,9 @@ export const multiEditTool: Tool = {
     if (!(await fileExists(path))) return fail(`No such file: ${args.path as string}`);
 
     return await withFileLock(path, async () => {
-      const original = await readTextFile(path);
+      const read = readWithin(ctx, path, String(args.path));
+      if ("error" in read) return fail(read.error);
+      const original = read.text;
       let text = original;
 
       for (const [index, edit] of edits.list.entries()) {

@@ -23,7 +23,7 @@
  * because "how big a file this install moves" is one question and two numbers would drift.
  */
 
-import { basename, extname, readFileBytes, resolveWithin, statFile } from "@nouride/runtime";
+import { basename, closeBeneath, extname, movedWhileRead, openBeneath, readBeneath, resolveWithin, type Beneath } from "@nouride/runtime";
 import {
   createLogger,
   looksLikeHtml,
@@ -411,16 +411,35 @@ async function localFile(raw: string, ctx: ToolContext, options: SendFileOptions
     }
   }
   if (!resolved) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
-  return await checkedFile(resolved, raw, ctx, options);
+  return await checkedFile(resolved, raw, ctx, options, roots);
 }
 
 /**
  * A file at a path the daemon has already decided this turn may send from, read and checked: one of the agent's own
  * directories (`localFile`), or a kept document's (`SendFileOptions.documentFile`). `raw` is how the agent named it.
  */
-async function checkedFile(resolved: string, raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
-  const stat = await statFile(resolved);
-  if (!stat || stat.isDirectory) return { error: stat ? `\`${raw}\` is a directory.` : `\`${raw}\` does not exist.` };
+async function checkedFile(
+  resolved: string,
+  raw: string,
+  ctx: ToolContext,
+  options: SendFileOptions,
+  roots: readonly string[] = [resolved],
+): Promise<{ file: Attachment; at: string } | { error: string }> {
+  // Opened once and read through what was opened, beneath `roots` (the file itself where the daemon named it): a link
+  // swapped in after the check is never followed to another file (`openBeneath`).
+  const opened = openBeneath(roots, resolved);
+  if (opened === "missing") return { error: `\`${raw}\` does not exist.` };
+  if (opened === "moved") return { error: movedWhileRead(raw) };
+  try {
+    return await checkedOpened(opened, resolved, raw, ctx, options);
+  } finally {
+    closeBeneath(opened);
+  }
+}
+
+async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
+  const stat = { size: opened.size };
+  if (opened.isDirectory) return { error: `\`${raw}\` is a directory.` };
   if (stat.size === 0) {
     // Platforms reject a zero-byte upload, and the refusal reads as a network fault. Saying so
     // here turns it into something the model can act on — usually the command wrote nothing.
@@ -435,7 +454,7 @@ async function checkedFile(resolved: string, raw: string, ctx: ToolContext, opti
 
   const filename = basename(resolved);
   const extension = extname(filename).toLowerCase();
-  const buffer = await readFileBytes(resolved);
+  const buffer = Buffer.from(readBeneath(opened));
   const env = options.childEnv?.(ctx.agentId);
   if (env && !looksBinary(buffer.subarray(0, 4096)) && containsSecret(new TextDecoder().decode(buffer), env)) {
     return { error: `\`${raw}\` contains the value of one of your credentials, and a file sent to a chat goes as it is: nothing can mask it there. Take the value out, or send the file without it.` };

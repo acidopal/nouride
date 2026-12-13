@@ -25,7 +25,7 @@
  */
 
 import { isSupportedImageType } from "@nouride/llm";
-import { readFileBytes, statFile } from "@nouride/runtime";
+import { closeBeneath, openExactly, readBeneath, readFileBytes, statFile } from "@nouride/runtime";
 import { createLogger, FILE_IMAGE_REF, imageSize, sniffImageMime, type ChatMessage, type ContentPart } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 
@@ -53,8 +53,11 @@ const MAX_IMAGE_BYTES_PER_REQUEST = 16 * 1024 * 1024;
 export interface ImageFit {
   /** `[media] max_image_side`: the most pixels a picture may have on its longer side. */
   maxSide: number;
-  /** Makes the smaller copy (the attachments' converter). Absent, or `null` from it, the picture is left out with a line. */
-  shrink?: (path: string, maxSide: number) => Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+  /**
+   * Makes the smaller copy (the attachments' converter). Absent, or `null` from it, the picture is left out with a line.
+   * `bytes`: the picture as already read, made smaller from those and never from the path again.
+   */
+  shrink?: (path: string, maxSide: number, bytes?: Uint8Array) => Promise<{ bytes: Uint8Array; mimeType: string } | null>;
 }
 
 export interface ResolveImagesOptions {
@@ -127,6 +130,7 @@ export async function resolveImages(
             remainingBytes: maxBytes - bytes,
             maxBytesEach: options.maxBytesEach,
             fit: options.fit,
+            exact: opened,
           });
 
       if (!resolved || "over" in resolved) {
@@ -236,7 +240,29 @@ function tooLargeLine(name: string | undefined, size: { width: number; height: n
 async function loadImage(
   path: string,
   mimeType: string,
+  limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit; exact?: boolean },
+): Promise<{ data: string; mimeType: string; bytes: number } | { unsendable: string } | { tooLarge: { width: number; height: number } } | { over: true } | null> {
+  /**
+   * A picture an agent opened with `read` is read later, here, by the path `read` resolved: opened as exactly that path
+   * and read through what was opened, so a link put there since is never followed to another file.
+   */
+  let opened: ReturnType<typeof openExactly> | null = null;
+  if (limits.exact) {
+    opened = openExactly(path);
+    if (typeof opened === "string") return null;
+  }
+  try {
+    return await loadOpened(path, mimeType, limits, opened);
+  } finally {
+    if (opened && typeof opened !== "string") closeBeneath(opened);
+  }
+}
+
+async function loadOpened(
+  path: string,
+  mimeType: string,
   limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit },
+  opened: Exclude<ReturnType<typeof openExactly>, string> | null,
 ): Promise<{ data: string; mimeType: string; bytes: number } | { unsendable: string } | { tooLarge: { width: number; height: number } } | { over: true } | null> {
   /**
    * Size checked from the directory entry before the file is opened.
@@ -244,7 +270,7 @@ async function loadImage(
    * Reading an 80 MB file into memory to discover it is too big to send is the failure this
    * avoids, on a daemon whose whole design is about staying inside a few hundred megabytes.
    */
-  const size = statFile(path)?.size;
+  const size = opened ? opened.size : statFile(path)?.size;
   if (size === undefined) return null;
   if (limits.maxBytesEach !== undefined && size > limits.maxBytesEach) return null;
   // Base64 is four bytes out for every three in, and it is the encoded length that travels. With something to make a
@@ -254,14 +280,14 @@ async function loadImage(
   if (encoded(size) > limits.remainingBytes && (!limits.fit?.shrink || size > MAX_IMAGE_BYTES_PER_REQUEST)) return { over: true };
 
   try {
-    const raw = await readFileBytes(path);
+    const raw = opened ? readBeneath(opened) : await readFileBytes(path);
     // The bytes decide what is sent and as what — a label is somebody's claim (`sniffImageMime`).
     const actual = sniffImageMime(raw);
     if (!actual || !isSupportedImageType(actual)) return { unsendable: actual ?? `this file (labelled ${mimeType})` };
 
     const pixels = limits.fit ? imageSize(raw) : null;
     if (limits.fit && pixels && Math.max(pixels.width, pixels.height) > limits.fit.maxSide) {
-      const smaller = (await limits.fit.shrink?.(path, limits.fit.maxSide)) ?? null;
+      const smaller = (await limits.fit.shrink?.(path, limits.fit.maxSide, opened ? raw : undefined)) ?? null;
       if (!smaller || !isSupportedImageType(smaller.mimeType)) return { tooLarge: pixels };
       if (encoded(smaller.bytes.byteLength) > limits.remainingBytes) return { over: true };
       return { data: toBase64(smaller.bytes), mimeType: smaller.mimeType, bytes: encoded(smaller.bytes.byteLength) };
