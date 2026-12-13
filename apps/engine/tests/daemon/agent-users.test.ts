@@ -124,10 +124,23 @@ test("each agent is said ready once; a reload readies it again without saying so
   expect(readFileSync(log, "utf-8").length).toBeGreaterThan(asked);
 });
 
+test("a command for an agent whose folder is not made yet starts: the helper makes it and goes there, not the daemon", async () => {
+  // A coding CLI messaged the moment its agent was made started in the agent's own folder, before the helper had made
+  // it: the spawn failed, and the agent was said not to have its CLI installed.
+  const { root, log } = world();
+  const notYet = join(root, "workspace/private/fresh");
+  const helper = join(root, "make-then-go");
+  writeFileSync(helper, `#!/bin/sh\necho "client in $(pwd)" >> "${log}"\nwhile [ "$1" != "--cwd" ]; do shift; done\nmkdir -p "$2" && cd "$2" || exit 1\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
+  runAgentCommandsThrough({ prefix: (agent, cwd) => [helper, "exec", "--agent", agent, "--cwd", cwd ?? "/", "--"], put: () => [], putUnder: () => [], getUnder: () => [] });
+  const ran = await runCommand(["pwd"], { cwd: notYet, agent: "fresh", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 10_000, maxOutputBytes: 4096 });
+  expect({ exit: ran.exitCode, at: ran.stdout.trim() }).toEqual({ exit: 0, at: notYet });
+  expect(readFileSync(log, "utf-8")).toContain("client in /\n");
+});
+
 test("not found, commands run as the daemon's user and nothing is closed", async () => {
   const { config } = world();
   await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users: null, reason: "not Linux" }) });
-  expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"] });
+  expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"], cwd: "/w" });
   expect(statSync(config.memory.dir).mode & 0o007).toBe(0o005);
 });
 

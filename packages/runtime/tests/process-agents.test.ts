@@ -33,22 +33,22 @@ test("nothing is run or written as an agent whose user was removed with it, unti
   await expect(runCommand(["true"], { agent: "rex", cwd: "/", env: {}, timeoutMs: 5_000, maxOutputBytes: 1024 })).rejects.toThrow(refused);
   // Every other agent's commands, and the daemon's own, as before.
   expect(asItsAgent(["ls"], "nouva", "/w").cmd[0]).toBe(CLIENT);
-  expect(asItsAgent(["git", "status"], undefined, "/w")).toEqual({ cmd: ["git", "status"] });
+  expect(asItsAgent(["git", "status"], undefined, "/w")).toEqual({ cmd: ["git", "status"], cwd: "/w" });
   agentUserBack("rex");
   expect(asItsAgent(["ls"], "rex", "/w").cmd[0]).toBe(CLIENT);
 });
 
 test("…and where agents' commands run as the daemon's user there is no user to bring back: nothing is refused", () => {
   agentUserGone("rex");
-  expect(asItsAgent(["ls"], "rex", "/w")).toEqual({ cmd: ["ls"] });
+  expect(asItsAgent(["ls"], "rex", "/w")).toEqual({ cmd: ["ls"], cwd: "/w" });
   expect(putAsAgent("rex", "/w/x")).toBeNull();
 });
 
 test("with no helper, or no agent named, a command runs as the daemon's user, as before", () => {
   expect(agentCommandsHaveOwnUsers()).toBe(false);
-  expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"] });
+  expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"], cwd: "/w" });
   runAgentCommandsThrough({ prefix, put: unused, putUnder: unused, getUnder: unused });
-  expect(asItsAgent(["git", "status"], undefined, "/w")).toEqual({ cmd: ["git", "status"] });
+  expect(asItsAgent(["git", "status"], undefined, "/w")).toEqual({ cmd: ["git", "status"], cwd: "/w" });
 });
 
 test("the client goes around what runs as the agent: its limits and priority are the command's, not the client's", () => {

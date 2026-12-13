@@ -98,14 +98,17 @@ export function getUnderAs(agent: string, args: readonly string[]): string[] | n
 
 /**
  * `cmd` as `agent` runs it: behind the client where boot found the helper, unchanged otherwise. The pid file, when
- * there is one, is the caller's to `trackCommand` once it has the client's pid.
+ * there is one, is the caller's to `trackCommand` once it has the client's pid. `cwd`: where the process the daemon
+ * starts starts. Behind the client that is `/`, and the helper, which makes the agent's own folder where it is not
+ * yet, takes the command where it was asked: started in that folder itself, a coding CLI messaged the moment its
+ * agent was made failed before the helper made it, and was said not to be installed.
  */
-export function asItsAgent(cmd: string[], agent: string | undefined, cwd: string | undefined): { cmd: string[]; pidFile?: string } {
-  if (!through || !agent) return { cmd };
+export function asItsAgent(cmd: string[], agent: string | undefined, cwd: string | undefined): { cmd: string[]; pidFile?: string; cwd: string | undefined } {
+  if (!through || !agent) return { cmd, cwd };
   refuseGone(agent);
   made += 1;
   const pidFile = join(tmpdir(), `nouride-command-${process.pid}-${made}.pid`);
-  return { cmd: [...through.prefix(agent, cwd, pidFile), ...cmd], pidFile };
+  return { cmd: [...through.prefix(agent, cwd, pidFile), ...cmd], pidFile, cwd: "/" };
 }
 
 /** The client `clientPid` writes its command's pid to `pidFile`. Forgotten, and the file removed, by `untrackCommand`. */
