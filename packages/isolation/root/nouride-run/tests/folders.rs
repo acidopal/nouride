@@ -1084,3 +1084,19 @@ fn what_the_agent_made_keeps_no_entry_it_set_itself_once_handed_over() {
         }
     }
 }
+
+#[test]
+fn a_default_acl_the_person_set_that_names_nobody_is_still_there_after_the_grant_goes() {
+    let world = world_or_skip!();
+    let dir = project("own-default");
+    let others_read = [(0x01, 7, u32::MAX), (0x04, 5, u32::MAX), (0x20, 4, u32::MAX)];
+    set_acl(&dir, "default", &others_read);
+    assert!(ok(&world.grant("fy", &dir, false)));
+    assert!(ok(&world.revoke("fy", &dir)));
+    assert!(ok(&as_user(PERSON, &format!("umask 077; echo p > {dir}/after.txt"))));
+    assert_eq!(
+        mode(&format!("{dir}/after.txt")) & 0o007,
+        0o004,
+        "a file the person makes there is as their own default ACL says, not their umask"
+    );
+}

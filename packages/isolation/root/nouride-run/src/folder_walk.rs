@@ -167,7 +167,9 @@ impl Walk<'_> {
                 if let (Some(service), false) = (who.service, kept.service_default) {
                     left = left.without_user(service);
                 }
-                if !left.names_anyone() {
+                // Taken off whole only where it is what a grant starts one from: one the person set that names nobody
+                // (`setfacl -d -m o::r`) is theirs, and stays.
+                if !left.names_anyone() && left == left_access(fd, &st)?.base().under_umask(who.umask) {
                     acl::remove_default(fd)?;
                     changed = true;
                 } else if left != default {
@@ -253,6 +255,13 @@ impl Walk<'_> {
             }
         }
     }
+}
+
+/// The access ACL an open file has now, read again after it was written.
+fn left_access(fd: RawFd, st: &libc::stat) -> std::io::Result<Acl> {
+    let mut now = *st;
+    check(unsafe { libc::fstat(fd, &mut now) })?;
+    acl::access_of(fd, now.st_mode)
 }
 
 /// What the agent made, its ACLs made again as they would be had the owner made it there, with the rights it has now:
