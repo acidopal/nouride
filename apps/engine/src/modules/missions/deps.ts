@@ -107,6 +107,8 @@ export interface MissionsDeps {
   check: (mission: Mission) => Promise<CheckResult>;
   /** Why a check would not run unattended, as the gate answers for its agent — or null. Asked at the start (`start.ts`). */
   checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null;
+  /** Why a check is a sentence, not a command, its first word looked for on its agent's PATH — or null (`checks.ts` `proseCheck`). */
+  checkProse?: (request: { agentId: string }, command: string) => string | null;
   /** A brief file's text as the daemon reads it, for the English check at start (0.8.8); null where it cannot. */
   readBrief?: (path: string) => string | null;
   /** A mission changed status — the event stream's row (`mission`). */

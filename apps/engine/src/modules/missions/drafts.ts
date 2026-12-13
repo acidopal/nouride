@@ -137,7 +137,14 @@ export function changedDraft(
   mission: Mission,
   change: DraftChange,
   editor: DraftEditor,
-  deps: { exists: (agentId: string) => boolean; store: Pick<MissionsPort, "get">; now: number; ownFolder: string; checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null },
+  deps: {
+    exists: (agentId: string) => boolean;
+    store: Pick<MissionsPort, "get">;
+    now: number;
+    ownFolder: string;
+    checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null;
+    checkProse?: (request: Pick<StartRequest, "agentId">, command: string) => string | null;
+  },
 ): { mission: Mission; changed: string[] } | { refused: string } {
   if (!isDraft(mission)) return { refused: `Mission ${shortId(mission.id)} has started; a running mission's goal and checks stay as they are. Tell it something instead.` };
   const next: Mission = { ...mission, checks: [...mission.checks], limits: { ...mission.limits } };
@@ -227,6 +234,7 @@ export function changedDraft(
     store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0 },
     now: deps.now,
     ...(deps.checkRefusal ? { checkRefusal: deps.checkRefusal } : {}),
+    ...(deps.checkProse ? { checkProse: deps.checkProse } : {}),
   });
   if (refused) return { refused };
   next.updatedAt = deps.now;
