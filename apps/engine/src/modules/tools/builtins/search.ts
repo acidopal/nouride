@@ -246,10 +246,6 @@ export const grepTool: Tool = {
         // Never through a link out of the folder: the glob lists none, and this holds if it ever did. A person's
         // folder given to an agent can hold one to anywhere its owner reads.
         if (!named && !within(root, absolute)) continue;
-        // Searched as `read` would show them: Nouride's own secrets not at all, other credential files
-        // with their values hidden — so a pattern cannot find a secret one guessed character at a time.
-        const kind = credentialKind(absolute);
-        if (kind === "own") continue;
         // Opened once and read through what was opened, beneath the folders it may read: a link swapped in after the
         // walk listed it is never followed. Gone, moved, unreadable or binary: simply not a match.
         let text: string;
@@ -260,11 +256,16 @@ export const grepTool: Tool = {
             // Skipped rather than truncated: a match at byte 900,000 of a minified bundle is not something anyone asked
             // for, and reading it costs the whole file. Not the file `path` names: that one was asked for.
             if (opened.isDirectory || opened.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) continue;
+            // Searched as `read` would show them, decided on the file as opened: Nouride's own secrets not at all,
+            // other credential files with their values hidden, so a pattern cannot find a secret guessed a
+            // character at a time.
+            const kind = credentialKind(opened.at);
+            if (kind === "own") continue;
             text = new TextDecoder().decode(readBeneath(opened));
+            if (kind) text = maskCredentials(opened.at, text).text;
           } finally {
             closeBeneath(opened);
           }
-          if (kind) text = maskCredentials(absolute, text).text;
         } catch {
           continue;
         }

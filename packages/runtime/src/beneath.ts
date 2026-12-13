@@ -8,9 +8,12 @@
  * inode). Anything else is refused as moved while it was read.
  */
 
-import { closeSync, constants, fstatSync, openSync, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, read, readlinkSync, readSync, realpathSync, statSync } from "node:fs";
 import { relative } from "node:path";
 import { escapes } from "./path.ts";
+
+/** Why no file is read on a Linux whose `/proc` this process cannot read. */
+export const PROC_UNREADABLE = "Files are read only where /proc/self/fd says where each one is, and /proc is not mounted or not readable for Nouride here: mount /proc to read files.";
 
 /** A file opened beneath a root: its descriptor, and what it was when opened. Closed with `closeBeneath`. */
 export interface Beneath {
@@ -21,10 +24,18 @@ export interface Beneath {
   at: string;
 }
 
-/** Where the file open on `fd` is now, or null where that cannot be said. `path` is the one it was opened by. */
-function openedAt(fd: number, path: string): string | null {
+/**
+ * Where the file open on `fd` is now, or null where that cannot be said. `path` is the one it was opened by. On Linux
+ * without a readable `/proc` nothing can be said of any file: that is thrown in its own words, never said as a link put
+ * where a file was, which sent an agent looking for a link that was not there.
+ */
+function openedAt(fd: number, path: string, open: string): string | null {
+  if (process.platform === "linux" && !existsSync(open)) {
+    closeSync(fd);
+    throw new Error(PROC_UNREADABLE);
+  }
   try {
-    if (process.platform === "linux") return readlinkSync(`/proc/self/fd/${fd}`);
+    if (process.platform === "linux") return readlinkSync(`${open}/${fd}`);
     const now = realpathSync.native(path);
     const opened = fstatSync(fd);
     const there = statSync(now);
@@ -45,9 +56,10 @@ function realRoot(root: string): string {
 /**
  * `path`, already resolved inside one of `roots`, opened to read and confirmed beneath one of them as it was opened:
  * `missing` where nothing is there, `moved` where a link stands where it was or what was opened is outside them all.
- * Any other failure (no right to read it) is thrown, as a read by path threw it.
+ * Any other failure (no right to read it, no `/proc` to say where it is) is thrown, as a read by path threw it. `open`:
+ * where the kernel lists what this process has open (Linux).
  */
-export function openBeneath(roots: readonly string[], path: string): Beneath | "missing" | "moved" {
+export function openBeneath(roots: readonly string[], path: string, open = "/proc/self/fd"): Beneath | "missing" | "moved" {
   let fd: number;
   try {
     // Never waiting on a pipe or a device that never answers: nothing there is a file to read.
@@ -58,7 +70,7 @@ export function openBeneath(roots: readonly string[], path: string): Beneath | "
     if (code === "ELOOP") return "moved";
     throw err;
   }
-  const at = openedAt(fd, path);
+  const at = openedAt(fd, path, open);
   if (!at || !roots.some((root) => !escapes(relative(realRoot(root), at)))) {
     closeSync(fd);
     return "moved";
@@ -68,11 +80,12 @@ export function openBeneath(roots: readonly string[], path: string): Beneath | "
 }
 
 /**
- * `path`, resolved when it was checked (links followed), opened again as exactly that file: `moved` where what is opened
- * now is anywhere else, a folder on the way made a link since. For a path kept and read later, a picture `read` opened.
+ * `path`, resolved when it was checked (links followed), opened again as exactly that file, and only where it is still
+ * beneath one of `roots`: `moved` where what is opened now is anywhere else, a folder on the way made a link since, or
+ * where it is no longer in the folders read. For a path kept and read later, a picture `read` opened.
  */
-export function openExactly(path: string): Beneath | "missing" | "moved" {
-  const opened = openBeneath([path], path);
+export function openExactly(roots: readonly string[], path: string): Beneath | "missing" | "moved" {
+  const opened = openBeneath(roots, path);
   if (typeof opened === "string") return opened;
   if (opened.at !== path) {
     closeSync(opened.fd);
@@ -91,6 +104,14 @@ export function readBeneath(opened: Beneath, start = 0, length = Math.max(0, ope
     read += got;
   }
   return new Uint8Array(bytes.buffer, bytes.byteOffset, read);
+}
+
+/** `length` bytes from `start`, read through the descriptor without holding the process while the disk answers. */
+export function readBeneathLater(opened: Beneath, start: number, length: number): Promise<Uint8Array> {
+  return new Promise((done, failed) => {
+    const bytes = Buffer.alloc(length);
+    read(opened.fd, bytes, 0, length, start, (err, got) => (err ? failed(err) : done(new Uint8Array(bytes.buffer, bytes.byteOffset, got))));
+  });
 }
 
 export function closeBeneath(opened: Beneath): void {

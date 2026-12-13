@@ -68,6 +68,11 @@ export interface ResolveImagesOptions {
   fit?: ImageFit;
   /** The zone a picture's line gives its time in: the daemon's, as every other time the agent reads. */
   timeZone?: string;
+  /**
+   * The folders the agent reads now: a picture `read` opened is loaded only where it is still beneath one of them, as
+   * exactly the file it was. Without them none is loaded: a path kept in a conversation is never trusted alone.
+   */
+  readRoots?: readonly string[];
 }
 
 /**
@@ -130,7 +135,7 @@ export async function resolveImages(
             remainingBytes: maxBytes - bytes,
             maxBytesEach: options.maxBytesEach,
             fit: options.fit,
-            exact: opened,
+            ...(opened ? { within: options.readRoots ?? [] } : {}),
           });
 
       if (!resolved || "over" in resolved) {
@@ -240,15 +245,16 @@ function tooLargeLine(name: string | undefined, size: { width: number; height: n
 async function loadImage(
   path: string,
   mimeType: string,
-  limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit; exact?: boolean },
+  limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit; within?: readonly string[] },
 ): Promise<{ data: string; mimeType: string; bytes: number } | { unsendable: string } | { tooLarge: { width: number; height: number } } | { over: true } | null> {
   /**
-   * A picture an agent opened with `read` is read later, here, by the path `read` resolved: opened as exactly that path
-   * and read through what was opened, so a link put there since is never followed to another file.
+   * A picture an agent opened with `read` is read later, here, by the path `read` checked: opened as exactly that path,
+   * only where it is still in the folders the agent reads (`within`), and read through what was opened, so a link put
+   * there since is never followed to another file.
    */
   let opened: ReturnType<typeof openExactly> | null = null;
-  if (limits.exact) {
-    opened = openExactly(path);
+  if (limits.within) {
+    opened = openExactly(limits.within, path);
     if (typeof opened === "string") return null;
   }
   try {

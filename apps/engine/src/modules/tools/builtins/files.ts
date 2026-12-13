@@ -10,6 +10,7 @@ import { given } from "@/modules/tools/arguments.ts";
 import { agentCommandsHaveOwnUsers, basename, closeBeneath, dirname, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, realPath, resolveWithin, type Beneath } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
+import { CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
@@ -275,8 +276,6 @@ async function readOne(
   images?: ReadImages,
 ): Promise<ToolResult> {
     const path = resolve(ctx, rawPath, "path", "read");
-    // Nouride's own secrets are refused; any other credential file is read with its values hidden.
-    if (credentialKind(path) === "own") return fail(ownSecretRefusal(rawPath));
     // Opened once, and read through what was opened: a link swapped in after the check is never followed.
     const opened = openBeneath(rootsFor(ctx, "read"), path);
     if (opened === "missing") return fail(`No such file: ${rawPath}`);
@@ -288,13 +287,19 @@ async function readOne(
     }
 }
 
-/** What `readOne` opened, read: every guard on the file as opened, never on the path again. */
+/**
+ * What `readOne` opened, read: every guard decided on the file as opened (`at`, where the kernel has it), never on the
+ * path checked before the open, which a folder swapped for a link in between made another file.
+ */
 async function readOpened(opened: Beneath, path: string, rawPath: string, args: Record<string, unknown>, ctx: ToolContext, images?: ReadImages): Promise<ToolResult> {
     const stat = { size: opened.size };
+    const at = opened.at;
+    // Nouride's own secrets are refused; any other credential file is read with its values hidden.
+    if (credentialKind(at) === "own") return fail(ownSecretRefusal(rawPath));
     if (opened.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
     // A picture is looked at, not decoded — before the text ceiling, which a screenshot is usually over.
-    const picture = images ? viewableImage(path) : null;
-    if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
+    const picture = images ? viewableImage(at) : null;
+    if (images && picture) return await lookAt(images, ctx, { path, at, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
     const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;
@@ -332,7 +337,7 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
      * Checked after the size guard so a 40 MB PDF still gets the size message, which is the more
      * actionable of the two.
      */
-    const document = documentKindFor(path);
+    const document = documentKindFor(at);
     if (document) return fail(documentReadMessage(rawPath, document));
 
     /**
@@ -346,31 +351,25 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
       return fail(binaryReadMessage(rawPath));
     }
 
-    const { text, note } = maskCredentials(path, new TextDecoder().decode(readBeneath(opened)));
     // Recorded even for a partial read: an agent that has seen part of a file has enough context to
     // know it is replacing something, which is the judgement the write guard is protecting.
     markRead(ctx.agentId, path);
-
+    // A credential file is masked whole before any window is cut from it: a private key's lines are hidden by its whole
+    // block, which a window starting inside it would not hold. Such a file is small; any other is read a piece at a time.
+    const whole = () => maskCredentials(at, new TextDecoder().decode(readBeneath(opened)));
     if (!windowed) {
+      const { text, note } = whole();
       return ok(`${text}${note}`, { bytes: stat.size });
     }
-
-    const lines = text.split("\n");
-    const slice = lines.slice(offset - 1, limit === undefined ? undefined : offset - 1 + limit);
-    const joined = slice.join("\n");
-
-    // A window with no `limit` on a huge file is still a whole-file read in disguise. Capped on the
-    // returned bytes rather than refused, because the offset says the agent knows where it is going.
-    if (joined.length > MAX_READ_BYTES) {
-      const kept = joined.slice(0, MAX_READ_BYTES);
-      const keptLines = kept.split("\n").length;
-      return ok(
-        `${kept}\n[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${keptLines} lines; continue with offset ${offset + keptLines - 1}]`,
-        { lines: keptLines, totalLines: lines.length, truncated: true },
-      );
+    if (credentialKind(at) !== null && stat.size > CREDENTIAL_FILE_BYTES) return fail(`${rawPath} is ${Math.round(stat.size / 1024)}KB, too big for a credential file to be read here.`);
+    const masked = credentialKind(at) !== null ? whole() : null;
+    const window = masked ? windowOfText(masked.text, offset, limit, MAX_READ_BYTES) : await readWindow(opened, offset, limit, MAX_READ_BYTES);
+    const total = window.total === null ? {} : { totalLines: window.total };
+    if (window.cut) {
+      const cut = `[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${window.lines} lines; continue with offset ${offset + window.lines - 1}]`;
+      return ok(`${window.text}\n${cut}`, { lines: window.lines, ...total, truncated: true });
     }
-
-    return ok(`${joined}${note}`, { lines: slice.length, totalLines: lines.length });
+    return ok(`${window.text}${masked?.note ?? ""}`, { lines: window.lines, ...total });
 }
 
 /** Headings and notes around the files of a batch, kept out of what the files themselves may use. */
