@@ -168,6 +168,7 @@ nouride agent folder add <id> <path> [--read-only]   # a folder it works in besi
 nouride agent folder rm  <id> <path>                 # taken away, its rights with it, wherever the folder was moved
 nouride agent folder rm  <id> <path> --now-at <path> # moved and not found: where it is now
 nouride agent folder rm  <id> <path> --gone          # moved and not found: it was deleted
+nouride agent folder rm  <id> <path> --drive-gone    # on a drive not connected that is gone for good
 nouride agent folder list <id>                       # its folders, and whether each reaches
 nouride acp [--agent <id>]        # an agent in Zed or another ACP editor; the editor runs this
 ```

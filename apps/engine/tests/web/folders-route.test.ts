@@ -46,7 +46,7 @@ const helper: FolderHelper = {
     return answer.grant;
   },
   revoke: async (agentId, path, now) => {
-    asked.push(`revoke ${agentId} ${path}${!now ? "" : "at" in now ? ` now-at ${now.at}` : " gone"}`);
+    asked.push(`revoke ${agentId} ${path}${!now ? "" : "at" in now ? ` now-at ${now.at}` : "driveGone" in now ? " drive-gone" : " gone"}`);
     return answer.revoke;
   },
   look: async () => ({ how: "folder", folder: project, has: null }),
@@ -245,7 +245,7 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   test("a folder on a drive not connected is said so, and Remove keeps it until the drive is back", async () => {
     await add(project);
     answer.list = [{ path: project, access: "write", stuck: 0, moved: false, offline: true }];
-    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again.`;
+    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead (--drive-gone).`;
     expect((await list()).folders).toEqual([{ path: project, access: "write", state: "offline", said, fix: null }]);
     answer.revoke = { how: "offline" };
     const kept = await remove(project);
@@ -286,6 +286,11 @@ describe("where each agent is its own user, the helper lets it in, then its pack
     expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1`)).status).toBe(200);
     expect(asked.at(-1)).toBe(`revoke nix ${project} gone`);
     expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&gone=1&now-at=%2Fsrv`)).status).toBe(400);
+    // A drive gone for good, said so: passed on as that; with another of them, no request.
+    await add(project);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&drive-gone=1`)).status).toBe(200);
+    expect(asked.at(-1)).toBe(`revoke nix ${project} drive-gone`);
+    expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&drive-gone=1&gone=1`)).status).toBe(400);
     expect((await call("DELETE", `/agents/nix/folders?path=${encodeURIComponent(project)}&now-at=srv`)).status).toBe(400);
   });
 

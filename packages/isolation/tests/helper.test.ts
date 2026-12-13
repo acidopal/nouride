@@ -95,6 +95,7 @@ describe("the client's command line", () => {
     // Where the person says a moved folder is now, or that it is gone.
     expect(revokeCommand(users, "nouva", "/srv/data", { at: "/srv/data 2026" }).slice(-6)).toEqual(["--agent", "nouva", "--now-at", "/srv/data 2026", "--", "/srv/data"]);
     expect(revokeCommand(users, "nouva", "/srv/data", { gone: true }).slice(-5)).toEqual(["--agent", "nouva", "--gone", "--", "/srv/data"]);
+    expect(revokeCommand(users, "nouva", "/mnt/usb/photos", { driveGone: true }).slice(-5)).toEqual(["--agent", "nouva", "--drive-gone", "--", "/mnt/usb/photos"]);
     expect(lookCommand(users, "nouva", "/home/peb/projects/app/x.ts")[1]).toBe("look");
 
     expect(grantOf({ exitCode: 0, stdout: "given changed=12 left=1\nfolder=/home/peb/my projects\n", stderr: "" })).toEqual({

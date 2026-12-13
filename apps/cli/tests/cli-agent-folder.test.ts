@@ -43,16 +43,20 @@ describe("nouride agent folder rm, for a folder moved", () => {
     await folderCommand(client, ["rm", "nix", "/home/peb/projects", "--now-at", "/home/peb/old projects"]);
     await folderCommand(client, ["rm", "--gone", "nix", "/home/peb/projects"]);
     await folderCommand(client, ["rm", "nix", "/home/peb/projects", "--now-at", "moved"]);
+    await folderCommand(client, ["rm", "nix", "/mnt/usb/photos", "--drive-gone"]);
     expect(client.dels).toEqual([
       "/agents/nix/folders?path=%2Fhome%2Fpeb%2Fprojects&now-at=%2Fhome%2Fpeb%2Fold%20projects",
       "/agents/nix/folders?path=%2Fhome%2Fpeb%2Fprojects&gone=1",
       `/agents/nix/folders?path=%2Fhome%2Fpeb%2Fprojects&now-at=${encodeURIComponent(`${process.cwd()}/moved`)}`,
+      "/agents/nix/folders?path=%2Fmnt%2Fusb%2Fphotos&drive-gone=1",
     ]);
   });
 
   test("both, neither value, or with add or list, is no request", async () => {
     const client = fakeClient();
     expect(await refused(() => folderCommand(client, ["rm", "nix", "/p", "--now-at", "/q", "--gone"]))).toBe(true);
+    expect(await refused(() => folderCommand(client, ["rm", "nix", "/p", "--gone", "--drive-gone"]))).toBe(true);
+    expect(await refused(() => folderCommand(client, ["add", "nix", "/p", "--drive-gone"]))).toBe(true);
     expect(await refused(() => folderCommand(client, ["rm", "nix", "/p", "--now-at"]))).toBe(true);
     expect(await refused(() => folderCommand(client, ["add", "nix", "/p", "--gone"]))).toBe(true);
     expect(await refused(() => folderCommand(client, ["list", "nix", "--now-at", "/q"]))).toBe(true);

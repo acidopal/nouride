@@ -82,7 +82,7 @@ function serve(options: Served = {}): { calls: Call[]; reads: () => number } {
     if (method === "DELETE" && options.lost && !url.searchParams.has("now-at") && !url.searchParams.has("gone")) {
       return json({ error: "/srv/old, which Nova was let into, was moved and is not found", plain: "/srv/old was moved since Nova was let into it, and is not found. Say where it is now, or that it was deleted." }, 409);
     }
-    if (method === "DELETE" && options.offline) {
+    if (method === "DELETE" && options.offline && !url.searchParams.has("drive-gone")) {
       return json({ error: "/mnt/nas/photos is on a drive that is not connected now", plain: "/mnt/nas/photos is on a drive that is not connected now. Connect it, then press Remove again." }, 409);
     }
     const body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -201,6 +201,21 @@ describe("an agent's folders", () => {
     await eventually(() => text(host).includes("Connect it, then press Remove again."), 2_000, "the refusal");
     expect(host.querySelector('form[aria-label="Where /mnt/nas/photos is now"]')).toBeNull();
     expect(text(host)).not.toContain("It was deleted");
+  });
+
+  test("a drive not connected may be said to be gone for good, and only then is its folder let go", async () => {
+    const offline = { path: "/mnt/nas/photos", access: "write", state: "offline", said: "/mnt/nas/photos is on a drive that is not connected now.", fix: null };
+    const served = serve({ folders: [...FOLDERS, offline], offline: true });
+    const host = await mount();
+    await eventually(() => rows(host).length === 5, 2_000, "the rows");
+    expect(text(host)).not.toContain("The drive is gone for good");
+    button(host, "Remove /mnt/nas/photos")!.click();
+    const asked = () => host.querySelector<HTMLElement>('[aria-label="Whether the drive of /mnt/nas/photos is gone for good"]');
+    await eventually(() => asked() !== null, 2_000, "the question");
+    expect(asked()!.textContent).toContain("Only if it died or was wiped");
+    button(asked()!, "The drive is gone for good")!.click();
+    await eventually(() => served.calls.some((call) => call.path.endsWith("&drive-gone=1")), 2_000, "the removal said the drive is gone");
+    expect(served.calls.map((call) => call.path).filter((path) => path.startsWith("/api/control/agents/nova/folders?"))).toEqual(["/api/control/agents/nova/folders?path=%2Fmnt%2Fnas%2Fphotos", "/api/control/agents/nova/folders?path=%2Fmnt%2Fnas%2Fphotos&drive-gone=1"]);
   });
 
   test("with no folders it says the agent works in its own alone", async () => {

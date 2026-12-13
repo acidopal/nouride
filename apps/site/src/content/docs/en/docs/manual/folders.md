@@ -100,6 +100,16 @@ press Remove again. A disk plugged in again at another port, or a share mounted 
 knows a disk by its UUID and a share by where it is mounted from. It cannot be said to be deleted while the drive is
 away, and the agent is not deleted until it is taken back: back, the drive would bring the agent's rights back with it.
 
+A drive that will never come back (it died, or was wiped) can be said to be gone for good: after Remove has said it is
+not connected, the row offers **The drive is gone for good**, and from a terminal:
+
+```bash
+nouride agent folder rm nouva /mnt/usb/photos --drive-gone
+```
+
+Its line goes, and the agent can be deleted. Say it only of a drive that is really gone: one that comes back still
+carries the agent's rights on that folder. It is refused while the drive is connected.
+
 The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
 asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this
 page does not refuse, though never into root's or the system's.

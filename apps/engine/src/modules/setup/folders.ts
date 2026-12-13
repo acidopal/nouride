@@ -42,7 +42,7 @@ export type { FolderAccess };
  * Where a folder to take away is now, where it is not where it was given and the helper did not find it: where the
  * person says it is (`at`), or `gone`, deleted.
  */
-export type FolderNow = { at: string } | { gone: true };
+export type FolderNow = { at: string } | { gone: true } | { driveGone: true };
 
 /** The root helper's word, as `boot/agent-folders.ts` reads it. */
 export interface FolderHelper {

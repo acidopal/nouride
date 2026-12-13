@@ -107,6 +107,16 @@ tetap drive yang sama: helper mengenali disk dari UUID-nya dan share dari sumber
 sudah dihapus selama drive-nya gak ada, dan agent-nya gak bisa dihapus sampai folder itu diambil kembali: begitu
 drive-nya balik, hak agent itu ikut balik.
 
+Drive yang gak bakal balik lagi (rusak, atau sudah di-wipe) bisa dibilang hilang untuk selamanya: setelah Remove bilang
+drive-nya gak terhubung, barisnya menawarkan **The drive is gone for good**, dan dari terminal:
+
+```bash
+nouride agent folder rm nouva /mnt/usb/photos --drive-gone
+```
+
+Barisnya hilang, dan agent-nya bisa dihapus. Bilang begitu cuma untuk drive yang memang sudah gak ada: drive yang balik
+lagi masih membawa hak agent itu di folder tersebut. Ditolak selama drive-nya terhubung.
+
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
 milik seseorang mana pun yang gak ditolak di halaman ini, tapi gak pernah ke milik root atau sistem.

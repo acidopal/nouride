@@ -117,13 +117,14 @@ export function grantCommand(users: AgentUsers, agent: string, path: string, rea
 
 /**
  * Where a folder to take back is now, where it is not where it was given and the helper did not find it: where the
- * person says it is (`at`, taken back there only if it is that folder), or `gone`, deleted.
+ * person says it is (`at`, taken back there only if it is that folder), `gone`, deleted, or on a drive gone for good
+ * (`driveGone`: one that died or was wiped, let go while it is not connected).
  */
-export type FolderNow = { at: string } | { gone: true };
+export type FolderNow = { at: string } | { gone: true } | { driveGone: true };
 
 /** The command that takes a folder given back (`op: revoke`), wherever it is now (`folders.rs`). */
 export function revokeCommand(users: AgentUsers, agent: string, path: string, now?: FolderNow): string[] {
-  const said = !now ? [] : "at" in now ? ["--now-at", now.at] : ["--gone"];
+  const said = !now ? [] : "at" in now ? ["--now-at", now.at] : "driveGone" in now ? ["--drive-gone"] : ["--gone"];
   return [users.binary, "revoke", ...where(users), "--agent", agent, ...said, "--", path];
 }
 

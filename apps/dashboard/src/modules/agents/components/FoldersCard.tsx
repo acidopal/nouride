@@ -38,17 +38,21 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
   });
   // The folder whose Remove found it moved and not found, asked where it is now.
   const [asking, setAsking] = useState<string | null>(null);
+  // The folder whose Remove found its drive not connected: asked whether that drive is gone for good.
+  const [driveAway, setDriveAway] = useState<string | null>(null);
   const [where, setWhere] = useState("");
   const remove = useMutation({
-    mutationFn: ({ folder, now }: { folder: AgentFolder; now?: { at: string } | { gone: true } }) => api.removeAgentFolder(agentId, folder.path, now),
+    mutationFn: ({ folder, now }: { folder: AgentFolder; now?: { at: string } | { gone: true } | { driveGone: true } }) => api.removeAgentFolder(agentId, folder.path, now),
     onSuccess: async (answer) => {
       setAsking(null);
+      setDriveAway(null);
       setWhere("");
       saved(answer, answer.said);
       await refresh();
     },
     onError: (error, { folder }) => {
       if (folder.state === "moved" && error instanceof ApiError && error.status === 409) setAsking(folder.path);
+      if (folder.state === "offline" && error instanceof ApiError && error.status === 409) setDriveAway(folder.path);
     },
   });
 
@@ -125,6 +129,14 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
                       </button>
                     </div>
                   </form>
+                ) : null}
+                {driveAway === folder.path && editable ? (
+                  <div className="basis-full space-y-2 pl-7" role="group" aria-label={`Whether the drive of ${folder.path} is gone for good`}>
+                    <p className="text-xs text-base-content/70">Only if it died or was wiped: back, it would bring {who}'s rights on it back with it.</p>
+                    <button type="button" className="btn btn-outline btn-xs rounded-full" disabled={remove.isPending} onClick={() => remove.mutate({ folder, now: { driveGone: true } })}>
+                      The drive is gone for good
+                    </button>
+                  </div>
                 ) : null}
               </li>
             ))}

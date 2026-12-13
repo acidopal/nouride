@@ -57,7 +57,7 @@ export function movedSentence(name: string, path: string): string {
  * back would bring the agent's rights back with it. Remove tries again once it is.
  */
 export function offlineSentence(name: string, path: string): string {
-  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again.`;
+  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead (--drive-gone).`;
 }
 
 /** Looked for and not found: nothing changed, and the person says where it is now, or that it was deleted. */

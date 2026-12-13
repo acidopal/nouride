@@ -3,7 +3,7 @@ import { DIM, GREEN, RESET, YELLOW, emit, say, usageError } from "@nouride/cli-k
 import type { Client } from "@nouride/cli-kit";
 import type { AgentFolders, FolderChanged } from "@nouride/wire";
 
-const USAGE = "Usage: nouride agent folder add <id> <path> [--read-only] | rm <id> <path> [--now-at <path> | --gone] | list <id>";
+const USAGE = "Usage: nouride agent folder add <id> <path> [--read-only] | rm <id> <path> [--now-at <path> | --gone | --drive-gone] | list <id>";
 
 /**
  * `nouride agent folder add|rm|list`: the folders an agent works in beside its own, as its Folders card does it — let
@@ -13,19 +13,21 @@ const USAGE = "Usage: nouride agent folder add <id> <path> [--read-only] | rm <i
 export async function folderCommand(client: Client, args: string[]): Promise<void> {
   const readOnly = args.includes("--read-only");
   const gone = args.includes("--gone");
+  const driveGone = args.includes("--drive-gone");
   // Where a folder moved and not found is now: `rm`'s alone, as is `--gone`.
   const atFlag = args.indexOf("--now-at");
   const nowAt = atFlag >= 0 ? args[atFlag + 1] : undefined;
-  const [verb, id, path] = args.filter((arg, i) => arg !== "--read-only" && arg !== "--gone" && (atFlag < 0 || (i !== atFlag && i !== atFlag + 1)));
+  const [verb, id, path] = args.filter((arg, i) => arg !== "--read-only" && arg !== "--gone" && arg !== "--drive-gone" && (atFlag < 0 || (i !== atFlag && i !== atFlag + 1)));
   if (verb !== "add" && verb !== "rm" && verb !== "list") usageError(verb ? `\`nouride agent folder\` has no "${verb}".` : "Add, remove or list?", USAGE);
   if (!id) usageError("Which agent?", USAGE);
   if (atFlag >= 0 && !nowAt) usageError("Where is the folder now?", USAGE);
-  if ((atFlag >= 0 || gone) && verb !== "rm") usageError("--now-at and --gone say where a folder that is taken away went.", USAGE);
+  if ((atFlag >= 0 || gone || driveGone) && verb !== "rm") usageError("--now-at, --gone and --drive-gone say where a folder that is taken away went.", USAGE);
+  if ([atFlag >= 0, gone, driveGone].filter(Boolean).length > 1) usageError("Say one of them: --now-at <path>, --gone, or --drive-gone.", USAGE);
   if (nowAt && gone) usageError("Where it is now, or gone: one of the two.", USAGE);
   if (verb === "list") return list(client, id);
   if (!path) usageError("Which folder?", USAGE);
   const full = resolve(process.cwd(), expandHome(path));
-  const now = nowAt ? `&now-at=${encodeURIComponent(resolve(process.cwd(), expandHome(nowAt)))}` : gone ? "&gone=1" : "";
+  const now = nowAt ? `&now-at=${encodeURIComponent(resolve(process.cwd(), expandHome(nowAt)))}` : gone ? "&gone=1" : driveGone ? "&drive-gone=1" : "";
   const answer =
     verb === "add"
       ? await client.post<FolderChanged>(`/agents/${id}/folders`, { path: full, access: readOnly ? "read" : "write" })
