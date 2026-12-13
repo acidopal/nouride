@@ -45,8 +45,11 @@ again.
 
 ## What a folder given changes
 
-On a Linux install from the installer, each agent runs its commands as its own user, `nr-<agent>`. Adding a folder
-lets that user in, and nothing else changes:
+On a Linux install from the installer, each agent runs its commands as its own user, `nr-<agent>`, under a number
+of its own that is never given to anything again: from 65536 to 99999, or, in a container given only 65536 ids (an
+unprivileged LXC), from 60706 to 61183, which is 478 agents made in all over the machine's life. Past that, a new
+agent's command is refused with "no number is left in 60706..=61183 for another agent's user". Adding a folder lets
+that user in, and nothing else changes:
 
 - the agent's user gets read and write (or read) on the folder and what you own in it, and the same for what is
   made in it later;
@@ -107,8 +110,9 @@ not connected, the row offers **The drive is gone for good**, and from a termina
 nouride agent folder rm nouva /mnt/usb/photos --drive-gone
 ```
 
-Its line goes, and the agent can be deleted. Say it only of a drive that is really gone: one that comes back still
-carries the agent's rights on that folder. It is refused while the drive is connected.
+Its row goes, and the agent can be deleted. Say it only of a drive that is really gone: one that comes back after
+all still carries the agent's rights on that folder, and the row shows again, to be removed then. It is refused while
+the drive is connected.
 
 The helper answers Nouride's own user and root only, and it cannot see who answered an approval: the question is
 asked by the daemon. So a daemon that someone had taken over could let an agent into any folder of a person's this

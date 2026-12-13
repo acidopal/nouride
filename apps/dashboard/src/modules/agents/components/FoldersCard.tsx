@@ -132,7 +132,7 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
                 ) : null}
                 {driveAway === folder.path && editable ? (
                   <div className="basis-full space-y-2 pl-7" role="group" aria-label={`Whether the drive of ${folder.path} is gone for good`}>
-                    <p className="text-xs text-base-content/70">Only if it died or was wiped: back, it would bring {who}'s rights on it back with it.</p>
+                    <p className="text-xs text-base-content/70">Only if it died or was wiped. Back after all, the folder shows here again, {who}'s rights on it working, to be removed then.</p>
                     <button type="button" className="btn btn-outline btn-xs rounded-full" disabled={remove.isPending} onClick={() => remove.mutate({ folder, now: { driveGone: true } })}>
                       The drive is gone for good
                     </button>

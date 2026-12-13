@@ -46,8 +46,11 @@ dari card atau CLI gak ditanya lagi.
 
 ## Apa yang berubah saat folder diberikan
 
-Di instalasi Linux dari installer, tiap agent menjalankan perintahnya sebagai user-nya sendiri, `nr-<agent>`.
-Menambahkan folder mengizinkan user itu masuk, dan gak ada yang lain yang berubah:
+Di instalasi Linux dari installer, tiap agent menjalankan perintahnya sebagai user-nya sendiri, `nr-<agent>`, dengan
+nomor sendiri yang gak pernah dikasih ke apa pun lagi: dari 65536 sampai 99999, atau, di container yang cuma dikasih
+65536 id (LXC unprivileged), dari 60706 sampai 61183, yaitu total 478 agent sepanjang umur mesin itu. Lewat dari itu,
+perintah agent baru ditolak dengan "no number is left in 60706..=61183 for another agent's user". Menambahkan folder
+mengizinkan user itu masuk, dan gak ada yang lain yang berubah:
 
 - user agent mendapat read dan write (atau read) pada folder itu dan apa yang kamu miliki di dalamnya, begitu juga
   untuk apa yang dibuat di dalamnya nanti;
@@ -114,8 +117,9 @@ drive-nya gak terhubung, barisnya menawarkan **The drive is gone for good**, dan
 nouride agent folder rm nouva /mnt/usb/photos --drive-gone
 ```
 
-Barisnya hilang, dan agent-nya bisa dihapus. Bilang begitu cuma untuk drive yang memang sudah gak ada: drive yang balik
-lagi masih membawa hak agent itu di folder tersebut. Ditolak selama drive-nya terhubung.
+Barisnya hilang, dan agent-nya bisa dihapus. Bilang begitu cuma untuk drive yang memang sudah gak ada: drive yang
+ternyata balik lagi masih membawa hak agent itu di folder tersebut, dan barisnya muncul lagi untuk di-Remove saat itu.
+Ditolak selama drive-nya terhubung.
 
 Helper cuma menjawab user Nouride sendiri dan root, dan ia gak bisa melihat siapa yang menjawab sebuah approval:
 pertanyaannya diajukan oleh daemon. Jadi daemon yang sudah diambil alih orang bisa mengizinkan agent masuk ke folder
