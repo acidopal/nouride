@@ -219,5 +219,8 @@ describe("a new agent's id", () => {
     const { setup } = await service();
     expect(setup.agentIdProblem("gone-940")).toBe('"gone-940" is reserved: an id beginning with "gone-" names a removed agent\'s kept account.');
     expect(setup.agentIdProblem("goner")).toBeNull();
+    // Nor `agents` or `creds`: their users would be the names of the groups every agent and the credentials folder have.
+    expect(setup.agentIdProblem("creds")).toBe('"creds" is reserved.');
+    expect(setup.agentIdProblem("agents")).toBe('"agents" is reserved.');
   });
 });

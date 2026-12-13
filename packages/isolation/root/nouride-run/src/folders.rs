@@ -682,7 +682,11 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     let mut record = place.record()?;
     let names = |held: &Given| held.agent == agent && (held.path == given || Some(&held.path) == real.as_ref());
     // One let go on a drive said gone, asked again: its drive came back, and it is taken back as any grant is.
-    if let Some(back) = record.let_go.iter().position(names) {
+    if let Some(back) = record
+        .let_go
+        .iter()
+        .position(|held| names(held) && folder_ident::mounted(&held.ident))
+    {
         let back = record.let_go.remove(back);
         record.given.push(back);
     }
@@ -697,8 +701,16 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     // as such, and never let go for gone: back, its files would bear the agent's entries for the next user of its number.
     if at.is_none() && !folder_ident::mounted(&found.ident) {
         if matches!(now, Now::DriveGone) {
-            // Kept as it was, apart: a drive that comes back after all is listed again, its grant taken back then.
-            record.given.retain(|held| held != &found);
+            // Kept as it was, apart: a drive that comes back after all is listed again, its grant taken back then. What
+            // the grant passed through above it on folders still connected (a home it is mounted under) is handed back
+            // now, as a gone folder's is; what it passed on the gone drive itself stays with it.
+            let passes = record.passed.clone();
+            take_back(place, &mut record, &found, None)?;
+            for kept in passes {
+                if !record.passed.contains(&kept) && open_dir(&kept.path).is_err() {
+                    record.passed.push(kept);
+                }
+            }
             record.let_go.push(found.clone());
             place.keep(&record)?;
             if found.opened {

@@ -1582,6 +1582,8 @@ fn a_folder_on_a_drive_gone_for_good_is_let_go_and_never_while_it_is_connected()
     assert!(ok(&gone), "{}", said(&gone));
     assert_eq!(text(&gone.stdout), "revoked changed=0 left=0 stuck=0\n");
     assert_eq!(world.list("ded"), "");
+    // Named again while the drive is still away: nothing of it is taken out of its line to answer.
+    assert_eq!(text(&world.revoke("ded", &dir).stdout), "absent\n");
     // It came back after all: listed again, its rights there working again, and taken back as any grant is. (A tmpfs
     // keeps nothing, so the folder is not there: moved, said gone.)
     sh(&format!("mount -t tmpfs -o mode=0755 {source} {mount}"));
@@ -1595,6 +1597,27 @@ fn a_folder_on_a_drive_gone_for_good_is_let_go_and_never_while_it_is_connected()
     assert!(ok(&world.revoke_now("ded", &dir, &["--drive-gone"])));
     let out = world.client(&["remove", "--agent", "ded"]);
     assert!(ok(&out), "{}", said(&out));
+}
+
+#[test]
+fn a_drive_let_go_under_a_home_hands_back_what_it_passed_through_the_home() {
+    // A NAS mounted under a 0750 home: the agent was given `--x` on the home to reach it. Said gone for good, the home
+    // kept that entry with no grant listed.
+    let world = world_or_skip!();
+    let mount = format!("/home/{PERSON}/nas-{}", std::process::id());
+    let dir = format!("{mount}/photos");
+    sh(&format!(
+        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 nrdrive-home-{} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}",
+        std::process::id()
+    ));
+    assert!(ok(&world.grant("dgh", &dir, false)));
+    let agent = id("-u", "nr-dgh");
+    assert!(named_users(&format!("/home/{PERSON}"), "access").contains(&agent));
+    sh(&format!("umount {mount}"));
+    assert!(ok(&world.revoke_now("dgh", &dir, &["--drive-gone"])));
+    assert!(!named_users(&format!("/home/{PERSON}"), "access").contains(&agent));
+    assert!(ok(&world.client(&["remove", "--agent", "dgh"])));
+    sh(&format!("rmdir {mount}"));
 }
 
 #[test]

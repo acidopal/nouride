@@ -49,7 +49,9 @@ const MAX_WRITABLE: usize = 64;
 const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
 /// Ids an agent may not have, whatever the pattern says: the names `agents/` reserves, and `root`.
-const RESERVED: &[&str] = &["root", "shared", "skills"];
+/// `agents` and `creds` would be the users `nr-agents` and `nr-creds`: the names of the groups every agent and the
+/// credentials folder are given by.
+const RESERVED: &[&str] = &["root", "shared", "skills", "agents", "creds"];
 
 /// An agent id that can be a user's name: `nr-` and at most 29 more of `[a-z0-9-]`, starting with a letter or digit.
 /// Everything else names nothing — `../root`, `root`, `Nouva`, an empty id.
@@ -256,6 +258,8 @@ mod tests {
             "shared",
             "skills",
             "gone-940",
+            "agents",
+            "creds",
             "Nouva",
             "nou va",
             "-x",

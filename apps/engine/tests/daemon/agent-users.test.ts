@@ -4,13 +4,13 @@
  * agent may read closed. The helper is a stand-in that records what it was asked and runs the command as given.
  */
 
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand, whichBinary } from "@nouride/runtime";
 import { addLogSink, holdLines } from "@nouride/shared";
-import { refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
+import { canHaveOwnUser, refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { fakeAgent } from "../helpers.ts";
@@ -263,4 +263,12 @@ test("an agent's user removed with it: nothing is run as it after, and an agent 
   } finally {
     agentUserBack("nox");
   }
+});
+
+describe("an agent's id as a user's name", () => {
+  test("refused as the root helper refuses it: its own words first, never the helper's at the first command", () => {
+    // `nr-agents` and `nr-creds` are groups' names; `nr-gone-<n>` a removed agent's kept account.
+    for (const id of ["agents", "creds", "gone-940", "root", "shared", "skills"]) expect(canHaveOwnUser(id)).toBe(false);
+    for (const id of ["nouva", "goner", "creds2"]) expect(canHaveOwnUser(id)).toBe(true);
+  });
 });

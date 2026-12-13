@@ -136,7 +136,7 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
     // could take it again once the agent was removed.
     // A group of its name left without its user (a helper stopped between the two, `USERGROUPS_ENAB no` at a removal):
     // taken away first, where no member is in it, or `groupadd` refused that id for good.
-    if lookup_group(&name).is_some() && lookup_user(&name).is_none() && no_members(&name) {
+    if deletable(&name) && lookup_group(&name).is_some() && lookup_user(&name).is_none() && no_members(&name) {
         let _ = run("groupdel", &[&name]);
     }
     let made = run("groupadd", &["--system", "--gid", &uid, &name]).and_then(|()| {
@@ -176,6 +176,12 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
         (Err(reason), _) => Err(reason),
         (Ok(()), _) => Err(format!("{name} was made and cannot be found")),
     }
+}
+
+/// Whether a group of this name may be taken away as an agent's own: never the group every agent is in, nor one an agent
+/// is given (the credentials folder's). An agent `creds` had `nr-creds` deleted and made again as its own.
+fn deletable(name: &str) -> bool {
+    name != AGENTS_GROUP && !GRANTABLE.contains(&name)
 }
 
 /// Whether group `name` names no member beside the users it is the own group of.
@@ -583,7 +589,7 @@ fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {
             .unwrap_or_else(|| format!("{name} was removed and is still there")));
     }
     // Its own group, where `userdel` left it (`USERGROUPS_ENAB no`): gone with it, so the id is made again cleanly.
-    if ours && lookup_group(&name) == Some(gid) && no_members(&name) {
+    if ours && deletable(&name) && lookup_group(&name) == Some(gid) && no_members(&name) {
         let _ = run("groupdel", &[&name]);
     }
     Ok(Removed::Gone { left })
@@ -627,6 +633,13 @@ mod tests {
             gid: uid,
             gecos: gecos.into(),
         }
+    }
+
+    #[test]
+    fn the_groups_agents_are_given_are_never_taken_away_as_an_agents_own() {
+        assert!(!deletable(AGENTS_GROUP));
+        assert!(!deletable(CREDS_GROUP));
+        assert!(deletable("nr-nouva"));
     }
 
     #[test]

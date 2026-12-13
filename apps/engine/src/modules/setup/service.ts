@@ -47,7 +47,8 @@ const VALID_AGENT_ID = /^[a-z][a-z0-9-]{1,31}$/;
 /** Ids the router or the filesystem would fight over. */
 // `skills` is the pool directory and `shared` may hold `.credentials`; `discoverAgents` skips both, so
 // a pack created under either name would be written and then never load.
-const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system", "nouride", "default"]);
+// `agents` and `creds`: the root helper's users `nr-agents` and `nr-creds` would be its groups' names.
+const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system", "nouride", "default", "agents", "creds"]);
 
 /**
  * What "no terminal" has to mean, or it means nothing.
