@@ -205,7 +205,7 @@ export class SetupService {
     if (!VALID_AGENT_ID.test(id)) return { error: "An agent id is 2–32 characters: lowercase letters, digits and hyphens, starting with a letter.", why: "id" };
     if (RESERVED_AGENT_IDS.has(id)) return { error: `"${id}" is reserved.`, why: "reserved" };
     // `nr-gone-<number>` is a removed agent's account the root helper keeps, its number with it.
-    if (id.startsWith("gone-")) return { error: `"${id}" is reserved: an id beginning with "gone-" names a removed agent's kept account.`, why: "reserved" };
+    if (/^gone-\d+$/.test(id)) return { error: `"${id}" is reserved: "gone-" and a number names a removed agent's kept account.`, why: "reserved" };
     if (this.deps.registry.get(id)) return { error: `An agent called "${id}" already exists.`, why: "taken" };
     // On disk but not in the registry: a pack that failed to load, or somebody's files. Overwriting would destroy
     // whatever is there — including a MEMORY.md that exists nowhere else — while looking like a fresh create.

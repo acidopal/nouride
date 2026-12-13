@@ -63,7 +63,7 @@ const CREDENTIALS_GROUP = "nr-creds";
 
 /** An id that can be a user's name, as the helper has it (`valid_agent` in `request.rs`). */
 export function canHaveOwnUser(id: string): boolean {
-  return /^[a-z0-9][a-z0-9-]{0,28}$/.test(id) && !["root", "shared", "skills", "agents", "creds"].includes(id) && !id.startsWith("gone-");
+  return /^[a-z0-9][a-z0-9-]{0,28}$/.test(id) && !["root", "shared", "skills", "agents", "creds"].includes(id) && !/^gone-\d+$/.test(id);
 }
 
 /** What the helper serves, from this config: what `nouride service install` writes into its unit, and boot asks back. */

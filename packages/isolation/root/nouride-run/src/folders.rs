@@ -704,13 +704,20 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
             // Kept as it was, apart: a drive that comes back after all is listed again, its grant taken back then. What
             // the grant passed through above it on folders still connected (a home it is mounted under) is handed back
             // now, as a gone folder's is; what it passed on the gone drive itself stays with it.
-            let passes = record.passed.clone();
+            // The deepest folder above it that opens while the drive is away is where the drive was mounted: what was
+            // passed there is on the drive's own root, under the empty folder, and stays with it too.
+            let mount_point = found
+                .path
+                .ancestors()
+                .skip(1)
+                .find(|above| open_dir(above).is_ok())
+                .map(Path::to_path_buf);
+            let on_drive = |pass: &Passed| open_dir(&pass.path).is_err() || Some(&pass.path) == mount_point.as_ref();
+            let (staying, passing): (Vec<Passed>, Vec<Passed>) =
+                record.passed.drain(..).partition(|pass| on_drive(pass));
+            record.passed = passing;
             take_back(place, &mut record, &found, None)?;
-            for kept in passes {
-                if !record.passed.contains(&kept) && open_dir(&kept.path).is_err() {
-                    record.passed.push(kept);
-                }
-            }
+            record.passed.extend(staying);
             record.let_go.push(found.clone());
             place.keep(&record)?;
             if found.opened {

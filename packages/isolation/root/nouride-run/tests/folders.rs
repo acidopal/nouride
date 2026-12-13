@@ -1606,8 +1606,9 @@ fn a_drive_let_go_under_a_home_hands_back_what_it_passed_through_the_home() {
     let world = world_or_skip!();
     let mount = format!("/home/{PERSON}/nas-{}", std::process::id());
     let dir = format!("{mount}/photos");
+    // The drive's root is the person's, 0750: the agent is passed through it too.
     sh(&format!(
-        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 nrdrive-home-{} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}",
+        "set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0750,uid=$(id -u {PERSON}),gid=$(id -g {PERSON}) nrdrive-home-{} {mount}; mkdir {dir}; chown -R {PERSON}: {dir}",
         std::process::id()
     ));
     assert!(ok(&world.grant("dgh", &dir, false)));
@@ -1616,6 +1617,14 @@ fn a_drive_let_go_under_a_home_hands_back_what_it_passed_through_the_home() {
     sh(&format!("umount {mount}"));
     assert!(ok(&world.revoke_now("dgh", &dir, &["--drive-gone"])));
     assert!(!named_users(&format!("/home/{PERSON}"), "access").contains(&agent));
+    // What it passed on the drive's own root stays with its let-go line: the empty folder under it is not that root.
+    let record = fs::read_to_string(RECORD).unwrap();
+    assert!(
+        record
+            .lines()
+            .any(|line| line.starts_with("passed\tdgh\t") && line.ends_with(&format!("\t{mount}"))),
+        "{record}"
+    );
     assert!(ok(&world.client(&["remove", "--agent", "dgh"])));
     sh(&format!("rmdir {mount}"));
 }

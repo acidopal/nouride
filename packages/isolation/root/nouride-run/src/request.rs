@@ -65,7 +65,7 @@ pub fn valid_agent(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
         && !RESERVED.contains(&id)
         // `nr-gone-<number>` is a removed agent's kept account (`account::tombstone`).
-        && !id.starts_with("gone-")
+        && !id.strip_prefix("gone-").is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The user an agent's commands run as.
@@ -248,7 +248,16 @@ mod tests {
 
     #[test]
     fn an_agent_id_is_a_user_name_or_nothing() {
-        for ok in ["nouva", "nix", "a", "agent-2", "0day", "a2345678901234567890123456789"] {
+        for ok in [
+            "nouva",
+            "nix",
+            "a",
+            "agent-2",
+            "0day",
+            "a2345678901234567890123456789",
+            "gone-fishing",
+            "gone-",
+        ] {
             assert!(valid_agent(ok), "{ok}");
         }
         for bad in [

@@ -269,6 +269,6 @@ describe("an agent's id as a user's name", () => {
   test("refused as the root helper refuses it: its own words first, never the helper's at the first command", () => {
     // `nr-agents` and `nr-creds` are groups' names; `nr-gone-<n>` a removed agent's kept account.
     for (const id of ["agents", "creds", "gone-940", "root", "shared", "skills"]) expect(canHaveOwnUser(id)).toBe(false);
-    for (const id of ["nouva", "goner", "creds2"]) expect(canHaveOwnUser(id)).toBe(true);
+    for (const id of ["nouva", "goner", "creds2", "gone-fishing"]) expect(canHaveOwnUser(id)).toBe(true);
   });
 });
