@@ -24,7 +24,7 @@ import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
 import { PageChat } from "./PageChat";
 import { useEditing } from "./use-editing";
-import { usePageChatState, useUnseen } from "./use-page-chat";
+import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 
 /**
@@ -53,6 +53,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
+  // While its conversation's turn works on it, the person's words wait: saved meanwhile, the turn wrote over them.
+  const working = useTurnRunning(from ?? "", writer && !editing.channel);
+  const waits = working ? `${who} is still working on this page: Edit words opens when it is done.` : undefined;
 
   const save = useMutation({
     mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path, edits }),
@@ -74,7 +77,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     phone,
     setPhone,
     ...(writer
-      ? { edit: editing.channel ? { label: changes.length > 0 ? "Discard" : "Done", onPress: editing.end, editing: true } : { label: "Edit words", onPress: editing.begin, disabled: !ready, editing: false } }
+      ? { edit: editing.channel ? { label: changes.length > 0 ? "Discard" : "Done", onPress: editing.end, editing: true } : { label: "Edit words", onPress: editing.begin, disabled: !ready || working, editing: false, ...(waits ? { reason: waits } : {}) } }
       : {}),
     ...(from && writer
       ? {
@@ -96,7 +99,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
           at={at}
           title={title}
           // Whose page, and when it changed: never the folder it is in, a path in a person's bar.
-          line={changedAt ? `${who} · changed just now` : who}
+          line={working ? `${who} · still working on it` : changedAt ? `${who} · changed just now` : who}
           actions={actions}
           {...(from ? { from } : {})}
           {...(chatted && chatState === "closed" ? { chat: { who, unseen, onOpen: () => setChatState("floating") } } : {})}

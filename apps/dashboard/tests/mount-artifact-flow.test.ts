@@ -258,6 +258,28 @@ describe("full screen", () => {
     expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
   });
 
+  test("while a turn of its conversation works, Edit words waits and says why; once it ends, it opens", async () => {
+    // A coding CLI's turn went on minutes after the page showed its first change, and wrote it again over the words the
+    // person had saved meanwhile.
+    const running = { turn: { id: "turn_1", chatId: "c", startedAt: Date.now() - 5_000, steps: [] }, jobs: [] };
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok(running) });
+    const seen = { disabled: false, reason: "", line: "", after: true };
+    await renderPage(FULL, async () => {
+      const edit = () => view()?.querySelector<HTMLButtonElement>("[data-edit]") ?? null;
+      await eventually(() => edit()?.disabled === true && Boolean(edit()?.title), 3_000, "Edit words waiting");
+      seen.disabled = edit()!.disabled;
+      seen.reason = edit()!.title;
+      seen.line = view()!.querySelector("[data-artifact-bar]")?.textContent ?? "";
+      answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: { ...running.turn, endedAt: Date.now() }, jobs: [] }) });
+      await eventually(() => edit()?.disabled === false, 5_000, "Edit words open again");
+      seen.after = edit()!.disabled;
+    });
+    expect(seen.disabled).toBe(true);
+    expect(seen.reason).toBe("Nouva is still working on this page: Edit words opens when it is done.");
+    expect(seen.line).toContain("still working on it");
+    expect(seen.after).toBe(false);
+  });
+
   test("on a phone, Edit words from the ⋯ menu puts the menu away too: it stood over the words to edit", async () => {
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });

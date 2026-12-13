@@ -26,6 +26,18 @@ export function usePageChatState(): [PageChatState, (next: PageChatState) => voi
 
 /** How often a closed chat asks whether its conversation moved: often enough to say so while the person looks. */
 const CLOSED_MS = 5_000;
+/** How often a page asks whether its conversation's turn still works, for its Edit words. */
+const RUNNING_MS = 3_000;
+
+/**
+ * Whether a turn of the page's conversation is at work now: its Edit words waits for it. A coding CLI's turn kept going
+ * minutes after the page showed its first change, and wrote the page again over what the person had just saved.
+ */
+export function useTurnRunning(from: string, watching: boolean): boolean {
+  const live = useQuery({ queryKey: ["page-chat-live", from, "running"], queryFn: () => api.live(from, 0), enabled: watching && from !== "", refetchInterval: watching ? RUNNING_MS : false, retry: false });
+  const turn = live.data?.turn;
+  return watching && Boolean(turn) && turn!.endedAt === undefined;
+}
 
 /**
  * What the chat button on the bar says while the chat is closed: the agent waits for a yes in that conversation
