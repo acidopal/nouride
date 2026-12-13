@@ -25,20 +25,28 @@ function listed(words: readonly string[]): string {
   return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
-/** The secret `nouride secret give <name> --to <agent>` gives, and to whom; null for any other command. */
-export function secretGiven(argv: readonly string[]): { name: string; to: string } | null {
+/** A `secret give`/`take` command line read once, as the question and the give it notes both read it. */
+function giveWords(argv: readonly string[]): { action: "give" | "take"; name: string; flags: Map<string, string> } | null {
   const [verb, action, ...rest] = argv;
-  if ((verb !== "secret" && verb !== "secrets") || action !== "give") return null;
-  let to = "";
-  let name = "";
+  if ((verb !== "secret" && verb !== "secrets") || (action !== "give" && action !== "take")) return null;
+  const flags = new Map<string, string>();
+  const words: string[] = [];
   for (let at = 0; at < rest.length; at += 1) {
     const word = rest[at]!;
+    // A flag said twice is no command a person can read one way: the question is not put, and nothing is noted.
     if (VALUED.has(word)) {
-      if (word === "--to") to = rest[at + 1] ?? "";
-      at += 1;
-    } else if (!word.startsWith("-") && !name) name = word;
+      if (flags.has(word)) return null;
+      flags.set(word, rest[(at += 1)] ?? "");
+    } else if (!word.startsWith("-")) words.push(word);
   }
-  return name && to ? { name, to } : null;
+  return words.length === 1 ? { action, name: words[0]!, flags } : null;
+}
+
+/** The secret `nouride secret give <name> --to <agent>` gives, and to whom, read as its question reads it; null for any other command. */
+export function secretGiven(argv: readonly string[]): { name: string; to: string } | null {
+  const read = giveWords(argv);
+  const to = read?.flags.get("--to");
+  return read?.action === "give" && to ? { name: read.name, to } : null;
 }
 
 /**
@@ -47,17 +55,9 @@ export function secretGiven(argv: readonly string[]): { name: string; to: string
  * of its own: the approval puts one after a reason, and the person read "..".
  */
 export function secretGiveAsked(argv: readonly string[], asker: string, facts: GiveFacts): string | null {
-  const [verb, action, ...rest] = argv;
-  if ((verb !== "secret" && verb !== "secrets") || (action !== "give" && action !== "take")) return null;
-  const flags = new Map<string, string>();
-  const words: string[] = [];
-  for (let at = 0; at < rest.length; at += 1) {
-    const word = rest[at]!;
-    if (VALUED.has(word)) flags.set(word, rest[(at += 1)] ?? "");
-    else if (!word.startsWith("-")) words.push(word);
-  }
-  const name = words[0];
-  if (!name) return null;
+  const read = giveWords(argv);
+  if (!read) return null;
+  const { action, name, flags } = read;
   if (action === "take") {
     const from = flags.get("--from");
     if (!from) return null;
@@ -76,5 +76,8 @@ export function secretGiveAsked(argv: readonly string[], asker: string, facts: G
         : `only ${listed(only)} ${only.length === 1 ? "gets" : "get"} it, as \`${variable}\``;
   const others = facts.holders(name).filter((agent) => agent !== to);
   const theirs = others.length === 0 ? "" : `. It is ${listed(others)}'s now; ${others.length === 1 ? `${others[0]} keeps` : "they keep"} it too`;
-  return `${asker} asks for \`${name}\` in ${whose} commands: ${reach}${theirs}`;
+  // What the yes also does, said where the person answers: given to the asker's own commands, its first run in this turn
+  // is not asked again (`given-once.ts`).
+  const first = to === asker ? ", and its first run here is not asked again" : "";
+  return `${asker} asks for \`${name}\` in ${whose} commands: ${reach}${first}${theirs}`;
 }

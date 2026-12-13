@@ -29,6 +29,7 @@ import { isSearchKind, resolveFallbackKeys } from "@/modules/tools/builtins/sear
 import type { GrantsPort } from "@/modules/tools/grants.store.ts";
 import type { ToolGrantsPort } from "@/modules/tools/tool-grants.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
+import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { createSkillHub, type SkillsCatalog } from "@/modules/skills-hub/index.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
@@ -216,6 +217,7 @@ export function buildTools(deps: {
       (agentId) => changesSharedTools(config, registry.get(agentId)),
       (agentId) => registry.get(agentId)?.config.external?.cli,
       (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
+      (id) => approvals.get(id),
     ) ?? {}),
     ...(update ? { update } : {}),
     sessionStatus: (toolCtx) => pipeline.sessionStatus(toolCtx),
@@ -277,11 +279,12 @@ function nourideCli(
   sharedTools: (agentId: string) => boolean,
   ownCli: (agentId: string) => string | undefined,
   secretHolders: (name: string) => readonly string[],
-): { nourideCli: { installDir: string; command: string; changesSharedTools: (agentId: string) => boolean; ownCli: (agentId: string) => string | undefined; secretHolders: (name: string) => readonly string[] } } | null {
+  approval: NonNullable<NourideCliOptions["approval"]>,
+): { nourideCli: Omit<NourideCliOptions, "exec"> } | null {
   const binary = join(installDir, "nouride");
   if (!statFile(binary)) {
     log.info("the `nouride` tool is not offered", { reason: "no binary in the install directory", looked_for: binary });
     return null;
   }
-  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders } };
+  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders, approval } };
 }

@@ -34,7 +34,7 @@
  * stale: the wizard now derives its list from the live registry, and `exec` is in it.)
  */
 
-import type { Tool, ToolContext } from "@nouride/shared";
+import type { ApprovalRequest, Tool, ToolContext } from "@nouride/shared";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
@@ -74,6 +74,8 @@ export interface NourideCliOptions {
   ownCli?: (agentId: string) => string | undefined;
   /** The agents whose commands are handed a saved secret now: named in what `secret give` asks the person. */
   secretHolders?: (name: string) => readonly string[];
+  /** An approval as kept: a person's yes to a give is read from it (`givenByYes`). Absent: no give is noted. */
+  approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy"> | null;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -332,8 +334,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
       if (reason) return { content: `${reason}.`, isError: true };
       const result = await options.exec.execute(asExecArgs(args, ctx), withInstallRoot(ctx));
       // A person's yes to giving a secret to this agent's own commands covers its first run (`given-once.ts`).
-      const gave = ctx.approved && !result.isError ? secretGiven(cliArgv(args) ?? []) : null;
-      if (gave && gave.to === ctx.agentId) noteGiven(ctx, gave.name);
+      const gave = result.isError ? null : givenByYes(cliArgv(args) ?? [], ctx, options);
+      if (gave) noteGiven(ctx, gave);
       const said = withoutColour(result.content);
       // The tool's own rules, with the first answer of a turn they apply to (`nouride-rules.ts`).
       const rules = rulesWith(cliArgv(args) ?? [], ctx);
@@ -352,3 +354,22 @@ function withoutColour(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
 }
+
+/**
+ * The secret a give gave this agent's own commands, where a person's yes to that very question let it run: the approval
+ * this call carries, approved for this agent, of the `nouride` tool, with the question as it reads now, answered by a
+ * person (never by a level, a time-out or the daemon); and the secret is now handed to the agent's commands. Null
+ * otherwise, and then nothing is noted.
+ */
+function givenByYes(argv: readonly string[], ctx: ToolContext, options: NourideCliOptions): string | null {
+  const gave = secretGiven(argv);
+  if (!gave || gave.to !== ctx.agentId || !ctx.approved) return null;
+  const answered = options.approval?.(ctx.approved.id);
+  const asked = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => (options.secretHolders?.(name) ?? []).filter((agent) => agent !== ctx.agentId) });
+  const byPerson = answered?.resolvedBy !== undefined && !NOT_A_PERSON.has(answered.resolvedBy);
+  const theirs = answered?.status === "approved" && answered.agentId === ctx.agentId && answered.tool === "nouride" && answered.reason === asked && byPerson;
+  return theirs && (options.secretHolders?.(gave.name) ?? []).includes(ctx.agentId) ? gave.name : null;
+}
+
+/** Who resolves an approval that no person answered. */
+const NOT_A_PERSON = new Set(["system", "timeout", "level", "auto"]);
