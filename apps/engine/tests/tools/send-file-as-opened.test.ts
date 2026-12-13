@@ -54,7 +54,9 @@ describe("a credential file", () => {
       const sent: Attachment[] = [];
       const send = tool(sent);
       let refusedAsCredential = 0;
-      for (let i = 0; i < 300; i += 1) {
+      // On until the swapper is seen at work: 300 sends ended in 21 ms on CI, before its process had started.
+      const until = Date.now() + 30_000;
+      for (let i = 0; i < 300 || (refusedAsCredential === 0 && Date.now() < until); i += 1) {
         const result = await send.execute({ path: "a/config.json" }, ctx(dir)).then((r) => String(r.content), (err: unknown) => String(err));
         if (result.includes("credential")) refusedAsCredential += 1;
       }
