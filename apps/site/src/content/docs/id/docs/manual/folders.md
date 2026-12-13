@@ -71,8 +71,11 @@ kalimat:
 - folder yang bukan milik seseorang: milik root, akun sistem, user Nouride sendiri, atau agent lain;
 - folder berisi key (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, password store);
 - folder tersembunyi di puncak sebuah home (`~/.config`, `~/.local`, `~/.cargo`…) dan `~/bin`, beserta isinya: di
-  situ ada apa yang berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya. Project
-  dengan nama berawalan titik di puncak sebuah home (`~/.dotfiles`) juga ditolak;
+  situ ada apa yang berjalan sebagai orang itu, setting-nya, hook-nya, dan apa yang ada di `PATH`-nya. Project yang
+  disimpan di situ juga ditolak: dotfiles di `~/.dotfiles`, setup editor di `~/.vim` atau `~/.emacs.d`, script di
+  `~/bin`. Supaya agent bisa mengerjakannya, kasih dia clone di tempat lain (`git clone ~/.dotfiles ~/projects/dotfiles`)
+  lalu bawa sendiri perubahannya kembali, setelah kamu baca dulu: apa yang ada di folder-folder itu berjalan sebagai
+  kamu;
 - `.nouride` milik Nouride sendiri, dan folder yang memuatnya;
 - folder di dalam folder yang sudah dimiliki agent, dan folder yang melingkupi folder yang boleh ditulisnya
   sementara kamu cuma memberi hak baca;

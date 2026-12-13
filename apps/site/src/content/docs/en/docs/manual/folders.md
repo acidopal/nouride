@@ -68,8 +68,10 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
 - a folder that is not a person's: root's, a system account's, Nouride's own user's or another agent's;
 - a folder of keys (`.ssh`, `.gnupg`, `.aws`, `.kube`, `.docker`, `.config/gh`, a password store);
 - a hidden folder at the top of a home (`~/.config`, `~/.local`, `~/.cargo`…) and `~/bin`, with what is in them:
-  they hold what runs as that person, their settings, hooks and what is on their `PATH`. A project kept under a
-  dot name at the top of a home (`~/.dotfiles`) is refused too;
+  they hold what runs as that person, their settings, hooks and what is on their `PATH`. A project kept there is
+  refused too: dotfiles in `~/.dotfiles`, an editor's setup in `~/.vim` or `~/.emacs.d`, scripts in `~/bin`. For an
+  agent to work on one, give it a clone elsewhere (`git clone ~/.dotfiles ~/projects/dotfiles`) and bring its changes
+  back yourself, reading them first: what is in those folders runs as you;
 - Nouride's own `.nouride`, and a folder that holds it;
 - a folder inside one the agent has already, and one around a folder it may write when you give only reading;
 - a filesystem that keeps no ACLs (some USB drives and network shares): Nouride never changes who owns your files to
