@@ -4,7 +4,14 @@
 //! `revoke` takes back.
 
 use crate::folder_ident::Ident;
-use std::path::PathBuf;
+use crate::folder_rules::unit_safe;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+
+/// A path the record can hold on one line of its own: UTF-8, with no tab, line break or other control character.
+fn one_line(path: &Path) -> bool {
+    path.to_str().is_some() && !path.as_os_str().as_bytes().iter().any(|b| *b < 0x20 || *b == 0x7f)
+}
 
 pub const STATE: &str = "/var/lib/nouride-run";
 
@@ -119,7 +126,21 @@ impl Record {
     }
 
     /// Paths are written as they are: `folders.rs` takes only plain text (`plain`), so none holds a tab or a newline.
-    pub fn render(&self) -> String {
+    /// The record as its file holds it. Refused, with nothing to write, where a path holds a tab, a line break or any
+    /// other control character: one line of the record is one grant, and a path that broke the line would forge another.
+    pub fn render(&self) -> Result<String, String> {
+        let paths = self
+            .given
+            .iter()
+            .map(|g| &g.path)
+            .chain(self.passed.iter().map(|p| &p.path))
+            .chain(self.skipped.iter().map(|s| &s.grant));
+        if let Some(bad) = paths.into_iter().find(|path| !one_line(path)) {
+            return Err(format!(
+                "{} holds a control character, so it is not written into the helper's record.",
+                bad.display()
+            ));
+        }
         let mut out = String::new();
         for g in &self.given {
             let opened = if g.opened { "open" } else { "-" };
@@ -150,14 +171,22 @@ impl Record {
                 s.grant.display()
             ));
         }
-        out
+        Ok(out)
     }
 
     /// The drop-in that opens each folder the record says, or None when there is none to open.
-    pub fn drop_in(&self) -> Option<String> {
+    /// Refused, with nothing written, where a folder it opens is not a path a unit holds as it is (`unit_safe`): a line
+    /// break there would add a line of the agent's choosing to Nouride's own unit.
+    pub fn drop_in(&self) -> Result<Option<String>, String> {
         let opened: Vec<&Given> = self.given.iter().filter(|given| given.opened).collect();
+        if let Some(bad) = opened.iter().find(|given| !unit_safe(&given.path)) {
+            return Err(format!(
+                "{} cannot be written into Nouride's unit as it is, so the drop-in is not written.",
+                bad.path.display()
+            ));
+        }
         if opened.is_empty() {
-            return None;
+            return Ok(None);
         }
         let mut out = String::from(
             "# Written by nouride-run: folders outside the install that agents were given to write, opened for\n\
@@ -167,7 +196,7 @@ impl Record {
         for given in opened {
             out.push_str(&format!("ReadWritePaths=-{}\n", given.path.display()));
         }
-        Some(out)
+        Ok(Some(out))
     }
 
     /// Every folder of keys a walk left out, whichever agent's grant found it: renamed by one agent, a folder of keys
@@ -249,7 +278,7 @@ mod tests {
                 grant: "/home/tester/projects".into(),
             }],
         };
-        assert_eq!(Record::parse(&record.render()).unwrap(), record);
+        assert_eq!(Record::parse(&record.render().unwrap()).unwrap(), record);
         assert!(Record::parse("given\tnouva\twx\t-\t--\t0\tf:1:-\t/x\n").is_err());
         assert!(Record::parse("given\tnouva\trw\t-\t---\tmany\tf:1:-\t/x\n").is_err());
         assert!(Record::parse("given\tnouva\trw\t-\t---\t0\t/x\n").is_err());
@@ -291,10 +320,52 @@ mod tests {
             passed: vec![],
             skipped: vec![],
         };
-        let text = record.drop_in().unwrap();
+        let text = record.drop_in().unwrap().unwrap();
         assert!(text.contains("[Service]\nReadWritePaths=-/srv/data\n"));
         assert!(!text.contains("/home/tester"));
         record.given.remove(0);
-        assert_eq!(record.drop_in(), None);
+        assert_eq!(record.drop_in(), Ok(None));
+    }
+
+    #[test]
+    fn a_path_that_breaks_a_line_is_never_written_into_the_record_or_the_unit() {
+        let given = |path: &str, opened: bool| Given {
+            agent: "nouva".into(),
+            access: Access::Write,
+            opened,
+            had_service: false,
+            had_owner: false,
+            had_service_default: false,
+            stuck: 1,
+            ident: ID,
+            path: path.into(),
+        };
+        for bad in [
+            "/srv/x\nExecStartPre=+/srv/run",
+            "/home/p/x\tpassed\tnouva\t7\t",
+            "/srv/x\r",
+        ] {
+            let record = Record {
+                given: vec![given(bad, false)],
+                passed: vec![],
+                skipped: vec![],
+            };
+            assert!(record.render().is_err(), "{bad:?}");
+        }
+        // A path the unit cannot hold as it is: a space, a quote, a specifier.
+        for bad in ["/srv/my data", "/srv/%h", "/srv/x\nExecStartPre=+/srv/run"] {
+            let record = Record {
+                given: vec![given(bad, true)],
+                passed: vec![],
+                skipped: vec![],
+            };
+            assert!(record.drop_in().is_err(), "{bad:?}");
+        }
+        let fine = Record {
+            given: vec![given("/srv/data", true)],
+            passed: vec![],
+            skipped: vec![],
+        };
+        assert!(fine.render().is_ok() && fine.drop_in().is_ok());
     }
 }

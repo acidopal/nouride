@@ -1367,3 +1367,114 @@ fn nothing_starts_as_an_agent_and_nothing_is_given_it_while_it_is_being_removed(
     );
     sh(&format!("rm -rf {dir} {other}"));
 }
+
+/// The daemon's view, where `path` is read-only as `ProtectSystem=strict` leaves it, and a grant asked from there.
+fn grant_in_daemon_view(world: &World, agent: &str, path: &str) -> Output {
+    let script = format!(
+        "mount --bind {path} {path} && mount -o remount,ro,bind {path} \
+         && exec setpriv --reuid={uid} --regid={gid} --clear-groups {BIN} grant --socket {socket} --agent {agent} -- {path}",
+        uid = world.service_uid,
+        gid = world.service_gid,
+        socket = world.socket.display(),
+    );
+    Command::new("unshare")
+        .args(["--mount", "--propagation", "private", "sh", "-c", &script])
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_folder_moved_under_a_name_that_breaks_a_line_puts_nothing_of_it_in_the_record_or_the_unit() {
+    let world = world_or_skip!();
+    // An agent with write on the tree around another agent's folder renames it under a name of its choosing, and makes
+    // that folder's take-back stuck: what the helper then writes must hold nothing of that name.
+    let cases: [(&str, String, &str); 2] = [
+        ("inj", "/srv/nr-inj".to_string(), "x\nExecStartPre=+/srv/nr-inj-run"),
+        ("int", format!("/home/{PERSON}/nr-int"), "x\tpassed\tint\t7\t"),
+    ];
+    for (agent, dir, name) in cases {
+        sh(&format!(
+            "set -e; rm -rf {dir}; mkdir -p {dir}; chown {PERSON}: {dir}; rm -f {RELOADS}"
+        ));
+        let opened = dir.starts_with("/srv");
+        let given = if opened {
+            grant_in_daemon_view(world, agent, &dir)
+        } else {
+            world.grant(agent, &dir, false)
+        };
+        assert!(ok(&given), "{agent}: {}", said(&given));
+        assert!(ok(&world.agent(
+            agent,
+            &format!("p={dir}/deep; i=0; while [ $i -lt 520 ]; do p=$p/d; i=$((i+1)); done; mkdir -p $p")
+        )));
+        let parent = Path::new(&dir).parent().unwrap().join(name);
+        fs::create_dir_all(&parent).unwrap();
+        fs::rename(&dir, parent.join("run")).unwrap();
+        let out = world.revoke(agent, &dir);
+        assert!(ok(&out), "{agent}: {}", said(&out));
+        assert!(text(&out.stdout).contains("stuck="), "{agent}: {}", said(&out));
+        assert!(
+            !text(&out.stdout).contains(name) && !text(&out.stdout).contains("ExecStartPre"),
+            "{agent}: {}",
+            said(&out)
+        );
+        let record = fs::read_to_string(RECORD).unwrap();
+        assert!(
+            !record.contains(name) && !record.contains("ExecStartPre"),
+            "{agent}: the record holds nothing of the name: {record}"
+        );
+        // Kept where it was given: found again by what it is, never by its path.
+        assert_eq!(
+            world.list(agent),
+            format!("given\trw\t{dir}\tstuck={}\n", stuck_of(&out)),
+            "{agent}"
+        );
+        if opened {
+            let drop_in = fs::read_to_string(DROP_IN).unwrap();
+            assert!(
+                !drop_in.contains("ExecStartPre"),
+                "{agent}: the unit holds nothing of the name: {drop_in}"
+            );
+        }
+        // The person clears what is stuck: taken back whole where it went, the record and the unit as they were.
+        sh(&format!("rm -rf '{}'", parent.join("run").join("deep").display()));
+        assert!(ok(&world.revoke(agent, &dir)));
+        assert_eq!(world.list(agent), "");
+        fs::remove_dir_all(&parent).unwrap();
+    }
+}
+
+/// How much a take-back said was stuck.
+fn stuck_of(out: &Output) -> u64 {
+    text(&out.stdout)
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("stuck="))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
+}
+
+#[test]
+fn where_it_is_now_through_a_link_is_held_to_plain_text_as_what_was_typed() {
+    let world = world_or_skip!();
+    let dir = project("now-at-link");
+    assert!(ok(&world.grant("nal", &dir, false)));
+    let odd = format!("/home/{PERSON}/odd\nname");
+    fs::create_dir_all(&odd).unwrap();
+    fs::rename(&dir, format!("{odd}/now-at-link")).unwrap();
+    let link = format!("/home/{PERSON}/plain-link");
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(format!("{odd}/now-at-link"), &link).unwrap();
+    let out = world.revoke_now("nal", &dir, &["--now-at", &link]);
+    assert!(!ok(&out), "{}", said(&out));
+    assert!(
+        said(&out).contains("is not a folder's full path in plain text"),
+        "{}",
+        said(&out)
+    );
+    assert_eq!(world.list("nal"), format!("given\trw\t{dir}\tmoved\n"));
+    // Moved back by the person, it is taken back where it was given.
+    fs::rename(format!("{odd}/now-at-link"), &dir).unwrap();
+    assert!(ok(&world.revoke("nal", &dir)));
+    fs::remove_file(&link).unwrap();
+    fs::remove_dir_all(&odd).unwrap();
+}

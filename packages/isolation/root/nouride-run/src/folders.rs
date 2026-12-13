@@ -135,7 +135,7 @@ impl Place {
     }
 
     fn keep(&self, record: &Record) -> Result<(), String> {
-        replace_in(self.state.as_raw_fd(), RECORD, record.render().as_bytes(), 0o600)
+        replace_in(self.state.as_raw_fd(), RECORD, record.render()?.as_bytes(), 0o600)
             .map_err(|err| format!("the helper's record: {err}"))
     }
 
@@ -152,7 +152,7 @@ impl Place {
             }
             Err(err) => return Err(format!("{UNITS}/nouride.service.d: {err}")),
         };
-        match record.drop_in() {
+        match record.drop_in()? {
             Some(text) => replace_in(dir.as_raw_fd(), DROP_IN, text.as_bytes(), 0o644)
                 .map_err(|err| format!("the drop-in: {err}"))?,
             None => {
@@ -297,6 +297,14 @@ fn plain(path: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Whether a folder's path, found where it went, may be written into the record as its place now: plain text, and one a
+/// unit holds as it is where the folder is opened by the drop-in. A folder moved under a name with a line break in it
+/// would otherwise put a line of an agent's choosing into root's record and into Nouride's own unit. Where it may not,
+/// the record keeps the path it was given at: a folder is found again by what it is, never by its path.
+fn recordable(path: &Path, opened: bool) -> bool {
+    plain(path).is_ok() && (!opened || folder_rules::unit_safe(path))
 }
 
 /// The agent's user, made where it is not yet: a folder can be given before its first command.
@@ -622,10 +630,11 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     if at.is_none() && !matches!(now, Now::Gone) {
         return Ok("moved\n".into());
     }
+    // Said back where it went only as plain text: the daemon reads this answer a line at a time.
     let moved_to = at
         .as_ref()
         .map(|(path, _)| path.clone())
-        .filter(|path| *path != found.path);
+        .filter(|path| *path != found.path && plain(path).is_ok());
     let counts = take_back(place, &mut record, &found, at)?;
     place.keep(&record)?;
     if found.opened {
@@ -645,6 +654,8 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
 fn said_at(said: &Path, found: &Given) -> Result<(PathBuf, OwnedFd), String> {
     plain(said)?;
     let path = resolve(said)?;
+    // What a link the person named resolves to is checked as what they typed is.
+    plain(&path)?;
     let fd = open_folder(&path)?;
     let now = Ident::of(fd.as_raw_fd()).map_err(|err| format!("{}: {err}", path.display()))?;
     if !found.ident.is(&now) {
@@ -690,7 +701,11 @@ fn take_back(
     record.given.retain(|held| held != found);
     let user = lookup_user(&user_of(&found.agent)).filter(|user| user.gecos == account::marker(&found.agent));
     let mut counts = Counts::default();
-    let top_path = at.as_ref().map_or(found.path.clone(), |(path, _)| path.clone());
+    let top_path = at
+        .as_ref()
+        .map(|(path, _)| path.clone())
+        .filter(|path| recordable(path, found.opened))
+        .unwrap_or_else(|| found.path.clone());
     // Its user gone, every entry named a number nobody holds: there is nothing of the agent's to take off.
     if let (Some(user), Some((path, top))) = (&user, at) {
         let st = stat_fd(top.as_raw_fd())?;
