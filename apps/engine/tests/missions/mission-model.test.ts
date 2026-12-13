@@ -253,4 +253,16 @@ describe("a model picked for a mission, on a coding CLI", () => {
     expect(existsSync(`${starts}-off`)).toBe(false);
     rmSync(dirname(starts), { recursive: true, force: true });
   }, 30_000);
+
+  test("a CLI that could not say because it is signed out is asked again, not remembered as offering none", async () => {
+    const starts = join(mkdtempSync(join(tmpdir(), "nr-starts-")), "starts");
+    let at = Date.now();
+    const d = await daemon(PACK, { cli: { FAKE_MODE: "auth", FAKE_STARTS: starts }, now: () => at });
+    const id = d.start(true);
+    expect((await d.pick(id, "huge")).status).toBe(200);
+    at += 11 * 60_000;
+    expect((await d.pick(id, "huge")).status).toBe(200);
+    expect(readFileSync(starts, "utf8").split("\n").filter((line) => line === "refused")).toHaveLength(2);
+    rmSync(dirname(starts), { recursive: true, force: true });
+  }, 30_000);
 });

@@ -135,7 +135,10 @@ const server = new AcpServer({
       told = methodId;
     },
     newSession: async ({ cwd, mcpServers }) => {
-      if (mode === "auth" || existsSync(join(process.env.FAKE_HOME ?? "/nonexistent", "signed-out"))) throw authRequired("Authentication required");
+      if (mode === "auth" || existsSync(join(process.env.FAKE_HOME ?? "/nonexistent", "signed-out"))) {
+        if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "refused\n");
+        throw authRequired("Authentication required");
+      }
       if (process.env.FAKE_NEEDS_TOLD && told !== process.env.FAKE_NEEDS_TOLD) throw authRequired("Authentication required: no auth method id provided");
       sessions += 1;
       if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "session\n");

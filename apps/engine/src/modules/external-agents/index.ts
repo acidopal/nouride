@@ -955,9 +955,11 @@ export class ExternalAgents implements RunnerHost {
     if (listed.length > 0 || !agent.config.external || this.noneOffered.has(agent.config.id)) return listed;
     const asked = this.checks.ask(agent, agent.config.external.profile ?? "default", false);
     const stop = AbortSignal.timeout(waitMs);
+    // Remembered only where the CLI answered signed in: signed out, held by an update or not installed, it is asked
+    // again once that is put right, not left with an empty picker until its first message.
     const answered = await new Promise<boolean>((resolve) => {
       stop.addEventListener("abort", () => resolve(false), { once: true });
-      asked.then(() => resolve(true), () => resolve(false));
+      asked.then((found) => resolve(found.signedIn === true), () => resolve(false));
     });
     const now = this.models.of(agent.config.id);
     if (answered && now.length === 0) this.noneOffered.add(agent.config.id);
