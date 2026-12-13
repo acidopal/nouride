@@ -68,8 +68,14 @@ export class PagesOwed {
  * steps carry their pages.
  */
 export function pageOfJobWake(envelope: Pick<MessageEnvelope, "raw">, jobOf: (id: string) => Pick<JobRecord, "kind" | "startedAt"> | null, changedSince: (since: number) => string | null): string | null {
+  return jobWake(envelope, jobOf, changedSince)?.page ?? null;
+}
+
+/** The background command whose end woke this turn, and the page it wrote: `pageOfJobWake` with the command named. */
+export function jobWake<J extends Pick<JobRecord, "kind" | "startedAt">>(envelope: Pick<MessageEnvelope, "raw">, jobOf: (id: string) => J | null, changedSince: (since: number) => string | null): { id: string; job: J; page: string } | null {
   const raw = envelope.raw as { job?: unknown } | null | undefined;
   const id = typeof raw?.job === "string" ? raw.job : null;
   const job = id ? jobOf(id) : null;
-  return job && job.kind === "command" ? changedSince(job.startedAt) : null;
+  const page = job && job.kind === "command" ? changedSince(job.startedAt) : null;
+  return id && job && page ? { id, job, page } : null;
 }

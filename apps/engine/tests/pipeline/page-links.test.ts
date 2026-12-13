@@ -177,7 +177,7 @@ describe("a page made by work the answering turn did not do", () => {
         return {
           linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
           // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
-          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000 } : null) : () => []) }) as never,
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000, command: "python3 make_dashboard.py" } : null) : () => []) }) as never,
         };
       },
     });
@@ -189,7 +189,8 @@ describe("a page made by work the answering turn did not do", () => {
     const before = gateway.sent.length;
     bench.pipeline.queueTurn(envelope({ id: "wake-1", timestamp: Date.now(), ...chat, senderId: SYSTEM_SENDER, text: "[system] Background job job_1 finished.", mentions: ["nouva"], raw: { via: "job completion", job: "job_1", outcome: "finished" } }));
     await bench.pipeline.idle();
-    return { first: gateway.sent.slice(0, before), woken: gateway.sent.slice(before) };
+    const wokenTurn = bench.turns.forChat("telegram:main", "-100814").find((turn) => turn.messageId === "wake-1");
+    return { first: gateway.sent.slice(0, before), woken: gateway.sent.slice(before), steps: wokenTurn?.steps ?? [] };
   }
 
   test("the turn a background command's end woke gives the way to the page that command wrote, though it says nothing", async () => {
@@ -198,10 +199,22 @@ describe("a page made by work the answering turn did not do", () => {
     expect(woken.map((msg) => [msg.text, msg.links])).toEqual([["kopi-senja", [{ label: "Open page", url: expect.stringContaining("/dashboard/artifacts/nouva/artifacts/kopi-senja/index.html?from=") }]]]);
   });
 
+  test("the page a background command wrote is a step of the turn its end woke, so the dashboard draws its card", async () => {
+    // A sales dashboard a backgrounded one-second script wrote had no card on the dashboard: cards are drawn from a
+    // turn's own steps (`tool_done.page`), and the job's run was no step of any turn.
+    const { steps } = await answeredThenWoken(false);
+    expect(steps.map((step) => [step.kind, step.text, step.name, step.page ?? null])).toEqual([
+      ["tool", "exec python3 make_dashboard.py", "exec", null],
+      ["tool_done", "exec ok", "exec", PAGE],
+    ]);
+  });
+
   test("not a second time where the turn that started the command wrote the page and answered with its link", async () => {
-    const { first, woken } = await answeredThenWoken(true);
+    const { first, woken, steps } = await answeredThenWoken(true);
     expect(linked(first)).toHaveLength(1);
     expect(woken).toEqual([]);
+    // Nor a second card: the turn that wrote it carries it.
+    expect(steps.filter((step) => step.page)).toEqual([]);
   });
 
   test("a command that failed after it wrote its page: its step's page counts as any other", async () => {
