@@ -18,7 +18,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -110,7 +110,8 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("Exit `4` means findings; `0` means nothing measured wrong, **not** that the mockup is good.");
     // A phone's whole page was sent with its bottom tabs drawn across the middle of it, over the content.
     expect(flat).toContain("A bar fixed to the window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a person holding the device sees it.");
-    expect(flat).toContain("**In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one");
+    expect(flat).toContain("**In a chat app**, where no card is drawn: two pictures, the first screen at a desktop's width and at a phone's");
+    expect(flat).toContain("The one picture it puts beside the page is `preview.png`, the first screen's first window at a desktop's width: the picture on the page's card in the dashboard's chat.");
     // Told only of the card, a model said in Telegram that the page was on a card under its answer.
     expect(flat).toContain("Never say there that the page is on a card under your answer: there is none.");
     // Seen with a real model: its message was a tour of the screen.
@@ -138,7 +139,11 @@ describe("what the skill tells an agent", () => {
 
   test("an artifact: the page on the dashboard, its link from the command and never written by hand, its changes read as words", () => {
     const artifacts = readFileSync(join(SKILL_DIR, "references/artifacts.md"), "utf8").replace(/\s+/g, " ");
-    expect(artifacts).toContain("`nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints the page's link: send that one.");
+    expect(artifacts).toContain("`nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints the page's link: send that one with them.");
+    // Which pictures go to a chat app is said by what the page is: the harness leaves it to the skill.
+    expect(artifacts).toContain("| A diagram or a chart | One picture: its PNG |");
+    expect(artifacts).toContain("| A mockup or a page | Two: the first screen at a desktop's width and at a phone's |");
+    expect(artifacts).toContain("**Its picture on the card** is `preview.png` beside `index.html`");
     // The page is on a card under the answer, the daemon's: an agent that sent a path, a download and a tunnel of its
     // own for a page the person could open was how the artifact flow's first walk failed.
     expect(flat).toContain("**On the dashboard, the page is shown already**: its card is under your answer.");
@@ -594,6 +599,21 @@ describe("the scripts, run as an agent runs them", () => {
       const faulty = run("render.mjs", [join(PAGES, "faults.html"), "--browser-dir", BROWSER!, "--out", one, "--frame", ...chromium]);
       expect(faulty.code).toBe(4);
       expect(faulty.out.split("\n").find((l) => l.startsWith("next:"))).not.toContain("faults-devices.png");
+    }, 90_000);
+
+    test("the first screen's first window at a desktop's width beside a page in artifacts/<name>/ as preview.png; nothing beside another", () => {
+      const folder = join(out, "own/artifacts/kopi");
+      mkdirSync(folder, { recursive: true });
+      copyFileSync(join(PAGES, "good.html"), join(folder, "order.html"));
+      // A first screen that looks apart from the other, so the picture says which one it is.
+      writeFileSync(join(folder, "index.html"), readFileSync(join(PAGES, "good.html"), "utf8").replace("<h1>Today's orders</h1>", "<h1>Menu of the day</h1>"));
+      const drew = run("render.mjs", [join(folder, "order.html"), join(folder, "index.html"), "--browser-dir", BROWSER!, "--out", join(out, "kopi"), ...chromium]);
+      expect(drew.code).toBe(0);
+      // index.html is the page's first screen, whichever order the screens were named in.
+      expect(readFileSync(join(folder, "preview.png"))).toEqual(readFileSync(join(out, "kopi/index-desktop-1.png")));
+      expect(readFileSync(join(folder, "preview.png"))).not.toEqual(readFileSync(join(out, "kopi/order-desktop-1.png")));
+      expect(readdirSync(folder).sort()).toEqual(["index.html", "order.html", "preview.png"]);
+      expect(existsSync(join(PAGES, "preview.png"))).toBe(false);
     }, 90_000);
 
     test("a screen's two pictures come back inside a phone, a laptop and the two together", () => {

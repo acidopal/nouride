@@ -405,8 +405,11 @@ headline" needs no file named. Other chat apps have no such line: `/status` name
 dropped from the conversation by itself.
 
 Anything visual an agent makes for you (a mockup, a design, a diagram, a chart, slides) is such a page, with a card
-under its answer in the dashboard's chat. In Telegram, Discord and WhatsApp, where no card is drawn, the agent sends
-the page's pictures and its link, and Nouride adds **Open page** under an answer whose steps wrote one, whatever the
+under its answer in the dashboard's chat. Where the page's skill drew a picture of it, `preview.png` beside the page
+(the first screen of a mockup, the first slide, the diagram or the chart), the card shows that picture; pressing it
+opens the page, as **Open** does. In Telegram, Discord and WhatsApp, where no card is drawn, the agent sends the
+page's pictures, which its skill names (one for a diagram or a chart, a desktop's and a phone's for a mockup, the PDF
+for slides), and its link, and Nouride adds **Open page** under an answer whose steps wrote one, whatever the
 agent said: a button on Telegram and Discord, a line on WhatsApp. It opens the page full screen, with that chat beside
 it. It is there only where `[dashboard] public_url` is set, and in a private chat only for someone who has a dashboard
 account, as every dashboard link Nouride gives in a chat.

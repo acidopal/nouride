@@ -177,6 +177,8 @@ export interface ArtifactAbout {
   ok: true;
   title: string | null;
   sha256: string;
+  /** A hash of the picture its skill drew of it (`preview.png` beside it), which the card shows; null where none is. */
+  picture: string | null;
 }
 
 /** `POST /artifacts/link`: an artifact's page, as a link where the dashboard has a public address, and its path always. */

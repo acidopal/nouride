@@ -7,9 +7,10 @@
 
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { whichBinary } from "@nouride/runtime";
 
 const SKILLS = join(import.meta.dir, "../../../../content/skills");
 const read = (name: string) => readFileSync(join(SKILLS, name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
@@ -93,7 +94,7 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     expect(skill).toContain("Ask nothing about how to deliver it.");
     expect(skill).toContain("it goes in a folder of your own **outside the page's folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there.");
     expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
-    expect(skill).toContain("where no card is drawn and none is to be named: `send_file` the PNG with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
+    expect(skill).toContain("where no card is drawn and none is to be named: `send_file` the PNG, one picture, with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
     expect(skill).toContain("never a chart drawn by hand in SVG or a chart library in the page");
   });
 
@@ -110,9 +111,12 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     const dir = mkdtempSync(join(tmpdir(), "chart-page-"));
     try {
       writeFileSync(join(dir, "c.svg"), MATPLOTLIB_SVG);
+      writeFileSync(join(dir, "c.png"), new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]));
       const page = join(dir, "own/artifacts/sales-by-city/index.html");
       execFileSync("python3", ["-c", `import sys; sys.path.insert(0, ${JSON.stringify(join(SKILLS, "data-sheets/scripts"))}); import svgpage
-svgpage.write_page(${JSON.stringify(page)}, open(${JSON.stringify(join(dir, "c.svg"))}).read(), title="Penjualan per kota", lang="id-ID", source="sales.csv")`]);
+svgpage.write_page(${JSON.stringify(page)}, open(${JSON.stringify(join(dir, "c.svg"))}).read(), png=${JSON.stringify(join(dir, "c.png"))}, title="Penjualan per kota", lang="id-ID", source="sales.csv")`]);
+      // The PNG it was given, beside the page: the picture on the page's card.
+      expect(readFileSync(join(dir, "own/artifacts/sales-by-city/preview.png"))).toEqual(readFileSync(join(dir, "c.png")));
       const html = readFileSync(page, "utf8");
       expect(html).toStartWith('<!doctype html>\n<html lang="id-ID">');
       expect(html).toContain("<title>Penjualan per kota</title>");
@@ -150,6 +154,8 @@ runpy.run_path(${JSON.stringify(join(SKILLS, "data-sheets/scripts/chart.py"))}, 
       expect(run.status).toBe(0);
       expect(run.stdout.toString()).toContain(`wrote the page ${page}: the chart inline as SVG, the same figure as the PNG`);
       expect(readFileSync(join(dir, "work/by-city.png")).subarray(1, 4).toString()).toBe("PNG");
+      // And beside the page, the same picture, which the dashboard shows on the page's card.
+      expect(readFileSync(join(dir, "own/artifacts/by-city/preview.png"))).toEqual(readFileSync(join(dir, "work/by-city.png")));
       const html = readFileSync(page, "utf8");
       // The figure's words as text, in the reader's way of writing money.
       expect(html).toMatch(/<text[^>]*>Bandung/);
@@ -247,4 +253,23 @@ describe("slides", () => {
     const render = readFileSync(join(SKILLS, "slides/scripts/render.mjs"), "utf8");
     expect(render).toContain("if (pdfPages !== null && pdfPages !== results.length) {");
   });
+
+  const BROWSER = process.env.NOURIDE_TEST_BROWSER_DIR;
+  test.skipIf(!BROWSER)("slide 1 beside a deck in artifacts/<name>/ as preview.png, the picture on its card; nothing beside another (NOURIDE_TEST_BROWSER_DIR)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "slides-preview-"));
+    try {
+      const chromium = process.env.NOURIDE_TEST_CHROMIUM ? ["--chromium", process.env.NOURIDE_TEST_CHROMIUM] : [];
+      const render = (deck: string, out: string) => spawnSync(whichBinary("node") ?? process.execPath, [join(SKILLS, "slides/scripts/render.mjs"), deck, "--browser-dir", BROWSER!, "--out", out, "--no-pdf", ...chromium], { encoding: "utf8" });
+      mkdirSync(join(dir, "own/artifacts/pitch"), { recursive: true });
+      copyFileSync(join(SKILLS, "slides/templates/deck.html"), join(dir, "own/artifacts/pitch/index.html"));
+      expect([0, 4]).toContain(render(join(dir, "own/artifacts/pitch/index.html"), join(dir, "work/pitch")).status ?? -1);
+      expect(readFileSync(join(dir, "own/artifacts/pitch/preview.png"))).toEqual(readFileSync(join(dir, "work/pitch/slide-01.png")));
+      mkdirSync(join(dir, "notes"));
+      copyFileSync(join(SKILLS, "slides/templates/deck.html"), join(dir, "notes/deck.html"));
+      expect([0, 4]).toContain(render(join(dir, "notes/deck.html"), join(dir, "work/notes")).status ?? -1);
+      expect(existsSync(join(dir, "notes/preview.png"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 90_000);
 });

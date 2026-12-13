@@ -102,6 +102,19 @@ describe("what a page is called, and whether it changed", () => {
     expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.title).toBeNull();
   });
 
+  test("a hash of the picture its skill drew beside it, which changes with the picture; none where none is or it is no PNG", async () => {
+    const about = async () => (await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.picture;
+    expect(await about()).toBeNull();
+    const png = (last: number) => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, last]);
+    writeFileSync(join(nova, "artifacts/menu/preview.png"), png(1));
+    const first = await about();
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+    writeFileSync(join(nova, "artifacts/menu/preview.png"), png(2));
+    expect(await about()).not.toBe(first);
+    writeFileSync(join(nova, "artifacts/menu/preview.png"), "<svg onload='x'/>");
+    expect(await about()).toBeNull();
+  });
+
   test("held as every read of a page is: another agent's, a way up, a page that is not there", async () => {
     expect((await app().get({ agent: "nova", path: "../rex/artifacts/x/index.html" }, "about")).status).not.toBe(200);
     expect((await app().get({ agent: "nova", path: "artifacts/gone/index.html" }, "about")).status).toBe(404);

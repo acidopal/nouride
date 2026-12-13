@@ -21,8 +21,9 @@ From inline data, a JSON config (the chart-maker format, extended):
     Several series instead of "data":  "series": [{"name": "2025", "data": [{"label": ..., "value": ...}]}, ...]
     Optional keys, same meaning as the options above: "locale", "currency", "unit", "sort", "top", "size", "highlight", "page".
 
---page writes the page with the chart in it (svgpage.py); the PNG (--out) is the same figure, and goes outside the
-page's folder, which is what a Share serves.
+--page writes the page with the chart in it (svgpage.py), and the PNG again beside it as preview.png, the picture on
+the page's card in the dashboard's chat; the PNG (--out) is the same figure, and goes outside the page's folder, which
+is what a Share serves.
 
 Numbers are written for --locale (a BCP-47 tag: en-US, en-GB, en-IN, id-ID, de-DE, de-CH, fr-FR, ja-JP, pt-BR ...)
 and money for --currency (an ISO 4217 code: USD, EUR, IDR, INR, JPY ...): separators, grouping, the currency's symbol,
@@ -601,7 +602,7 @@ def draw(c: Chart) -> tuple[str, tuple[int, int]]:
     fig.savefig(out, dpi=DPI)
     if c.page:
         # The same figure as the PNG: what the dashboard shows and what a chat app is sent are one picture.
-        write_page(c.page, figure_svg(fig), title=c.title, lang=c.fmt.tag if c.fmt else "en-US", source=c.source)
+        write_page(c.page, figure_svg(fig), png=out, title=c.title, lang=c.fmt.tag if c.fmt else "en-US", source=c.source)
     px = (int(fig.get_figwidth() * DPI), int(fig.get_figheight() * DPI))
     plt.close(fig)
     return out, px

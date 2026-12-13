@@ -25,6 +25,11 @@ export const artifactsApi = {
   artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
 };
 
+/** The picture on a page's card, by the hash `artifactAbout` gave: a new picture is a new address, never an old one cached. */
+export function artifactPicture(agent: string, path: string, picture: string): string {
+  return `${control}/artifacts/picture?${new URLSearchParams({ agent, path, v: picture })}`;
+}
+
 /** The frame's address: the page as it is, or for editing, with the channel its messages carry. */
 export function artifactFrame(agent: string, path: string, channel?: string): string {
   const query = new URLSearchParams({ agent, path, ...(channel ? { channel } : {}) });

@@ -291,6 +291,38 @@ describe("pictures", () => {
   });
 });
 
+describe("the picture on the page's card", () => {
+  test("preview.png beside the page, as the agent reads it, a PNG by its first bytes, sent as one and never as a page", async () => {
+    writeFileSync(join(folder, "preview.png"), PNG);
+    const answer = await app("viewer").get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image");
+    expect(answer.status).toBe(200);
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(PNG);
+    expect(answer.headers.get("content-type")).toBe("image/png");
+    // Under the dashboard's own headers: read as the type it is sent as, never sniffed as another.
+    expect(headersFor("/api/control/artifacts/picture", "image/png")["X-Content-Type-Options"]).toBe("nosniff");
+    // HTML or an SVG named preview.png is not served from the dashboard's address: it could run there.
+    for (const words of ["<!doctype html><script>alert(1)</script>", SVG]) {
+      writeFileSync(join(folder, "preview.png"), words);
+      expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
+    }
+  });
+
+  test("none where there is none, none for a page that is not in a folder of its own under artifacts/, none led out by a link", async () => {
+    expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
+    writeFileSync(join(root, "workspace/private/nova/notes/preview.png"), PNG);
+    expect((await app("admin").get("/artifacts/picture?agent=nova&path=notes/report.html", "image")).status).toBe(404);
+    writeFileSync(join(root, "workspace/private/secret.png"), PNG);
+    symlinkSync(join(root, "workspace/private/secret.png"), join(folder, "preview.png"));
+    expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
+  });
+
+  test("held as the page is: a member opens an enabled agent's artifacts only", async () => {
+    writeFileSync(join(root, "workspace/private/off/artifacts/x/preview.png"), PNG);
+    expect((await app("operator").get("/artifacts/picture?agent=off&path=artifacts/x/index.html", "image")).status).toBe(403);
+    expect((await app("operator").get("/artifacts/picture?agent=nova&path=../off/artifacts/x/index.html", "image")).status).toBeGreaterThanOrEqual(400);
+  });
+});
+
 describe("the splice itself", () => {
   test("an entity the scanner does not know leaves the element with no id; a pre keeps its first newline", () => {
     const html = "<p>a &weird; b</p><pre>\nline</pre>";

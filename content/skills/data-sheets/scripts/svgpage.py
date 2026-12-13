@@ -7,7 +7,8 @@ Nothing in the page runs or is fetched: no script, no chart library, no font fro
 as computed (`data-computed`), so an edit there is said to change its words only.
 
 The PNG goes outside the page's folder: that folder is what a Share serves, and a picture beside the page is a second
-thing in it.
+thing in it. The one picture written there is preview.png, the PNG again: the picture on the page's card in the
+dashboard's chat.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import html
 import io
 import os
 import re
+import shutil
 
 
 def outside(png: str, page: str) -> str | None:
@@ -54,8 +56,8 @@ def inline(svg: str, label: str) -> str:
     return sized + body[len(tag):]
 
 
-def write_page(page: str, svg: str, *, title: str, lang: str, source: str, background: str = "#ffffff", color: str = "#1f2430") -> None:
-    """Write the page: the chart, and nothing else, centred on its own ground."""
+def write_page(page: str, svg: str, *, png: str, title: str, lang: str, source: str, background: str = "#ffffff", color: str = "#1f2430") -> None:
+    """Write the page: the chart, and nothing else, centred on its own ground; and `png`, saved first, as preview.png."""
     doc = f"""<!doctype html>
 <html lang="{html.escape(lang or 'en')}">
 <head>
@@ -82,3 +84,6 @@ def write_page(page: str, svg: str, *, title: str, lang: str, source: str, backg
     os.makedirs(folder, exist_ok=True)
     with open(page, "w", encoding="utf-8") as f:
         f.write(doc)
+    # The dashboard reads it beside a page in a folder of its own under artifacts/.
+    if "artifacts" in folder.split(os.sep)[:-1]:
+        shutil.copyfile(png, os.path.join(folder, "preview.png"))

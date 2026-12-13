@@ -420,8 +420,11 @@ di setiap pesan, jadi "ganti judulnya" gak perlu menyebut file. Aplikasi chat la
 yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari percakapan dengan sendirinya.
 
 Semua yang visual yang dibuat agent buat kamu (mockup, desain, diagram, chart, slide) jadi halaman seperti ini, dengan
-kartu di bawah jawabannya di chat dashboard. Di Telegram, Discord dan WhatsApp, yang gak menggambar kartu, agent
-mengirim gambar halamannya dan link-nya, dan Nouride menambahkan **Open page** di bawah jawaban yang langkahnya menulis
+kartu di bawah jawabannya di chat dashboard. Kalau skill halaman itu menggambar gambarnya, `preview.png` di samping
+halamannya (layar pertama mockup, slide pertama, diagram atau chart-nya), kartu menampilkan gambar itu; menekannya
+membuka halamannya, sama seperti **Open**. Di Telegram, Discord dan WhatsApp, yang gak menggambar kartu, agent
+mengirim gambar halamannya, yang disebut skill-nya (satu untuk diagram atau chart, versi desktop dan ponsel untuk
+mockup, PDF untuk slide), dan link-nya, dan Nouride menambahkan **Open page** di bawah jawaban yang langkahnya menulis
 halaman, apa pun yang dikatakan agent: tombol di Telegram dan Discord, satu baris di WhatsApp. Itu membuka halamannya
 layar penuh, dengan chat itu di sampingnya. Ini cuma ada kalau `[dashboard] public_url` diisi, dan di chat pribadi cuma
 buat yang punya akun dashboard, sama seperti setiap link dashboard yang Nouride kasih di chat.

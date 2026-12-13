@@ -87,6 +87,57 @@ describe("a reply whose step wrote a page", () => {
   });
 });
 
+describe("the picture its skill drew of the page", () => {
+  const picture = () => (card()?.querySelector("img") ?? null) as HTMLImageElement | null;
+
+  test("is on the card, over its line, at an address that carries the picture's hash; a press on it opens the page", async () => {
+    // A person sees what was made in the chat itself, as a chat app shows a picture, not a page's icon.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: "ccc" }), "/artifacts/check": ok(CHECKED) });
+    const seen = { src: "", box: [] as string[], mark: true, hidden: "", text: "", opened: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => picture() !== null, 3_000, "the picture");
+      const url = new URL(picture()!.getAttribute("src")!, "http://localhost");
+      seen.src = `${url.pathname} ${url.searchParams.get("agent")} ${url.searchParams.get("path")} ${url.searchParams.get("v")}`;
+      const box = card()!.querySelector("[data-artifact-picture]") as HTMLElement;
+      // One shape whatever the picture's, so the chat does not move when it loads.
+      seen.box = box.className.split(" ");
+      seen.hidden = `${box.getAttribute("aria-hidden")} ${box.getAttribute("tabindex")}`;
+      seen.mark = card()!.querySelector('[aria-hidden="true"].h-11') !== null;
+      seen.text = card()!.textContent ?? "";
+      box.click();
+      await eventually(() => frame() !== null, 3_000, "the page beside the chat");
+      seen.opened = true;
+    });
+    expect(seen.src).toBe("/api/control/artifacts/picture nouva artifacts/pempek/index.html ccc");
+    expect(seen.box).toEqual(expect.arrayContaining(["aspect-[16/10]", "w-full"]));
+    // Open is the way for a keyboard and a screen reader; the picture is the pointer's.
+    expect(seen.hidden).toBe("true -1");
+    expect(seen.mark).toBe(false);
+    expect(seen.text).toBe("Pempek Cek AyuMade 1 min agoOpen");
+    expect(seen.opened).toBe(true);
+  });
+
+  test("none drawn, the card keeps its mark; one that does not load leaves the card as it is without one", async () => {
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: null }), "/artifacts/check": ok(CHECKED) });
+    let none = { picture: true, mark: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => card()?.textContent?.includes("Pempek Cek Ayu") === true, 3_000, "the card");
+      none = { picture: picture() !== null, mark: card()!.querySelector('[aria-hidden="true"].h-11') !== null };
+    });
+    expect(none).toEqual({ picture: false, mark: true });
+
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, picture: "ddd" }), "/artifacts/check": ok(CHECKED) });
+    let failed = { picture: true, mark: false };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => picture() !== null, 3_000, "the picture");
+      picture()!.dispatchEvent(new dom.window.Event("error") as unknown as Event);
+      await eventually(() => picture() === null, 2_000, "the picture gone");
+      failed = { picture: picture() !== null, mark: card()!.querySelector('[aria-hidden="true"].h-11') !== null };
+    });
+    expect(failed).toEqual({ picture: false, mark: true });
+  });
+});
+
 describe("Open, beside the chat", () => {
   test("from a laptop's width: beside the conversation, the list of chats put away, with its bar; opened to be looked at", async () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });

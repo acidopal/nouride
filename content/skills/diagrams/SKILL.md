@@ -117,7 +117,8 @@ python3 DIAGRAM render "$TMPDIR/home-setup/home.json" --out "$TMPDIR/home-setup/
 ```
 
 It writes `home.dot`, `home.svg` and `home.png` where `--out` says, and the page, with Graphviz's SVG inline (its words
-text, so the person can change them on the page), as wide as the page up to its own size. It prints each with its
+text, so the person can change them on the page), as wide as the page up to its own size, with `preview.png` beside it,
+the PNG again: the picture on the page's card in the dashboard's chat. It prints each with its
 size, then any warning: an arrow to a node that does not exist (it stops), a node with no arrow, a label too long, more
 than 12 nodes, a picture so long and thin it shrinks to nothing on a phone. **Fix every warning before you go on.**
 Each one is something the person would see.
@@ -164,7 +165,7 @@ replaced silently, and the boxes then fit their text badly.
   shows and which parts are your reading rather than known. Never its path, the file to download, a server or a tunnel
   of your own to see it.
 - **In a chat app** (your message's header names the platform), where no card is drawn and none is to be named:
-  `send_file` the PNG, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
+  `send_file` the PNG, one picture, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
   `nouride` tool, prints it. Never write a dashboard address yourself; without the tool, say the page is on the
   dashboard, in your chat there.
 - **Your checks are yours, never part of the answer.** That you rendered it, looked at it, counted its crossings or
@@ -218,8 +219,9 @@ It writes the PNG at twice its size, so it stays sharp when a chat shrinks it, a
 off by its own box, anything past the picture's edge, text over other text, text under 14px, low contrast, an arrow
 typed as a character, a picture more than five times as wide as tall. With findings it also writes `<name>-check.png`,
 each one outlined and numbered. **Fix every finding and render again**, then **`read` the PNG** as in §3: measured
-clean is not the same as reads well. `--width 390` with another `--out` draws the phone's picture; in a chat app send
-both, the desktop's first. It exits 3 where no browser starts: that is Graphviz, §1 to §4, not a browser to install.
+clean is not the same as reads well. It puts the same picture beside the page as `preview.png`, the picture on its card
+in the dashboard's chat. `--width 390` with another `--out` draws the phone's picture, to look at the layout there; in a
+chat app the desktop's is sent, one picture (§5). It exits 3 where no browser starts: that is Graphviz, §1 to §4, not a browser to install.
 
 Answer as in §5.
 

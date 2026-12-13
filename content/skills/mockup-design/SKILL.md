@@ -145,7 +145,9 @@ node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.ht
 When they asked for the mockup **inside a phone and a laptop**, the same command draws those too, so no round needs
 a second one: add `--frame --bg "<a colour of the mockup's own>"` (step 4 says what `--bg` is).
 
-It writes into `--out`, never beside the page: the page's folder is what a Share serves. For a screen named `home`
+It writes into `--out`: the page's folder is what a Share serves. The one picture it puts beside the page is
+`preview.png`, the first screen's first window at a desktop's width: the picture on the page's card in the
+dashboard's chat. For a screen named `home`
 (`index` for the first): `home-desktop.png` and
 `home-mobile.png`, the whole page at each width, which is what the person is sent; `home-desktop-1.png`,
 `home-mobile-1.png`, `-2.png` and so on, the same page one window at a time, which is what **you** read; and
@@ -221,7 +223,8 @@ page got right, and a person who asked for a mockup is not given a report of it 
 render found nothing measurable"). Only a finding you kept on purpose is named. Never its path, the file to download,
 a server or a tunnel of your own, or a command that failed (`references/artifacts.md`).
 
-**In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one
+**In a chat app**, where no card is drawn: two pictures, the first screen at a desktop's width and at a phone's
+(`<name>-desktop.png` and `<name>-mobile.png`, as below), and the page's link where you can make one
 (`references/artifacts.md`, "In a chat app"). Never say there that the page is on a card under your answer: there is
 none.
 

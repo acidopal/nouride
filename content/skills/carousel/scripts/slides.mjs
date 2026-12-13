@@ -18,15 +18,16 @@
 //   check-03.png                      a slide with findings, each outlined in red and numbered as in the list
 //   carousel.pdf                      with --pdf
 //   check.json                        the findings, for a program
-// and prints, per slide, how many words it says, its largest text and each finding. Exit 0 when nothing was found, 4
+// and preview.png beside a file in artifacts/<name>/, slide 1 again: the picture on the carousel's card in the dashboard's chat. It
+// prints, per slide, how many words it says, its largest text and each finding. Exit 0 when nothing was found, 4
 // when something was (the files are written either way), 1 bad arguments, 2 the file cannot be loaded or holds no
 // slide, 3 Playwright or a browser missing.
 //
 // What is measured, and why each number, is in judge.mjs beside this file. None of it is about how a slide looks.
 
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FIXES, SIZES, judge, sizeOf, whereInFile, wordsOn } from "./judge.mjs";
 
@@ -293,6 +294,11 @@ if (opt.pdf) {
   await doc.close();
 }
 await browser.close();
+// preview.png is written only for a page in a folder of its own under an artifacts/ folder, as the dashboard reads it.
+const inArtifacts = (file) => dirname(resolve(file)).split(sep).slice(0, -1).includes("artifacts");
+// The carousel's card shows its first slide, the one that makes a person stop.
+const preview = results[0] && inArtifacts(file) ? join(dirname(file), "preview.png") : null;
+if (preview) copyFileSync(results[0].picture, preview);
 
 writeFileSync(join(out, "check.json"), JSON.stringify(results.map(({ number, words, largest, findings }) => ({ slide: number, words, largest, findings: findings.map(({ kind, what }) => ({ kind, what })) })), null, 1));
 
@@ -301,6 +307,7 @@ let total = 0;
 const kinds = new Set();
 console.log(`${results.length} slide(s) at ${size.width}x${size.height}${SIZES[size.name] ? ` (${size.name})` : ""}, from ${name}`);
 console.log(`wrote ${out}/: slide-01.png to slide-${nn(results.length)}.png (what is posted, in this order), sheet.png (all of them, to read)${pdf ? ", carousel.pdf" : ""}, check.json`);
+if (preview) console.log(`wrote ${preview}: slide 1, the picture on the carousel's card in the dashboard's chat`);
 for (const r of results) {
   const head = `slide ${r.number}: ${r.words} word(s), largest text ${r.largest}px`;
   if (!r.findings.length) { console.log(`${head}: nothing measured wrong`); continue; }

@@ -91,9 +91,10 @@ const HARNESS = 30_620;
  * its pictures and link in a chat app (102 more). 7,069 with it said by its skill and with no card in a chat app (2 more).
  * 7,140 with what the answer about such a page says (7,137, 72 more). 7,150 with "that you checked it" (7,149). 7,410
  * with how a folder outside its own is asked for (7,407, 258 more). 7,520 with the person's register (7,506, 99 more).
- * 7,590 with SOUL.md and the person's notes in its place (7,575, 69 more).
+ * 7,590 with SOUL.md and the person's notes in its place (7,575, 69 more). 7,610 with which pictures go to a chat app
+ * named as the page's skill's to say, as the whole harness says it (7,598, 23 more): a diagram one, a mockup two.
  */
-const HARNESS_COMPACT = 7_590;
+const HARNESS_COMPACT = 7_610;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
