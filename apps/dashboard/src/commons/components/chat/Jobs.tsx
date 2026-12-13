@@ -12,8 +12,9 @@
  * server is a row that says it serves until stopped; a mission is a row by its name. What the same agent runs from
  * another conversation is one row at the foot, a number and a way to Work: its command or its goal is that chat's.
  *
- * Its line folds the list away, as a finished job's steps fold: several long commands took the conversation's screen
- * for as long as they ran.
+ * Its line folds the list away, as a finished job's steps fold, and the list starts folded: several long commands took
+ * the conversation's screen for as long as they ran, and a script written inline filled it for the seconds it ran,
+ * then went. Opened, a command is one cut line (`commandLine`); its page has it whole.
  */
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
@@ -23,6 +24,7 @@ import type { RunningJob, WaitState } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { useConfirm, type ConfirmRequest } from "@/commons/components/ui/confirm";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
+import { commandLine } from "@/commons/lib/job-words";
 import { formatDuration } from "@/commons/lib/steps";
 import { AskBrief } from "./AskBrief";
 import { MissionRow, standingOfRow } from "./MissionRow";
@@ -89,7 +91,7 @@ const OPENS = "outline-none transition-colors hover:text-base-content focus-visi
 
 export function JobStrip({ jobs, elsewhere = 0, onStop }: { jobs: RunningJob[]; elsewhere?: number; onStop?: (job: RunningJob) => void }) {
   const [now, setNow] = useState(() => Date.now());
-  const [shown, setShown] = useState(true);
+  const [shown, setShown] = useState(false);
   const { ask, dialog } = useConfirm();
   useEffect(() => {
     if (jobs.length === 0) return;
@@ -204,12 +206,14 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
               </span>
               {asked ? null : (
                 <span className={job.service || job.cli ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
-                  {given}
+                  {job.service || job.cli ? commandLine(given) : given}
                 </span>
               )}
             </span>
           ) : (
-            <span className="min-w-0 flex-1 break-all font-mono leading-relaxed">{job.command}</span>
+            <span className="min-w-0 flex-1 break-all font-mono leading-relaxed" title={job.command}>
+              {commandLine(job.command)}
+            </span>
           )}
           <span className="shrink-0 font-mono text-[10px] text-base-content/65 mt-0.5">{since(Math.max(0, now - job.startedAt))}</span>
         </Opens>

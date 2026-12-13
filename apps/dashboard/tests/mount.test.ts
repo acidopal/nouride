@@ -1596,7 +1596,9 @@ describe("the chat's work notes", () => {
     let steps = "";
     let links: string[] = [];
     await renderPage("/chat/ses_1", async (host) => {
-      await eventually(() => host.textContent?.includes("Read the build logs") === true, 2_000, "the mission's row");
+      // The strip of what runs starts folded: its line is pressed while it is, as a person opens it.
+      const folded = () => host.querySelector<HTMLButtonElement>('[data-waiting-strip] > button[aria-expanded="false"]');
+      await eventually(() => (folded()?.click(), host.textContent?.includes("Read the build logs") === true), 2_000, "the mission's row");
       strip = host.textContent ?? "";
       links = [...host.querySelectorAll("a")].map((link) => link.getAttribute("href") ?? "").filter((href) => href.includes("/missions/msn_"));
       const plan = [...host.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Plan"));

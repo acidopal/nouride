@@ -16,6 +16,23 @@ export function jobTitle(job: BackgroundJob): string {
   return job.command.replace(/^helper: /, "");
 }
 
+/** How long a command's line in a chat's strip may be, the "…" included: two lines of the row at a laptop's width. */
+const COMMAND_LINE = 120;
+
+/**
+ * A command as a chat's strip says it: one line, its start and its end with the middle cut out, as Telegram's progress
+ * line says a step. A script written inline is thousands of characters: drawn whole, it filled the conversation's
+ * screen for the seconds the job ran, then went. Its page has it whole.
+ */
+export function commandLine(command: string, max = COMMAND_LINE): string {
+  const line = command.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line;
+  const keep = max - 1;
+  // A third from the end, as the engine's `elide`: what a person wants (the file it runs, where it writes) is there.
+  const tail = Math.floor(keep / 3);
+  return `${line.slice(0, keep - tail)}…${line.slice(line.length - tail)}`;
+}
+
 /** How long it ran, or has run so far. */
 export const ranFor = (job: BackgroundJob, now = Date.now()): number => (job.endedAt ?? now) - job.startedAt;
 

@@ -49,7 +49,15 @@ const running = (jobs: RunningJob[], elsewhere?: number) =>
 
 const strip = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-waiting-strip]");
 const line = (host: HTMLElement) => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button")?.textContent ?? "";
-const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
+/** A person's press on the strip's line where it is folded: the strip starts folded, and its rows are read once opened. */
+function unfold(host: HTMLElement): void {
+  const fold = host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
+  if (fold?.getAttribute("aria-expanded") === "false") fold.click();
+}
+function rows(host: HTMLElement): HTMLElement[] {
+  unfold(host);
+  return [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
+}
 const row = (host: HTMLElement, id: string) => rows(host).find((one) => one.dataset.waiting === id)!;
 /** Where a row goes: the row itself where the whole of it is the link, else the link in it. */
 const opensOf = (one: HTMLElement) => (one.tagName === "A" ? one.getAttribute("href") : (one.querySelector("a")?.getAttribute("href") ?? null));
@@ -106,7 +114,10 @@ describe("what an agent has running, from its chat", () => {
     running([COMMAND], 2);
     const seen = { line: "", rows: 0, foot: "", opens: "" as string | null, alone: "", aloneFoot: "", aloneRows: -1 };
     await renderPage("/chat/ses_1", async (host) => {
-      const foot = () => host.querySelector<HTMLAnchorElement>("a[data-elsewhere]");
+      const foot = () => {
+        unfold(host);
+        return host.querySelector<HTMLAnchorElement>("a[data-elsewhere]");
+      };
       await eventually(() => foot() !== null, 3_000, "the row of what runs elsewhere");
       seen.line = line(host);
       seen.rows = rows(host).length;
