@@ -54,10 +54,12 @@ export function movedSentence(name: string, path: string): string {
 
 /**
  * A grant whose folder is on a drive not connected now: not found, and never said to be moved or gone, since the drive
- * back would bring the agent's rights back with it. Remove tries again once it is.
+ * back would bring the agent's rights back with it. Remove tries again once it is. The card's row and the command's
+ * list say it alike; the command line's own flag only in what a command is refused with (`flag`): the card showed
+ * `(--drive-gone)` where its button is the way.
  */
-export function offlineSentence(name: string, path: string): string {
-  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead (--drive-gone).`;
+export function offlineSentence(name: string, path: string, flag = false): string {
+  return `${path} is on a drive that is not connected now, so what ${name} was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead${flag ? " (--drive-gone)" : ""}.`;
 }
 
 /** Looked for and not found: nothing changed, and the person says where it is now, or that it was deleted. */

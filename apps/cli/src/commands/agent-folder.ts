@@ -52,9 +52,11 @@ async function list(client: Client, id: string): Promise<void> {
     const way =
       folder.fix === "grant"
         ? ` Let it in again: nouride agent folder add ${id} ${folder.path}${folder.access === "read" ? " --read-only" : ""}`
-        : folder.state === "moved" || folder.state === "offline"
-          ? ` Take it back: nouride agent folder rm ${id} ${folder.path}`
-          : "";
+        : folder.state === "offline"
+          ? ` Take it back once it is connected: nouride agent folder rm ${id} ${folder.path} (with --drive-gone if the drive is gone for good)`
+          : folder.state === "moved"
+            ? ` Take it back: nouride agent folder rm ${id} ${folder.path}`
+            : "";
     say(`    ${DIM}${folder.said.replace("then press Check", `then run nouride agent folder list ${id} again`).replace(" Remove looks for where it went.", "")}${way}${RESET}`);
   }
 }

@@ -350,7 +350,7 @@ export class Folders {
       if (revoked.how === "refused") return { ok: false, refused: "refused", error: revoked.why };
       // Not found where it went: nothing changed, and the line stays until the person says where it is.
       if (revoked.how === "moved") return { ok: false, refused: "moved", error: notFoundSentence(this.nameOf(input.agentId), path) };
-      if (revoked.how === "offline") return { ok: false, refused: "offline", error: offlineSentence(this.nameOf(input.agentId), path) };
+      if (revoked.how === "offline") return { ok: false, refused: "offline", error: offlineSentence(this.nameOf(input.agentId), path, true) };
       if (revoked.how === "revoked") {
         access ??= "write";
         stuck = revoked.stuck;

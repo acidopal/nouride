@@ -63,3 +63,17 @@ describe("nouride agent folder rm, for a folder moved", () => {
     expect(client.dels).toEqual([]);
   });
 });
+
+describe("nouride agent folder list", () => {
+  test("a folder on a drive not connected names the command line's way to let it go, the card's words beside it", async () => {
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (...parts: unknown[]) => void lines.push(parts.join(" "));
+    try {
+      await folderCommand(fakeClient([{ path: "/mnt/usb/photos", access: "write", state: "offline", said: "/mnt/usb/photos is on a drive that is not connected now. If that drive is gone for good (it died, or was wiped), say so instead.", fix: null }]), ["list", "nix"]);
+    } finally {
+      console.log = log;
+    }
+    expect(lines.join("\n")).toContain("nouride agent folder rm nix /mnt/usb/photos (with --drive-gone if the drive is gone for good)");
+  });
+});

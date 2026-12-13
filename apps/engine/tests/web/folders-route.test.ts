@@ -245,13 +245,14 @@ describe("where each agent is its own user, the helper lets it in, then its pack
   test("a folder on a drive not connected is said so, and Remove keeps it until the drive is back", async () => {
     await add(project);
     answer.list = [{ path: project, access: "write", stuck: 0, moved: false, offline: true }];
-    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead (--drive-gone).`;
+    // The card's row in its own words, with no flag of the command line's: its button is the way.
+    const said = `${project} is on a drive that is not connected now, so what Nix was let into there cannot be taken back yet: connect it, then press Remove again. If that drive is gone for good (it died, or was wiped), say so instead.`;
     expect((await list()).folders).toEqual([{ path: project, access: "write", state: "offline", said, fix: null }]);
     answer.revoke = { how: "offline" };
     const kept = await remove(project);
     expect(kept.status).toBe(409);
     const body = (await kept.json()) as { error: string; plain: string };
-    expect(body.error).toBe(said);
+    expect(body.error).toBe(`${said.slice(0, -1)} (--drive-gone).`);
     expect(body.plain).toBe(`${project} is on a drive that is not connected now. Connect it, then press Remove again.`);
     expect(packText()).toContain(project);
   });
