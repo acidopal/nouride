@@ -38,7 +38,7 @@ export interface CaptureOptions {
   /** Most characters written to disk; past it the command keeps running and the file stops. */
   diskCapChars: number;
   /** Told each piece of the output as it arrives, masked as what is kept (`ToolContext.outputPiece`). */
-  onPiece?: (piece: string) => void;
+  onPiece?: (piece: string, stream: "stdout" | "stderr") => void;
   /** Held whole below this. */
   memoryChars?: number;
   /**
@@ -93,7 +93,7 @@ export class OutputCapture {
   readonly push = (stream: "stdout" | "stderr", text: string): void => {
     const kept = this.maskers[stream].push(this.printed ? this.printed[stream].push(text) : text);
     this.accept(stream, kept);
-    if (kept) this.options.onPiece?.(kept);
+    if (kept) this.options.onPiece?.(kept, stream);
   };
 
   /** Release what the maskers held back and say what was kept. Call once, after the command ends. */

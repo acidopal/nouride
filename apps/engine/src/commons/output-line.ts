@@ -89,12 +89,15 @@ export class OutputLine {
 
 /** Pieces of what a call prints, already masked as a stream, cut into the line it is at and said through `said`. */
 export class PrintedLines {
-  private readonly last = new LastLine();
+  /** A last line for each stream: stderr's output between two pieces of a stdout line is not that line's. */
+  private readonly lasts = new Map<string, LastLine>();
 
   constructor(private readonly said: OutputLine) {}
 
-  readonly piece = (piece: string): void => {
-    const line = this.last.push(piece);
+  readonly piece = (piece: string, stream = "stdout"): void => {
+    let last = this.lasts.get(stream);
+    if (!last) this.lasts.set(stream, (last = new LastLine()));
+    const line = last.push(piece);
     if (line !== null) this.said.line(line);
   };
 

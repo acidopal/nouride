@@ -62,13 +62,13 @@ describe("the line a call is at", () => {
 
 describe("masked as the result is, as a stream, before it is cut into lines", () => {
   /** What a call printed, through the secret mask as the registry wraps every tool, cut into lines as the caller does. */
-  async function printedLines(pieces: string[], known: Record<string, string>, own: Record<string, string> = {}): Promise<string[]> {
+  async function printedLines(pieces: (string | [string, "stdout" | "stderr"])[], known: Record<string, string>, own: Record<string, string> = {}): Promise<string[]> {
     const lines: string[] = [];
     const tool = {
       definition: { name: "exec", description: "", parameters: { type: "object", properties: {} } },
       requiresApproval: false,
       async execute(_args: Record<string, unknown>, ctx: ToolContext) {
-        for (const piece of pieces) ctx.outputPiece?.(piece);
+        for (const piece of pieces) (typeof piece === "string" ? ctx.outputPiece?.(piece) : ctx.outputPiece?.(piece[0], piece[1]));
         return { content: "ok", isError: false };
       },
     } as unknown as Tool;
@@ -92,6 +92,20 @@ describe("masked as the result is, as a stream, before it is cut into lines", ()
     const lines = await printedLines(["A=sk-0123", "456789abcdef\n", "done\n"], { SENT_KEY: "sk-0123456789abcdef" });
     expect(lines.some((line) => line.includes("sk-0123"))).toBe(false);
     expect(lines.at(-1)).toBe("done");
+  });
+
+  test("each stream masked and cut on its own: stderr between two pieces of a value on stdout releases nothing of it", async () => {
+    // With one masker for both, stderr's piece broke the match of the value held from stdout, and its first part went out.
+    const lines = await printedLines([["token nr_ctl_3f9a", "stdout"], ["warning: slow\n", "stderr"], ["1c2b7d done\n", "stdout"]], {}, { CONTROL: "nr_ctl_3f9a1c2b7d" });
+    expect(lines.some((line) => line.includes("nr_ctl_3f9a"))).toBe(false);
+    expect(lines).toContain("warning: slow");
+    // And `exec` says which stream each piece came from.
+    const said: [string, string][] = [];
+    const capture = new OutputCapture({ env: {}, diskCapChars: 1_000_000, onPiece: (piece, stream) => said.push([piece, stream]) });
+    capture.push("stdout", "out\n");
+    capture.push("stderr", "err\n");
+    capture.finish();
+    expect(said).toEqual([["out\n", "stdout"], ["err\n", "stderr"]]);
   });
 
   test("the daemon's own values, whole, and a key printed a line at a time: none of its lines shown", async () => {
