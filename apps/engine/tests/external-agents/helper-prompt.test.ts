@@ -59,6 +59,15 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
     expect(steps).toEqual(["t1:completed", "t2:failed"]);
   });
 
+  test("its time is kept as a chat's prompt's is, so a command begun meanwhile is no chat's", async () => {
+    const { service, agent } = setup();
+    const runs: [string, string, boolean][] = [];
+    const ask = askThroughCli({ connection: (one) => service.connection(one), promptRuns: (agentId, key, _at, ended) => void runs.push([agentId, key, ended]) });
+    await ask(agent, "File this conversation as JSON.");
+    expect(runs.map(([agentId, key, ended]) => [agentId, key.startsWith("helper|"), ended])).toEqual([["coder", true, false], ["coder", true, true]]);
+    expect(runs[0]![1]).toBe(runs[1]![1]);
+  });
+
   test("each is a session of its own, let go when it has answered, and the CLI is left for the agent's turns", async () => {
     const { service, agent } = setup();
     const cli = await service.connection(agent);

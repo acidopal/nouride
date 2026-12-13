@@ -115,8 +115,10 @@ export class LeftRunning {
     if (connection?.pid === undefined || since === undefined) return;
     const others = new Set([...this.groups].flatMap(([at, groups]) => (at === key ? [] : [...groups])));
     const anotherAt = (at: number) => (this.prompts.get(chat.agentId) ?? []).some((prompt) => prompt.key !== key && prompt.from <= at + START_SLACK_MS && (prompt.to === null || at - START_SLACK_MS <= prompt.to));
+    // Begun by a command above it that this prompt did not begin: that one's chat's, whichever it was.
+    const olderAbove = (command: CommandUnder) => command.aboveAt !== undefined && (command.aboveAt === null || command.aboveAt < since - START_SLACK_MS);
     const mine = this.listedUnder(connection.pid).flatMap((command) =>
-      others.has(command.group) || command.startedAt === null || command.startedAt < since - START_SLACK_MS || anotherAt(command.startedAt) ? [] : [command.group],
+      others.has(command.group) || command.startedAt === null || command.startedAt < since - START_SLACK_MS || anotherAt(command.startedAt) || olderAbove(command) ? [] : [command.group],
     );
     this.groups.set(key, new Set([...(this.groups.get(key) ?? []), ...mine]));
   }

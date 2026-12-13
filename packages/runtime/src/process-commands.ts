@@ -26,6 +26,11 @@ export interface CommandUnder {
   line: string;
   /** Milliseconds since the epoch; null where the system did not say. */
   startedAt: number | null;
+  /**
+   * When the nearest command above it began, where one leads its own group between it and the root: one begun by a
+   * command another chat left running, not by this chat's prompt.
+   */
+  aboveAt?: number | null;
 }
 
 /** One process as the listing reads it. `leads`: it leads a session (Linux) or a process group (macOS) of its own. */
@@ -51,15 +56,19 @@ export function commandsListedUnder(pid: number): CommandUnder[] {
 /** The leaders among `listed` with `root` up their parents: the commands it started. */
 function commandsAmong(listed: Listed[], root: number): CommandUnder[] {
   const parents = new Map(listed.map((one) => [one.pid, one.parent]));
+  const byPid = new Map(listed.map((one) => [one.pid, one]));
   const commands: CommandUnder[] = [];
   for (const one of listed) {
     if (!one.leads || one.pid === root) continue;
     let at = parents.get(one.pid);
+    let above: Listed | undefined;
     for (let depth = 0; at !== undefined && at > 1 && depth < MAX_DEPTH; depth += 1) {
       if (at === root) {
-        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt });
+        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt, ...(above ? { aboveAt: above.startedAt } : {}) });
         break;
       }
+      const there = byPid.get(at);
+      if (!above && there?.leads) above = there;
       at = parents.get(at);
     }
   }

@@ -55,6 +55,25 @@ describe("what a CLI's session left running, for its chat", () => {
     expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 30_000)).toEqual([]);
   });
 
+  test("a command begun under one another chat left running, and one begun while a helper's prompt ran, are not this chat's", () => {
+    // The DM's command, left running, starts a group of its own later, during the group's prompt: by its start alone
+    // it was the group's. And a helper prompt's time was kept by nothing.
+    const now: CommandUnder[] = [{ ...command(52, "worker --spawned"), aboveAt: BASE + 10_000 }, command(53, "make build")];
+    const left = new LeftRunning(undefined, () => now.length, () => now);
+    const running = new Map([["coder", CLI]]);
+    ran(left, "coder|group", 515, 540);
+    left.promptStarted("coder", "helper|1", BASE + 525_000);
+    left.promptEnded("coder", "helper|1", BASE + 535_000);
+    left.note("coder|group", ELSEWHERE, CLI, BASE + 515_000);
+    expect(left.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 0)).toEqual([]);
+    // Under one this prompt began itself: its own.
+    const own: CommandUnder[] = [{ ...command(62, "worker --spawned"), aboveAt: BASE + 616_000 }];
+    const mine = new LeftRunning(undefined, () => own.length, () => own);
+    ran(mine, "coder|group", 615, 640);
+    mine.note("coder|group", ELSEWHERE, CLI, BASE + 615_000);
+    expect(mine.leftIn(running, ELSEWHERE.gatewayId, ELSEWHERE.chatId, 0).map((one) => one.group)).toEqual([62]);
+  });
+
   test("a command another chat's prompt began, while that prompt still runs, is not this chat's: nor one begun before this prompt", () => {
     // One CLI answers every chat of its agent. The DM's prompt starts a download in the background and goes on; the
     // group's prompt ends first: credited to it, the DM's command line and what it read showed in the group.
