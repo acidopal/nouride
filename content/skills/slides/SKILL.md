@@ -139,6 +139,9 @@ right subject, not blurred, not cut. Brand logos come from the brand's own press
 
 ## 5. Render, measure and look, every round
 
+It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background
+job, which hands the round's pictures and the answer that goes with them to a later turn that only reports the job.
+
 ```sh
 node SL/scripts/render.mjs artifacts/<name>/index.html --out <work>/deck-render --browser-dir <private>/browser
 ```

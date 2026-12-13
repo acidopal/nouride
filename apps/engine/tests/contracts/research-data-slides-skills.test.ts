@@ -243,6 +243,7 @@ describe("slides", () => {
     const skill = read("slides");
     expect(skill).toContain("the person approves the outline before you build anything");
     expect(skill).toContain("`deck.pdf` with `send_file`, always; it opens on a phone");
+    expect(skill.replace(/\s+/g, " ")).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
   });
 
   test("the printed PDF is counted against the slides: a slide that spills only in print is a finding (0.8.12)", () => {

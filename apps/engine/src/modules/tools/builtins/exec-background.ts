@@ -11,7 +11,7 @@
  * see `waitSeconds`.
  */
 
-const AUTO_BACKGROUND_TIMEOUT_MS = 120_000;
+import { FOREGROUND_MAX_MS } from "./exec-timeout.ts";
 
 /**
  * Seconds of deliberate waiting that make a command background work, whatever it does afterwards.
@@ -144,9 +144,11 @@ export function shouldAutoBackground(
 ): boolean {
   if (!backgroundAvailable || argv.length === 0) return false;
 
-  // An explicit timeout past the threshold is the model saying so itself, and it says it about the
-  // command as a whole — so it wins over every heuristic below, quick-looking flags included.
-  if (typeof rawTimeout === "number" && rawTimeout >= AUTO_BACKGROUND_TIMEOUT_MS) return true;
+  // A timeout past what a foreground command may wait is the call saying the command outlasts a turn, about the command
+  // as a whole, so it wins over every heuristic below, quick-looking flags included. One under it is a kill limit,
+  // often padded: at 120000 and up, a one-second render given 120000 "to be safe" became a job, and the turn it ended
+  // never sent the round's pictures to the chat.
+  if (typeof rawTimeout === "number" && rawTimeout > FOREGROUND_MAX_MS) return true;
 
   // Before `looksQuick`, because a wait is not made quick by what it is waiting for: the whole
   // point of `sleep 30; gh run view --json status` is the thirty seconds, not the inspection.

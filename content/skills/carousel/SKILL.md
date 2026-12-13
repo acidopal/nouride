@@ -166,7 +166,9 @@ has happened:
 
 ## 4. Render, measure and look, every round
 
-One command a round. This is all of it: there is nothing to look up in its `--help`.
+One command a round. This is all of it: there is nothing to look up in its `--help`. It takes seconds: run it in the
+foreground and wait for it (with `exec`, `background: false`), never as a background job, which hands the round's
+pictures and the answer that goes with them to a later turn that only reports the job.
 
 ```sh
 node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out --browser-dir <private>/browser --size 4:5

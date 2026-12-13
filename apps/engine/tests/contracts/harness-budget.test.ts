@@ -98,9 +98,10 @@ const HARNESS_COMPACT = 7_610;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
- * an automation, never a mission (17,431).
+ * an automation, never a mission (17,431). 17,470 with `exec`'s `timeout_ms` saying that more than its most is a
+ * background job (17,465).
  */
-const SENT_COMPACT = 17_440;
+const SENT_COMPACT = 17_470;
 /**
  * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
  * own line of when to open it now, where it has one, and the description is read with the file (what the list carries

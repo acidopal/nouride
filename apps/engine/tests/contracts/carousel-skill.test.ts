@@ -92,6 +92,8 @@ describe("what the skill tells an agent", () => {
 
   test("one command a round; the sheet is what is read, and four rounds at most", () => {
     expect(skill).toContain("node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out --browser-dir <private>/browser --size 4:5");
+    // In the foreground: as a background job, the round's pictures went to a turn that only reported the job.
+    expect(skill.replace(/\s+/g, " ")).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
     expect(flat).toContain("One command a round. This is all of it: there is nothing to look up in its `--help`.");
     expect(flat).toContain("`sheet.png` and the check pictures, all in **one** `read` call");
     expect(flat).toContain("Read a single `slide-NN.png` only when the sheet leaves a question about that slide: each picture you read is carried by every step after it.");

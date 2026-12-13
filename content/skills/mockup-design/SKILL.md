@@ -136,7 +136,9 @@ earlier versions. Each rule here prevents a failure that has happened:
 
 ## 3. Render, measure and look, every round
 
-One command a round. This is all of it: there is nothing to look up in its `--help`.
+One command a round. This is all of it: there is nothing to look up in its `--help`. It takes seconds: run it in the
+foreground and wait for it (with `exec`, `background: false`), never as a background job, which hands the round's
+pictures and the answer that goes with them to a later turn that only reports the job.
 
 ```sh
 node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.html --out <work>/mockup/render --browser-dir <private>/browser
@@ -223,15 +225,16 @@ page got right, and a person who asked for a mockup is not given a report of it 
 render found nothing measurable"). Only a finding you kept on purpose is named. Never its path, the file to download,
 a server or a tunnel of your own, or a command that failed (`references/artifacts.md`).
 
-**In a chat app**, where no card is drawn: two pictures, the first screen at a desktop's width and at a phone's
-(`<name>-desktop.png` and `<name>-mobile.png`, as below), and the page's link where you can make one
-(`references/artifacts.md`, "In a chat app"). Never say there that the page is on a card under your answer: there is
-none.
+**In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer,
+always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's
+(`<work>/mockup/render/<name>-desktop.png` and `<name>-mobile.png`), each with a caption that says the width, then
+your short message and the page's link where you can make one (`references/artifacts.md`, "In a chat app"). Never say
+there that the page is on a card under your answer: there is none.
 
 What else is made only when they ask for it:
 
-- **Pictures**: `send_file` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder, each with a
-  caption that says the screen and the width.
+- **Pictures on the dashboard**: `send_file` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder,
+  each with a caption that says the screen and the width.
 - **Inside a phone and a laptop**: the round's own command drew them (`--frame`, step 3): `home-phone.png`,
   `home-laptop.png` and `home-devices.png`, the two together. A device shows one screen: the first window of the
   page, whole, with the phone's status band above it. `--bg` is what the devices stand on: one of the mockup's own

@@ -6,6 +6,7 @@
  * truncated history looks exactly like a conversation that never happened.
  */
 
+import type { GatewayName } from "@nouride/shared";
 import type { HarnessView } from "./types.ts";
 
 /**
@@ -25,6 +26,20 @@ export const DASHBOARD_LINKS =
  * coding CLI still ended with "I checked the page at a desktop's and a phone's width, and it is tidy at both".
  */
 export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made it or that you checked it";
+
+const CHAT_APPS: Record<Exclude<GatewayName, "web">, string> = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord" };
+
+/**
+ * Where a page's card is, said for the chat the turn is in: only the dashboard draws one, and elsewhere its pictures
+ * and its link go with the answer. Told "elsewhere (your message's header names the platform)", a model's agent, whose
+ * messages carry no such header, took a Telegram group for the dashboard: it sent no picture of a mockup, and said its
+ * card was under its answer. A coding CLI's messages do carry one (`external-agents/instruction.ts`).
+ */
+export function pageShown(gateway: GatewayName, nouride: boolean): string {
+  const app = gateway === "web" ? undefined : CHAT_APPS[gateway];
+  if (!app) return "On the dashboard your reply carries a card for it.";
+  return `This chat is ${app}, where no card is drawn: send its pictures (its skill says which)${nouride ? " and its link (`nouride artifact link`)." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
+}
 
 /**
  * How an agent gets a folder of this machine's outside its own, in one line: the ask, and what it never asks of a

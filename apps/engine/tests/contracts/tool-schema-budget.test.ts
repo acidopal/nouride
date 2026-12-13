@@ -240,7 +240,9 @@ const PER_TOOL = 5_090;
 // chat and the mission never saw it; the field says where the refs come from and what becomes of the files. 54,670
 // with `schedule` an automation, never a mission (measured at 54,661). 54,810 with `ask_agent`'s task asking for no
 // other language than English (measured at 54,804): asked "in Indonesian" by the agent that asked, an agent answered so.
-const TOTAL = 54_810;
+// 54,840 with `exec`'s `timeout_ms` saying that more than its most is a background job (measured at 54,838): under it a
+// timeout is a kill limit, where a one-second render given 120000 to be safe became a job that ended its turn.
+const TOTAL = 54_840;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -269,9 +271,9 @@ const TOTAL = 54_810;
  * prompt. 39,210 with `mission`'s `after` (measured at 39,209 against 54,420). 39,400 with its `attachments` (measured
  * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
  * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
- * 54,804).
+ * 54,804). 39,610 with `exec`'s `timeout_ms` saying what makes it a background job (measured at 39,605 against 54,838).
  */
-const SENT = 39_580;
+const SENT = 39_610;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

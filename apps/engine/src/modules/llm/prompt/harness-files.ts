@@ -8,7 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
-import { DAEMON_LINKS_PAGE, FOLDER_ASK, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
+import { FOLDER_ASK, pageShown, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -50,18 +50,12 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             // drawn, in a chat app, its pictures and its link go with it, or the person there sees nothing of it. By its
             // skill: told "HTML with inline SVG", a model drew a diagram's boxes by hand and opened no skill, and told
             // only of the card, it said in Telegram that the page was on a card under its answer (a live walk). Which
-            // pictures are its skill's to say: told "a desktop's and a phone's", an agent sent a diagram twice.
+            // pictures are its skill's to say: told "a desktop's and a phone's", an agent sent a diagram twice. Where the
+            // card is, for this chat (`pageShown`); its link is the `nouride` tool's to make, and an agent without it is
+            // never told to call it.
             `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in`,
-            `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On`,
-            `  the dashboard your reply carries a card for it. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. Elsewhere (the`,
-            // Its link is the `nouride` tool's to make; an agent without it is never told to call it, and is told whose
-            // the link is (`DAEMON_LINKS_PAGE`).
-            ...(toolNames.includes("nouride")
-              ? ["  message's header names the platform) no card is drawn: send its pictures (its skill says which) and its", "  link (`nouride artifact link`)."]
-              : [
-                  "  message's header names the platform) no card is drawn: send its pictures (its skill says which). Its",
-                  `  link is not yours to make: ${DAEMON_LINKS_PAGE}`,
-                ]),
+            `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. Ask`,
+            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"))}`,
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",

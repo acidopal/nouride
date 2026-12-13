@@ -110,7 +110,11 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("Exit `4` means findings; `0` means nothing measured wrong, **not** that the mockup is good.");
     // A phone's whole page was sent with its bottom tabs drawn across the middle of it, over the content.
     expect(flat).toContain("A bar fixed to the window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a person holding the device sees it.");
-    expect(flat).toContain("**In a chat app**, where no card is drawn: two pictures, the first screen at a desktop's width and at a phone's");
+    // The pictures are the answer in a chat app: listed under "made only when they ask", a mockup reached Telegram with none.
+    expect(flat).toContain("**In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer, always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's");
+    expect(flat).toContain("- **Pictures on the dashboard**: `send_file` each");
+    // Run as a background job (walked in Telegram), the round's pictures went to a turn that only reported the job.
+    expect(flat).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
     expect(flat).toContain("The one picture it puts beside the page is `preview.png`, the first screen's first window at a desktop's width: the picture on the page's card in the dashboard's chat.");
     // Told only of the card, a model said in Telegram that the page was on a card under its answer.
     expect(flat).toContain("Never say there that the page is on a card under your answer: there is none.");

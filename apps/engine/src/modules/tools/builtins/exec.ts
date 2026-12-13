@@ -177,7 +177,8 @@ export function createExecTool(options: ExecToolOptions): Tool {
           },
           timeout_ms: {
             type: "integer",
-            description: `Milliseconds before a foreground command is killed. Default ${options.timeoutMs}, max 240000.`,
+            // More than the most is the call saying the command outlasts a turn (`exec-background.ts`); under it, a kill limit.
+            description: `Milliseconds before a foreground command is killed. Default ${options.timeoutMs}, max 240000: more runs it as a background job.`,
           },
           background: {
             type: "boolean",
