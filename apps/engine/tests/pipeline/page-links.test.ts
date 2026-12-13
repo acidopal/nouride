@@ -177,7 +177,7 @@ describe("a page made by work the answering turn did not do", () => {
         return {
           linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
           // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
-          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000, command: "python3 make_dashboard.py" } : null) : () => []) }) as never,
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000, command: "API_KEY=sk-live-0123456789abcdefghij python3 make_dashboard.py" } : null) : () => []) }) as never,
         };
       },
     });
@@ -203,10 +203,13 @@ describe("a page made by work the answering turn did not do", () => {
     // A sales dashboard a backgrounded one-second script wrote had no card on the dashboard: cards are drawn from a
     // turn's own steps (`tool_done.page`), and the job's run was no step of any turn.
     const { steps } = await answeredThenWoken(false);
-    expect(steps.map((step) => [step.kind, step.text, step.name, step.page ?? null])).toEqual([
-      ["tool", "exec python3 make_dashboard.py", "exec", null],
-      ["tool_done", "exec ok", "exec", PAGE],
+    expect(steps.map((step) => [step.kind, step.name, step.page ?? null])).toEqual([
+      ["tool", "exec", null],
+      ["tool_done", "exec", PAGE],
     ]);
+    // The command said as any call is: its line, with a credential's shape taken out.
+    expect(steps[0]!.text).toContain("python3 make_dashboard.py");
+    expect(steps[0]!.text).not.toContain("sk-live-0123456789abcdefghij");
   });
 
   test("not a second time where the turn that started the command wrote the page and answered with its link", async () => {

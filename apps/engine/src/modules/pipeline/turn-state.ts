@@ -28,6 +28,8 @@ import { wakeCause } from "./job-wakes.ts";
 import { isSystemEvent } from "./deps.ts";
 import { pageMadeSince } from "./active-artifact.ts";
 import { jobWake } from "./pages-owed.ts";
+import { redact } from "@nouride/secrets";
+import { describeToolCall } from "@/commons/activity.ts";
 
 /** The cause of a person's turn that took answers held for the rest of their call, when nothing else caused it. */
 const ANSWERS_IN = "answers in";
@@ -183,7 +185,8 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
 function jobPageStep(ctx: TurnContext, record: TurnRecorder, envelope: MessageEnvelope, at: { agentId: string; sessionId: string }): void {
   const woke = jobWake(envelope, (id) => ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(ctx.deps.sessions, ctx.deps.config.daemon.workspaceDir, at, since));
   if (!woke || ctx.pagesOwed.isGiven(at.sessionId, woke.page)) return;
-  record.step("tool", `exec ${woke.job.command.slice(0, 200)}`, { callId: woke.id, name: "exec" });
+  // Said as the executor says a call (`saidOf`): its line, a credential's shape taken out.
+  record.step("tool", redact(describeToolCall("exec", { command: woke.job.command })).text, { callId: woke.id, name: "exec" });
   record.step("tool_done", "exec ok", { callId: woke.id, name: "exec", error: false, outcome: "ok", page: woke.page });
 }
 

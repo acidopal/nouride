@@ -94,8 +94,11 @@ export function keepFirstChoice(deps: ControlDeps, agent: LoadedAgent, chatId: s
   return null;
 }
 
-/** How long a choice waits for a CLI with nothing listed to say what it offers: it starts the CLI, a few seconds. */
-export const OFFERED_WAIT_MS = 30_000;
+/**
+ * How long a choice waits for a CLI with nothing listed to say what it offers: it starts the CLI, a few seconds. Under
+ * the fifteen the dashboard's client gives a call, so the picker gets an answer, with no list where the CLI was slower.
+ */
+export const OFFERED_WAIT_MS = 12_000;
 
 /** What a conversation of this agent is answered with; `sessionId` absent for one that has not begun. */
 function choicesOf(deps: ControlDeps, agent: LoadedAgent, sessionId?: string): ChatChoices {
