@@ -28,14 +28,16 @@ export async function peopleCommand(client: Client, args: string[]): Promise<voi
       usageLines(
         `nouride people set <key|platform:account> --name <name> [--note <note>] [--reattach]\n` +
           `  e.g. nouride people set telegram:5550001111 --name Sam   (whoever holds that account)\n` +
-          `       nouride people set sam --name "Kak Sam"           (a new person by key, with no account yet)`,
+          `       nouride people set sam --name "Kak Sam"           (a new person by key, with no account yet)\n` +
+          `       nouride people set sam --name Sam --note ""       (their note taken away)`,
       );
     }
+    // `--note ""` is a note taken away: the daemon reads an empty one as a clear, and no `--note` as one left alone.
     const note = flagValue(args, "--note");
     // An account names the platform (`telegram:…`); a key never has a colon. The daemon validates both.
     const who = target.includes(":") ? { id: target } : { key: target };
     // `--reattach`: the key of someone removed from People, given on purpose with the memory still under it.
-    const answer = await client.post<{ restartRequired?: boolean }>("/people", { ...who, name, ...(note ? { notes: note } : {}), ...(hasFlag(args, "--reattach") ? { reattach: true } : {}) });
+    const answer = await client.post<{ restartRequired?: boolean }>("/people", { ...who, name, ...(note !== undefined ? { notes: note } : {}), ...(hasFlag(args, "--reattach") ? { reattach: true } : {}) });
     return saidSaved(`${target} is ${name}`, answer);
   }
 

@@ -388,7 +388,7 @@ nouride access revoke|reset|unblock <gateway:sender>
 nouride access mode [allowlist|pair]           # show or switch, no restart
 
 nouride people
-nouride people set <key|platform:account> --name <name> [--note <note>]
+nouride people set <key|platform:account> --name <name> [--note <note>]   # --note "" takes it away
 nouride people remove <key|platform:account>
 ```
 

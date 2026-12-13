@@ -396,7 +396,7 @@ nouride access revoke|reset|unblock <gateway:sender>
 nouride access mode [allowlist|pair]           # lihat atau ganti, tanpa restart
 
 nouride people
-nouride people set <key|platform:akun> --name <nama> [--note <catatan>]
+nouride people set <key|platform:akun> --name <nama> [--note <catatan>]   # --note "" menghapusnya
 nouride people remove <key|platform:akun>
 ```
 
