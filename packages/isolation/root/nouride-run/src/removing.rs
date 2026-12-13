@@ -68,20 +68,23 @@ pub fn starting(agent: &str) -> Result<Held, String> {
 }
 
 /// Held alone for the agent's removal, once every command and grant that passed its check has started or is done; refused
-/// where one still holds it after `REMOVAL_WAITS`.
+/// where one still holds it after `REMOVAL_WAITS`. Marked removed at once: a helper killed between `userdel` and the
+/// end of the removal left no mark, and a run still on its way made the user again.
 pub fn removing(agent: &str) -> Result<Removing, String> {
     let fd = alone(agent)?;
+    write(&fd, REMOVED).map_err(|err| format!("the helper's lock for {agent}: {err}"))?;
     Ok(Removing { fd })
 }
 
-/// The agent's removal under way: `done` writes that it is over, which every start then reads.
+/// The agent's removal under way, marked removed for every start; `failed` takes the mark back.
 pub struct Removing {
     fd: OwnedFd,
 }
 
 impl Removing {
-    pub fn done(&self) -> Result<(), String> {
-        write(&self.fd, REMOVED).map_err(|err| format!("the helper's lock: {err}"))
+    /// The removal stopped with the agent's user still there: it runs as before.
+    pub fn failed(&self) -> Result<(), String> {
+        write(&self.fd, b"").map_err(|err| format!("the helper's lock: {err}"))
     }
 }
 

@@ -880,6 +880,11 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
     );
     assert_eq!(processes_of(tau), 1, "nothing of the shared number was ended");
     sh("id nr-tau >/dev/null");
+    // Refused with its user still there: the removed mark taken back, and it runs as before.
+    assert!(
+        world.sh_as("tau", "true").status.success(),
+        "a refused removal left tau unable to run"
+    );
 
     // An agent that never ran a command has no user: said, and not a failure.
     let absent = remove(world.service_uid, "never-ran");

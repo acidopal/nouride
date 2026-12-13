@@ -220,6 +220,8 @@ mod tests {
         fsid: 0x0801_0000_cafe,
         ino: 1234567,
         born: Some((1_765_000_000, 42)),
+        drive: None,
+        granted: None,
     };
 
     #[test]

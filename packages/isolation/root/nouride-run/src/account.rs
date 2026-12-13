@@ -168,8 +168,12 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
 
 /// Where the highest number this helper gave an agent's user is kept, and held while one is made (`next_uid`).
 const UIDS: &str = "uids";
-/// The system accounts' numbers, where `useradd --system` gives them on Debian and most others.
-const SYSTEM_UIDS: std::ops::RangeInclusive<u32> = 100..=999;
+/// Agents' numbers: a range of their own, which no other allocator gives out. In the system accounts' (100 to 999), the
+/// next package's `adduser --system` took a removed agent's number, and with it what that agent left where Nouride
+/// cannot reach; and agents used up the few hundred numbers packages need. Above the login accounts' (`UID_MAX`, 60000
+/// by default) and the 16-bit `nobody`, below the subordinate ids a container is given (from 100000 by default); each
+/// number checked against `/etc/subuid`, `/etc/subgid` and login.defs where it is given.
+const AGENT_UIDS: std::ops::RangeInclusive<u32> = 65536..=99999;
 
 /// The number the next agent's user is made under, above every number an agent's user ever had, with the lock that holds
 /// it until the user is made.
@@ -208,13 +212,28 @@ fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
         .ok()
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(0);
-    let mut uid = kept.max(highest_agent_uid()).max(*SYSTEM_UIDS.start() - 1) + 1;
-    while taken(uid) {
+    let logins = crate::folder_rules::login_defs(&std::fs::read_to_string("/etc/login.defs").unwrap_or_default());
+    let subordinate = [subordinate("/etc/subuid"), subordinate("/etc/subgid")].concat();
+    let free = |uid: u32| {
+        !taken(uid)
+            && !(logins.uid_min..=logins.uid_max).contains(&uid)
+            && !subordinate.iter().any(|range| range.contains(&uid))
+    };
+    // Above the highest an agent ever had in this range; an agent made by a release before it keeps its system number.
+    let high = kept.max(highest_agent_uid());
+    let mut uid = if AGENT_UIDS.contains(&high) {
+        high + 1
+    } else {
+        *AGENT_UIDS.start()
+    };
+    while AGENT_UIDS.contains(&uid) && !free(uid) {
         uid += 1;
     }
-    if !SYSTEM_UIDS.contains(&uid) {
+    if !AGENT_UIDS.contains(&uid) {
         return Err(format!(
-            "no system account number is left above {kept} for another agent's user"
+            "no number is left in {}..={} for another agent's user",
+            AGENT_UIDS.start(),
+            AGENT_UIDS.end()
         ));
     }
     Ok((fd, uid))
@@ -255,6 +274,20 @@ fn highest_agent_uid() -> u32 {
         libc::endpwent();
     }
     high
+}
+
+/// The ranges `/etc/subuid` or `/etc/subgid` gives out (`name:start:count`), none where the file is not there.
+fn subordinate(path: &str) -> Vec<std::ops::Range<u32>> {
+    std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.trim().split(':').skip(1);
+            let start: u32 = parts.next()?.parse().ok()?;
+            let count: u32 = parts.next()?.parse().ok()?;
+            Some(start..start.saturating_add(count))
+        })
+        .collect()
 }
 
 /// Whether a user or a group has `id` already.
@@ -340,9 +373,12 @@ pub fn remove_user(agent: &str, at: &Removal) -> Result<Removed, String> {
     // Before anything is looked up, nothing new starts as it, and nothing of it is given (`removing.rs`): looked up
     // first, a command past its check could make the user after `Absent` was decided.
     let alone = crate::removing::removing(agent)?;
-    let removed = remove_held(agent, at)?;
-    alone.done()?;
-    Ok(removed)
+    let removed = remove_held(agent, at);
+    // Refused or stopped with its user still there (a process outside Nouride, a uid shared): the agent runs as before.
+    if removed.is_err() && lookup_user(&user_of(agent)).is_some() {
+        alone.failed()?;
+    }
+    removed
 }
 
 fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {

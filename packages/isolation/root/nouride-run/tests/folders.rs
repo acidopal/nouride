@@ -1289,14 +1289,16 @@ fn a_folder_of_keys_is_known_by_its_birth_too_and_a_line_naming_another_folder_i
         .to_string();
     let ident = line.split('\t').nth(2).unwrap();
     let parts: Vec<&str> = ident.split(':').collect();
-    assert_eq!(parts.len(), 3, "{ident}");
+    // A folder of keys keeps no drive and no grant time: its filesystem, its inode and its birth.
+    assert_eq!(parts.len(), 5, "{ident}");
+    assert_eq!(&parts[3..], ["-", "-"], "{ident}");
     assert_ne!(
         parts[2], "-",
         "this filesystem keeps birth times, so the test can say one"
     );
     // The same filesystem and inode, born at another time: what a line says once its folder is deleted and the inode
     // given to a folder made later. That folder is not the one of keys.
-    let reused = format!("{}:{}:1.000000000", parts[0], parts[1]);
+    let reused = format!("{}:{}:1.000000000:-:-", parts[0], parts[1]);
     fs::write(RECORD, record.replace(&line, &line.replace(ident, &reused))).unwrap();
     assert!(ok(&world.grant("kbt", &dir, false)));
     assert!(ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
@@ -1343,6 +1345,15 @@ fn nothing_starts_as_an_agent_and_nothing_is_given_it_while_it_is_being_removed(
         assert!(
             started.elapsed() < std::time::Duration::from_secs(20),
             "the removal never held the lock"
+        );
+    }
+    // Marked removed while it is under way: a helper killed between `userdel` and its end leaves the mark. Written the
+    // moment after the lock is held: looked for until it is there, before the removal is over.
+    let marked = std::time::Instant::now();
+    while fs::read_to_string("/var/lib/nouride-run/removing/rmv.lock").unwrap() != "removed\n" {
+        assert!(
+            !remover.is_finished() && marked.elapsed() < std::time::Duration::from_secs(5),
+            "not marked removed while under way"
         );
     }
     let late = world.agent("rmv", &format!("touch {dir}/late"));
@@ -1509,7 +1520,9 @@ fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_k
     let world = world_or_skip!();
     let mount = format!("/mnt/nr-drive-{}", std::process::id());
     let dir = format!("{mount}/photos");
-    sh(&format!("set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 tmpfs {mount}; mkdir {dir}; echo p > {dir}/p.txt; chown -R {PERSON}: {dir}"));
+    // A drive of its own, by its source's name, as a real one is by its UUID.
+    let source = format!("nrdrive-ofl-{}", std::process::id());
+    sh(&format!("set -e; mkdir -p {mount}; mount -t tmpfs -o mode=0755 {source} {mount}; mkdir {dir}; echo p > {dir}/p.txt; chown -R {PERSON}: {dir}"));
     assert!(ok(&world.grant("ofl", &dir, false)));
     // The drive taken away: its folder is no more found than a moved one, and is said to be offline.
     sh(&format!("umount {mount}"));
@@ -1532,6 +1545,31 @@ fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_k
         said(&out)
     );
     assert!(Command::new("id").arg("nr-ofl").output().unwrap().status.success());
+    // Connected again, under another device number: the drive is there, so it is no longer offline. This one is empty
+    // (a tmpfs keeps nothing), so the folder is moved, and the person may say it is gone: there is a way out.
+    sh(&format!("mount -t tmpfs -o mode=0755 {source} {mount}"));
+    assert_eq!(world.list("ofl"), format!("given\trw\t{dir}\tmoved\n"));
+    let gone = world.revoke_now("ofl", &dir, &["--gone"]);
+    assert!(ok(&gone), "{}", said(&gone));
+    assert_eq!(world.list("ofl"), "");
+    assert!(ok(&world.client(&["remove", "--agent", "ofl"])));
+    sh(&format!("umount {mount}"));
+}
+
+#[test]
+fn a_new_agent_user_is_given_a_number_in_the_agents_own_range_beside_no_subordinate_ids() {
+    // In the system accounts' range, the next package's `adduser --system` took a removed agent's number.
+    let world = world_or_skip!();
+    let held = std::fs::read_to_string("/etc/subuid").ok();
+    sh("echo 'nr-test-sub:65536:5' >> /etc/subuid");
+    assert!(ok(&world.agent("rng", "true")));
+    let uid = id("-u", "nr-rng");
+    match held {
+        Some(text) => std::fs::write("/etc/subuid", text).unwrap(),
+        None => drop(std::fs::remove_file("/etc/subuid")),
+    }
+    assert!((65541..=99999).contains(&uid), "{uid}");
+    assert!(ok(&world.client(&["remove", "--agent", "rng"])));
 }
 
 #[test]

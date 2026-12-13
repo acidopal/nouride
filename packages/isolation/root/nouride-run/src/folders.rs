@@ -412,7 +412,9 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     if let Some(why) = refusal_of(place, agent, &path, Some(&st)) {
         return Err(why);
     }
-    let ident = Ident::of(top.as_raw_fd()).map_err(|err| format!("{}: {err}", path.display()))?;
+    let ident = Ident::of(top.as_raw_fd())
+        .map_err(|err| format!("{}: {err}", path.display()))?
+        .granted_at(now_secs());
     if !crate::acl::kept_on(top.as_raw_fd()) {
         return Err(format!(
             "The filesystem at {} keeps no ACLs, so the agent cannot be let in without changing who owns the files there.",
@@ -520,7 +522,11 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
         had_service_default,
         had_owner,
         stuck: 0,
-        ident,
+        // Given again: when it was first given stays, the time a birth is read against.
+        ident: Ident {
+            granted: before.as_ref().and_then(|held| held.ident.granted).or(ident.granted),
+            ..ident
+        },
         path: path.clone(),
     });
     for (key, _, had, folder) in &passes {
@@ -595,6 +601,13 @@ pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result
     Ok(said)
 }
 
+/// Seconds since the epoch now: when a grant was made.
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+}
+
 /// Where a folder to take back is now.
 pub enum Now {
     /// Where it was given while it is still that folder; else looked for by what it is (`folder_ident::find`).
@@ -629,7 +642,7 @@ pub fn revoke(place: &Place, agent: &str, given: &Path, now: &Now) -> Result<Str
     };
     // Not found, and no filesystem mounted now is the one it was on: a drive not connected, never a folder gone. Said
     // as such, and never let go for gone: back, its files would bear the agent's entries for the next user of its number.
-    if at.is_none() && !folder_ident::mounted(found.ident.fsid) {
+    if at.is_none() && !folder_ident::mounted(&found.ident) {
         if matches!(now, Now::Gone) {
             return Err(format!(
                 "The drive {} was on is not connected: connect it, then remove the folder again.",
@@ -810,7 +823,7 @@ pub fn forget(place: &Place, agent: &str) -> Result<usize, String> {
     for found in &theirs {
         match locate(found) {
             Some(at) => stuck += take_back(place, &mut record, found, Some(at))?.stuck,
-            None if !folder_ident::mounted(found.ident.fsid) => offline.push(found.path.display().to_string()),
+            None if !folder_ident::mounted(&found.ident) => offline.push(found.path.display().to_string()),
             None => moved.push(found.path.display().to_string()),
         }
     }
@@ -857,7 +870,7 @@ pub fn list(place: &Place, agent: &str) -> Result<String, String> {
                 format!("\tstuck={}", held.stuck)
             } else if still_there(held).is_some() {
                 String::new()
-            } else if folder_ident::mounted(held.ident.fsid) {
+            } else if folder_ident::mounted(&held.ident) {
                 "\tmoved".to_string()
             } else {
                 "\toffline".to_string()

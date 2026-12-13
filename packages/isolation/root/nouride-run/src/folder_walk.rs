@@ -221,6 +221,8 @@ impl Walk<'_> {
             fsid: self.fsid,
             ino: seen.st_ino,
             born: born_at(dir, name),
+            drive: None,
+            granted: None,
         };
         if line.is(&now) {
             return true;
@@ -258,6 +260,8 @@ impl Walk<'_> {
                         fsid: self.fsid,
                         ino: seen.st_ino,
                         born: born_at(dir, &name),
+                        drive: None,
+                        granted: None,
                     };
                     if !self.counts.skipped.contains(&ident) {
                         self.counts.skipped.push(ident);
