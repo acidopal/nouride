@@ -1,6 +1,7 @@
 /**
- * Background work while it runs (`JobStrip`): its line folds the list away and opens it again, as a finished job's steps
- * fold. Several long commands took the conversation's screen for as long as they ran, with no way to put them aside.
+ * Background work while it runs (`JobStrip`): the list starts folded, and its line opens it and folds it again, as a
+ * finished job's steps fold. Several long commands took the conversation's screen for as long as they ran, and a script
+ * written inline filled it for the seconds it ran, then went. Opened, a command is one line with its middle cut out.
  * Through the app, on a conversation whose live read hands the rows: a row opens its job's page, which needs the router.
  */
 
@@ -18,7 +19,7 @@ const jobs = [
 ] as unknown as RunningJob[];
 
 describe("background jobs, while they run", () => {
-  test("open at first; their line folds them away and opens them again", async () => {
+  test("folded at first; their line opens them and folds them away again", async () => {
     answer({ "/sessions/ses_1/live": { status: 200, body: { turn: LIVE.turn, jobs } } });
     const seen: { expanded: string | null; commands: number }[] = [];
     let words = "";
@@ -28,20 +29,43 @@ describe("background jobs, while they run", () => {
       await eventually(() => line() !== null, 3_000, "the jobs' line");
       look();
       line()!.click();
-      await eventually(() => line()!.getAttribute("aria-expanded") === "false", 2_000, "the list folded away");
+      await eventually(() => line()!.getAttribute("aria-expanded") === "true", 2_000, "the list opened");
       look();
       line()!.click();
-      await eventually(() => line()!.getAttribute("aria-expanded") === "true", 2_000, "the list opened again");
+      await eventually(() => line()!.getAttribute("aria-expanded") === "false", 2_000, "the list folded away again");
       look();
       // A helper is an answer waited for; a command is background work.
       words = line()!.textContent ?? "";
     });
     expect(words).toBe("Waiting for 1 answer, 1 background job running");
     expect(seen).toEqual([
-      { expanded: "true", commands: 2 },
       { expanded: "false", commands: 0 },
       { expanded: "true", commands: 2 },
+      { expanded: "false", commands: 0 },
     ]);
+  });
+
+  test("a script written inline is one line once opened: its start and its end, the middle cut out", async () => {
+    const body = Array.from({ length: 120 }, (_, n) => `rows.append(make_row(${n}))`).join("\n");
+    const script = `bash -lc mkdir -p out && cat > out/make.py <<'EOF'\nimport csv\n${body}\nEOF\ncd out && python3 make.py > run.log 2>&1; echo "exit=$?"`;
+    const long = [{ id: "job_long", kind: "command", command: script, startedAt: Date.now() - 2_000 }] as RunningJob[];
+    answer({ "/sessions/ses_1/live": { status: 200, body: { turn: LIVE.turn, jobs: long } } });
+    let said = "";
+    await renderPage("/chat/ses_1", async (host) => {
+      const line = () => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
+      await eventually(() => line() !== null, 3_000, "the jobs' line");
+      line()!.click();
+      const row = () => host.querySelector<HTMLElement>('[data-waiting="job_long"] a > span.font-mono');
+      await eventually(() => row() !== null, 2_000, "the command's row");
+      said = row()!.textContent ?? "";
+    });
+    expect(script.length).toBeGreaterThan(3_000);
+    expect(said.length).toBeLessThanOrEqual(120);
+    expect(said).toStartWith("bash -lc mkdir -p out && cat > out/make.py <<'EOF' import csv");
+    expect(said).toEndWith('make.py > run.log 2>&1; echo "exit=$?"');
+    expect(said).toContain("…");
+    expect(said).not.toContain("make_row(60)");
+    expect(said).not.toContain("\n");
   });
 });
 
@@ -52,6 +76,9 @@ describe("a command a coding CLI left running", () => {
     let seen: { text: string; links: number; stops: number } | null = null;
     await renderPage("/chat/ses_1", async (host) => {
       const row = () => host.querySelector<HTMLElement>('[data-waiting="cli:coder:11"]');
+      const line = () => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
+      await eventually(() => line() !== null, 3_000, "the jobs' line");
+      line()!.click();
       await eventually(() => row() !== null, 3_000, "the CLI's command's row");
       seen = { text: row()!.textContent ?? "", links: row()!.querySelectorAll("a").length, stops: row()!.querySelectorAll("button").length };
     });

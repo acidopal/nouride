@@ -29,7 +29,15 @@ const ROWS: RunningJob[] = [
   { id: "job_1", kind: "command", command: "bun run build", startedAt: AT },
 ];
 
-const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
+/** A person's press on the strip's line where it is folded: the strip starts folded, and its rows are read once opened. */
+function unfold(host: HTMLElement): void {
+  const fold = host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
+  if (fold?.getAttribute("aria-expanded") === "false") fold.click();
+}
+function rows(host: HTMLElement): HTMLElement[] {
+  unfold(host);
+  return [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
+}
 const stopOf = (row: HTMLElement) => row.querySelector<HTMLButtonElement>("button[aria-label^='Stop']");
 /** The strip's own question, and a yes to it. */
 const question = (host: HTMLElement) => host.querySelector<HTMLDialogElement>("[data-waiting-strip] dialog");
