@@ -26,9 +26,14 @@ describe("a call still at work", () => {
     expect(openCall([], 5_000)).toBeNull();
   });
 
-  test("the line says for how long once that is long, and not before", () => {
-    expect(text(OPEN, 50_000)).toContain("curl -L cloudflared · for 45s");
+  test("the line says for how long once that is long, and not before; a long command never cuts it off", () => {
+    expect(text(OPEN, 50_000)).toContain("curl -L cloudflared· for 45s");
     expect(text(OPEN, 9_000)).not.toContain("· for");
+    const long = [step(1, "tool", `exec for i in $(seq 1 8); do echo "step $i of 8"; sleep 3; done ${"x".repeat(200)}`, 5_000, "c1")];
+    const html = renderToString(createElement(LiveStepLine, { steps: long, elapsedMs: 50_000, running: true }));
+    const ran = /<span class="([^"]*)">· for (?:<!-- -->)?45s<\/span>/.exec(html);
+    expect(ran?.[1]).toContain("shrink-0");
+    expect(ran?.[1]).not.toContain("truncate");
   });
 });
 

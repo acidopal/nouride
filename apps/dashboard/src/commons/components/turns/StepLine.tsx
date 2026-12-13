@@ -22,14 +22,15 @@ import { cn } from "@/commons/lib/utils";
 const LONG_STEP_MS = 10_000;
 
 /**
- * What the line says the agent is doing: its newest call, with how long it has run once that is long, and then the last
- * line that call printed where the daemon has one of it (`LiveTurn.output`).
+ * What the line says the agent is doing: its newest call, how long it has run once that is long (`ran`, never cut with
+ * the call's text: a long command hid it), and the last line that call printed where the daemon has one of it
+ * (`LiveTurn.output`).
  */
-function doingNow(steps: TurnStep[], elapsedMs: number, output: LiveTurn["output"]): { text: string; printed: string | null } {
+function doingNow(steps: TurnStep[], elapsedMs: number, output: LiveTurn["output"]): { text: string; ran: string | null; printed: string | null } {
   const open = openCall(steps, elapsedMs);
-  if (!open || open.forMs < LONG_STEP_MS) return { text: newestStep(steps), printed: null };
+  if (!open || open.forMs < LONG_STEP_MS) return { text: newestStep(steps), ran: null, printed: null };
   const printed = output && open.callId === output.callId ? output.line : null;
-  return { text: `${open.text} · for ${formatElapsed(open.forMs)}`, printed };
+  return { text: open.text, ran: formatElapsed(open.forMs), printed };
 }
 
 export function LiveStepLine({ steps, elapsedMs, running, output }: { steps: TurnStep[]; elapsedMs: number; running: boolean; output?: LiveTurn["output"] }) {
@@ -49,6 +50,7 @@ export function LiveStepLine({ steps, elapsedMs, running, output }: { steps: Tur
         <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full text-success", running ? "halo animate-pulse bg-success" : "bg-success/70")} />
         <span className="sr-only">{running ? "Working:" : "Finished:"}</span>
         <span className="min-w-0 truncate font-semibold">{now ? now.text : "Finished"}</span>
+        {now?.ran ? <span className="shrink-0 font-semibold tabular-nums">· for {now.ran}</span> : null}
         <span className="shrink-0 tabular-nums text-base-content/65">
           · {counted} {counted === 1 ? "step" : "steps"} · {formatElapsed(elapsedMs)}
         </span>
