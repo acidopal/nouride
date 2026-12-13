@@ -143,10 +143,11 @@ function resolve(ctx: ToolContext, given: unknown, field: string, mode: "read" |
     `path escapes workspace: ${raw}`,
     readable
       ? `\`${raw}\` is readable but not writable.`
-      : // The way that works, named. Refused with nothing else, the next call was the same read through
-        // `exec` anyway — or a script — so the refusal only cost a round trip and taught nothing.
-        `Path \`${raw}\` is outside the directories these file tools open (${roots.length} configured). If you can run` +
-          " commands, read it with `exec` (`cat`, `head`, `sed -n`): that is the way for a file out here, not a workaround." +
+      : // The ways that work, named. Refused with nothing else, the next call was the same read through `exec` anyway,
+        // which met the same wall in a person's folder where the agent is its own user; it then wrote paragraphs on
+        // changing the folder's rights. A person's folder is asked for; a system file its commands may read is read.
+        `Path \`${raw}\` is outside the folders you work in (${roots.length}). A folder of this machine's you need is asked for` +
+          " with `folder`; a file your commands may read (a system file) is read with `exec` (`cat`, `head`, `sed -n`)." +
           " To send one, copy it into $TMPDIR first.",
   );
 }
@@ -179,7 +180,9 @@ function governsAgents(ctx: ToolContext, path: string): boolean {
 
 const OWN_CONFIG_REFUSAL =
   "That config decides what agents may do (tools, roots, approvals, credentials), and it is the operator's to change," +
-  " from the dashboard or `nouride` CLI. Do not change it another way: say what should change and why.";
+  " from the dashboard or `nouride` CLI. Do not change it another way: say what should change and why." +
+  // The way to a saved key, named where an agent looking for one is refused: it wrote the person a paragraph instead.
+  " A saved credential your commands lack: `nouride secret give <name> --to <your id> [--only <program>]`, which a person answers, or ask the person to give it to you on the Secrets page.";
 
 function canResolve(root: string, raw: string): boolean {
   try {

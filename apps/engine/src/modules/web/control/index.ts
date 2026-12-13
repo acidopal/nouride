@@ -21,6 +21,7 @@ import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
+import { registerFolderRoutes } from "./routes/folders.ts";
 import { registerDiagnosticRoutes } from "./routes/diagnostics.ts";
 import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
@@ -70,6 +71,9 @@ import { registerKnowledgeRoutes } from "./routes/knowledge.ts";
 import { registerKnowledgeWaitingRoutes } from "./routes/knowledge-waiting.ts";
 import { registerTurnRoutes } from "./routes/turns.ts";
 import { registerPreviewRoutes } from "./routes/preview.ts";
+import { registerArtifactRoutes } from "./routes/artifacts.ts";
+import { registerArtifactAgentRoutes } from "./routes/artifact-agent.ts";
+import { registerActiveArtifactRoutes } from "./routes/active-artifact.ts";
 import { registerEventRoutes } from "./routes/events.ts";
 import { registerMcpServerRoutes } from "./routes/mcp-server.ts";
 import { registerLlmGatewayRoutes } from "./routes/llm-gateway.ts";
@@ -104,6 +108,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerFileRoutes(control, deps);
   // Before it too: `POST /agents/:id/skill-roots` is three segments.
   registerSkillRootRoutes(control, deps);
+  // And `POST /agents/:id/folders`, for the same reason.
+  registerFolderRoutes(control, deps);
   registerDiagnosticRoutes(control, deps);
   registerLogRoutes(control, deps);
   registerSystemRoutes(control, deps);
@@ -175,6 +181,9 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerTurnRoutes(control, deps);
   // `/preview/*`: a page an agent wrote, under a policy of its own (`web/server.ts`).
   registerPreviewRoutes(control, deps);
+  registerArtifactRoutes(control, deps);
+  registerArtifactAgentRoutes(control, deps);
+  registerActiveArtifactRoutes(control, deps);
   registerEventRoutes(control, deps);
   registerMcpServerRoutes(control, deps);
   // Before the agent module: its `/agents/:id/:action` would take `tools` and `default` as actions.

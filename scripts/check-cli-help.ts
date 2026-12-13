@@ -44,6 +44,7 @@ const NOT_COMMANDS = new Set(["-h", "--help", "--version"]);
  * guesses is a rule that hides the one case it guesses wrong.
  */
 const ALIASES: Record<string, string> = {
+  artifacts: "artifact",
   providers: "provider",
   secrets: "secret",
   webhooks: "webhook",
@@ -190,7 +191,7 @@ function commandFile(file: string): string {
 
 /** The files whose flag reads are a command's, where the command is not named by one file of its own. */
 const FILES: Record<string, string[]> = {
-  agent: ["commands/agents.ts", "commands/agent-cli.ts", "commands/agent-skill-root.ts"],
+  agent: ["commands/agents.ts", "commands/agent-cli.ts", "commands/agent-skill-root.ts", "commands/agent-folder.ts"],
   agents: ["commands/agents.ts", "commands/external-clis.ts", "commands/agents-update.ts"],
   gateway: ["commands/gateway.ts", "commands/gateway-rename.ts", "wake-up.ts"],
   memory: ["commands/memory.ts", "commands/memory-tags.ts"],

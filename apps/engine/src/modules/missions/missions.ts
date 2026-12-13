@@ -8,8 +8,9 @@
  * conversation (`web:mission`, the chat id its id), and the pipeline hands it back here to be shaped (`turn-shape.ts`).
  */
 
-import { createLogger, newId, type MessageEnvelope } from "@nouride/shared";
-import type { MissionWaitKind } from "@nouride/wire";
+import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
+import { changeInputs, givenPictures, type KeptInput } from "./inputs.ts";
+import type { MissionFile, MissionWaitKind } from "@nouride/wire";
 import { describeToolCall } from "@/commons/activity.ts";
 import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { TurnOutcome, TurnShape, TurnShaper } from "@/modules/pipeline/turn-shape.ts";
@@ -19,7 +20,7 @@ import { Asking, type Asked } from "./asking.ts";
 import { briefOf, sendBrief, StartBriefs } from "./brief-sent.ts";
 import { Checking, type Reviewing } from "./checking.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
-import { afterTurn, answersWait, blockedBy, continueGives, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
+import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
 import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
@@ -47,7 +48,7 @@ const OUTSIDE_EARLIER = "outside content this mission read earlier";
  * What the agent said in a turn about the mission itself — acted on when the turn ends. `ask`: it asked and stopped to
  * wait (the question itself left at the call, `asking.ts`); `stuck`: it asked the same thing a third time.
  */
-type Claim = { kind: "done"; summary: string; report: string; files: string[] } | { kind: "ask" } | { kind: "stuck"; reason: string } | { kind: "fail"; reason: string; report: string };
+type Claim = { kind: "done"; summary: string; report: string; files: MissionFile[] } | { kind: "ask" } | { kind: "stuck"; reason: string } | { kind: "fail"; reason: string; report: string; files?: MissionFile[] };
 
 /** What a mission's turns leave in memory between them: none of it needs to survive a restart. */
 interface TurnState {
@@ -70,6 +71,8 @@ export class Missions implements TurnShaper {
   private readonly state = new Map<string, TurnState>();
   /** Missions the queue notice was said for — once each — and why the dispatcher held each back, in its words. */
   private readonly toldQueued = new Map<string, string>();
+  /** An ended mission's notice while it is on its way: what a mission that was to follow it says comes after it. */
+  private readonly endsTold = new Map<string, Promise<void>>();
   /** The briefs of starts that had no draft: written before the first turn, and sent under the started notice. */
   private readonly startBriefs = new StartBriefs();
   readonly timers: MissionTimers;
@@ -255,14 +258,22 @@ export class Missions implements TurnShaper {
     return { mission: this.deps.store.get(id) ?? mission, ...(queued ? { queued } : {}), ...(written ? { drafted: written } : {}) };
   }
 
+  /** What a queued mission waits for, as its queue notice said it: null while nothing holds it back. */
+  queuedFor(id: string): string | null {
+    return this.toldQueued.get(id) ?? null;
+  }
+
   /** Start what can start: the queued missions, oldest first, as slots and repositories allow. */
   schedule(): void {
     const open = this.deps.store.open();
     const settings = this.deps.settings();
+    // The mission each was told to start after, before any slot (`heldByFirst`): it waits for that one by name, or,
+    // that one failed or stopped, its start is its person's to decide and it is passed over here.
+    const first = (mission: Mission) => heldByFirst(mission, (id) => open.find((one) => one.id === id) ?? this.deps.store.get(id));
     // One started here is marked so in `open` itself: the next one is decided against it.
-    for (const mission of open.filter((one) => one.status === "queued")) {
+    for (const mission of open.filter((one) => one.status === "queued" && !first(one)?.ask)) {
       // An asleep agent's missions wait, marked so, and start when it wakes.
-      const blocked = this.deps.agents.asleep(mission.agentId) ? `${mission.agentId} is asleep` : blockedBy(mission, open, settings);
+      const blocked = first(mission)?.waits ?? (this.deps.agents.asleep(mission.agentId) ? `${mission.agentId} is asleep` : blockedBy(mission, open, settings));
       if (blocked) {
         if (!this.toldQueued.has(mission.id)) {
           this.toldQueued.set(mission.id, blocked);
@@ -279,6 +290,9 @@ export class Missions implements TurnShaper {
       this.deps.changed?.(mission);
       void this.begin(mission);
     }
+    // Asked after the rest are decided: a wait schedules again, and inside the pass above that second pass would start
+    // what this one was about to.
+    askEach(open, first, (id) => this.deps.store.get(id), (mission, why) => (this.toldQueued.delete(mission.id), this.wait(mission, "after", why)));
   }
 
   private async begin(started: Mission): Promise<void> {
@@ -307,11 +321,11 @@ export class Missions implements TurnShaper {
     log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
     // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
     if (!mission.jobId) {
-      const said = this.deps.tell(mission, paged(startedNotice(mission, this.worksOn(mission)), this.deps.pageOf?.(mission)));
+      const said = this.deps.tell(mission, paged(startedNotice(mission, this.worksOn(mission), mission.after ? this.deps.store.get(mission.after) : null), this.deps.pageOf?.(mission)));
       // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
       if (this.startBriefs.owes(mission.id)) void said.then(() => sendBrief(this.deps, mission));
     }
-    this.queueTurn(mission, "the mission starts. Write the checklist with `plan` first, then begin.");
+    this.queueTurn(mission, "the mission starts. Write the checklist with `plan` first, then begin.", false, givenPictures(this.deps, mission));
   }
 
   // ── Turns ────────────────────────────────────────────────────────────────
@@ -320,7 +334,7 @@ export class Missions implements TurnShaper {
    * A turn of this mission, into its conversation — unless one is already queued or running. `always`: news that must
    * reach it even then, which the queue keeps behind the turn in hand.
    */
-  queueTurn(mission: Mission, why: string, always = false): void {
+  queueTurn(mission: Mission, why: string, always = false, attachments: Attachment[] = []): void {
     if (this.inFlight(mission) && !always) return;
     const state = this.turnState(mission.id);
     if (!state.inFlight) state.queuedAt = this.now();
@@ -336,6 +350,7 @@ export class Missions implements TurnShaper {
       senderName: "Nouride",
       mentions: [mission.agentId],
       text: why,
+      ...(attachments.length > 0 ? { attachments } : {}),
       raw: { via: "mission", mission: mission.id },
     });
     if (!queued) {
@@ -450,7 +465,11 @@ export class Missions implements TurnShaper {
       this.deps.store.save(mission);
       return;
     }
-    if (claim?.kind === "fail") return this.end(mission, "failed", `gave up: ${claim.reason}`, claim.report);
+    if (claim?.kind === "fail") {
+      // What it hands back as it fails is on its page too: a screenshot of the error is the one most worth seeing.
+      if (claim.files) mission.files = claim.files;
+      return this.end(mission, "failed", `gave up: ${claim.reason}`, claim.report);
+    }
     if (claim?.kind === "stuck") return this.wait(mission, "stuck", claim.reason);
     if (claim?.kind === "done") {
       // Its question still open: it waits for the answer, and nothing it claimed is kept or checked (`asking.ts`).
@@ -605,6 +624,16 @@ export class Missions implements TurnShaper {
     return briefOf(this.deps, mission);
   }
 
+  /** Files given to a draft, or one taken away (`inputs.ts`). */
+  changeInputs(id: string, change: Parameters<typeof changeInputs>[3]): ReturnType<typeof changeInputs> {
+    return changeInputs(this, this.deps, id, change);
+  }
+
+  /** What a mission was given, by name, as kept in its folder. */
+  inputs(mission: Mission): KeptInput[] {
+    return this.deps.inputsOf?.(mission) ?? [];
+  }
+
   /** A draft changed before it starts (`draft-edit.ts`): by its agent from its chat, or a person on the dashboard. */
   edit(id: string, change: DraftChange, editor: DraftEditor): Promise<DraftEdited> {
     return editDraft(this, this.deps, id, change, editor);
@@ -687,7 +716,10 @@ export class Missions implements TurnShaper {
     // A question that names its options gets a button for each (0.8.7, `options.ts`), a free answer still working; the
     // other waits, what a person can do about them (`actions.ts`).
     // A result waiting for the person's accept has its whole report after it (0.8.11): read before they decide.
-    if (tellPerson) void this.deps.tell(mission, paged(needsYouNotice(mission, kind, kind === "approval" ? `approval ${detail}` : detail, gives), this.deps.pageOf?.(mission)), buttonsFor(mission)).then(() => (kind === "accept" ? sendReport(this.deps, mission) : undefined));
+    const say = () => this.deps.tell(mission, paged(needsYouNotice(mission, kind, kind === "approval" ? `approval ${detail}` : detail, gives), this.deps.pageOf?.(mission)), buttonsFor(mission)).then(() => (kind === "accept" ? sendReport(this.deps, mission) : undefined));
+    // Asked because the one it followed ended: after that one's own notice, which waits on its folder being read first.
+    const after = kind === "after" && mission.after ? this.endsTold.get(mission.after) : undefined;
+    if (tellPerson) void (after ? after.then(say, say) : say());
 
     // Waiting for a person holds no slot.
     this.schedule();
@@ -743,7 +775,9 @@ export class Missions implements TurnShaper {
     // A draft dropped — never started — takes its folder with it: its brief, and nothing else was ever written there.
     if (mission.startedAt === null) void this.deps.remove?.(mission).catch((err: unknown) => log.warn("a dropped draft's folder could not be removed", { mission: mission.id, error: String(err) }));
     log.info("mission ended", { mission: mission.id, status, turns: mission.turnsUsed, tokens: mission.tokensUsed, reason: why });
-    tellEnded(this.deps, mission, { why, accepted, reportShown });
+    const told = tellEnded(this.deps, mission, { why, accepted, reportShown });
+    this.endsTold.set(mission.id, told);
+    void told.finally(() => this.endsTold.delete(mission.id)).catch(() => undefined);
     if (this.deps.notes) void carryBack(this.deps.notes, mission).catch((err: unknown) => log.warn("a chat's line for its mission could not be updated", { mission: mission.id, error: String(err) }));
     if (this.deps.notes) void closePlan(this.deps.notes, mission).catch((err: unknown) => log.warn("a done mission's checklist could not be closed", { mission: mission.id, error: String(err) }));
     // One that never started did no work to remember: a draft dropped or deleted left "Mission stopped" in its person's

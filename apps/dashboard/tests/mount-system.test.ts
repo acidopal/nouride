@@ -292,7 +292,7 @@ describe("Files", () => {
     });
   });
 
-  test("a video and a sound are played where they stand, and a PDF opens in the browser's reader", async () => {
+  test("a video and a sound are played where they stand, and a PDF is drawn in the page where the browser has a reader", async () => {
     const entry = (name: string) => ({ name, path: `workspace/${name}`, kind: "file", sizeBytes: 5 * 1024 ** 2, modifiedAt: Date.now() - 7_200_000 });
     const at = (name: string, kind: string) => ({
       [`/system/files?path=workspace/${name}`]: { status: 200, body: { path: `workspace/${name}`, entries: [], more: 0, leftOut: false, file: entry(name) } },
@@ -316,12 +316,29 @@ describe("Files", () => {
       expect(host.querySelector("audio")!.getAttribute("src")).toBe("/api/control/system/files/raw?path=workspace%2Fvoice.oga");
       expect(host.querySelector("audio")!.hasAttribute("controls")).toBe(true);
     });
+    // A browser with no reader of its own (this DOM's, a phone's): the address is handed to the device, in this window.
     await renderPage("/files?path=workspace/report.pdf", async (host) => {
-      await drawn(host, "It opens in a tab of its own, in the browser's reader.");
+      await drawn(host, "This browser does not draw a PDF itself.");
       const open = [...host.querySelectorAll<HTMLAnchorElement>("main a")].find((link) => link.textContent?.trim() === "Open it")!;
-      expect([open.getAttribute("href"), open.getAttribute("target")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", "_blank"]);
+      expect([open.getAttribute("href"), open.hasAttribute("target")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", false]);
+      expect(host.querySelector("iframe")).toBeNull();
       expect(buttons(host).filter((label) => label === "Download")).toHaveLength(2);
     });
+    // One that draws PDFs draws it in the page, under the file's own bar.
+    const reader = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled");
+    Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: true });
+    try {
+      await renderPage("/files?path=workspace/report.pdf", async (host) => {
+        await eventually(() => host.querySelector("iframe[data-pdf]") !== null, 3_000, "the PDF in the page");
+        const frame = host.querySelector("iframe[data-pdf]")!;
+        expect([frame.getAttribute("src"), frame.getAttribute("title")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", "report.pdf"]);
+        expect(host.textContent).toContain("Back to its folder");
+        expect(buttons(host).filter((label) => label === "Download")).toHaveLength(1);
+      });
+    } finally {
+      if (reader) Object.defineProperty(navigator, "pdfViewerEnabled", reader);
+      else delete (navigator as unknown as Record<string, unknown>).pdfViewerEnabled;
+    }
   });
 
   /** Every download the page hands the browser: where from, and the name it is saved under. */
@@ -507,19 +524,16 @@ describe("a path of the data folder is a link to its file", () => {
     });
   });
 
-  test("a mission's result files, by their names on its page, and the folder it works in", async () => {
+  test("a mission's files open through the mission itself, not Files; the folder it works in is Files'", async () => {
     const mission = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> } & Record<string, unknown>;
     const workdir = "/srv/nouride/.nouride/workspace/shared/report";
-    answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "Done.", files: [`${workdir}/out/report.pdf`, "/tmp/elsewhere.txt"] } } } });
+    answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "Done.", files: [{ path: `${workdir}/out/report.pdf`, send: true }, { path: "/tmp/elsewhere.txt", send: false }] } } } });
     await renderPage("/missions/msn_1", async (host) => {
       await drawn(host, "out/report.pdf");
-      expect(hrefs(host)).toEqual([
-        ["out/report.pdf", "/dashboard/files?path=workspace%2Fshared%2Freport%2Fout%2Freport.pdf"],
-        // Under what it is judged by: its folder, opened in Files as a folder.
-        [workdir, "/dashboard/files?path=workspace%2Fshared%2Freport"],
-      ]);
-      // One outside the folder is its name, as it was.
-      expect(text(host)).toContain("/tmp/elsewhere.txt");
+      // Its files open on the preview page by the mission's own address, for whoever may see the mission.
+      expect([...host.querySelectorAll("[data-files] a[data-view]")].map((link) => link.textContent)).toEqual(["out/report.pdf", "/tmp/elsewhere.txt"]);
+      // Under what it is judged by: its folder, opened in Files as a folder.
+      expect(hrefs(host)).toEqual([[workdir, "/dashboard/files?path=workspace%2Fshared%2Freport"]]);
     });
     // A mission that works in a folder outside Nouride's own: its folder is said, and leads nowhere.
     answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir: "/srv/repo/app", report: "Done.", files: [] } } } });
@@ -577,7 +591,7 @@ describe("a path of the data folder is a link to its file", () => {
     const workdir = "/srv/nouride/.nouride/workspace/shared/report";
     answer({
       "/auth/me": { status: 200, body: { ...me, role: "operator", user: { ...me.user, role: "operator" } } },
-      "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "See `.nouride/workspace/shared/report/out/report.pdf`.", files: [`${workdir}/out/report.pdf`] } } },
+      "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "See `.nouride/workspace/shared/report/out/report.pdf`.", files: [{ path: `${workdir}/out/report.pdf`, send: false }] } } },
     });
     await renderPage("/missions/msn_1", async (host) => {
       await drawn(host, "out/report.pdf");

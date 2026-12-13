@@ -19,6 +19,7 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   type GatewayName,
+  type HardlineClass,
 } from "@nouride/shared";
 import { resolveDecision } from "@nouride/policy";
 import type { SqliteDb } from "@nouride/runtime";
@@ -677,6 +678,22 @@ export class SqliteApprovalGate implements ApprovalGate {
       )
       .all(gatewayId, chatId, sinceMs)
       .map(toRequest);
+  }
+
+  /**
+   * The questions of one class a person said no to in a conversation since `sinceMs`, by their sentence: a folder an
+   * agent was denied is not asked for again there (`tools/folder-ask.ts`).
+   */
+  deniedReasons(gatewayId: string, chatId: string, hardlineClass: HardlineClass, sinceMs: number): string[] {
+    return this.options.db
+      .prepare<{ reason: string | null }>(
+        `SELECT reason FROM approvals
+         WHERE status = 'denied' AND gateway = ? AND chat_id = ? AND hardline_class = ? AND resolved_at >= ?
+         ORDER BY resolved_at DESC
+         LIMIT 100`,
+      )
+      .all(gatewayId, chatId, hardlineClass, sinceMs)
+      .flatMap((row) => (row.reason ? [row.reason] : []));
   }
 
   /**

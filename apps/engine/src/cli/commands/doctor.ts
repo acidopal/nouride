@@ -232,9 +232,8 @@ export async function doctor(args: string[] = []): Promise<void> {
         add(
           "warn",
           `${agent.id}: workspace root ${root.path} does not exist`,
-          `Nothing in it can be read. Check [workspace] roots in agents/${agent.id}/config.toml. ` +
-            `A leading ~ expands to your home directory, and a relative path resolves against the ` +
-            `agent's own folder.`,
+          `Nothing in it can be read. Take it away, or add the folder it moved to: Agents → ${agent.id} → Folders, ` +
+            `or \`nouride agent folder rm|add ${agent.id} <path>\`.`,
         );
       }
     }
@@ -248,7 +247,7 @@ export async function doctor(args: string[] = []): Promise<void> {
     const shared = join(config.daemon.workspaceDir, "shared");
     const probeOptions = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 15_000, maxOutputBytes: 4096 };
     for (const agent of running.filter((agent) => canHaveOwnUser(agent.id))) {
-      const roots = (agent.workspaceRoots ?? []).filter((root) => root.exists).map((root) => root.path);
+      const roots = (agent.workspaceRoots ?? []).filter((root) => root.exists && !root.readOnly).map((root) => root.path);
       const line = clientPrefix(users, agent.id, { cwd: shared, landlock: config.security.exec.landlock ?? "auto", writable: roots });
       const probe = await runCommand([...line, "id", "-un"], probeOptions).catch(() => null);
       const check = commandProbeCheck(agent.id, probe);
@@ -256,8 +255,9 @@ export async function doctor(args: string[] = []): Promise<void> {
     }
     for (const agent of running) {
       for (const root of (agent.workspaceRoots ?? []).filter((root) => root.exists)) {
-        const probe = await runCommand([...clientPrefix(users, agent.id, { cwd: "/", landlock: "off", writable: [] }), "sh", "-c", 'test -r "$0" && test -w "$0" && test -x "$0"', root.path], probeOptions).catch(() => null);
-        const check = rootReachCheck(agent.id, root.path, probe?.exitCode === 0);
+        const test = root.readOnly ? 'test -r "$0" && test -x "$0"' : 'test -r "$0" && test -w "$0" && test -x "$0"';
+        const probe = await runCommand([...clientPrefix(users, agent.id, { cwd: "/", landlock: "off", writable: [] }), "sh", "-c", test, root.path], probeOptions).catch(() => null);
+        const check = rootReachCheck(agent.id, root.path, probe?.exitCode === 0, root.readOnly === true);
         if (check) add(check.level, check.message, check.hint);
       }
     }

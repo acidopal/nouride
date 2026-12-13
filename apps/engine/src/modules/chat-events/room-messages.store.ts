@@ -41,6 +41,8 @@ export interface RoomMessage {
   text: string;
   attachments?: RoomMessageAttachment[];
   at: number;
+  /** Its sender passed it on from another chat (`MessageEnvelope.forwarded`): the words are not theirs. */
+  forwarded?: true;
 }
 
 interface Row {
@@ -53,6 +55,7 @@ interface Row {
   attachments: string | null;
   at: number;
   ids_per_connection: number;
+  forwarded: number;
 }
 
 export class RoomMessageStore {
@@ -77,6 +80,7 @@ export class RoomMessageStore {
     at?: number;
     /** The id is this connection's own numbering (the envelope's `idsPerConnection`): see `inRoom`. */
     idsPerConnection?: boolean;
+    forwarded?: boolean;
   }): void {
     // An empty message with no files is not something somebody said. A bare tag arrives that way and
     // the *turn* records what the harness made of it; a blank bubble would say nothing.
@@ -86,8 +90,8 @@ export class RoomMessageStore {
       this.db
         .prepare(
           `INSERT INTO chat_messages (id, gateway_id, chat_id, sender_id, sender_name, text,
-                                      attachments, at, ids_per_connection)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                      attachments, at, ids_per_connection, forwarded)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(gateway_id, chat_id, id) DO NOTHING`,
         )
         .run(
@@ -100,6 +104,7 @@ export class RoomMessageStore {
           input.attachments?.length ? JSON.stringify(input.attachments) : null,
           input.at ?? Date.now(),
           input.idsPerConnection ? 1 : 0,
+          input.forwarded ? 1 : 0,
         );
     } catch (err) {
       // A transcript row is not worth failing a turn over: the message is already being routed, and
@@ -264,6 +269,7 @@ function toMessage(row: Row): RoomMessage {
     text: row.text,
     ...(row.attachments ? { attachments: parseAttachments(row.attachments) } : {}),
     at: row.at,
+    ...(row.forwarded ? { forwarded: true as const } : {}),
   };
 }
 

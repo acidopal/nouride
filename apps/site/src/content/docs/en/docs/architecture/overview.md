@@ -140,7 +140,7 @@ Worth being clear about, because the approval gate is easy to mistake for one.
 |---|---|
 | **The service account** | The daemon does not run as root: `nouride service install` refuses to generate a unit that does, unless you pass `--privileged`, which also drops the hardening below |
 | **The launcher** | On a binary install, root typing `nouride` runs it as the service account, through a root-owned launcher, so root never runs a file the agents' account could have changed |
-| **The unit hardening** | `ProtectSystem=strict`, `ProtectHome=read-only`, a private `/tmp`, `NoNewPrivileges`, `RestrictSUIDSGID` |
+| **The unit hardening** | `ProtectSystem=strict` (`/home` and the install writable, each agent's own user the wall there), a private `/tmp`, `NoNewPrivileges`, `RestrictSUIDSGID` |
 | **Each agent its own user** | On a Linux service with the helper, an agent's commands, its coding CLI and its stdio MCP servers run as its own user and reach its own folders, not another agent's or the daemon's ([below](#each-agent-its-own-user)) |
 | **Workspace roots** | An agent's file tools write only to its own pack and the workspace, unless you list more. An agent with a shell may also read its `HOME` and the installed programs. `exec` starts in the workspace, but a command reaches whatever its user can: the agent's own where it has one, the service account's otherwise |
 | **The access gate** | Who may reach an agent at all |

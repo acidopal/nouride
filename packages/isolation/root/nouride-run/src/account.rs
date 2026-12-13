@@ -81,7 +81,7 @@ pub fn groups_of(name: &str, gid: libc::gid_t) -> Vec<libc::gid_t> {
 }
 
 /// A system program, run with nothing of this process's environment. Its failure is a reason.
-fn run(program: &str, args: &[&str]) -> Result<(), String> {
+pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
     let path = ["/usr/sbin", "/sbin", "/usr/bin", "/bin"]
         .iter()
         .map(|dir| format!("{dir}/{program}"))
@@ -215,6 +215,9 @@ pub struct Removal<'a> {
     pub service_gid: libc::gid_t,
     /// The daemon's cgroup, where the helper is not in it: the agent's commands run there and nowhere else.
     pub daemon_cgroup: Option<String>,
+    /// The folders it was given taken back (`folders::forget`): once its processes are ended, so nothing it runs makes
+    /// a file behind the walk, and before its user goes. Its refusal keeps the user.
+    pub folders: Option<&'a dyn Fn() -> Result<(), String>>,
 }
 
 /// The temporary folders an agent's commands may write in (`serve::landlock_plan`): what it left there is handed over
@@ -245,6 +248,9 @@ pub fn remove_user(agent: &str, at: &Removal) -> Result<Removed, String> {
         ));
     }
     leave::end_processes(uid)?;
+    if let Some(folders) = at.folders {
+        folders()?;
+    }
     let handing = Handing {
         uid,
         gid,
@@ -361,6 +367,7 @@ mod tests {
             service_uid: 990,
             service_gid: 990,
             daemon_cgroup: None,
+            folders: None,
         };
         assert_eq!(remove_user("zz-no-such-agent-0841", &at), Ok(Removed::Absent));
     }
@@ -391,6 +398,7 @@ mod tests {
             service_uid: 990,
             service_gid: 990,
             daemon_cgroup: Some("/nouride-run-test/another-cgroup".into()),
+            folders: None,
         };
         let refused = remove_user(agent, &at);
         let still_runs = running.try_wait().unwrap().is_none();

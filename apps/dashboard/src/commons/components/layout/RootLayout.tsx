@@ -33,6 +33,7 @@ import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { useMissionNotices } from "@/commons/hooks/use-mission-notices";
 import { cn } from "@/commons/lib/utils";
 
 /** The browser tab says how many things wait for you, so a tab in the background still tells you. */
@@ -109,6 +110,8 @@ export function RootLayout() {
    * document, as every other does.
    */
   const fillsViewport = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillsViewport === true) });
+  /** A page that is the whole window (`fullScreen`): signed in, with nothing of the shell around it. */
+  const fullScreen = useMatches({ select: (matches) => matches.some((match) => match.staticData.fullScreen === true) });
   const gate = useGate(pathname, search);
   const navigate = useNavigate();
   const [theme, toggleTheme] = useTheme();
@@ -133,6 +136,8 @@ export function RootLayout() {
   const [menuOpen, setMenuOpen] = useKept(foldsUnder ?? "nouride-menu-never-folds", false, isBoolean);
   const { total } = useNeedsYou();
   useTitle(total);
+  // A mission that ends or needs the reader is said on any page (`use-mission-notices.ts`).
+  useMissionNotices();
   // Whether this is a paired Box decides whether My Box exists (see `NavItem.boxOnly`). Stale for a
   // minute is fine: it changes only with the binary or a flash.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, staleTime: 60_000 });
@@ -178,17 +183,7 @@ export function RootLayout() {
 
   const chromeless = chromelessPath(pathname);
 
-  if (chromeless) {
-    return (
-      <div className="bg-base-200/50 min-h-dvh text-base-content selection:bg-primary/20 *:animate-fade">
-        <ReconnectingBanner offline={gate.offline} />
-        {newBuild && <NewBuildBar />}
-        {/* No header here, and nothing held to the window: each of these pages draws its own way back to Nouride Home
-            inside its content (`HomeAppLeave`). */}
-        <Outlet />
-      </div>
-    );
-  }
+  if (chromeless || fullScreen) return <BarePage offline={gate.offline} newBuild={newBuild} whole={fullScreen} />;
 
   const where = { admin: isAdmin(gate.principal), onBox };
   // On Chats and beside an automation's canvas the menu folds to its icons from a laptop up, unless it was expanded
@@ -298,6 +293,21 @@ export function RootLayout() {
       <TabBar pathname={pathname} more={moreOpen} onMore={() => setMoreOpen((open) => !open)} onTab={() => setMoreOpen(false)} phoneChat={phoneChat} />
       {/* A chat over every page but the one that is the chat: there the conversation is the page, and its box is at the foot. */}
       {!chats && <FloatingChat pathname={pathname} />}
+    </div>
+  );
+}
+
+/**
+ * A page with nothing of the shell around it. The sign-in and setup pages scroll as documents; each draws its own way
+ * back to Nouride Home inside its content (`HomeAppLeave`). One that is the whole window (`whole`, an artifact full
+ * screen) is held to it, and draws its own way back to the chat it came from.
+ */
+function BarePage({ offline, newBuild, whole }: { offline: boolean; newBuild: boolean; whole: boolean }) {
+  return (
+    <div className={cn("text-base-content selection:bg-primary/20", whole ? "bg-base-100 h-dvh overflow-hidden" : "bg-base-200/50 min-h-dvh *:animate-fade")}>
+      <ReconnectingBanner offline={offline} />
+      {newBuild && !whole && <NewBuildBar />}
+      <Outlet />
     </div>
   );
 }

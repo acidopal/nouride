@@ -91,6 +91,11 @@ export interface OverheardMessage {
   /** Set when one of our own agents wrote it, from the outbound registry. */
   fromAgent?: string;
   /**
+   * Its sender passed it on from another chat (`MessageEnvelope.forwarded`), and its line says so: read as theirs, an
+   * agent's own replies forwarded into a group were taken for how the sender talks, and answered in that register.
+   */
+  forwarded?: true;
+  /**
    * The agents that took it as theirs and answered it (`answering`) — never overheard by them later. Their history
    * holds it, until a rollover or a `/new` empties the history and the window falls back to the buffer: live
    * (2026-10-22), the front desk's first message of the day carried the question it had answered the evening before,
@@ -191,6 +196,7 @@ export class GroupContext {
       text,
       timestamp: envelope.timestamp,
       ...(fromAgent ? { fromAgent } : {}),
+      ...(envelope.forwarded ? { forwarded: true } : {}),
     });
     // Trimmed against the *current* setting, so lowering it in the dashboard stops holding the
     // surplus on the next message rather than at the next restart. What is replayed is `since`'s
@@ -293,7 +299,7 @@ export class GroupContext {
  * other people asking each other things. Without the label the model answers the chatter instead of
  * the person who tagged it.
  */
-export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | "text">[], budget = BLOCK_MAX_CHARS): string {
+export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | "text" | "forwarded">[], budget = BLOCK_MAX_CHARS): string {
   if (messages.length === 0) return "";
 
   /**
@@ -312,7 +318,8 @@ export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | 
     const message = messages[index];
     if (!message) continue;
 
-    const prefix = `${message.senderName}: `;
+    // Spent from the budget like the words: a forwarded line's mark is part of the line.
+    const prefix = `${message.senderName}${message.forwarded ? FORWARDED : ""}: `;
     const room = budget - spent - prefix.length - 1;
     if (room < MIN_USEFUL_CHARS) break;
 
@@ -351,6 +358,9 @@ export function lastAddressedAt(messages: { role: string; timestamp?: number }[]
   }
   return 0;
 }
+
+/** After a name, the line its sender forwarded from another chat: the room's context and the question say it the same. */
+export const FORWARDED = " (forwarded)";
 
 /** One line per message, so the block keeps its shape whatever anyone pasted into the chat. */
 function flattenLine(text: string): string {

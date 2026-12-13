@@ -1,0 +1,373 @@
+//! The walk that gives an agent its rights in a folder's tree, or takes them back (`folders.rs`). As root, in a tree a
+//! person and the agent both write, so nothing here takes a path whole: each entry is opened by descriptor from its
+//! folder with no link followed, checked again on the descriptor, and changed through it. The walk stays on the folder's
+//! filesystem, leaves a credential folder inside as it is, and changes only what the folder's owner owns, or the agent:
+//! a file of anyone else's (a hard link to one of root's, a folder another person keeps there) is left and counted.
+//!
+//! Nouride's own user is given `r-X` beside the agent: the daemon's file tools (`read`, `glob`, `grep`, the read before
+//! an edit) read as it, and what they write is written as the agent (`put`). It writes nothing there itself.
+
+use crate::acl::{self, Acl, R, W, X};
+use crate::folder_rules::key_in;
+use crate::fsafe::{check, cstr, entries, open_at, stat_at};
+use std::ffi::OsStr;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+
+/// Deeper than any project; past it the walk stops and counts what it did not reach.
+const MAX_DEPTH: u32 = 128;
+/// How deep a hand-over goes: whatever a deleted agent made has to be handed over, so it goes much deeper, and what it
+/// still cannot reach is counted as stuck, which keeps the agent's user (`folders::forget`).
+const HAND_OVER_DEPTH: u32 = 512;
+
+/// Whose rights, in whose folder.
+#[derive(Clone, Copy)]
+pub struct Who {
+    pub agent: u32,
+    /// Nouride's own user, read in beside the agent; None where it is root, which needs no entry.
+    pub service: Option<u32>,
+    /// The folder's owner: only what they own is changed, and what the agent makes stays theirs to edit.
+    pub owner: u32,
+    pub owner_gid: u32,
+    /// The system's umask (`/etc/login.defs`): a new default ACL gives the owning group and others no more than it
+    /// lets a new file have, since the kernel no longer applies a person's umask under one.
+    pub umask: u32,
+}
+
+/// What the walk does at each entry.
+pub enum Change<'a> {
+    /// Read and write (`rwX`), or read (`r-X`), with the same as a default ACL on each folder.
+    Give { write: bool },
+    /// The agent's entries taken off; the owner's default entry and Nouride's own user's too, where `kept` says nothing
+    /// else needs them there; and what the agent made handed to the folder's owner.
+    Take { kept: &'a dyn Fn(&Path) -> Kept },
+}
+
+/// What is still needed at a path, so a take leaves it: the owner's default entry and Nouride's own user's, each
+/// where another grant covers the path or the entry was there before this one.
+#[derive(Clone, Copy)]
+pub struct Kept {
+    pub owner: bool,
+    pub service: bool,
+    /// Nouride's own user's entry in a folder's default ACL, apart from its entry on the folder itself.
+    pub service_default: bool,
+}
+
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
+pub struct Counts {
+    pub changed: u64,
+    pub left: u64,
+    /// The agent's own entries a take could not hand over.
+    pub stuck: u64,
+    /// Folders of keys inside, left out by inode: a later walk leaves them out whatever they are named then.
+    pub skipped: Vec<(u64, u64)>,
+}
+
+fn kind(st: &libc::stat) -> u32 {
+    st.st_mode & libc::S_IFMT
+}
+
+/// The rights a file or a folder gets: `X` as `setfacl` reads it, run only where someone may already run it.
+fn rights(write: bool, dir: bool, mode: u32) -> u16 {
+    let base = if write { R | W } else { R };
+    if dir || mode & 0o111 != 0 {
+        base | X
+    } else {
+        base
+    }
+}
+
+/// What a walk carries from entry to entry.
+struct Walk<'a> {
+    who: Who,
+    change: &'a Change<'a>,
+    /// Folders of keys a grant before left out, by (dev, ino).
+    skip: &'a [(u64, u64)],
+    counts: Counts,
+}
+
+impl Walk<'_> {
+    fn give(&self, fd: RawFd, st: &libc::stat, dir: bool, write: bool) -> std::io::Result<bool> {
+        let who = self.who;
+        let access = acl::access_of(fd, st.st_mode)?;
+        let mut changed = false;
+        let mut given = access.with_user(who.agent, rights(write, dir, st.st_mode));
+        if let Some(service) = who.service {
+            given = given.with_user(
+                service,
+                given.user(service).unwrap_or(0) | rights(false, dir, st.st_mode),
+            );
+        }
+        if given != access {
+            acl::write(fd, acl::ACCESS, &given)?;
+            changed = true;
+        }
+        if dir {
+            let default = acl::read(fd, acl::DEFAULT)?.unwrap_or_else(|| access.base().under_umask(who.umask));
+            let mut wanted = default.with_user(who.agent, rights(write, true, 0));
+            if let Some(service) = who.service {
+                wanted = wanted.with_user(service, default.user(service).unwrap_or(0) | R | X);
+            }
+            if write && who.owner != who.agent {
+                wanted = wanted.with_user(who.owner, R | W | X);
+            }
+            if wanted != default {
+                acl::write(fd, acl::DEFAULT, &wanted)?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
+    fn take(
+        &mut self,
+        fd: RawFd,
+        st: &libc::stat,
+        dir: bool,
+        path: &Path,
+        kept: &dyn Fn(&Path) -> Kept,
+    ) -> std::io::Result<bool> {
+        let who = self.who;
+        let kept = kept(path);
+        let access = acl::access_of(fd, st.st_mode)?;
+        let mut changed = false;
+        let mut left = access.without_user(who.agent);
+        if let (Some(service), false) = (who.service, kept.service) {
+            left = left.without_user(service);
+        }
+        if left != access {
+            acl::write(fd, acl::ACCESS, &left)?;
+            changed = true;
+        }
+        if dir {
+            if let Some(default) = acl::read(fd, acl::DEFAULT)? {
+                let mut left = default.without_user(who.agent);
+                if !kept.owner {
+                    left = left.without_user(who.owner);
+                }
+                if let (Some(service), false) = (who.service, kept.service_default) {
+                    left = left.without_user(service);
+                }
+                if !left.names_anyone() {
+                    acl::remove_default(fd)?;
+                    changed = true;
+                } else if left != default {
+                    acl::write(fd, acl::DEFAULT, &left)?;
+                    changed = true;
+                }
+            }
+        }
+        // What the agent made becomes the folder owner's, shut to its group's and others' writing, so neither the agent
+        // after its folder is taken away nor a user made later under its number keeps a way back in.
+        if st.st_uid == who.agent {
+            if check(unsafe { libc::fchown(fd, who.owner, who.owner_gid) }).is_err() {
+                self.counts.stuck += 1;
+                return Err(std::io::Error::last_os_error());
+            }
+            shut(fd)?;
+            changed = true;
+        }
+        Ok(changed)
+    }
+
+    fn apply(&mut self, fd: RawFd, st: &libc::stat, dir: bool, path: &Path) {
+        let done = match self.change {
+            Change::Give { write } => self.give(fd, st, dir, *write),
+            Change::Take { kept } => self.take(fd, st, dir, path, *kept),
+        };
+        match done {
+            Ok(true) => self.counts.changed += 1,
+            Ok(false) => {}
+            Err(_) => self.counts.left += 1,
+        }
+    }
+
+    fn walk_in(&mut self, dir: RawFd, path: &Path, dev: libc::dev_t, depth: u32) {
+        let taking = matches!(self.change, Change::Take { .. });
+        let Ok(names) = entries(dir) else {
+            self.counts.left += 1;
+            return;
+        };
+        for name in names {
+            let Ok(seen) = stat_at(dir, &name) else { continue };
+            let is_dir = kind(&seen) == libc::S_IFDIR;
+            // A link, a device, a socket or a pipe: no rights of its own to give, and nothing to follow.
+            if !is_dir && kind(&seen) != libc::S_IFREG {
+                continue;
+            }
+            let child = path.join(OsStr::from_bytes(&name));
+            let agents = seen.st_uid == self.who.agent;
+            let theirs = seen.st_uid != self.who.owner && !agents;
+            let inode: (u64, u64) = (seen.st_dev, seen.st_ino);
+            // A folder of keys is left out by its name and, once left out, by its inode: renamed, it is still one.
+            let keys = is_dir && (key_in(&child).is_some() || self.skip.contains(&inode));
+            // What the agent made is handed over wherever it is, a folder of keys of its own making too.
+            if seen.st_dev != dev || theirs || (keys && !(taking && agents)) {
+                if keys && !self.counts.skipped.contains(&inode) {
+                    self.counts.skipped.push(inode);
+                }
+                self.counts.left += 1;
+                continue;
+            }
+            let cap = if taking { HAND_OVER_DEPTH } else { MAX_DEPTH };
+            if is_dir && depth + 1 >= cap {
+                self.counts.left += 1;
+                if agents {
+                    self.counts.stuck += 1;
+                }
+                continue;
+            }
+            let Some((fd, st)) = open_entry(dir, &name, &seen) else {
+                self.counts.left += 1;
+                if agents && taking {
+                    self.counts.stuck += 1;
+                }
+                continue;
+            };
+            // A file linked from elsewhere too is read, never written: its other names are the person's elsewhere.
+            if let (Change::Give { write: true }, false, true) = (self.change, is_dir, st.st_nlink > 1) {
+                match self.give(fd.as_raw_fd(), &st, false, false) {
+                    Ok(true) => self.counts.changed += 1,
+                    Ok(false) => {}
+                    Err(_) => {}
+                }
+                self.counts.left += 1;
+                continue;
+            }
+            self.apply(fd.as_raw_fd(), &st, is_dir, &child);
+            if is_dir {
+                self.walk_in(fd.as_raw_fd(), &child, dev, depth + 1);
+            }
+        }
+    }
+}
+
+/// What the agent made, once it is the owner's: no setuid or setgid, and neither its group nor others write it. With an
+/// ACL the mode's group bits are its mask, which every named user's rights pass through: taken off the mode, writing
+/// went from another agent given the same folder. The owning group's own entry loses it instead.
+fn shut(fd: RawFd) -> std::io::Result<()> {
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    check(unsafe { libc::fstat(fd, &mut st) })?;
+    let mode = st.st_mode & 0o7777;
+    if acl::read(fd, acl::ACCESS)?.is_none() {
+        return check(unsafe { libc::fchmod(fd, mode & !0o6022) }).map(|_| ());
+    }
+    check(unsafe { libc::fchmod(fd, mode & !0o6002) })?;
+    if let Some(now) = acl::read(fd, acl::ACCESS)? {
+        let shut = now.without_group_writing();
+        if shut != now {
+            acl::write(fd, acl::ACCESS, &shut)?;
+        }
+    }
+    Ok(())
+}
+
+/// An entry of `dir` opened, a folder or a regular file, never through a link; and its type and owner checked again on
+/// the descriptor, so an entry swapped after it was looked at is not the one changed.
+fn open_entry(dir: RawFd, name: &[u8], seen: &libc::stat) -> Option<(OwnedFd, libc::stat)> {
+    let fd = if kind(seen) == libc::S_IFDIR {
+        open_at(dir, name).ok()?
+    } else {
+        let c = cstr(name).ok()?;
+        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC;
+        // Not leaving the person's files a new access time where the kernel lets root say so.
+        let mut raw = unsafe { libc::openat(dir, c.as_ptr(), flags | libc::O_NOATIME) };
+        if raw < 0 {
+            raw = unsafe { libc::openat(dir, c.as_ptr(), flags) };
+        }
+        unsafe { OwnedFd::from_raw_fd(check(raw).ok()?) }
+    };
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    check(unsafe { libc::fstat(fd.as_raw_fd(), &mut st) }).ok()?;
+    (st.st_dev == seen.st_dev && st.st_ino == seen.st_ino && kind(&st) == kind(seen) && st.st_uid == seen.st_uid)
+        .then_some((fd, st))
+}
+
+/// The folder itself, then everything in it, as `change` says. `top` is the folder, opened by `fsafe::open_dir`;
+/// `skip`, the folders of keys an earlier walk of it left out.
+pub fn walk(top: &OwnedFd, path: &Path, who: Who, change: &Change, skip: &[(u64, u64)]) -> Counts {
+    let mut walk = Walk {
+        who,
+        change,
+        skip,
+        counts: Counts::default(),
+    };
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if check(unsafe { libc::fstat(top.as_raw_fd(), &mut st) }).is_err() {
+        walk.counts.left += 1;
+        return walk.counts;
+    }
+    walk.apply(top.as_raw_fd(), &st, true, path);
+    walk.walk_in(top.as_raw_fd(), path, st.st_dev, 0);
+    walk.counts
+}
+
+/// Whether the agent is kept out of a folder above the one it is given: its rights there, as the kernel reads them.
+pub fn kept_out(fd: RawFd, st: &libc::stat, agent: u32, gids: &[u32]) -> std::io::Result<bool> {
+    Ok(!acl::access_of(fd, st.st_mode)?.allows(st.st_uid, st.st_gid, agent, gids, X))
+}
+
+/// `--x` for the agent on a folder above the one it is given. What its entry was before, to put back: None for none.
+pub fn pass(fd: RawFd, st: &libc::stat, agent: u32) -> std::io::Result<Option<u16>> {
+    let access = acl::access_of(fd, st.st_mode)?;
+    let had = access.user(agent);
+    acl::write(fd, acl::ACCESS, &access.with_user(agent, had.unwrap_or(0) | X))?;
+    Ok(had)
+}
+
+/// The agent's entry on a folder above one it was given put back as it was: taken off where it had none.
+pub fn unpass(fd: RawFd, st: &libc::stat, agent: u32, had: Option<u16>) -> std::io::Result<()> {
+    let access: Acl = acl::access_of(fd, st.st_mode)?;
+    let back = match had {
+        Some(perm) => access.with_user(agent, perm),
+        None => access.without_user(agent),
+    };
+    if back != access {
+        acl::write(fd, acl::ACCESS, &back)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_swapped_for_a_link_after_it_was_looked_at_is_not_opened() {
+        // Under /tmp: `open_dir` opens every folder on the way, which a temporary folder set elsewhere may not let it.
+        let base = Path::new("/tmp").join(format!("nr-walk-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("tree/sub")).unwrap();
+        std::fs::create_dir_all(base.join("elsewhere")).unwrap();
+        std::fs::write(base.join("tree/file"), "x").unwrap();
+        let tree = crate::fsafe::open_dir(&base.join("tree")).unwrap();
+        let sub = stat_at(tree.as_raw_fd(), b"sub").unwrap();
+        let file = stat_at(tree.as_raw_fd(), b"file").unwrap();
+        // Looked at, then swapped: the folder for a link to another, the file for a link to another file.
+        std::fs::remove_dir(base.join("tree/sub")).unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere"), base.join("tree/sub")).unwrap();
+        std::fs::remove_file(base.join("tree/file")).unwrap();
+        std::fs::write(base.join("elsewhere/target"), "y").unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere/target"), base.join("tree/file")).unwrap();
+        assert!(open_entry(tree.as_raw_fd(), b"sub", &sub).is_none());
+        assert!(open_entry(tree.as_raw_fd(), b"file", &file).is_none());
+        // Swapped for another real entry of the same name: not the one looked at either.
+        std::fs::remove_file(base.join("tree/file")).unwrap();
+        std::fs::write(base.join("tree/file"), "z").unwrap();
+        assert!(open_entry(tree.as_raw_fd(), b"file", &file).is_none());
+        let again = stat_at(tree.as_raw_fd(), b"file").unwrap();
+        assert!(open_entry(tree.as_raw_fd(), b"file", &again).is_some());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn x_is_given_to_a_folder_and_to_a_file_someone_may_already_run() {
+        assert_eq!(rights(true, true, 0o700), R | W | X);
+        assert_eq!(rights(true, false, 0o644), R | W);
+        assert_eq!(rights(true, false, 0o744), R | W | X);
+        assert_eq!(rights(false, true, 0o700), R | X);
+        assert_eq!(rights(false, false, 0o600), R);
+        assert_eq!(rights(false, false, 0o701), R | X);
+    }
+}

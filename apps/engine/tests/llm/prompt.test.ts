@@ -553,7 +553,7 @@ describe("the harness block explains the exec posture", () => {
   test("trusted says so plainly rather than implying a gate", () => {
     const text = render({ grantsHeld: 0 }, "trusted");
     expect(text).toContain(
-      "runs without asking, except installing a program for every agent, changing your own persona, and changing who People says a person is, which a human answers at every level. Be correspondingly careful.",
+      "runs without asking, except installing a program for every agent, changing your own persona, giving yourself a folder outside your own, and changing who People says a person is, which a human answers at every level. Be correspondingly careful.",
     );
     expect(text).not.toMatch(/first time you run/);
     expect(text).not.toMatch(/never get standing permission/);
@@ -562,7 +562,7 @@ describe("the harness block explains the exec posture", () => {
   test("balanced names exactly what a human still answers — the words that carry the rule", () => {
     const text = render({ grantsHeld: 0 }, "balanced");
     expect(text).toContain(
-      "except changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing your own persona, and changing who People says a person is, which a human answers every time",
+      "except changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing your own persona, giving yourself a folder outside your own, and changing who People says a person is, which a human answers every time",
     );
     expect(text).not.toMatch(/first time you run/);
   });
@@ -1178,15 +1178,21 @@ describe("what the agent is told about the CLI it can run", () => {
     }
   });
 
-  test("a credential kept from the chat reaches every command, and narrowing it is the table form, never the list", () => {
-    // Keeping one binds it to `"*"` itself (`secret_save`, `/secret set`), so the agent is not sent to edit its pack. The
-    // list form hands every command every secret in it (the leak per-command binding closed) and is not taught.
-    const prompt = buildSystemPrompt(
-      context({ harness: { ...HARNESS, workspace: { dir: "/w/shared", privateDir: "/w/private/nouva", roots: ["/w/shared", "/w/private/nouva"] } } }),
-    ).text;
-    expect(prompt).toContain("gets it as $<NAME> from then on");
-    expect(prompt).toContain('`[security.exec_secrets]` <name> = ["<command>"]');
-    expect(prompt).not.toMatch(/add <name> to\s+`exec_secrets`/);
+  test("a credential kept from the chat reaches every command, and one already kept is given, never a pack edited or the key asked again", () => {
+    // Keeping one binds it to `"*"` itself (`secret_save`, `/secret set`). One kept for another agent or a connection is
+    // given to this agent's commands: the line said "narrow it in this agent's config.toml", a file an agent cannot write
+    // since agents run as their own users, and an orchestrator asked its person to press a menu that did not exist.
+    const workspace = { dir: "/w/shared", privateDir: "/w/private/nouva", roots: ["/w/shared", "/w/private/nouva"] };
+    const without = buildSystemPrompt(context({ harness: { ...HARNESS, workspace } })).text;
+    const holding = buildSystemPrompt({ ...withCli(), harness: { ...withCli().harness, workspace } }).text;
+    for (const prompt of [without, holding]) {
+      expect(prompt).toContain("gets it as $<NAME> from then on");
+      expect(prompt).not.toContain("exec_secrets");
+      expect(prompt).not.toMatch(/narrow[^.]*config\.toml/);
+    }
+    expect(holding).toContain("A kept one goes to an agent's commands with `nouride secret give <name>\n  --to <agent> [--only curl]`, not asked for.");
+    expect(without).not.toContain("nouride secret give");
+    expect(without).toContain("A kept one is given to your commands by an admin on the Secrets page:\n  ask for that, not the key again.");
   });
 
   test("the CLI is framed as what only it can answer, and not as the people or agent surface", () => {

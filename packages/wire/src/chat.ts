@@ -168,6 +168,11 @@ export interface ChatTurn {
    * attachment from any other member came back 404 and drew a broken image.
    */
   sessionId?: string;
+  /**
+   * The message it answers, by the id the send that carried it was answered with (`ChatSent`): how the page that sent it
+   * knows its turn. By the words it could not, once a credential in them was kept as a handle.
+   */
+  messageId?: string;
   /** Nobody typed this: a background job finishing woke the agent. Not drawn as the operator's words. */
   system?: boolean;
   /**
@@ -310,6 +315,27 @@ export interface RunningJob {
   draft?: true;
   /** The reader may not stop it: its stop would be refused. Absent where they may, and from a daemon before the field. */
   stoppable?: false;
+  /** A mission's: how it stands and what its clock reads, as the daemon answered. Absent on other rows, and from a daemon before it. */
+  mission?: MissionStanding;
+}
+
+/**
+ * How a mission in a chat's strip stands, each its own mark: a draft, queued (after another, or for room), at work,
+ * paused, held up for its model, waiting for a person, or ended done, failed or stopped.
+ */
+export type MissionRowState = "draft" | "queued" | "working" | "paused" | "held up" | "needs you" | "done" | "failed" | "stopped";
+
+export interface MissionStanding {
+  state: MissionRowState;
+  /**
+   * The time it has worked, waits on a person left out, when the daemon answered: the row's clock, which runs on from
+   * there while it is at work and stands still otherwise. Absent on a draft and a mission queued before it ever began.
+   */
+  workedMs?: number;
+  /** Held up: how long until it tries its model again, when the daemon answered. */
+  retryInMs?: number;
+  /** Queued: what holds it, in its queue notice's words ("waits for The gate"). */
+  queuedFor?: string;
 }
 
 /**
@@ -451,6 +477,16 @@ export interface Room {
   members: { agentId: string; addedBy?: string; addedAt: number }[];
 }
 
+/** What `POST /chat/send` answers: where the message went, its id, and its words as the daemon kept them. */
+export interface ChatSent {
+  sessionId: string;
+  chatId: string;
+  messageId: string;
+  agentId: string;
+  /** What was written, each credential in it a `$TMP_SECRET_…` handle: what the sender's bubble shows. */
+  text: string;
+}
+
 export interface RoomMessage {
   id: string;
   gatewayId: string;
@@ -460,6 +496,8 @@ export interface RoomMessage {
   text: string;
   attachments?: { name: string; mimeType: string; kind: string }[];
   at: number;
+  /** Its sender passed it on from another chat: the bubble says "Forwarded" above its words. */
+  forwarded?: true;
 }
 
 export interface Transcript {

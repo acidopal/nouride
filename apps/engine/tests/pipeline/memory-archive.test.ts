@@ -11,6 +11,7 @@ import { afterEach, expect, test } from "bun:test";
 import type { Tool } from "@nouride/shared";
 import { bootMemory, checkMemoryVault } from "@/boot/memory.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
+import { entriesOf } from "@/modules/memory/cut.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
@@ -114,4 +115,26 @@ test("nothing of an open agent's direct chat is kept", async () => {
   telegram.receive(dm("d1", "hi"));
   await bench.pipeline.idle();
   expect(rows("telegram:nouva:814")).toEqual([]);
+});
+
+test("a line forwarded into a group is kept forwarded, in the room's record and in memory's archive, and filed so", async () => {
+  const { bench, whatsapp } = await daemon([{ text: "Oke." }, { text: "Siap." }]);
+  whatsapp.receive({ ...inGroup("g1", "Oke Kak, aku cek dulu ya"), forwarded: true });
+  await bench.pipeline.idle();
+  whatsapp.receive(inGroup("g2", "itu dari DM aku"));
+  await bench.pipeline.idle();
+
+  const room = new RoomMessageStore(bench.db);
+  expect(room.forChat("whatsapp:main", "1203@g.us").map((line) => [line.text, line.forwarded ?? false])).toEqual([
+    ["Oke Kak, aku cek dulu ya", true],
+    ["itu dari DM aku", false],
+  ]);
+  expect(room.inRoom(["whatsapp:main"], "1203@g.us").map((line) => line.forwarded ?? false)).toEqual([true, false]);
+  const said = new MemoryMessagesStore(bench.db).uncutSince(0).filter((row) => row.chat === "whatsapp:main:1203@g.us" && !row.agent);
+  expect(said.map((row) => [row.text, row.forwarded ?? false])).toEqual([
+    ["Oke Kak, aku cek dulu ya", true],
+    ["itu dari DM aku", false],
+  ]);
+  // The transcript a cut files: the forwarded words under their sender's name, said to be forwarded.
+  expect(entriesOf(said, []).map((entry) => entry.name)).toEqual(["Mira (forwarded)", "Mira"]);
 });

@@ -243,6 +243,9 @@ export const grepTool: Tool = {
         }
 
         const absolute = join(root, relativePath);
+        // Never through a link out of the folder: the glob lists none, and this holds if it ever did. A person's
+        // folder given to an agent can hold one to anywhere its owner reads.
+        if (!named && !within(root, absolute)) continue;
         // Skipped rather than truncated: a match at byte 900,000 of a minified bundle is not something
         // anyone asked for, and reading it costs the whole file. Not the file `path` names: that one was asked for.
         const stat = statFile(absolute);
@@ -399,4 +402,14 @@ export function resolveRequested(
   return {
     error: `\`${requested}\` is outside the directories you may use: ${rootsOf(ctx).join(", ")}.`,
   };
+}
+
+/** Whether `path`, links followed, is inside `root`. */
+function within(root: string, path: string): boolean {
+  try {
+    resolveWithin(root, path);
+    return true;
+  } catch {
+    return false;
+  }
 }

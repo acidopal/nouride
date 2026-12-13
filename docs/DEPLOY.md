@@ -104,8 +104,8 @@ language model, reachable from a chat app; every other boundary in it — the ex
 workspace sandbox, the `0600` file modes, each agent's own user — assumes an unprivileged account. An agent's
 `sudo` is a command it has to be granted, and running as root makes every command one that needs none.
 
-A separate user also means `ProtectHome=read-only` in the unit actually protects *your* home
-directory rather than the daemon's own.
+A separate user also means the daemon reaches *your* home only as far as its rights there let it, and each
+agent's own user no further than the folders you give it (`nouride agent folder add`).
 
 ### 2. Binary and files
 
@@ -244,7 +244,7 @@ journalctl -u nouride -f
 The generated unit is checked by `systemd-analyze verify` — every directive in it is one systemd
 recognises. What it does beyond `Restart=always`:
 
-- `ProtectSystem=strict`, `ProtectHome=read-only`, `PrivateTmp=true`, `NoNewPrivileges=true`,
+- `ProtectSystem=strict`, `PrivateTmp=true`, `NoNewPrivileges=true`,
   `RestrictSUIDSGID=true`, `RestrictNamespaces=true`, and the kernel and cgroup protections — the
   daemon runs arbitrary commands by design, which is exactly why the blast radius of *the daemon
   itself* should be bounded. `--privileged` leaves all of these out.
@@ -262,7 +262,12 @@ recognises. What it does beyond `Restart=always`:
   `systemctl --version` and leaves out what is newer.
 - `ReadWritePaths=/srv/nouride` — the necessary exception. `ProtectSystem=strict` makes everything
   read-only, so without this the daemon cannot write its own database and dies at boot.
-- `Environment=HOME=/srv/nouride/.nouride/home` — the agents' HOME, writable under `ProtectHome`, and
+- `ReadWritePaths=-/home` (0.8.64, where each agent runs as its own user: `install.sh` passes `--agent-users`) —
+  where people keep the folders they give an agent. Each agent's own user's rights are the wall there: the root
+  helper lets it into a folder given and nothing else; the service user's own home stays read-only
+  (`ReadOnlyPaths=`). Where the agents share the service's user, `ProtectHome=read-only`, as before. A folder given
+  elsewhere is opened by the drop-in the helper writes, `nouride.service.d/60-folders.conf`.
+- `Environment=HOME=/srv/nouride/.nouride/home` — the agents' HOME, writable under `ProtectSystem`, and
   where their programs keep their settings (see Where the agents work).
 - `After=network-online.target` — chat gateways and LLM endpoints are all remote; starting earlier
   just fills the journal with a reconnect storm.

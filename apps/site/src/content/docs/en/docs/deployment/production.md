@@ -52,8 +52,8 @@ gated by the exec policy alone. It is never a default.
 On an ordinary install, if you turn it on, agents can still install system packages from your own repositories,
 asking you each time unless an agent is `trusted`: see [System packages](/en/docs/deployment/system-packages/).
 
-A separate user also means `ProtectHome=read-only` in the unit protects *your* home directory rather
-than the daemon's own.
+A separate user also means the daemon reaches *your* home only as far as its rights there let it, and each
+agent's own user no further than the folders you give it ([Folders an agent works in](/en/docs/manual/folders/)).
 
 The installer adds the account you ran it from with `sudo` to the `nouride` group, so `nouride`
 works for you without `sudo` once you log in again, or after `newgrp nouride`.
@@ -125,10 +125,10 @@ journalctl -u nouride -f
 
 | | |
 |---|---|
-| `ProtectSystem=strict`, `ProtectHome=read-only`, `NoNewPrivileges=true`, `RestrictSUIDSGID=true`, and the kernel and namespace protections | The daemon runs arbitrary commands by design, which is exactly why the blast radius of *the daemon itself* should be bounded |
+| `ProtectSystem=strict`, `NoNewPrivileges=true`, `RestrictSUIDSGID=true`, and the kernel and namespace protections | The daemon runs arbitrary commands by design, which is exactly why the blast radius of *the daemon itself* should be bounded |
 | A private `/tmp` and `/var/tmp` via `TemporaryFileSystem=`, sized from the machine | A tmpfs is RAM; the size stops a large clone into `/tmp` from eating it. Falls back to `PrivateTmp=true` where the size cannot be worked out |
-| `ReadWritePaths=@@INSTALL_DIR@@` | The necessary exception. `ProtectSystem=strict` makes everything read-only, so without this the daemon cannot write its own database and dies at boot |
-| `Environment=HOME=@@INSTALL_DIR@@/.nouride/home` | `ProtectHome=read-only` leaves the service user's real home unwritable, and ssh, git and CLI logins all want to write there. Since 0.6 it is inside `.nouride/`, so copying that directory moves the agents' keys and logins with it |
+| `ReadWritePaths=@@INSTALL_DIR@@` and `-/home` | The necessary exceptions. `ProtectSystem=strict` makes everything read-only, so without the first the daemon cannot write its own database and dies at boot. `/home` is where people keep the folders they give an agent: where each agent runs as its own user, the installer's case, the unit writes there and each agent user's rights are the wall, with the service user's own home kept read-only (from 0.8.64). Where the agents share the service's user, `ProtectHome=read-only`, as before. A folder given elsewhere is opened by a drop-in the root helper writes (`nouride.service.d/60-folders.conf`) |
+| `Environment=HOME=@@INSTALL_DIR@@/.nouride/home` | The unit leaves the service user's real home unwritable, and ssh, git and CLI logins all want to write there. Since 0.6 it is inside `.nouride/`, so copying that directory moves the agents' keys and logins with it |
 | `After=network-online.target` | Chat gateways and LLM endpoints are all remote; starting earlier just fills the journal with a reconnect storm |
 | `StartLimitBurst=5` within `StartLimitIntervalSec=120` | A config the daemon refuses would otherwise restart it for ever, and `systemctl status` would keep saying "activating". After five failures in two minutes it stays `failed`, with the reason in the journal; `systemctl reset-failed nouride` once it is fixed |
 | `KillSignal=SIGTERM` to the daemon alone (`KillMode=mixed`), `TimeoutStopSec=45` | On a stop, running turns finish their current step and say what they did, then the daemon stops its own processes in order. The default signalled every process at once, so the command a turn was running died first. 45 s covers the daemon's 30 s drain |

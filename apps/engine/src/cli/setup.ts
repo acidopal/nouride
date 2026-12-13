@@ -48,6 +48,8 @@ import type { ProviderKind } from "@/modules/setup/probe.ts";
 import { flagValue, hasFlag } from "@nouride/cli-kit";
 import { restartHint, startCommand, type SupervisorPaths } from "@/service/hints.ts";
 import { runningDaemon } from "@/cli/daemon-lock.ts";
+import { setupFolder } from "@/cli/setup-folder.ts";
+import type { GlobalConfig } from "@nouride/shared";
 
 const RESET = "\x1b[0m";
 const DIM = "\x1b[90m";
@@ -155,7 +157,7 @@ export async function setup(args: string[], supervisor: SupervisorPaths = {}): P
     const models = cli ? [] : state.hasProvider ? await alreadySetUp(service) : await provider(service, args, ask, prompt, dataDir, way);
     if (models === null) return;
     let made: string | null = null;
-    if (!state.hasAgent && (made = await firstAgent(service, args, ask, prompt, models, namedId, cli)) === null) return;
+    if (!state.hasAgent && (made = await firstAgent(service, args, ask, prompt, models, namedId, cli, config)) === null) return;
     say();
     say(`${DIM}next:${RESET}`);
     if (runningDaemon(dataDir) !== null) {
@@ -262,7 +264,7 @@ async function provider(service: SetupService, args: string[], ask: Ask, prompt:
  * The first agent's step: its id asked again while it is refused, where there is someone to ask. The id it was made
  * under, or null where it stopped. `cli`: a coding CLI answers it, on a subscription; it has no model to ask for.
  */
-async function firstAgent(service: SetupService, args: string[], ask: Ask, prompt: LinePrompt | null, listed: readonly string[], namedId: string | undefined, cli?: CliRow): Promise<string | null> {
+async function firstAgent(service: SetupService, args: string[], ask: Ask, prompt: LinePrompt | null, listed: readonly string[], namedId: string | undefined, cli: CliRow | undefined, config: GlobalConfig): Promise<string | null> {
   const saved = { models: listed };
   // ── first agent ─────────────────────────────────────────────────────────
   // A Nourider named Nourider unless told otherwise, as the dashboard's wizard makes it.
@@ -325,6 +327,12 @@ async function firstAgent(service: SetupService, args: string[], ask: Ask, promp
   }
 
   say(`${GREEN}✓${RESET} agent ${BOLD}${created.id}${RESET} ${DIM}(${cli ? `answered by ${cli.name}, on your own subscription` : `${model} via ${created.provider}`})${RESET}`);
+  // A project folder for it, as the dashboard's New Agent asks: let in where each agent is its own user, said either way.
+  const folder = flag(args, "folder") ?? (await ask("A project folder for it? (optional)", ""));
+  if (folder) {
+    const given = await setupFolder(config, created.id, displayName, folder);
+    say(`${given.written ? `${GREEN}✓` : `${RED}✗`}${RESET} ${given.said}`);
+  }
   return created.id;
 }
 

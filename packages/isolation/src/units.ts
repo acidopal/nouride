@@ -84,6 +84,10 @@ RestrictNamespaces=mnt
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 LockPersonality=true
 RestrictRealtime=true
+# Where it records each person's folder it gave an agent (\`nouride agent folder add\`), so taking one away, or deleting
+# the agent, takes back exactly what was given. Root's alone; made by systemd, and writable under ProtectSystem.
+StateDirectory=nouride-run
+StateDirectoryMode=0700
 `;
   return { "nouride-run.socket": socket, "nouride-run@.service": service };
 }

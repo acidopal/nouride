@@ -41,14 +41,14 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   start: { forms: { "": NONE } },
   stop: { forms: { "": NONE } },
   setup: {
-    forms: { "": ["--config <file>", "--yes", "--provider <kind>", "--base-url <url>", "--api-key-from-env <var>", "--agent <id>", "--name <name>", "--model <model>", "--prompt <text>", "--headline <text>", "--cli <id>"] },
+    forms: { "": ["--config <file>", "--yes", "--provider <kind>", "--base-url <url>", "--api-key-from-env <var>", "--agent <id>", "--name <name>", "--model <model>", "--prompt <text>", "--headline <text>", "--cli <id>", "--folder <path>"] },
   },
   service: {
     forms: {
       "": NONE,
       status: NONE,
       diff: NONE,
-      install: ["--kind <kind>", "--dir <path>", "--user <user>", "--exec <path>", "--privileged"],
+      install: ["--kind <kind>", "--dir <path>", "--user <user>", "--exec <path>", "--privileged", "--agent-users"],
       uninstall: ["--kind <kind>"],
     },
   },
@@ -61,7 +61,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   acp: { forms: { "": ["--agent <id>"] } },
   // `pause` and `resume`, what asleep was called before 0.8.0: kept, untaught.
   agent: {
-    forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, delete: NONE },
+    forms: { "": NONE, sleep: NONE, wake: NONE, pause: NONE, resume: NONE, reload: NONE, enable: NONE, disable: NONE, external: ["--profile <name>"], internal: NONE, "skill-root add": NONE, "skill-root rm": NONE, "folder add": ["--read-only"], "folder rm": NONE, "folder list": NONE, delete: NONE },
     untaught: ["pause", "resume"],
   },
   gateway: {
@@ -98,8 +98,11 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       "": NONE,
       list: NONE,
       set: ["--stdin", "--value <value>", "--field <name=text>"],
+      import: ["--stdin", "--as <kind>", "--name <file>", "--prefix <p>", "--replace", "--yes"],
       field: ["--remove <name>"],
       fields: ["--remove <name>"],
+      give: ["--to <agent>", "--only <programs>"],
+      take: ["--from <agent>"],
       rm: NONE,
       delete: NONE,
       seal: ["--stdin", "--off"],
@@ -253,12 +256,13 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   config: { forms: { "": NONE, check: NONE, schema: NONE, explain: NONE } },
   "tool-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
   "turn-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
+  artifact: { forms: { "": NONE, link: NONE, check: NONE } },
   update: { forms: { "": ["--check", "--start", "--now", "--wait", "--rollback", "--retry", "--apply", "--track <latest|lts>", ...WAKE] } },
   restart: { forms: { "": [...WAKE, "--now", "--force", "--wait"] } },
 };
 
 /** The plurals main.ts dispatches to the same command. */
-export const COMMAND_ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };
+export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /** A flag's name: `--name <value>` → `--name`. */
 export const flagName = (spec: string): string => spec.split(" ")[0]!;

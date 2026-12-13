@@ -30,10 +30,20 @@ const MAX_CONVERSATIONS = 300;
 /** The most of an `AGENTS.md` that is read. A note shows a few thousand characters of it; a file past this is no page of rules. */
 const MAX_FILE_BYTES = 256 * 1024;
 
+/** The file tools that write the file at their path. */
+const WRITES = new Set(["write", "edit", "multi_edit"]);
+/**
+ * The tool that runs a command. It names no file it writes, so its page is looked for on disk (`madeSince`), and is
+ * the one page a failed call still carries: found by the daemon there, never said by the tool.
+ */
+export const COMMAND = "exec";
+
 /** A call as it ran, once its checks and its gate were passed: what `ToolCaller` hands over of it. */
 export interface CallRan {
   call?: ToolCall;
   ctx?: ToolContext;
+  /** When it began to run: a command names no file it writes, so its page is the artifact changed since. */
+  startedAt?: number;
 }
 
 interface Told {
@@ -102,6 +112,13 @@ export class ProjectNotes {
     /** The reader of a root's `.agents/skills/`, with its cap and its refusal of a skill that links out of the root. */
     private readonly skills: Pick<ProjectSkills, "ofRoot">,
     private readonly max = MAX_CONVERSATIONS,
+    /**
+     * Each path a step wrote at (a file tool's `write` or `edit`, a coding CLI's step): the active artifact's to read.
+     * What it answers is the dashboard page of what the step made, which the step then carries (`ToolResult.page`).
+     */
+    private readonly wrote?: (req: TurnRequest, path: string) => string | null,
+    /** The page of the artifact changed since a time, for a step that names no file it wrote (`pageMadeSince`). */
+    private readonly changedSince?: (req: TurnRequest, since: number) => string | null,
   ) {}
 
   /**
@@ -110,16 +127,21 @@ export class ProjectNotes {
    * After the result's cap, which would cut the note or write it to a file with the output.
    */
   async noted(req: TurnRequest, ran: CallRan, result: ToolResult): Promise<ToolResult> {
-    if (result.isError || result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
+    if (result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
+    if (result.isError) return this.madeAllTheSame(req, ran, result);
+    // The page it made holds whatever the project's note does: a note that could not be read takes nothing from it.
+    let made = result;
     try {
       const path = workedAt(ran.call, ran.ctx);
+      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : ran.call.name === COMMAND && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
+      if (page && !result.page) made = { ...result, page };
       const at = path === null ? null : this.projectAt(req.agent, ran.ctx.ownFolders ?? [], path);
-      if (!at || !this.tell(req.sessionId, at.project)) return result;
+      if (!at || !this.tell(req.sessionId, at.project)) return made;
       const note = await this.written(req, at, ran.ctx.lent === true);
-      return note ? { ...result, content: `${result.content}\n\n${note}` } : result;
+      return note ? { ...made, content: `${made.content}\n\n${note}` } : made;
     } catch (err) {
       log.warn("could not say a project's conventions with a step's result", { agent_id: req.agent.config.id, error: String(err) });
-      return result;
+      return made;
     }
   }
 
@@ -127,14 +149,37 @@ export class ProjectNotes {
    * A coding CLI's own step worked at `path`, as its CLI said: the project's note is owed to the conversation's next
    * turn, where it was not told. A path that is not absolute is not read: its CLI's folder may have moved since.
    */
-  stepped(req: TurnRequest, path: string): void {
+  stepped(req: TurnRequest, path: string): string | null {
+    let page: string | null = null;
     try {
+      page = isAbsolute(path) ? (this.wrote?.(req, path) ?? null) : null;
       const at = isAbsolute(path) ? this.projectAt(req.agent, workspaceView(req).own, path) : null;
-      if (!at) return;
+      if (!at) return page;
       const told = this.of(req.sessionId);
       if (!told.projects.has(at.project) && !told.waiting.has(at.project)) told.waiting.set(at.project, at.path);
     } catch (err) {
       log.warn("could not keep where a CLI's step worked", { agent_id: req.agent.config.id, error: String(err) });
+    }
+    return page;
+  }
+
+  /**
+   * A command that failed is still looked for the page it wrote: its failure is its last part's (`cat > page &&
+   * render`, the render failing), and the page is on disk. One that never ran (refused, not allowed) began at no time
+   * and is not looked for. No note of a project is told on a failure, as before.
+   */
+  private madeAllTheSame(req: TurnRequest, ran: CallRan, result: ToolResult): ToolResult {
+    const page = ran.call?.name === COMMAND && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
+    return page ? { ...result, page } : result;
+  }
+
+  /** A step that named no artifact ended (a coding CLI's own, a command): the page of the one changed while it ran, if any. */
+  madeSince(req: TurnRequest, since: number): string | null {
+    try {
+      return this.changedSince?.(req, since) ?? null;
+    } catch (err) {
+      log.warn("could not look for a page a CLI's step made", { agent_id: req.agent.config.id, error: String(err) });
+      return null;
     }
   }
 

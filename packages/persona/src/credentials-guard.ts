@@ -56,6 +56,9 @@ function readableRoots(input: CredentialsGuardInput): { path: string; because: s
     for (const root of agent.config.workspaceRoots) {
       roots.push({ path: root, because: `[workspace] roots of agent "${id}"` });
     }
+    for (const root of agent.config.workspaceReadOnlyRoots) {
+      roots.push({ path: root, because: `[workspace] read_only_roots of agent "${id}"` });
+    }
     for (const root of agent.config.skillRoots) {
       roots.push({ path: root, because: `[workspace] skill_roots of agent "${id}"` });
     }

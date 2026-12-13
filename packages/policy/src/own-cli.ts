@@ -57,6 +57,9 @@ function bare(rest: readonly string[]): readonly string[] {
 
 const ROWS: readonly Row[] = [
   // 1. A config.toml changed. A pack's `skills.toml` and `mcp.toml` are not: `skills on|off` and `mcp …` stay off.
+  // Whose commands a saved secret is handed to is the pack's `[security.exec_secrets]`, whoever asks and for whichever
+  // agent. The `nouride` tool says it to the person in a sentence of the call's own (`secret-give-asked.ts`).
+  { verb: "secret", acts: actions("give", "take"), class: "config", reason: "changes which of an agent's commands get a saved secret, in its config.toml" },
   { verb: "gateway", acts: (rest) => ["add", "set", "rm", "delete"].includes(rest[0] ?? "") || (rest[0] === "rename" && rest.includes("--apply")), class: "config", reason: "changes the daemon's config.toml: which chats it answers in, and with which token" },
   { verb: "provider", acts: actions("add", "set", "rm", "delete"), class: "config", reason: "changes the daemon's config.toml: which model provider is called, with which key" },
   { verb: "agent", acts: actions("enable", "disable"), class: "config", reason: "changes the daemon's config.toml: which agents run" },
@@ -65,6 +68,8 @@ const ROWS: readonly Row[] = [
   // A skill root (0.8.24): a folder whose skills become an agent's instructions, asked as `skill_root` is — at every
   // level, of an admin. The CLI reads the control token, so through the `nouride` tool it was the same change unasked.
   { verb: "agent", acts: actions("skill-root"), class: "persona", reason: "adds or removes a folder whose skills become an agent's instructions, which an admin alone answers" },
+  // A folder of this machine's given to an agent or taken away: its user let in by root, asked as `folder` is.
+  { verb: "agent", acts: (rest) => rest[0] === "folder" && (rest[1] === "add" || rest[1] === "rm"), class: "folder", reason: "gives an agent a folder on this machine outside its own, or takes one away, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by
@@ -116,7 +121,7 @@ const ROWS: readonly Row[] = [
   { verb: "update", acts: (rest) => rest.includes("--start"), class: "replace", reason: "replaces this daemon's own binary with one downloaded from the release channel, and restarts it" },
 
   // 4. A stored secret replaced or deleted. The CLI cannot tell a new name from a kept one, so `set` is asked.
-  { verb: "secret", acts: actions("set", "rm", "delete"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
+  { verb: "secret", acts: actions("set", "rm", "delete", "import"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
 
   // 5. The database, written.
   { verb: "db", acts: (rest) => ["restore", "adopt"].includes(bare(rest)[0] ?? ""), class: "database", reason: "replaces the daemon's database, which holds every agent's conversations" },

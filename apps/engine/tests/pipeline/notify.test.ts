@@ -153,6 +153,11 @@ describe("approvalPrompt", () => {
       ...overrides,
     });
 
+  test("a reason ends with one stop, whether it brings its own or not", () => {
+    expect(notice()).toContain("Why I am asking: first time this agent has run this command.\n");
+    expect(notice({ reason: "Nouva asks to read and write /home/peb/projects." })).toContain("Why I am asking: Nouva asks to read and write /home/peb/projects.\n");
+  });
+
   test("shows the command the way a terminal would", () => {
     // An operator recognises `bun test`, not `{"command":["bun","test"]}`. One they can judge in a
     // glance; the other they either approve blindly or ignore.

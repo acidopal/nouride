@@ -107,6 +107,8 @@ export class TurnRecorder {
    * by then. Its result is where a turn that ended says so, and a turn that threw has none.
    */
   worked = 0;
+  /** The dashboard pages the turn's calls made or changed (`tool_done.page`), in the order they were, each once. */
+  readonly pages: string[] = [];
 
   private constructor(
     private readonly store: TurnsPort,
@@ -134,6 +136,9 @@ export class TurnRecorder {
   step(kind: ActivityKind, text: string, detail?: Record<string, unknown>): void {
     const mapped = STEP_KINDS[kind];
     if (kind === "tool_done" && detail?.error !== true && detail?.name !== "plan") this.worked += 1;
+    // A failed step's page too: whoever says the step decides whether it carries one (a command that failed after it
+    // wrote its page does; a refused call's own page never reaches here).
+    if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) this.pages.push(detail.page);
     try {
       // `thinking` is no step: said to whoever watches now (the stream's `thinking` frame), and kept nowhere.
       if (!mapped) return this.store.pulse(this.id, text);

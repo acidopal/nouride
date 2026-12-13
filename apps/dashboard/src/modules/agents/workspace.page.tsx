@@ -14,6 +14,7 @@ import { FILL_PAGE } from "@/commons/components/ui/ScrollCard";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { agentFolder, WORKSPACE_FOLDERS } from "./lib/workspace";
+import { FoldersCard } from "./components/FoldersCard";
 
 interface Props {
   path: string;
@@ -38,13 +39,18 @@ function WorkspaceFiles({ path, onOpen, agentId }: Props) {
 
 /** An agent's Workspace tab: that agent's own folder. */
 export default function AgentWorkspacePage({ agentId, path, onOpen }: Required<Props>) {
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const name = status.data?.agents.find((agent) => agent.id === agentId)?.displayName;
   return (
-    <Card title="Workspace" description="This agent's own folder: what it made and keeps while it works. Other agents do not read it.">
-      {/* Held to most of the window from a laptop up, so the list scrolls inside the card under the path that stays. */}
-      <div className="flex min-h-[22rem] flex-col lg:h-[calc(100dvh-22rem)]" data-workspace="agent">
-        <WorkspaceFiles agentId={agentId} path={path} onOpen={onOpen} />
-      </div>
-    </Card>
+    <div className="space-y-4">
+      <FoldersCard agentId={agentId} {...(name ? { name } : {})} />
+      <Card title="Workspace" description="This agent's own folder: what it made and keeps while it works. Other agents do not read it.">
+        {/* Held to most of the window from a laptop up, so the list scrolls inside the card under the path that stays. */}
+        <div className="flex min-h-[22rem] flex-col lg:h-[calc(100dvh-22rem)]" data-workspace="agent">
+          <WorkspaceFiles agentId={agentId} path={path} onOpen={onOpen} />
+        </div>
+      </Card>
+    </div>
   );
 }
 

@@ -55,3 +55,27 @@ test("a known person is called by their [[people]] name on every account, in the
   await b.pipeline.idle();
   expect(question(1)).toMatch(/^halo\n\n\(Sent [^)]+\)$/);
 });
+
+test("a line its sender forwarded is said as forwarded, in the room's block and as the question", async () => {
+  const b = await pipelineBench({
+    turns: [{ text: "ok" }, { text: "ok" }],
+    config: { agents: { groups_require_mention: true }, people: [{ key: "gading", name: "Gading", ids: ["telegram:gading-1"] }] },
+  });
+  cleanup.push(b.dispose);
+  b.pipeline.attach();
+  const question = (index: number) => (conversationOf(b.requests[index]?.messages ?? []).at(-1)?.content as string) ?? "";
+
+  b.gateway.receive(said("f1", "Oke Kak, aku cek dulu ya", AT + 1_000, { senderId: "rina", senderName: "Rina", forwarded: true }));
+  b.gateway.receive(said("f2", "itu jawaban nouva ke aku", AT + 1_500, { senderId: "rina", senderName: "Rina" }));
+  b.gateway.receive(said("t1", "ini maksudnya apa?", AT + 2_000, { senderId: "gading-1", senderName: "Gading", mentions: ["nouva"] }));
+  await b.pipeline.idle();
+  const sent = question(0);
+  expect(sent).toContain("Rina (forwarded): Oke Kak, aku cek dulu ya");
+  expect(sent).toContain("Rina: itu jawaban nouva ke aku");
+  expect(sent).toMatch(/\n\nGading: ini maksudnya apa\?/);
+
+  // A forward that tags the agent is the question itself, and is said as forwarded too.
+  b.gateway.receive(said("t2", "aku udah transfer ya Kak", AT + 3_000, { senderId: "rina", senderName: "Rina", forwarded: true, mentions: ["nouva"] }));
+  await b.pipeline.idle();
+  expect(question(1)).toMatch(/\n\nRina \(forwarded\): aku udah transfer ya Kak|^Rina \(forwarded\): aku udah transfer ya Kak/);
+});

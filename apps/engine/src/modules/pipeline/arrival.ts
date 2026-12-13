@@ -93,6 +93,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
         : {}),
       at: envelope.timestamp,
       ...(envelope.idsPerConnection ? { idsPerConnection: true } : {}),
+      ...(envelope.forwarded ? { forwarded: true } : {}),
     });
     // Memory's archive keeps it on the same terms, and for good: the room log is swept after `session_days`.
     keepPersonMessage(parts.deps, envelope);

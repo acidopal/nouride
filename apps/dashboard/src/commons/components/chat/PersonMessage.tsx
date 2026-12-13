@@ -5,6 +5,8 @@
  */
 
 import type { ReactNode } from "react";
+import { Forward } from "lucide-react";
+import type { RoomMessage } from "@nouride/wire";
 import { PersonAvatar } from "@/commons/components/chat/Avatars";
 import { FACE_GAP } from "@/commons/components/chat/AgentReply";
 import { TaggedText } from "@/commons/components/chat/AgentTag";
@@ -14,6 +16,7 @@ export function PersonMessage({
   text,
   files,
   children,
+  forwarded = false,
   motion = "",
 }: {
   name: string | undefined;
@@ -22,6 +25,8 @@ export function PersonMessage({
   files?: ReactNode;
   /** Under the words: a mark that it was edited. */
   children?: ReactNode;
+  /** They passed it on from another chat: a line above it says so, as the chat apps show one. */
+  forwarded?: boolean | undefined;
   motion?: string;
 }) {
   const who = name?.trim() || "Someone";
@@ -30,6 +35,7 @@ export function PersonMessage({
       <PersonAvatar name={who} />
       <div className="flex min-w-0 max-w-[85%] flex-col items-start gap-1 sm:max-w-[75%]">
         <span className="max-w-full truncate text-xs font-semibold text-base-content/80">{who}</span>
+        {forwarded ? <ForwardedMark /> : null}
         {files}
         {text ? (
           <div className="max-w-full rounded-2xl rounded-tl-xs border border-base-content/[0.06] bg-base-200/70 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-base-content [overflow-wrap:anywhere]">
@@ -39,5 +45,21 @@ export function PersonMessage({
         {children}
       </div>
     </div>
+  );
+}
+
+/** A line of a room as the daemon keeps it (`RoomMessage`): who said it, what, and whether it was passed on. */
+export function RoomLine({ message, motion }: { message: RoomMessage; motion?: string }) {
+  return <PersonMessage name={message.senderName} text={message.text} forwarded={message.forwarded} {...(motion ? { motion } : {})} />;
+}
+
+/** The words are somebody else's, passed on: said once, small, above them, in the shape of the edited mark. */
+function ForwardedMark() {
+  return (
+    <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-base-content/65" title="Passed on from another chat" data-forwarded="">
+      <Forward className="h-3 w-3" aria-hidden="true" />
+      Forwarded
+      <span className="sr-only">: passed on from another chat</span>
+    </span>
   );
 }

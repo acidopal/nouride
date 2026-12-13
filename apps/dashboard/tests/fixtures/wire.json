@@ -1022,6 +1022,7 @@
         "workdir": "/srv/nouride/workspace/shared/report",
         "branch": null,
         "parentId": null,
+        "after": null,
         "untrusted": false,
         "jobId": null,
         "request": null,
@@ -1092,6 +1093,7 @@
         "workdir": "/srv/nouride/workspace/shared/logs",
         "branch": null,
         "parentId": null,
+        "after": null,
         "untrusted": false,
         "jobId": null,
         "request": null,
@@ -1161,6 +1163,7 @@
       "workdir": "/srv/nouride/workspace/shared/report",
       "branch": null,
       "parentId": null,
+      "after": null,
       "untrusted": false,
       "jobId": null,
       "request": null,
@@ -1203,6 +1206,7 @@
     "steps": 0,
     "brief": null,
     "briefPath": null,
+    "inputs": [],
     "plan": {
       "task": "Mission",
       "steps": [
@@ -1350,11 +1354,19 @@
         "tiers": {
           "small": {
             "own": null,
-            "inherits": "test-model"
+            "inherits": "test-model",
+            "effort": {
+              "own": null,
+              "inherits": null
+            }
           },
           "high": {
             "own": null,
-            "inherits": "test-model"
+            "inherits": "test-model",
+            "effort": {
+              "own": null,
+              "inherits": null
+            }
           }
         },
         "contextWindow": {

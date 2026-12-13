@@ -1,5 +1,6 @@
 /**
- * `nouride secret` — put a credential in the store, list what is there, remove one.
+ * `nouride secret` — put a credential in the store, list what is there, remove one, and say which agent's commands
+ * are handed one (`give`, `take`).
  *
  * **There is no read verb, and there never will be.** The store exists so a config file can name a
  * credential instead of holding one; a command that printed a value back would hand every caller of
@@ -21,7 +22,7 @@
  */
 
 import type { AckResponse, Client } from "@nouride/cli-kit";
-import { readStdin } from "@nouride/runtime";
+import { readFileBytes, readStdin } from "@nouride/runtime";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, fail, say, usageError, usageLines, flagValue, hasFlag } from "@nouride/cli-kit";
 
 export async function secret(client: Client, args: string[]): Promise<void> {
@@ -106,6 +107,8 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     return say(`${DIM}  Reference it by name in config.toml. Never paste the value there.${RESET}`);
   }
 
+  if (action === "import") return await importFile(client, args);
+
   if (action === "field" || action === "fields") {
     if (!name) return usageError("Which secret?", "nouride secret field <name> name=text… [--remove name]…");
     const given = args.slice(2).filter((arg, i, all) => !arg.startsWith("--") && all[i - 1] !== "--remove");
@@ -116,6 +119,25 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     const { fields } = await client.patch<{ fields: Record<string, string> }>(`/secrets/${encodeURIComponent(name)}/fields`, { set, remove });
     say(`${GREEN}✓${RESET} ${BOLD}${name}${RESET} ${DIM}${Object.entries(fields).map(([field, text]) => `${field}: ${text}`).join(" · ") || "no fields"}${RESET}`);
     return;
+  }
+
+  if (action === "give") {
+    const to = flag("to");
+    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--only curl,gh]");
+    const commands = (flag("only") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+    const given = await client.post<{ commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
+    const which = given.commands.includes("*") ? "every command" : given.commands.join(", ");
+    say(`${GREEN}✓${RESET} ${BOLD}${to}${RESET}'s commands are handed ${BOLD}${name}${RESET} ${DIM}(${which}${given.changed ? "" : ", as before"})${RESET}`);
+    if (given.others.length > 0) say(`${DIM}  Also handed to the commands of: ${given.others.join(", ")}${RESET}`);
+    const when = given.reaches === "turn" ? `from ${to}'s next turn, when its coding CLI starts again with it` : `from ${to}'s next command`;
+    return say(`${DIM}  A command reads it as $${given.variable}, ${when}. To take it back: nouride secret take ${name} --from ${to}${RESET}`);
+  }
+
+  if (action === "take") {
+    const from = flag("from");
+    if (!name || !from) return usageError("Which secret, and from which agent?", "nouride secret take <name> --from <agent>");
+    const { taken } = await client.del<{ taken: boolean }>(`/secrets/${encodeURIComponent(name)}/give?agent=${encodeURIComponent(from)}`);
+    return taken ? say(`${GREEN}✓${RESET} ${BOLD}${from}${RESET}'s commands are handed ${BOLD}${name}${RESET} no more`) : say(`${DIM}${from}'s commands were not handed ${name}${RESET}`);
   }
 
   if (action === "rm" || action === "delete") {
@@ -148,7 +170,45 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     return;
   }
 
-  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, field <name>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
+  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, import <file>, field <name>, give <name> --to <agent> [--only curl,gh], take <name> --from <agent>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
+}
+
+/**
+ * `nouride secret import <file>` (or `--stdin --as env|file`): a `.env` as one secret a key, a key file as one secret
+ * whole, read by the daemon in two requests with the same file. Names are shown, never a value. A name the store has
+ * is replaced only with `--replace`; kept otherwise. A person's, on their terminal: an agent is refused before
+ * anything is read, as its `nouride` tool refuses it before anyone is asked.
+ */
+async function importFile(client: Client, args: string[]): Promise<void> {
+  if (process.env.NOURIDE_AGENT_ID) return fail("Importing secrets is a person's: the Secrets page, or `nouride secret import` in a terminal.");
+  const stdin = hasFlag(args, "--stdin");
+  const as = flagValue(args, "--as");
+  const path = args.slice(1).find((arg, i, all) => !arg.startsWith("--") && !["--as", "--prefix"].includes(all[i - 1] ?? ""));
+  if (stdin ? as !== "env" && as !== "file" : !path) {
+    return usageError("Which file?", "nouride secret import <file> [--prefix p_] [--replace] [--yes] | nouride secret import --stdin --as env|file [--name <file name>]");
+  }
+  const bytes = stdin ? new TextEncoder().encode(await readStdin()) : new Uint8Array(await readFileBytes(path!));
+  // With nothing to tell its kind from, stdin is named for what `--as` says it is.
+  const fileName = stdin ? (flagValue(args, "--name") ?? (as === "env" ? ".env" : "secret.key")) : path!;
+  const content = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+  bytes.fill(0);
+  const prefix = flagValue(args, "--prefix") ?? "";
+  const read = await client.post<{ kind: string; items: { key: string; line: number | null; name: string; exists: boolean; badName?: string }[]; refused: { line: number; why: string }[]; notes: string[] }>("/secrets/import/read", { fileName, content, prefix });
+  for (const item of read.items) say(`${item.exists ? YELLOW : GREEN}•${RESET} ${BOLD}${item.name}${RESET}${item.line ? ` ${DIM}line ${item.line}${RESET}` : ""}${item.exists ? ` ${YELLOW}(the store has it${hasFlag(args, "--replace") ? ": replaced" : ": kept, --replace to replace"})${RESET}` : ""}${item.badName ? ` ${RED}${item.badName}${RESET}` : ""}`);
+  for (const line of read.refused) say(`${RED}✗${RESET} line ${line.line}: ${line.why}`);
+  for (const note of read.notes) say(`${DIM}${note}${RESET}`);
+  const kept = read.items.filter((item) => !item.badName);
+  if (kept.length === 0) return fail("Nothing in it can be imported.");
+  if (!hasFlag(args, "--yes")) return say(`${DIM}Nothing stored yet. Run it again with --yes to import ${kept.length} of these.${RESET}`);
+  const done = await client.post<{ imported: string[]; replaced: string[]; skipped: string[]; fieldsLeft: boolean }>("/secrets/import", {
+    fileName,
+    content,
+    keys: read.items.map((item) => item.key),
+    keep: kept.map((item) => ({ key: item.key, name: item.name, ...(hasFlag(args, "--replace") ? { replace: true } : {}) })),
+  });
+  say(`${GREEN}✓${RESET} imported ${done.imported.length}${done.replaced.length ? `, ${done.replaced.length} replaced` : ""}${done.skipped.length ? `, ${done.skipped.length} kept as they were` : ""}`);
+  if (done.fieldsLeft) say(`${YELLOW}!${RESET} where they came from is not said on them: the file's name looks like a credential`);
+  say(`${DIM}  None is handed to a command until a pack's exec_secrets or a grant names it.${RESET}`);
 }
 
 /** Each value given after a flag that may be repeated (`--field a=1 --field b=2`). */

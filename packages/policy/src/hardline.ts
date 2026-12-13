@@ -52,6 +52,7 @@ export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
   "shared-tools",
   "system-packages",
   "persona",
+  "folder",
   "people",
 ]);
 
@@ -1060,7 +1061,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "config",
     what: "A config.toml changed: the daemon's, the agent's own, another agent's (a pack's skills.toml and mcp.toml are not)",
-    examples: ["nouride gateway|provider add|set|rm, agent enable|disable, memory set", "edit or write of a .nouride config.toml"],
+    examples: ["nouride gateway|provider add|set|rm, agent enable|disable, memory set, secret give|take", "edit or write of a .nouride config.toml"],
   },
   {
     class: "access",
@@ -1115,6 +1116,11 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     class: "persona",
     what: "An agent's own SOUL.md, IDENTITY.md or AGENTS.md changed, or the folders it takes skills from; asked under trusted too, and answered in a chat by an admin only",
     examples: ["persona, the one way an agent changes them", "skill_root, its request for a project's skills", "nouride agent skill-root add|rm"],
+  },
+  {
+    class: "folder",
+    what: "A folder on this machine outside an agent's own given to it or taken away; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["folder, an agent's ask for a folder it was refused at", "nouride agent folder add|rm"],
   },
   {
     class: "people",

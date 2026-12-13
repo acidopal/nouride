@@ -11,7 +11,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectSupervisor, nativeSupervisorFor } from "@/service/supervisor.ts";
-import { parseSystemdVersion } from "@/service/drift.ts";
+import { compareInstalledUnit, installedUnitParams, parseSystemdVersion } from "@/service/drift.ts";
 import { markPendingUpdate } from "@/modules/update/confirm.ts";
 import { GUARD_STARTS } from "@/service/update-guard.ts";
 import {
@@ -212,16 +212,33 @@ describe("systemdUnit", () => {
     expect(systemdUnit(params)).toMatch(/^KillMode=mixed$/m);
   });
 
+  test("where each agent is its own user, /home is written to, and the service user's own home stays read-only", () => {
+    // A person's folder given to an agent is written there as the agent's own user, whose rights are the wall: a person
+    // who tried Nouride left when an agent could not write the folder it was given.
+    const unit = systemdUnit({ ...params, agentUsers: true, serviceHome: "/home/nouride" });
+    expect(unit).not.toContain("ProtectHome");
+    expect(unit).toMatch(/^ReadWritePaths=-\/home$/m);
+    expect(unit).toMatch(/^ReadOnlyPaths=-\/home\/nouride$/m);
+    // The installer's account lives in the install: nothing under /home to keep.
+    expect(systemdUnit({ ...params, agentUsers: true, serviceHome: "/srv/nouride/.nouride/home" })).not.toContain("ReadOnlyPaths=");
+    // Read back from the unit, so a refresh writes the same.
+    expect(compareInstalledUnit(unit)).toMatchObject({ added: [], removed: [] });
+    expect(installedUnitParams(unit)).toMatchObject({ agentUsers: true, serviceHome: "/home/nouride" });
+    expect(installedUnitParams(systemdUnit(params))?.agentUsers).toBeUndefined();
+  });
+
   test("hardens the daemon against itself, and still lets it write its own data", () => {
     const unit = systemdUnit(params);
     for (const directive of [
       "NoNewPrivileges=true",
       "ProtectSystem=strict",
-      "ProtectHome=read-only",
       "RestrictSUIDSGID=true",
     ]) {
       expect(unit).toContain(directive);
     }
+    // Where the agents share the service's user, its rights would be the only wall in people's homes: read-only.
+    expect(unit).toMatch(/^ProtectHome=read-only$/m);
+    expect(unit).not.toContain("ReadWritePaths=-/home");
     // /tmp is private either way — see the tmpfs tests below for which spelling and why.
     expect(unit).toMatch(/PrivateTmp=true|TemporaryFileSystem=\/tmp:/);
     // ProtectSystem=strict makes everything read-only, so without this the daemon cannot write
@@ -416,10 +433,10 @@ describe("privileged units", () => {
     for (const directive of [
       "NoNewPrivileges=true",
       "ProtectSystem=strict",
-      "ProtectHome=read-only",
       "RestrictSUIDSGID=true",
       "RestrictNamespaces=true",
       "ReadWritePaths=/srv/nouride",
+      "ProtectHome=read-only",
     ]) {
       expect(unit).toContain(directive);
     }

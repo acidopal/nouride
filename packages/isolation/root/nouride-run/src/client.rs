@@ -8,7 +8,7 @@
 use crate::frame::{self, read_frame, write_frame};
 use crate::landlock::Mode;
 use crate::request::{Op, Request};
-use crate::serve::{prepare, Settings};
+use crate::serve::{folder_op, forget_folders, prepare, Settings};
 use std::io::{self, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::net::UnixStream;
@@ -241,6 +241,7 @@ pub fn remove(target: &Target, agent: String) -> i32 {
             service_uid: service.uid,
             service_gid: service.gid,
             daemon_cgroup,
+            folders: Some(&|| forget_folders(settings, None, &request.agent)),
         };
         return match crate::account::remove_user(&request.agent, &at) {
             Ok(crate::account::Removed::Absent) => {
@@ -249,6 +250,29 @@ pub fn remove(target: &Target, agent: String) -> i32 {
             }
             Ok(crate::account::Removed::Gone { left }) => {
                 println!("removed left={left}");
+                0
+            }
+            Err(reason) => refused(&reason),
+        };
+    }
+    match connect(target) {
+        Ok(stream) => converse(stream, &request, false, None),
+        Err(err) => refused(&err.to_string()),
+    }
+}
+
+/// `grant`, `revoke`, `look`: a person's folder and the agent (`folders.rs`). Prints what the helper said.
+pub fn folder(target: &Target, op: Op, agent: String, argv: Vec<Vec<u8>>) -> i32 {
+    let request = Request {
+        op: Some(op),
+        agent,
+        argv,
+        ..Default::default()
+    };
+    if let Some(settings) = &target.local {
+        return match folder_op(settings, None, &request) {
+            Ok(said) => {
+                print!("{said}");
                 0
             }
             Err(reason) => refused(&reason),

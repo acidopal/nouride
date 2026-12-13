@@ -24,6 +24,7 @@ import type { LiveEdits } from "@/modules/live-edit/index.ts";
 import type { McpManager } from "@/modules/tools/mcp.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { ToolsetDeps } from "@/modules/tools/registry.ts";
+import type { FolderAsks } from "@/modules/tools/folder-ask.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
@@ -50,6 +51,7 @@ import type { PairAsks } from "@/modules/access/pair-asks.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import type { Machine } from "@/commons/machine.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
+import type { LinkFor } from "@/modules/web/links.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import type { TransientSecrets } from "@nouride/secrets";
 import type { SecretKeeping } from "@/modules/tools/held-secrets.ts";
@@ -191,6 +193,8 @@ export interface PipelineDeps {
   toolGrants?: ToolGrantsPort;
   /** The daemon's own voice — approval notices and alerts. Absent in tests. */
   notifier?: Notifier;
+  /** The one rule for a dashboard link in a chat (`web/links.ts`): the way to a page a turn made, under its answer. */
+  linkFor?: LinkFor;
   /** Told each request to be let in that the operator was asked about, for its buttons (`access/pair-asks.ts`). */
   pairAsks?: Pick<PairAsks, "asking">;
   /** Told each spend check, it says a day's step toward the cap once (`llm/spend-alerts.ts`). Absent in tests. */
@@ -237,6 +241,9 @@ export interface PipelineDeps {
   personaTool?: Tool;
   /** `skill_root` (0.8.24): an agent's request for a project's skills, put to an admin — in every turn, as `persona`. */
   skillRootTool?: Tool;
+  /** `folder`, and the same ask raised by the file tools: a folder outside the agent's own, put to an admin. */
+  folderTool?: Tool;
+  folderAsks?: FolderAsks;
   /** The external agents' coding CLIs (0.8.1, `modules/external-agents`). Absent: every agent's turn is the executor's. */
   externalAgents?: ExternalBrains;
   /** An agent's own effort written to its pack, for `/effort … lock` (0.8.17): `setup/agent-effort.ts`, the Model tab's. */

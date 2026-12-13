@@ -515,6 +515,24 @@ as `config.toml.bak.1`, the agent reloaded, the change in the audit log. `add` p
 relative path is read against where the command runs. Admin only; the agent's Skills tab does the same, and an agent
 asks for one itself with its `skill_root` tool, which an admin answers in the chat at every approval level.
 
+### `nouride agent folder add|rm|list <id> [<path>] [--read-only]`
+
+```bash
+nouride agent folder add nouva /home/peb/projects            # read and write
+nouride agent folder add nouva /home/peb/photos --read-only  # read only
+nouride agent folder list nouva
+nouride agent folder rm nouva /home/peb/photos
+```
+
+The folders an agent works in beside its own (0.8.64), as its Folders card on the dashboard does it: where each agent
+is its own user, the root helper lets `nr-<agent>` in (an ACL on the folder and what its owner owns in it, `--x` on
+the folders above it, refused for `/`, the system's folders, a whole home, a folder of keys and Nouride's own); then
+the folder is written into `[workspace] roots` or `read_only_roots` as the Files tab saves the pack. A folder outside
+`/home` and the install that the agent writes is opened for the service by one restart, when nothing is running. `rm`
+takes the rights back, then the line. Each prints one sentence: "Nouva can read and write /home/peb/projects." A
+relative path is read against where the command runs. Admin only; an agent asks for one itself (`folder`, and its file
+tools refused at a folder), which an admin answers at every approval level.
+
 ### `nouride agents scan` · `nouride agents login <id>` · `nouride agents install <cli>` · `nouride agents update <cli>` · `nouride agents uninstall <cli>`
 
 ```bash
@@ -1445,6 +1463,10 @@ CLI you cannot safely run to see what it would do is one you end up not running 
 OpenWrt's: it writes `nouride.init` for `/etc/init.d/nouride`, needs `--privileged` because procd runs it
 as root, and runs the update guard before every start as the systemd unit's `ExecStartPre` does. It is
 picked by itself where `/sbin/procd` exists.
+
+`--agent-users` is what `install.sh` passes once the root helper runs each agent as its own user: the unit
+then writes to `/home` (`ReadWritePaths=-/home`), where people keep the folders they give an agent, and keeps
+the service user's own home read-only. Without it, `ProtectHome=read-only`.
 
 It refuses `--user root` unless `--privileged`, which also drops the systemd sandbox so the agent can
 manage the host — for a machine dedicated to it. Otherwise this daemon runs model-chosen commands

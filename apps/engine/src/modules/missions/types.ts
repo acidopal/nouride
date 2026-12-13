@@ -4,7 +4,7 @@
  * chat uses. The §-numbers in this module are the design's (MISSIONS); this file is its shape.
  */
 
-import type { MissionSeen, MissionStatus, MissionWaitKind } from "@nouride/wire";
+import type { MissionFile, MissionSeen, MissionStatus, MissionWaitKind } from "@nouride/wire";
 
 const FINAL: readonly MissionStatus[] = ["done", "failed", "stopped"];
 
@@ -105,8 +105,11 @@ export interface Mission {
   report: string | null;
   /** Its result, two or three sentences from `done`: the chat's text when it ends (0.8.11). Null before then. */
   summary: string | null;
-  /** Result files `done` named, inside its folder. */
-  files: string[];
+  /**
+   * What `done` or `fail` handed back, inside its folder: every one on its page, and those with `send` sent to its chat
+   * as well, as its agent decided from what the person asked.
+   */
+  files: MissionFile[];
   /** The failed check's output, clipped — on the next turn's page. */
   lastCheck: string | null;
   answers: Answered[];
@@ -116,6 +119,12 @@ export interface Mission {
   /** The branch its worktree is made on, as named at start (0.8.7); null is `mission/<id>` (`worktree.ts` `branchOf`). */
   branch: string | null;
   parentId: string | null;
+  /**
+   * The mission it starts after, by its id, where it was told to follow one: queued until that one ends done, and its
+   * person asked when that one fails or is stopped (`decide.ts` `follows`). Null for one that follows none, and from
+   * the moment its person says to start it anyway.
+   */
+  after: string | null;
   untrusted: boolean;
   /** The scheduled job or webhook whose run this is (0.8.0): it ends at the reviewer, and reports to the job's chat. */
   jobId: string | null;

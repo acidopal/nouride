@@ -66,6 +66,7 @@ const sidebar = [
       { label: 'Knowledge base', slug: 'docs/manual/knowledge', translations: { id: 'Knowledge Base' } },
       { label: 'Approvals & permissions', slug: 'docs/manual/approvals', translations: { id: 'Approval & Izin' } },
       { label: 'Skills & learning', slug: 'docs/manual/skills', translations: { id: 'Skill & Pembelajaran' } },
+      { label: 'Folders an agent works in', slug: 'docs/manual/folders', translations: { id: 'Folder Kerja Agent' } },
       { label: 'Who may talk to it', slug: 'docs/manual/access', translations: { id: 'Siapa yang Boleh Bicara' } },
       { label: 'Automations', slug: 'docs/manual/schedule', translations: { id: 'Automations' } },
       { label: 'Missions', slug: 'docs/manual/missions', translations: { id: 'Misi' } },

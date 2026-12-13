@@ -118,6 +118,13 @@ export interface AgentLLMConfig {
    */
   smallModel?: string;
   highModel?: string;
+  /**
+   * The effort the small and the high tier work at: `[llm] small_effort` / `high_effort`, a level, or for an agent a
+   * coding CLI answers a word that CLI names a level by. Absent inherits the install's, else the agent's own `effort`
+   * (`tierEffort`). The same model at two efforts is a pair as good as two models.
+   */
+  smallEffort?: string;
+  highEffort?: string;
   /** Output per reply; 0 is "by model" — the engine's `outputCap` picks the model's own figure. */
   maxTokens: number;
   temperature: number;
@@ -532,6 +539,12 @@ export interface AgentConfig {
    * it is silently refused and that reads as the agent being broken.
    */
   workspaceRoots: string[];
+  /**
+   * Folders this agent reads and never writes, beside its own (`[workspace] read_only_roots`): added from its Folders
+   * card, `nouride agent folder add --read-only`, or its own ask (`folder`). Expanded and warned about as `workspaceRoots`
+   * are. Where each agent is its own user, its user is given `r-X` there and nothing more.
+   */
+  workspaceReadOnlyRoots: string[];
   /** Empty means inherit the daemon-level allowlist. */
   senderAllowlist: string[];
   /**

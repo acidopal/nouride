@@ -42,6 +42,8 @@ export interface KeptLineRow {
   senderName: string | null;
   text: string;
   at: number;
+  /** Its sender passed it on from another chat: filed under `<name> (forwarded)`. */
+  forwarded: boolean;
 }
 
 export class KeptTalkStore {
@@ -92,10 +94,10 @@ export class KeptTalkStore {
   /** Every line a room heard before `before`, oldest first. */
   lines(before: number): KeptLineRow[] {
     return this.db
-      .prepare<{ id: string; gateway_id: string; chat_id: string; sender_id: string; sender_name: string | null; text: string; at: number }>(
-        "SELECT id, gateway_id, chat_id, sender_id, sender_name, text, at FROM chat_messages WHERE at < ? ORDER BY at",
+      .prepare<{ id: string; gateway_id: string; chat_id: string; sender_id: string; sender_name: string | null; text: string; at: number; forwarded: number }>(
+        "SELECT id, gateway_id, chat_id, sender_id, sender_name, text, at, forwarded FROM chat_messages WHERE at < ? ORDER BY at",
       )
       .all(before)
-      .map((row) => ({ id: row.id, gatewayId: row.gateway_id, chatId: row.chat_id, senderId: row.sender_id, senderName: row.sender_name, text: row.text, at: row.at }));
+      .map((row) => ({ id: row.id, gatewayId: row.gateway_id, chatId: row.chat_id, senderId: row.sender_id, senderName: row.sender_name, text: row.text, at: row.at, forwarded: row.forwarded === 1 }));
   }
 }

@@ -69,6 +69,13 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: ()
     say: () => `/usr is the system's, and read-only to you. ${noInstallWall()} Never \`sudo\` or \`--prefix /usr/local\`.`,
   },
   {
+    // A folder outside the agent's own: as its own user it is kept out of a person's folder, and the way in is the ask,
+    // never the person running sudo or changing the folder's rights, which is what agents wrote them instead.
+    when: (tail) => /\b(EACCES|EROFS|Permission denied|Read-only file system)\b/.test(tail) && /(^|[\s'"`:(])\/(home|srv|mnt|media|opt|data|var|Users)\//.test(tail),
+    say: () =>
+      "A folder outside your own is closed to you until a person lets you in: ask for it with `folder` (once, for the folder or its repository), then go on. Never tell a person to run sudo or change its permissions.",
+  },
+  {
     // SIGTERM, which leaves no words to match. A Nouride user's agent ran `pkill -f '<its daemon>'; sleep 3; echo …`
     // and got "exit code 143" and nothing else, again and again: the pattern was in the command's own line, so `pkill`
     // stopped the shell running it, and the agent concluded every command's output was being cut (0.8.6).

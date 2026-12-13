@@ -206,6 +206,8 @@ describe("the config that decides what an agent may do", () => {
       refused = toUserMessage(err);
     }
     expect(refused).toContain("the operator's to change");
+    // A key it was after is asked for with the command, or on the Secrets page: it wrote its person a paragraph instead.
+    expect(refused).toContain("`nouride secret give <name> --to <your id> [--only <program>]`, which a person answers");
   });
 
   test("its MEMORY.md still is", async () => {
@@ -215,14 +217,15 @@ describe("the config that decides what an agent may do", () => {
 });
 
 describe("outside every root", () => {
-  test("the refusal names the way that works", async () => {
+  test("the refusal names the ways that work: a folder asked for, a system file read by a command", async () => {
     let refused = "";
     try {
       await readTool.execute({ path: "/etc/hostname" }, ctx());
     } catch (err) {
       refused = toUserMessage(err);
     }
-    expect(refused).toContain("read it with `exec`");
+    expect(refused).toContain("A folder of this machine's you need is asked for with `folder`");
+    expect(refused).toContain("a file your commands may read (a system file) is read with `exec`");
   });
 });
 

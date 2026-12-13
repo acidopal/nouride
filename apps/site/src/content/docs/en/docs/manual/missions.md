@@ -38,6 +38,11 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   it, so you read what will be done where you are asked to start it; it is on the mission's page too. An agent writes
   the brief with the draft, and no longer ends the goal with the path of a file of its own. A chat that cannot take
   the file is told so.
+- **Files with the brief** (0.8.64): send a screenshot or a document with "make a mission to fix this", and the agent
+  gives it to the draft; on the dashboard, **Add files** in the new mission form or the draft's (or drop them there).
+  Each is kept in `inputs/` in the mission's own folder, outside its repository, and named in `BRIEF.md`; a picture
+  is shown to its first turn as a picture. They are added and taken away until it starts. A file whose name says it
+  may hold credentials is refused: keep it in the secret store instead.
 - **Change it first** if it is not right: tell the agent ("the checks only grep, add one that runs the tests") and it
   sends the draft again with the change named; or change it on the mission's page in the dashboard. Once it runs, its
   goal and checks stay as they are.
@@ -109,16 +114,24 @@ The chat stays quiet. A mission says:
 - that it is **held up** because its model could not answer, and tries again by itself;
 - that it is **paused** (0.8.41), by whom, with Resume and Stop;
 - that it is **done**, with its result in two or three sentences; then its whole **report** as `report.md`, and the
-  files it made for you: a document, an image, a spreadsheet. Code it changed in a repository stays on its branch,
-  which the notice names, and is not sent;
-- or that it **ended**, with why, and its report as `report.md` if it wrote one.
+  files it sends you. Code it changed in a repository stays on its branch, which the notice names, and is not sent;
+- or that it **ended**, with why, its report as `report.md` if it wrote one, and the files it sends you, a screenshot
+  of the error among them.
+
+Every file a mission hands back is on its page (0.8.64): a picture its report names drawn there in place, every
+other one listed under it, to open or download, those it sent marked so. Its agent decides which reach the chat, from
+what you asked: say "send me the screenshots" or "make me a PDF report", and they are sent; what it made only to check
+its own work stays on the page. At most ten are sent, pictures together as one album, each with the words the report
+gives it; past ten, the rest are named with the page's link. When none is sent, one line says how many are on the
+page. A file whose name says it may hold credentials is named on the page and never sent or opened. They go with the
+mission's folder, a week after it ends, and the page then says since when.
 
 The result and the report are in your language, written formally, as a document is. A result that waits for your yes
 comes with its `report.md`, so you read it before you decide, and it is not sent again when you accept. Nothing you
 wrote is cut on the way: the goal, what you told it while it worked, what it reports.
 
-A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among the
-files, so the chat receives it as a picture, and names it in the report; the mission's page draws it there, in place.
+A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among its
+files, and names it in the report; the mission's page draws it there, in place.
 A list of things with their state is a table.
 
 *Started*, *needs you* and *done* end with the mission's page, as a link, where the chat gets one:
@@ -225,6 +238,13 @@ A stronger model costs more, so the start notice and the mission's page name the
 the helpers a mission starts keep their own tiers: the reviewer is on `high` by its own rule, and a helper runs on the
 tier it was started on.
 
+You can pick another model for one mission (0.8.64): **Change** beside the model on its page, while it is a draft and
+while it is open. For an agent on a model, a name from its provider's list or one you type; for an agent on a coding
+CLI, one of the models that CLI offers. **Back to what it takes by itself** undoes it. The pick is that mission's alone:
+the agent's chats and its other missions keep theirs. A draft starts on it; a mission at work takes it from its next
+turn, and the turn at work ends on the model it began on. Its page and its start notice say "chosen for this mission".
+A pick goes when what answers the agent is changed, and an ended mission's model is not changed.
+
 ## How it stays on track
 
 Every turn of a mission starts from its **page** (the goal, how it will be checked, its checklist and notes, its
@@ -282,6 +302,22 @@ queue again. **Stop** ends it.
 Whoever may stop a mission may pause it. The orchestrator can pause any agent's mission when you ask it to, and can
 go on only with one it paused itself: a mission you paused is yours to resume. A mission being checked, one that
 already waits for you, and a draft cannot be paused, since nothing of theirs is running.
+
+## One after another
+
+A draft can be told to start after another mission (0.8.64): **Starts after** in its draft's form, a choice among your
+missions still open, or an agent's draft that names the one it follows. Once you start it, it is **queued, not
+running**: it takes no turn, holds no slot and makes no folder, and its notice, its card and its page say what it waits
+for by name ("waits for The gate"). Its page links the one it follows.
+
+When that one ends **done**, it starts by itself, and its start notice says the first is done. When that one **fails
+or is stopped**, or is deleted, it does not start: you are asked once, with **Start it anyway** and **Drop it**, since
+work that needed the first is likely wrong without it. Started anyway, it follows nothing and starts as any mission
+does; `/mission continue <id>` does the same, `/mission stop <id>` drops it.
+
+A mission cannot follow itself, one that follows it, or one that ended failed or stopped; one that follows a mission
+already done starts at once. It follows one mission: several pieces of one work stay a parent mission's to hand out,
+and a piece handed out from inside a mission follows none.
 
 ## Its questions
 
@@ -424,7 +460,7 @@ branch of its own, `mission/<id>-helper-<n>`; the result names the branches, for
 | `/mission` | what runs and waits here, needs-you first |
 | `/mission stop <id>` | end it |
 | `/mission pause <id>` | hold it where it is: its turn cut, its jobs ended, its work kept |
-| `/mission continue <id> [note]` | go on past a limit, out of being stuck, after a pause, or with what an accept found missing |
+| `/mission continue <id> [note]` | go on past a limit, out of being stuck, after a pause, or with what an accept found missing; start one anyway whose first did not end done |
 | `/mission accept <id>` | accept a result, or a proposal, which starts it; on one waiting for anything else, accept it as it stands |
 | `/mission accept <id> --outside "<where>"` | close it as done another way, its checks not run |
 | `/mission answer <id> <answer>` | answer its question |

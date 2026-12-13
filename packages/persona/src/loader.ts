@@ -6,7 +6,7 @@
  * is the whole reason they are files.
  */
 
-import { expandHome, isAbsolute, join, listDir, loadTomlIfExists, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, privacyAsks, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
 import {
   ConfigError,
   createLogger,
@@ -142,6 +142,7 @@ export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<Loa
     return isAbsolute(expanded) ? expanded : resolve(dir, expanded);
   };
   config.workspaceRoots = config.workspaceRoots.map(absolutize);
+  config.workspaceReadOnlyRoots = config.workspaceReadOnlyRoots.map(absolutize);
   // Same treatment, same reasons — a tilde is not an absolute path, and a relative path is naturally
   // read against the pack that declares it.
   config.skillRoots = config.skillRoots.map(absolutize);
@@ -168,8 +169,12 @@ export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<Loa
     }
   }
 
-  for (const root of config.workspaceRoots) {
-    if (statFile(root)?.isDirectory !== true) {
+  // Only where it is not there: a folder behind a home the daemon may not pass is reached by the agent's own user.
+  // Nor one macOS keeps from Nouride: looked at, a reload waited on macOS's question, and every chat with it.
+  for (const root of [...config.workspaceRoots, ...config.workspaceReadOnlyRoots]) {
+    if (privacyAsks(root)) continue;
+    const reach = folderReach(root);
+    if (reach === "missing" || reach === "file") {
       log.warn("workspace root does not exist, so the agent will find nothing there", {
         agent_id: id,
         root,

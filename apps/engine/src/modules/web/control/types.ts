@@ -53,6 +53,7 @@ import type { SetupService } from "@/modules/setup/service.ts";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { Folders } from "@/modules/setup/folders.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
@@ -186,6 +187,8 @@ export interface ControlDeps {
   files?: FileService;
   /** An agent's skill roots, listed, added and removed (0.8.24, `routes/skill-roots.ts`). */
   skillRoots?: SkillRoots;
+  /** The folders an agent works in beside its own (`routes/folders.ts`). */
+  folders?: Folders;
   /** Conversations, for the dashboard's chat view. */
   sessions?: SessionsPort;
   /** Each conversation's work notes, shown and edited beside it (`routes/notes.ts`). */

@@ -25,6 +25,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AlertTriangle, Eye, Plus, RefreshCw } from "lucide-react";
+import { useSecretImport } from "@/commons/components/secrets/SecretImport";
 import { api } from "@/commons/lib/api";
 import type { FieldChange, SecretEntry } from "@nouride/wire";
 import { isAdmin, useMe } from "@/commons/lib/session";
@@ -38,6 +39,7 @@ import { BackupPasswordCard } from "./components/BackupPasswordCard";
 import { LockNote } from "./components/LockNote";
 import { SecretForm } from "./components/SecretForm";
 import { plainUse, SecretRow } from "./components/SecretRow";
+import { useSecretGiving } from "./components/GivenTo";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
@@ -65,6 +67,8 @@ export default function SecretsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const admin = isAdmin(me.data ?? null);
+  // A file of credentials, a .env or a key file, imported whole: its names shown first, never a value.
+  const importing = useSecretImport();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["secrets"] });
 
   const save = useMutation({
@@ -84,6 +88,8 @@ export default function SecretsPage() {
 
   // A delete asks first (`confirm.tsx`): a stored value is write-only, so one deleted by a stray click is gone.
   const { ask, dialog } = useConfirm();
+  // Which agents a secret is given to, changed in its row: the menu an agent asked its person to press.
+  const giving = useSecretGiving(ask, refresh);
   const remove = useMutation({
     mutationFn: (name: string) => api.secretDelete(name),
     onSuccess: () => {
@@ -127,18 +133,21 @@ export default function SecretsPage() {
         title="Secrets"
         description="The passwords and keys your agents and connections use. Add or replace one here; once saved, nobody can read it back, not even you."
         actions={
-          <button
-            type="button"
-            className="btn btn-primary btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all"
-            disabled={!admin}
-            onClick={() => setEditing("")}
-          >
-            <Plus size={16} /> Add Secret
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {importing.picker(!admin)}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all"
+              disabled={!admin}
+              onClick={() => setEditing("")}
+            >
+              <Plus size={16} /> Add Secret
+            </button>
+          </div>
         }
       />
 
-      <ErrorNote error={secrets.error ?? save.error ?? remove.error ?? details.error} />
+      <ErrorNote error={secrets.error ?? save.error ?? remove.error ?? details.error ?? giving.error} />
 
       {notice ? (
         <div className="alert alert-warning bg-warning/10 text-warning border border-warning/20 rounded-xl p-3 text-xs flex items-center gap-2">
@@ -231,9 +240,10 @@ export default function SecretsPage() {
                 key={entry.name}
                 entry={entry}
                 admin={admin}
-                busy={remove.isPending || save.isPending || details.isPending}
+                busy={remove.isPending || save.isPending || details.isPending || giving.busy}
                 onReplace={() => setEditing(entry.name)}
                 onSaveFields={(change) => saveDetails(entry.name, change)}
+                {...giving.row(entry.name)}
                 onDelete={async () => {
                   if (await ask({ title: `Delete ${entry.name}?`, body: deleteConsequence(entry), confirmLabel: "Delete" })) remove.mutate(entry.name);
                 }}
@@ -255,6 +265,7 @@ export default function SecretsPage() {
       </p>
       <LockNote lock={secrets.data?.lock} />
       {dialog}
+      {importing.dialog}
     </div>
   );
 }

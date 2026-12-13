@@ -53,6 +53,11 @@ export interface DaemonContext {
    * (`machine.ts`). Absent in a context a test builds, where a route reads it when asked.
    */
   readonly machine?: Machine;
+  /**
+   * About how long a restart of this daemon takes, in seconds: this boot's own, measured, and the unit's wait before
+   * it starts again. Said before a restart that opens a folder (`setup/folders.ts`). Absent until boot is done.
+   */
+  restartSeconds?: number;
   /** How agents' commands reach their own users, as boot found it (`boot/agent-users.ts`), for `/health`. */
   readonly agentUsers?: { through: "socket" | "local" | null; reason: string };
   /**

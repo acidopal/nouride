@@ -80,6 +80,8 @@ ${BOLD}Setting one up${RESET} ${DIM}(a first run, or another machine, not this d
                                    --config <file>. With no API key: --cli <id> makes the first
                                    agent on that coding CLI (claude-code, codex, antigravity), on
                                    your own subscription, and says how to install and sign it in.
+                                   --folder <path>: a project folder for the first agent, let in
+                                   where each agent is its own user.
   nouride service status           Which supervisor is keeping a daemon alive, if any
   nouride service install --user u Writes a unit file and PRINTS the privileged commands
                                    that activate it, and never runs them itself
@@ -88,7 +90,9 @@ ${BOLD}Setting one up${RESET} ${DIM}(a first run, or another machine, not this d
                                    both take [--dir path] [--kind systemd|launchd|procd]
                                    install also takes [--exec path] and [--privileged],
                                    which drops the systemd sandbox so the agent can
-                                   manage this host (for a machine dedicated to it)
+                                   manage this host (for a machine dedicated to it), and
+                                   [--agent-users], which install.sh passes once each agent
+                                   is its own user: /home is then written to
 
 ${BOLD}Running the daemon${RESET}
   nouride start                    Run the engine in this process
@@ -158,6 +162,10 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride agent internal <id>               its model answers it again
   nouride agent delete <id>                 delete it for good, after its id is typed: its chats and memories are kept
   nouride agent skill-root <add|rm> <id> <path>   a folder whose .agents/skills it takes as its own skills
+  nouride agent folder add <id> <path> [--read-only]   a folder it works in beside its own, let in where it is its
+                                   own user; --read-only: it reads and never writes it
+  nouride agent folder rm <id> <path>       taken away, its rights with it
+  nouride agent folder list <id>            its folders, and whether each reaches
   nouride gateway [list]           Gateway connection status
   nouride gateway add --platform <p> --name <n> --agent <id> --stdin
                                    --token <value> inline instead (kept forever in the grant and the
@@ -172,11 +180,24 @@ ${BOLD}Talking to a running daemon${RESET}
                                    --key <value> inline instead, kept forever in the grant and the audit log
   nouride provider rm <name>
 
+  nouride artifact link <path>     An agent's HTML page in its own folder: its dashboard page's link (never write
+                                   one yourself), its words given ids to edit by, and what the check found
+  nouride artifact check <path>    The engine's check: one file, no fetch, its words its own
+
   nouride secret [list]            Stored credential NAMES (values are never printed)
   nouride secret set <name> --stdin   (--value <value> inline, kept forever in the audit log)
                                    --field name=text, repeated: what it is, its site, its account (never secret)
+  nouride secret import <file> [--prefix <p_>] [--replace] [--yes]
+                                   A .env as one secret a key, a key file (id_rsa, a .pem, .npmrc) as one whole;
+                                   names shown first, stored with --yes. --stdin --as env|file [--name <file>] reads it
+                                   from stdin. A person's: refused to an agent
   nouride secret field <name> name=text… [--remove name]…
                                    Change what is said about a secret; its value stays as it is
+  nouride secret give <name> --to <agent> [--only curl,gh]
+                                   Hand a stored secret to that agent's commands: every one, or only the programs
+                                   named. From an agent, a person answers it first, except at trusted
+  nouride secret take <name> --from <agent>
+                                   That agent's commands are handed it no more
   nouride secret rm <name>
   nouride secret seal --stdin      The backup passphrase: config snapshots then hold the secrets, sealed to it
                                    (--off keeps them out). Only the passphrase opens them; it is not kept

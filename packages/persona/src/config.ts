@@ -10,7 +10,7 @@
 import { assertSecretName } from "@nouride/secrets";
 import { accessOf } from "./access.ts";
 import { headerSecretTable, headerTable, identityHeader, oneHeaderEach } from "./mcp-headers.ts";
-import { effortOf } from "./effort.ts";
+import { effortOf, tierEffortOf } from "./effort.ts";
 import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
 import { fallbacksOf } from "./fallbacks.ts";
@@ -92,6 +92,8 @@ export interface RawAgentConfig {
     model?: unknown;
     small_model?: unknown;
     high_model?: unknown;
+    small_effort?: unknown;
+    high_effort?: unknown;
     max_tokens?: unknown;
     temperature?: unknown;
     effort?: unknown;
@@ -105,7 +107,7 @@ export interface RawAgentConfig {
   channels?: unknown;
   tools?: { enabled?: unknown; approval_required?: unknown; blocked?: unknown };
   security?: { sender_allowlist?: unknown; exec_secrets?: unknown; ssh_agent?: unknown; credentials?: unknown; shared_tools?: unknown; model_guard?: unknown };
-  workspace?: { roots?: unknown; skill_roots?: unknown };
+  workspace?: { roots?: unknown; read_only_roots?: unknown; skill_roots?: unknown };
   mcp_servers?: unknown;
   external?: unknown;
   open?: unknown;
@@ -309,6 +311,7 @@ export function parseAgentConfig(
       // every agent that did not name its own.
       ...tierKey(llm.small_model, `${where} [llm] small_model`, "smallModel"),
       ...tierKey(llm.high_model, `${where} [llm] high_model`, "highModel"),
+      ...tierEffortOf({ small: llm.small_effort, high: llm.high_effort }, where, raw?.external !== undefined),
       maxTokens: num(llm.max_tokens, `${where} [llm] max_tokens`) ?? defaults.maxTokens,
       temperature: num(llm.temperature, `${where} [llm] temperature`) ?? defaults.temperature,
       ...(effort ? { effort } : {}),
@@ -424,6 +427,7 @@ export function parseAgentConfig(
     })(),
     ...memoryCeilingOf(raw?.memory?.max_chars, `${where} [memory] max_chars`),
     workspaceRoots: strArray(raw?.workspace?.roots, `${where} [workspace] roots`),
+    workspaceReadOnlyRoots: strArray(raw?.workspace?.read_only_roots, `${where} [workspace] read_only_roots`),
     skillRoots: strArray(raw?.workspace?.skill_roots, `${where} [workspace] skill_roots`),
     senderAllowlist: strArray(
       raw?.security?.sender_allowlist,

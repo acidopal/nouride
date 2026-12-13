@@ -4,12 +4,14 @@
  * Phases of `TurnRunner.runTurn` (`turn.ts`), in the order it runs them.
  */
 
+import { activeArtifactNote } from "./active-artifact.ts";
 import { isOpenAgent, newId, turnTierModel, type ChatMessage, type LLMProvider } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
 import type { Recall } from "@/modules/memory/index.ts";
 import { notesOf } from "@/modules/notes/tail.ts";
 import { speakerName } from "@/modules/people/match.ts";
+import { FORWARDED } from "@/modules/sessions/group-context.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
@@ -20,11 +22,13 @@ import { OWN_WORDS } from "./own-words-wake.ts";
 import { scheduledInChat } from "./job-turns.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
+import { senderFields } from "./sender-fields.ts";
 import type { TurnContext } from "./turn-context.ts";
 import type { TurnState } from "./turn-state.ts";
 import { doneNotes, doneSources, heldIn } from "./work-done.ts";
 import { sourcesFrom, workNotes } from "./work-now.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
+import { effortOfTier } from "./tier-effort.ts";
 
 /**
  * What the turn holds to answer with: its provider, its tools, and the model it names where that is not the agent's
@@ -153,7 +157,8 @@ export async function compose(
     // The answers it took first: they came before the person's message, and the room's blocks are read after them.
     events: [turn.answersIn, events, told].filter(Boolean).join("\n\n"),
     hasAttachments: Boolean(attachmentNotice),
-    ...(envelope.chatType === "dm" ? {} : { speaker: speakerName(people, envelope) }),
+    // A message its sender forwarded is said as forwarded, the same as the room's line (`FORWARDED`).
+    ...(envelope.chatType === "dm" ? {} : { speaker: `${speakerName(people, envelope)}${envelope.forwarded ? FORWARDED : ""}` }),
     // A thread's first question carries what the thread was started from; after that it is in the history (0.7.24).
     ...(envelope.threadOpener && history.length === 0
       ? { opener: threadOpenerNote({ name: speakerName(people, { gatewayId: envelope.gatewayId, ...envelope.threadOpener }), ...envelope.threadOpener }) }
@@ -216,6 +221,7 @@ export function turnRequest(
   // Who reads this chat's work notes: a mission's turn reads as the person who started it; a turn no person began, as nobody.
   const reader = shape || !(isSystemEvent(envelope) || envelope.senderIsBot) ? person : undefined;
   const now = Date.now();
+  const chosen = chatEffort(modelOverrides, session.id);
   return {
     signal: turn.controller.signal,
     agent,
@@ -245,12 +251,15 @@ export function turnRequest(
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
       // where this conversation does not hold them yet (`pageNotes`).
       ...pageNotes(envelope.page, turn.history),
+      // The artifact this conversation points at, where it points at one still there (`active-artifact.ts`).
+      ...[activeArtifactNote(ctx.deps.sessions, ctx.deps.config, { agentId: agent.config.id, sessionId: session.id })].filter((note): note is string => note !== null),
       // And what that page holds open to be changed, in the words of the tool that changes it (`modules/live-edit`).
       ...[ctx.deps.liveEdits?.note(envelope.page?.liveEdit, turn.history, { agentId: agent.config.id }) ?? null].filter((note): note is string => note !== null),
     ],
     workspaceDir: workspace.shared,
     privateDir: workspace.own,
-    ...chatEffort(modelOverrides, session.id),
+    // The conversation's own `/effort` first; a shaped turn's tier's after it (a mission's: its high tier's).
+    ...(Object.keys(chosen).length > 0 || !shape ? chosen : effortOfTier(agent, ctx.deps.config.llm.defaults, shape.tier)),
     // Set only on a synthesized wake-up. Forwarded rather than re-derived: the executor has no
     // business knowing what a background job is, and the envelope already knows.
     ...(envelope.owedReport ? { owedReport: envelope.owedReport } : {}),
@@ -319,32 +328,13 @@ export function turnRequest(
       return peer ? { fromPeer: peer } : {};
     })(),
     ...(cause?.via === OWN_WORDS ? { ownWords: true } : {}),
-    /**
-     * An *unverified* display name stays group-only: in a DM there is nobody else in the room, so
-     * a name the sender chose for themselves adds nothing but a chance to be misread as
-     * identification.
-     *
-     * A verified one is the opposite. It means this daemon authenticated the account the message
-     * came from — the dashboard — and withholding it left the agent knowing nothing about who it
-     * was talking to in the one surface where the operator actually sits.
-     */
-    ...(envelope.chatType !== "dm" || envelope.senderVerified
-      ? { senderName: envelope.senderName }
-      : {}),
-    ...(envelope.senderVerified ? { senderVerified: true } : {}),
+    // Who it answers: the name, the matched person, whether anyone is named at all (`sender-fields.ts`).
+    ...senderFields(ctx, envelope, asPerson),
     // The sender's other ids, for what the daemon says of them to an MCP server (`mcp-identity.ts`), never the prompt.
     ...(envelope.senderAlso?.length ? { senderAlso: envelope.senderAlso } : {}),
     // What the page holds open, for the tool that changes it: only where the daemon knows that kind of thing.
     ...(envelope.page?.liveEdit && ctx.deps.liveEdits?.knows(envelope.page.liveEdit.kind) ? { liveEdit: envelope.page.liveEdit } : {}),
-    // The *matched* person goes everywhere, DMs included. That is the whole point — a household
-    // talks to its agent in DMs, and this is the surface that told the agent nothing.
-    ...(() => {
-      const known = ctx.personFor(asPerson);
-      return known ? { person: known } : {};
-    })(),
     ...(recall ? { recall } : {}),
-    // Told even when nobody matched, because that is when it changes what the model should do.
-    ...(ctx.deps.config.people.length > 0 ? { peopleConfigured: true } : {}),
     ...(override ? { model: override } : {}),
     ...(journal ? { journal } : {}),
     // A forwarded message, a webhook's payload — or what a mission read in an earlier turn: read as outside content

@@ -18,10 +18,25 @@ import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { DELETE_CONVERSATION } from "../lib/history";
+import { ActivePageItems } from "./ActivePage";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 
 /** A header's button: a word beside its icon from a phone's width up, the icon alone on a phone. */
 export const HEADER_BUTTON = "btn btn-ghost h-11 min-h-11 gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold text-base-content/80 hover:bg-base-content/[0.06] max-sm:w-11 max-sm:px-0 sm:h-9 sm:min-h-9";
+/**
+ * Narrower than a phone's header is wide for its words: the header's own width decides (`@container/head`), not the
+ * window's. Beside a page on a laptop the chat is a phone's width in a wide window, and its buttons kept their words,
+ * pushed the agent's name out and ran off its edge.
+ */
+const NARROW_HIDDEN = "max-sm:hidden @max-2xl/head:hidden";
+const NARROW_SQUARE = "@max-2xl/head:w-11 @max-2xl/head:px-0";
+/**
+ * The pills beside the name (the chat's app, Read-only) by the same rule, and the words that stand for them under
+ * the name where they are put away. They went by the window's width: beside a page, in a header 400 px wide, the
+ * pills stayed, kept their width, and took the agent's name out of a read-only chat's header.
+ */
+const WIDE_ONLY = "hidden shrink-0 items-center gap-1.5 @2xl/head:flex";
+const NARROW_ONLY = "@2xl/head:hidden";
 
 export function AgentHeader({
   agentId,
@@ -62,7 +77,7 @@ export function AgentHeader({
   const { ask, dialog } = useConfirm();
 
   return (
-    <header className="z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
+    <header className="@container/head z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
       <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
         <ChevronLeft size={22} aria-hidden="true" />
       </Link>
@@ -91,34 +106,34 @@ export function AgentHeader({
             )}
           </h2>
           {gone ? (
-            <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            <span className={WIDE_ONLY} data-header-tags="">
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : readOnly ? (
-            <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            <span className={WIDE_ONLY} data-header-tags="">
               <PlatformTag platform={readOnly.platform}>{`${platformName(readOnly.platform)} chat`}</PlatformTag>
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : null}
         </div>
         <p className={cn("truncate text-xs font-semibold", STATUS_TONES[status.tone])} title={`${status.words}${status.more ?? ""}`}>
-          {gone ? <span className="sm:hidden">Read-only · </span> : readOnly ? <span className="sm:hidden">Read-only · {platformName(readOnly.platform)}</span> : null}
-          <span className={readOnly && !gone ? "max-sm:hidden" : undefined}>
+          {gone ? <span className={NARROW_ONLY}>Read-only · </span> : readOnly ? <span className={NARROW_ONLY} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
+          <span className={readOnly && !gone ? "@max-2xl/head:hidden" : undefined}>
             {status.words}
             {status.more ? <span className="max-sm:hidden">{status.more}</span> : null}
           </span>
         </p>
       </div>
 
-      {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={HEADER_BUTTON} /> : null}
-      <button type="button" className={cn(HEADER_BUTTON, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
+      {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
+      <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
         <History size={17} aria-hidden="true" />
-        <span className="max-sm:hidden">History</span>
+        <span className={NARROW_HIDDEN}>History</span>
       </button>
       {gone ? null : (
-        <Link to="/chat" search={{ agent: agentId }} className={HEADER_BUTTON} aria-label={`New chat with ${name}`}>
+        <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, NARROW_SQUARE)} aria-label={`New chat with ${name}`}>
           <Plus size={17} aria-hidden="true" />
-          <span className="max-sm:hidden">New chat</span>
+          <span className={NARROW_HIDDEN}>New chat</span>
         </Link>
       )}
       {notes || sessionId ? (
@@ -131,6 +146,7 @@ export function AgentHeader({
         >
           {(close) => (
             <>
+              {sessionId ? <ActivePageItems sessionId={sessionId} agentId={agentId} close={close} /> : null}
               {notes ? (
                 <li>
                   <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); notes.toggle(); }}>

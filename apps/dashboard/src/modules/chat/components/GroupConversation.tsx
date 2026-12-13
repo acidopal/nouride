@@ -14,7 +14,7 @@ import type { ChatListGroup, ChatTurn, LiveTurn } from "@nouride/wire";
 import { GroupAvatar } from "@/commons/components/chat/Avatars";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
-import { PersonMessage } from "@/commons/components/chat/PersonMessage";
+import { RoomLine } from "@/commons/components/chat/PersonMessage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
@@ -140,7 +140,7 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
               <Fragment key={entry.key}>
                 <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
                 {entry.kind === "message" ? (
-                  <PersonMessage name={entry.message.senderName} text={entry.message.text} />
+                  <RoomLine message={entry.message} />
                 ) : entry.live ? (
                   <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
                 ) : (

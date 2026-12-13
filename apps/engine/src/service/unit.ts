@@ -1,8 +1,8 @@
 /**
  * Why `Environment=HOME` is in the hardening block below.
  *
- * `ProtectHome=read-only` means the service user's real home cannot be written, and every tool an
- * agent runs wants to write there. Found by reading job logs: `ssh` opened *every* background job
+ * `ProtectHome=read-only`, or where each agent is its own user `ReadOnlyPaths=` on it, leaves the service user's real
+ * home read-only, and every tool an agent runs wants to write there. Found by reading job logs: `ssh` opened *every* background job
  * with "Failed to add the host to the list of known hosts (/home/nouride/.ssh/known_hosts)". Harmless
  * on its own — ssh proceeds — but host keys were never remembered, `accept-new` re-accepted on every
  * connection, and that line was the first thing in every failure report on the box. `git config`, the
@@ -125,6 +125,15 @@ export interface UnitParams {
    * left out.
    */
   systemdVersion?: number;
+  /**
+   * Each agent's commands run as its own user, through the root helper `nouride-run` (`install.sh` passes
+   * `--agent-users` once it is installed). Then `/home` is written to, where people keep the folders they give an
+   * agent: each agent user's own rights are the wall there. Without it the agents share the service's user, whose
+   * rights would be the only wall, and `/home` stays read-only (`ProtectHome=read-only`).
+   */
+  agentUsers?: boolean;
+  /** The service user's own home from the user database, kept read-only where `/home` is written to. */
+  serviceHome?: string;
 }
 
 export const SYSTEMD_UNIT_NAME = "nouride.service";
@@ -152,22 +161,21 @@ export const LAUNCHD_LOG_FILE = ".nouride/data/nouride.log";
  * *daemon itself* should be bounded. On a server it also runs other people's work, and this is the
  * only layer between "the agent ran something odd" and "the machine needs reinstalling".
  */
-function standardHardening(privateTmp: string, workingDir: string, systemdVersion: number | undefined): string {
+function standardHardening(privateTmp: string, params: UnitParams): string {
   return `
 # Hardening. The daemon runs commands on this host by design, which is exactly why the blast
 # radius of the *daemon itself* should be bounded.
 NoNewPrivileges=true
 ${privateTmp}ProtectSystem=strict
-ProtectHome=read-only
 # The one path it must write: data/ and agents/ live here.
-ReadWritePaths=${workingDir}
-
-# ProtectHome above makes the real home read-only, so HOME points at the writable directory
+ReadWritePaths=${params.workingDir}
+${homes(params)}
+# The service user's real home is read-only above, so HOME points at the writable directory
 # instead: ssh known_hosts, git config and tool caches all live under it.
-Environment=HOME=${agentHome(workingDir)}
+Environment=HOME=${agentHome(params.workingDir)}
 ProtectKernelTunables=true
 ProtectKernelModules=true
-${controlGroups(systemdVersion)}RestrictSUIDSGID=true
+${controlGroups(params.systemdVersion)}RestrictSUIDSGID=true
 RestrictNamespaces=true
 LockPersonality=true
 # No capabilities, so none can be gained by any path NoNewPrivileges does not already close. An
@@ -180,6 +188,21 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # A realtime busy loop holds a core however hard everything else asks for it.
 RestrictRealtime=true
 `;
+}
+
+/**
+ * `/home`: written to where each agent is its own user, whose rights are the wall there, so a folder a person gives an
+ * agent is written as well as read (`nouride agent folder add`); the service user's own home stays read-only. Where
+ * the agents share the service's user, read-only, as before: that user's rights would be the only wall.
+ */
+function homes(params: UnitParams): string {
+  if (!params.agentUsers) return "# People's homes, read-only: the agents run as this service's own user here.\nProtectHome=read-only\n";
+  const own = params.serviceHome && /^\/home\//.test(params.serviceHome) ? `ReadOnlyPaths=-${params.serviceHome}\n` : "";
+  return (
+    "# And /home, where people keep the folders they give an agent (`nouride agent folder add`). Each agent's\n" +
+    "# commands run as its own user, whose rights are the wall there: it writes a folder it was given and\n" +
+    `# nothing else.\nReadWritePaths=-/home\n${own}`
+  );
 }
 
 /**
@@ -383,7 +406,7 @@ KillSignal=SIGTERM
 KillMode=mixed
 
 ${memoryHigh}${oom}${delegate}\
-${params.privileged ? privilegedHardening(params.workingDir, params.tmpSizeBytes) : standardHardening(privateTmp, params.workingDir, params.systemdVersion)}
+${params.privileged ? privilegedHardening(params.workingDir, params.tmpSizeBytes) : standardHardening(privateTmp, params)}
 # Journal, not a file: rotation and retention are then the system's problem rather than ours.
 StandardOutput=journal
 StandardError=journal

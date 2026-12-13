@@ -15,6 +15,7 @@ import { idFormsFor } from "@/modules/people/match.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
+import { senderFields } from "./sender-fields.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 /**
@@ -97,6 +98,7 @@ envelope: MessageEnvelope,
           // The same order and the same members `workspaceView` assembles for a turn: shared, private,
           // the pack, then whatever the operator opted into.
           roots: [shared, own, agent.dir, ...agent.config.workspaceRoots],
+          ...(agent.config.workspaceReadOnlyRoots.length > 0 ? { readOnly: agent.config.workspaceReadOnlyRoots } : {}),
         };
       })(),
       // The install root, which is the grandparent of the data directory (`<root>/.nouride/data`).
@@ -143,26 +145,16 @@ envelope: MessageEnvelope,
      * "does my agent know who I am?" Found while trying to verify exactly that, on the box, with a
      * `[[people]]` entry that was in fact matching correctly the whole time.
      *
-     * Same shape as `turn.ts`, deliberately including the DM rule: an unverified display name is
-     * withheld one-to-one, and a verified one is not.
+     * The same fields a turn's request carries, from the one place that builds them (`sender-fields.ts`), the DM rule
+     * included: an unverified display name is withheld one-to-one, and a verified one is not.
      */
     ...(isSystemEvent(envelope) ? { systemEvent: true } : {}),
     ...((): { fromPeer?: string } => {
       const peer = peerSender(envelope, ctx.deps.registry);
       return peer ? { fromPeer: peer } : {};
     })(),
-    ...(envelope.chatType !== "dm" || envelope.senderVerified
-      ? envelope.senderName
-        ? { senderName: envelope.senderName }
-        : {}
-      : {}),
-    ...(envelope.senderVerified ? { senderVerified: true } : {}),
-    ...(() => {
-      const person = ctx.personFor(envelope);
-      return person ? { person } : {};
-    })(),
+    ...senderFields(ctx, envelope),
     ...(recall ? { recall } : {}),
-    ...(ctx.deps.config.people.length > 0 ? { peopleConfigured: true } : {}),
     ...(() => {
       if (!envelope.senderId) return {};
       const [qualified, onPlatform] = idFormsFor(envelope);

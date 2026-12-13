@@ -168,6 +168,9 @@ nouride agent internal <id>       # model-nya menjawab lagi
 nouride agent delete <id>         # permanen, setelah id-nya diketik: yang membuatnya jalan hilang, chat dan memorinya tetap
 nouride agent skill-root add <id> <path>   # dia mengambil skill di .agents/skills project itu sebagai miliknya
 nouride agent skill-root rm  <id> <path>
+nouride agent folder add <id> <path> [--read-only]   # folder tempat dia bekerja di samping miliknya, diizinkan masuk di tempat dia user sendiri
+nouride agent folder rm  <id> <path>                 # diambil kembali, berikut hak aksesnya
+nouride agent folder list <id>                       # folder-nya, dan apakah masing-masing terjangkau
 nouride acp [--agent <id>]        # agent di Zed atau editor ACP lain; editor yang menjalankan ini
 ```
 
@@ -286,6 +289,23 @@ salah. Admin melihat tiap token di halaman Users dashboard dan mencabutnya di sa
 mengakhiri sesi yang sedang dipakai aplikasinya. `nouride users reset` menghapusnya bersama akun-akun;
 ganti password gak menyentuhnya.
 
+## Artifact
+
+```bash
+nouride artifact link <path>     # halaman HTML agent di foldernya sendiri: link halamannya di dashboard
+nouride artifact check <path>    # pemeriksaan engine: satu file, gak ada fetch, kata-katanya miliknya sendiri
+```
+
+Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
+kebiasaan skill-nya (0.8.64). `link` mencetak link halamannya di dashboard, tempat orang melihatnya selebar desktop
+dan ponsel dan mengubah kata-katanya; ia memberi id ke kata-kata halaman itu dulu, jadi pembukaan pertama gak menulis
+apa pun, dan menyebut apa yang ditemukan pemeriksaan. Tanpa `[dashboard] public_url` gak ada link untuk dikirim: ia
+bilang begitu dan mencetak path halamannya. `check` menyebut apa yang gak jalan di halaman artifact (script yang
+fetch, konten dari host lain, `<canvas>`, elemen yang dibiarkan kosong untuk diisi script, script `data-computed` yang
+gak ada): temuan, bukan penolakan. Kalau dijalankan agent lewat tool `nouride`-nya, agent-nya adalah yang disebut tool
+itu dan path-nya di foldernya sendiri; gak ada flag untuk agent lain. Dari terminal, kasih path lengkap halamannya.
+`artifacts` adalah perintah yang sama.
+
 ## Provider dan secret
 
 ```bash
@@ -310,6 +330,18 @@ juga keluar dari `exec_secrets` semua agent, kecuali environment masih menyeteln
 
 `--value <v>` ada, begitu juga `--key` dan `--token`, dan CLI menyatakan biayanya: nilainya berakhir di
 riwayat shell kamu dan di audit log.
+
+`secret import <file>` (0.8.64) mengambil satu file kredensial utuh: `.env` jadi satu secret per key (nilai berkutip
+yang lebih dari satu baris, misalnya kunci PEM, jadi satu secret lengkap dengan baris-barisnya), file kunci (`id_rsa`,
+`.pem`, `.npmrc`) jadi satu secret berisi seluruh file. Nama dibuat huruf kecil (`CLOUDFLARE_API_KEY` jadi
+`cloudflare_api_key`, yang tetap diterima perintah sebagai `$CLOUDFLARE_API_KEY`), `--prefix` menaruh awalan yang sama
+di tiap nama. Pertama ia menampilkan nama yang akan dibuat, tiap nama dengan barisnya, dan apa yang ditolak beserta
+alasannya (gak pernah nilainya); `--yes` menyimpannya. Nama yang sudah ada di store tetap seperti semula kecuali
+`--replace` diberikan. Tiap secret hasil impor menyebut asalnya (`source`, `imported`). `--stdin --as env|file` membaca
+file dari stdin. Halaman Secrets punya hal yang sama sebagai **Import**, dan Files menawarkannya untuk file yang ditolak
+karena kredensial. Hanya orang yang mengimpor: agent ditolak, karena ia bisa memindahkan kredensial agent lain atau
+sebuah proyek ke store. Hasil impor gak sampai ke perintah mana pun sampai `exec_secrets` sebuah pack atau sebuah grant
+menyebutnya.
 
 `--field` dan `secret field` (0.8.19) menyebut untuk apa sebuah secret: situsnya, username atau email pasangannya, apa
 yang memakainya, dengan nama pilihanmu sendiri. `--field` bisa diulang, satu per field; `secret field` mengisi beberapa
@@ -560,7 +592,7 @@ menjangkaunya sebagai orchestrator, lewat tool `nouride`, dan selalu minta izin 
 
 ```bash
 nouride service status                         # supervisor apa yang menjalankan proses ini
-nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged]
+nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
 nouride service uninstall [--kind systemd|launchd|procd]   # mencetak cara menghapusnya
 nouride service diff                           # unit yang terpasang dibanding yang ditulis versi ini
 ```
@@ -579,4 +611,6 @@ direktif. Update mengganti binary, bukan unit-nya: jalankan ulang `install.sh` u
 
 Ia menolak membuat unit yang berjalan sebagai **root**, kecuali kamu memberi `--privileged`: itu
 membuang sandbox systemd supaya agent bisa mengelola host ini, dan ditujukan untuk mesin yang
-didedikasikan untuknya.
+didedikasikan untuknya. `--agent-users` diberikan `install.sh` begitu root helper menjalankan tiap agent
+sebagai user-nya sendiri: unit lalu menulis di `/home`, tempat orang menyimpan folder yang mereka berikan
+ke agent, dan home service user sendiri tetap read-only. Tanpanya `/home` read-only bagi service.

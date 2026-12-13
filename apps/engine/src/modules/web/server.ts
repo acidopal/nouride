@@ -28,7 +28,7 @@ import { dashboardFile } from "@/modules/web/dashboard-files.ts";
 import type { HealthPayload } from "@nouride/wire";
 import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/health.ts";
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
-import { PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
+import { ARTIFACT_EDIT_PATH, PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
 const log = createLogger("web");
 
@@ -192,29 +192,37 @@ export const GATEWAY_SECURITY_HEADERS: Record<string, string> = {
  */
 export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {
   ...SECURITY_HEADERS,
-  "Content-Security-Policy": [
-    "sandbox allow-scripts",
-    "default-src 'none'",
-    "script-src 'unsafe-inline'",
-    "style-src 'unsafe-inline'",
-    "img-src data:",
-    "font-src data:",
-    "media-src data:",
-    "connect-src 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'self'",
-    "base-uri 'none'",
-  ].join("; "),
+  "Content-Security-Policy": PREVIEW_CSP,
   "X-Frame-Options": "SAMEORIGIN",
 };
+
+/** An artifact served for editing: the preview's headers but its policy, which each answer sets with its own nonce. */
+const ARTIFACT_EDIT_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(PREVIEW_SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
 
 /** The control API's preview routes, as a request's path names them. */
 const PREVIEW_PREFIX = `/api/control${PREVIEW_PATH}`;
 
-/** The headers an answer goes out under, by its path: the preview's, the gateway's dashboard's, else the dashboard's own. */
-export function headersFor(path: string): Record<string, string> {
+/**
+ * A PDF among Nouride's files is drawn on the dashboard's preview page by the browser's own reader, in a frame: an
+ * answer that is a PDF may be framed by this origin's pages, and by nothing else. A browser's reader runs nothing of
+ * the file against the page around it, and `nosniff` holds the answer to the type it is sent as, so nothing else is
+ * ever framed this way.
+ */
+export const PDF_SECURITY_HEADERS: Record<string, string> = {
+  ...SECURITY_HEADERS,
+  "Content-Security-Policy": SECURITY_HEADERS["Content-Security-Policy"]!.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+  "X-Frame-Options": "SAMEORIGIN",
+};
+
+/**
+ * The headers an answer goes out under, by its path: the preview's, the gateway's dashboard's, else the dashboard's
+ * own, which for an answer sent as a PDF (`type`, its `Content-Type`) lets this origin's pages frame it.
+ */
+export function headersFor(path: string, type?: string | null): Record<string, string> {
+  if (path === `/api/control${ARTIFACT_EDIT_PATH}`) return ARTIFACT_EDIT_HEADERS;
   if (path === PREVIEW_PREFIX || path.startsWith(`${PREVIEW_PREFIX}/`)) return PREVIEW_SECURITY_HEADERS;
-  return isGatewayPath(path) ? GATEWAY_SECURITY_HEADERS : SECURITY_HEADERS;
+  if (isGatewayPath(path)) return GATEWAY_SECURITY_HEADERS;
+  return type?.split(";")[0]?.trim().toLowerCase() === "application/pdf" ? PDF_SECURITY_HEADERS : SECURITY_HEADERS;
 }
 
 /** Whether a path is the gateway's dashboard — the one place `GATEWAY_SECURITY_HEADERS` applies. */
@@ -231,7 +239,7 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
     // rebuilds the response and drops its Content-Type, which with `nosniff` means
     // the browser refuses to apply our CSS and to run our JS — a blank dashboard
     // with no error worth reading.
-    for (const [name, value] of Object.entries(headersFor(c.req.path))) {
+    for (const [name, value] of Object.entries(headersFor(c.req.path, c.res.headers.get("content-type")))) {
       c.res.headers.set(name, value);
     }
   });

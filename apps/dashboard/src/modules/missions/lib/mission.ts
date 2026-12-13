@@ -5,6 +5,8 @@
  * for one is a press that only ever fails.
  */
 
+import { isHeldUp } from "@/commons/lib/mission-road";
+import { isDraft } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
@@ -29,6 +31,8 @@ const NEEDS: Record<MissionWaitKind, string> = {
   // Not "paused": that word is a mission someone paused, which does nothing until it is resumed.
   retry: "retrying",
   paused: "paused",
+  // The one it was to start after did not end done: whether it starts anyway is asked.
+  after: "start it?",
 };
 
 /** The badge's tone: blue is something working, the rest are states (the Nouverse design rules). */
@@ -48,23 +52,24 @@ export function waitsElsewhere(mission: Pick<MissionView, "seen" | "changeable">
   return mission.seen === "needs_you" && mission.changeable === false;
 }
 
-/** A draft: written by an agent or a person, waiting for someone to start it. Nothing of it has run. */
-export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "startedAt">): boolean {
-  return mission.status === "waiting" && mission.waitKind === "accept" && mission.startedAt === null;
-}
-
 /**
  * The model a mission works on, in a sentence or two for its page: its agent's stronger model, with that it costs
  * more, or the agent's own, with why. Said of one still open, before it starts ("Will work on") and while it works.
  * Null for one that ended, whose turns each name the model they ran on, and where the server does not say.
+ *
+ * `named`: a coding app's name for a model it offers, by the value it is picked with: the picker lists "Haiku 5.5",
+ * and the line said "haiku", the value, after it was picked.
  */
-export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">): string | null {
+export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">, named: (value: string) => string | undefined = () => undefined): string | null {
   const on = mission.worksOn;
   if (!on) return null;
   const verb = mission.startedAt === null ? "Will work on" : "Works on";
   // A coding app's own default it has not named yet is said as that app's.
-  const model = on.model ?? (on.cli ? `${on.cli}'s default` : "its own model");
-  if (on.kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to its stronger model, ${on.kept}.`;
+  const model = on.model ? (named(on.model) ?? on.model) : on.cli ? `${on.cli}'s default` : "its own model";
+  const kept = on.kept ? (named(on.kept) ?? on.kept) : undefined;
+  if (kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${kept}, chosen for it` : `its stronger model, ${kept}`}.`;
+  if (on.chosen) return `${verb} ${model}, chosen for this mission.`;
+
   if (on.stronger) return `${verb} ${model}, ${mission.agentId}'s stronger model. A stronger model costs more.`;
   return `${verb} ${model}, ${mission.agentId}'s own model. No stronger model is set for it.`;
 }
@@ -75,15 +80,6 @@ export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" |
  */
 export function isPaused(mission: Pick<MissionView, "status" | "waitKind">): boolean {
   return mission.status === "waiting" && mission.waitKind === "paused";
-}
-
-/**
- * Held up: its model could not answer (a plan's limit, a provider down), and it tries again by itself. Nothing is the
- * reader's to do, so it is not "Needs you" anywhere: a person shown one there, with Continue beside it, took the going
- * on for theirs to press and asked whether it ever tried again by itself.
- */
-export function isHeldUp(mission: Pick<MissionView, "status" | "waitKind">): boolean {
-  return mission.status === "waiting" && mission.waitKind === "retry";
 }
 
 /** A draft's tone, the Backlog's own: it waits to be started, which is no call on anybody. */
@@ -116,7 +112,7 @@ export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind"
   return SEEN_LABEL[mission.seen];
 }
 
-export type MissionAction = "stop" | "pause" | "resume" | "continue" | "accept" | "acceptAsIs" | "answer" | "delete";
+export type MissionAction = "stop" | "pause" | "resume" | "continue" | "startAnyway" | "accept" | "acceptAsIs" | "answer" | "delete";
 
 /** Continue lets it go on past what stopped it — never past a question, which takes an answer. */
 const CONTINUES: readonly MissionWaitKind[] = ["limit", "stuck", "unknown_outcome", "accept", "retry"];
@@ -133,6 +129,9 @@ export function actionsFor(mission: Pick<MissionView, "status" | "waitKind"> & {
   const actions: MissionAction[] = [];
   const waiting = mission.status === "waiting" ? mission.waitKind : null;
   if (waiting === "paused") return ["resume", "stop"];
+  // Not started, as the one it was to follow did not end done: it starts by itself, or it is dropped.
+  if (waiting === "after") return ["startAnyway", "stop"];
+
   if (waiting === "input" || asksWhileWorking(mission)) actions.push("answer");
   if (waiting === "accept") actions.push("accept");
   if (waiting && CONTINUES.includes(waiting)) actions.push("continue");
@@ -238,6 +237,26 @@ export function whyStarted(turn: Pick<ChatTurn, "prompt" | "cause" | "system">):
   return "Nouride started this turn";
 }
 
+/** What holds a queued mission back, as its queue notice said it: the mission it follows by name, or a slot. */
+export function queuedSaid(mission: Pick<MissionView, "queuedFor" | "reason">): string {
+  return mission.queuedFor ?? mission.reason ?? "waits for a free slot";
+}
+
+/**
+ * The mission it starts after, said on its page while that order still matters: before it starts, what it waits for;
+ * once started, what it followed. Null where it follows none.
+ */
+export function afterSaid(mission: Pick<MissionView, "after" | "startedAt">): string | null {
+  const first = mission.after;
+  if (!first) return null;
+  const name = first.title?.trim() || `mission ${shortId(first.id)}`;
+  if (mission.startedAt !== null) return `Started after ${name}, once it was done.`;
+  if (first.status === null) return `Was to start after ${name}, which was deleted.`;
+  if (first.status === "done") return `Starts after ${name}, which is done.`;
+  if (first.status === "failed" || first.status === "stopped") return `Was to start after ${name}, which ${first.status === "failed" ? "failed" : "was stopped"}.`;
+  return `Starts after ${name}, once it is done.`;
+}
+
 /** The mission's id as people read it, and as `nouride mission` and `/mission` take it — `msn_3f2a91…`. */
 export function shortId(id: string): string {
   return id.slice(0, 10);
@@ -269,7 +288,7 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
   if (waitsElsewhere(mission)) return { label: "Waiting", text: `Only ${mission.person?.name ?? "an admin"} can answer what it waits for.` };
   if (mission.seen === "needs_you") return { label: isHeldUp(mission) ? "Held up" : "Needs you", text: needsYouSaid(mission) };
   if (mission.seen === "working") {
-    if (mission.status === "queued") return { label: "Queued", text: mission.reason ?? "waits for a free slot" };
+    if (mission.status === "queued") return { label: "Queued", text: queuedSaid(mission) };
     if (mission.status === "checking") return { label: "Now", text: "running its checks" };
     // It asked and went on: the question is what the person can do something about, so it is the line.
     const asked = asksWhileWorking(mission) ? openQuestion(mission) : null;
@@ -302,6 +321,8 @@ export function needsYouSaid(mission: Pick<MissionView, "waitKind" | "reason" | 
       return `A restart cut it off in the middle of ${about || "a call"}, and whether that ran is unknown. Check, then Continue or Stop.`;
     case "stuck":
       return `It is stuck: ${about || "no step moved"}. Continue to try again, Stop to end it.`;
+    case "after":
+      return `It has not started: ${about || "the mission it was to start after did not end done"}. Work that needed that one may be wrong without it. Start it anyway, or Stop to drop it.`;
     case "paused":
       return `Paused by ${mission.pausedBy ?? "someone"}. Its work so far is kept, and the time it is paused is not counted. Resume lets it go on from its checklist, whenever you like.`;
     case "retry":

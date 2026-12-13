@@ -14,6 +14,7 @@ import { atLocal, localTime } from "@/commons/clock.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
+import { entriesOf } from "@/modules/memory/cut.ts";
 import { recordDeleted } from "@/modules/memory/deleted.ts";
 import { renderEpisode, type Episode } from "@/modules/memory/episode.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
@@ -157,6 +158,20 @@ test("run twice, one archive: what was written is found written", async () => {
   expect(again.fromTurns).toBe(1);
   expect(await memory.fillArchive(kept)).toMatchObject({ fromTurns: 0, fromRooms: 0 });
   expect(rows()).toHaveLength(before.length + 1);
+});
+
+test("a room's line its sender forwarded is filed forwarded, and its transcript says so", async () => {
+  const at = Date.now() - DAY;
+  rooms.record({ id: "g1", gatewayId: "telegram:nouva", chatId: "-100", senderId: "777", senderName: "Rina", text: "Oke Kak, aku cek dulu ya", at, forwarded: true });
+  rooms.record({ id: "g2", gatewayId: "telegram:nouva", chatId: "-100", senderId: "777", senderName: "Rina", text: "itu dari DM aku", at: at + 1_000 });
+  await boot();
+  const store = new MemoryMessagesStore(db);
+  const filed = store.rows(db.prepare<{ id: number }>("SELECT id FROM memory_messages WHERE chat = 'telegram:nouva:-100'").all().map((row) => row.id));
+  expect(filed.map((row) => [row.text, row.forwarded ?? false])).toEqual([
+    ["Oke Kak, aku cek dulu ya", true],
+    ["itu dari DM aku", false],
+  ]);
+  expect(entriesOf(filed, []).map((entry) => entry.name)).toEqual(["Rina (forwarded)", "Rina"]);
 });
 
 test("a conversation deleted from memory before stays deleted: its turns in the log are not filled again", async () => {

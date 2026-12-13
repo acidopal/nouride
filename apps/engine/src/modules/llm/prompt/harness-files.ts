@@ -8,6 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
+import { DAEMON_LINKS_PAGE, FOLDER_ASK, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -41,6 +42,25 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             "- That directory is shared with the other agents here: it is how work gets handed over.",
             `- ${privateDir} is yours alone: no other agent can read it. Use it for drafts and`,
             "  scratch work. Anything someone else may need to pick up does not belong there.",
+            // A relative `artifacts/...` lands in the shared folder, which is no agent's: asked for a landing page, Nova
+            // wrote it there, and the reply had no card and the page no page of its own on the dashboard. Any HTML, from
+            // its first line, and no question first: asked for a mockup, an agent asked how to deliver it, then wrote it
+            // in a folder of its own and sent pictures, and the page reached the dashboard only when the person asked.
+            // Anything visual, a diagram and a chart too, which were PNGs no card was drawn for; and where no card is
+            // drawn, in a chat app, its pictures and its link go with it, or the person there sees nothing of it. By its
+            // skill: told "HTML with inline SVG", a model drew a diagram's boxes by hand and opened no skill, and told
+            // only of the card, it said in Telegram that the page was on a card under its answer (a live walk).
+            `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in`,
+            `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On`,
+            `  the dashboard your reply carries a card for it. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. Elsewhere (the`,
+            // Its link is the `nouride` tool's to make; an agent without it is never told to call it, and is told whose
+            // the link is (`DAEMON_LINKS_PAGE`).
+            ...(toolNames.includes("nouride")
+              ? ["  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, and", "  its link (`nouride artifact link`)."]
+              : [
+                  "  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's. Its",
+                  `  link is not yours to make: ${DAEMON_LINKS_PAGE}`,
+                ]),
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",
@@ -126,14 +146,25 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
        *
        * Without it an agent that needs a token has no way to know the mechanism exists, and improvises the worst one.
        * Since 0.7.17 a value sent in chat is taken out of the message before the agent or any record has it, so the
-       * chat is a way now — for the hour; one kept for good from the chat is handed to every command of the agent, which the
- * owner can narrow.
+       * chat is a way now — for the hour; one kept for good from the chat is handed to every command of the agent.
+       *
+       * One already kept, for another agent or a connection, is given to this agent's commands, not sent again. It said
+       * "the person can narrow that in this agent's config.toml", a file an agent cannot write since agents run as their
+       * own users: an orchestrator that needed a kept key asked its person to press a Secrets page menu that did not
+       * exist. `nouride secret give` and the page's Give to an agent are that way now.
        */
       "- Need an API token or password you do not have? The person can send it here: the daemon takes it out",
       "  of the message before you see it and hands you a $TMP_SECRET_… handle for an hour. Kept under a name",
       "  (secret_save when they ask you to, or their `/secret set <name> <value>` here), every command of yours",
-      "  gets it as $<NAME> from then on. The person can narrow that to some commands in this agent's config.toml:",
-      "  `[security.exec_secrets]` <name> = [\"<command>\"]. A credential file goes in the credentials directory instead.",
+      ...(toolNames.includes("nouride")
+        ? [
+            "  gets it as $<NAME> from then on. A kept one goes to an agent's commands with `nouride secret give <name>",
+            "  --to <agent> [--only curl]`, not asked for. A credential file goes in the credentials directory instead.",
+          ]
+        : [
+            "  gets it as $<NAME> from then on. A kept one is given to your commands by an admin on the Secrets page:",
+            "  ask for that, not the key again. A credential file goes in the credentials directory instead.",
+          ]),
       // What happens to a credential file, said once so a step is not spent finding out (0.7.17). A command that prints
       // one — here or over ssh — or prints an environment gives its values as handles (`tools/credential-output.ts`).
       ...(toolNames.includes("exec")
@@ -151,7 +182,9 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             "- Use an absolute path for those, or run `glob` first: it returns absolute paths you can pass straight to `read`.",
           ]
         : []),
+      ...(harness.workspace.readOnly?.length ? [`- You may read, and never write, under: ${harness.workspace.readOnly.join(", ")}.`] : []),
       "- Anything outside those directories is refused, however the path is spelled.",
+      ...(toolNames.includes("folder") ? [`- ${FOLDER_ASK}`] : []),
       /**
        * Where to look *first*, which the list above does not say.
        *

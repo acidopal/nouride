@@ -53,8 +53,8 @@ gak pernah jadi default.
 Di instalasi biasa, kalau kamu menyalakannya, agent tetap bisa memasang paket sistem dari repositori kamu sendiri,
 dengan izin kamu setiap kali kecuali agent-nya `trusted`: lihat [Paket sistem](/id/docs/deployment/system-packages/).
 
-Pengguna terpisah juga berarti `ProtectHome=read-only` di unit-nya benar-benar melindungi direktori
-home *kamu*, bukan milik daemon.
+Pengguna terpisah juga berarti daemon menjangkau home *kamu* hanya sejauh hak aksesnya di sana, dan user tiap
+agent gak lebih jauh dari folder yang kamu berikan ([Folder kerja agent](/id/docs/manual/folders/)).
 
 Installer menambahkan akun yang menjalankannya lewat `sudo` ke grup `nouride`, jadi `nouride` bisa
 kamu pakai tanpa `sudo` setelah login ulang, atau setelah `newgrp nouride`.
@@ -129,10 +129,10 @@ journalctl -u nouride -f
 
 | | |
 |---|---|
-| `ProtectSystem=strict`, `ProtectHome=read-only`, `NoNewPrivileges=true`, `RestrictSUIDSGID=true`, plus proteksi kernel dan namespace | Daemon menjalankan perintah sembarang secara desain, dan justru karena itu radius ledakan *daemon itu sendiri* harus dibatasi |
+| `ProtectSystem=strict`, `NoNewPrivileges=true`, `RestrictSUIDSGID=true`, plus proteksi kernel dan namespace | Daemon menjalankan perintah sembarang secara desain, dan justru karena itu radius ledakan *daemon itu sendiri* harus dibatasi |
 | `/tmp` dan `/var/tmp` privat lewat `TemporaryFileSystem=`, ukurannya dihitung dari mesin | tmpfs itu RAM; batas ukurannya mencegah clone besar ke `/tmp` menghabiskannya. Kembali ke `PrivateTmp=true` kalau ukurannya gak bisa dihitung |
-| `ReadWritePaths=@@INSTALL_DIR@@` | Pengecualian yang diperlukan. `ProtectSystem=strict` membuat semuanya read-only, jadi tanpa ini daemon gak bisa menulis database-nya sendiri dan mati saat boot |
-| `Environment=HOME=@@INSTALL_DIR@@/.nouride/home` | `ProtectHome=read-only` membuat home asli service user gak bisa ditulis, padahal ssh, git, dan login CLI semuanya menulis ke sana. Sejak 0.6 letaknya di dalam `.nouride/`, jadi menyalin direktori itu ikut memindahkan key dan login para agent |
+| `ReadWritePaths=@@INSTALL_DIR@@` dan `-/home` | Pengecualian yang diperlukan. `ProtectSystem=strict` membuat semuanya read-only, jadi tanpa yang pertama daemon gak bisa menulis database-nya sendiri dan mati saat boot. `/home` tempat orang menyimpan folder yang mereka berikan ke agent: kalau tiap agent jalan sebagai user-nya sendiri, seperti hasil installer, unit menulis di sana dan hak akses user tiap agent yang jadi temboknya, sementara home service user sendiri tetap read-only (sejak 0.8.64). Kalau para agent memakai user service yang sama, `ProtectHome=read-only`, seperti sebelumnya. Folder yang diberikan di tempat lain dibuka oleh drop-in yang ditulis root helper (`nouride.service.d/60-folders.conf`) |
+| `Environment=HOME=@@INSTALL_DIR@@/.nouride/home` | Unit membuat home asli service user gak bisa ditulis, padahal ssh, git, dan login CLI semuanya menulis ke sana. Sejak 0.6 letaknya di dalam `.nouride/`, jadi menyalin direktori itu ikut memindahkan key dan login para agent |
 | `After=network-online.target` | Gateway chat dan endpoint LLM semuanya jarak jauh; start lebih awal hanya memenuhi journal dengan badai reconnect |
 | `StartLimitBurst=5` dalam `StartLimitIntervalSec=120` | Kalau gak ada, config yang ditolak daemon membuatnya restart terus selamanya, dan `systemctl status` terus bilang "activating". Setelah lima kali gagal dalam dua menit, statusnya tetap `failed`, dengan alasannya di journal; jalankan `systemctl reset-failed nouride` setelah diperbaiki |
 | `KillSignal=SIGTERM` hanya ke daemon (`KillMode=mixed`), `TimeoutStopSec=45` | Saat berhenti, giliran yang sedang jalan menyelesaikan langkahnya dan menyebutkan apa yang sudah dikerjakan, lalu daemon menghentikan proses-prosesnya sendiri secara berurutan. Default-nya mengirim sinyal ke semua proses sekaligus, jadi perintah yang sedang dijalankan sebuah giliran mati duluan. 45 detik cukup untuk masa drain daemon yang 30 detik |

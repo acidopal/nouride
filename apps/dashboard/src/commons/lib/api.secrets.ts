@@ -12,7 +12,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { FieldChange, SecretEntry, SecretLock } from "@nouride/wire";
+import type { FieldChange, SecretEntry, SecretImportDone, SecretImportRead, SecretLock } from "@nouride/wire";
 
 export const secretsApi = {
   /** `sealedInSnapshots`: whether the config snapshots hold the store, sealed to the backup passphrase (0.8.18). */
@@ -46,6 +46,25 @@ export const secretsApi = {
       method: "POST",
       body: JSON.stringify(password === null ? { off: true } : { passphrase: password }),
     }),
+
+  /** A file of credentials read for its names: the file in base64, a prefix for every name. Names come back, never a value. */
+  secretImportRead: (input: { fileName: string; content: string; prefix?: string }) =>
+    request<SecretImportRead>(`${control}/secrets/import/read`, { method: "POST", body: JSON.stringify(input) }),
+
+  /** The same file again, with the keys it was read with and what is kept of them: each name, and Replace where it is one the store has. */
+  secretImport: (input: { fileName: string; content: string; keys: string[]; keep: { key: string; name: string; replace?: boolean }[] }) =>
+    request<SecretImportDone>(`${control}/secrets/import`, { method: "POST", body: JSON.stringify(input) }),
+
+  /** A stored secret given to an agent's commands: those named, or every one with none. Admin. */
+  secretGive: (name: string, agent: string, commands: string[]) =>
+    request<{ ok: true; name: string; agent: string; commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] }>(`${control}/secrets/${encodeURIComponent(name)}/give`, {
+      method: "POST",
+      body: JSON.stringify({ agent, commands }),
+    }),
+
+  /** That agent's commands are handed it no more; the secret stays saved. Admin. */
+  secretTake: (name: string, agent: string) =>
+    request<{ ok: true; taken: boolean }>(`${control}/secrets/${encodeURIComponent(name)}/give?agent=${encodeURIComponent(agent)}`, { method: "DELETE" }),
 
   secretDelete: (name: string) =>
     request<{ deleted: boolean }>(`${control}/secrets/${encodeURIComponent(name)}`, {

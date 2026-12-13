@@ -118,6 +118,10 @@ export interface PackSecrets {
   configPath: string;
   reload: () => Promise<unknown>;
   secrets: readonly string[];
+  /** The commands each of those is handed to, `*` for every one: what the Secrets page says and changes. */
+  commands?: Readonly<Record<string, readonly string[]>>;
+  /** A coding CLI answers the agent: its own shell gets a secret when the CLI starts again, at its next turn. */
+  onCli?: boolean;
   /** Of those, the ones no command of the agent is handed as its pack stands (`external-agents/credentials.ts`). */
   outOfReach?: readonly string[];
 }

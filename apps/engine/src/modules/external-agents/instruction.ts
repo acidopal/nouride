@@ -17,9 +17,10 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, FOLDER_ASK, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
+import { SAY_NOTHING } from "@/commons/silence.ts";
 import type { CliConnection } from "./connection.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
@@ -45,6 +46,26 @@ const CLI_RECALL =
 const CLI_SKILLS =
   "Your skills are Nouride's procedures for kinds of work: your own list of skills names each and says when to open it. " +
   "Before you tell the person that something cannot be opened, reached or done, read the skill that covers it and go its way first.";
+
+/**
+ * A command a CLI left running that ends after it answered: it goes on by itself, and what it writes then is a new
+ * message in the chat. A tunnel it had opened to show a page ended, and the person got a reply that said only that.
+ */
+const LEFT_RUNNING =
+  `A command you left running that ends after you answered: say what came of it where it changes something for the person. Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), ${SAY_NOTHING}.`;
+
+/**
+ * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
+ * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
+ * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
+ * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: the
+ * link its own with the `nouride` tool, the daemon's under its reply without (`DAEMON_LINKS_PAGE`).
+ */
+const cliPages = (nouride: boolean): string =>
+  "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
+  "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
+  `${SAY_WHAT_IT_SHOWS}. ` +
+  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -123,6 +144,16 @@ export function besideItsOwn(lent: { exec: boolean; session: boolean; search: bo
   );
 }
 
+/**
+ * The folders the agent works in, and how it gets another, said to a CLI whose own tools meet the operating system:
+ * refused at a person's folder, one wrote the person how to change its permissions. Not in the block's fingerprint, as
+ * the tools' lines are not: a folder added is no change of who the agent is, and would cost every conversation its CLI.
+ */
+export function foldersLine(own: string, write: readonly string[], read: readonly string[]): string {
+  const beside = [...write.map((path) => `${path} (read and write)`), ...read.map((path) => `${path} (read only)`)];
+  return `Your folders: your own, ${own}${beside.length > 0 ? `, and ${beside.join(", ")}` : ""}. ${FOLDER_ASK.replace(" (your file tools ask by themselves)", " when your own tools are refused there")}`;
+}
+
 /** Where the tools a CLI's list does not show by name are, for a CLI lent them folded (`CliRow.mcpEverySchema`). */
 export const BEHIND_ENTRY =
   "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
@@ -141,7 +172,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; asks: boolean; notes: boolean; schedules: boolean; attachments: boolean; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; asks: boolean; notes: boolean; schedules: boolean; attachments: boolean; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean; folders?: string }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -164,7 +195,10 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
+    cliPages(input.nouride),
+    ...(input.folders ? [input.folders] : []),
     CLI_PROJECTS,
+    LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
     ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
@@ -246,13 +280,14 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; notes?: boolean; schedule?: boolean; attachments?: boolean; exec?: boolean; session?: boolean; search?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; notes?: boolean; schedule?: boolean; attachments?: boolean; exec?: boolean; session?: boolean; search?: boolean; folder?: boolean } = {},
 ): Promise<string> {
   const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, asks: can.ask === true, notes: can.notes === true, schedules: can.schedule === true, attachments: can.attachments === true, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}) });
+  const folders = can.folder ? foldersLine(own, agent.config.workspaceRoots, agent.config.workspaceReadOnlyRoots) : undefined;
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}), ...(folders ? { folders } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));

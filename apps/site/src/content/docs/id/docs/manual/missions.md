@@ -39,6 +39,11 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   kali agent mengubahnya, jadi kamu membaca apa yang akan dikerjakan di tempat kamu diminta memulainya; ia juga ada di
   halaman misi. Agent menulis brief bersama draft-nya, dan tidak lagi menutup goal dengan path file miliknya sendiri.
   Chat yang tidak bisa menerima file diberi tahu.
+- **File bersama brief** (0.8.64): kirim screenshot atau dokumen dengan "buat misi untuk memperbaiki ini", dan agent
+  memberikannya ke draft; di dashboard, **Add files** di form misi baru atau form draft (atau taruh file-nya di sana).
+  Setiap file disimpan di `inputs/` di folder misi itu sendiri, di luar repo-nya, dan disebut di `BRIEF.md`; gambar
+  ditunjukkan ke giliran pertamanya sebagai gambar. File bisa ditambah dan dihapus sampai misi dimulai. File yang
+  namanya menunjukkan bisa berisi kredensial ditolak: simpan di secret store saja.
 - **Ubah dulu** kalau belum pas: bilang ke agent ("cek-nya cuma grep, tambahkan yang menjalankan test") dan ia mengirim
   draft-nya lagi dengan perubahan yang disebut; atau ubah di halaman misi di dashboard. Setelah jalan, goal dan cek-nya
   tetap.
@@ -114,17 +119,26 @@ Chat tetap sepi. Misi cuma bilang:
 - bahwa ia **tertahan** karena modelnya gak bisa menjawab, dan mencoba lagi sendiri;
 - bahwa ia **di-pause** (0.8.41), oleh siapa, dengan tombol Resume dan Stop;
 - bahwa ia **selesai**, dengan hasilnya dalam dua-tiga kalimat; lalu **laporan** utuhnya sebagai `report.md`, dan file
-  yang ia buat untukmu: dokumen, gambar, spreadsheet. Kode yang ia ubah di repo tetap di branch-nya, yang disebut di
-  notifikasinya, dan tidak dikirim;
-- atau bahwa ia **berakhir**, dengan alasannya, dan laporannya sebagai `report.md` kalau ia menulisnya.
+  yang ia kirim untukmu. Kode yang ia ubah di repo tetap di branch-nya, yang disebut di notifikasinya, dan tidak
+  dikirim;
+- atau bahwa ia **berakhir**, dengan alasannya, laporannya sebagai `report.md` kalau ia menulisnya, dan file yang ia
+  kirim untukmu, termasuk screenshot error-nya.
+
+Setiap file yang diserahkan misi ada di halamannya (0.8.64): gambar yang disebut laporannya digambar di tempatnya, file
+lain didaftar di bawahnya untuk dibuka atau diunduh, yang dikirim ditandai. Agent-nya yang menentukan mana yang sampai
+ke chat, dari apa yang kamu minta: bilang "kirim screenshot-nya" atau "buatkan laporan PDF", dan file itu dikirim; yang
+ia buat cuma untuk mengecek kerjanya sendiri tetap di halaman. Paling banyak sepuluh yang dikirim, gambar sekaligus
+sebagai satu album, masing-masing dengan kata-kata dari laporannya; lebih dari sepuluh, sisanya disebut dengan link
+halamannya. Kalau tidak ada yang dikirim, satu baris bilang berapa file ada di halaman. File yang namanya menunjukkan
+bisa berisi kredensial disebut di halaman, tapi tidak pernah dikirim atau dibuka. Semuanya ikut hilang bersama folder
+misi, seminggu setelah misi berakhir, dan halamannya lalu bilang sejak kapan.
 
 Hasil dan laporannya memakai bahasamu, ditulis formal seperti dokumen. Hasil yang menunggu persetujuanmu datang
 bersama `report.md`-nya, supaya kamu membacanya dulu sebelum memutuskan, dan tidak dikirim lagi saat kamu menerimanya.
 Tidak ada yang kamu tulis dipotong di jalan: goal-nya, yang kamu sampaikan saat ia bekerja, dan yang ia laporkan.
 
 Laporan bukan cuma teks (0.8.40). Kalau pekerjaannya punya bentuk, agent menggambarnya, menyerahkan gambarnya di
-antara file hasil, sehingga chat menerimanya sebagai gambar, dan menyebutnya di laporan; halaman mission menggambarnya
-di sana, di tempatnya. Daftar hal beserta statusnya ditulis sebagai tabel.
+antara file-nya, dan menyebutnya di laporan; halaman misi menggambarnya di sana, di tempatnya. Daftar hal beserta statusnya ditulis sebagai tabel.
 
 Notifikasi *mulai*, *butuh kamu*, dan *selesai* diakhiri link ke halaman misinya, di chat yang mendapat link:
 [Link dari chat](/id/docs/manual/dashboard/#link-dari-chat).
@@ -241,6 +255,14 @@ Model yang lebih kuat lebih mahal, jadi notifikasi mulai dan halaman misi menyeb
 helper yang dimulai misi tetap di tingkatnya masing-masing: reviewer di `high` karena aturannya sendiri, dan helper
 jalan di tingkat tempat ia dimulai.
 
+Kamu bisa memilih model lain untuk satu misi (0.8.64): **Change** di samping modelnya di halaman misi, selama ia masih
+draft dan selama ia masih terbuka. Untuk agent di model, nama dari daftar provider-nya atau nama yang kamu ketik; untuk
+agent di coding CLI, salah satu model yang ditawarkan CLI itu. **Back to what it takes by itself** membatalkannya.
+Pilihan itu cuma untuk misi itu: chat agent dan misi-misinya yang lain tetap di modelnya masing-masing. Draft mulai di
+model pilihan; misi yang sedang jalan memakainya dari giliran berikutnya, dan giliran yang sedang jalan selesai di model
+tempat ia mulai. Halamannya dan notifikasi mulainya bilang "chosen for this mission". Pilihan itu hilang kalau yang
+menjawab agent diganti, dan model misi yang sudah berakhir gak diubah.
+
 ## Cara ia tetap di jalur
 
 Setiap giliran misi mulai dari **halamannya** (tujuan, cara ia dicek, checklist dan catatannya, folder-nya, cek
@@ -300,6 +322,22 @@ antrean. **Stop** mengakhirinya.
 Siapa pun yang boleh menghentikan misi boleh mem-pause-nya. Orchestrator bisa mem-pause misi agent mana pun kalau kamu
 memintanya, dan cuma bisa melanjutkan misi yang ia pause sendiri: misi yang kamu pause, kamu yang melanjutkan. Misi
 yang sedang dicek, yang sudah menunggu kamu, dan draft gak bisa di-pause, karena gak ada yang sedang jalan di situ.
+
+## Satu setelah yang lain
+
+Draft bisa disuruh mulai setelah misi lain (0.8.64): **Starts after** di form draft-nya, pilihan di antara misimu yang
+masih terbuka, atau draft agent yang menyebut misi yang ia ikuti. Begitu kamu memulainya, ia **antre, belum jalan**: gak
+memakai giliran, gak memegang slot dan gak membuat folder, dan notifikasinya, kartunya dan halamannya menyebut nama misi
+yang ia tunggu ("waits for The gate"). Halamannya menautkan misi yang ia ikuti.
+
+Kalau misi itu berakhir **done**, ia mulai sendiri, dan notifikasi mulainya bilang misi pertama sudah selesai. Kalau
+misi itu **gagal atau dihentikan**, atau dihapus, ia gak mulai: kamu ditanya sekali, dengan **Start it anyway** dan
+**Drop it**, karena kerja yang butuh misi pertama kemungkinan salah tanpanya. Kalau tetap dimulai, ia gak mengikuti apa
+pun lagi dan mulai seperti misi biasa; `/mission continue <id>` sama saja, `/mission stop <id>` membuangnya.
+
+Misi gak bisa mengikuti dirinya sendiri, misi yang mengikutinya, atau misi yang berakhir gagal atau dihentikan; misi yang
+mengikuti misi yang sudah selesai langsung mulai. Ia mengikuti satu misi: beberapa bagian dari satu kerjaan tetap
+dibagikan oleh misi induknya, dan bagian yang dibagikan dari dalam sebuah misi gak mengikuti apa pun.
 
 ## Pertanyaannya
 
@@ -446,7 +484,7 @@ itu, `isolated` ditolak.
 | `/mission` | yang jalan dan menunggu di sini, yang butuh kamu paling atas |
 | `/mission stop <id>` | akhiri |
 | `/mission pause <id>` | tahan di tempatnya: gilirannya dipotong, job-nya dihentikan, kerjanya disimpan |
-| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet, setelah di-pause, atau dengan apa yang kurang setelah dicek |
+| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet, setelah di-pause, atau dengan apa yang kurang setelah dicek; tetap memulai misi yang misi pertamanya gak berakhir done |
 | `/mission accept <id>` | terima hasilnya, atau usulan, yang lalu mulai; di misi yang menunggu hal lain, terima apa adanya |
 | `/mission accept <id> --outside "<di mana>"` | tutup sebagai selesai lewat jalan lain, cek-nya gak dijalankan |
 | `/mission answer <id> <jawaban>` | jawab pertanyaannya |

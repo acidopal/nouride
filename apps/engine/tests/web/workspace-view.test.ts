@@ -17,10 +17,10 @@ import { fakeAgent } from "../helpers.ts";
 const AGENT_DIR = "/app/agents/nouva";
 const WORKSPACE = "/app/data/workspace/nouva";
 
-function promptWith(workspace: HarnessFacts["workspace"]): string {
+function promptWith(workspace: HarnessFacts["workspace"], tools: PromptContext["tools"] = []): string {
   const ctx: PromptContext = {
     agent: fakeAgent({ dir: AGENT_DIR, persona: { identity: "# IDENTITY\n- Name: Nouva" } }),
-    tools: [],
+    tools,
     harness: {
       approvalRequired: [],
       approvalAvailable: true,
@@ -95,6 +95,24 @@ describe("shared and private, as the agent is told them", () => {
     const text = withBoth();
     expect(text).toContain(`${OWN} is yours alone`);
     expect(text).toContain("no other agent can read it");
+  });
+
+  test("anything visual for a person is said to be a page under the agent's own folder, and in a chat app its pictures and link go with it", () => {
+    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card. A diagram
+    // or a chart drawn as a PNG had no card either; and in a chat app, where none is drawn, the person saw nothing of it.
+    const nouride = { name: "nouride", description: "", parameters: { type: "object", properties: {} } };
+    expect(promptWith({ dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] }, [nouride] as never)).toContain(
+      `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in\n  ${OWN}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On\n  the dashboard your reply carries a card for it. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. Elsewhere (the\n  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, and\n  its link (\`nouride artifact link\`).`,
+    );
+    // Its link is the `nouride` tool's: an agent without the tool is not told to call it, and is told whose the link
+    // is. Told nothing, one wrote that it could not get the page's link from there, over the daemon's button for it.
+    expect(withBoth()).toContain(
+      "  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's. Its\n  link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.\n",
+    );
+    expect(promptWith({ dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] }, [nouride] as never)).not.toContain("not yours to make");
+    // By its skill, and never "HTML with inline SVG": told that, a model drew a diagram's boxes by hand and opened none.
+    expect(withBoth()).not.toContain("inline SVG");
+    expect(withBoth()).not.toContain("nouride artifact link");
   });
 
   test("neither is repeated in the also-readable list", () => {

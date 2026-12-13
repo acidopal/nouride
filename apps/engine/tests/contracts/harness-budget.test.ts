@@ -29,6 +29,7 @@ import { parseFrontmatter, resolveBuiltinSkillsDir } from "@nouride/persona";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createPersonaTool } from "@/modules/tools/builtins/persona.ts";
+import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -62,16 +63,37 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * program that asks sent to `session` by its own name again, which is no longer behind `use_tool` (30,296). 29,630
  * without the lines that had an agent look for a project's `.agents/skills/` itself before working there (29,627):
  * a project's conventions are said with the result of the first step that works in it, and cost a request nothing.
+ * 29,810 with where a page for the dashboard goes, the agent's own `artifacts/` (29,805): a relative path put it in the
+ * shared folder, where it is no agent's page and its reply had no card. 29,915 with that line made any HTML for a
+ * person to look at, written there from its first line with no question first (103 more): asked for a mockup, an agent
+ * asked how to deliver it and wrote it elsewhere, and the page reached the dashboard only when the person asked.
+ * 30,119 with that line made anything visual, a diagram and a chart too, and the pictures and the link that go with it
+ * where no card is drawn, in a chat app (204 more). 30,109 with it said by its skill and with no card claimed in a chat
+ * app (10 fewer): told "HTML with inline SVG", a model drew a diagram by hand, and said a card was under its answer.
+ * 30,180 with what the answer about such a page says, what it shows and never how it was made or checked (30,174, 72
+ * more): agents ended theirs with a report of their own checks, a diagram's after its skill had said not to. 30,190
+ * with "that you checked it" said outright (30,186, 12 more): told only "never how you checked it", an agent on a
+ * coding CLI still wrote that it had checked the page at both widths. 30,450 with how a folder outside its own is asked
+ * for, in one line, and that ask among what every level asks (30,437 on this bench, 258 more): refused at a person's
+ * folder, an agent wrote the person paragraphs on changing its permissions with sudo, and the person left.
  */
-const HARNESS = 29_630;
+const HARNESS = 30_450;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
- * to it is paid by the agents with the least room, so it has a ceiling of its own.
+ * to it is paid by the agents with the least room, so it has a ceiling of its own. 6,890 with where a page for the
+ * dashboard goes (6,888), which a small model with no skill loaded had put in the shared folder. 6,965 with that line
+ * made any HTML for a person, from its first line, with no question first (6,961). 7,067 with anything visual, and
+ * its pictures and link in a chat app (102 more). 7,069 with it said by its skill and with no card in a chat app (2 more).
+ * 7,140 with what the answer about such a page says (7,137, 72 more). 7,150 with "that you checked it" (7,149). 7,410
+ * with how a folder outside its own is asked for (7,407, 258 more).
  */
-const HARNESS_COMPACT = 6_800;
-/** The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. */
-const SENT_COMPACT = 17_300;
+const HARNESS_COMPACT = 7_410;
+/**
+ * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
+ * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more).
+ */
+const SENT_COMPACT = 17_400;
 /**
  * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
  * own line of when to open it now, where it has one, and the description is read with the file (what the list carries
@@ -112,12 +134,14 @@ function everyTool() {
   return tools;
 }
 
-/** The four tools the daemon hands a turn itself (`resolveToolset`): no registry carries them into a request. */
+/** The five tools the daemon hands a turn itself (`resolveToolset`): no registry carries them into a request. */
 function daemonHanded() {
   return {
     missionTools: { ...createMissionTools(stub as never), work: createWorkTool(stub as never) },
     scheduleTool: createScheduleTool({ chats: () => ({ chats: [], othersGateways: [] }), store: stub as never, timezone: () => "UTC", agentExists: () => true, post: async () => true }),
     personaTool: createPersonaTool({ files: stub as never }),
+    // Every agent that holds a file tool holds `folder`, and its harness says the ask in a line.
+    folderTool: createFolderTool(stub as never),
   };
 }
 

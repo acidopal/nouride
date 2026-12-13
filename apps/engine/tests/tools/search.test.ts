@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import {writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { ensureDir, removePath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
@@ -122,6 +122,19 @@ describe("grep", () => {
     // The file in `outside` contains the same pattern, so a leak here would show up as a match.
     const result = await grepTool.execute({ pattern: "must never be found" }, ctx());
     expect(result.content).toContain("No matches");
+  });
+
+  test("never through a link out of the folder, to a file or to a folder", async () => {
+    // A person's folder given to an agent can hold a link to anywhere its owner reads.
+    ensureDir(join(outside, "deep"));
+    writeFileSync(join(outside, "deep", "more.md"), "TODO: this must never be found either\n");
+    symlinkSync(join(outside, "secret.md"), join(root, "docs", "linked.md"));
+    symlinkSync(join(outside, "deep"), join(root, "docs", "linked-folder"));
+    const found = await grepTool.execute({ pattern: "must never be found" }, ctx());
+    expect(found.content).toContain("No matches");
+    const listed = await globTool.execute({ pattern: "**/*.md" }, ctx());
+    expect(listed.content).not.toContain("linked");
+    expect(readTool.execute({ path: join(root, "docs", "linked.md") }, ctx())).rejects.toThrow("path escapes workspace");
   });
 
   test("an invalid regex is a result, not a throw", async () => {

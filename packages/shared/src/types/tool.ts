@@ -437,6 +437,12 @@ export type HardlineClass =
    */
   | "persona"
   /**
+   * A folder on this machine outside the agent's own given to it, to read and write or to read (`folder`, `nouride agent
+   * folder add|rm`): its user is let into it by the root helper. Asked at every level, `trusted` too, and answered in a
+   * chat by an admin only: an agent asking for one widens its own reach through root.
+   */
+  | "folder"
+  /**
    * Who People says a person is changed through this daemon's own CLI (0.8.9): `nouride people set|remove`, and
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.

@@ -25,6 +25,22 @@ describe("the CLI's own verbs, run by an agent", () => {
     expect(gated(["access", "mode", "open"])).toBe(true);
   });
 
+  test("which of an agent's commands get a saved secret is its config.toml: giving and taking are asked, listing is not", () => {
+    // An agent that needs a key already in the store asks for it with the command, and a person answers: without the
+    // command it asked its person, in a paragraph, to press a menu that did not exist.
+    for (const args of [["secret", "give", "nougate_nix", "--to", "nouva", "--only", "curl,gh"], ["secrets", "give", "x", "--to=nix"], ["secret", "take", "nougate_nix", "--from", "nouva"], ["--json", "secret", "take", "x", "--from", "nix"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "config" });
+    }
+    expect(classifyHardline(["nouride", "secret", "give", "x", "--to", "nix"])?.reason).toBe("changes which of an agent's commands get a saved secret, in its config.toml");
+    expect(classifyHardline(["nouride", "secret", "list"])).toBeNull();
+  });
+
+  test("importing a file of secrets is on the list as setting one is, under either name", () => {
+    for (const args of [["secret", "import", ".env"], ["secrets", "import", "--stdin", "--as", "env"], ["--json", "secret", "import", "id_rsa"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "secret" });
+    }
+  });
+
   test("putting an agent to sleep or waking it reaches a person, under either name — an agent does not silence another (0.8.0)", () => {
     for (const action of ["sleep", "wake", "pause", "resume"]) expect({ action, gated: gated(["agent", action, "nox"]) }).toEqual({ action, gated: true });
     expect(gated(["agent", "reload", "nox"])).toBe(false);
@@ -74,7 +90,7 @@ describe("the CLI's own verbs, run by an agent", () => {
   });
 
   test("and the verbs that only read stay ordinary — a gate on reading is one an operator switches off", () => {
-    for (const args of [["approvals"], ["approvals", "list"], ["access"], ["access", "pending"], ["access", "mode"], ["access", "list"]]) {
+    for (const args of [["approvals"], ["approvals", "list"], ["access"], ["access", "pending"], ["access", "mode"], ["access", "list"], ["artifact", "link", "a/index.html"], ["artifact", "check", "a/index.html"], ["artifacts", "link", "a/index.html"]]) {
       expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
     }
   });

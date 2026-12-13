@@ -5,10 +5,10 @@
 
 import { newToolsFor } from "@/modules/setup/tools-shown.ts";
 import { identityLine } from "@/modules/router/agent-mentions.ts";
-import { tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
-import { statFile } from "@nouride/runtime";
+import { folderReach } from "@nouride/runtime";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
 import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusPayload } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -205,6 +205,10 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
             {
               own: (tier === "small" ? agent.config.llm.smallModel : agent.config.llm.highModel) ?? null,
               inherits: tierModel({ provider: agent.config.llm.provider, model: agent.config.llm.model }, deps.ctx.config.llm.defaults, tier),
+              effort: {
+                own: (tier === "small" ? agent.config.llm.smallEffort : agent.config.llm.highEffort) ?? null,
+                inherits: tierEffort({}, deps.ctx.config.llm.defaults, tier) ?? agent.config.llm.effort ?? null,
+              },
             },
           ]),
         ) as NonNullable<AgentSummary["tiers"]>,
@@ -252,10 +256,11 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         // Resolved and checked, so `doctor` can report a root that does not exist. A missing root is
         // silent at every other layer: the agent starts, the tools work, and every path inside it is
         // simply refused — which reads as the agent being broken rather than the config being wrong.
-        workspaceRoots: agent.config.workspaceRoots.map((root) => ({
-          path: root,
-          exists: statFile(root)?.isDirectory === true,
-        })),
+        // "Not there" only where it is not: a folder behind a home Nouride's own user may not pass is there.
+        workspaceRoots: [
+          ...agent.config.workspaceRoots.map((root) => ({ path: root, exists: folderReach(root) !== "missing" })),
+          ...agent.config.workspaceReadOnlyRoots.map((root) => ({ path: root, exists: folderReach(root) !== "missing", readOnly: true })),
+        ],
       })),
       failures: deps.registry.loadFailures(),
       providers: deps.providers.available(),

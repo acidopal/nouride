@@ -68,6 +68,9 @@ export class SettingsService {
   async setSecret(...args: Rest<typeof secrets.setSecret>): ReturnType<typeof secrets.setSecret> {
     return await secrets.setSecret(this.deps, ...args);
   }
+  async importSecrets(...args: Rest<typeof secrets.importSecrets>): ReturnType<typeof secrets.importSecrets> {
+    return await secrets.importSecrets(this.deps, ...args);
+  }
 
   async changeSecretFields(...args: Rest<typeof secrets.changeSecretFields>): ReturnType<typeof secrets.changeSecretFields> {
     return await secrets.changeSecretFields(this.deps, ...args);
@@ -76,6 +79,14 @@ export class SettingsService {
   /** Whether the store is encrypted, and where its key is. Never the key. */
   secretLock(): ReturnType<typeof secrets.secretLock> {
     return secrets.secretLock(this.deps);
+  }
+
+  async giveSecret(...args: Rest<typeof secrets.giveSecret>): ReturnType<typeof secrets.giveSecret> {
+    return await secrets.giveSecret(this.deps, ...args);
+  }
+
+  async takeSecret(...args: Rest<typeof secrets.takeSecret>): ReturnType<typeof secrets.takeSecret> {
+    return await secrets.takeSecret(this.deps, ...args);
   }
 
   async deleteSecret(...args: Rest<typeof secrets.deleteSecret>): Promise<boolean> {

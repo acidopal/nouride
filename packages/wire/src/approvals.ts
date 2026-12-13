@@ -28,6 +28,8 @@ export interface ApprovalRequest {
   /** Whether `allow-always` would do anything. A button that is silently downgraded teaches distrust. */
   grantable?: boolean;
   reason?: string;
+  /** The entry of the fixed list it was asked under: a `folder` question is its own sentence, said once. */
+  hardlineClass?: string;
   requestedAt: number;
   timeoutMs: number;
   /** Not asked in its chat yet: it waits behind the question shown there, one at a time. Answerable here all the same. */

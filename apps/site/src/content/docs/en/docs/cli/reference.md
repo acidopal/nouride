@@ -164,6 +164,9 @@ nouride agent internal <id>       # its model answers it again
 nouride agent delete <id>         # for good, after its id is typed: what makes it run goes, its chats and memories stay
 nouride agent skill-root add <id> <path>   # it takes the skills in that project's .agents/skills as its own
 nouride agent skill-root rm  <id> <path>
+nouride agent folder add <id> <path> [--read-only]   # a folder it works in beside its own, let in where it is its own user
+nouride agent folder rm  <id> <path>                 # taken away, its rights with it
+nouride agent folder list <id>                       # its folders, and whether each reaches
 nouride acp [--agent <id>]        # an agent in Zed or another ACP editor; the editor runs this
 ```
 
@@ -279,6 +282,23 @@ password. An admin sees each one on the dashboard's Users page and takes it off 
 the session the app is using. `nouride users reset` removes them with the accounts; changing a password
 leaves them.
 
+## Artifacts
+
+```bash
+nouride artifact link <path>     # an agent's HTML page in its own folder: its dashboard page's link
+nouride artifact check <path>    # the engine's check of it: one file, no fetch, its words its own
+```
+
+An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'
+convention (0.8.64). `link` prints its page's link on the dashboard, where a person sees it at a desktop's and a
+phone's width and changes its words; it gives the page's words their ids first, so the first open writes nothing, and
+says what the check found. Without `[dashboard] public_url` there is no link to send: it says so and prints the page's
+path. `check` says what does not work on an artifact's page (a script that fetches, content from another host, a
+`<canvas>`, an element left for a script to fill, a `data-computed` script that is not there): findings, never a
+refusal. Run by an agent through its `nouride` tool, the agent is the one the tool names and the path is in its own
+folder; there is no flag for another agent. From a terminal, give the page's whole path. `artifacts` is the same
+command.
+
 ## Providers and secrets
 
 ```bash
@@ -289,6 +309,7 @@ nouride provider rm <name>
 nouride secret [list]             # names and what each is for: values are never printed
 nouride secret set <name> --stdin [--field name=text]
 nouride secret field <name> name=text [--remove name]
+nouride secret import <file> [--prefix p_] [--replace] [--yes]   # a .env or a key file: names shown, stored with --yes
 nouride secret rm <name>
 nouride secret seal --stdin       # the backup passphrase: config snapshots hold the secrets, sealed to it
 nouride secret seal --off         # keep the secrets out of the snapshots
@@ -303,6 +324,17 @@ every agent's `exec_secrets` too, unless the environment still sets it.
 
 `--value <v>` exists, and so do `--key` and `--token`, and the CLI says what they cost: the value ends
 up in your shell history and in the audit log.
+
+`secret import <file>` (0.8.64) takes a file of credentials whole: a `.env` becomes one secret a key (a quoted value
+over several lines, a PEM key, is one secret with its line breaks), a key file (`id_rsa`, a `.pem`, `.npmrc`) one secret
+holding the whole file. Names are made lowercase (`CLOUDFLARE_API_KEY` is
+`cloudflare_api_key`, which a command still gets as `$CLOUDFLARE_API_KEY`), `--prefix` puts the same start on each.
+It first lists the names it would make, each with its line, and what it refused and why (never a value); `--yes`
+stores them. A name the store has is kept unless `--replace` is given. Each imported secret says where it came from
+(`source`, `imported`). `--stdin --as env|file` reads the file from stdin. The Secrets page has the same as
+**Import**, and Files offers it for a file refused as a credential. Only a person imports: an agent is refused, since
+it could move another agent's or a project's credentials into the store. Nothing imported reaches a command until a
+pack's `exec_secrets` or a grant names it.
 
 `--field` and `secret field` (0.8.19) say what a secret is for: its site, the username or email it goes with, what
 uses it, under names of your own. `--field` repeats, one per field; `secret field` sets several at once and `--remove`
@@ -546,7 +578,7 @@ it only as the orchestrator, through the `nouride` tool, and it asks a person ev
 
 ```bash
 nouride service status                         # which supervisor this process runs under
-nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged]
+nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
 nouride service uninstall [--kind systemd|launchd|procd]   # prints how to remove it
 nouride service diff                           # the installed unit against the one this version writes
 ```
@@ -564,3 +596,6 @@ directive. An update replaces the binary, never the unit: re-run `install.sh` to
 
 It refuses to generate a unit that runs as **root**, unless you pass `--privileged`: that drops the
 systemd sandbox so the agent can manage this host, and is meant for a machine dedicated to it.
+`--agent-users` is what `install.sh` passes once the root helper runs each agent as its own user: the unit
+then writes to `/home`, where people keep the folders they give an agent, and keeps the service user's own
+home read-only. Without it `/home` is read-only to the service.

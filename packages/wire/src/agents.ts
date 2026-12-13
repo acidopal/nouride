@@ -10,6 +10,44 @@ export interface SkillRoot {
   skills: { name: string; description: string }[];
 }
 
+/** A folder an agent works in beside its own, and whether it reaches (`setup/folders.ts`). */
+export interface AgentFolder {
+  path: string;
+  access: "write" | "read";
+  state: "ready" | "opening" | "closed" | "privacy" | "missing" | "stray";
+  /** The state in a sentence, or null where it is ready. */
+  said: string | null;
+  /** The one way on from the card: let the agent in again, or look again after macOS's switch. */
+  fix: "grant" | "check" | null;
+}
+
+/** An agent's Folders card: its folders, how this install lets an agent in, and whether this person may change them. */
+export interface AgentFolders {
+  folders: AgentFolder[];
+  kind: "users" | "mac" | "container" | "shared";
+  editable: boolean;
+}
+
+/** A folder added, given again or taken away: what to say, and whether Nouride restarts once to open it. */
+export interface FolderChanged {
+  ok: true;
+  path: string;
+  access: "write" | "read";
+  said: string;
+  opens: boolean;
+  /** Folders of the agent's this one now holds, taken off the list. */
+  replaced: string[];
+}
+
+/** One folder of the host's, listed for the add sheet's browser as Nouride's own user sees it. */
+export interface FolderBrowse {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+  /** Why nothing is listed, where Nouride cannot look; null otherwise. */
+  said: string | null;
+}
+
 /**
  * The levels an agent's effort can be set to, in order. The dashboard offers them, so it keeps a list at runtime,
  * typed as this one: a level the daemon adds and the page lacks fails its typecheck.

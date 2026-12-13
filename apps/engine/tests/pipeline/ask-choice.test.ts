@@ -317,21 +317,23 @@ describe("what a press needs", () => {
 describe("the skills that ask a fixed choice before they start", () => {
   const skill = (name: string) => readFileSync(join(import.meta.dir, "../../../../content/skills", name, "SKILL.md"), "utf8").replace(/\s+/g, " ");
 
-  test("ask it with the tool when it is the one thing left, each choice short enough for a button, the open questions in the message", () => {
-    expect(skill("mockup-design")).toContain(
-      'When the form is the one thing left to ask, ask it with `ask_choice`: the question, and the four forms as its choices ("A link to open and click", "Pictures, desktop and phone", "Inside a phone and a laptop", "The HTML file"). Where the chat has buttons they press one, and they can still write "1 and 4". Questions with open answers stay in your message.',
-    );
-    expect(skill("slides")).toContain('When PDF or PowerPoint is the one thing left to ask, ask it with `ask_choice` ("PDF", "PowerPoint, to edit it"): where the chat has buttons they press one. Questions with open answers stay in your message.');
+  test("ask it with the tool when it is the one thing left, each choice short enough for a button", () => {
     expect(skill("motion-graphics")).toContain(
       'When where it is watched is the one thing left to ask, ask it with `ask_choice` ("A screen or YouTube (16:9)", "Reels, TikTok or Shorts (9:16)", "A feed post (4:5)"): where the chat has buttons they press one.',
     );
-    // Every choice they name fits a button.
-    for (const name of ["mockup-design", "slides", "motion-graphics"]) {
-      const said = skill(name);
-      const named = said.slice(said.indexOf("ask it with `ask_choice`"), said.indexOf("they press one"));
-      const choices = [...named.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
-      expect(choices.length).toBeGreaterThanOrEqual(2);
-      expect(choices.every((choice) => choice.length <= CHOICE_CHARS)).toBe(true);
-    }
+    // Every choice it names fits a button.
+    const said = skill("motion-graphics");
+    const named = said.slice(said.indexOf("ask it with `ask_choice`"), said.indexOf("they press one"));
+    const choices = [...named.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+    expect(choices.length).toBeGreaterThanOrEqual(2);
+    expect(choices.every((choice) => choice.length <= CHOICE_CHARS)).toBe(true);
+  });
+
+  test("a page's skills ask no form first: a mockup, a deck, a diagram and a chart are made at once, as a page, and the person turns it after", () => {
+    // Asked for a mockup, an agent asked how it should be delivered, and the page reached the dashboard only when the
+    // person asked where it was: the form is no question of theirs now. A diagram and a chart are pages too.
+    for (const name of ["mockup-design", "slides", "diagrams", "data-sheets"]) expect(skill(name), name).not.toContain("ask_choice");
+    expect(skill("diagrams")).toContain("Ask nothing before the first one: what the request leaves open you choose, and say what in a line.");
+    expect(skill("data-sheets")).toContain("Ask nothing about how to deliver it.");
   });
 });

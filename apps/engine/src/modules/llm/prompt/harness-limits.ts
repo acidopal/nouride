@@ -17,6 +17,31 @@ export const DASHBOARD_LINKS =
   "When the person asks about a mission, a schedule, an approval or anything else with a page on the dashboard, give the link your tool's result carries. Never write a dashboard address yourself; when a result has no link, there is none.";
 
 /**
+ * What the answer about something visual says: what it shows. Agents ended theirs with how the page got right ("two
+ * contrast findings fixed, the render found nothing measurable", "I checked the picture: no arrows cross"), in a
+ * diagram's answer after its skill said not to: the checks are their skills' way of working, and a person who asked
+ * for a picture reads a report of it. Said to every agent, in a model's harness, whole and compact, and a coding
+ * CLI's instruction. "That you checked it" is said outright: told "never how you made or checked it", an agent on a
+ * coding CLI still ended with "I checked the page at a desktop's and a phone's width, and it is tidy at both".
+ */
+export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made it or that you checked it";
+
+/**
+ * How an agent gets a folder of this machine's outside its own, in one line: the ask, and what it never asks of a
+ * person. Before it, an agent refused at a person's folder wrote paragraphs on changing its permissions with sudo.
+ */
+export const FOLDER_ASK =
+  "A folder outside these you need is asked for with `folder` (your file tools ask by themselves): a person answers once, and you go on. Never tell a person to run sudo, change its permissions or edit a file for it.";
+
+/**
+ * Whose a page's link is in a chat app, said to an agent that cannot make one (no `nouride` tool): the daemon's, under
+ * the reply (`pipeline/page-links.ts`). Told nothing, an agent wrote that it could not get the page's link from there,
+ * right over the daemon's own button for it. One wording for a model's harness, whole and compact, and a coding CLI's
+ * instruction.
+ */
+export const DAEMON_LINKS_PAGE = "the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.";
+
+/**
  * The language an agent works in, said once, in CONVERSATION and in a coding CLI's instructions (`external-agents/
  * instruction.ts`). Only memory, a helper's brief and a mission's goal had asked for English, so the rest followed the
  * person: on mission msn_53b16d, 32 of 37 blocks of text between steps and 13 of 13 thinking blocks were in the

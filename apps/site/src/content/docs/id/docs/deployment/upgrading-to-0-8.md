@@ -125,5 +125,5 @@ coba lagi.
 | Daemon gak mau jalan, dan log-nya bilang `install 0.8.0 first` | Ada langkah yang kelewat. Jalankan versi yang dia sebut, sekali. |
 | Satu agent gak jalan | Pack-nya masih punya bentuk lama atau key yang gak dia terima. `nouride config check` menyebut file dan barisnya. |
 | Server MCP stdio bilang belum login | Login-nya dulu ada di folder rumah daemon. Login ulang untuk agent itu, atau pakai `env_secrets`. |
-| Perintah agent gak bisa menulis ke tempat yang dulu bisa | Sekarang dia jalan sebagai user sendiri. Tambahkan folder itu ke `[workspace] roots` di pack-nya, atau, untuk program yang dipakai semua agent, install lewat `nouride tools run`. |
+| Perintah agent gak bisa menulis ke tempat yang dulu bisa | Sekarang dia jalan sebagai user sendiri. Beri dia folder itu: Agents → agent-nya → Workspace → Folders → Add a folder, atau `nouride agent folder add <id> <path>` (sejak 0.8.64; sebelumnya folder itu masuk `[workspace] roots` di pack-nya dan user-nya gak punya hak di sana). Untuk program yang dipakai semua agent, install lewat `nouride tools run`. |
 | Gak ada CLI coding yang ditawarkan di New Agent | Perintah agent di box ini cuma boleh memakai kurang dari 512 MiB. `nouride doctor` bilang berapa batasnya. |

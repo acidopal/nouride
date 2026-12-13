@@ -7,7 +7,7 @@
  * left out: it is a question the look puts about an action, not a kind of action a turn could be told to avoid.
  */
 export const EVERY_LEVEL_ASKS =
-  "installing a program for every agent, changing your own persona, and changing who People says a person is";
+  "installing a program for every agent, changing your own persona, giving yourself a folder outside your own, and changing who People says a person is";
 
 /**
  * What `balanced` still asks a human (`BALANCED_ASKS` in `@nouride/policy`), as the model reads it. The daemon's own

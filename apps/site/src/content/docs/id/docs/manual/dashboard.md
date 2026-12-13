@@ -386,6 +386,49 @@ Berkas dibuka, diunduh, dan dihapus di sana seperti di Files, dan apa pun yang m
 ditampilkan. Yang bukan admin gak punya ketiganya. Kalau sebuah install menyimpan workspace-nya di luar folder Nouride
 sendiri, halamannya bilang workspace itu gak bisa dilihat dari sini.
 
+Admin juga bisa menaruh berkas di sana dari perangkat yang dipegang (0.8.64): **Upload** di samping path folder, yang
+membuka pemilih berkas perangkat, atau seret dan lepas ke daftar dari komputer. Berkas masuk ke `shared` dan folder di
+dalamnya, dan ke folder milik sebuah agent di `private` beserta folder di dalamnya; di tempat lain tombolnya mati
+beserta alasannya, termasuk workspace itu sendiri dan `private`. Berkas di folder sebuah agent menjadi milik agent itu,
+seolah ia yang menulisnya, jadi perintahnya bisa mengubah atau menghapusnya; berkas di `shared` bisa dibaca dan diubah
+semua agent. Nama yang sudah ada gak pernah ditimpa tanpa ditanya: halamannya bertanya sekali untuk semuanya, dengan
+**Keep both**, **Replace** atau **Skip** untuk tiap berkas, dan berkas yang ditimpa hilang. Berkas yang namanya
+tampak seperti kredensial (`.env`, sebuah key) gak ditaruh di sana: simpan di halaman **Secrets** saja. Paling banyak
+sepuluh berkas sekaligus, masing-masing sampai 100 MB. Agent-nya gak diberi tahu: bilang ke dia, atau minta dia
+melihatnya.
+
+### Halaman artifact
+
+Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
+kebiasaan skill-nya (0.8.64). Halamannya di dashboard, `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame
+sandbox yang sama dengan preview lain, selebar desktop atau ponsel (390 px) lewat satu tombol. Gambar di sebelahnya
+(`logo.png`) dimasukkan ke halaman; hal lain yang disebutnya gak diambil.
+
+**Edit** bikin kata-katanya bisa diubah langsung: tekan judul, paragraf, harga, label tombol, lalu ketik. Label di
+grafik SVG membuka kotak kecil di atasnya. Yang berubah cuma kata-kata: gak pernah tag, gambar, link, atau tata letak,
+dan script halaman itu sendiri gak jalan selama diedit. **Save** menulis kata-kata baru ke file sebagai agent itu,
+sisanya tetap sama persis per byte, dan menambah satu baris per perubahan ke `changes.jsonl` di sebelahnya (siapa,
+kapan, kata sebelum dan sesudah), yang dibaca agent sebelum ia mengubah halaman itu lagi. Kalau agent sudah mengubah
+kata yang sama di antaranya, gak ada yang disimpan dan halaman menampilkan isinya sekarang, dengan kata-katamu di
+sebelahnya. Angka yang dihitung script agent bilang begitu sebelum kamu mengubahnya: yang berubah kata di halaman,
+bukan datanya. Kata yang memuat secret yang tersimpan disembunyikan dan gak bisa diedit.
+
+Sebuah percakapan menyimpan satu **artifact aktif**: halaman yang terakhir ditulis agent di sana, atau di-link dengan
+`nouride artifact link`, atau yang kamu pilih. Chat menampilkannya di bawah header-nya (**Active artifact: menu**,
+dengan **Open**, dan menu untuk pindah ke halaman lain milik agent itu atau mengosongkannya), dan agent diberi tahu
+di setiap pesan, jadi "ganti judulnya" gak perlu menyebut file. Aplikasi chat lain gak punya baris itu: `/status`
+yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari percakapan dengan sendirinya.
+
+Semua yang visual yang dibuat agent buat kamu (mockup, desain, diagram, chart, slide) jadi halaman seperti ini, dengan
+kartu di bawah jawabannya di chat dashboard. Di Telegram, Discord dan WhatsApp, yang gak menggambar kartu, agent
+mengirim gambar halamannya dan link-nya, dan Nouride menambahkan **Open page** di bawah jawaban yang langkahnya menulis
+halaman, apa pun yang dikatakan agent: tombol di Telegram dan Discord, satu baris di WhatsApp. Itu membuka halamannya
+layar penuh, dengan chat itu di sampingnya. Ini cuma ada kalau `[dashboard] public_url` diisi, dan di chat pribadi cuma
+buat yang punya akun dashboard, sama seperti setiap link dashboard yang Nouride kasih di chat.
+
+Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang masuk membuka dan mengedit isi folder
+`artifacts` agent yang sedang aktif; viewer cuma melihat tanpa mengedit.
+
 ### Settings, untuk semua agent
 
 **Agents → Settings** memuat yang berlaku untuk semua agent: boleh atau gak pengirim baru minta masuk,
@@ -465,9 +508,16 @@ menurut namanya, misalnya berkas memory agent, beserta seberapa banyak percakapa
 Buka folder dengan menekannya, dan kembali lewat jejak di atas atau tombol Back browser. Di jendela lebar, daftar dan
 berkas yang terbuka digulir di dalam kartunya, jadi jejak dan tombolnya tetap di tempat; di ponsel halamannya yang
 digulir. Berkas terbuka sesuai jenisnya: halaman markdown sebagai halaman (**Show its source** untuk teks aslinya),
-kode dengan warnanya dan tombol **Copy**, gambar sebagai gambar, video atau suara di pemutar. PDF punya **Open it**,
-yang membukanya di pembaca PDF browser, di tab sendiri. Yang lain bilang apa jenisnya, dengan **Download** di
-tengahnya.
+kode dengan warnanya dan tombol **Copy**, gambar sebagai gambar, video atau suara di pemutar. PDF digambar di
+halaman itu oleh pembaca PDF browser kamu sendiri (0.8.64; sebelumnya terbuka di tab sendiri). Kalau browsernya gak
+punya pembaca PDF, seperti di kebanyakan HP, **Open it** menyerahkan PDF-nya ke perangkat. Yang lain bilang apa
+jenisnya, dengan **Download** di tengahnya.
+
+**File terbuka di satu halaman dashboard, gak pernah di tab baru** (0.8.64). File di chat, **open** pada gambar, dan
+halaman HTML semuanya terbuka di satu halaman: **Back**, nama file, ukurannya dan **Download** di atas, lalu filenya di
+bawah, seperti Files menampilkannya. **Back** kembali ke tempat kamu tadi, atau ke Home kalau alamatnya kamu buka
+langsung. Di aplikasi desktop Nouride Home, yang cuma punya satu jendela, file dulu mengambil alih jendelanya tanpa
+jalan kembali. Link ke luar Nouride tetap terbuka di tab baru.
 
 **Download** menyimpan salinan berkas yang terbuka ke komputermu, apa adanya. Berkas teks yang panjang dibaca seluruhnya
 dulu, jadi log yang besar butuh sebentar.
@@ -688,7 +738,7 @@ kali sebuah halaman memuat diagram.
 
 **Halaman HTML** (0.8.39). Blok `html` di sebuah balasan digambar di chat sebagai halamannya, setelah balasannya
 selesai: di dalam balasan itu sendiri, setinggi halamannya sampai batas tertentu, dengan pilihan **Preview** dan **Code**
-di kepalanya dan link yang membukanya di tab sendiri. HTML yang ditulis agent langsung di balasannya, tanpa blok
+di kepalanya dan link yang membukanya di halaman sendiri di dashboard. HTML yang ditulis agent langsung di balasannya, tanpa blok
 kode, juga jadi blok seperti itu. File `.html` di Files dan Workspace punya **Preview**, yang membuka halamannya di
 atas dashboard saat kamu tekan. Halaman itu milik agent, jadi dipisahkan dari Nouride. Script-nya sendiri jalan. Ia gak
 bisa membaca login kamu atau dashboard di sekitarnya, gak bisa menghubungi Nouride atau internet, dan gak bisa membuka

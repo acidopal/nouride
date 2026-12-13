@@ -246,6 +246,19 @@ describe("messageEvent", () => {
     });
   });
 
+  test("a message WhatsApp marks forwarded says so, on whichever content carries the mark; one not marked says nothing", () => {
+    const forwarded = { isForwarded: true, forwardingScore: 1 };
+    const text = message({ extendedTextMessage: { text: "Oke Kak, aku cek dulu ya", contextInfo: forwarded } }, { remoteJid: GROUP, participant: MEMBER });
+    expect(messageEvent(text, incoming(text)!, []).forwarded).toBe(true);
+    const photo = message({ imageMessage: { caption: "ini fotonya", mimetype: "image/jpeg", contextInfo: forwarded } }, { remoteJid: GROUP, participant: MEMBER });
+    expect(messageEvent(photo, incoming(photo)!, []).forwarded).toBe(true);
+    // A reply carries `contextInfo` too, and is the sender's own words.
+    const reply = message({ extendedTextMessage: { text: "setuju", contextInfo: { stanzaId: "Q1", isForwarded: false } } }, { remoteJid: GROUP, participant: MEMBER });
+    expect("forwarded" in messageEvent(reply, incoming(reply)!, [])).toBe(false);
+    const plain = message({ conversation: "halo" });
+    expect("forwarded" in messageEvent(plain, incoming(plain)!, [])).toBe(false);
+  });
+
   test("the media saved for it travels with it", () => {
     const m = message({ imageMessage: { caption: "look", mimetype: "image/png" } });
     const media = { path: "/media/a.png", mimeType: "image/png", kind: "image", caption: "look" };

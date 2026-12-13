@@ -29,6 +29,7 @@ export function keepPersonMessage(deps: Pick<PipelineDeps, "memory">, envelope: 
     text: envelope.text,
     by: { person: envelope.senderId, ...(envelope.senderName ? { name: envelope.senderName } : {}) },
     ...(agentId ? { with: agentId } : {}),
+    ...(envelope.forwarded ? { forwarded: true } : {}),
   });
 }
 

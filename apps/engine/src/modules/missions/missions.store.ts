@@ -13,7 +13,7 @@
 
 import type { SqliteDb } from "@nouride/runtime";
 import { newId, type Port } from "@nouride/shared";
-import type { MissionStatus, MissionWaitKind } from "@nouride/wire";
+import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
 import type { Answered, Mission, Told } from "./types.ts";
 
 interface Row {
@@ -68,6 +68,7 @@ interface Row {
   ended_at: number | null;
   paused_by: string | null;
   paused_by_agent: string | null;
+  after_id: string | null;
 }
 
 /** Every column, written whole — `toRow` gives the values in this order. */
@@ -76,8 +77,8 @@ const UPSERT = `INSERT INTO missions (
   wait_kind, reason, report, files, last_check, answers, workdir, parent_id, untrusted, job_id, request, reviewed,
   limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, warned_at,
   followed_up_at, progress_at, progress_done, nudged_at, created_at, started_at, updated_at, ended_at, branch, told,
-  summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent, after_id
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   agent_id = excluded.agent_id, started_by = excluded.started_by, by_agent = excluded.by_agent,
   gateway_id = excluded.gateway_id, chat_id = excluded.chat_id, goal = excluded.goal, checks = excluded.checks,
@@ -94,12 +95,22 @@ ON CONFLICT(id) DO UPDATE SET
   ended_at = excluded.ended_at, branch = excluded.branch, told = excluded.told, summary = excluded.summary,
   cli_turns = excluded.cli_turns, cli_unreported = excluded.cli_unreported, helpers_since = excluded.helpers_since,
   owner = excluded.owner, title = excluded.title, paused_by = excluded.paused_by,
-  paused_by_agent = excluded.paused_by_agent`;
+  paused_by_agent = excluded.paused_by_agent, after_id = excluded.after_id`;
 
 /** A list that must parse to strings — read back from a JSON column this store wrote. */
 function strings(text: string): string[] {
   const value: unknown = JSON.parse(text);
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+}
+
+/** Its handed-back files, as this store wrote them: each a path and whether it is sent. */
+function filesOf(text: string): MissionFile[] {
+  const value: unknown = JSON.parse(text);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    const one = entry as Partial<MissionFile> | null;
+    return one && typeof one.path === "string" ? [{ path: one.path, send: one.send === true }] : [];
+  });
 }
 
 function answered(text: string): Answered[] {
@@ -154,13 +165,14 @@ function fromRow(row: Row): Mission {
     pausedByAgent: row.paused_by_agent,
     report: row.report,
     summary: row.summary,
-    files: strings(row.files),
+    files: filesOf(row.files),
     lastCheck: row.last_check,
     answers: answered(row.answers),
     told: told(row.told),
     workdir: row.workdir,
     branch: row.branch,
     parentId: row.parent_id,
+    after: row.after_id,
     untrusted: row.untrusted === 1,
     jobId: row.job_id,
     request: row.request,
@@ -197,7 +209,7 @@ function toRow(mission: Mission): unknown[] {
     mission.waitingSince, mission.warnedAt, mission.followedUpAt, mission.progressAt, mission.progressDone,
     mission.nudgedAt, mission.createdAt, mission.startedAt, mission.updatedAt, mission.endedAt, mission.branch,
     JSON.stringify(mission.told), mission.summary, mission.cliTurns, mission.cliUnreported, mission.helpersSince,
-    mission.owner, mission.title, mission.pausedBy, mission.pausedByAgent,
+    mission.owner, mission.title, mission.pausedBy, mission.pausedByAgent, mission.after,
   ];
 }
 

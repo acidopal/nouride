@@ -373,6 +373,47 @@ Files open, download and delete there as they do in Files, and what holds a cred
 Anyone who is not an admin has none of the three. Where an install keeps its workspace outside Nouride's own folder,
 the pages say it cannot be looked through here.
 
+An admin can also put files there from the device in hand (0.8.64): **Upload** beside the folder's path, which opens
+the device's file picker, or a drop onto the listing from a computer. Files go into `shared` and any folder in it, and
+into an agent's own folder in `private` and any folder in it; the button is off with the reason anywhere else, the
+workspace itself and `private` included. A file in an agent's folder is that agent's own, as if it had written it, so
+its commands can change or delete it; one in `shared` can be read and edited by every agent. A name already there is
+never replaced without asking: the page asks once for all of them, with **Keep both**, **Replace** or **Skip** for
+each, and a replaced file is gone. A file whose name looks like a credential (`.env`, a key) is not put there: keep
+it on the **Secrets** page instead. Up to ten files at a time, each up to 100 MB. The agent is not told: tell it, or
+ask it to look.
+
+### An artifact's page
+
+An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'
+convention (0.8.64). Its page on the dashboard, `/dashboard/artifacts/<agent>/<path>`, shows it in the same sandboxed
+frame as any preview, at a desktop's width or a phone's (390 px) by a switch. Pictures beside it (`logo.png`) are put
+into the page; nothing else it names is fetched.
+
+**Edit** makes its words editable in place: press a heading, a paragraph, a price, a button's label, and type. An SVG
+chart's label opens a small box over it. Only words change: never a tag, a picture, a link or the layout, and the page's
+own scripts do not run while it is edited. **Save** writes the new words into the file as the agent, keeping the rest
+of it byte for byte, and adds a line per change to `changes.jsonl` beside it (who, when, the words before and after),
+which the agent reads before it changes the page again. If the agent changed the same words meanwhile, nothing is saved
+and the page shows what it says now, with your words beside it. A figure an agent's script computed says so before you
+change it: the change is to the page's words, not the data. Words that hold a stored secret are hidden and not editable.
+
+A conversation keeps one **active artifact**: the page the agent last wrote there, or linked with `nouride artifact
+link`, or the one you picked. The chat shows it under its header (**Active artifact: menu**, with **Open**, and a menu
+to switch to another of the agent's pages or clear it), and the agent is told it with each message, so "change the
+headline" needs no file named. Other chat apps have no such line: `/status` names it. A page deleted or moved is
+dropped from the conversation by itself.
+
+Anything visual an agent makes for you (a mockup, a design, a diagram, a chart, slides) is such a page, with a card
+under its answer in the dashboard's chat. In Telegram, Discord and WhatsApp, where no card is drawn, the agent sends
+the page's pictures and its link, and Nouride adds **Open page** under an answer whose steps wrote one, whatever the
+agent said: a button on Telegram and Discord, a line on WhatsApp. It opens the page full screen, with that chat beside
+it. It is there only where `[dashboard] public_url` is set, and in a private chat only for someone who has a dashboard
+account, as every dashboard link Nouride gives in a chat.
+
+An admin opens any `.html` in an agent's folder this way. Anyone else signed in opens and edits what is in an agent's
+`artifacts` folder, for an agent that is on; a viewer looks without editing.
+
 ### Settings, for every agent
 
 **Agents → Settings** holds what applies to every agent: whether new senders may ask to be let in,
@@ -450,8 +491,15 @@ file, with how much conversation is written again. Search the Daemon tab for `ca
 a folder with a press, and go back with the path at the top or your browser's Back. On a wide window the list and an
 open file scroll inside the card, so the path and the buttons stay where they are; on a phone the page scrolls. A file
 opens as what it is: a page of markdown as a page (**Show its source** for the text itself), code in its colours with
-**Copy**, a picture as a picture, a video or a sound in a player. A PDF has **Open it**, which opens it in your
-browser's reader in a tab of its own. Anything else says what it is, with **Download** in its middle.
+**Copy**, a picture as a picture, a video or a sound in a player. A PDF is drawn in the page by your browser's own
+reader (0.8.64; it opened in a tab of its own). Where the browser has no reader, on most phones, **Open it** hands the
+PDF to the device. Anything else says what it is, with **Download** in its middle.
+
+**A file opens on a page of the dashboard, never in a new tab** (0.8.64). A file in a chat, a picture's **open**, and a
+page of HTML each open on one page: **Back**, the file's name, its size and **Download** at the top, and the file under
+them as Files shows it. **Back** returns to where you were, or to Home when you opened the address by itself. In
+Nouride Home's desktop app, which keeps one window, a file used to take the window with no way back. A link to
+anywhere outside Nouride still opens in a new tab.
 
 **Download** keeps a copy of the open file on your own computer, as it is. A long text file is read through first,
 which takes a moment for a large log.
@@ -664,7 +712,7 @@ a page holds a diagram.
 
 **A page of HTML** (0.8.39). An `html` block of a reply is drawn in the chat as the page it is, once the reply is
 over: in the reply itself, as tall as the page up to a limit, with a switch between **Preview** and **Code** on its head
-and a link that opens it in a tab of its own. HTML an agent wrote straight into its reply, with no code block around
+and a link that opens it on a page of its own in the dashboard. HTML an agent wrote straight into its reply, with no code block around
 it, is such a block too. An `.html` file in Files and the Workspace has **Preview**, which opens the page over the
 dashboard when you press it. The page is an agent's, so it is held apart from Nouride. Its own scripts run. It cannot
 read your sign-in or the dashboard around it, cannot reach Nouride or the internet, and cannot open a window or send

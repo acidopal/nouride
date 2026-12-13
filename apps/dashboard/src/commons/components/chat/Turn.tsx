@@ -6,6 +6,8 @@
  * disagreed the moment the page reloaded.
  */
 
+import { ArtifactCard, type PageWritten } from "@/commons/components/artifacts/ArtifactCard";
+import { artifactOfPage } from "@/commons/components/artifacts/beside";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
@@ -263,7 +265,7 @@ export function TurnView({
           sessionId={turn.sessionId ?? sessionId}
           files={(turn.attachments ?? []).filter((file) => file.direction === "out")}
         />
-        <MadePages steps={turn.steps} />
+        <MadePages steps={turn.steps} sessionId={turn.sessionId ?? sessionId} when={turn.endedAt ?? turn.startedAt} />
         {(turn.question?.text ?? content) && (
           <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
             <CopyButton text={turn.question?.text ?? content} className={COPY_CLASS} />
@@ -301,18 +303,38 @@ function ShowEdit({ id }: { id: string }) {
 }
 
 /**
+ * What the card says its turn did to the page, by the tools that wrote it there: a write made it, an edit changed it,
+ * and a command (Claude Code's `cat > …`) says neither, so the card said "Changed" of a page it had just made.
+ */
+function pageWritten(tools: readonly string[]): PageWritten {
+  if (tools.includes("write")) return "Made";
+  return tools.some((tool) => tool === "edit" || tool === "multi_edit") ? "Changed" : "Written";
+}
+
+/**
  * What the turn made or changed that has a page of its own (`tool_done.page`: an automation proposed, a mission
  * started), one press away under the answer. The page is the daemon's word, not read out of the agent's: an agent
  * that forgot to say where it put something still leaves a way to it. In the chat that floats over a page the link
  * opens under the chat, which stays.
  */
-function MadePages({ steps }: { steps: TurnStep[] }) {
-  const pages = [...new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.page ? [step.page] : [])))];
+function MadePages({ steps, sessionId, when }: { steps: TurnStep[]; sessionId: string; when: number }) {
+  const all = [...new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.page ? [step.page] : [])))];
+  // An artifact's page is a card of its own: what it is, made or changed, and Open beside the chat (`ArtifactCard`).
+  const artifacts = all.flatMap((page) => {
+    const at = artifactOfPage(page);
+    return at ? [{ page, at, how: pageWritten(steps.flatMap((step) => (step.kind === "tool_done" && step.page === page ? [step.name?.toLowerCase() ?? ""] : []))) }] : [];
+  });
+  const pages = all.filter((page) => !artifacts.some((one) => one.page === page));
   // A change it wrote to what the page under the chat holds open: its last one, since each is written over the one before.
   const edit = steps.flatMap((step) => (step.kind === "tool_done" && step.liveEdit ? [step.liveEdit] : [])).at(-1);
-  if (pages.length === 0 && !edit) return null;
+  if (pages.length === 0 && !edit && artifacts.length === 0) return null;
+  // The reply's width and no more: under an answer its column draws each thing as wide as its words, and a card with a
+  // long title went past the chat beside a page, and past a phone's screen, its Open out of reach.
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex w-full min-w-0 flex-wrap gap-2" data-made-pages>
+      {artifacts.map((one) => (
+        <ArtifactCard key={one.page} at={one.at} how={one.how} when={when} sessionId={sessionId} />
+      ))}
       {edit ? <ShowEdit id={edit} /> : null}
       {pages.map((page) => (
         // A path the daemon handed over, which no route's type knows.
@@ -467,7 +489,7 @@ export function LiveTurnView({
           </>
         )}
         {/* As soon as the call that made it is done, before the answer says so. */}
-        <MadePages steps={turn.steps} />
+        <MadePages steps={turn.steps} sessionId={turn.sessionId ?? sessionId} when={turn.endedAt ?? turn.startedAt} />
       </AgentReply>
     </div>
   );

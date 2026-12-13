@@ -4,16 +4,18 @@
  *
  *   GET  /missions                      the list, *needs you* first, then working, then the rest — each with its checklist's count
  *   GET  /missions/:id                  one mission, with its checklist, its parked approvals and its conversation's id
- *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir? }
+ *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir?, after? }
  *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, outside? } — what a person says to it; accept with
  *                                       `outside` closes it as done outside its checks, the note saying where (0.8.7)
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
+ *   POST /missions/:id/model            { model } — the model it works on, picked by a person (`mission-model.ts`)
  *   DELETE /missions/:id[?force=1]      an ended mission gone: its record, its conversation, its own folder (0.8.13)
  *
  * Limits are not set here: they are `[missions]`, a person's from the settings, never an agent's.
  */
 
 import type { MissionDetail, MissionView } from "@nouride/wire";
+import { relative } from "@nouride/runtime";
 import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import type { DraftChange } from "@/modules/missions/drafts.ts";
@@ -27,9 +29,12 @@ import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
+import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor, type Things } from "../whose.ts";
-import { registerMissionPictureRoute } from "./mission-pictures.ts";
+import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
+import { registerMissionModelRoute } from "./mission-model.ts";
+import { registerMissionFileRoute } from "./mission-files.ts";
 
 /** Where a mission started from the dashboard reports, when the page names no chat. */
 const DASHBOARD_MISSIONS_CHAT = "missions";
@@ -55,7 +60,13 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
   // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.
   const worksOn = isFinal(mission.status) ? null : missions.worksOn(mission);
-  return { ...shown, ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
+  // The one it starts after, by name and how it stands, and what holds it in the queue, in its notice's words.
+  const first = mission.after ? missions.find(mission.after) : null;
+  const after = mission.after ? { id: mission.after, title: first?.title ?? null, status: first?.status ?? null } : null;
+  const queuedFor = mission.status === "queued" ? missions.queuedFor(mission.id) : null;
+  // A file whose name says it may hold credentials is named, never served or sent (`mission-files.ts`).
+  const files = mission.files.map((file) => (leftOut(relative(mission.workdir, file.path)) ? { ...file, held: true } : file));
+  return { ...shown, files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**
@@ -218,6 +229,7 @@ function draftChangeOf(body: Record<string, unknown>): DraftChange {
     ...(typeof body.accept === "boolean" ? { accept: body.accept } : {}),
     ...(typeof body.workdir === "string" || body.workdir === null ? { workdir: body.workdir as string | null } : {}),
     ...(typeof body.branch === "string" || body.branch === null ? { branch: body.branch as string | null } : {}),
+    ...(typeof body.after === "string" || body.after === null ? { after: (body.after as string | null) || null } : {}),
     ...(hours !== undefined || turns !== undefined || tokens !== undefined ? { limits: { ...(hours !== undefined ? { hours } : {}), ...(turns !== undefined ? { turns } : {}), ...(tokens !== undefined ? { tokens } : {}) } } : {}),
     ...(typeof body.brief === "string" ? { brief: body.brief } : {}),
   };
@@ -258,7 +270,8 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
   const unavailable = { error: "missions are not run in this process" };
   /** What a route answers for a mission that is not there: also for one that is another person's (`whose.ts`). */
   const missing = { error: "no such mission", plain: "This mission is not there any more. Reload the list." };
-  registerMissionPictureRoute(control, deps);
+  // Each before `/missions/:id/:verb` below, which would take their last part for a verb it does not know.
+  for (const register of [registerMissionFileRoute, registerMissionModelRoute, registerMissionInputRoutes]) register(control, deps);
   control.get("/missions", (c) => {
     const missions: Missions | undefined = deps.missions;
     if (!missions) return c.json(unavailable, 501);
@@ -300,6 +313,8 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       // one its goal names, inside its agent's own folder; and where it is, for the page to say.
       ...((brief) => ({ brief: brief?.text ?? null, briefPath: brief?.path ?? null }))(missions.brief(mission)),
       ...(job ? { jobName: job.name } : {}),
+      // What it was given with its brief, by name: its draft's form lists them to take away.
+      inputs: inputsShown(missions.inputs(mission)),
       ...(reviewing ? { reviewing } : {}),
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],
@@ -326,6 +341,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       ...(body.noReview === true ? { review: false as const } : typeof body.review === "string" && body.review.trim() ? { review: body.review } : {}),
       ...(body.accept === true ? { accept: true } : {}),
       ...(typeof body.workdir === "string" && body.workdir.trim() ? { workdir: body.workdir.trim() } : {}),
+      ...(typeof body.after === "string" && body.after.trim() ? { after: body.after.trim() } : {}),
       ...(Object.keys(limits.own).length > 0 ? { limits: limits.own } : {}),
       ...(typeof body.brief === "string" && body.brief.trim() ? { brief: body.brief.trim() } : {}),
       // Saved to the backlog: a draft, which waits there until someone starts it.

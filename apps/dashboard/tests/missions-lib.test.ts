@@ -11,7 +11,8 @@ import { stepNow } from "@/commons/lib/steps";
 import { badgeOf, cardLine, columnOf, timeLine, whenLines } from "@/modules/missions/lib/board";
 import { waitingLine, waitsForReader } from "@/commons/lib/mission-waits";
 import { missionName } from "@/commons/lib/mission-name";
-import { actionsFor, briefShown, inFolder, isHeldUp, isPaused, meters, needsYouSaid, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted, worksOnSaid } from "@/modules/missions/lib/mission";
+import { isHeldUp } from "@/commons/lib/mission-road";
+import { actionsFor, afterSaid, briefShown, inFolder, isPaused, meters, needsYouSaid, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted, worksOnSaid } from "@/modules/missions/lib/mission";
 import { ownPicture } from "@/modules/missions/components/MissionResult";
 import { startInput } from "@/modules/missions/components/NewMissionForm";
 import { limitsAreNumbers } from "@/modules/missions/components/OwnLimits";
@@ -124,6 +125,31 @@ describe("what a person can say to it now", () => {
     expect(actionsFor(waiting("approval"))).toEqual(["acceptAsIs", "stop"]);
     // Ended, the one thing left is deleting it (0.8.13); open, there is no Delete — the daemon refuses one still open.
     for (const status of ["done", "failed", "stopped"] as const) expect(actionsFor({ ...MISSION, status })).toEqual(["delete"]);
+  });
+
+  test("one told to start after another: what it waits for by name, what it followed, and Start it anyway when that one did not end done", () => {
+    const gate = { id: "msn_aa11bb22cc33", title: "The gate", status: "running" as const };
+    const queued: MissionView = { ...MISSION, status: "queued", startedAt: null, after: gate, queuedFor: "waits for The gate" };
+    // In its queue: the one it follows by name, on its row, its card and its page's now line, and a link up its page.
+    expect(rowLine(queued)).toEqual({ label: "Queued", text: "waits for The gate" });
+    expect(cardLine(queued)).toEqual({ label: "Queued", text: "waits for The gate" });
+    expect(nowSaid(queued, undefined, []).text).toBe("Waits for The gate");
+    expect(afterSaid(queued)).toBe("Starts after The gate, once it is done.");
+    // A daemon that said no reason, or none yet: a free slot, as before.
+    expect(rowLine({ ...MISSION, status: "queued" })).toEqual({ label: "Queued", text: "waits for a free slot" });
+    expect(afterSaid(MISSION)).toBeNull();
+    expect(afterSaid({ ...MISSION, after: { ...gate, status: "done" } })).toBe("Started after The gate, once it was done.");
+    expect(afterSaid({ ...MISSION, startedAt: null, after: { id: gate.id, title: null, status: null } })).toBe("Was to start after mission msn_aa11bb, which was deleted.");
+
+    // That one failed: nothing ran, and the reader is asked whether it starts anyway.
+    const asked = waiting("after", { startedAt: null, reason: "The gate, which it was to start after, failed", after: { ...gate, status: "failed" } });
+    expect(actionsFor(asked)).toEqual(["startAnyway", "stop"]);
+    expect(columnOf(asked)).toBe("needs");
+    expect(badgeOf(asked)).toBe("Needs you · start it?");
+    expect(seenAs(asked)).toBe("Needs you · start it?");
+    expect(needsYouSaid(asked)).toBe("It has not started: The gate, which it was to start after, failed. Work that needed that one may be wrong without it. Start it anyway, or Stop to drop it.");
+    expect(waitingLine(asked)).toBe("Not started: the one it was to follow did not end done. Start it anyway or drop it");
+    expect(afterSaid(asked)).toBe("Was to start after The gate, which failed.");
   });
 
   test("a paused one: its own word, who paused it, and Resume and Stop alone", () => {
@@ -415,7 +441,7 @@ describe("the Brief card (0.8.11)", () => {
 
 describe("a picture a report names", () => {
   const FOLDER = "/w/private/nix/missions/msn_1";
-  const FILES = [`${FOLDER}/report-notes.md`, `${FOLDER}/flow.png`, `${FOLDER}/charts/before it.JPG`, `${FOLDER}/logo.svg`, "/home/you/project/shot.webp"];
+  const FILES = [`${FOLDER}/report-notes.md`, `${FOLDER}/flow.png`, `${FOLDER}/charts/before it.JPG`, `${FOLDER}/logo.svg`, "/home/you/project/shot.webp"].map((path) => ({ path, send: false }));
   const at = (name: string) => ownPicture("msn_1", FILES, FOLDER, name);
 
   test("is one of the mission's own result files: as its folder has it, by its name alone, with ./ or a link's %20", () => {
@@ -452,6 +478,14 @@ describe("the model a mission works on, as its page says it", () => {
   test("a coding app that stayed on the agent's own model is said so, with the stronger model it could not switch to", () => {
     expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, kept: "huge" } })).toBe(
       "Works on sonnet, nova's own model. Claude Code could not switch this mission to its stronger model, huge.",
+    );
+  });
+
+  test("a coding app's model is said by the name it offers it under, as the picker lists it, not the value it is picked with", () => {
+    const named = (value: string) => ({ haiku: "Haiku 5.5", opus: "Opus 5.5" })[value];
+    expect(worksOnSaid({ ...open, worksOn: { model: "haiku", cli: "Claude Code", stronger: false, chosen: true } }, named)).toBe("Works on Haiku 5.5, chosen for this mission.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, chosen: true, kept: "opus" } }, named)).toBe(
+      "Works on sonnet, nova's own model. Claude Code could not switch this mission to Opus 5.5, chosen for it.",
     );
   });
 
