@@ -387,9 +387,11 @@ export class UpdateReader {
    */
   private outputOf(callId: string, open: OpenCall, update: ToolCall): void {
     const piece = terminalPiece(update._meta);
-    if (piece === null) return;
+    // No line without a masker for it: a reader made without one says no command's output, never it unmasked.
+    const masked = this.says.masked;
+    if (piece === null || !masked) return;
     open.output ??= {
-      mask: this.says.masked?.() ?? ((text) => text),
+      mask: masked(),
       lines: new PrintedLines(new OutputLine((line) => this.sink.activity("output", line, { callId, name: open.name }), OUTPUT_LINE_MS, this.now)),
     };
     open.output.lines.piece(open.output.mask(piece));

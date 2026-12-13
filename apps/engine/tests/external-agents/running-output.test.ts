@@ -12,7 +12,8 @@ import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import { OutputLine } from "@/commons/output-line.ts";
 import { eventually } from "../wait.ts";
 
-function reader(masked?: () => (piece: string) => string) {
+/** A reader as the runner makes one; `masked: null`, one made without a masker. */
+function reader(masked: (() => (piece: string) => string) | null = () => (piece) => piece) {
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
   let now = 1_000;
   const read = new UpdateReader({ text: () => {}, activity: (kind, text, detail) => steps.push({ kind, text, ...(detail ? { detail } : {}) }), plan: () => {}, preamble: async () => false }, () => now, masked ? { masked } : {});
@@ -55,6 +56,15 @@ describe("a CLI's command while it runs", () => {
     r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "c1", title: "npm install", status: "in_progress", content: [{ type: "content", content: { type: "text", text: "```\nnpm install\n```" } }] });
     r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { claudeCode: { toolName: "Bash" } } });
     r.read.end();
+    expect(r.outputs()).toEqual([]);
+  });
+
+  test("a reader made without a masker says no command's output: never a line unmasked", () => {
+    const r = reader(null);
+    r.read.read(started);
+    r.read.read(piece("token=ghp_0123456789abcdefghij\n"));
+    r.tick(3_000);
+    r.read.read(piece("done\n"));
     expect(r.outputs()).toEqual([]);
   });
 
