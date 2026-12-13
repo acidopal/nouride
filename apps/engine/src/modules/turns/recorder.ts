@@ -52,6 +52,8 @@ export interface DelegatedSteps {
   via: "delegate" | "ask_agent";
   /** The agent that takes them — the turn's own for a helper, which runs as it; the peer for `ask_agent`. */
   by: string;
+  /** Told of each page a step carries, as a turn's own recorder is (`TurnRecorder.onPage`). */
+  onPage?: (page: string) => void;
 }
 
 /**
@@ -69,6 +71,7 @@ export function stepsInto(
   const mark = as.via === "delegate" ? "↳ " : `[${as.by}] `;
   return (kind, text, detail) => {
     const mapped = STEP_KINDS[kind];
+    if (kind === "tool_done" && typeof detail?.page === "string") as.onPage?.(detail.page);
     try {
       if (kind === "output") return typeof detail?.callId === "string" ? store.output(turnId, detail.callId, text) : undefined;
       if (!mapped) return store.pulse(turnId, `${mark}${text}`);

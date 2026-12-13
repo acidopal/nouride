@@ -99,7 +99,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
   // Whether it is at work, for its lead's look-in once it has moved to the background (`DelegateSteps`).
   const baseMs = nudgeBaseMs(ctx.deps.config.agents.nudgeAfterMinutes);
   const made = new DelegateSteps(baseMs);
-  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "delegate", by: parent.config.id });
+  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "delegate", by: parent.config.id, onPage: (page) => ctx.pagesOwed.carried(request.ctx.sessionId, page) });
   // And what each of its requests carried, beside them (0.7.26).
   const lines = contextInto(ctx.deps.turns, request.ctx.turnId, { via: "delegate", by: parent.config.id });
   const executor = helperExecutor(ctx, parent, request, {

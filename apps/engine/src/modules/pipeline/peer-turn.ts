@@ -204,7 +204,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
    * at, so nobody who could not see the caller's turn sees the peer's — and marked as the peer's (`via`, `by`). Once it is
    * in the background they are its job's log instead: that turn has ended.
    */
-  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id });
+  const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id, onPage: (page) => ctx.pagesOwed.carried(request.ctx.sessionId, page) });
   /** What each of its requests carried (0.7.26): the asking turn's lines while it waits, its own turn's once it moved. */
   const lines = contextInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id });
   const executor = brainFor(ctx.deps.externalAgents, peer, {

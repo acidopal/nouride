@@ -15,7 +15,7 @@ import type { Tool } from "@nouride/shared";
 import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
-import { TurnRecorder } from "@/modules/turns/recorder.ts";
+import { stepsInto, TurnRecorder } from "@/modules/turns/recorder.ts";
 import { beginDelegated } from "@/modules/pipeline/delegated-turn.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
@@ -284,6 +284,14 @@ describe("a page made by work the answering turn did not do", () => {
     const turn = beginDelegated({ begin: () => "turn-2" } as never, { sessionId: "helper-chat", by: "nouva", gatewayId: "web:dashboard", chatId: "c1", job: { log: () => {} } } as never, owed)!;
     turn.step("tool_done", "write ok", { callId: "c3", name: "write", page: "/p10" });
     expect(owed.givenElsewhere("/p10", "group", before)).toBe(true);
+  });
+
+  test("and a page an asked agent's step carried in the foreground, written into the asking turn", () => {
+    const owed = new PagesOwed();
+    const before = Date.now();
+    const steps = stepsInto({ step: () => {} } as never, "turn-3", { via: "ask_agent", by: "rex", onPage: (page) => owed.carried("asking-chat", page) })!;
+    steps("tool_done", "write ok", { callId: "c4", name: "write", page: "/p11" });
+    expect(owed.givenElsewhere("/p11", "rex-chat", before)).toBe(true);
   });
 
   test("a page another conversation's answer carried since a time is that conversation's", () => {
