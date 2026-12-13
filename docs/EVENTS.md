@@ -7,8 +7,8 @@ kind carries, what a reader can rely on, and how it may change. The source of tr
 `packages/shared/src/types/events.ts`; `apps/engine/tests/contracts/events-contract.test.ts` holds this page, the
 daemon's writers and the dashboard to it.
 
-**Protocol 1.10** (Nouride 0.8.46; 1.9 from 0.8.34, 1.8 from 0.8.17, 1.7 from 0.8.12, 1.6 from 0.8.8, 1.5 from 0.8.0, 1.4 from 0.7.26, 1.3 from 0.7.14, 1.2 from 0.7.11, 1.1 from 0.7.10, 1.0 from 0.7.6).
-`GET /events` answers `version`, `/health` answers `eventProtocol`, and both routes send `x-event-protocol: 1.10`. A reader compares
+**Protocol 1.11** (Nouride 0.8.64; 1.10 from 0.8.46, 1.9 from 0.8.34, 1.8 from 0.8.17, 1.7 from 0.8.12, 1.6 from 0.8.8, 1.5 from 0.8.0, 1.4 from 0.7.26, 1.3 from 0.7.14, 1.2 from 0.7.11, 1.1 from 0.7.10, 1.0 from 0.7.6).
+`GET /events` answers `version`, `/health` answers `eventProtocol`, and both routes send `x-event-protocol: 1.11`. A reader compares
 the major.
 
 ## Reading it
@@ -46,6 +46,7 @@ Named events, sent only when a stream is asked for with `frames=1`. A reader tha
 | `gap` | Rows after `since`, up to and including `until`, this stream will not send: `swept` with their turns' retention, or `capped` — page `GET /events` from `since` | `since` `until` `reason` |
 | `bye` | The daemon is ending the stream: `shutdown` — reconnect once it is back; `slow` — reconnect now | `reason` |
 | `thinking` (1.2) | A model call of a turn the stream follows is under way — `thinking`, `generating · 4.1 KB` — at most one every three seconds of generation. Not a row: no `id`, never written, never replayed | `turnId` `text` |
+| `output` (1.11) | A call of a turn the stream follows is running, and `line` is the last line it has printed so far: a command run with `exec`, or a coding CLI's command where its connector reports output while it runs (Codex does; Claude Code reports it only when the command ends). Masked as the call's result is, cut at 200 characters, at most one every three seconds a call. Not a row: no `id`, never written, never replayed; the call's `tool_done` says what came of it | `turnId` `callId` `line` |
 
 `epoch` names the life of the database the cursors belong to. It changes when the database is restored to an older
 state — `nouride db restore`, an update's rollback — whose next rows reuse numbers a reader already holds: a reader

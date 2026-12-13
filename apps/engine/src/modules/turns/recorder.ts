@@ -37,6 +37,7 @@ export const APPLIANCE_REPLY_FLUSH: ReplyFlush = { ms: 1_000, chars: 1_024 };
 /** Which activity kinds become permanent steps — every one but `thinking`, a byte count every few hundred ms. */
 const STEP_KINDS: Record<ActivityKind, TurnStepKind | null> = {
   thinking: null,
+  output: null,
   reasoning: "reasoning",
   tool: "tool",
   tool_done: "tool_done",
@@ -69,6 +70,7 @@ export function stepsInto(
   return (kind, text, detail) => {
     const mapped = STEP_KINDS[kind];
     try {
+      if (kind === "output") return typeof detail?.callId === "string" ? store.output(turnId, detail.callId, text) : undefined;
       if (!mapped) return store.pulse(turnId, `${mark}${text}`);
       store.step(turnId, mapped, `${mark}${text}`, { ...detail, via: as.via, by: as.by });
     } catch (err) {
@@ -140,6 +142,8 @@ export class TurnRecorder {
     // wrote its page does; a refused call's own page never reaches here).
     if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) this.pages.push(detail.page);
     try {
+      // A running call's last line is no step either: said to whoever watches, and kept with the call while it runs.
+      if (kind === "output") return typeof detail?.callId === "string" ? this.store.output(this.id, detail.callId, text) : undefined;
       // `thinking` is no step: said to whoever watches now (the stream's `thinking` frame), and kept nowhere.
       if (!mapped) return this.store.pulse(this.id, text);
       this.store.step(this.id, mapped, text, detail);

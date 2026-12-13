@@ -217,7 +217,7 @@ export function MissionTimeline({ turns, live }: { turns: ChatTurn[]; live: Live
           <Item first last={shown.entries.length === 0} status={live.status} icon={REASON_ICON[reason.kind]}>
             <Head mark={{ status: live.status, icon: REASON_ICON[reason.kind] }} title={`Turn ${turns.length + 1}`} reason={reason.text} icon={REASON_ICON[reason.kind]} said={REASON_SAID[reason.kind]} at={live.startedAt} />
             <div className="mt-2">
-              <LiveStepLine steps={live.steps} running={live.status === "running"} elapsedMs={live.status === "running" ? Math.max(0, Date.now() - live.startedAt) : (live.durationMs ?? 0)} />
+              <LiveStepLine steps={live.steps} running={live.status === "running"} {...(live.output ? { output: live.output } : {})} elapsedMs={live.status === "running" ? Math.max(0, Date.now() - live.startedAt) : (live.durationMs ?? 0)} />
             </div>
           </Item>
         )}

@@ -448,6 +448,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
         // A credential file it names — on this host or another (`ssh box "cat /srv/app/.env"`) — is masked by what it is.
         ...(printed ? { printed: printed.filter } : {}),
         diskCapChars: options.maxOutputBytes,
+        ...(ctx.outputLine ? { onLine: ctx.outputLine } : {}),
       });
       const onLeft = options.leftBy?.(ctx);
       const sandbox: SandboxOptions = {

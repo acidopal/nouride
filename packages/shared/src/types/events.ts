@@ -39,7 +39,7 @@
  *   `replyChars` are the authority on what was sent.
  */
 
-export const EVENT_PROTOCOL_VERSION = "1.10";
+export const EVENT_PROTOCOL_VERSION = "1.11";
 
 type FieldType = "string" | "number" | "boolean" | "object" | "array";
 
@@ -302,6 +302,13 @@ export const EVENT_CONTRACT = {
      * with the moment. A helper's or a peer's says so in its line (`↳ `, `[nox] `).
      */
     thinking: { turnId: { type: "string" }, text: { type: "string" } },
+    /**
+     * (1.11) A call of turn `turnId` that runs a while (a command, or a coding CLI's own call where its connector says
+     * what it printed) and the last line it has printed so far, masked as its result will be: at most one every three
+     * seconds a call, cut at 200 characters. Not a row, as `thinking` is not: what it says is gone with the moment, and
+     * the call's `tool_done` says what came of it. The live view keeps the newest one with the call it is of.
+     */
+    output: { turnId: { type: "string" }, callId: { type: "string", identity: true }, line: { type: "string" } },
   },
 } as const satisfies {
   version: string;
@@ -324,12 +331,13 @@ const EXECUTOR_STEP_KINDS = ["reasoning", "tool", "tool_done", "note", "waiting"
 export type ExecutorStepKind = (typeof EXECUTOR_STEP_KINDS)[number];
 
 /**
- * What the executor says, by kind: `thinking` — waiting on the provider, a frame and never a step — and the step kinds
+ * What the executor says, by kind: `thinking` — waiting on the provider, a frame and never a step — `output`, a running
+ * call's last line, a frame too (its `callId` in the detail), and the step kinds
  * a turn's own work writes (`EXECUTOR_STEP_KINDS`). One list, where each kind's meaning is its comment in
  * `EVENT_CONTRACT`; a map that draws them is `satisfies Record<ActivityKind, …>`, so a kind added there and drawn
  * nowhere does not compile.
  */
-export type ActivityKind = "thinking" | ExecutorStepKind;
+export type ActivityKind = "thinking" | "output" | ExecutorStepKind;
 
 type ValueOf<F> = F extends { values: readonly (infer V)[] }
   ? V

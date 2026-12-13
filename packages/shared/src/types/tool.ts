@@ -219,6 +219,11 @@ export interface ToolContext {
    * on what was approved checks against — the persona tool, whether the file is still the one the diff was made from.
    */
   approved?: { id: string; preview?: ApprovalPreview };
+  /**
+   * The line a running call is at, for whoever watches the turn: handed by the tool caller, fed by a tool whose output
+   * arrives while it runs (`exec`). Said under the call's step while it runs long, and kept with no step.
+   */
+  outputLine?: (text: string) => void;
   signal: AbortSignal;
 }
 

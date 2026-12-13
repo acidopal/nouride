@@ -131,13 +131,14 @@ export function controlLine(frame: ControlFrame, last: number | null): { line?: 
     case "bye":
       return { line: `${DIM}the daemon ended the stream: ${frame.data.reason === "slow" ? "this reader fell behind" : "it is shutting down"}${RESET}` };
     case "thinking":
-      // A model call under way (1.2): `nouride chat` draws it; a page of rows has nothing to add for it.
+    case "output":
+      // A model call under way (1.2), a running call's last line (1.11): of the moment, with nothing for a page of rows.
       return {};
   }
 }
 
 /** Every frame this CLI knows — one entry per frame of the contract, or this does not compile. */
-const KNOWN_FRAMES = { hello: true, gap: true, reset: true, bye: true, thinking: true } satisfies Record<StreamFrameName, true>;
+const KNOWN_FRAMES = { hello: true, gap: true, reset: true, bye: true, thinking: true, output: true } satisfies Record<StreamFrameName, true>;
 const CONTROL_FRAMES: readonly string[] = Object.keys(KNOWN_FRAMES);
 
 /**

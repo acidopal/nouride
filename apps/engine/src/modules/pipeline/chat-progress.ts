@@ -53,6 +53,8 @@ const MAX_BATCH_LINE = 240;
  */
 const BUBBLE = {
   thinking: null,
+  // A running call's last line is the dashboard's to draw under its long step; a chat's bubble keeps its one line.
+  output: null,
   reasoning: null,
   tool: "step",
   tool_done: null,

@@ -40,6 +40,18 @@
         "type": "string"
       }
     },
+    "output": {
+      "callId": {
+        "identity": true,
+        "type": "string"
+      },
+      "line": {
+        "type": "string"
+      },
+      "turnId": {
+        "type": "string"
+      }
+    },
     "reset": {
       "latest": {
         "type": "number"
@@ -612,5 +624,5 @@
       }
     }
   },
-  "version": "1.10"
+  "version": "1.11"
 }

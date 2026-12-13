@@ -242,6 +242,8 @@ export interface AskAnswer {
 /** The running (or most recent) turn, plus the cursor to ask from next time. */
 export interface LiveTurn extends ChatTurn {
   cursor: number;
+  /** The newest line of output of a call the turn runs now, with the call it is of: drawn under that call's step. */
+  output?: { callId: string; line: string };
 }
 
 /**

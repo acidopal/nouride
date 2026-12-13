@@ -17,9 +17,14 @@ export function withSecretMask(tool: Tool, known: (ctx: ToolContext) => Record<s
   return {
     ...tool,
     async execute(args, ctx) {
-      const result = await tool.execute(args, ctx);
-      const mine = maskSecrets(result.content, known(ctx));
-      const masked = own ? maskSecrets(mine, egressValues(own()), { whole: true }) : mine;
+      const mask = (text: string) => {
+        const mine = maskSecrets(text, known(ctx));
+        return own ? maskSecrets(mine, egressValues(own()), { whole: true }) : mine;
+      };
+      // The line a running call is at goes to whoever watches the turn: masked as its result is.
+      const said = ctx.outputLine;
+      const result = await tool.execute(args, said ? { ...ctx, outputLine: (text) => said(mask(text)) } : ctx);
+      const masked = mask(result.content);
       return masked === result.content ? result : { ...result, content: masked };
     },
   };

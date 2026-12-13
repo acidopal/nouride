@@ -16,6 +16,7 @@ export function logLine(kind: ActivityKind, text: string): string | null {
   switch (kind) {
     case "thinking":
     case "reasoning":
+    case "output":
       return null;
     case "tool":
       return `→ ${text}`;
