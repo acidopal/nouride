@@ -378,6 +378,8 @@ fn passes_for(place: &Place, path: &Path, owner: u32, agent: (&str, u32, &[u32])
 /// restart once to write there; each grant of the agent's that this one now holds, as `replaced=<path>`.
 pub fn grant(place: &Place, agent: &str, given: &Path, access: Access) -> Result<String, String> {
     plain(given)?;
+    // Never for an agent being removed: what it gave would outlive the user its entries name.
+    let _held = crate::removing::starting(agent)?;
     if let Some(daemon) = &place.daemon {
         enter(daemon)?;
     }

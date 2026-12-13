@@ -239,6 +239,8 @@ pub fn remove_user(agent: &str, at: &Removal) -> Result<Removed, String> {
         return Ok(Removed::Absent);
     };
     let gid = found.map_or(libc::gid_t::MAX, |user| user.gid);
+    // From here nothing new starts as it, and nothing of it is given (`removing.rs`).
+    let _alone = crate::removing::removing(agent)?;
     if let Some(other) = shares_uid(&name, uid) {
         return Err(format!("{name} shares uid {uid} with {other}, so it is left as it is"));
     }

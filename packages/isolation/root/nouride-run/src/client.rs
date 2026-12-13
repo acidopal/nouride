@@ -184,8 +184,10 @@ fn exec_here(settings: &Settings, request: &Request) -> i32 {
     let Some(service) = crate::account::lookup_user(&settings.service_user) else {
         return refused(&format!("the service user {} does not exist", settings.service_user));
     };
-    match prepare(settings, &service, 0, &request) {
-        Ok(becoming) => {
+    // Held until this process becomes the command: closed on exec.
+    let held = crate::removing::starting(&request.agent);
+    match held.and_then(|held| Ok((held, prepare(settings, &service, 0, &request)?))) {
+        Ok((_held, becoming)) => {
             let err = unsafe { becoming.become_and_exec() };
             eprintln!("nouride-run: {err}");
             if err.raw_os_error() == Some(libc::ENOENT) {

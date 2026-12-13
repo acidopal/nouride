@@ -1313,3 +1313,57 @@ fn a_folder_of_keys_is_known_by_its_birth_too_and_a_line_naming_another_folder_i
     assert!(!ok(&world.agent("kbt", &format!("cat {dir}/aws-old/credentials"))));
     assert!(ok(&world.revoke("kbt", &dir)));
 }
+
+#[test]
+fn nothing_starts_as_an_agent_and_nothing_is_given_it_while_it_is_being_removed() {
+    let world = world_or_skip!();
+    let dir = project("removing");
+    let other = project("removing-other");
+    // A tree its removal takes a while to walk, so a command can be asked for in the middle of it.
+    sh(&format!(
+        "set -e; mkdir -p {dir}/many; cd {dir}/many; seq -f f%g 1 40000 | xargs touch; chown -R {PERSON}: {dir}"
+    ));
+    assert!(ok(&world.grant("rmv", &dir, false)));
+    assert!(ok(&world.agent("rmv", "true")));
+    let remover = thread::spawn(move || world.client(&["remove", "--agent", "rmv"]));
+    // Seen from outside: the agent's lock held alone, which only its removal does.
+    let lock = std::ffi::CString::new("/var/lib/nouride-run/removing/rmv.lock").unwrap();
+    let held = || {
+        let fd = unsafe { libc::open(lock.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+        if fd < 0 {
+            return false;
+        }
+        let busy = unsafe { libc::flock(fd, libc::LOCK_SH | libc::LOCK_NB) } != 0;
+        unsafe { libc::close(fd) };
+        busy
+    };
+    let started = std::time::Instant::now();
+    while !held() {
+        assert!(!remover.is_finished(), "the removal was over before it was seen");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "the removal never held the lock"
+        );
+    }
+    let late = world.agent("rmv", &format!("touch {dir}/late"));
+    let given = world.grant("rmv", &other, false);
+    let removed = remover.join().unwrap();
+    assert!(ok(&removed), "{}", said(&removed));
+    assert!(
+        !ok(&late) && said(&late).contains("rmv is being removed"),
+        "{}",
+        said(&late)
+    );
+    assert!(
+        !ok(&given) && said(&given).contains("rmv is being removed"),
+        "{}",
+        said(&given)
+    );
+    assert!(!Path::new(&format!("{dir}/late")).exists());
+    assert!(!Command::new("id").arg("nr-rmv").output().unwrap().status.success());
+    assert!(
+        !fs::read_to_string(RECORD).unwrap().contains("\trmv\t"),
+        "nothing given was left"
+    );
+    sh(&format!("rm -rf {dir} {other}"));
+}
