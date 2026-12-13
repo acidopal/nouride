@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Attachment, ToolContext } from "@nouride/shared";
 import { createSendFileTool, sendTextFile } from "@/modules/tools/builtins/attach.ts";
+import { everyDaemonValue } from "@/modules/tools/credential-files.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -81,6 +82,33 @@ describe("the daemon's own secrets", () => {
     expect(sent).toEqual([]);
     // Without them the same file goes: the check is what refused it.
     expect((await tool(sent).execute({ path: "notes.txt" }, ctx(dir))).isError).toBeFalsy();
+  });
+
+  test("its own beside the store's, and what was sent in chat: each refuses a text file holding it", async () => {
+    const dir = folder();
+    const values = everyDaemonValue(() => ({ STORE_KEY: "nr-store-value-0123456789" }), () => ({ CONTROL_TOKEN: KEY }), { values: () => ({ SENT_1: "nr-sent-value-9876543210" }) });
+    const sent: Attachment[] = [];
+    for (const held of [KEY, "nr-sent-value-9876543210", "nr-store-value-0123456789"]) {
+      writeFileSync(join(dir, "copy.txt"), `pasted ${held}\n`);
+      const refused = await tool(sent, values).execute({ path: "copy.txt" }, ctx(dir));
+      expect(String(refused.content)).toContain("contains the value of a credential");
+    }
+    expect(sent).toEqual([]);
+  });
+
+  test("an agent's variable named as one of the daemon's hides nothing of the daemon's value", async () => {
+    const dir = folder();
+    writeFileSync(join(dir, "notes.txt"), `copied: ${KEY}\n`);
+    const sent: Attachment[] = [];
+    const send = createSendFileTool({
+      send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }),
+      maxBytes: 1024 * 1024,
+      urlPolicy: { allowPrivate: false },
+      childEnv: () => ({ NOUGATE_KEY: "the-agents-own-value-1234" }),
+      daemonValues: () => ({ NOUGATE_KEY: KEY }),
+    });
+    expect(String((await send.execute({ path: "notes.txt" }, ctx(dir))).content)).toContain("contains the value of a credential");
+    expect(sent).toEqual([]);
   });
 
   test("a report written from text too", async () => {

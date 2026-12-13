@@ -357,10 +357,21 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
 }
 
 /**
+ * Every value the daemon holds, for `send_file`: the store's, its own (the control token, the credentials folder's
+ * files) and what was sent in chat. With the store's alone, a key copied from the credentials folder into a text file
+ * was sent as it was.
+ */
+export function everyDaemonValue(store: () => Record<string, string>, own?: () => Record<string, string>, held?: { values(): Record<string, string> }): () => Record<string, string> {
+  return () => ({ ...store(), ...own?.(), ...held?.values() });
+}
+
+/**
  * The values a file sent to a chat is checked for: the agent's credentials and the daemon's own (those worth masking,
  * `egressValues`); null where neither is given. A file on a chat platform goes byte for byte, and nothing masks it.
  */
 export function sentValues(agentEnv: Record<string, string> | undefined, daemon: Record<string, string> | undefined): Record<string, string> | null {
   if (!agentEnv && !daemon) return null;
-  return { ...(daemon ? egressValues(daemon) : {}), ...(agentEnv ?? {}) };
+  // Under names of their own: merged by name, a variable of the agent's named as one of the daemon's hid its value.
+  const daemons = Object.entries(daemon ? egressValues(daemon) : {}).map(([name, value]) => [`daemon ${name}`, value]);
+  return { ...Object.fromEntries(daemons), ...(agentEnv ?? {}) };
 }
