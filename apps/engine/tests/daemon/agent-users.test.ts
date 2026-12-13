@@ -5,10 +5,10 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand } from "@nouride/runtime";
+import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand, whichBinary } from "@nouride/runtime";
 import { addLogSink, holdLines } from "@nouride/shared";
 import { refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
@@ -204,6 +204,30 @@ test("one agent made ready twice at once — boot's and a reload's — has its H
   await Promise.all([boot.ready([nouva]), boot.ready([nouva])]);
   expect(readFileSync(log, "utf-8").split("\n").filter((line) => line.includes("tar -xf"))).toHaveLength(1);
   expect(existsSync(join(root, "workspace/private/nouva/.nouride-seeded"))).toBe(true);
+});
+
+test("on a machine without git, an agent's HOME is seeded and marked so, with nothing said", async () => {
+  // A fresh Debian box has no git: the seed ended before its mark, with an empty warning at every start.
+  const { root, config, users } = world();
+  writeFileSync(join(root, "home/.gitconfig"), "[user]\n\tname = Nouva\n");
+  // Only what the seed needs besides git, which this machine has not got.
+  const bare = join(root, "no-git-bin");
+  mkdirSync(bare);
+  for (const program of ["sh", "tar", "grep"]) symlinkSync(whichBinary(program)!, join(bare, program));
+  // The seed run where git is not; every other command of making it ready as usual.
+  writeFileSync(users.binary, `#!/bin/sh\n[ "$1" = groups ] && exit 0\ncase "$*" in *nouride-seeded*) PATH="${bare}";; esac\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
+  const warned: string[] = [];
+  let listening = true;
+  addLogSink((entry) => void (listening && entry.level === "warn" && warned.push(entry.message)));
+  try {
+    const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, reason: "found" }) });
+    await boot.ready([fakeAgent({ config: { ...fakeAgent().config, id: "nouva" } })]);
+  } finally {
+    listening = false;
+  }
+  expect(existsSync(join(root, "workspace/private/nouva/.nouride-seeded"))).toBe(true);
+  expect(readFileSync(join(root, "workspace/private/nouva/.gitconfig"), "utf-8")).toContain("Nouva");
+  expect(warned.filter((message) => message.includes("shared one's logins"))).toEqual([]);
 });
 
 // The live box, the first delete of an agent there: its user removed, and made again in the same second by a

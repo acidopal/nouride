@@ -173,7 +173,8 @@ async function seedHome(id: string, home: string, shared: string, stage: string,
   }
   const script = [
     entries.length > 0 ? 'tar -xf "$0" -C "$HOME"' : "true",
-    "command -v git >/dev/null && { git config --global --get-all safe.directory | grep -qx '[*]' || git config --global --add safe.directory '*'; }",
+    // A machine without git has none to set: an `&&` here ended the seed before its mark, silently, at every start.
+    "{ ! command -v git >/dev/null || git config --global --get-all safe.directory | grep -qx '[*]' || git config --global --add safe.directory '*'; }",
     `: > "$HOME/${SEEDED}"`,
   ].join(" && ");
   const seeded = await runCommand([...prefix(id), "sh", "-c", script, tarball], { ...SANDBOX, env: { PATH: "/usr/bin:/bin", HOME: home }, timeoutMs: 300_000 });
