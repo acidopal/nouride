@@ -149,6 +149,14 @@ pub fn serve(settings: &Settings) -> i32 {
             let _ = send(&out, frame::EXIT, b"code 0");
             0
         }
+        Some(Op::Made) => match crate::removing::made(&request.agent) {
+            Ok(()) => {
+                let _ = send(&out, frame::STDOUT, b"made\n");
+                let _ = send(&out, frame::EXIT, b"code 0");
+                0
+            }
+            Err(reason) => refuse(reason),
+        },
         Some(Op::Groups) => match account::set_groups(&request.agent, &request.groups) {
             Ok(()) => {
                 let _ = send(&out, frame::EXIT, b"code 0");

@@ -26,6 +26,8 @@ pub enum Op {
     Look,
     /// The agent's grants, as the helper keeps them. Nothing is changed.
     List,
+    /// The agent made again, or anew, by the daemon: what its removal left refusing every start as it is let go.
+    Made,
 }
 
 #[derive(Debug, Default)]
@@ -79,6 +81,7 @@ impl Request {
             Some(Op::Revoke) => "revoke",
             Some(Op::Look) => "look",
             Some(Op::List) => "list",
+            Some(Op::Made) => "made",
         };
         write_frame(out, frame::OP, op.as_bytes())?;
         write_frame(out, frame::AGENT, self.agent.as_bytes())?;
@@ -136,6 +139,7 @@ impl Request {
                         b"revoke" => Op::Revoke,
                         b"look" => Op::Look,
                         b"list" => Op::List,
+                        b"made" => Op::Made,
                         other => return Err(format!("no such operation: {}", String::from_utf8_lossy(other))),
                     })
                 }

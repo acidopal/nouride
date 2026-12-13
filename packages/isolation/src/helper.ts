@@ -91,6 +91,20 @@ export function groupsCommand(users: AgentUsers, agent: string, groups: readonly
   return [users.binary, "groups", ...where(users), "--agent", agent, ...groups.flatMap((group) => ["--group", group])];
 }
 
+/**
+ * The command that says the daemon makes the agent, again or anew (`op: made`): what an earlier removal of an agent of
+ * that id left refusing every start as it is let go. Prints `made`.
+ */
+export function madeCommand(users: AgentUsers, agent: string): string[] {
+  return [users.binary, "made", ...where(users), "--agent", agent];
+}
+
+/** What `made` answered: let go, or a helper of an earlier release that keeps no removal to let go of. */
+export function madeOf(answer: HelperAnswer): { how: "made" } | { how: "old" } | { how: "refused"; why: string } {
+  if (answer.exitCode === 0 && answer.stdout.trim() === "made") return { how: "made" };
+  return refusalOf(answer);
+}
+
 /** The command that removes a deleted agent's user (`op: remove`): prints `absent` or `removed left=<n>`. */
 export function removeCommand(users: AgentUsers, agent: string): string[] {
   return [users.binary, "remove", ...where(users), "--agent", agent];

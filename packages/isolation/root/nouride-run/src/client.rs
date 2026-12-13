@@ -220,6 +220,28 @@ pub fn groups(target: &Target, agent: String, groups: Vec<String>) -> i32 {
     }
 }
 
+/// `made`: the daemon makes the agent again, or anew, and its starts are no longer refused for an earlier removal.
+pub fn made(target: &Target, agent: String) -> i32 {
+    let request = Request {
+        op: Some(Op::Made),
+        agent,
+        ..Default::default()
+    };
+    if target.local.is_some() {
+        return match crate::removing::made(&request.agent) {
+            Ok(()) => {
+                println!("made");
+                0
+            }
+            Err(reason) => refused(&reason),
+        };
+    }
+    match connect(target) {
+        Ok(stream) => converse(stream, &request, false, None),
+        Err(err) => refused(&err.to_string()),
+    }
+}
+
 /// `remove`: the agent's user gone, where the helper made it. Says `absent`, or `removed left=<n>`.
 pub fn remove(target: &Target, agent: String) -> i32 {
     let request = Request {

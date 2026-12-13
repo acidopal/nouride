@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { clientPrefix, findAgentUsers, grantCommand, grantOf, groupsCommand, listCommand, listOf, HELPER_BINARY, HELPER_SOCKET, helperUnits, lookCommand, lookOf, putCommand, removalOf, removeCommand, revokeCommand, revokeOf } from "../src/index.ts";
+import { clientPrefix, findAgentUsers, madeCommand, madeOf, grantCommand, grantOf, groupsCommand, listCommand, listOf, HELPER_BINARY, HELPER_SOCKET, helperUnits, lookCommand, lookOf, putCommand, removalOf, removeCommand, revokeCommand, revokeOf } from "../src/index.ts";
 
 const FOLDERS = {
   workspace: "/srv/nouride/.nouride/workspace",
@@ -140,6 +140,11 @@ describe("the client's command line", () => {
       ],
     });
     expect(revokeOf({ exitCode: 0, stdout: "absent\n", stderr: "" })).toEqual({ how: "absent" });
+    // An agent made again: what a removal left refusing it let go; a helper of an earlier release keeps nothing to let go.
+    expect(madeCommand(users, "nouva")).toEqual([HELPER_BINARY, "made", "--socket", HELPER_SOCKET, "--agent", "nouva"]);
+    expect(madeOf({ exitCode: 0, stdout: "made\n", stderr: "" })).toEqual({ how: "made" });
+    expect(madeOf({ exitCode: 2, stdout: "", stderr: "nouride-run: no such operation: made" })).toEqual({ how: "old" });
+    expect(madeOf({ exitCode: 1, stdout: "", stderr: "nouride-run: the helper's lock for nouva: busy" })).toEqual({ how: "refused", why: "the helper's lock for nouva: busy" });
     expect(lookOf({ exitCode: 0, stdout: "folder=/home/peb/projects/app\nhas=-\n", stderr: "" })).toEqual({ how: "folder", folder: "/home/peb/projects/app", has: null });
     expect(lookOf({ exitCode: 0, stdout: "folder=/home/peb/photos 2026\nhas=r\n", stderr: "" })).toEqual({ how: "folder", folder: "/home/peb/photos 2026", has: "r" });
   });

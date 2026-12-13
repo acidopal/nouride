@@ -42,7 +42,7 @@ function world() {
   // The helper's stand-in: what it was asked, then the command after `--` as it is.
   const log = join(root, "helper.log");
   const helper = join(root, "nouride-run");
-  writeFileSync(helper, `#!/bin/sh\necho "$*" >> "${log}"\n[ "$1" = groups ] && exit 0\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
+  writeFileSync(helper, `#!/bin/sh\necho "$*" >> "${log}"\n[ "$1" = groups ] && exit 0\n[ "$1" = made ] && echo made && exit 0\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
   const users = { through: "socket" as const, binary: helper, socket: "/run/x.sock", folders: { workspace: config.daemon.workspaceDir, reads: [], credentials: "" } };
   return { root, config, log, users };
 }
@@ -59,6 +59,13 @@ test("found, every agent's command goes through the helper; each agent is made r
   expect(asked).toContain(`--agent nouva --cwd ${join(root, "workspace/shared")} --landlock off -- true`);
   // `.nouride`, passed through by every agent's own user, and listed by none.
   expect(statSync(root).mode & 0o007).toBe(0o001);
+  // Each agent loaded is said to be made, before its first command: what a removal of its id left refusing it is let go.
+  const lines = asked.split("\n");
+  for (const id of ["nouva", "nox"]) {
+    const made = lines.findIndex((line) => line === `made --socket /run/x.sock --agent ${id}`);
+    const first = lines.findIndex((line) => line.startsWith("exec --socket /run/x.sock --agent " + id));
+    expect({ id, made: made >= 0, before: made < first }).toEqual({ id, made: true, before: true });
+  }
   expect(asked).toContain("groups --socket /run/x.sock --agent nouva --group nr-creds");
   expect(asked).toMatch(/groups --socket \/run\/x\.sock --agent nox\n/);
   const config0 = join(root, "workspace/private/nouva/.ssh/config");

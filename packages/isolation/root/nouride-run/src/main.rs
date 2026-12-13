@@ -14,6 +14,7 @@
 //!                                                    files in a tree, no link followed (`get_under.rs`)
 //!   nouride-run groups [--socket <path>] --agent <id> [--group <name>]…
 //!   nouride-run remove [--socket <path>] --agent <id>      the agent's user removed, where this helper made it
+//!   nouride-run made [--socket <path>] --agent <id>        the agent made again: its starts no longer refused
 //!   nouride-run info [--socket <path>]
 //!   nouride-run grant [--socket <path>] --agent <id> [--read-only] -- <path>
 //!                                                    a person's folder given to the agent (`folders.rs`)
@@ -239,6 +240,10 @@ fn main() {
         "remove" => match (target(), args.agent.clone()) {
             // An id that is no agent's is refused here too, before `--local` looks anything up.
             (Some(target), Some(agent)) if request::valid_agent(&agent) => client::remove(&target, agent),
+            _ => usage(),
+        },
+        "made" => match (target(), args.agent.clone()) {
+            (Some(target), Some(agent)) if request::valid_agent(&agent) => client::made(&target, agent),
             _ => usage(),
         },
         "list" => match (target(), args.agent.clone()) {

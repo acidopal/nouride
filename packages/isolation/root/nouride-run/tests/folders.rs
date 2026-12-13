@@ -958,7 +958,7 @@ fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
     let world = world_or_skip!();
     let dir = project("umask");
     sh("cp /etc/login.defs /tmp/nr-login.defs.orig 2>/dev/null; touch /etc/login.defs; sed -i '/^UMASK/d' /etc/login.defs; echo 'UMASK 077' >> /etc/login.defs");
-    let out = world.grant("fq", &dir, false);
+    let out = world.grant("fum", &dir, false);
     sh("if [ -f /tmp/nr-login.defs.orig ]; then cp /tmp/nr-login.defs.orig /etc/login.defs; else rm -f /etc/login.defs; fi");
     assert!(ok(&out), "{}", said(&out));
     assert!(ok(&as_user(PERSON, &format!("echo private > {dir}/new.env"))));
@@ -966,7 +966,7 @@ fn a_new_file_under_a_default_acl_is_no_more_open_than_the_systems_umask() {
         !ok(&as_user(GROUPMATE, &format!("cat {dir}/new.env"))),
         "the group reads no more than the umask lets it"
     );
-    assert!(ok(&world.revoke("fq", &dir)));
+    assert!(ok(&world.revoke("fum", &dir)));
 }
 
 /// A folder's ACL written raw, as `setfacl` would write it: `(tag, perm, id)` entries, the kernel's tags (1 the owner,
@@ -1532,4 +1532,56 @@ fn a_folder_on_a_drive_not_connected_is_said_offline_never_let_go_and_its_user_k
         said(&out)
     );
     assert!(Command::new("id").arg("nr-ofl").output().unwrap().status.success());
+}
+
+#[test]
+fn an_agent_removed_has_nothing_started_as_it_again_until_it_is_made_again() {
+    let world = world_or_skip!();
+    assert!(ok(&world.agent("tmb", "true")));
+    let first = id("-u", "nr-tmb");
+    let out = world.client(&["remove", "--agent", "tmb"]);
+    assert!(ok(&out), "{}", said(&out));
+    // A run still on its way, or asked for by anything that kept the id: refused, and no user made again.
+    let late = world.agent("tmb", "true");
+    assert!(
+        !ok(&late) && said(&late).contains("tmb was removed: nothing runs as it until it is made again"),
+        "{}",
+        said(&late)
+    );
+    assert!(!Command::new("id").arg("nr-tmb").output().unwrap().status.success());
+    // An agent never run, removed: absent, and refused after it all the same.
+    let out = world.client(&["remove", "--agent", "tmz"]);
+    assert_eq!(text(&out.stdout), "absent\n", "{}", said(&out));
+    assert!(!ok(&world.agent("tmz", "true")));
+    // Made again by the daemon: it runs, under a number never given to an agent before.
+    assert!(ok(&world.client(&["made", "--agent", "tmb"])));
+    assert!(ok(&world.agent("tmb", "true")));
+    let again = id("-u", "nr-tmb");
+    assert!(again > first, "uid {again} is above {first}, never given again");
+}
+
+#[test]
+fn a_removal_waits_for_what_is_starting_for_a_time_then_is_refused() {
+    let world = world_or_skip!();
+    assert!(ok(&world.agent("twt", "true")));
+    // Held shared, as a grant walking a drive that hangs holds it.
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .open("/var/lib/nouride-run/removing/twt.lock")
+        .unwrap();
+    assert_eq!(
+        unsafe { libc::flock(std::os::fd::AsRawFd::as_raw_fd(&lock), libc::LOCK_SH) },
+        0
+    );
+    let started = std::time::Instant::now();
+    let out = world.client(&["remove", "--agent", "twt"]);
+    assert!(
+        !ok(&out) && said(&out).contains("is still being started after 30 seconds"),
+        "{}",
+        said(&out)
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(60));
+    assert!(Command::new("id").arg("nr-twt").output().unwrap().status.success());
+    drop(lock);
+    assert!(ok(&world.client(&["remove", "--agent", "twt"])));
 }

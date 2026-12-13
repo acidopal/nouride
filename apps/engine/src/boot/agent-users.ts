@@ -12,6 +12,8 @@ import {
   clientPrefix,
   findAgentUsers,
   groupsCommand,
+  madeCommand,
+  madeOf,
   HELPER_BINARY,
   HELPER_SOCKET,
   putCommand,
@@ -95,6 +97,9 @@ const SANDBOX = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, m
 async function makeReady(users: AgentUsers, agent: LoadedAgent, prefix: (agent: string, cwd: string) => string[], cwd: string): Promise<string | null> {
   const id = agent.config.id;
   if (!canHaveOwnUser(id)) return `"${id}" cannot be a user's name (lowercase letters, digits and dashes, at most 29); rename agents/${id}`;
+  // An agent loaded is one the daemon has: what an earlier removal of that id left refusing its starts is let go first.
+  const again = madeOf(await runCommand(madeCommand(users, id), SANDBOX));
+  if (again.how === "refused") return again.why;
   const made = await runCommand([...prefix(id, cwd), "true"], SANDBOX);
   if (made.exitCode !== 0) return made.stderr.trim() || `exit ${made.exitCode}`;
   const groups = agent.config.credentials === false ? [] : [CREDENTIALS_GROUP];

@@ -2,6 +2,8 @@ export {
   clientPrefix,
   findAgentUsers,
   groupsCommand,
+  madeCommand,
+  madeOf,
   HELPER_BINARY,
   HELPER_SOCKET,
   putCommand,

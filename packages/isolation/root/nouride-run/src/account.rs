@@ -130,10 +130,16 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
         .unwrap_or("/bin/false");
     let home = home.to_string_lossy().into_owned();
     let comment = marker(agent);
+    // A number never given to an agent before: one a removed agent's files may still bear somewhere Nouride cannot reach
+    // (a drive taken away, a copy) is never anybody's again. Held while the user is made, so two at once take two.
+    let (_numbers, uid) = next_uid()?;
+    let uid = uid.to_string();
     let made = run(
         "useradd",
         &[
             "--system",
+            "--uid",
+            &uid,
             "--no-create-home",
             // Not into lastlog and faillog: /var is read-only to the helper's unit, and an agent never logs in.
             "--no-log-init",
@@ -151,10 +157,109 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
     );
     // Two first commands at once both find no user, and the second `useradd` fails on the one the first made.
     match (made, lookup_user(&name)) {
-        (_, Some(user)) if user.gecos == comment => Ok(user),
+        (_, Some(user)) if user.gecos == comment => {
+            given_uid(&_numbers, user.uid);
+            Ok(user)
+        }
         (Err(reason), _) => Err(reason),
         (Ok(()), _) => Err(format!("{name} was made and cannot be found")),
     }
+}
+
+/// Where the highest number this helper gave an agent's user is kept, and held while one is made (`next_uid`).
+const UIDS: &str = "uids";
+/// The system accounts' numbers, where `useradd --system` gives them on Debian and most others.
+const SYSTEM_UIDS: std::ops::RangeInclusive<u32> = 100..=999;
+
+/// The number the next agent's user is made under, above every number an agent's user ever had, with the lock that holds
+/// it until the user is made.
+fn next_uid() -> Result<(std::os::fd::OwnedFd, u32), String> {
+    use std::os::fd::{AsRawFd, FromRawFd};
+    let state = CString::new(crate::folder_record::STATE).map_err(|err| err.to_string())?;
+    if unsafe { libc::mkdir(state.as_ptr(), 0o700) } != 0
+        && std::io::Error::last_os_error().kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(format!("the helper's state: {}", std::io::Error::last_os_error()));
+    }
+    let path = CString::new(format!("{}/{UIDS}", crate::folder_record::STATE)).map_err(|err| err.to_string())?;
+    let fd = unsafe {
+        libc::open(
+            path.as_ptr(),
+            libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            0o600,
+        )
+    };
+    if fd < 0 {
+        return Err(format!(
+            "the helper's record of agents' numbers: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let fd = unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) };
+    if unsafe { libc::flock(fd.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(format!(
+            "the helper's record of agents' numbers: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let mut buf = [0u8; 32];
+    let n = unsafe { libc::pread(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0) };
+    let kept: u32 = std::str::from_utf8(&buf[..n.max(0) as usize])
+        .ok()
+        .and_then(|text| text.trim().parse().ok())
+        .unwrap_or(0);
+    let mut uid = kept.max(highest_agent_uid()).max(*SYSTEM_UIDS.start() - 1) + 1;
+    while taken(uid) {
+        uid += 1;
+    }
+    if !SYSTEM_UIDS.contains(&uid) {
+        return Err(format!(
+            "no system account number is left above {kept} for another agent's user"
+        ));
+    }
+    Ok((fd, uid))
+}
+
+/// Written down once a user is made under `uid`, where it is the highest yet.
+fn given_uid(fd: &std::os::fd::OwnedFd, uid: u32) {
+    use std::os::fd::AsRawFd;
+    let text = format!("{uid}\n");
+    unsafe {
+        let mut buf = [0u8; 32];
+        let n = libc::pread(fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len(), 0);
+        let kept: u32 = std::str::from_utf8(&buf[..n.max(0) as usize])
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+            .unwrap_or(0);
+        if uid > kept && libc::ftruncate(fd.as_raw_fd(), 0) == 0 {
+            libc::pwrite(fd.as_raw_fd(), text.as_ptr().cast(), text.len(), 0);
+        }
+    }
+}
+
+/// The highest number of an agent's user on this machine now (one this helper marked).
+fn highest_agent_uid() -> u32 {
+    let mut high = 0;
+    unsafe {
+        libc::setpwent();
+        loop {
+            let entry = libc::getpwent();
+            if entry.is_null() {
+                break;
+            }
+            let gecos = CStr::from_ptr((*entry).pw_gecos).to_string_lossy();
+            if gecos.starts_with(&marker("")) {
+                high = high.max((*entry).pw_uid);
+            }
+        }
+        libc::endpwent();
+    }
+    high
+}
+
+/// Whether a user or a group has `id` already.
+fn taken(id: u32) -> bool {
+    unsafe { !libc::getpwuid(id).is_null() || !libc::getgrgid(id).is_null() }
 }
 
 /// What `remove` did, said back to the daemon in one line.
@@ -232,6 +337,15 @@ const TEMPORARY: &[&str] = &["/tmp", "/var/tmp", "/dev/shm"];
 /// of the daemon's is (`fsafe::ensure_private`). Then `userdel` takes the user and its own group. Nothing is deleted
 /// here: what goes of its files is the daemon's to delete.
 pub fn remove_user(agent: &str, at: &Removal) -> Result<Removed, String> {
+    // Before anything is looked up, nothing new starts as it, and nothing of it is given (`removing.rs`): looked up
+    // first, a command past its check could make the user after `Absent` was decided.
+    let alone = crate::removing::removing(agent)?;
+    let removed = remove_held(agent, at)?;
+    alone.done()?;
+    Ok(removed)
+}
+
+fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {
     use crate::leave::{self, Handing};
     let name = user_of(agent);
     let found = lookup_user(&name);
@@ -239,8 +353,6 @@ pub fn remove_user(agent: &str, at: &Removal) -> Result<Removed, String> {
         return Ok(Removed::Absent);
     };
     let gid = found.map_or(libc::gid_t::MAX, |user| user.gid);
-    // From here nothing new starts as it, and nothing of it is given (`removing.rs`).
-    let _alone = crate::removing::removing(agent)?;
     if let Some(other) = shares_uid(&name, uid) {
         return Err(format!("{name} shares uid {uid} with {other}, so it is left as it is"));
     }
