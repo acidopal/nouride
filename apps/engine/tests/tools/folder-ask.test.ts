@@ -49,7 +49,7 @@ const helper: FolderHelper = {
     return { how: "given", folder: path, replaced: [] };
   },
   revoke: async () => ({ how: "revoked", stuck: 0 }),
-  look: (_agentId, path) => {
+  look: async (_agentId, path) => {
     const other = others.find((one) => path.startsWith(`${one}/`));
     if (other) return { how: "folder", folder: other, has: null };
     return "refused" in looked ? { how: "refused", why: looked.refused } : { how: "folder", ...looked };
@@ -164,7 +164,9 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
 
   test("a yes that is not to this very question gives nothing", async () => {
     const { asks } = parts();
-    const question = asks.toAsk({ agentId: "nix", gatewayId: "telegram:nix", chatId: "555" }, [{ path: join(project, "a"), access: "write" }]);
+    const wants = [{ path: join(project, "a"), access: "write" as const }];
+    await asks.prepare({ agentId: "nix" }, wants);
+    const question = asks.toAsk({ agentId: "nix", gatewayId: "telegram:nix", chatId: "555" }, wants);
     if (!("folders" in question)) throw new Error("expected a question");
     const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceRoots: [workspace] } as unknown as ToolContext;
     const tries: [string, Pick<ApprovalRequest, "agentId" | "status" | "hardlineClass" | "reason">][] = [
@@ -196,6 +198,9 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
     const tool = withFolderAsk("write", inner, asks);
     const ctx = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555", workspaceDir: workspace, workspaceRoots: [workspace], ownFolders: [workspace] } as unknown as ToolContext;
     const args = { path: join(project, "config.toml"), content: "x" };
+    // The gate asks at once, from what was looked up before it.
+    expect(tool.fixedList!(args, ctx)).toBeNull();
+    await tool.beforeGate!(args, ctx);
     expect(tool.fixedList!(args, ctx)).toEqual({ class: "folder", reason: `Nix asks to read and write ${project}.` });
     answers.set("apr_1", { agentId: "nix", status: "approved", hardlineClass: "folder", reason: `Nix asks to read and write ${project}.` });
     expect(await tool.execute(args, { ...ctx, approved: { id: "apr_1" } })).toEqual({ content: `Nix can read and write ${project}. Make the same call again to go on.`, isError: false });

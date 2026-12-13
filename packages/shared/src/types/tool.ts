@@ -343,6 +343,13 @@ export interface Tool {
    */
   fixedList?(args: Record<string, unknown>, ctx: ToolContext): { class: HardlineClass; reason: string } | null;
   /**
+   * What the gate needs that takes a while to find out, found before it, without holding the daemon up: the gate
+   * answers at once (`gate`, `fixedList`), and a lookup in it held every other conversation while it ran. The folder a
+   * file tool's path outside the agent's own is in, asked of the root helper (`tools/folder-ask.ts`). Awaited by the
+   * tool caller right before the gate.
+   */
+  beforeGate?(args: Record<string, unknown>, ctx: ToolContext): Promise<void>;
+  /**
    * What the person deciding is shown, where the arguments' shape says too little (`buildApprovalPreview` reads `path`,
    * `content`, `old_string`, `command`): the `persona` tool's diff against the file as it stands (0.8.8). Null: the
    * shape's preview.

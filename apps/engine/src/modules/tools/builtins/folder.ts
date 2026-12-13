@@ -8,11 +8,17 @@
 import type { GateDecision, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { AFTER_RESTART, type FolderAsks } from "@/modules/tools/folder-ask.ts";
 
-function asked(asks: FolderAsks, args: Record<string, unknown>, ctx: ToolContext): ReturnType<FolderAsks["toAsk"]> {
+/** The folder asked for, as `toAsk` and `prepare` take it, or why the call names none. */
+function wanted(args: Record<string, unknown>): { path: string; access: "write" | "read" } | { refused: string } {
   const path = typeof args.path === "string" ? args.path.trim() : "";
   if (!path) return { refused: "`path` is required: the folder, or a path in it, as a full path" };
   if (args.access !== "write" && args.access !== "read") return { refused: "`access` is write (read and write) or read" };
-  return asks.toAsk(ctx, [{ path, access: args.access }]);
+  return { path, access: args.access };
+}
+
+function asked(asks: FolderAsks, args: Record<string, unknown>, ctx: ToolContext): ReturnType<FolderAsks["toAsk"]> {
+  const want = wanted(args);
+  return "refused" in want ? want : asks.toAsk(ctx, [want]);
 }
 
 export function createFolderTool(asks: FolderAsks): Tool {
@@ -34,6 +40,12 @@ export function createFolderTool(asks: FolderAsks): Tool {
       },
     },
 
+    // The folder looked up first, without holding anything up: the gate asks at once with what was found.
+    async beforeGate(args, ctx) {
+      const want = wanted(args);
+      if (!("refused" in want)) await asks.prepare(ctx, [want]);
+    },
+
     gate(args, ctx): GateDecision {
       const question = asked(asks, args, ctx);
       if ("refused" in question) return { action: "refuse", reason: question.refused };
@@ -41,6 +53,8 @@ export function createFolderTool(asks: FolderAsks): Tool {
     },
 
     async execute(args, ctx): Promise<ToolResult> {
+      const want = wanted(args);
+      if (!("refused" in want)) await asks.prepare(ctx, [want]);
       const question = asked(asks, args, ctx);
       if ("refused" in question) return { content: question.refused, isError: true };
       const given = await asks.give(ctx, question);

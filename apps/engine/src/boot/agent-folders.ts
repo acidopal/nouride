@@ -4,8 +4,8 @@
  * agents share Nouride's own user. The helper's answers are read by `@nouride/isolation`.
  */
 
-import { clientPrefix, grantCommand, grantOf, listCommand, listOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsersFinding } from "@nouride/isolation";
-import { dirname, expandHome, fileExists, passwdHome, runCommand, runShortSync, userNameOf } from "@nouride/runtime";
+import { clientPrefix, grantCommand, grantOf, listCommand, listOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsers, type AgentUsersFinding } from "@nouride/isolation";
+import { dirname, expandHome, fileExists, passwdHome, runCommand, userNameOf } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import type { DaemonContext } from "@/commons/context.ts";
@@ -23,6 +23,19 @@ const LOOK_TIMEOUT_MS = 3_000;
 /** Read and search, and write where it is to be written, as the agent's own user (`$2` is `write` or `read`). */
 const REACHES = 'test -d "$1" && test -r "$1" && test -x "$1" && { [ "$2" != write ] || test -w "$1"; }';
 
+/**
+ * The helper's `look`, asked before a tool's gate as a command run beside everything else, never holding it up: `look`
+ * reads a few folders' entries, and a folder that does not answer in `timeoutMs` (a mount that hangs) is no folder to
+ * ask for. Run to its end in the gate, it held every conversation for as long as it waited.
+ */
+export function helperLook(users: AgentUsers, timeoutMs = LOOK_TIMEOUT_MS): FolderHelper["look"] {
+  return async (agentId, path) => {
+    const answer = await runCommand(lookCommand(users, agentId, path), { ...SANDBOX, timeoutMs });
+    if (answer.exitCode !== null) return lookOf(answer);
+    return { how: "refused", why: `Looking for the folder ${path} is in took more than ${timeoutMs / 1000} seconds, so it is not asked for: a drive there may not be answering.` };
+  };
+}
+
 async function folderHost(finding: AgentUsersFinding): Promise<FolderHost> {
   const users = finding.users;
   if (users) {
@@ -33,9 +46,7 @@ async function folderHost(finding: AgentUsersFinding): Promise<FolderHost> {
         const listed = listOf(await runCommand(listCommand(users, agentId), SANDBOX));
         return listed.how === "list" ? listed.given.map((held) => ({ ...held, access: held.access === "rw" ? ("write" as const) : ("read" as const) })) : null;
       },
-      // Asked by a gate, which answers at once: `look` reads a few folders' entries, and a folder that does not answer
-      // in three seconds (a mount that hangs) is no folder to ask for.
-      look: (agentId, path) => lookOf(runShortSync(lookCommand(users, agentId, path), LOOK_TIMEOUT_MS)),
+      look: helperLook(users),
       reaches: async (agentId: string, path: string, access: FolderAccess) => {
         const prefix = clientPrefix(users, agentId, { cwd: "/", landlock: "off", writable: [] });
         return (await runCommand([...prefix, "sh", "-c", REACHES, "sh", path, access], SANDBOX)).exitCode === 0;

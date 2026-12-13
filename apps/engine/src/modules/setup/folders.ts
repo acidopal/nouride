@@ -12,7 +12,7 @@
  * writes the pack (`files.ts`): the version before kept, the agent reloaded, audited.
  */
 
-import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, resolve, statFile, type FolderReach } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, privacyLetsIn, privacyLetsInLater, resolve, statFile, type FolderReach } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { FileService } from "./files.ts";
@@ -58,8 +58,8 @@ export interface FolderHelper {
     path: string,
     now?: FolderNow,
   ): Promise<{ how: "revoked"; stuck: number; at?: string } | { how: "absent" } | { how: "moved" } | { how: "old" } | { how: "refused"; why: string }>;
-  /** At once: a tool's gate asks it before a person is asked (`tools/folder-ask.ts`). */
-  look(agentId: string, path: string): { how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string };
+  /** Before a tool's gate, which asks a person with what it found (`tools/folder-ask.ts`): briefly, never holding anything up. */
+  look(agentId: string, path: string): Promise<{ how: "folder"; folder: string; has: "r" | "rw" | null } | { how: "old" } | { how: "refused"; why: string }>;
   /** Whether the agent's commands, as its own user, read the folder, and write it where `access` says so. */
   reaches(agentId: string, path: string, access: FolderAccess): Promise<boolean>;
 }
@@ -166,12 +166,26 @@ export class Folders {
   }
 
   private privacyClosed(path: string): boolean {
-    const top = this.deps.host.kind === "mac" ? privacyKept(path, this.deps.places.ownHome) : null;
+    const top = this.privacyTop(path);
     if (!top) return false;
-    if (Date.now() - (this.letIn.get(top) ?? 0) < 60_000) return false;
     if (!privacyLetsIn(top)) return true;
     this.letIn.set(top, Date.now());
     return false;
+  }
+
+  /** `privacyClosed`, its child waited for without holding anything up: for `look`, which a person's question waits on. */
+  private async privacyClosedLater(path: string): Promise<boolean> {
+    const top = this.privacyTop(path);
+    if (!top) return false;
+    if (!(await privacyLetsInLater(top))) return true;
+    this.letIn.set(top, Date.now());
+    return false;
+  }
+
+  /** The privacy-kept folder macOS has not been found to let Nouride into in the last minute, that `path` is in. */
+  private privacyTop(path: string): string | null {
+    const top = this.deps.host.kind === "mac" ? privacyKept(path, this.deps.places.ownHome) : null;
+    return top && Date.now() - (this.letIn.get(top) ?? 0) >= 60_000 ? top : null;
   }
 
   /** The folders the agent's settings name now: a turn's own were read when it began, before one given in it. */
@@ -242,18 +256,18 @@ export class Folders {
    * since a folder behind a person's home is closed to Nouride's own user. Where nothing here can let the agent in, a
    * folder Nouride's own user does not reach as `access` asks is refused before anyone is asked: a yes would give nothing.
    */
-  look(agentId: string, given: string, access: FolderAccess = "read"): { folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string } {
+  async look(agentId: string, given: string, access: FolderAccess = "read"): Promise<{ folder: string; has: FolderAccess | null } | { refused: FolderRefusal; error: string }> {
     const checked = this.check(agentId, given);
     const path = "path" in checked ? checked.path : fullPath(given);
     if (!path) return checked as { refused: FolderRefusal; error: string };
     const host = this.deps.host;
     if (host.kind === "users") {
-      const found = host.helper.look(agentId, path);
+      const found = await host.helper.look(agentId, path);
       if (found.how === "folder") return { folder: found.folder, has: found.has === "rw" ? "write" : found.has === "r" ? "read" : null };
       return found.how === "old" ? { refused: "old", error: OLD_HELPER } : { refused: "refused", error: found.why };
     }
     // Nothing in a folder macOS keeps from Nouride is looked at: the look would wait on macOS's question.
-    if (this.privacyClosed(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
+    if (await this.privacyClosedLater(path)) return { refused: "refused", error: privacySentence(path, this.deps.places.ownHome, "ask for it again") };
     // The nearest folder that is there: a file's own, or the one a path not made yet would go in.
     let near = path;
     while (near !== "/" && statFile(near)?.isDirectory !== true) near = resolve(near, "..");
@@ -263,7 +277,7 @@ export class Folders {
     if (held) return { folder: held[0], has: held[1] };
     const again = this.check(agentId, folder);
     if (!("path" in again)) return again;
-    const reach = this.reach(folder);
+    const reach = (await this.privacyClosedLater(folder)) ? "privacy" : folderReach(folder);
     const reaches = reach === "privacy" || reach === "writable" || (access === "read" && reach !== "closed");
     return reaches ? { folder, has: null } : { refused: "refused", error: sharedClosedSentence(host.user, folder, host.kind === "shared") };
   }

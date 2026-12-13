@@ -305,6 +305,8 @@ export class ToolCaller {
 
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,
     // the question the second look puts in its place (0.8.0).
+    // What the gate needs found out first, asked without holding the daemon up: the gate itself answers at once.
+    await toolset.beforeGate?.(call.name, call.arguments, ctx);
     const decided = toolset.gate(call.name, call.arguments, ctx);
     const decision = (await this.secondLookAt(req, call, tool, ctx, decided)) ?? decided;
 

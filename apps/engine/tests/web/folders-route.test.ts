@@ -49,7 +49,7 @@ const helper: FolderHelper = {
     asked.push(`revoke ${agentId} ${path}${!now ? "" : "at" in now ? ` now-at ${now.at}` : " gone"}`);
     return answer.revoke;
   },
-  look: () => ({ how: "folder", folder: project, has: null }),
+  look: async () => ({ how: "folder", folder: project, has: null }),
   reaches: async () => answer.reaches,
   list: async () => answer.list,
 };
@@ -341,17 +341,17 @@ describe("where the agents share Nouride's own user, the folder is named and wha
     expect(asked).toEqual([]);
   });
 
-  test("the folder to ask for is the repository a path is in, else the nearest folder that is there", () => {
+  test("the folder to ask for is the repository a path is in, else the nearest folder that is there", async () => {
     const folders = new Folders({ registry, files, host: { kind: "shared", user: "nouride" }, places: { nouride: join(dir, "install", ".nouride"), workspaceDir: join(dir, "install", ".nouride", "workspace") } });
     mkdirSync(join(project, "app", ".git"), { recursive: true });
-    expect(folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
-    expect(folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
+    expect(await folders.look("nix", join(project, "app", "src", "not-yet.ts"))).toEqual({ folder: join(project, "app"), has: null });
+    expect(await folders.look("nix", join(project, "notes", "new", "x.md"))).toEqual({ folder: project, has: null });
     if (process.getuid?.() === 0) return;
     // One Nouride's own user cannot reach as asked is refused before anyone is asked: here a yes would give nothing.
     const shut = join(dir, "shut-look");
     mkdirSync(shut, { mode: 0o500 });
-    expect(folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Nouride runs as nouride here, and nouride is not let into ${shut}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.` });
-    expect(folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
+    expect(await folders.look("nix", join(shut, "x.md"), "write")).toEqual({ refused: "refused", error: `Nouride runs as nouride here, and nouride is not let into ${shut}. Installed with its installer, Nouride runs each agent as its own user and lets it into a folder itself.` });
+    expect(await folders.look("nix", join(shut, "x.md"), "read")).toEqual({ folder: shut, has: null });
     chmodSync(shut, 0o700);
   });
 
