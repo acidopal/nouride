@@ -36,6 +36,16 @@ const PAGE = [
   "</body></html>",
 ].join("\n");
 const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+/** A PNG's head as its header says it: the signature, then IHDR with its width and height. */
+const pngOf = (width: number, height: number, last = 0) => {
+  const bytes = new Uint8Array(33);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  bytes[32] = last;
+  return bytes;
+};
+const PREVIEW = pngOf(1440, 900);
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>';
 
 let root: string;
@@ -293,13 +303,19 @@ describe("pictures", () => {
 
 describe("the picture on the page's card", () => {
   test("preview.png beside the page, as the agent reads it, a PNG by its first bytes, sent as one and never as a page", async () => {
-    writeFileSync(join(folder, "preview.png"), PNG);
+    writeFileSync(join(folder, "preview.png"), PREVIEW);
     const answer = await app("viewer").get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image");
     expect(answer.status).toBe(200);
-    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(PNG);
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(PREVIEW);
+    expect(answer.headers.get("cache-control")).toBe("private, no-store");
     expect(answer.headers.get("content-type")).toBe("image/png");
     // Under the dashboard's own headers: read as the type it is sent as, never sniffed as another.
     expect(headersFor("/api/control/artifacts/picture", "image/png")["X-Content-Type-Options"]).toBe("nosniff");
+    // A small file whose header says 30000 by 30000 decodes to gigabytes in the tab that draws the card: refused.
+    writeFileSync(join(folder, "preview.png"), pngOf(30000, 30000));
+    expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
+    writeFileSync(join(folder, "preview.png"), pngOf(2400, 6000));
+    expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(200);
     // HTML or an SVG named preview.png is not served from the dashboard's address: it could run there.
     for (const words of ["<!doctype html><script>alert(1)</script>", SVG]) {
       writeFileSync(join(folder, "preview.png"), words);
@@ -309,15 +325,15 @@ describe("the picture on the page's card", () => {
 
   test("none where there is none, none for a page that is not in a folder of its own under artifacts/, none led out by a link", async () => {
     expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
-    writeFileSync(join(root, "workspace/private/nova/notes/preview.png"), PNG);
+    writeFileSync(join(root, "workspace/private/nova/notes/preview.png"), PREVIEW);
     expect((await app("admin").get("/artifacts/picture?agent=nova&path=notes/report.html", "image")).status).toBe(404);
-    writeFileSync(join(root, "workspace/private/secret.png"), PNG);
+    writeFileSync(join(root, "workspace/private/secret.png"), PREVIEW);
     symlinkSync(join(root, "workspace/private/secret.png"), join(folder, "preview.png"));
     expect((await app().get("/artifacts/picture?agent=nova&path=artifacts/shop/index.html", "image")).status).toBe(404);
   });
 
   test("held as the page is: a member opens an enabled agent's artifacts only", async () => {
-    writeFileSync(join(root, "workspace/private/off/artifacts/x/preview.png"), PNG);
+    writeFileSync(join(root, "workspace/private/off/artifacts/x/preview.png"), PREVIEW);
     expect((await app("operator").get("/artifacts/picture?agent=off&path=artifacts/x/index.html", "image")).status).toBe(403);
     expect((await app("operator").get("/artifacts/picture?agent=nova&path=../off/artifacts/x/index.html", "image")).status).toBeGreaterThanOrEqual(400);
   });
