@@ -14,7 +14,7 @@ import type { ImageRefPart, ToolContext } from "@nouride/shared";
 import { createReadTool } from "@/modules/tools/builtins/files.ts";
 import { grepTool } from "@/modules/tools/builtins/search.ts";
 import { lookAt, type ReadImages } from "@/modules/tools/builtins/read-image.ts";
-import { readWindow } from "@/modules/tools/builtins/read-window.ts";
+import { BEFORE_WINDOW_BYTES, readWindow } from "@/modules/tools/builtins/read-window.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -122,6 +122,26 @@ describe("a windowed read", () => {
       closeBeneath(opened);
     }
   });
+
+  test("a window not reached within its bound stops there, and says so: never the whole file read to look for it", async () => {
+    // A short head and a sparse tail with no newline: line 1000 is never reached, and every piece was read and decoded.
+    const dir = folder();
+    const opened = sparse(dir, "one\ntwo\n", 256 * 1024 * 1024);
+    const reader = counting();
+    try {
+      const window = await readWindow(opened, 1000, 10, 256 * 1024, reader.read);
+      expect(window).toEqual({ text: "", lines: 0, cut: false, total: null, unreached: true });
+      expect(reader.bytes()).toBeLessThanOrEqual(BEFORE_WINDOW_BYTES + 64 * 1024);
+    } finally {
+      closeBeneath(opened);
+    }
+    // As `read` says it, on text that is all one line past its head.
+    const text = folder();
+    writeFileSync(join(text, "one-line.log"), `one\ntwo\n${"x".repeat(BEFORE_WINDOW_BYTES + 2 * 1024 * 1024)}`);
+    const read = await createReadTool().execute({ path: "one-line.log", offset: 1000, limit: 10 }, ctx(text));
+    expect(read.isError).toBe(true);
+    expect(String(read.content)).toContain("has fewer than 1000 lines in its first 64MB");
+  }, 30_000);
 
   test("a line longer than its window is cut, not held whole; a small file is counted to its end", async () => {
     const dir = folder();

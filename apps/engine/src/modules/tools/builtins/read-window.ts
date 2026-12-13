@@ -16,6 +16,11 @@ const PIECE_BYTES = 64 * 1024;
 export const CREDENTIAL_FILE_BYTES = 8 * 1024 * 1024;
 /** Past the window, the rest of a file this small is counted for its line total; a bigger one is not read on. */
 const COUNTED_BYTES = 8 * 1024 * 1024;
+/**
+ * Read before the window, at most: a file whose head has few newlines and whose tail is a sparse terabyte with none was
+ * read and decoded to its end looking for a line it never reached, minutes of the daemon's time a call. A choice.
+ */
+export const BEFORE_WINDOW_BYTES = 64 * 1024 * 1024;
 
 export interface Window {
   /** The lines from `offset`, joined, at most `maxChars` of them. */
@@ -26,6 +31,8 @@ export interface Window {
   cut: boolean;
   /** The file's lines in all, where they were counted to its end; null where the read stopped before. */
   total: number | null;
+  /** The window was not reached within `BEFORE_WINDOW_BYTES`: nothing of it is there to return. */
+  unreached?: true;
 }
 
 /** Lines `offset` (1 first) to `offset + limit - 1` (to the end with no limit), cut at `maxChars`. `read` reads a piece. */
@@ -60,6 +67,7 @@ export async function readWindow(
     }
     if (ended) return { text: joined, lines: kept, cut: false, total: line - 1 };
     if (line > last && opened.size > COUNTED_BYTES) return { text: joined, lines: kept, cut: false, total: null };
+    if (line < offset && at >= BEFORE_WINDOW_BYTES) return { text: "", lines: 0, cut: false, total: null, unreached: true };
     const open = line >= offset && line <= last;
     // A line not ended yet: one in the window is held only up to what the window may return; one outside it is only
     // counted, so nothing of it is held.

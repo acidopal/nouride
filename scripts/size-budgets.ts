@@ -72,8 +72,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
   "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 455,
-    why: "the file tools (`read`, `write`, `edit`, `multi_edit`), what each declares to the executor, the one `resolve` every path goes through and each read via what it opened, so the guards are in one place",
+    lines: 456,
+    why: "the file tools (`read`, `write`, `edit`, `multi_edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 535,

@@ -10,7 +10,7 @@ import { given } from "@/modules/tools/arguments.ts";
 import { agentCommandsHaveOwnUsers, basename, closeBeneath, dirname, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, realPath, resolveWithin, type Beneath } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
-import { CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
+import { BEFORE_WINDOW_BYTES, CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
@@ -365,6 +365,7 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     const masked = credentialKind(at) !== null ? whole() : null;
     const window = masked ? windowOfText(masked.text, offset, limit, MAX_READ_BYTES) : await readWindow(opened, offset, limit, MAX_READ_BYTES);
     const total = window.total === null ? {} : { totalLines: window.total };
+    if (window.unreached) return fail(`\`${rawPath}\` has fewer than ${offset} lines in its first ${BEFORE_WINDOW_BYTES / 1024 / 1024}MB, and nothing past them is read to look for line ${offset}. Search it with \`grep\` instead.`);
     if (window.cut) {
       const cut = `[cut at the ${MAX_READ_BYTES / 1024}KB read limit after ${window.lines} lines; continue with offset ${offset + window.lines - 1}]`;
       return ok(`${window.text}\n${cut}`, { lines: window.lines, ...total, truncated: true });
