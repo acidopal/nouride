@@ -11,8 +11,12 @@ export type { ModelTier };
 export type TierHelper = "summaryModel" | "passModel" | "steerReplyModel" | "imageModel" | "learningModel";
 
 export interface ModelTiersView {
-  /** `[llm.defaults]`: the provider the install's tiers are on, and its three models. Empty is unset: `model`. */
-  defaults: { provider: string; model: string; smallModel: string; highModel: string };
+  /**
+   * `[llm.defaults]`: the provider the install's tiers are on, its three models, and the effort each works at for an
+   * agent that names none of its own. Empty is unset: a model is `model`, `effort` the provider's own, and a tier's
+   * effort the agent's own effort.
+   */
+  defaults: { provider: string; model: string; smallModel: string; highModel: string; effort: string; smallEffort: string; highEffort: string };
   /** Each helper key as written: a model id, a tier's name, or empty for each agent's own model. */
   helpers: Record<TierHelper, string>;
   /** `[memory] pass_provider`, beside a `pass_model` that names a model. */
@@ -20,4 +24,4 @@ export interface ModelTiersView {
   editable: boolean;
 }
 
-export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<TierHelper, string>>;
+export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string; effort: string; smallEffort: string; highEffort: string } & Record<TierHelper, string>>;

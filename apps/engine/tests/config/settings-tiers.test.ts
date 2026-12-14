@@ -98,6 +98,26 @@ describe("the install's tiers and each helper's", () => {
     expect(file().llm?.defaults).toEqual({ provider: "main", model: "m-default" });
   });
 
+  test("the effort each of the three works at is written beside its model, followed live, and taken out when emptied", async () => {
+    expect(await settings.setModelTiers({ patch: { effort: "medium", smallEffort: "low", highEffort: "xhigh" }, actor: "t" })).toEqual({ ok: true, restartRequired: false });
+    expect(file().llm?.defaults).toEqual({ provider: "main", model: "m-default", effort: "medium", small_effort: "low", high_effort: "xhigh" });
+    expect(config.llm.defaults).toMatchObject({ effort: "medium", smallEffort: "low", highEffort: "xhigh" });
+    expect(settings.modelTiers().defaults).toMatchObject({ effort: "medium", smallEffort: "low", highEffort: "xhigh" });
+    // Emptied, a key is gone and not written as "": the tier follows each agent's own effort again.
+    expect(await settings.setModelTiers({ patch: { effort: "", highEffort: "" }, actor: "t" })).toMatchObject({ ok: true });
+    expect(file().llm?.defaults).toEqual({ provider: "main", model: "m-default", small_effort: "low" });
+    expect([config.llm.defaults.effort, config.llm.defaults.highEffort]).toEqual([undefined, undefined]);
+    expect(settings.modelTiers().defaults).toMatchObject({ effort: "", smallEffort: "low", highEffort: "" });
+  });
+
+  test("an effort that is no level is refused by its field before anything is written: every request would carry it", async () => {
+    const before = readFileSync(configPath, "utf8");
+    expect(await settings.setModelTiers({ patch: { highEffort: "ultra" }, actor: "t" })).toEqual({ ok: false, field: "highEffort", error: "high_effort is one of low, medium, high, xhigh, max, or empty for none" });
+    expect(await settings.setModelTiers({ patch: { effort: "default" }, actor: "t" })).toMatchObject({ ok: false, field: "effort" });
+    expect(readFileSync(configPath, "utf8")).toBe(before);
+    expect(config.llm.defaults.effort).toBeUndefined();
+  });
+
   test("refused before anything is written: a tier named as a model, a pass model with no provider, a key it does not know", async () => {
     const before = readFileSync(configPath, "utf8");
     expect(await settings.setModelTiers({ patch: { smallModel: "high" }, actor: "t" })).toEqual({ ok: false, field: "smallModel", error: "small_model names a model, not a tier" });

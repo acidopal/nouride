@@ -15,11 +15,12 @@ import { INCOMPLETE, NO_SETTINGS, notSaved } from "../plain.ts";
 
 const log = createLogger("control.tiers");
 
-/** Each model a tiers' save can be refused for, as the Models page and an agent's Model tab name it. */
+/** Each model a tiers' save can be refused for, as the Models page and an agent's Brain tab name it. */
 const TIER_FIELDS: Record<TierField, string> = {
   model: "the default model",
   smallModel: "the small model",
   highModel: "the high model",
+  effort: "the effort",
   smallEffort: "the small tier's effort",
   highEffort: "the high tier's effort",
   summaryModel: "the model for compacting a long conversation",
@@ -31,12 +32,12 @@ const TIER_FIELDS: Record<TierField, string> = {
 
 /**
  * A pack that names no model took the install's when it loaded, so a new default model reaches it by a reload: each
- * agent on the old default's provider and model is reloaded. One that wrote the same pair itself reloads to what it was.
+ * agent that follows the old default is reloaded. One that wrote the same itself reloads to what it was.
  */
-async function reloadFollowers(registry: ControlDeps["registry"], was: { provider: string; model: string }): Promise<void> {
+async function reloadFollowers(registry: ControlDeps["registry"], follows: (agent: LoadedAgent) => boolean): Promise<void> {
   for (const agent of registry.all()) {
-    if (agent.config.llm.provider !== was.provider || agent.config.llm.model !== was.model) continue;
-    await registry.reload(agent.config.id).catch((err: unknown) => log.warn("an agent on the default model did not reload onto the new one", { agent_id: agent.config.id, error: String(err) }));
+    if (!follows(agent)) continue;
+    await registry.reload(agent.config.id).catch((err: unknown) => log.warn("an agent on the install's default did not reload onto the new one", { agent_id: agent.config.id, error: String(err) }));
   }
 }
 
@@ -74,7 +75,12 @@ export function registerTierRoutes(control: ControlApp, deps: ControlDeps): void
     const was = deps.settings.modelTiers().defaults;
     const result = await deps.settings.setModelTiers({ patch: body as Record<string, string>, actor: principal.actor });
     if (!result.ok) return c.json({ error: result.error, plain: notSaved(result.field && TIER_FIELDS[result.field]) }, 400);
-    if (deps.settings.modelTiers().defaults.model !== was.model) await reloadFollowers(deps.registry, was);
+    const now = deps.settings.modelTiers().defaults;
+    // The effort the same way: a pack that names none took the install's when it loaded. The two tiers' are read
+    // where they are used, and need no reload.
+    const moved = (agent: LoadedAgent) =>
+      (now.model !== was.model && agent.config.llm.provider === was.provider && agent.config.llm.model === was.model) || (now.effort !== was.effort && (agent.config.llm.effort ?? "") === was.effort);
+    if (now.model !== was.model || now.effort !== was.effort) await reloadFollowers(deps.registry, moved);
     return c.json({ ok: true, ...deps.settings.modelTiers() } satisfies { ok: true } & Omit<ModelTiersView, "editable">);
   });
 
