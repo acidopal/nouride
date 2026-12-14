@@ -14,7 +14,9 @@
  * (an account not signed in on the Models page), each agent's own sign-in is its own use, read from its folder alone as
  * that agent, and never said of another agent's.
  *
- * A read is taken as it stands for five minutes, a failed one too: a page opened again and again asks once.
+ * A read is taken as it stands for five minutes, a failed one too: a page opened again and again asks once. A failed
+ * read keeps what was known before, and what a CLI said is kept once it has stopped: a refusal (429) emptied what Claude
+ * Code had said minutes before, and a CLI stopped while idle took its words with it, so the chat's ring went away.
  */
 
 import { join } from "@nouride/runtime";
@@ -108,7 +110,12 @@ export class AccountUses {
       .running(row.id, account, agent)
       .map((cli) => cli.accountUse)
       .reduce<UseSeen | null>((newest, seen) => (seen && (!newest || seen.at > newest.at) ? seen : newest), null);
-    return said && (!read || said.at > read.at) ? { ...said, said: true } : read;
+    if (!said || (read && said.at <= read.at)) return read;
+    // Kept as the last known, beside when the maker was last asked, which it does not move.
+    const key = keyOf(row, account, agent);
+    const kept = { ...said, said: true as const };
+    this.read.set(key, { seen: kept, at: this.read.get(key)?.at ?? 0 });
+    return kept;
   }
 
   /** One read at a time for an account: a second asker waits for the first's answer. */
@@ -123,7 +130,7 @@ export class AccountUses {
       })
       .then((use) => {
         const at = this.now();
-        const seen = use ? { use, at } : null;
+        const seen = use ? { use, at } : (this.read.get(key)?.seen ?? null);
         this.read.set(key, { seen, at });
         return seen;
       })
