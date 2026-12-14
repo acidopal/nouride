@@ -85,7 +85,7 @@ ${BOLD}Setting one up${RESET} ${DIM}(a first run, or another machine, not this d
   nouride service status           Which supervisor is keeping a daemon alive, if any
   nouride service install --user u Writes a unit file and PRINTS the privileged commands
                                    that activate it, and never runs them itself
-  nouride service uninstall        Prints the commands that remove it
+  nouride service uninstall        Prints the commands, root's too, that remove every part of it
   nouride service diff             What the installed systemd unit lacks of this version's
                                    both take [--dir path] [--kind systemd|launchd|procd]
                                    install also takes [--exec path] and [--privileged],

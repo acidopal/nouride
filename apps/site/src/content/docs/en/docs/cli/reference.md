@@ -582,7 +582,7 @@ it only as the orchestrator, through the `nouride` tool, and it asks a person ev
 ```bash
 nouride service status                         # which supervisor this process runs under
 nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
-nouride service uninstall [--kind systemd|launchd|procd]   # prints how to remove it
+nouride service uninstall [--kind systemd|launchd|procd]   # prints the commands that remove every part an install made
 nouride service diff                           # the installed unit against the one this version writes
 ```
 

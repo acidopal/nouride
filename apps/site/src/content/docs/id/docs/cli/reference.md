@@ -596,7 +596,7 @@ menjangkaunya sebagai orchestrator, lewat tool `nouride`, dan selalu minta izin 
 ```bash
 nouride service status                         # supervisor apa yang menjalankan proses ini
 nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
-nouride service uninstall [--kind systemd|launchd|procd]   # mencetak cara menghapusnya
+nouride service uninstall [--kind systemd|launchd|procd]   # mencetak perintah yang menghapus semua bagian instalasi
 nouride service diff                           # unit yang terpasang dibanding yang ditulis versi ini
 ```
 

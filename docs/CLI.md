@@ -1452,7 +1452,7 @@ Keeps the daemon alive across crashes and reboots — systemd on Linux, launchd 
 ```bash
 nouride service status                                   # which supervisor, and will exiting respawn?
 nouride service install --user nouride --dir /srv/nouride  # writes the unit, prints how to enable it
-nouride service uninstall                                # prints how to remove it
+nouride service uninstall                                # prints root's commands that remove every part an install made
 nouride service diff                                     # the installed unit against this version's
 ```
 

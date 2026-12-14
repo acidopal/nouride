@@ -4,6 +4,7 @@ import { flagValue, hasFlag, BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, fail, s
 import { FACTS_FILE } from "@nouride/isolation";
 import { connect } from "@/cli/connect.ts";
 import { FACTS_NAME, type HelperInput } from "@/service/facts.ts";
+import type { UninstallPlan } from "@/service/uninstall.ts";
 import type { StatusResponse } from "@nouride/cli-kit";
 
 /**
@@ -201,23 +202,39 @@ export async function service(args: string[]): Promise<void> {
 
   if (action === "uninstall") {
     // Printed, not executed, for the same reason as install.
-    emit({ kind });
-    say("Remove it with:");
-    if (kind === "procd") {
-      say(`  /etc/init.d/nouride stop && /etc/init.d/nouride disable`);
-      say(`  rm /etc/init.d/nouride`);
-    } else if (kind === "systemd") {
-      say(`  sudo systemctl disable --now nouride`);
-      say(`  sudo rm /etc/systemd/system/${SYSTEMD_UNIT_NAME}`);
-      say(`  sudo systemctl daemon-reload`);
-    } else {
+    if (kind === "launchd") {
+      emit({ kind });
+      say("Remove it with:");
       say(`  launchctl unload -w ~/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`);
       say(`  rm ~/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`);
+      return;
     }
+    const { findInstalled, uninstallPlan } = await import("@/service/uninstall.ts");
+    const plan = uninstallPlan(await findInstalled(kind));
+    emit({ kind, ...plan });
+    sayUninstall(plan);
     return;
   }
 
   unknownAction("service", action);
+}
+
+/** What root runs to remove an install, and what that leaves: nothing is run here. */
+function sayUninstall(plan: UninstallPlan): void {
+  if (plan.program.length === 0 && plan.kept.length === 0) return say(`${DIM}nothing of a Nouride install that root made is on this machine${RESET}`);
+  if (plan.before) say(`${YELLOW}!${RESET} ${plan.before}`);
+  if (plan.program.length > 0) {
+    say("Remove it with, as root and in this order:");
+    for (const command of plan.program) say(`  ${command}`);
+  }
+  if (plan.kept.length === 0) return;
+  say();
+  say("That leaves what it knew, and the accounts that own it. Keep them to install it again as it was:");
+  for (const words of plan.kept) say(`  ${DIM}${words}${RESET}`);
+  if (plan.forGood.length === 0) return;
+  say();
+  say("To remove them too, for good:");
+  for (const command of plan.forGood) say(`  ${command}`);
 }
 
 /** How a systemd unit just written, and what was written beside it, is put in place by hand: what install.sh does. */

@@ -344,14 +344,11 @@ docker compose pull && docker compose up -d
 
 ## Uninstalling
 
-Everything the daemon owns is in one directory, so removing it is removing that.
+Everything the daemon owns is in one directory. On Linux the installer also made parts that are root's, outside it.
 
 ```bash
-# Linux, Raspberry Pi
-sudo systemctl disable --now nouride
-sudo rm /etc/systemd/system/nouride.service /usr/local/bin/nouride
-sudo systemctl daemon-reload
-sudo rm -rf /srv/nouride          # this deletes your agents and conversations
+# Linux, Raspberry Pi: prints root's commands for what your machine has, and runs none of them
+nouride service uninstall
 
 # macOS
 launchctl unload -w ~/Library/LaunchAgents/tech.nouverse.nouride.plist
@@ -364,8 +361,11 @@ docker compose down
 rm -rf ./nouride
 ```
 
-`nouride service uninstall` prints the right commands for whichever supervisor you are on, if you
-would rather not remember them.
+On Linux an install is more than its unit: the root helper that runs each agent's commands as that agent's own
+user, with its two units; the package service, where you turned it on; the launcher on `PATH`; `/etc/nouride`, which
+holds the secret store's key; the groups `nr-agents` and `nr-creds`, a user for each agent, and the service account.
+`nouride service uninstall` reads which of them are there and prints the commands in the order that is safe: the
+program first, then, apart, your data and the accounts that own it, for when you mean to lose those too.
 
 ---
 
