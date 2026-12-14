@@ -175,6 +175,8 @@ export interface ControlDeps {
   restart?: Pick<DaemonRestart, "request">;
   /** What the `/update` routes do to the update module; the module itself when absent — see `routes/update.ts`. */
   updates?: UpdateOps;
+  /** Free bytes on the disk a path is on, for an upload's room; the machine's own when absent. A test hands in its own. */
+  freeDisk?: (path: string) => number | null;
   /** Dashboard accounts. Absent in processes that only ever speak to the CLI. */
   users?: UsersPort;
   /** Device tokens a local Home app stays signed in with, beside the accounts. Absent where `users` is. */

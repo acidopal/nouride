@@ -29,6 +29,9 @@ let root: string;
 let app: Hono;
 let as: keyof typeof ACCOUNTS = "admin";
 const audited: { action: string; details?: Record<string, unknown> }[] = [];
+const ROOMY = 64 * 1024 ** 3;
+/** What the route is told is free on the disk; a test sets it, and every test starts with room. */
+let freeBytes: number | null = ROOMY;
 
 const put = (path: string, content = "x") => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -66,12 +69,16 @@ beforeAll(() => {
     missions: { running: () => [] },
     jobs: { list: () => [] },
     audit: { record: (entry: (typeof audited)[number]) => audited.push(entry) },
+    // The test's own disk: the machine's is a 1 GB tmpfs where the daemon runs its commands, and every upload was
+    // refused there as leaving too little free, for a reason that was never the test's.
+    freeDisk: () => freeBytes,
   } as unknown as ControlDeps);
   app = control;
 });
 afterAll(() => rmSync(top, { recursive: true, force: true }));
 beforeEach(() => {
   as = "admin";
+  freeBytes = ROOMY;
   audited.length = 0;
 });
 afterEach(() => runAgentCommandsThrough(null));
@@ -131,6 +138,17 @@ describe("what is refused before a byte is written", () => {
     as = "operator";
     expect((await upload("workspace/shared", "op.txt", "x")).status).toBe(403);
     expect(existsSync(join(root, "workspace/shared/op.txt"))).toBe(false);
+  });
+
+  test("a disk that would be left with under 1 GB free refuses the file (507) and writes nothing; one that cannot be measured is not held against it", async () => {
+    freeBytes = 1024 ** 3 + 2;
+    const refused = await upload("workspace/shared/reports", "big.txt", "abc");
+    expect(refused).toEqual({ status: 507, body: { error: "disk nearly full", reason: "disk", plain: "The disk is nearly full: this file would leave less than 1 GB free." } });
+    expect(names("workspace/shared/reports")).not.toContain("big.txt");
+    // The file's own size counts: one byte fewer fits.
+    expect((await upload("workspace/shared/reports", "fits.txt", "ab")).status).toBe(201);
+    freeBytes = null;
+    expect((await upload("workspace/shared/reports", "unmeasured.txt", "abc")).status).toBe(201);
   });
 });
 

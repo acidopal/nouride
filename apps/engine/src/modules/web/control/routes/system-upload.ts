@@ -53,7 +53,7 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     const size = Number(c.req.header("content-length") ?? "NaN");
     if (!Number.isFinite(size)) return c.json({ error: "content-length required", reason: "size", plain: "The file's size was not sent. Try again." }, 411);
     if (size > UPLOAD_MAX_BYTES) return c.json({ error: "too large", reason: "size", plain: `A file is ${UPLOAD_MAX_BYTES / 1024 / 1024} MB at most.` }, 413);
-    const free = freeDiskBytes(`${place.under}/${place.at}`);
+    const free = (deps.freeDisk ?? freeDiskBytes)(`${place.under}/${place.at}`);
     if (free !== null && free < size + FREE_KEPT_BYTES) return c.json({ error: "disk nearly full", reason: "disk", plain: "The disk is nearly full: this file would leave less than 1 GB free." }, 507);
     const body = c.req.raw.body;
     if (!body) return c.json({ error: "no body", reason: "size", plain: "Nothing was sent." }, 400);
