@@ -324,6 +324,19 @@ describe("the links themselves", () => {
     expect(pageLinks(pages, undefined, reader, "ses_1")).toEqual([]);
   });
 
+  test("two screens of one folder are one page: one link, to its index.html, named as one page", () => {
+    const page = (path: string, agentId = "nix") => pagePath({ kind: "artifact", agentId, path });
+    const twoScreens = [page("artifacts/pdf-full-screen/full.html"), page("artifacts/pdf-full-screen/index.html")];
+    const links = pageLinks(twoScreens, linkFor, reader, "ses_1");
+    expect(links).toHaveLength(1);
+    expect(links[0]!.label).toBe("Open page");
+    expect(links[0]!.url).toContain("/artifacts/pdf-full-screen/index.html?");
+    const withAnother = pageLinks([...twoScreens, page("artifacts/cli-limit-ring/states.html")], linkFor, reader, "ses_1");
+    expect(withAnother.map((link) => link.label)).toEqual(["Open pdf-full-screen", "Open cli-limit-ring"]);
+    expect(withAnother[1]!.url).toContain("/artifacts/cli-limit-ring/states.html?");
+    expect(pageLinks([page("artifacts/a/index.html"), page("artifacts/a/index.html", "nouva")], linkFor, reader, "ses_1")).toHaveLength(2);
+  });
+
   test("an artifact's page read back from the path a step carries, its names decoded; any other page is none", () => {
     const odd = pagePath({ kind: "artifact", agentId: "nouva", path: "artifacts/kopi senja/index.html" });
     expect(artifactOfPage(odd)).toEqual({ agentId: "nouva", path: "artifacts/kopi senja/index.html" });
