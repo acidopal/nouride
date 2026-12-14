@@ -51,6 +51,24 @@ describe("a message's pictures and videos", () => {
     expect(width).toEqual(["w-[min(20rem,100%)]"]);
   });
 
+  test("a page's album is one row, a tile a quarter of it however many there are, where a message's is a square", async () => {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { Album } = await import("@/commons/components/chat/Album");
+    const host = dom.document.createElement("div") as unknown as HTMLElement;
+    dom.document.body.appendChild(host as never);
+    const root = createRoot(host);
+    unmount = () => (root.unmount(), host.remove());
+    const items = ["a.png", "b.png"].map((name) => ({ src: `files/${name}`, name, video: false }));
+    const drawn = async (row: boolean) => {
+      root.render(React.createElement(Album, { items, align: "start", row, onOpen: () => {}, onBroken: () => {} }));
+      await eventually(() => album(host)?.className.includes("grid-cols-4") === row, 2_000, row ? "the row" : "the square");
+      return album(host)!.className.split(" ").filter((one) => one.startsWith("w-") || one.startsWith("grid-cols-"));
+    };
+    expect(await drawn(true)).toEqual(["grid-cols-4", "w-[min(32rem,100%)]"]);
+    expect(await drawn(false)).toEqual(["grid-cols-2", "w-[min(20rem,100%)]"]);
+  });
+
   test("seven are four tiles, the last saying three more, and the file among them stays below", async () => {
     const host = await mount(SEVEN);
     expect(album(host)!.dataset.album).toBe("7");

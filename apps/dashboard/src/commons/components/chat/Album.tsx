@@ -5,6 +5,9 @@
  *
  * They were drawn one after another, each at its own size. On a phone that is one a row, so ten pictures were ten
  * screens to scroll past before the next message.
+ *
+ * A page's own pictures (a mission's result) are the same album as one row: a page is wider than a message, and a
+ * square of four there stood as tall as the report above it.
  */
 
 import { Play } from "lucide-react";
@@ -21,11 +24,14 @@ export interface AlbumItem {
 export function Album({
   items,
   align,
+  row = false,
   onOpen,
   onBroken,
 }: {
   items: AlbumItem[];
   align: "start" | "end";
+  /** One row of tiles, each a quarter of it however many there are: a page's album, where a message's is a square. */
+  row?: boolean;
   /** The tile pressed, by its place in `items`. */
   onOpen: (at: number) => void;
   /** A tile whose file the browser could not draw: its caller draws it as a file instead. */
@@ -36,7 +42,7 @@ export function Album({
   return (
     // A width of its own, since a tile holds nothing to be as wide as, and never wider than the message's column: held
     // to the window's width instead, it stood wider than a chat beside a page and scrolled the conversation sideways.
-    <div className={`grid ${shown.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 w-[min(20rem,100%)] ${align === "end" ? "ml-auto" : ""}`} data-album={items.length}>
+    <div className={`grid ${row ? "grid-cols-4 gap-1.5 w-[min(32rem,100%)]" : `${shown.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 w-[min(20rem,100%)]`} ${align === "end" ? "ml-auto" : ""}`} data-album={items.length}>
       {shown.map((item, index) => {
         const last = more > 0 && index === shown.length - 1;
         return (
