@@ -551,6 +551,13 @@ bawah, seperti Files menampilkannya. **Back** kembali ke tempat kamu tadi, atau 
 langsung. Di aplikasi desktop Nouride Home, yang cuma punya satu jendela, file dulu mengambil alih jendelanya tanpa
 jalan kembali. Link ke luar Nouride tetap terbuka di tab baru.
 
+**Full screen** (0.8.65), di samping **Download** di layar lebar, bikin PDF atau halaman HTML makan seluruh jendela:
+menu samping dilipat jadi ikon dan margin halamannya hilang, sementara **Back**, **Download** dan **Exit full screen**
+tetap di atas. **Esc** juga keluar dari situ, kecuali kalau tombolnya lagi dipegang pembaca PDF, begitu juga
+**Expand** di menu yang dilipat. Browser kamu mengingat pilihannya, jadi PDF berikutnya terbuka seperti yang terakhir
+kamu tinggalkan. Gambar, halaman di HP, dan file yang gak bisa dibaca di sini gak punya tombol ini: mereka udah selebar
+mungkin.
+
 **Download** menyimpan salinan berkas yang terbuka ke komputermu, apa adanya. Berkas teks yang panjang dibaca seluruhnya
 dulu, jadi log yang besar butuh sebentar.
 

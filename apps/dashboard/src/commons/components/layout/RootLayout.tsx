@@ -29,6 +29,7 @@ import { FloatingChat } from "@/commons/components/floating-chat/FloatingChat";
 import { isBoolean, useKept } from "@/commons/hooks/use-kept";
 import { chatOpen, onChats } from "@/commons/lib/chat-place";
 import { menuOpenKey } from "@/commons/lib/side-menu-fold";
+import { useViewFull } from "@/commons/lib/view-full";
 import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
@@ -134,6 +135,9 @@ export function RootLayout() {
    */
   const foldsUnder = menuOpenKey(pathname);
   const [menuOpen, setMenuOpen] = useKept(foldsUnder ?? "nouride-menu-never-folds", false, isBoolean);
+  // A file full screen on the preview page (`view-full.ts`): the menu folded, the page's margins given to the file.
+  const view = useViewFull();
+  const viewFull = laptop && pathname === "/view" && view.full;
   const { total } = useNeedsYou();
   useTitle(total);
   // A mission that ends or needs the reader is said on any page (`use-mission-notices.ts`).
@@ -189,7 +193,7 @@ export function RootLayout() {
   // On Chats and beside an automation's canvas the menu folds to its icons from a laptop up, unless it was expanded
   // there; on a phone a conversation is the whole screen (`chat-place.ts`).
   const chats = onChats(pathname);
-  const compact = foldsUnder !== null && !menuOpen;
+  const compact = (foldsUnder !== null && !menuOpen) || viewFull;
   const phoneChat = chatOpen(pathname, search);
 
   /**
@@ -238,7 +242,7 @@ export function RootLayout() {
           sheet is (`Sheet`): its head Nouride's name and a close, a swipe down on it puts it away. */}
       {laptop ? (
         <div className="fixed inset-y-0 left-0 z-30 flex border-r border-base-content/[0.06] bg-base-200">
-          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={() => setMenuOpen(true)} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
+          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={() => (viewFull ? view.choose(false) : setMenuOpen(true))} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
         </div>
       ) : (
         // Room at its foot for the tab bar, which stays over it while it is open (`TabBar`).
@@ -274,7 +278,7 @@ export function RootLayout() {
             {phoneHeader}
             {/* Held to the window from a laptop's width up; on a phone it scrolls as a document, as the page beside it
                 does — a list scrolling inside a card inside a scrolling page, under a header, is a sliver there. */}
-            <main className={`mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-2 sm:px-6 sm:pt-4 lg:h-full lg:p-8 ${HELD_BOTTOM} *:animate-fade`}>
+            <main className={`mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-2 sm:px-6 sm:pt-4 lg:h-full lg:p-8 ${HELD_BOTTOM} *:animate-fade lg:data-full:max-w-none lg:data-full:p-0`} data-full={viewFull ? "" : undefined}>
               <PageTop pathname={pathname} admin={where.admin} />
               <Outlet />
             </main>

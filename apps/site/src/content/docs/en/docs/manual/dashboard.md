@@ -532,6 +532,12 @@ them as Files shows it. **Back** returns to where you were, or to Home when you 
 Nouride Home's desktop app, which keeps one window, a file used to take the window with no way back. A link to
 anywhere outside Nouride still opens in a new tab.
 
+**Full screen** (0.8.65), beside **Download** on a wide window, gives a PDF or a page of HTML the whole window: the
+side menu folds to its icons and the page's margins go, while **Back**, **Download** and **Exit full screen** stay at
+the top. **Esc** leaves it too, unless the PDF reader has the keys, and so does the folded menu's **Expand**. Your
+browser keeps the choice, so the next PDF opens the way you left the last. A picture, a phone's page and a file with
+no reader here have no such button: they are as wide as they can be already.
+
 **Download** keeps a copy of the open file on your own computer, as it is. A long text file is read through first,
 which takes a moment for a large log.
 
