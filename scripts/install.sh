@@ -987,6 +987,14 @@ if [ "$OS" = "Linux" ] && [ "$HAS_SYSTEMD" = "1" ]; then
     usermod -aG nr-agents "$SERVICE_USER"
     install -d -o root -g root -m 755 "$RUN_LIB"
     install -o root -g root -m 755 "$STAGE/run/nouride-run" "$RUN_LIB/nouride-run"
+    # Which release's set this is, kept beside it: what the helper compares a later release's with when `nouride
+    # update` asks it to bring root's parts forward (`nouride-run root`). A build of one's own carries none, and
+    # an earlier release's record is not left to speak for it.
+    rm -f "$RUN_LIB/installed.manifest" "$RUN_LIB/installed.manifest.sig"
+    if [ -f "$STAGE/run/root.manifest" ]; then
+      install -o root -g root -m 644 "$STAGE/run/root.manifest" "$RUN_LIB/installed.manifest"
+      if [ -f "$STAGE/run/root.manifest.sig" ]; then install -o root -g root -m 644 "$STAGE/run/root.manifest.sig" "$RUN_LIB/installed.manifest.sig"; fi
+    fi
     NR="$INSTALL_DIR/.nouride"
     # Every agent passes through .nouride to its own folders, and lists nothing there.
     chmod o=x "$NR"
