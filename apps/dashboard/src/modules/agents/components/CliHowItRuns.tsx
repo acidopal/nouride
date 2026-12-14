@@ -101,12 +101,14 @@ export function CliHowItRuns({
   // model, on Nouride's own model for it where it has one. What another agent asks of it reaches the coding app either way.
   const usedFor = (work: string) => (data.noModel ? `Used when it hands ${work} to a helper, or another agent asks it for some.` : `Used when another agent asks it for ${work}. Its own helpers run on Nouride's own model for it, below.`);
   const current = data.efforts.find((entry) => entry.current)?.value;
-  const noted = (level: string): LevelNote | undefined => {
+  // The level its coding app is on now is said under the model it answers with alone: it is that session's, and under
+  // the lighter or the stronger model the same mark read as that model's own level.
+  const noted = (level: string, answers: boolean): LevelNote | undefined => {
     const unoffered = data.efforts.length > 0 && !data.efforts.some((entry) => entry.value === level);
     if (unoffered) return { title: `${cliName} does not offer this for its model: it keeps its own`, dim: true };
-    return current === level ? { title: `${cliName} is on this now`, now: true } : undefined;
+    return answers && current === level ? { title: `${cliName} is on this now`, now: true } : undefined;
   };
-  const levels = (pick: Pick<EffortPick, "value" | "onChange" | "follow" | "hint">): EffortPick => ({ ...pick, levels: data.effortChoices, note: noted });
+  const levels = (pick: Pick<EffortPick, "value" | "onChange" | "follow" | "hint">, answers = false): EffortPick => ({ ...pick, levels: data.effortChoices, note: (level) => noted(level, answers) });
   const tierWords: Record<Tier, { label: string; effort: string; hint: string }> = {
     small: { label: "Lighter model, for small jobs", effort: "Lighter model's effort", hint: `${usedFor("quick, simple work")} Empty: ${same}.` },
     high: { label: "Stronger model, for hard jobs", effort: "Stronger model's effort", hint: `${usedFor("hard work that has to be right")} Its missions work on it too. Empty: ${same}.` },
@@ -123,7 +125,7 @@ export function CliHowItRuns({
             label="Model"
             hint={models.length > 0 ? `One ${cliName} offers, or another name it takes. Empty: ${cliName}'s own default.` : asking ? `Asking ${cliName} for its models…` : `${cliName} lists its models here once a profile is signed in. Empty: its own default.`}
             model={{ value: model, onChange: setModel, options, describe: named, placeholder: `${cliName}'s default` }}
-            effort={levels({ value: effort, onChange: setEffort, follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) })}
+            effort={levels({ value: effort, onChange: setEffort, follow: `Default${data.effortDefault ? ` (${data.effortDefault})` : ""}`, hint: effortHint(data, cliName) }, true)}
             disabled={!admin}
             className={BESIDE_OTHERS}
           />

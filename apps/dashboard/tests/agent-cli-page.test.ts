@@ -588,7 +588,8 @@ describe("an external agent's Brain tab", () => {
   // picked for the hard work, and nothing on the page could say otherwise.
   test("the lighter and the stronger model each have their effort: its own checked, a pick sent as that model's effort before the rest of the form", async () => {
     tierEfforts = { small: { own: "low", inherits: null, install: null }, high: { own: null, inherits: "xhigh", install: "xhigh" } };
-    const { posted } = serve("admin", { ...CLI, model: "gpt-5.5-codex" }, SIGNED_IN);
+    // Its coding app's session is on `low` now, of the four levels it offers for its model.
+    const { posted } = serve("admin", { ...CLI, model: "gpt-5.5-codex", efforts: [{ value: "low", current: "low" }, { value: "medium" }, { value: "xhigh" }, { value: "max" }] }, SIGNED_IN);
     const { host, unmount } = await mount();
     try {
       const chips = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(`form[data-how-it-runs] [data-effort-chips="${label}"] [role="radio"]`)];
@@ -598,6 +599,12 @@ describe("an external agent's Brain tab", () => {
       expect(on("Lighter model's effort")).toEqual(["low"]);
       expect(on("Stronger model's effort")).toEqual(["Default (xhigh)"]);
       expect(chips("Lighter model's effort")[0]!.textContent?.trim()).toBe("Same as Effort");
+      // The level the app is on now is marked under the model it answers with, and under neither of the other two:
+      // there the mark read as that model's own level. One it does not offer is dimmed under all three.
+      const marked = (label: string) => chips(label).filter((chip) => chip.textContent?.trim().endsWith("·")).map((chip) => chip.textContent?.trim());
+      expect([marked("Effort"), marked("Lighter model's effort"), marked("Stronger model's effort")]).toEqual([["low ·"], [], []]);
+      const dimmed = (label: string) => chips(label).filter((chip) => chip.className.includes("opacity-60")).map((chip) => chip.textContent?.trim());
+      expect([dimmed("Effort"), dimmed("Lighter model's effort")]).toEqual([["high"], ["high"]]);
       chips("Stronger model's effort").find((chip) => chip.textContent?.trim() === "max")!.click();
       chips("Lighter model's effort")[0]!.click();
       await eventually(() => on("Stronger model's effort")[0] === "max" && on("Lighter model's effort")[0] === "Same as Effort", 2_000, "the picks");
