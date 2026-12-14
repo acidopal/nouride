@@ -19,9 +19,21 @@ export interface LimitsSource {
   readonly rotation: Pick<AccountRotation, "accountOf" | "limited">;
 }
 
+/**
+ * The share of the fullest window that holds for `model`. An agent that names no model answers with its CLI's own,
+ * which no limit names: every window holds for it. Antigravity's "Gemini Models" read 25% on the Models page and 0% in
+ * the ring, its group matched against a model nobody named.
+ */
+function mostFor(use: CliUse | null, model: string, now: number): number {
+  if (model !== OWN_MODEL) return fullestFor(use, model, now);
+  let most = 0;
+  for (const window of (use?.limits ?? []).flatMap((limit) => limit.windows)) if (window.resetsAt === null || window.resetsAt > now) most = Math.max(most, window.usedPercent);
+  return most;
+}
+
 /** The window that holds for `model` and is fullest, among those not started again, with when it starts again. */
 function fullestWindow(use: CliUse | null, model: string, now: number): AgentCliLimits["fullest"] {
-  const most = fullestFor(use, model, now);
+  const most = mostFor(use, model, now);
   if (!use || use.limits.length === 0) return null;
   for (const limit of use.limits) {
     for (const window of limit.windows) {
@@ -51,7 +63,7 @@ export async function agentLimits(source: LimitsSource, agent: LoadedAgent, now:
         use: own?.use ?? null,
         at: own?.at ?? null,
         ...(own?.said ? { said: true } : {}),
-        fullest: fullestFor(own?.use ?? null, model, now),
+        fullest: mostFor(own?.use ?? null, model, now),
         freeAt: mark ? mark.until : null,
       };
     }),

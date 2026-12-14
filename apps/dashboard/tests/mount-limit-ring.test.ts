@@ -82,6 +82,16 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     expect(await tone(100)).toEqual([`Full until ${clock(NOW + 2 * HOUR)}`, true, true]);
   });
 
+  test("no ring while nothing of the account's use is known: no \"not known\" in the header", async () => {
+    answer({ "/agents/nouva/cli-limits": ok(limits(0, { fullest: null })) });
+    let shown: unknown = "unread";
+    await renderPage("/chat?agent=nouva", async (host) => {
+      await eventually(() => host.querySelector('header button[aria-label^="Model and effort"]') !== null, 3_000, "the header");
+      shown = ring(host);
+    });
+    expect(shown).toBeNull();
+  });
+
   test("an agent on a model has no ring: asked once, nothing drawn", async () => {
     answer({ "/agents/nouva/cli-limits": { status: 404, body: { error: 'no agent "nouva" on a coding CLI here' } } });
     const asked: string[] = [];

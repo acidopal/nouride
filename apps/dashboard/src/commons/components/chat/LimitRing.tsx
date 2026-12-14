@@ -35,9 +35,7 @@ function Ring({ used, className }: { used: number; className?: string }) {
 }
 
 /** What the ring says in words: the share, or full and until when. */
-function ringWords(limits: AgentCliLimits): string {
-  const fullest = limits.fullest;
-  if (!fullest) return "not known";
+function ringWords(fullest: NonNullable<AgentCliLimits["fullest"]>): string {
   if (fullest.usedPercent >= 100) return fullest.resetsAt ? `Full until ${clock(fullest.resetsAt)}` : "Full";
   return `${Math.round(fullest.usedPercent)}%`;
 }
@@ -54,10 +52,10 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
     refetchInterval: (query) => (query.state.error ? false : 60_000),
   });
   const data = limits.data;
-  // Every coding-CLI agent has an account; a list with none has nothing to show.
-  if (!data || data.accounts.length === 0) return null;
-  const used = data.fullest?.usedPercent ?? 0;
-  const words = ringWords(data);
+  // Drawn only once a share is known: a ring that says "not known", or that is still loading, says nothing.
+  if (!data?.fullest) return null;
+  const used = data.fullest.usedPercent;
+  const words = ringWords(data.fullest);
   const others = data.accounts.filter((one) => one.name !== data.account);
   const on = data.accounts.find((one) => one.name === data.account);
 

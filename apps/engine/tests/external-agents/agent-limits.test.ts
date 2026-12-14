@@ -57,6 +57,14 @@ describe("the ring and what it opens", () => {
     expect(seen!.accounts[1]!.use).toEqual(team);
   });
 
+  test("an agent that names no model answers with its CLI's own: every window holds for it, a model's group too", async () => {
+    // Antigravity's groups are named by their models ("Gemini Models"); an agent on the CLI's own model names none.
+    const group = use([{ id: "gemini-weekly", used: 25, resetsAt: NOW + 120 * HOUR, models: ["Gemini Models"] }]);
+    const seen = await agentLimits(source({ uses: { default: { use: group, at: NOW } } }), agent({ cli: "claude-code", profile: "default" }), NOW);
+    expect(seen!.fullest).toEqual({ usedPercent: 25, resetsAt: NOW + 120 * HOUR });
+    expect(seen!.accounts[0]!.fullest).toBe(25);
+  });
+
   test("before its first start, the first of its list; an account at a limit says when it is free, one near a limit does not", async () => {
     const kept = { "claude-code|work|**": { until: NOW + 3 * HOUR, known: true }, "claude-code|rina|*": { until: NOW + HOUR, known: true, near: 0.9 } } as Record<string, LimitMark>;
     const seen = await agentLimits(source({ uses: {}, kept }), agent({ cli: "claude-code", accounts: ["rina", "work"] }), NOW);
