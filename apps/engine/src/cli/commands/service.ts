@@ -1,7 +1,9 @@
 import { expandHome, fileExists, join, readTextFileIfExists, runningPlatform, statFile, writeTextFileAtomic, totalMemoryBytes } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { flagValue, hasFlag, BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, fail, say, usageError, unknownAction } from "@nouride/cli-kit";
+import { FACTS_FILE } from "@nouride/isolation";
 import { connect } from "@/cli/connect.ts";
+import { FACTS_NAME, type HelperInput } from "@/service/facts.ts";
 import type { StatusResponse } from "@nouride/cli-kit";
 
 /**
@@ -11,14 +13,13 @@ import type { StatusResponse } from "@nouride/cli-kit";
  * Enabling a system service is a privileged, host-changing action; a CLI that silently
  * `systemctl enable`s something is a CLI you cannot safely run to see what it would do.
  */
-/** The helper's units, from the config in the working directory (`boot/agent-users.ts` reads the same folders). */
-async function helperUnitsFor(user: string): Promise<Record<string, string>> {
+/** What the helper's units are written with, from the config in the working directory (`boot/agent-users.ts` reads the same folders). */
+async function helperInputFor(user: string): Promise<HelperInput> {
   const { loadConfig } = await import("@/cli/load-config.ts");
-  const { helperUnits } = await import("@nouride/isolation");
   const { helperFolders } = await import("@/boot/agent-users.ts");
   const { keptFolders } = await import("@/boot/kept-folders.ts");
   const { config } = await loadConfig();
-  return helperUnits({ user, group: user, folders: helperFolders(config, keptFolders(config)) });
+  return { user, group: user, folders: helperFolders(config, keptFolders(config)) };
 }
 
 /** Where install.sh keeps the secret store's key on a Mac: outside the install folder (0.8.19). */
@@ -162,9 +163,11 @@ export async function service(args: string[]): Promise<void> {
     await writeTextFileAtomic(outPath, isSystemd ? systemdUnit(params) : launchdPlist(params));
     // Beside it, the helper that runs each agent's commands as its own user — for a daemon that is not root, which has
     // no other way to change user. Its folders from the config the daemon boots from, so boot finds them the same.
-    const helper = isSystemd && !privileged ? await helperUnitsFor(user) : {};
+    // And the values all three were written with, which install.sh keeps as root's for the updates after this one.
+    const helper = isSystemd && !privileged ? (await import("@/service/facts.ts")).helperFiles(params, await helperInputFor(user)) : {};
     for (const [name, text] of Object.entries(helper)) await writeTextFileAtomic(join(workingDir, name), text);
-    emit({ written: outPath, kind, user, privileged, ...(Object.keys(helper).length > 0 ? { helper: Object.keys(helper).map((name) => join(workingDir, name)) } : {}) });
+    const units = Object.keys(helper).filter((name) => name !== FACTS_NAME);
+    emit({ written: outPath, kind, user, privileged, ...(units.length > 0 ? { helper: units.map((name) => join(workingDir, name)), values: join(workingDir, FACTS_NAME) } : {}) });
 
     say(`${GREEN}✓${RESET} wrote ${BOLD}${outPath}${RESET}`);
     if (privileged) {
@@ -179,12 +182,7 @@ export async function service(args: string[]): Promise<void> {
     say();
     say("Review it, then install:");
     if (isSystemd) {
-      say(`  sudo cp ${outPath} /etc/systemd/system/${SYSTEMD_UNIT_NAME}`);
-      for (const name of Object.keys(helper)) say(`  sudo cp ${join(workingDir, name)} /etc/systemd/system/${name}`);
-      say(`  sudo systemctl daemon-reload`);
-      if (Object.keys(helper).length > 0) say(`  sudo systemctl enable --now nouride-run.socket   ${DIM}# install.sh puts the helper itself in place first${RESET}`);
-      say(`  sudo systemctl enable --now nouride`);
-      say(`  journalctl -u nouride -f`);
+      saySystemdSteps(outPath, workingDir, Object.keys(helper));
     } else {
       say(`  cp ${outPath} ~/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`);
       say(`  launchctl load -w ~/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`);
@@ -220,6 +218,17 @@ export async function service(args: string[]): Promise<void> {
   }
 
   unknownAction("service", action);
+}
+
+/** How a systemd unit just written, and what was written beside it, is put in place by hand: what install.sh does. */
+function saySystemdSteps(outPath: string, workingDir: string, beside: readonly string[]): void {
+  say(`  sudo cp ${outPath} /etc/systemd/system/nouride.service`);
+  for (const name of beside.filter((name) => name !== FACTS_NAME)) say(`  sudo cp ${join(workingDir, name)} /etc/systemd/system/${name}`);
+  if (beside.includes(FACTS_NAME)) say(`  sudo install -D -m 644 ${join(workingDir, FACTS_NAME)} ${FACTS_FILE}   ${DIM}# what later updates write the units from${RESET}`);
+  say(`  sudo systemctl daemon-reload`);
+  if (beside.includes("nouride-run.socket")) say(`  sudo systemctl enable --now nouride-run.socket   ${DIM}# install.sh puts the helper itself in place first${RESET}`);
+  say(`  sudo systemctl enable --now nouride`);
+  say(`  journalctl -u nouride -f`);
 }
 
 /**

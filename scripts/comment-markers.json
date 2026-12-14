@@ -753,7 +753,7 @@
   "apps/engine/src/modules/web/same-origin.ts": { "version": 1 },
   "apps/engine/src/modules/web/server.ts": { "version": 1 },
   "apps/engine/src/service/drift.ts": { "version": 2, "date": 1 },
-  "apps/engine/src/service/unit.ts": { "version": 3 },
+  "apps/engine/src/service/unit.ts": { "version": 2 },
   "apps/engine/tests/boot/gateways-start.test.ts": { "version": 1, "date": 1 },
   "apps/engine/tests/boot/skills-watch.test.ts": { "version": 1 },
   "apps/engine/tests/cli/agent-skill-root.test.ts": { "version": 1 },

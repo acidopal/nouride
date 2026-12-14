@@ -1,96 +1,48 @@
+/// <reference path="./text.d.ts" />
 /**
  * The helper's two systemd units, written by `nouride service install` beside the daemon's own and copied into place
- * by install.sh. Made from the same config the daemon boots from, so the folders the helper serves are the ones boot
- * asks it about (`findAgentUsers`) — one source, not a template and a config to keep in step.
+ * by install.sh; after that the helper writes them itself, from a release's signed templates (`template.ts`). Made
+ * from the same config the daemon boots from, so the folders the helper serves are the ones boot asks it about
+ * (`findAgentUsers`): one source, not a template and a config to keep in step.
+ *
+ * Their text is `root/set/nouride-run.socket.in` and `root/set/nouride-run@.service.in`, where each directive carries
+ * its reason. A directive is added there as a line of its own and never changed: the daemon and the helper of every
+ * earlier release run under the unit a later one wrote (`tests/contracts/helper-protocol.test.ts`).
  */
 
-import { HELPER_BINARY, HELPER_SOCKET, PROTOCOL_LEVEL, type HelperFolders } from "./helper.ts";
+import daemonUnit from "../root/set/nouride.service.in" with { type: "text" };
+import socketUnit from "../root/set/nouride-run.socket.in" with { type: "text" };
+import serviceUnit from "../root/set/nouride-run@.service.in" with { type: "text" };
+import { type HelperFolders } from "./helper.ts";
+import { factsOf, renderTemplate, type Facts } from "./template.ts";
 
-/** What the helper's unit may hold, and nothing more — the escape tests run it with exactly these. */
-const HELPER_CAPABILITIES = [
-  "CAP_SETUID",
-  "CAP_SETGID",
-  "CAP_CHOWN",
-  "CAP_FOWNER",
-  "CAP_FSETID",
-  "CAP_DAC_OVERRIDE",
-  "CAP_DAC_READ_SEARCH",
-  "CAP_KILL",
-  "CAP_SYS_PTRACE",
-  "CAP_SYS_ADMIN",
-  "CAP_SYS_CHROOT",
-] as const;
+/** The daemon's own unit as a template, which `service/unit.ts` in the engine writes it from. */
+export const DAEMON_UNIT_TEMPLATE: string = daemonUnit;
 
-/** `user` is the daemon's; `group` its group, the only one beside root that may connect. By file name. */
-export function helperUnits(o: { user: string; group: string; folders: HelperFolders }): Record<string, string> {
+/** `user` is the daemon's; `group` its group, the only one beside root that may connect. */
+interface HelperUnitsInput {
+  user: string;
+  group: string;
+  folders: HelperFolders;
+}
+
+/**
+ * What the helper's units are written with: the group that may connect, and what the helper serves, as its command
+ * line says it and as the folders it may write. Whole, not folder by folder: the unit's two lines are then one place
+ * each in the template, and a line is never written differently for an install with more folders.
+ */
+export function helperFacts(o: HelperUnitsInput): Facts {
   const { workspace, reads, credentials } = o.folders;
-  const serve = [HELPER_BINARY, "serve", "--workspace", workspace, ...reads.flatMap((dir) => ["--reads", dir]), "--credentials", credentials, "--service-user", o.user];
-  const socket = `# Where the Nouride daemon asks for an agent's command to run as that agent's own user. See
-# ${HELPER_BINARY} and packages/isolation/README.md.
-#
-# Written by \`nouride service install\`, installed by install.sh. Only root and the service group may connect: the
-# daemon. No agent is ever in that group, so an agent's own command cannot ask for another agent's user. Each
-# connection starts one nouride-run@ process as root, and the rules compiled into that binary decide what it may do.
+  return factsOf({
+    group: o.group,
+    serve_args: ["--workspace", workspace, ...reads.flatMap((dir) => ["--reads", dir]), "--credentials", credentials, "--service-user", o.user].join(" "),
+    // A folder not made yet is skipped (`-`), not a unit that fails to start.
+    serve_paths: [workspace, ...reads, credentials].map((dir) => `-${dir}`).join(" "),
+  });
+}
 
-[Unit]
-Description=Nouride agents' commands (socket)
-
-[Socket]
-ListenStream=${HELPER_SOCKET}
-SocketUser=root
-SocketGroup=${o.group}
-SocketMode=0660
-Accept=yes
-# Gone when stopped: the daemon reads "is the helper here" from this file, and one left behind would say ready while
-# every command was refused.
-RemoveOnStop=yes
-# A box never runs more at once; more wait in the backlog.
-MaxConnections=64
-
-[Install]
-WantedBy=sockets.target
-`;
-  const service = `# One agent's command, started by nouride-run.socket. Root, and without the daemon's sandbox: changing user needs it.
-# What it may do is fixed in the binary: a user only of its own making, every path touched after the drop.
-#
-# Its log: journalctl -t nouride-run
-
-[Unit]
-Description=Nouride agent command
-
-[Service]
-Type=simple
-ExecStart=${serve.join(" ")}
-StandardInput=socket
-StandardOutput=socket
-StandardError=journal
-SyslogIdentifier=nouride-run
-# Everything but /etc (users and groups) and the folders it gives their owners and groups stays read-only to it. The
-# command it starts is the agent's, and its own user's rights are what decide what that may write.
-ProtectSystem=strict
-# A folder not made yet is skipped (\`-\`), not a unit that fails to start.
-ReadWritePaths=/etc ${[workspace, ...reads, credentials].map((dir) => `-${dir}`).join(" ")}
-ProtectHome=read-only
-# SYS_PTRACE, SYS_ADMIN and SYS_CHROOT to enter the daemon's mount namespace, which is what the command sees: its
-# private /tmp and what its unit makes read-only, no more and no less than the daemon's commands always saw. FSETID to
-# set a folder setgid for a group root is not in: without it the kernel drops the bit, and what is made in shared/
-# stops taking nr-agents. The escape tests run the helper with exactly these (HELPER_CAPS in tests/escape.rs).
-CapabilityBoundingSet=${HELPER_CAPABILITIES.join(" ")}
-# What the daemon's unit holds its own children to, held here too, since the command is this unit's child now and not
-# the daemon's: no namespace but the one it enters (mnt), the same socket families, no personality, no realtime. Not
-# RestrictSUIDSGID: setgid folders are how what the daemon writes takes an agent's group. A setgid file gains nothing
-# where it runs: every command, and the daemon, has no_new_privs.
-RestrictNamespaces=mnt
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-LockPersonality=true
-RestrictRealtime=true
-# Where it records each person's folder it gave an agent (\`nouride agent folder add\`), so taking one away, or deleting
-# the agent, takes back exactly what was given. Root's alone; made by systemd, and writable under ProtectSystem.
-StateDirectory=nouride-run
-StateDirectoryMode=0700
-# The protocol level this unit was written for. The helper answers the lower of this and its own: a newer binary under
-# an older unit must not claim what that unit does not give it.
-Environment=NOURIDE_RUN_LEVEL=${PROTOCOL_LEVEL}
-`;
-  return { "nouride-run.socket": socket, "nouride-run@.service": service };
+/** The helper's units, by file name. */
+export function helperUnits(o: HelperUnitsInput): Record<string, string> {
+  const facts = helperFacts(o);
+  return { "nouride-run.socket": renderTemplate(socketUnit, facts), "nouride-run@.service": renderTemplate(serviceUnit, facts) };
 }
