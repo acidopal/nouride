@@ -235,7 +235,7 @@ describe("who may open what", () => {
     const admin = app("admin");
     const path = "artifacts/shop/linked.html";
     expect((await admin.get(`/preview/artifact?agent=nova&path=${path}`)).status).toBe(404);
-    noteHelperBehind(["/usr/local/lib/nouride-run/nouride-run"]);
+    noteHelperBehind({ serves: 1, asks: 2 });
     try {
       const page = await admin.get(`/preview/artifact?agent=nova&path=${path}`);
       expect(page.status).toBe(503);
@@ -246,7 +246,7 @@ describe("who may open what", () => {
       // A page that is not there is still that.
       expect((await admin.get("/preview/artifact?agent=nova&path=artifacts/shop/gone.html")).status).toBe(404);
     } finally {
-      noteHelperBehind([]);
+      noteHelperBehind(null);
     }
   });
 

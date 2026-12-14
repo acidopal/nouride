@@ -4,7 +4,7 @@
  * asks it about (`findAgentUsers`) — one source, not a template and a config to keep in step.
  */
 
-import { HELPER_BINARY, HELPER_SOCKET, type HelperFolders } from "./helper.ts";
+import { HELPER_BINARY, HELPER_SOCKET, PROTOCOL_LEVEL, type HelperFolders } from "./helper.ts";
 
 /** What the helper's unit may hold, and nothing more — the escape tests run it with exactly these. */
 const HELPER_CAPABILITIES = [
@@ -88,6 +88,9 @@ RestrictRealtime=true
 # the agent, takes back exactly what was given. Root's alone; made by systemd, and writable under ProtectSystem.
 StateDirectory=nouride-run
 StateDirectoryMode=0700
+# The protocol level this unit was written for. The helper answers the lower of this and its own: a newer binary under
+# an older unit must not claim what that unit does not give it.
+Environment=NOURIDE_RUN_LEVEL=${PROTOCOL_LEVEL}
 `;
   return { "nouride-run.socket": socket, "nouride-run@.service": service };
 }

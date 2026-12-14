@@ -311,7 +311,8 @@ pub fn folder(target: &Target, op: Op, agent: String, argv: Vec<Vec<u8>>) -> i32
 /// `info`: the helper's version and the workspace it serves.
 pub fn info(target: &Target) -> i32 {
     if let Some(settings) = &target.local {
-        print!("{}", settings.describe());
+        // A daemon that is root has no unit to hold the helper back: the binary's own level.
+        print!("{}", settings.describe(crate::request::PROTOCOL));
         return 0;
     }
     let request = Request {

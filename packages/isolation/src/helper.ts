@@ -9,8 +9,14 @@
 /** Root's, outside the install: a binary the service user could replace would be root's for the taking. */
 export const HELPER_BINARY = "/usr/local/lib/nouride-run/nouride-run";
 export const HELPER_SOCKET = "/run/nouride-run.sock";
-/** The protocol this daemon speaks — the helper's `info` names its own. */
-const PROTOCOL = "1";
+/** The wire's version, which the helper's `info` names as `protocol=`: frozen, as `WIRE` is in the helper's `request.rs`. */
+const WIRE = "1";
+/**
+ * The protocol level this daemon asks of the helper: `PROTOCOL` in its `request.rs`, which a test holds this to. The
+ * helper answers its own as `level=`, raised with every request, flag or unit need it gains and never lowered, so a
+ * helper at or above this one serves this daemon, and one below it was left behind by an update.
+ */
+export const PROTOCOL_LEVEL = 2;
 
 /**
  * The folders the helper's rules cover, from the daemon's config. Written into its unit (`helperUnits`) and asked back
@@ -278,6 +284,8 @@ export function removalOf(answer: { exitCode: number | null; stdout: string; std
 export interface HelperInfo {
   version: string;
   protocol: string;
+  /** Its protocol level; 1 for a helper from before it said one. */
+  level: number;
   folders: HelperFolders;
   /** `abi <n>`, or `none — <why>`: the kernel's Landlock, for boot and `doctor` to say. */
   landlock: string;
@@ -297,9 +305,11 @@ function parseInfo(text: string): HelperInfo | null {
   const workspace = fields.get("workspace");
   if (!version || !protocol || !workspace) return null;
   const reads = fields.get("reads") ?? "";
+  const level = Number(fields.get("level"));
   return {
     version,
     protocol,
+    level: Number.isInteger(level) && level > 0 ? level : 1,
     folders: { workspace, reads: reads ? reads.split(":") : [], credentials: fields.get("credentials") ?? "" },
     landlock: fields.get("landlock") ?? "",
   };
@@ -311,6 +321,8 @@ export interface AgentUsersFinding {
   reason: string;
   /** The helper's own version, where it answered. */
   version?: string;
+  /** The protocol level the helper serves, where it answered (`PROTOCOL_LEVEL` is what this daemon asks for). */
+  level?: number;
   /** The kernel's Landlock as the helper found it, where it answered. */
   landlock?: string;
 }
@@ -352,9 +364,9 @@ export async function findAgentUsers(facts: AgentUsersFacts): Promise<AgentUsers
   const answer = await facts.info();
   const info = answer.exitCode === 0 ? parseInfo(answer.stdout) : null;
   if (!info) return { users: null, reason: `the helper did not answer as one should (${answer.stderr.trim() || `exit ${answer.exitCode}`}); ${BESIDE}` };
-  const found = { version: info.version, landlock: info.landlock };
-  if (info.protocol !== PROTOCOL) {
-    return { users: null, ...found, reason: `the helper speaks protocol ${info.protocol} and this daemon ${PROTOCOL}: ${AGAIN}; ${BESIDE}` };
+  const found = { version: info.version, level: info.level, landlock: info.landlock };
+  if (info.protocol !== WIRE) {
+    return { users: null, ...found, reason: `the helper speaks protocol ${info.protocol} and this daemon ${WIRE}: ${AGAIN}; ${BESIDE}` };
   }
   const mismatch = folderMismatch(info.folders, facts.folders);
   if (mismatch) return { users: null, ...found, reason: `the helper serves ${mismatch}: ${AGAIN} after changing them; ${BESIDE}` };

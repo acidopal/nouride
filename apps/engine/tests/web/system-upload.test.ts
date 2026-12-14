@@ -204,14 +204,14 @@ describe("a body that ends badly", () => {
     // An older helper knows no `put --under`: it prints its usage and ends with 2.
     runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => ["/bin/sh", "-c", "echo usage: nouride-run serve >&2; exit 2"], getUnder: () => [] });
     expect((await upload("workspace/shared/reports", "old-helper.txt", "x")).body.plain).toContain("Try again");
-    noteHelperBehind(["/usr/local/lib/nouride-run/nouride-run"]);
+    noteHelperBehind({ serves: 1, asks: 2 });
     try {
       const answer = await upload("workspace/shared/reports", "old-helper.txt", "x");
       expect(answer.status).toBe(503);
       expect(String(answer.body.plain)).toContain("helper on this server is older than Nouride itself");
       expect(String(answer.body.error)).toContain("Re-run install.sh as root");
     } finally {
-      noteHelperBehind([]);
+      noteHelperBehind(null);
     }
   });
 });

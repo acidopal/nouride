@@ -1,67 +1,53 @@
 /**
- * A root helper an update left behind (`service/helper-drift.ts`): the binary and its two units against the ones this
- * install carries.
+ * A root helper an update left behind (`service/helper-drift.ts`): the protocol level it serves against the one this
+ * Nouride asks for.
  *
  * `nouride update` swaps the install's own copy of the helper and never root's, nor its units. A box so updated ran a
- * newer daemon against a helper with no `get`: every artifact was "not there", and nothing said why. Its newer helper
- * under the older unit refused every agent's command (a state folder the unit kept read-only).
+ * newer daemon against a helper with no `get`: every artifact was "not there", and nothing said why. Its bytes were
+ * compared first, and two builds of one source differ: a helper "behind" after every release.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { helperUnits } from "@nouride/isolation";
-import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, noteHelperBehind } from "@/service/helper-drift.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { findAgentUsers, PROTOCOL_LEVEL } from "@nouride/isolation";
+import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, noteHelperBehind } from "@/service/helper-drift.ts";
 
 const FOLDERS = { workspace: "/srv/nouride/.nouride/workspace", reads: ["/srv/nouride/.nouride/agents", "/srv/nouride/.nouride/jobs"], credentials: "/srv/nouride/.nouride/agents/shared/.credentials" };
+const INFO = `version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 4\n`;
 
-let root: string;
-let input: Parameters<typeof helperBehind>[0];
+/** What boot finds of a helper that answers `info` so. */
+const found = (info: string) =>
+  findAgentUsers({ platform: "linux", inContainer: false, root: false, folders: FOLDERS, binaryPresent: true, socketPresent: true, info: async () => ({ exitCode: 0, stdout: info, stderr: "" }) });
 
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "helper-drift-"));
-  mkdirSync(join(root, "install/run"), { recursive: true });
-  mkdirSync(join(root, "units"));
-  writeFileSync(join(root, "install/run/nouride-run"), "helper of this release");
-  writeFileSync(join(root, "root-helper"), "helper of this release");
-  for (const [name, text] of Object.entries(helperUnits({ user: "nouride", group: "nouride", folders: FOLDERS }))) writeFileSync(join(root, "units", name), text);
-  input = { installDir: join(root, "install"), user: "nouride", folders: FOLDERS, binary: join(root, "root-helper"), unitDir: join(root, "units") };
-});
-afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
-  noteHelperBehind([]);
-});
+afterEach(() => noteHelperBehind(null));
 
-describe("what of the root helper is behind", () => {
-  test("nothing, where the binary and both units are this install's", async () => {
-    expect(await helperBehind(input)).toEqual([]);
+describe("whether the root helper is behind this Nouride", () => {
+  test("not where it serves the level this Nouride asks for, nor a higher one: the daemon a rollback puts back", async () => {
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL}\n`)).level)).toBeNull();
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL + 3}\n`)).level)).toBeNull();
   });
 
-  test("the binary, where root's copy is not the one the update put in the install", async () => {
-    writeFileSync(join(root, "root-helper"), "helper of an older release");
-    expect(await helperBehind(input)).toEqual([join(root, "root-helper")]);
+  test("behind where it serves a lower level, and where it says none: a helper from before it said one", async () => {
+    const before = await found(INFO);
+    // Its commands still run as each agent's own user: the wire is the one it always spoke.
+    expect(before.users?.through).toBe("socket");
+    expect(helperBehind(before.level)).toEqual({ serves: 1, asks: PROTOCOL_LEVEL });
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL - 1}\n`)).level)).toEqual({ serves: PROTOCOL_LEVEL - 1, asks: PROTOCOL_LEVEL });
+    // Anything but a level is none said.
+    expect(helperBehind((await found(`${INFO}level=newest\n`)).level)).toEqual({ serves: 1, asks: PROTOCOL_LEVEL });
   });
 
-  test("a unit, where the installed one is not what this version writes: the one with no state folder", async () => {
-    const service = join(root, "units", "nouride-run@.service");
-    const written = helperUnits({ user: "nouride", group: "nouride", folders: FOLDERS })["nouride-run@.service"]!;
-    writeFileSync(service, written.replace(/^StateDirectory.*\n/gm, ""));
-    expect(await helperBehind(input)).toEqual(["nouride-run@.service"]);
+  test("a helper rebuilt from the same source is not behind: its bytes are never what is compared", async () => {
+    const one = await found(`version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 6\nlevel=${PROTOCOL_LEVEL}\n`);
+    expect(helperBehind(one.level)).toBeNull();
   });
 
-  test("units are not compared where the service user is not known, nor where none is installed", async () => {
-    writeFileSync(join(root, "units", "nouride-run.socket"), "older");
-    expect(await helperBehind({ ...input, user: null })).toEqual([]);
-    rmSync(join(root, "units"), { recursive: true });
-    expect(await helperBehind(input)).toEqual([]);
-  });
-
-  test("what boot found is said with the way out, and nothing once it is current", () => {
-    noteHelperBehind(["/usr/local/lib/nouride-run/nouride-run", "nouride-run@.service"]);
-    expect(helperBehindSaid()).toContain("older than this Nouride (/usr/local/lib/nouride-run/nouride-run, nouride-run@.service)");
+  test("what boot found is said with both levels and the way out, and nothing once it is current", () => {
+    const behind = { serves: 1, asks: 2 };
+    expect(helperBehindSentence(behind)).toContain("it serves protocol level 1, and this Nouride asks for 2");
+    noteHelperBehind(behind);
+    expect(helperBehindSaid()).toContain(helperBehindSentence(behind));
     expect(helperBehindSaid()).toContain(HELPER_BEHIND_HINT);
-    noteHelperBehind([]);
+    noteHelperBehind(null);
     expect(helperBehindSaid()).toBeNull();
   });
 });

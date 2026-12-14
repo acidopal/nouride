@@ -6,6 +6,7 @@ export {
   madeOf,
   HELPER_BINARY,
   HELPER_SOCKET,
+  PROTOCOL_LEVEL,
   putCommand,
   putUnderCommand,
   getUnderCommand,
