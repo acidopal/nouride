@@ -1,7 +1,7 @@
 /**
  * The install's model tiers and each helper's, on the Models page: a button in its header that opens them in a dialog.
  * As a panel between the tabs and the providers they pushed the list down and broke its scroll; they are the page's
- * setting, not its content. An agent's own pair is on its Model tab (mount.test.ts).
+ * setting, not its content. An agent's own pair is on its Brain tab (mount.test.ts).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -34,8 +34,8 @@ describe("model tiers on the Models page", () => {
     for (const helper of ["[llm.context] summary_model", "[memory] pass_model", "[queue] steer_reply_model", "[media] image_model", "[skills.learning] model"]) {
       expect(models).toContain(helper);
     }
-    expect(models).toContain("Small tier (the cheapest)");
-    expect(models).toContain("High tier (the strongest)");
+    expect(models).toContain("Lighter model, for small jobs");
+    expect(models).toContain("Stronger model, for hard jobs");
   });
 
   test("the default model is a field like the other two: changed there, it is sent as the install's model", async () => {

@@ -1,7 +1,9 @@
 /**
- * A new mission from the dashboard: who does it, what it is, and how it is judged done — commands that must pass,
- * a reviewer's criteria, a person's accept — with its brief and its own limits, the fields a draft is changed with:
- * they were only there, so a mission could be given neither as it was made. Saved to the backlog it is a draft that
+ * A new mission from the dashboard: who does it, on which model and at what effort, what it is, and how it is judged
+ * done (commands that must pass, a reviewer's criteria, a person's accept), with its brief and its own limits, the
+ * fields a draft is changed with: they were only there, so a mission could be given neither as it was made. Its model
+ * and its effort are picked as a chat's and a mission's page pick theirs (`ModelEffort`), from what its agent's
+ * provider or coding CLI offers; left alone, it takes its agent's stronger model and that model's effort. Saved to the backlog it is a draft that
  * waits to be started, as an agent's is; "Start now" starts it at once. It reports to the dashboard's own chat;
  * nothing here parses a goal or a check, and a refusal (no such agent, a folder that is not an absolute path, a limit
  * out of its bounds) is the daemon's sentence, shown under it.
@@ -11,9 +13,10 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import type { AgentSummary, MissionStart, MissionView } from "@nouride/wire";
-import { useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useOrchestrator } from "@/commons/components/agents/AgentName";
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
+import { MissionWorker, switchedOn } from "./MissionWorker";
 import { limitsAreNumbers, limitsTyped, MILLION, OwnLimits, type OwnLimitValues } from "./OwnLimits";
 import { GivenFiles } from "./GivenFiles";
 
@@ -32,6 +35,9 @@ export function startInput(draft: {
   brief?: string;
   /** Its own limits as typed, tokens in millions; each left empty is the limit every mission starts with. */
   limits?: OwnLimitValues;
+  /** A model and an effort for it alone; each left empty is what it takes by itself, and is not sent. */
+  model?: string;
+  effort?: string;
 }): MissionStart {
   const checks = draft.checks.split("\n").map((line) => line.trim()).filter(Boolean);
   const limits = draft.limits ? limitsTyped(draft.limits) : {};
@@ -45,6 +51,8 @@ export function startInput(draft: {
     ...(draft.workdir.trim() ? { workdir: draft.workdir.trim() } : {}),
     ...(draft.brief?.trim() ? { brief: draft.brief.trim() } : {}),
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
+    ...(draft.model?.trim() ? { model: draft.model.trim() } : {}),
+    ...(draft.effort ? { effort: draft.effort } : {}),
   };
 }
 
@@ -61,8 +69,9 @@ export function NewMissionForm({
   onCancel: () => void;
 }) {
   const orchestrator = useOrchestrator();
-  const ordered = useOrchestratorFirst(agents.filter((agent) => agent.enabled), (agent) => agent.id);
   const [agent, setAgent] = useState("");
+  const [model, setModel] = useState("");
+  const [effort, setEffort] = useState("");
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
   const [checks, setChecks] = useState("");
@@ -78,14 +87,16 @@ export function NewMissionForm({
   // The limits every mission starts with, shown in the empty fields: the Limits card's own read, shared with it.
   const settings = useQuery({ queryKey: ["mission-settings"], queryFn: api.missionSettings, retry: false });
   const usual = settings.data ? { hours: String(settings.data.limitHours), turns: String(settings.data.limitTurns), tokens: String(settings.data.limitTokens / MILLION) } : undefined;
-  const chosen = agent || orchestrator || ordered[0]?.id || "";
+  // The orchestrator where it can be given one, else the first agent that can.
+  const offered = agents.filter(switchedOn);
+  const chosen = agent || (offered.some((one) => one.id === orchestrator) ? orchestrator : null) || offered[0]?.id || "";
 
   // One form, two ends: saved to the backlog as a draft (the form's own button, as an agent's mission is one first),
   // or started now. Which was pressed goes with the request, so the answer is handed to the right end.
   const start = useMutation({
     mutationFn: async (draft: boolean) => {
       // With files it is made a draft first, given them, and started after: a started mission's files are fixed.
-      const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, accept, workdir, brief, limits }), ...(draft || given.length > 0 ? { draft: true } : {}) });
+      const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, accept, workdir, brief, limits, model, effort }), ...(draft || given.length > 0 ? { draft: true } : {}) });
       if (given.length === 0) return made;
       await api.addMissionInputs(made.mission.id, given);
       if (draft) return made;
@@ -110,16 +121,8 @@ export function NewMissionForm({
         if (ready) start.mutate(true);
       }}
     >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,14rem)_1fr]">
-        <Field label="Agent">
-          <select className="select select-sm w-full rounded-xl" value={chosen} onChange={(e) => setAgent(e.target.value)}>
-            {ordered.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.id === orchestrator ? `${entry.id} (orchestrator)` : entry.id}
-              </option>
-            ))}
-          </select>
-        </Field>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,18rem)_1fr]">
+        <MissionWorker worker={{ agent: chosen, model, effort }} onChange={(next) => { setAgent(next.agent); setModel(next.model); setEffort(next.effort); }} />
         {/* Beside the agent: what it is called, then what it is to do. */}
         <div className="min-w-0 space-y-4">
           <Field label="Name" hint="What the work is called, in a few words. Empty: named from its goal.">
