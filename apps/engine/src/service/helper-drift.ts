@@ -32,7 +32,7 @@ export function helperBehind(serves: number | undefined, asks: number = PROTOCOL
 
 /** The sentence for a person: what is behind and what it breaks. */
 export function helperBehindSentence(behind: HelperBehind): string {
-  return `Nouride's root helper is older than this Nouride (it serves protocol level ${behind.serves}, and this Nouride asks for ${behind.asks}), so agents' files cannot be read here and agents' newer commands are refused.`;
+  return `Nouride's root helper is older than this Nouride (it serves protocol level ${behind.serves}, and this Nouride asks for ${behind.asks}), so what it does not serve yet is refused: reading an agent's files, where the helper is from before it did.`;
 }
 
 let found: string | null = null;

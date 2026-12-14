@@ -186,7 +186,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // The helper models' trouble from `/status`, with the count and the provider's words; `/health` says the same lines
   // without them, so each is said once.
   const helpers = status.helpers ?? [];
-  for (const check of [...atOnceChecks(status.atOnce), ...healthIssues(health?.issues ?? [], helpers), ...helperChecks(helpers, Date.now())]) add(check.level, check.message, check.hint);
+  for (const check of [...atOnceChecks(status.atOnce), ...healthIssues(health?.issues ?? [], helpers, rootSet.checks.map((check) => check.message)), ...helperChecks(helpers, Date.now())]) add(check.level, check.message, check.hint);
 
   // The keyword index's own check (FTS5 `integrity-check`). It is a cache of the vault, so the fix is a
   // rebuild, not a restore. Skipped quietly by a daemon too old to report it.

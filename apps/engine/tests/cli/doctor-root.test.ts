@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { factsOf, LAUNCHER_TEMPLATE, renderTemplate } from "@nouride/isolation";
 import { launcherBehind, rootWrittenChecks } from "@/cli/commands/doctor-root.ts";
+import { healthIssues } from "@/cli/commands/doctor-checks.ts";
 import { systemdUnit } from "@/service/unit.ts";
 
 const GIB = 1024 ** 3;
@@ -18,6 +19,16 @@ const UNIT = systemdUnit(PARAMS);
 const LAUNCHER = renderTemplate(LAUNCHER_TEMPLATE, factsOf({ user: "nouride", dir: "/srv/nouride", agent_home: "/srv/nouride/.nouride/home" }));
 const SAME = { memoryHighBytes: 4 * GIB, tmpSizeBytes: GIB / 2 };
 const checks = (over: Partial<Parameters<typeof rootWrittenChecks>[0]> = {}) => rootWrittenChecks({ unit: UNIT, launcher: LAUNCHER, judged: false, now: { helper: false }, measured: SAME, ...over });
+
+describe("what `/health` says of root's parts, in doctor", () => {
+  test("is not said a second time: doctor's own check said it, with its way out", () => {
+    const sentence = "What root installed for Nouride is behind this release (nouride-run).";
+    const issues = [`${sentence} Re-run install.sh as root.`, "sqlite wal 90MB exceeds threshold"];
+    expect(healthIssues(issues, [], [sentence]).map((check) => check.message)).toEqual(["health: sqlite wal 90MB exceeds threshold"]);
+    // With no check of doctor's own for it (a daemon up, its helper not answering doctor), the daemon's word is kept.
+    expect(healthIssues(issues).map((check) => check.message)).toHaveLength(2);
+  });
+});
 
 describe("what root wrote, where no helper compares it", () => {
   test("this version's unit and launcher on the machine they were written for: nothing to say", () => {

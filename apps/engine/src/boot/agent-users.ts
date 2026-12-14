@@ -383,7 +383,7 @@ export async function settleAgentUsers(input: {
 /** Said once at boot: a helper from before it could bring itself up, which only the installer replaces. */
 function sayHelperBehind(finding: AgentUsersFinding): void {
   const behind = helperBehind(finding.level);
-  log.error("the root helper is older than this Nouride: agents' files cannot be read through it, and its newer commands are refused", { ...behind, hint: HELPER_BEHIND_HINT });
+  log.error("the root helper is from an earlier release and cannot bring itself up to date: what it does not serve yet is refused", { ...behind, hint: HELPER_BEHIND_HINT });
 }
 
 /** Whether this machine's installed unit is the one written for agents of their own users (`/home` open to them). */

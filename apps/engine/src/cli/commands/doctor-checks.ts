@@ -211,9 +211,10 @@ export function helperChecks(helpers: readonly { summary: string; last: string; 
  * What `/health` already counts as wrong. A dead gateway is a fault; the rest are worth a look. A helper's trouble is
  * left out: `helperChecks` says it, with the count and the last error `/health` leaves out.
  */
-export function healthIssues(issues: readonly string[], helpers: readonly { issue: string }[] = []): Check[] {
+export function healthIssues(issues: readonly string[], helpers: readonly { issue: string }[] = [], saidHere: readonly string[] = []): Check[] {
   const said = new Set(helpers.map((trouble) => trouble.issue));
-  return issues.filter((issue) => !said.has(issue)).map((issue) =>
+  // And what a check of `doctor`'s own already said with its way out (`saidHere`, each a sentence an issue starts with).
+  return issues.filter((issue) => !said.has(issue) && !saidHere.some((sentence) => issue.startsWith(sentence))).map((issue) =>
     issue.endsWith(": dead")
       ? { level: "bad" as const, message: `health: ${issue}`, hint: "`nouride logs` says why; check its token, then `nouride gateway restart <id>`." }
       : { level: "warn" as const, message: `health: ${issue}` },
