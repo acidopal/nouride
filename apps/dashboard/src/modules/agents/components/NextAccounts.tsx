@@ -17,6 +17,7 @@ import type { AgentCli } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { accountList, addable, MOVE_AT_DEFAULT, moveAtOf } from "@/commons/lib/next-accounts";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 
 export function NextAccounts({ agentId, agentName, data, admin, onSaved }: { agentId: string; agentName: string; data: AgentCli; admin: boolean; onSaved: () => Promise<void> }) {
   const accounts = useCliAccounts({ staleTime: 60_000 });
@@ -64,12 +65,7 @@ export function NextAccounts({ agentId, agentName, data, admin, onSaved }: { age
         )}
         {more.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
-            <select className="select select-sm rounded-xl w-48" value={pick} onChange={(event) => setPick(event.target.value)} disabled={!admin} aria-label="An account to go on with">
-              <option value="">Pick an account</option>
-              {more.map((name) => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
+            <SearchSelect small align="start" className="w-48" label="An account to go on with" options={more.map((name) => ({ value: name, label: name }))} value={pick} placeholder="Pick an account" onChange={setPick} disabled={!admin} />
             <button type="button" className="btn btn-ghost btn-sm gap-1" disabled={!admin || !pick} onClick={() => { setNext([...next, pick]); setPick(""); }}>
               <Plus size={14} aria-hidden="true" /> Add
             </button>

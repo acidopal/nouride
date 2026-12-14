@@ -10,6 +10,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
+import { dropdown } from "./mount-harness.ts";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 // With what the Office at the top of the Agents page asks of a browser: its clock for the cats' frames, and its
@@ -158,8 +159,10 @@ describe("the New Agent form", () => {
       // And the link names the CLI picked, so its row is the one open there.
       expect(host.querySelector('a[href$="/models?tab=clis&cli=claude-code"]')?.textContent).toBe("Add or sign in an account");
       expect(host.querySelector('input[aria-label="The new account\'s name"]')).toBeNull();
-      (host.querySelector("select.select-sm") as HTMLSelectElement).value = "team";
-      host.querySelector("select.select-sm")!.dispatchEvent(new (dom as unknown as typeof globalThis).Event("change", { bubbles: true }));
+      const account = dropdown(host, "Account");
+      expect(await account.open()).toEqual(["team (signed in)"]);
+      await account.pick("team (signed in)");
+      await eventually(() => account.holds() === "team (signed in)", 2_000, "the account picked");
       type(host.querySelector('input[placeholder="e.g. assistant"]') as HTMLInputElement, "coder");
       type(host.querySelector('input[placeholder="e.g. Assistant"]') as HTMLInputElement, "Coder");
       const create = () => [...host.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Create Agent") as HTMLButtonElement;

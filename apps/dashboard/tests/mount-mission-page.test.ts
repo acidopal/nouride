@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { answer, buttons, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, buttons, dropdown, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -859,11 +859,10 @@ test("a draft's Starts after offers the reader's open missions, and sends only t
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
     press(host, "Change the draft");
-    await eventually(() => (host.querySelector("[data-after-choice]") as HTMLSelectElement | null)?.options.length === 2, 2_000, "the choice, filled");
-    const select = host.querySelector("[data-after-choice]") as HTMLSelectElement;
-    offered = [...select.options].map((option) => option.textContent ?? "");
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, "msn_2gate000000");
-    select.dispatchEvent(new (host.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
+    const after = dropdown(host, "Starts after");
+    await eventually(() => host.querySelector("[data-after-choice]") !== null && after.button() !== undefined, 2_000, "the choice");
+    offered = await after.open();
+    await after.pick("The gate · msn_2gate0");
     await enabled(host, "Save the draft");
     const record = recordPosts({ "/missions/msn_1/edit": { status: 200, body: { mission: {}, changed: ["it starts after The gate"] } } });
     press(host, "Save the draft");

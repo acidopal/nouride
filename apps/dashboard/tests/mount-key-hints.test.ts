@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, enabled, press, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import { answer, dropdown, enabled, press, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -50,15 +50,15 @@ describe("How to get an API key, on the Models page", () => {
       await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.includes("Add Provider")), 3_000, "the Models page");
       [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Add Provider"))!.click();
       await eventually(() => block(host) !== undefined, 3_000, "the form with its hints");
-      const kind = () => host.querySelector<HTMLSelectElement>("form select")!.value;
+      const kind = () => dropdown(host, "Kind").holds();
       row(host, "Anthropic").querySelector<HTMLButtonElement>('button[aria-label="Use Anthropic"]')!.click();
       await eventually(() => field(host, "Base URL")?.value === "https://api.anthropic.com/v1", 2_000, "Anthropic's address");
-      expect(kind()).toBe("anthropic");
+      expect(kind()).toBe("Anthropic");
       expect(field(host, "Name")?.value).toBe("anthropic");
       // Another one: the name the form put there follows with the address. It stayed "anthropic" once, on DeepSeek's address.
       row(host, "DeepSeek").querySelector<HTMLButtonElement>('button[aria-label="Use DeepSeek"]')!.click();
       await eventually(() => field(host, "Base URL")?.value === "https://api.deepseek.com/v1", 2_000, "DeepSeek's address");
-      expect(kind()).toBe("openai");
+      expect(kind()).toBe("OpenAI-compatible");
       expect(field(host, "Name")?.value).toBe("deepseek");
       row(host, "OpenCode Go").querySelector<HTMLButtonElement>('button[aria-label="Use OpenCode Go"]')!.click();
       await eventually(() => field(host, "Base URL")?.value === "https://opencode.ai/inference/go/openai/v1", 2_000, "OpenCode Go's address");

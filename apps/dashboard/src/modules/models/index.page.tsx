@@ -15,6 +15,7 @@ import { api } from "@/commons/lib/api";
 import type { ProviderProfileView } from "@nouride/wire";
 import { Card, EmptyState, ErrorNote, Field, PageHeader } from "@/commons/components/ui/ui";
 import { useConfirm } from "@/commons/components/ui/confirm";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { gatewayPage, nougateConsoleUrl } from "@/commons/lib/bundled-gateway";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { useProviderDraft } from "@/commons/hooks/use-provider-draft";
@@ -35,7 +36,7 @@ import { KeyHints } from "@/commons/components/providers/KeyHints";
 const ON_SUBSCRIPTION =
   "Your agents answer through their coding app, signed in with your own account. The rest of what Nouride does for them runs through it too, on the same plan: filing what they remember each night, learning a skill from their work, a helper's errand. With one subscription, nothing answers while the coding app is signed out or at its plan's limit.";
 
-const KINDS = [
+const KINDS: { id: "anthropic" | "openai"; label: string; baseUrl: string }[] = [
   { id: "anthropic", label: "Anthropic", baseUrl: "https://api.anthropic.com/v1" },
   { id: "openai", label: "OpenAI-compatible", baseUrl: "https://api.openai.com/v1" },
 ];
@@ -338,22 +339,18 @@ function ProviderForm({
         </Field>
 
         <Field label="Kind" hint="How Nouride talks to it.">
-          <select
-            className="select w-full rounded-xl text-sm"
+          <SearchSelect
+            align="start"
+            className="w-full"
+            label="Kind"
+            options={KINDS.map((entry) => ({ value: entry.id, label: entry.label }))}
             value={kind}
-            onChange={(e) => {
-              const next = e.target.value as "openai" | "anthropic";
+            onChange={(next) => {
               setKind(next);
               const preset = KINDS.find((entry) => entry.id === next);
               if (preset && !existing) setBaseUrl(preset.baseUrl);
             }}
-          >
-            {KINDS.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.label}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
       </div>
 

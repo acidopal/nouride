@@ -13,6 +13,7 @@ import { api } from "@/commons/lib/api";
 import { cliLabel } from "@/commons/lib/api.external-agents";
 import { Field } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ExperimentalBadge } from "@/commons/components/agents/ExperimentalCli";
 
 const mib = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MiB`;
@@ -96,11 +97,7 @@ export function AccountPicker({ cli, value, onChange }: { cli: string; value: st
   return (
     <Field label="Account" hint="Agents on one account share its sign-in and its limits.">
       <div className="flex flex-wrap items-center gap-3">
-        <select className="select select-sm rounded-xl" value={value} onChange={(event) => onChange(event.target.value)}>
-          {known.map((account) => (
-            <option key={account.name} value={account.name}>{account.name} ({state(account)})</option>
-          ))}
-        </select>
+        <SearchSelect small align="start" label="Account" options={known.map((account) => ({ value: account.name, label: `${account.name} (${state(account)})` }))} value={value} placeholder={value} onChange={onChange} />
         <Link to="/models" search={{ tab: "clis", cli }} className="link link-primary text-xs">Add or sign in an account</Link>
         {accounts.isPending ? <span className="loading loading-spinner loading-xs text-primary opacity-60" /> : null}
       </div>

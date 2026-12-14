@@ -23,7 +23,9 @@ import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
 import { SEMANTIC_SEARCH_ASK } from "@/commons/components/agents/page-asks";
 import { useToast } from "@/commons/components/ui/toast";
 import { Details } from "@/commons/components/ui/Details";
-import { ModelField } from "./model-field";
+import { ModelField } from "@/commons/components/models/ModelField";
+import { ProviderSelect } from "@/commons/components/providers/ProviderSelect";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { EmbeddingHelp } from "./embedding-help";
 import { HelperStatus } from "./helper-status";
@@ -70,32 +72,26 @@ function HelperModel({ value, set, editable, admin, profiles, summaryModel }: Fo
   <Card title="Helper model" description="Runs the nightly pass, and summarizes conversations that get too long for an agent to carry whole.">
     <div className="space-y-3">
       <Field label="Model">
-        <select
-          className="select select-sm w-full rounded-xl sm:w-1/2"
+        <SearchSelect
+          small
+          align="start"
+          className="w-full sm:w-1/2"
+          label="Helper model"
           disabled={!editable}
+          // Offered with no provider to run it on too, and said so on its row: left out, the choice read as missing.
+          options={[{ value: "own", label: "Each agent's own model" }, { value: "one", label: "One model for every agent", ...(profiles.length === 0 ? { detail: "No provider yet" } : {}) }]}
           value={value("passProvider") ? "one" : "own"}
-          onChange={(event) => {
-            const own = event.target.value === "own";
-            set("passProvider", own ? "" : (profiles[0] ?? ""));
+          onChange={(next) => {
+            if (next === "one" && profiles.length === 0) return;
+            set("passProvider", next === "own" ? "" : (profiles[0] ?? ""));
             set("passModel", "");
           }}
-        >
-          <option value="own">Each agent's own model</option>
-          <option value="one" disabled={profiles.length === 0}>
-            One model for every agent
-          </option>
-        </select>
+        />
       </Field>
       {value("passProvider") ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Provider">
-            <select className="select select-sm w-full rounded-xl" disabled={!editable} value={value("passProvider")} onChange={(event) => { set("passProvider", event.target.value); set("passModel", ""); }}>
-              {profiles.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <ProviderSelect small profiles={profiles.map((name) => ({ name }))} disabled={!editable} value={value("passProvider")} onChange={(next) => { set("passProvider", next); set("passModel", ""); }} />
           </Field>
           <Field label="Model" hint="A small, cheap model is enough.">
             <ModelField provider={value("passProvider")} kind="chat" admin={admin} disabled={!editable} value={value("passModel")} onChange={(next) => set("passModel", next)} />
@@ -143,10 +139,16 @@ function TagsTidy({ value, set, editable }: FormOf & { editable: boolean }) {
             label="What the helper model proposes beyond that"
             hint="The model also looks for tags that mean one subject in other words. Applied at once, they are folded in the same tidy, and Undo puts the whole of it back. Seen first, nothing of the model's is applied: what it proposed waits under Tidy tags."
           >
-            <select className="select select-sm w-full rounded-xl sm:w-1/2" disabled={!editable} value={value("tidyTagsProposals") ?? "apply"} onChange={(event) => set("tidyTagsProposals", event.target.value === "review" ? "review" : "apply")}>
-              <option value="apply">Apply it at once</option>
-              <option value="review">Let me see it first</option>
-            </select>
+            <SearchSelect
+              small
+              align="start"
+              className="w-full sm:w-1/2"
+              label="What the helper model proposes beyond that"
+              disabled={!editable}
+              options={[{ value: "apply", label: "Apply it at once" }, { value: "review", label: "Let me see it first" }]}
+              value={value("tidyTagsProposals") ?? "apply"}
+              onChange={(next) => set("tidyTagsProposals", next === "review" ? "review" : "apply")}
+            />
           </Field>
         ) : null}
       </div>
@@ -215,14 +217,7 @@ function SemanticSearch({
           <div className="ml-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Provider (one that embeds)" hint="OpenAI-compatible providers only. A provider that only chats may not offer this; the model is checked before it is switched on.">
               {embedders.length > 0 ? (
-                <select className="select select-sm w-full rounded-xl" disabled={!editable} value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)}>
-                  <option value="">Choose a provider</option>
-                  {embedders.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                <ProviderSelect small label="Provider (one that embeds)" profiles={embedders.map((name) => ({ name }))} disabled={!editable} value={semantic("provider")} onChange={(next) => setSemantic("provider", next)} />
               ) : (
                 <input className="input input-sm w-full rounded-xl" disabled={!editable} placeholder="e.g. ollama" value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)} />
               )}

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { answer, buttons, press, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, buttons, dropdown, press, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -113,20 +113,18 @@ test("Settings: on, with what the model proposes applied at once; seeing it firs
     const card = () => [...host.querySelectorAll("h3, h2")].find((heading) => said(heading) === "Tags")?.closest("section, div.card, div") as HTMLElement | undefined;
     await eventually(() => host.textContent?.includes("Tidy tags every week") === true, 2_000, "the Tags card");
     const toggle = () => [...host.querySelectorAll('input[type="checkbox"]')].find((input) => said(input.closest("label") ?? input.parentElement?.parentElement).includes("Tidy tags every week")) as HTMLInputElement;
-    const choice = () => [...host.querySelectorAll("select")].find((select) => [...select.options].some((option) => option.value === "review")) as HTMLSelectElement | undefined;
+    const choice = () => dropdown(host, "What the helper model proposes beyond that");
     expect(card()).toBeDefined();
     expect(toggle().checked).toBe(true);
-    expect([...choice()!.options].map((option) => [option.value, option.textContent])).toEqual([["apply", "Apply it at once"], ["review", "Let me see it first"]]);
-    expect(choice()!.value).toBe("apply");
+    expect(await choice().open()).toEqual(["Apply it at once", "Let me see it first"]);
+    expect(choice().holds()).toBe("Apply it at once");
     // What each does, said where it is set: when it runs, that the whole of a run is undone, and where what is seen first waits.
     expect(host.textContent).toContain("Once a week, after a night's pass, tags that are plainly the same are folded together");
     expect(host.textContent).toContain("Undo puts it back.");
     expect(host.textContent).toContain("Applied at once, they are folded in the same tidy, and Undo puts the whole of it back.");
     expect(host.textContent).toContain("Seen first, nothing of the model's is applied: what it proposed waits under Tidy tags.");
 
-    const select = choice()!;
-    select.value = "review";
-    select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
+    await choice().pick("Let me see it first");
     await eventually(() => [...host.querySelectorAll("button")].some((button) => said(button) === "Save" && !button.disabled), 2_000, "Save enabled");
     press(host, "Save");
     await eventually(() => saves.length === 1, 2_000, "the first save");
@@ -135,7 +133,7 @@ test("Settings: on, with what the model proposes applied at once; seeing it firs
     await eventually(() => [...host.querySelectorAll("button")].some((button) => said(button) === "Save" && button.disabled), 2_000, "saved");
     toggle().click();
     // Off, there is nothing of the model's to choose.
-    await eventually(() => choice() === undefined, 2_000, "the choice put away");
+    await eventually(() => choice().button() === undefined, 2_000, "the choice put away");
     press(host, "Save");
     await eventually(() => saves.length === 2, 2_000, "the second save");
     expect(saves[1]).toEqual({ tidyTags: false });

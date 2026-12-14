@@ -16,6 +16,7 @@ import { looksOf, type Look } from "@/commons/cat/look";
 import { CatPortrait } from "@/commons/cat/CatPortrait";
 import type { Pose } from "@/commons/cat/compose";
 import { CardLoading } from "@/commons/components/ui/Skeleton";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 
 type Part = keyof AgentLook;
 const PARTS: { part: Part; label: string }[] = [
@@ -97,20 +98,16 @@ export default function AgentLookPage({ agentId }: { agentId: string }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {PARTS.map(({ part, label }) => (
               <Field key={part} label={label}>
-                <select
-                  className="select select-sm w-full rounded-xl"
-                  value={picked[part] ?? ""}
+                <SearchSelect
+                  small
+                  align="start"
+                  className="w-full"
+                  label={label}
                   disabled={!editable}
-                  aria-label={label}
-                  onChange={(event) => setPicked((now) => ({ ...now, [part]: event.target.value || undefined }))}
-                >
-                  <option value="">From its id: {fromId[part]}</option>
-                  {(LOOK_PARTS[part].values as readonly string[]).map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
+                  options={[{ value: "", label: `From its id: ${fromId[part]}` }, ...(LOOK_PARTS[part].values as readonly string[]).map((value) => ({ value, label: value }))]}
+                  value={picked[part] ?? ""}
+                  onChange={(next) => setPicked((now) => ({ ...now, [part]: next || undefined }))}
+                />
               </Field>
             ))}
           </div>
