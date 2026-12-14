@@ -207,10 +207,11 @@ describe("nouride doctor and what root installed", () => {
   const finding = (level: number): AgentUsersFinding => ({ users: USERS, level, reason: "" });
   const answering = (answer: ReturnType<typeof ok>) => async () => answer;
   const here = () => (dir = mkdtempSync(join(tmpdir(), "nr-root-set-")));
+  const checksOf = async (...args: Parameters<typeof rootSetChecks>) => (await rootSetChecks(...args)).checks;
 
   test("asks the helper to check and never to install", async () => {
     const asked: string[] = [];
-    await rootSetChecks(finding(PROTOCOL_LEVEL), here(), async (_users, mode) => {
+    await checksOf(finding(PROTOCOL_LEVEL), here(), async (_users, mode) => {
       asked.push(mode);
       return BEHIND;
     });
@@ -218,37 +219,45 @@ describe("nouride doctor and what root installed", () => {
   });
 
   test("current is said as fine, with the release; a later release's is fine too", async () => {
-    expect(await rootSetChecks(finding(PROTOCOL_LEVEL), here(), answering(CURRENT))).toEqual([{ level: "ok", message: "what root installed (the root helper, the units) is release 0.9.1's" }]);
-    expect(await rootSetChecks(finding(PROTOCOL_LEVEL + 1), dir, answering(NEWER))).toEqual([{ level: "ok", message: "what root installed is from a later release (0.9.1) than this Nouride's (0.9.0), and serves it" }]);
+    expect(await checksOf(finding(PROTOCOL_LEVEL), here(), answering(CURRENT))).toEqual([{ level: "ok", message: "what root installed (the root helper, the units) is release 0.9.1's" }]);
+    expect(await checksOf(finding(PROTOCOL_LEVEL + 1), dir, answering(NEWER))).toEqual([{ level: "ok", message: "what root installed is from a later release (0.9.1) than this Nouride's (0.9.0), and serves it" }]);
   });
 
   test("behind is bad, with what brings it up; while an update is to confirm itself, a warning that it will be", async () => {
-    const [bad] = await rootSetChecks(finding(PROTOCOL_LEVEL), here(), answering(BEHIND));
+    const [bad] = await checksOf(finding(PROTOCOL_LEVEL), here(), answering(BEHIND));
     expect(bad).toEqual({ level: "bad", message: "What root installed for Nouride is behind this release (nouride-run@.service, nouride-run).", hint: expect.stringContaining("`nouride restart`") });
     expect(bad!.hint).toContain("re-run install.sh as root");
     writeFileSync(join(dir, PENDING_FILE), "{}\n");
-    const [waiting] = await rootSetChecks(finding(PROTOCOL_LEVEL), dir, answering(BEHIND));
+    const [waiting] = await checksOf(finding(PROTOCOL_LEVEL), dir, answering(BEHIND));
     expect(waiting).toMatchObject({ level: "warn", message: expect.stringContaining("once the update has confirmed itself") });
   });
 
   test("a helper from before it could do this, and a refused set: bad, each with the installer as its way out", async () => {
-    const [old] = await rootSetChecks(finding(1), here(), answering(OLD));
+    const [old] = await checksOf(finding(1), here(), answering(OLD));
     expect(old).toMatchObject({ level: "bad", message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringContaining("Re-run install.sh as root") });
-    const [refused] = await rootSetChecks(finding(PROTOCOL_LEVEL), dir, answering(ok("state refused\nwhy root.manifest is not signed\n")));
+    const [refused] = await checksOf(finding(PROTOCOL_LEVEL), dir, answering(ok("state refused\nwhy root.manifest is not signed\n")));
     expect(refused).toMatchObject({ level: "bad", message: expect.stringContaining("would not bring it up: root.manifest is not signed."), hint: expect.stringContaining("Re-run install.sh as root") });
   });
 
   test("a build of one's own whose helper serves less than it asks: said with both levels", async () => {
-    const [check] = await rootSetChecks(finding(PROTOCOL_LEVEL - 1), here(), answering(ok("state none\n")));
+    const [check] = await checksOf(finding(PROTOCOL_LEVEL - 1), here(), answering(ok("state none\n")));
     expect(check).toMatchObject({ level: "bad", message: expect.stringContaining(`it serves protocol level ${PROTOCOL_LEVEL - 1}, and this Nouride asks for ${PROTOCOL_LEVEL}`) });
-    expect(await rootSetChecks(finding(PROTOCOL_LEVEL), dir, answering(ok("state none\n")))).toEqual([]);
+    expect(await checksOf(finding(PROTOCOL_LEVEL), dir, answering(ok("state none\n")))).toEqual([]);
+  });
+
+  test("says whether the helper compared root's parts itself: then nothing else in doctor has to", async () => {
+    const judged = async (answer: ReturnType<typeof ok>, level = PROTOCOL_LEVEL) => (await rootSetChecks(finding(level), dir || here(), answering(answer))).judged;
+    expect([await judged(CURRENT), await judged(BEHIND), await judged(NEWER)]).toEqual([true, true, true]);
+    // A helper from before it could, a build with no signed list, a refused set: the unit is compared as it always was.
+    expect([await judged(OLD, 1), await judged(ok("state none\n")), await judged(ok("state refused\nwhy x\n"))]).toEqual([false, false, false]);
+    expect((await rootSetChecks({ users: null, reason: "in a container" }, dir, answering(CURRENT))).judged).toBe(false);
   });
 
   test("nothing where no helper is asked over a socket", async () => {
     const never = async () => {
       throw new Error("asked");
     };
-    expect(await rootSetChecks({ users: null, reason: "in a container" }, here(), never)).toEqual([]);
-    expect(await rootSetChecks({ users: { through: "local", binary: "/x", folders: USERS.folders }, reason: "" }, dir, never)).toEqual([]);
+    expect(await checksOf({ users: null, reason: "in a container" }, here(), never)).toEqual([]);
+    expect(await checksOf({ users: { through: "local", binary: "/x", folders: USERS.folders }, reason: "" }, dir, never)).toEqual([]);
   });
 });

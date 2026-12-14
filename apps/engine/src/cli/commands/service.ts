@@ -243,7 +243,7 @@ function saySystemdSteps(outPath: string, workingDir: string, beside: readonly s
  * inside one), so the number is right for the machine the unit is written on — and stale if that
  * machine is later resized, which re-running this fixes.
  */
-function softMemoryCeiling(): number | undefined {
+export function softMemoryCeiling(): number | undefined {
   const total = totalMemoryBytes();
   return total > 0 ? Math.floor(total * 0.8) : undefined;
 }
@@ -258,7 +258,7 @@ function softMemoryCeiling(): number | undefined {
  *
  * On the 2 GB container this was written for: 256 MB, against the 32 GB systemd was advertising.
  */
-function tmpfsCeiling(): number | undefined {
+export function tmpfsCeiling(): number | undefined {
   const total = totalMemoryBytes();
   if (total <= 0) return undefined;
   return Math.min(Math.max(Math.floor(total / 8), 64 * 1024 * 1024), 1024 * 1024 * 1024);

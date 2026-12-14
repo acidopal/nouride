@@ -200,3 +200,40 @@ describe("what the helper is held to: the daemon's own output, kept in its crate
     expect(now["ordinary/nouride.launcher.in.out"]).toContain("exec runuser -u 'nouride'");
   });
 });
+
+describe("a later release's templates, on an install that ran the installer once", () => {
+  /**
+   * The values the installer recorded in root's file with the first release that signed its set. An update's helper
+   * writes a later release's templates from that same file, and nothing but the installer adds to it. So a template
+   * places only these; a value recorded later is used on a line kept only where the file holds it (`?name `), and an
+   * install without it keeps the lines it always had. Anything else would have every install refuse the set until a
+   * person ran the installer as root again, which is what the signed set ended.
+   */
+  const RECORDED = ["agent_home", "dir", "env", "env_file", "exec_start", "group", "guard_dir", "key_file", "memory_high", "serve_args", "serve_paths", "service_home_ro", "tmp_size", "user", "var_tmp_size"];
+
+  /** Every template the helper writes with a machine's values: the four here and the system packages' socket. */
+  const templates = () => [...readdirSync(SET).map((name) => [name, template(name)] as const), ["nouride-pkg.socket", readFileSync(join(ROOT, "packages/system-packages/root/systemd/nouride-pkg.socket"), "utf8")] as const];
+
+  /** The values a template places on lines an install without them would still be asked to write. */
+  function unguarded(text: string): string[] {
+    const found: string[] = [];
+    for (const whole of text.split("\n")) {
+      const guards = [...whole.matchAll(/(?:^|(?<= ))\?([a-z_]+)(?:>=\d+)? /g)].map((guard) => guard[1]!);
+      for (const place of whole.matchAll(/@([A-Z_]+)@/g)) {
+        const name = place[1]!.toLowerCase();
+        if (!RECORDED.includes(name) && !guards.includes(name)) found.push(name);
+      }
+    }
+    return found;
+  }
+
+  test("place only values every install's file has held since, or keep the line only where a later value is recorded", () => {
+    for (const [name, text] of templates()) expect({ name, unrecorded: unguarded(text) }).toEqual({ name, unrecorded: [] });
+  });
+
+  test("the reading itself: a new value on a plain line is found, on a line kept only where it is recorded it is not", () => {
+    expect(unguarded("Environment=A=@USER@\nEnvironment=B=@LATER_VALUE@")).toEqual(["later_value"]);
+    expect(unguarded("?later_value Environment=B=@LATER_VALUE@\n?agent_users ?later_value X=@LATER_VALUE@ @DIR@")).toEqual([]);
+    expect(unguarded("?agent_users X=@LATER_VALUE@")).toEqual(["later_value"]);
+  });
+});

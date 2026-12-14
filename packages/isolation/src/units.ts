@@ -11,6 +11,7 @@
  */
 
 import daemonUnit from "../root/set/nouride.service.in" with { type: "text" };
+import launcher from "../root/set/nouride.launcher.in" with { type: "text" };
 import socketUnit from "../root/set/nouride-run.socket.in" with { type: "text" };
 import serviceUnit from "../root/set/nouride-run@.service.in" with { type: "text" };
 import { type HelperFolders } from "./helper.ts";
@@ -18,6 +19,9 @@ import { factsOf, renderTemplate, type Facts } from "./template.ts";
 
 /** The daemon's own unit as a template, which `service/unit.ts` in the engine writes it from. */
 export const DAEMON_UNIT_TEMPLATE: string = daemonUnit;
+
+/** The `nouride` launcher root runs, as a template: what `doctor` holds an installed one to where no helper does. */
+export const LAUNCHER_TEMPLATE: string = launcher;
 
 /** `user` is the daemon's; `group` its group, the only one beside root that may connect. */
 interface HelperUnitsInput {

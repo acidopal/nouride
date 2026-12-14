@@ -36,5 +36,5 @@ export {
   type RootCheck,
   type RootInstall,
 } from "./helper.ts";
-export { DAEMON_UNIT_TEMPLATE, helperFacts, helperUnits } from "./units.ts";
+export { DAEMON_UNIT_TEMPLATE, LAUNCHER_TEMPLATE, helperFacts, helperUnits } from "./units.ts";
 export { FACTS_FILE, factsOf, factsText, renderTemplate, type Facts } from "./template.ts";
