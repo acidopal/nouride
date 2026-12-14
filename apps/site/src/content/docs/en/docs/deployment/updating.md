@@ -99,6 +99,37 @@ does. A person at a terminal is watching it themselves and needs nothing extra; 
 explicitly.
 :::
 
+## What root installed follows the update
+
+The installer puts a few things in place as root that an update, which runs as the service account,
+may never write: the helper that runs each agent's commands as its own user (`nouride-run`) with its
+two units, Nouride's own unit, the `nouride` launcher and, where you turned them on, the system
+packages' service. Through 0.8.64 they stayed at whichever release last ran the installer, and after
+some updates you had to run it again as root.
+
+From 0.8.65 they follow the update by themselves. Every release carries them in `run/`, with a list
+signed by a key the helper holds. Once the new version has proved itself (the same proof as in the
+next section), the daemon asks the helper to install that set. The helper checks the signature and
+every file, writes the units before its own binary, and takes nothing from a release older than the
+one installed. A command an agent is running goes on through it, and Nouride's own unit applies from
+its next start.
+
+- **Coming from 0.8.64 or earlier, run the installer once more, as root, after you update.** The
+  helper you have is from before it could do this. Until then `nouride doctor`, the dashboard's Home
+  and `nouride update` each say so. After that one run, no update needs root again.
+- **`nouride doctor` says where things stand:** "what root installed (the root helper, the units) is release 0.8.65's", or what is
+  behind and why. While an update is still on probation it says the helper will bring it up. A set the
+  helper refuses, a file changed since the release signed it for instance, is said with the helper's
+  reason, and the installer is the way out.
+- **Change a unit with a drop-in, never by editing it.** `systemctl edit nouride` writes a drop-in,
+  which nothing rewrites. An edit to the unit itself is replaced at Nouride's next start, as the
+  installer always replaced it; the copy from before is kept in `/var/lib/nouride-run/previous/`.
+- **Going back leaves them in place.** `nouride update --rollback` and the start guard put the build
+  back, not what root installed: the newer helper and units serve the older version too.
+
+A Box and a container have nothing to do here. A Box's daemon is root and keeps its own helper and
+unit current, and a container's image is the whole install.
+
 ## If the new version does not come up
 
 The previous one comes back by itself. A new version is on probation until it proves itself: a chat
