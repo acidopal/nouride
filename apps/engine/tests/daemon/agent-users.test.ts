@@ -10,7 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand, whichBinary } from "@nouride/runtime";
 import { addLogSink, holdLines } from "@nouride/shared";
+import { PROTOCOL_LEVEL } from "@nouride/isolation";
 import { canHaveOwnUser, refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
+import { helperBehindSaid, noteHelperBehind } from "@/service/helper-drift.ts";
+import { bringRootSet, rootSetAfterUpdate, rootSetAskedBy, rootSetSaid } from "@/service/root-set.ts";
+import { PENDING_FILE } from "@/service/update-guard.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { fakeAgent } from "../helpers.ts";
@@ -19,6 +23,9 @@ const dirs: string[] = [];
 const home = process.env.HOME;
 afterEach(() => {
   runAgentCommandsThrough(null);
+  // What boot found of root's parts is the process's, as the daemon's is: none of it is the next test's.
+  rootSetAskedBy(null);
+  noteHelperBehind(null);
   process.env.HOME = home;
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -42,7 +49,7 @@ function world() {
   // The helper's stand-in: what it was asked, then the command after `--` as it is.
   const log = join(root, "helper.log");
   const helper = join(root, "nouride-run");
-  writeFileSync(helper, `#!/bin/sh\necho "$*" >> "${log}"\n[ "$1" = groups ] && exit 0\n[ "$1" = made ] && echo made && exit 0\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
+  writeFileSync(helper, `#!/bin/sh\n[ "$1" = root ] && echo "state none" && exit 0\necho "$*" >> "${log}"\n[ "$1" = groups ] && exit 0\n[ "$1" = made ] && echo made && exit 0\nwhile [ "$1" != "--" ]; do shift; done\nshift\nexec "$@"\n`, { mode: 0o755 });
   const users = { through: "socket" as const, binary: helper, socket: "/run/x.sock", folders: { workspace: config.daemon.workspaceDir, reads: [], credentials: "" } };
   return { root, config, log, users };
 }
@@ -111,6 +118,67 @@ test("a grant that could not be set is said as what happens: the agent's command
   expect(said.join("\n")).toContain("usermod: cannot lock /etc/group");
   // Ready all the same: its own ssh config, as any agent ready as its own user gets.
   expect(existsSync(join(root, "workspace/private/nouva/.ssh/config"))).toBe(true);
+});
+
+/** A helper whose `root` answers behind until it is asked to install, and records which it was asked; else as `world`'s. */
+function rootHelper(root: string, binary: string): string {
+  const asked = join(root, "root.log");
+  const behind = "release carried=0.9.1 installed=0.9.0\\nstate behind\\nbehind /usr/local/lib/nouride-run/nouride-run\\n";
+  const installed = "release carried=0.9.1 installed=0.9.0\\ninstalled /usr/local/lib/nouride-run/nouride-run\\nreloaded\\nstate current\\n";
+  const script = [
+    "#!/bin/sh",
+    'if [ "$1" = root ]; then',
+    "  for mode; do :; done",
+    `  echo "$mode" >> "${asked}"`,
+    `  if [ "$mode" = install ]; then : > "${root}/brought"; printf '${installed}'; exit 0; fi`,
+    `  if [ -e "${root}/brought" ]; then printf 'release carried=0.9.1 installed=0.9.1\\nstate current\\n'; else printf '${behind}'; fi`,
+    "  exit 0",
+    "fi",
+    '[ "$1" = groups ] && exit 0',
+    '[ "$1" = made ] && echo made && exit 0',
+    'while [ "$1" != "--" ]; do shift; done',
+    "shift",
+    'exec "$@"',
+  ];
+  writeFileSync(binary, `${script.join("\n")}\n`, { mode: 0o755 });
+  return asked;
+}
+
+describe("what root installed, at boot", () => {
+  test("behind: the helper is asked to bring it up before any agent is made ready, and what it serves is read again", async () => {
+    const { root, config, users } = world();
+    const asked = rootHelper(root, users.binary);
+    let finds = 0;
+    const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, level: ++finds === 1 ? PROTOCOL_LEVEL - 1 : PROTOCOL_LEVEL, reason: "found" }) });
+    expect(readFileSync(asked, "utf-8")).toBe("check\ninstall\n");
+    expect(finds).toBe(2);
+    expect(boot.finding.level).toBe(PROTOCOL_LEVEL);
+    expect(rootSetSaid()).toBeNull();
+    expect(helperBehindSaid()).toBeNull();
+  });
+
+  test("behind while an update is still to confirm itself: nothing is installed at boot, and it is said", async () => {
+    const { root, config, users } = world();
+    const asked = rootHelper(root, users.binary);
+    config.daemon.dataDir = join(root, "install/.nouride/data");
+    mkdirSync(config.daemon.dataDir, { recursive: true });
+    writeFileSync(join(root, "install", PENDING_FILE), "{}\n");
+    await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, level: PROTOCOL_LEVEL, reason: "found" }) });
+    expect(readFileSync(asked, "utf-8")).toBe("check\n");
+    expect(rootSetSaid()!.message).toContain("once the update has confirmed itself");
+    // The confirmation asks again, and then it is brought up.
+    rmSync(join(root, "install", PENDING_FILE));
+    expect((await bringRootSet()).how).toBe("current");
+    expect(readFileSync(asked, "utf-8")).toBe("check\ncheck\ninstall\n");
+  });
+
+  test("a daemon that is root asks nobody: it refreshes its own helper and unit", async () => {
+    const { root, config, users } = world();
+    const asked = rootHelper(root, users.binary);
+    await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users: { through: "local", binary: users.binary, folders: users.folders }, reason: "found" }) });
+    expect(existsSync(asked)).toBe(false);
+    expect(rootSetAfterUpdate()).toBeNull();
+  });
 });
 
 const saidReady: string[][] = [];

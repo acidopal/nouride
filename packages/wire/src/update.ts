@@ -74,6 +74,8 @@ export type UpdateTrack = "latest" | "lts";
 export interface UpdateStatus {
   supported: boolean;
   install: UpdateInstall;
+  /** What root installed (the root helper, the units) where it is behind this release, and its one way out. */
+  root?: { message: string; hint?: string };
   download: UpdateDownload;
   /** Absent when the channel could not be reached — `error` says why. */
   check?: UpdateCheck;

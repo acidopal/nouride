@@ -29,6 +29,7 @@ import {
   startDownload,
   updateSupported,
 } from "@/modules/update/index.ts";
+import { rootSetAfterUpdate, rootSetSaid } from "@/service/root-set.ts";
 import { busyWith, runSelfUpdate, workingJobs, type SelfUpdateTarget } from "@/modules/update/self-update.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -65,6 +66,12 @@ const MODULE_OPS: UpdateOps = {
   discardDownload,
   runSelfUpdate,
 };
+
+/** What root installed where it is behind this release, as `/update` answers it; nothing where it is not. */
+function rootSetNow(): Pick<UpdateStatus, "root"> {
+  const root = rootSetSaid();
+  return root ? { root } : {};
+}
 
 /** The default turn an update comes back to, when the caller aimed one and said nothing about it. */
 const DEFAULT_FOLLOW_UP = "Confirm the daemon came back on the new version and every gateway reconnected.";
@@ -108,6 +115,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       return c.json({
         supported: true,
         install,
+        ...rootSetNow(),
         download: ops.downloadState(),
         // `?force=1` is the Check again button. A poll must never force — that is the
         // rate-limit outage the cache exists to prevent, wearing a query parameter.
@@ -123,6 +131,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       return c.json({
         supported: true,
         install,
+        ...rootSetNow(),
         download: ops.downloadState(),
         error: err instanceof Error ? err.message : String(err),
         plain: "Nouride could not check for updates just now. Try again in a moment.",
@@ -249,7 +258,9 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
             ? `The update to ${result.to} is installed. Nouride restarts as soon as nothing is running, within ten minutes.`
             : `The update to ${result.to} is installed. Nouride is restarting now.`;
       // More than the page reads: the CLI and the agent's tool read when the follow-up turn comes.
-      const installed = { ok: true as const, ...result, plain, wake_in_seconds: followUp.delaySeconds };
+      // What becomes of root's parts, which this swap did not touch: said to whoever typed `nouride update`.
+      const rootNote = rootSetAfterUpdate();
+      const installed = { ok: true as const, ...result, ...(rootNote ? { note: `${result.note} ${rootNote}` } : {}), plain, wake_in_seconds: followUp.delaySeconds };
       return c.json(installed satisfies { ok: true; to: string; note: string; plain?: string });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err), plain: "The update did not install. Try again in a moment." }, 409);

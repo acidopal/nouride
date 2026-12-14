@@ -21,6 +21,9 @@ import { CronStore } from "@/modules/cron/cron.store.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import { followUpFrom, type UpdateOps } from "@/modules/web/control/routes/update.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
+import { PROTOCOL_LEVEL } from "@nouride/isolation";
+import { noteHelperBehind } from "@/service/helper-drift.ts";
+import { bringRootSet, rootSetAskedBy, rootSetThrough } from "@/service/root-set.ts";
 import { cheapPasswords } from "../helpers.ts";
 
 const TOKEN = "control-token-for-tests-0000000000";
@@ -139,6 +142,40 @@ describe("who may act", () => {
     for (const path of ACTING) expect({ path, status: (await call(path, { body: {} })).status }).toEqual({ path, status: 501 });
     // And the read says so as an answer, not an error.
     expect(await (await call("/update", { method: "GET" })).json()).toMatchObject({ supported: false });
+  });
+});
+
+describe("what root installed, said by the update routes", () => {
+  const USERS = { through: "socket" as const, binary: "/nowhere/nouride-run", socket: "/nowhere/nouride-run.sock", folders: { workspace: "/w", reads: [], credentials: "/c" } };
+  /** Boot's find of a helper that answers `check` so. */
+  const found = async (answer: { exitCode: number; stdout: string; stderr: string }, level: number) => {
+    rootSetAskedBy(rootSetThrough({ users: USERS, installDir: dir, level, again: async () => level, log: { info: () => {}, error: () => {} }, ask: async () => answer }));
+    await bringRootSet();
+  };
+  afterEach(() => {
+    rootSetAskedBy(null);
+    noteHelperBehind(null);
+  });
+
+  test("behind with a helper from before it could bring itself up: `/update` says it with the way out, and so does the swap's note", async () => {
+    await found({ exitCode: 125, stdout: "", stderr: "nouride-run: no such operation: root\n" }, 1);
+    const status = (await (await call("/update", { method: "GET" })).json()) as { root?: { message: string; hint?: string } };
+    expect(status.root).toEqual({ message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringContaining("Re-run install.sh as root") });
+    const applied = (await (await call("/update/apply", { body: {} })).json()) as { note: string };
+    expect(applied.note).toStartWith("Replaced nouride. What root installed stays as it is");
+    expect(applied.note).toContain("Re-run install.sh as root");
+  });
+
+  test("current: `/update` says nothing of it, and the swap's note that the helper brings root's parts up once confirmed", async () => {
+    await found({ exitCode: 0, stdout: "release carried=0.7.8 installed=0.7.8\nstate current\n", stderr: "" }, PROTOCOL_LEVEL);
+    expect(await (await call("/update", { method: "GET" })).json()).not.toHaveProperty("root");
+    const applied = (await (await call("/update/apply", { body: {} })).json()) as { note: string };
+    expect(applied.note).toBe("Replaced nouride. What root installed (the root helper, the units) is brought to it by the root helper once the new version has confirmed itself.");
+  });
+
+  test("where no helper is asked (a container, a daemon that is root): the note is the swap's alone", async () => {
+    const applied = (await (await call("/update/apply", { body: {} })).json()) as { note: string };
+    expect(applied.note).toBe("Replaced nouride.");
   });
 });
 

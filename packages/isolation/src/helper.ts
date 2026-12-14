@@ -144,6 +144,58 @@ export function lookCommand(users: AgentUsers, agent: string, path: string): str
   return [users.binary, "look", ...where(users), "--agent", agent, "--", path];
 }
 
+/**
+ * The command that asks the helper about what root installed (`op: root`, `rootset.rs`): `check` says what the install
+ * carries against what is installed and changes nothing; `install` brings what is behind to it, from files the
+ * release signed. It says no more than which of the two: where the install is and what goes where are the helper's own
+ * to know. Only through the socket: a daemon that is root brings its own helper and unit up to date.
+ */
+export function rootCommand(users: AgentUsers, mode: "check" | "install"): string[] {
+  return [users.binary, "root", ...where(users), "--", mode];
+}
+
+/**
+ * What `check` answered. `current`, `behind` (with each place that is), or `newer`: what is installed is from a later
+ * release than this one carries, the daemon a rollback put back, and serves it. `none`: this build carries no signed
+ * list, a build of one's own. `refused`: nothing of the carried set would be installed, with why. `old`: a helper from
+ * before it could do this.
+ */
+export type RootCheck =
+  | { how: "current" | "behind" | "newer"; carried: string; installed: string | null; behind: string[]; unknown: string[] }
+  | { how: "none" }
+  | { how: "old" }
+  | { how: "refused"; why: string };
+
+/** The lines of the helper's answer that start with `word`, each without it. */
+function linesOf(stdout: string, word: string): string[] {
+  return stdout
+    .split("\n")
+    .filter((line) => line.startsWith(`${word} `))
+    .map((line) => line.slice(word.length + 1));
+}
+
+export function rootCheckOf(answer: HelperAnswer): RootCheck {
+  if (answer.exitCode !== 0) return refusalOf(answer);
+  const state = linesOf(answer.stdout, "state")[0];
+  if (state === "none") return { how: "none" };
+  if (state === "refused") return { how: "refused", why: linesOf(answer.stdout, "why")[0] ?? "the helper did not say why" };
+  if (state !== "current" && state !== "behind" && state !== "newer") return { how: "refused", why: answer.stdout.trim() || "the helper answered nothing it should" };
+  const release = /^carried=(\S+) installed=(\S+)$/.exec(linesOf(answer.stdout, "release")[0] ?? "");
+  return { how: state, carried: release?.[1] ?? "", installed: release && release[2] !== "unknown" ? release[2]! : null, behind: linesOf(answer.stdout, "behind"), unknown: linesOf(answer.stdout, "unknown") };
+}
+
+/**
+ * What `install` did: each place it put a file, whether systemd took the units up, and what of the set it does not
+ * install itself (a later helper's, asked again once this one is replaced). Or why nothing was installed.
+ */
+export type RootInstall = { how: "installed"; installed: string[]; reloaded: boolean; restarted: string[]; unknown: string[] } | { how: "old" } | { how: "refused"; why: string };
+
+export function rootInstallOf(answer: HelperAnswer): RootInstall {
+  if (answer.exitCode !== 0 || linesOf(answer.stdout, "state")[0] !== "current") return refusalOf(answer);
+  const words = answer.stdout.split("\n");
+  return { how: "installed", installed: [...linesOf(answer.stdout, "installed"), ...linesOf(answer.stdout, "removed")], reloaded: !words.includes("not-reloaded"), restarted: linesOf(answer.stdout, "restarted"), unknown: linesOf(answer.stdout, "unknown") };
+}
+
 /** What the helper said, as a command's run reads it. */
 interface HelperAnswer {
   exitCode: number | null;

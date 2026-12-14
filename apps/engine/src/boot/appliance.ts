@@ -33,6 +33,7 @@ import { buildHealth } from "@/modules/web/health.ts";
 import { gatherInstallFacts, installDirFor, installTarget } from "@/modules/update/facts.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { refreshInstalledUnit } from "@/service/drift.ts";
+import { bringRootSet } from "@/service/root-set.ts";
 
 /** What the seam needs from the rest of boot for updates: whether anyone is using the daemon, and a way to restart it. */
 export interface UpdateBootDeps {
@@ -61,7 +62,8 @@ export async function startApplianceIfPresent(
       healthy: () => offBoxHealthy(ctx, deps.pipeline),
       requestRestart: deps.requestRestart,
       // The unit this version writes, on a privileged install running as root: what an update alone never changed.
-      onConfirmed: () => refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }),
+      // And what root installed beside it, which the helper brings to this version where the daemon is not root.
+      onConfirmed: () => Promise.all([refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }), bringRootSet()]),
       timers: ctx.backgroundTimers,
     });
   }

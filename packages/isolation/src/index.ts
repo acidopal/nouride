@@ -17,6 +17,9 @@ export {
   lookCommand,
   lookOf,
   removalOf,
+  rootCheckOf,
+  rootCommand,
+  rootInstallOf,
   revokeCommand,
   revokeOf,
   removeCommand,
@@ -30,6 +33,8 @@ export {
   type FolderRevoke,
   type HelperFolders,
   type LandlockMode,
+  type RootCheck,
+  type RootInstall,
 } from "./helper.ts";
 export { DAEMON_UNIT_TEMPLATE, helperFacts, helperUnits } from "./units.ts";
 export { FACTS_FILE, factsOf, factsText, renderTemplate, type Facts } from "./template.ts";
