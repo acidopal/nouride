@@ -17,6 +17,12 @@ export const NO_SETTINGS = "The dashboard cannot read or change the settings on 
 /** The dashboard's own chat, off on this server: `[control] chat` is false. */
 export const CHAT_OFF = "Chat on the dashboard is turned off on this server. Whoever runs the server can turn it on.";
 
+/**
+ * The root helper an update left behind (`service/helper-drift.ts`): what it refuses, an agent's files read or put
+ * here, is that, never "not there" or "try again". How to bring it up to date is in the error, and `doctor`'s.
+ */
+export const HELPER_BEHIND = "Nouride's helper on this server is older than Nouride itself, so agents' files cannot be opened or put here. Whoever runs the server can bring it up to date.";
+
 /** A save the server turned down, for a reason in its own words (under Details), that no one field of the form explains. */
 export const NOT_SAVED = "Nothing was saved. Check what you entered, and try again.";
 

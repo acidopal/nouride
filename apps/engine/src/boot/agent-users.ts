@@ -52,6 +52,7 @@ import { privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import type { KeptFolders } from "@/boot/kept-folders.ts";
 import { INSTALLED_UNIT, installedUnitParams } from "@/service/drift.ts";
+import { HELPER_BEHIND_HINT, helperBehind, noteHelperBehind } from "@/service/helper-drift.ts";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { agentsOwnHome } from "@/modules/toolchain/facts.ts";
 import { SHARED_HOME_TOOLS, shareTools } from "@/modules/toolchain/shared-tools.ts";
@@ -314,6 +315,7 @@ export async function settleAgentUsers(input: {
     ...(finding.version ? { helper: finding.version } : {}),
     ...(finding.landlock ? { landlock: `${landlock()}; this kernel: ${finding.landlock}` } : {}),
   });
+  if (users.through === "socket") await sayHelperBehind(input.config, input.kept);
   const prefix = (id: string, cwd = "/") => clientPrefix(users, id, { cwd, landlock: "off", writable: [] });
   closeToOthers([input.config.memory.dir, join(input.config.daemon.agentsDir, ".git")]);
   // `.nouride`, which every agent passes through to its folders: install.sh opens it so, and this keeps it so.
@@ -371,6 +373,23 @@ export async function settleAgentUsers(input: {
       if (ready.length > 0) log.info("agents ready as their own users", { agents: ready, ms: Date.now() - started });
     },
   };
+}
+
+/** What of the root helper this install left behind (`service/helper-drift.ts`): for boot, and `doctor` alike. */
+export async function helperBehindHere(config: GlobalConfig, kept: KeptFolders): Promise<string[]> {
+  const unit = await readTextFileIfExists(INSTALLED_UNIT).catch(() => null);
+  const user = unit ? (installedUnitParams(unit)?.user ?? null) : null;
+  return await helperBehind({ installDir: dirname(dirname(config.daemon.dataDir)), user, folders: helperFolders(config, kept) }).catch(() => []);
+}
+
+/**
+ * Said once at boot, and kept for the routes that read an agent's files through the helper, which would otherwise say
+ * only that a file is not there.
+ */
+async function sayHelperBehind(config: GlobalConfig, kept: KeptFolders): Promise<void> {
+  const behind = await helperBehindHere(config, kept);
+  noteHelperBehind(behind);
+  if (behind.length > 0) log.error("the root helper is not this release's: agents' files cannot be read through it, and its newer commands are refused", { behind, hint: HELPER_BEHIND_HINT });
 }
 
 /** Whether this machine's installed unit is the one written for agents of their own users (`/home` open to them). */

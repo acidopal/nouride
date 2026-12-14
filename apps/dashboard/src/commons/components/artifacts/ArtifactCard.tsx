@@ -15,6 +15,7 @@ import { useContext, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { ApiError } from "@/commons/lib/api.client";
 import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
 import { folderName, OpenArtifactContext, type ArtifactAt } from "./beside";
@@ -70,7 +71,7 @@ export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how
         {!picture && <PageMark />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-base-content">{title}</span>
-          <span className="block truncate text-xs text-base-content/65">{about.isError ? "Not there any more" : line}</span>
+          <span className="block truncate text-xs text-base-content/65">{about.isError ? (about.error instanceof ApiError && about.error.status === 404 ? "Not there any more" : "Could not be opened") : line}</span>
         </span>
         {openBeside ? (
           <button type="button" className={OPEN} onClick={() => openBeside(at)} data-artifact-open>

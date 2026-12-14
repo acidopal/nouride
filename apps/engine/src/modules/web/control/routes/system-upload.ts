@@ -19,6 +19,8 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { leftOut } from "../system-files.ts";
 import { uploadPlace } from "../upload-place.ts";
 import { ADMINS_ONLY } from "./system-files.ts";
+import { helperBehindSaid } from "@/service/helper-drift.ts";
+import { HELPER_BEHIND } from "../plain.ts";
 
 /** The most one file may be: 100 MB, a choice, well over a document, a sheet or a short video. */
 const UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
@@ -72,7 +74,11 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     );
     const path = `${folder.replace(/\/+$/, "")}/${name}`;
     if ("exists" in written) return c.json({ error: "exists", reason: "exists", exists: [name], plain: `${name} is already there. Replace it, keep both, or skip it.` }, 409);
-    if (!("written" in written)) return c.json({ error: "refused" in written ? written.refused : "not written", reason: "write", plain: "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, 400);
+    if (!("written" in written)) {
+      // Refused by a root helper older than this daemon: that, and the way out, rather than a try again that cannot work.
+      const behind = helperBehindSaid();
+      return c.json({ error: behind ?? ("refused" in written ? written.refused : "not written"), reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 503 : 400);
+    }
     deps.audit.record({ action: "system_file_uploaded", actor: principal.actor, details: { path, bytes: written.bytes, replaced: replace } });
     return c.json({ ok: true, path, bytes: written.bytes, replaced: replace } satisfies SystemFileUploaded, 201);
   });

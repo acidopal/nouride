@@ -17,12 +17,14 @@ import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, free
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
 import { agentUserChecks, agentUsersChecks, commandProbeCheck, readAccounts, rootReachCheck } from "@/cli/commands/doctor-isolation.ts";
-import { canHaveOwnUser, findHelper, helperFolders } from "@/boot/agent-users.ts";
+import { canHaveOwnUser, findHelper, helperBehindHere, helperFolders } from "@/boot/agent-users.ts";
+import { HELPER_BEHIND_HINT, helperBehindSentence } from "@/service/helper-drift.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
 import { commandSecretLookup } from "@/boot/secret-store.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { DISK_WARN_MB } from "@/boot/maintenance.ts";
-import { clientPrefix } from "@nouride/isolation";
+import { clientPrefix, type AgentUsersFinding } from "@nouride/isolation";
+import type { Check } from "@/cli/commands/doctor-checks.ts";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
 import { stateInFile } from "@/commons/daemon-state.store.ts";
 
@@ -90,7 +92,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // Whether each agent's commands run as its own user, and why not — asked as boot asks it, of the daemon's situation:
   // root is whether the daemon is, which an operator's sudo does not change.
   const isolation = await isolationOf(config);
-  const isolationLines = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", hardlinks: hardlinksProtected() });
+  const isolationLines = [...agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", hardlinks: hardlinksProtected() }), ...(await helperBehindChecks(config, isolation.finding))];
   // Where they are, so a daemon that turns out to run its agents' commands through a socket that is gone can replace them.
   const isolationAt = results.length;
   for (const check of isolationLines) add(check.level, check.message, check.hint);
@@ -398,6 +400,12 @@ export async function doctor(args: string[] = []): Promise<void> {
   }
 
   report(results);
+}
+
+/** A root helper an update left behind: the daemon's newer asks of it refused, and every artifact "not there". */
+async function helperBehindChecks(config: GlobalConfig, finding: AgentUsersFinding): Promise<Check[]> {
+  const behind = finding.users?.through === "socket" ? await helperBehindHere(config, keptFolders(config)) : [];
+  return behind.length > 0 ? [{ level: "bad", message: helperBehindSentence(behind), hint: HELPER_BEHIND_HINT }] : [];
 }
 
 /** The helper as boot finds it, for the daemon's situation — and whether it is expected here: Linux, not a container. */
