@@ -36,6 +36,8 @@ function limits(used: number, more: Partial<AgentCliLimits> = {}): AgentCliLimit
   };
 }
 
+/** The share written inside the header's ring. */
+const inside = (button: Element) => button.querySelector("[data-ring-share]")?.textContent?.trim();
 const ring = (host: HTMLElement) => host.querySelector<HTMLButtonElement>("header button[data-limit-ring]");
 const details = () => dom.document.querySelector('[role="dialog"][aria-label="Claude Code use"]') as unknown as HTMLElement | null;
 
@@ -46,7 +48,7 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
       const button = ring(host)!;
-      seen.ring = [button.dataset.limitRing, button.textContent?.trim(), button.getAttribute("aria-label"), button.querySelector("svg")?.getAttribute("class")?.includes("text-secondary")];
+      seen.ring = [button.dataset.limitRing, inside(button), button.textContent?.trim(), button.getAttribute("aria-label"), button.querySelector("[data-ring]")?.getAttribute("class")?.includes("text-secondary")];
       button.click();
       await eventually(() => details() !== null, 2_000, "the details");
       const panel = details()!;
@@ -55,7 +57,8 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
       seen.next = [...panel.querySelectorAll("[data-limit-next] li")].map((row) => row.textContent?.replace(/\s+/g, " ").trim());
       seen.brain = panel.querySelector('a[href$="/agents/nouva/brain"]')?.textContent?.trim();
     });
-    expect(seen.ring).toEqual(["62", "62%", "Claude Code use: 62%, on the account team", true]);
+    // The share inside the ring, nothing beside it.
+    expect(seen.ring).toEqual(["62", "62", "62", "Claude Code use: 62%, on the account team", true]);
     expect(seen.account).toBe(true);
     expect(seen.windows).toEqual(["5-hour62% used", "Weekly31% used"]);
     expect(seen.next).toEqual(["1gading12%, ready", `2rinafull, free at ${clock(NOW + 3 * HOUR)}`]);
@@ -69,17 +72,17 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
       const button = ring(host)!;
       const want = used >= 100 ? "text-error" : "text-warning";
-      seen = [button.textContent?.trim(), button.className.includes(want), button.querySelector("svg")?.getAttribute("class")?.includes(want)];
+      seen = [inside(button), button.querySelector("[data-ring-until]")?.textContent?.trim() ?? null, button.className.includes(want), button.querySelector("[data-ring]")?.getAttribute("class")?.includes(want)];
     });
     return seen;
   };
 
   test("amber from 80%", async () => {
-    expect(await tone(85)).toEqual(["85%", true, true]);
+    expect(await tone(85)).toEqual(["85", null, true, true]);
   });
 
   test("red when full, with when it starts again", async () => {
-    expect(await tone(100)).toEqual([`Full until ${clock(NOW + 2 * HOUR)}`, true, true]);
+    expect(await tone(100)).toEqual(["100", `until ${clock(NOW + 2 * HOUR)}`, true, true]);
   });
 
   test("five hours past the time they started again: the ring is those five hours, empty, and its details say so", async () => {
@@ -89,13 +92,13 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     const seen: unknown[] = [];
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
-      seen.push(ring(host)!.textContent?.trim());
+      seen.push(inside(ring(host)!));
       ring(host)!.click();
       await eventually(() => details() !== null, 2_000, "the details");
       const rows = [...details()!.querySelectorAll("[data-account-use] li")].map((row) => row.textContent?.replace(/\s+/g, " ").trim());
       seen.push(rows[0], rows[1]);
     });
-    expect(seen).toEqual(["0%", "5-hourstarted again, not read since", "Weekly16% used, starts again in 3 days"]);
+    expect(seen).toEqual(["0", "5-hourstarted again, not read since", "Weekly16% used, starts again in 3 days"]);
   });
 
   test("no ring while nothing of the account's use is known: no \"not known\" in the header", async () => {

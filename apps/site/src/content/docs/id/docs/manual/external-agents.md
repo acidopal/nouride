@@ -276,8 +276,9 @@ sendiri, lewat terminal, pemakaiannya ditampilkan di bawah namanya.
 **Di chat** (0.8.65), sebuah ring di samping model di header chat dengan agent yang pakai coding CLI menampilkan satu
 limit dari akun yang sedang dipakainya: yang paling pendek yang berlaku untuk model agent itu (yang lima jam kalau ada,
 kalau gak ada yang mingguan), atau yang lebih panjang begitu yang itu habis. Limit yang cuma punya satu model, seperti
-limit mingguan Fable di Claude, dihitung selama agent-nya jalan di model itu. Ungu, kuning mulai 80%, dan merah dengan jam mulainya
-lagi kalau sudah penuh ("Full until 21:00"). Di layar lebar persentasenya ditulis di sampingnya; di HP, ring-nya saja.
+limit mingguan Fable di Claude, dihitung selama agent-nya jalan di model itu. Persentasenya ditulis di dalam ring, di HP
+maupun di layar lebar. Ungu, kuning mulai 80%, dan merah kalau sudah penuh, dan di layar lebar jam mulainya lagi ditulis
+di sampingnya ("until 21:00").
 Tekan untuk melihat limit akun itu, masing-masing dengan bar-nya, dan, kalau agent-nya punya lebih dari satu akun,
 akun yang dipakai berikutnya sesuai urutannya, masing-masing siap dengan persentasenya atau penuh sampai jam tertentu.
 Akunnya diatur di tab **Brain**, yang ditautkan di situ. Agent yang pakai model gak punya ring, begitu juga member yang

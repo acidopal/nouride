@@ -24,17 +24,26 @@ const AROUND = 2 * Math.PI * 7.5;
 const toneOf = (used: number) => (used >= 100 ? "text-error" : used >= 80 ? "text-warning" : "text-secondary");
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-function Ring({ used, className }: { used: number; className?: string }) {
+/** A ring as full as `used`; `big`, the header's, with the share written inside it, the same on a phone and a desk. */
+function Ring({ used, big = false }: { used: number; big?: boolean }) {
   const share = Math.min(100, Math.max(0, used));
+  const width = big ? 2 : 3;
   return (
-    <svg viewBox="0 0 20 20" className={cn("size-[18px] shrink-0", toneOf(share), className)} aria-hidden="true" data-ring={Math.round(share)}>
-      <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="3" />
-      {share > 0 ? <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(AROUND * share) / 100} ${AROUND}`} transform="rotate(-90 10 10)" /> : null}
-    </svg>
+    <span className={cn("relative grid shrink-0 place-items-center", big ? "size-8" : "size-[18px]", toneOf(share))} data-ring={Math.round(share)}>
+      <svg viewBox="0 0 20 20" className="absolute inset-0 size-full" aria-hidden="true">
+        <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth={width} />
+        {share > 0 ? <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeDasharray={`${(AROUND * share) / 100} ${AROUND}`} transform="rotate(-90 10 10)" /> : null}
+      </svg>
+      {big ? (
+        <span className="relative text-[11px] leading-none font-bold tabular-nums" aria-hidden="true" data-ring-share>
+          {Math.round(share)}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
-/** What the ring says in words: the share, or full and until when. */
+/** What the ring says in words, for whoever cannot see it: the share, or full and until when. */
 function ringWords(shown: NonNullable<AgentCliLimits["shown"]>): string {
   if (shown.usedPercent >= 100) return shown.resetsAt ? `Full until ${clock(shown.resetsAt)}` : "Full";
   return `${Math.round(shown.usedPercent)}%`;
@@ -64,15 +73,20 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
       <button
         ref={anchor}
         type="button"
-        className={cn(buttonClassName, open && "bg-secondary/10 text-secondary", !open && used >= 100 && "bg-error/10 text-error", !open && used >= 80 && used < 100 && "text-warning")}
+        className={cn(buttonClassName, "px-1.5", open && "bg-secondary/10 text-secondary", !open && used >= 100 && "bg-error/10 text-error", !open && used >= 80 && used < 100 && "text-warning")}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`${data.cliName} use: ${words}, on the account ${data.account}`}
         onClick={() => setOpen((was) => !was)}
         data-limit-ring={Math.round(used)}
       >
-        <Ring used={used} />
-        <span className="text-xs font-semibold tabular-nums max-lg:hidden @max-2xl/head:hidden">{words}</span>
+        <Ring used={used} big />
+        {/* Full, when it starts again is what matters, written beside it where there is room; a phone's is in the details. */}
+        {used >= 100 && data.shown.resetsAt ? (
+          <span className="text-xs font-semibold tabular-nums max-lg:hidden @max-2xl/head:hidden" data-ring-until>
+            until {clock(data.shown.resetsAt)}
+          </span>
+        ) : null}
       </button>
 
       <PopoverSheet open={open} onClose={() => setOpen(false)} anchor={anchor} label={`${data.cliName} use`} title={`${data.cliName} use`} width={360}>
