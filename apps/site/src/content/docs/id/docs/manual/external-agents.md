@@ -273,8 +273,10 @@ begitu. Kalau gak ada yang mengatakannya, akun itu bertuliskan **How much of its
 login di halaman ini dibaca sekali, dengan login-nya sendiri, untuk semua agent di akun itu (0.8.50). Agent yang login
 sendiri, lewat terminal, pemakaiannya ditampilkan di bawah namanya.
 
-**Di chat** (0.8.65), sebuah ring di samping model di header chat dengan agent yang pakai coding CLI menampilkan limit
-paling penuh dari akun yang sedang dipakainya, untuk model-nya: ungu, kuning mulai 80%, dan merah dengan jam mulainya
+**Di chat** (0.8.65), sebuah ring di samping model di header chat dengan agent yang pakai coding CLI menampilkan satu
+limit dari akun yang sedang dipakainya: yang paling pendek yang berlaku untuk model agent itu (yang lima jam kalau ada,
+kalau gak ada yang mingguan), atau yang lebih panjang begitu yang itu habis. Limit yang cuma punya satu model, seperti
+limit mingguan Fable di Claude, dihitung selama agent-nya jalan di model itu. Ungu, kuning mulai 80%, dan merah dengan jam mulainya
 lagi kalau sudah penuh ("Full until 21:00"). Di layar lebar persentasenya ditulis di sampingnya; di HP, ring-nya saja.
 Tekan untuk melihat limit akun itu, masing-masing dengan bar-nya, dan, kalau agent-nya punya lebih dari satu akun,
 akun yang dipakai berikutnya sesuai urutannya, masing-masing siap dengan persentasenya atau penuh sampai jam tertentu.

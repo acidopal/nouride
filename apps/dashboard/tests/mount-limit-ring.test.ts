@@ -26,11 +26,11 @@ function limits(used: number, more: Partial<AgentCliLimits> = {}): AgentCliLimit
     cli: "claude-code",
     cliName: "Claude Code",
     account: "team",
-    fullest: { usedPercent: used, resetsAt: NOW + 2 * HOUR },
+    shown: { usedPercent: used, resetsAt: NOW + 2 * HOUR },
     accounts: [
-      { name: "team", use: team, at: NOW - 60_000, fullest: used, freeAt: null },
-      { name: "gading", use: { limits: [windowOf("five_hour", "5-hour", 12, NOW + HOUR)] }, at: NOW - 60_000, fullest: 12, freeAt: null },
-      { name: "rina", use: null, at: null, fullest: 0, freeAt: NOW + 3 * HOUR },
+      { name: "team", use: team, at: NOW - 60_000, share: used, freeAt: null },
+      { name: "gading", use: { limits: [windowOf("five_hour", "5-hour", 12, NOW + HOUR)] }, at: NOW - 60_000, share: 12, freeAt: null },
+      { name: "rina", use: null, at: null, share: 0, freeAt: NOW + 3 * HOUR },
     ],
     ...more,
   };
@@ -83,7 +83,7 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
   });
 
   test("no ring while nothing of the account's use is known: no \"not known\" in the header", async () => {
-    answer({ "/agents/nouva/cli-limits": ok(limits(0, { fullest: null })) });
+    answer({ "/agents/nouva/cli-limits": ok(limits(0, { shown: null })) });
     let shown: unknown = "unread";
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => host.querySelector('header button[aria-label^="Model and effort"]') !== null, 3_000, "the header");

@@ -1,6 +1,6 @@
 /**
  * The limits of the account a coding-CLI agent answers with now, as its chat's header shows them: a ring for the
- * fullest window that holds for its model, and, pressed, that account's windows and the accounts it goes on with.
+ * shown window that holds for its model, and, pressed, that account's windows and the accounts it goes on with.
  *
  * Asked for in Telegram: a turn refused at a limit was the first a person heard of one. Read from what Nouride already
  * keeps (`account-use.ts`, at most every five minutes per account, or as the CLI said it while it worked) and from the
@@ -11,36 +11,36 @@ import type { AgentCliLimits } from "@nouride/wire";
 import type { CliRow, CliUse } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import type { UseSeen } from "./account-use.ts";
-import { accountsOf, fullestFor, OWN_MODEL, type AccountRotation } from "./rotation.ts";
+import { accountsOf, namesModel, OWN_MODEL, type AccountRotation } from "./rotation.ts";
 
 export interface LimitsSource {
   row(id: string): CliRow | undefined;
   useOf(row: CliRow, account: string, agents: readonly LoadedAgent[]): Promise<{ seen: UseSeen | null; agents?: { id: string; seen: UseSeen | null }[] }>;
   readonly rotation: Pick<AccountRotation, "accountOf" | "limited">;
+  /** The model the agent's last session opened on, where its pack names none. */
+  readonly models: { runsOn(agentId: string): string | null };
 }
 
 /**
- * The share of the fullest window that holds for `model`. An agent that names no model answers with its CLI's own,
- * which no limit names: every window holds for it. Antigravity's "Gemini Models" read 25% on the Models page and 0% in
- * the ring, its group matched against a model nobody named.
+ * The window the ring shows: the shortest that holds for `model` (five hours where there is one, else the week); a
+ * longer one used up instead, since the agent cannot answer until it starts again. A window whose
+ * length is not said counts as the longest. Null where none holds: the ring is not drawn.
  */
-function mostFor(use: CliUse | null, model: string, now: number): number {
-  if (model !== OWN_MODEL) return fullestFor(use, model, now);
-  let most = 0;
-  for (const window of (use?.limits ?? []).flatMap((limit) => limit.windows)) if (window.resetsAt === null || window.resetsAt > now) most = Math.max(most, window.usedPercent);
-  return most;
+function shownWindow(use: CliUse | null, model: string, now: number): AgentCliLimits["shown"] {
+  const windows = (use?.limits ?? []).filter((limit) => holdsFor(limit, model)).flatMap((limit) => limit.windows).filter((window) => window.resetsAt === null || window.resetsAt > now);
+  const full = windows.find((window) => window.usedPercent >= 100);
+  const shortest = [...windows].sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))[0];
+  const shown = full ?? shortest;
+  return shown ? { usedPercent: shown.usedPercent, resetsAt: shown.resetsAt } : null;
 }
 
-/** The window that holds for `model` and is fullest, among those not started again, with when it starts again. */
-function fullestWindow(use: CliUse | null, model: string, now: number): AgentCliLimits["fullest"] {
-  const most = mostFor(use, model, now);
-  if (!use || use.limits.length === 0) return null;
-  for (const limit of use.limits) {
-    for (const window of limit.windows) {
-      if (window.usedPercent === most && (window.resetsAt === null || window.resetsAt > now)) return { usedPercent: most, resetsAt: window.resetsAt };
-    }
-  }
-  return { usedPercent: most, resetsAt: null };
+/**
+ * Whether a limit holds for `model`: an account's own (five hours, a week, a plan's credits) for every model, one a
+ * model names (Claude's weekly Fable, an Antigravity group) only for that model. An agent whose model is not known
+ * yet, neither named in its pack nor opened by a session, is held by the account's own alone.
+ */
+function holdsFor(limit: CliUse["limits"][number], model: string): boolean {
+  return !limit.models?.length || limit.models.some((named) => named === model || namesModel(named, model));
 }
 
 /** Null for an agent that no coding CLI answers. */
@@ -48,7 +48,7 @@ export async function agentLimits(source: LimitsSource, agent: LoadedAgent, now:
   const external = agent.config.external;
   const row = external ? source.row(external.cli) : undefined;
   if (!external || !row) return null;
-  const model = external.model ?? OWN_MODEL;
+  const model = external.model ?? source.models.runsOn(agent.config.id) ?? OWN_MODEL;
   const list = accountsOf(external);
   const account = source.rotation.accountOf(agent.config.id) ?? list[0]!;
   const accounts = await Promise.all(
@@ -63,11 +63,11 @@ export async function agentLimits(source: LimitsSource, agent: LoadedAgent, now:
         use: own?.use ?? null,
         at: own?.at ?? null,
         ...(own?.said ? { said: true } : {}),
-        fullest: mostFor(own?.use ?? null, model, now),
+        share: shownWindow(own?.use ?? null, model, now)?.usedPercent ?? 0,
         freeAt: mark ? mark.until : null,
       };
     }),
   );
   const on = accounts.find((one) => one.name === account) ?? accounts[0]!;
-  return { cli: row.id, cliName: row.name, account: on.name, fullest: fullestWindow(on.use, model, now), accounts };
+  return { cli: row.id, cliName: row.name, account: on.name, shown: shownWindow(on.use, model, now), accounts };
 }

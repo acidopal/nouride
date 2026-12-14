@@ -181,7 +181,8 @@ export interface CliAccountUse {
 
 /**
  * The limits of the account a coding-CLI agent answers with now, for the ring in its chat's header: its CLI, that
- * account, the share of its fullest window that holds for the agent's model and when that window starts again, and
+ * account, the window the ring shows (its shortest that holds for the agent's model, or a longer one used up) and when
+ * it starts again, null where none is known, and
  * every account it has in the order it moves through them, each with its use as last read or said and, where it is at
  * a limit now, when it is free.
  */
@@ -189,8 +190,8 @@ export interface AgentCliLimits {
   cli: string;
   cliName: string;
   account: string;
-  fullest: { usedPercent: number; resetsAt: number | null } | null;
-  accounts: { name: string; use: CliUse | null; at: number | null; said?: boolean; fullest: number; freeAt: number | null }[];
+  shown: { usedPercent: number; resetsAt: number | null } | null;
+  accounts: { name: string; use: CliUse | null; at: number | null; said?: boolean; share: number; freeAt: number | null }[];
 }
 
 export interface CliAccountsView {

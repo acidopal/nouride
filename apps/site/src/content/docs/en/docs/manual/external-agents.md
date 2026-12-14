@@ -258,8 +258,10 @@ while it works, where it says it, and says so. Where nothing says it, the accoun
 is not known**. An account signed in on this page is read once, with its own sign-in, for every agent on it
 (0.8.50). An agent that signed in by itself, in a terminal, has its own use shown under its name.
 
-**In the chat** (0.8.65), a ring beside the model in the header of a chat with an agent on a coding CLI shows the
-fullest limit of the account it answers with now, for its model: lavender, amber from 80%, and red with the time it
+**In the chat** (0.8.65), a ring beside the model in the header of a chat with an agent on a coding CLI shows a
+limit of the account it answers with now: its shortest that holds for the agent's model (the five-hour one where
+there is one, else the weekly), or a longer one once that is used up. A limit only one model has, such as Claude's
+weekly Fable limit, counts while the agent runs on that model. Lavender, amber from 80%, and red with the time it
 starts again once it is full ("Full until 21:00"). A wide window shows the share beside it; a phone, the ring alone.
 Press it for that account's limits, each with its bar, and, where the agent has more than one account, the ones it
 goes on with in their order, each ready with its share or full until a time. The accounts are changed on its

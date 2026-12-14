@@ -1,6 +1,6 @@
 /**
  * The limit of the account a coding-CLI agent answers with now, as a ring in its chat's header beside the model: how
- * full its fullest window is for the agent's model, lavender, amber from 80 % and red when it is full, with when it
+ * full its shortest window is for the agent's model (a longer one where that is used up), lavender, amber from 80 % and red when it is full, with when it
  * starts again. Pressed: that account's windows, and the accounts the agent goes on with when it is full, in order.
  *
  * Asked for in Telegram: a turn refused at a limit was the first a person heard of one. An agent on a model has no ring
@@ -35,9 +35,9 @@ function Ring({ used, className }: { used: number; className?: string }) {
 }
 
 /** What the ring says in words: the share, or full and until when. */
-function ringWords(fullest: NonNullable<AgentCliLimits["fullest"]>): string {
-  if (fullest.usedPercent >= 100) return fullest.resetsAt ? `Full until ${clock(fullest.resetsAt)}` : "Full";
-  return `${Math.round(fullest.usedPercent)}%`;
+function ringWords(shown: NonNullable<AgentCliLimits["shown"]>): string {
+  if (shown.usedPercent >= 100) return shown.resetsAt ? `Full until ${clock(shown.resetsAt)}` : "Full";
+  return `${Math.round(shown.usedPercent)}%`;
 }
 
 export function LimitRing({ agentId, name, buttonClassName }: { agentId: string; name: string; buttonClassName: string }) {
@@ -53,9 +53,9 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
   });
   const data = limits.data;
   // Drawn only once a share is known: a ring that says "not known", or that is still loading, says nothing.
-  if (!data?.fullest) return null;
-  const used = data.fullest.usedPercent;
-  const words = ringWords(data.fullest);
+  if (!data?.shown) return null;
+  const used = data.shown.usedPercent;
+  const words = ringWords(data.shown);
   const others = data.accounts.filter((one) => one.name !== data.account);
   const on = data.accounts.find((one) => one.name === data.account);
 
@@ -93,9 +93,9 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
                   <li key={one.name} className="flex min-h-9 items-center gap-2.5 text-sm">
                     <span className="grid size-5 shrink-0 place-items-center rounded-md bg-base-content/[0.08] text-[11px] font-bold text-base-content/65">{index + 1}</span>
                     <span className="min-w-0 flex-1 truncate">{one.name}</span>
-                    <Ring used={one.freeAt ? 100 : one.fullest} />
+                    <Ring used={one.freeAt ? 100 : one.share} />
                     <span className={cn("text-xs font-semibold", one.freeAt ? "text-error" : one.use ? "text-success" : "text-base-content/65")}>
-                      {one.freeAt ? `full, free at ${clock(one.freeAt)}` : one.use ? `${Math.round(one.fullest)}%, ready` : "not known yet"}
+                      {one.freeAt ? `full, free at ${clock(one.freeAt)}` : one.use ? `${Math.round(one.share)}%, ready` : "not known yet"}
                     </span>
                   </li>
                 ))}
