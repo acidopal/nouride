@@ -98,6 +98,7 @@ describe("what root installed, asked of the helper", () => {
     expect(await bringRootSet()).toEqual({ how: "waiting", behind: [UNIT, HELPER] });
     // A release the guard puts back has installed nothing as root.
     expect(helper.asked).toEqual(["check"]);
+    expect(helper.logged).toEqual([{ level: "info", message: expect.stringContaining("the root helper brings it up once the update has confirmed itself"), data: { release: "0.9.1", behind: [UNIT, HELPER] } }]);
     expect(rootSetSaid()).toEqual({ message: expect.stringContaining("the root helper brings it up once the update has confirmed itself") });
     expect(rootSetSaid()!.message).toContain("nouride-run@.service, nouride-run");
     // The confirmation removes the marker, then asks again.
@@ -135,8 +136,9 @@ describe("what root installed, asked of the helper", () => {
     const helper = world({ check: [ok(`state refused\nwhy ${why}\n`)] });
     expect(await bringRootSet()).toEqual({ how: "refused", behind: [], why });
     expect(helper.asked).toEqual(["check"]);
-    expect(rootSetSaid()).toEqual({ message: `What root installed for Nouride is behind this release, and the root helper would not bring it up: ${why}.`, hint: expect.stringContaining("Re-run install.sh as root") });
-    expect(helper.logged).toEqual([{ level: "error", message: "what root installed is behind this release, and the root helper would not bring it up", data: expect.objectContaining({ why }) }]);
+    // Nothing was compared, so nothing is called behind: what is wrong is the set in the install.
+    expect(rootSetSaid()).toEqual({ message: `The root helper refuses the files this install carries for what root installed: ${why}.`, hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(helper.logged).toEqual([{ level: "error", message: "the root helper refuses the files this install carries for what root installed", data: expect.objectContaining({ why }) }]);
   });
 
   test("refused at the install itself: what is behind is named with why", async () => {
@@ -236,7 +238,7 @@ describe("nouride doctor and what root installed", () => {
     const [old] = await checksOf(finding(1), here(), answering(OLD));
     expect(old).toMatchObject({ level: "bad", message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringContaining("Re-run install.sh as root") });
     const [refused] = await checksOf(finding(PROTOCOL_LEVEL), dir, answering(ok("state refused\nwhy root.manifest is not signed\n")));
-    expect(refused).toMatchObject({ level: "bad", message: expect.stringContaining("would not bring it up: root.manifest is not signed."), hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(refused).toMatchObject({ level: "bad", message: "The root helper refuses the files this install carries for what root installed: root.manifest is not signed.", hint: expect.stringContaining("Re-run install.sh as root") });
   });
 
   test("a build of one's own whose helper serves less than it asks: said with both levels", async () => {

@@ -63,7 +63,10 @@ async function settleRootSet(deps: RootSetDeps): Promise<RootSet> {
     if (check.how === "old") return { how: "manual" };
     if (check.how === "refused") return refused(deps, [], check.why);
     if (check.how !== "behind") return { how: "current", brought };
-    if (deps.pending()) return { how: "waiting", behind: check.behind };
+    if (deps.pending()) {
+      deps.log.info("what root installed is from the release before this update: the root helper brings it up once the update has confirmed itself", { release: check.carried, behind: check.behind });
+      return { how: "waiting", behind: check.behind };
+    }
     const installed = await asked(deps, "install").then(rootInstallOf);
     if (installed.how !== "installed") return refused(deps, check.behind, installed.how === "old" ? "it does not know how" : installed.why);
     brought.push(...installed.installed);
@@ -84,7 +87,9 @@ async function asked(deps: RootSetDeps, mode: "check" | "install"): Promise<Answ
 }
 
 function refused(deps: RootSetDeps, behind: string[], why: string): RootSet {
-  deps.log.error("what root installed is behind this release, and the root helper would not bring it up", { why, behind, hint: HELPER_BEHIND_HINT });
+  // Refused before anything was compared, nothing is known to be behind: what is wrong is the set this install carries.
+  const message = behind.length > 0 ? "what root installed is behind this release, and the root helper would not bring it up" : "the root helper refuses the files this install carries for what root installed";
+  deps.log.error(message, { why, behind, hint: HELPER_BEHIND_HINT });
   return { how: "refused", behind, why };
 }
 
@@ -100,10 +105,10 @@ function rootSetSentence(set: RootSet): { message: string; hint?: string } | nul
   if (set.how === "waiting") {
     return { message: `What root installed for Nouride is from the release before this update (${parts(set.behind)}): the root helper brings it up once the update has confirmed itself, within ten minutes.` };
   }
-  return {
-    message: `What root installed for Nouride is behind this release${set.behind.length > 0 ? ` (${parts(set.behind)})` : ""}, and the root helper would not bring it up: ${set.why.replace(/\.$/, "")}.`,
-    hint: HELPER_BEHIND_HINT,
-  };
+  const why = set.why.replace(/\.$/, "");
+  // Refused before anything was compared: the set in the install is what is wrong, and nothing is known to be behind.
+  if (set.behind.length === 0) return { message: `The root helper refuses the files this install carries for what root installed: ${why}.`, hint: HELPER_BEHIND_HINT };
+  return { message: `What root installed for Nouride is behind this release (${parts(set.behind)}), and the root helper would not bring it up: ${why}.`, hint: HELPER_BEHIND_HINT };
 }
 
 /** `nouride-run, nouride.service and 2 more`: the places by their last names. */
