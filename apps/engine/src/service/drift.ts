@@ -14,6 +14,7 @@
 import { agentCommandsHaveOwnUsers, readTextFileIfExists, runCommand, statFile, systemProgram, writeTextFileAtomic } from "@nouride/runtime";
 import { HELPER_BINARY, HELPER_SOCKET } from "@nouride/isolation";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
+import { refreshProcdScript } from "@/service/procd.ts";
 import { systemdUnit, type UnitParams } from "@/service/unit.ts";
 
 export const INSTALLED_UNIT = "/etc/systemd/system/nouride.service";
@@ -49,24 +50,32 @@ export async function helperAnswers(socket = HELPER_SOCKET, binary = HELPER_BINA
   return answer?.exitCode === 0;
 }
 
-/** `refreshPrivilegedUnit` against this machine: the installed unit, kept as `.previous` when replaced, and systemd. */
-export async function refreshInstalledUnit(log: RefreshDeps["log"]): Promise<boolean> {
+/**
+ * What starts the daemon on this machine, brought to this version by a daemon that is root: `refreshPrivilegedUnit`
+ * against the installed unit (kept as `.previous` when replaced, and systemd told), and OpenWrt's init script, which
+ * has no unit (`service/procd.ts`). `at`: another machine's files, for a test's own tree.
+ */
+export async function refreshInstalledUnit(log: RefreshDeps["log"], at: { unit?: string; script?: string; root?: boolean } = {}): Promise<boolean> {
+  const unit = at.unit ?? INSTALLED_UNIT;
+  const root = at.root ?? process.getuid?.() === 0;
   const version = await systemdVersion();
-  return await refreshPrivilegedUnit({
-    read: () => readTextFileIfExists(INSTALLED_UNIT).catch(() => null),
+  const rewritten = await refreshPrivilegedUnit({
+    read: () => readTextFileIfExists(unit).catch(() => null),
     write: async (text) => {
-      const previous = await readTextFileIfExists(INSTALLED_UNIT);
-      if (previous !== null) await writeTextFileAtomic(`${INSTALLED_UNIT}.previous`, previous, { mode: 0o644 });
-      await writeTextFileAtomic(INSTALLED_UNIT, text, { mode: 0o644 });
+      const previous = await readTextFileIfExists(unit);
+      if (previous !== null) await writeTextFileAtomic(`${unit}.previous`, previous, { mode: 0o644 });
+      await writeTextFileAtomic(unit, text, { mode: 0o644 });
     },
     reload: async () => (await run([systemProgram("systemctl"), "daemon-reload"]))?.exitCode === 0,
     ...versionOf(version),
     ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}),
     // What boot found, not a file on disk: the daemon runs agents' commands through the helper or it does not.
     helper: agentCommandsHaveOwnUsers(),
-    root: process.getuid?.() === 0,
+    root,
     log,
   });
+  const script = await refreshProcdScript(log, { ...(at.script ? { script: at.script } : {}), root });
+  return rewritten || script;
 }
 
 /** What a unit we wrote was written with, read back from it; null for a unit that is not ours. */

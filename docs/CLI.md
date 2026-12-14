@@ -1468,7 +1468,10 @@ CLI you cannot safely run to see what it would do is one you end up not running 
 `--kind systemd|launchd|procd` picks the supervisor, and `--exec` the command it starts. `procd` is
 OpenWrt's: it writes `nouride.init` for `/etc/init.d/nouride`, needs `--privileged` because procd runs it
 as root, and runs the update guard before every start as the systemd unit's `ExecStartPre` does. It is
-picked by itself where `/sbin/procd` exists.
+picked by itself where `/sbin/procd` exists. The daemon there is root, and rewrites `/etc/init.d/nouride` itself once
+an update has confirmed, keeping the script it replaced as `nouride.init.previous` in the install directory. procd
+reads the new script at the next boot or at `/etc/init.d/nouride restart`; until then it brings the daemon back as it
+was registered. `nouride doctor` says a script that is behind.
 
 `--agent-users` is what `install.sh` passes once the root helper runs each agent as its own user: the unit
 then writes to `/home` (`ReadWritePaths=-/home`), where people keep the folders they give an agent, and keeps

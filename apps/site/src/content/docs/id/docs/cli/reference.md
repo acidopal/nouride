@@ -612,6 +612,12 @@ kalau `/sbin/procd` ada.
 direktif. Update mengganti binary, bukan unit-nya: jalankan ulang `install.sh` untuk menulisnya lagi, dan
 `nouride doctor` memberi tahu kapan itu perlu.
 
+Di OpenWrt, tempat daemon berjalan sebagai root, ia menulis ulang `/etc/init.d/nouride` sendiri setelah
+sebuah update terkonfirmasi, dan menyimpan skrip yang digantinya sebagai `nouride.init.previous` di
+direktori instalasi. procd membaca skrip baru saat boot berikutnya atau saat `/etc/init.d/nouride restart`;
+sebelum itu ia menghidupkan lagi daemon seperti saat didaftarkan. `nouride doctor` memberi tahu kalau
+skrip itu tertinggal.
+
 Ia menolak membuat unit yang berjalan sebagai **root**, kecuali kamu memberi `--privileged`: itu
 membuang sandbox systemd supaya agent bisa mengelola host ini, dan ditujukan untuk mesin yang
 didedikasikan untuknya. `--agent-users` diberikan `install.sh` begitu root helper menjalankan tiap agent

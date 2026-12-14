@@ -13,7 +13,8 @@ import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
 import { SQLITE_HINT, sqliteCapabilities } from "@/db/index.ts";
 import { helperAnswers, INSTALLED_UNIT, systemdVersion, versionOf } from "@/service/drift.ts";
-import { rootWrittenChecks } from "@/cli/commands/doctor-root.ts";
+import { procdScriptChecks, rootWrittenChecks } from "@/cli/commands/doctor-root.ts";
+import { PROCD_SCRIPT } from "@/service/procd.ts";
 import { softMemoryCeiling, tmpfsCeiling } from "@/cli/commands/service.ts";
 import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
@@ -108,6 +109,8 @@ export async function doctor(args: string[] = []): Promise<void> {
   })) {
     add(check.level, check.message, check.hint);
   }
+
+  for (const check of procdScriptChecks(await readTextFileIfExists(PROCD_SCRIPT).catch(() => null))) add(check.level, check.message, check.hint);
 
   // Disk, the database's own check, and who can read the secrets — all of it answered with the daemon down.
   const dataDir = config.daemon.dataDir;

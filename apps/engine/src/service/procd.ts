@@ -9,8 +9,13 @@
  * Here, so the guard and the marker cannot drift from the systemd unit's: the same `guardScript`, run before every
  * start procd makes, and `NOURIDE_SERVICE_KIND=procd`, which `detectSupervisor` reads as a supervisor that brings the
  * daemon back. Root, like the privileged unit: OpenWrt has no service accounts to speak of, and the box is the agent's.
+ *
+ * And brought to this version after an update has confirmed itself, as the privileged systemd unit is
+ * (`service/drift.ts`): an update replaced the binary and never the script, so a box kept the guard, the respawn
+ * limits and the stop timeout of the release that flashed it, whatever later releases wrote here.
  */
 
+import { join, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
 import { guardScript } from "@/service/update-guard.ts";
 
 export interface ProcdParams {
@@ -70,4 +75,54 @@ start_service() {
 	procd_close_instance
 }
 `;
+}
+
+/** What a script of ours was written with, read back from it; null for one that is not ours. Pure. */
+export function installedProcdParams(text: string): ProcdParams | null {
+  const command = /^\tprocd_set_param command \/bin\/sh -c '([^']*)'$/m.exec(text)?.[1];
+  const pairs = /^\tprocd_set_param env (.*)$/m.exec(text)?.[1]?.split(" ") ?? [];
+  // Ours declares its supervisor; an init script somebody wrote for it does not, and is theirs to keep.
+  if (!command || !pairs.includes("NOURIDE_SERVICE_KIND=procd")) return null;
+  const started = /; cd (\S+) && exec (.+)$/.exec(command);
+  if (!started) return null;
+  const env: Record<string, string> = {};
+  for (const pair of pairs) {
+    const at = pair.indexOf("=");
+    // These the template writes itself.
+    if (at > 0 && pair.slice(0, at) !== "HOME" && pair.slice(0, at) !== "NOURIDE_SERVICE_KIND") env[pair.slice(0, at)] = pair.slice(at + 1);
+  }
+  return { execStart: started[2]!, workingDir: started[1]!, ...(Object.keys(env).length > 0 ? { env } : {}) };
+}
+
+/**
+ * The script this version writes for what an installed one was written with, where they differ: null for a script
+ * that is current, is not ours, or is not there. Pure.
+ */
+export function procdScriptDue(installed: string | null): { expected: string; workingDir: string } | null {
+  const params = installed === null ? null : installedProcdParams(installed);
+  if (!params) return null;
+  const expected = procdInitScript(params);
+  return expected === installed ? null : { expected, workingDir: params.workingDir };
+}
+
+/** What procd reads a rewritten script at: said wherever the script is said to be behind or rewritten. */
+export const PROCD_READS = `procd reads it at the next boot, or at \`${PROCD_SCRIPT} restart\`: a daemon it brings back before then starts as it was registered`;
+
+/**
+ * As root, write the init script this version would, once an update has confirmed itself, and answer whether it did.
+ *
+ * After the confirmation, never before, as the unit is: the new binary has then proved it runs under the old script.
+ * The one it replaces is kept beside the install, as `nouride.init.previous`: not in `/etc/init.d`, where every file is
+ * a service to OpenWrt. Nothing is restarted for it, which would cut every turn.
+ */
+export async function refreshProcdScript(log: { info(message: string, data: Record<string, unknown>): void }, at: { script?: string; root?: boolean } = {}): Promise<boolean> {
+  if (!(at.root ?? process.getuid?.() === 0)) return false;
+  const script = at.script ?? PROCD_SCRIPT;
+  const installed = await readTextFileIfExists(script).catch(() => null);
+  const due = procdScriptDue(installed);
+  if (!due || installed === null) return false;
+  await writeTextFileAtomic(join(due.workingDir, `${PROCD_FILE}.previous`), installed, { mode: 0o644 });
+  await writeTextFileAtomic(script, due.expected, { mode: 0o755 });
+  log.info("the init script was rewritten for this version", { script, previous: join(due.workingDir, `${PROCD_FILE}.previous`), hint: PROCD_READS });
+  return true;
 }

@@ -9,11 +9,20 @@
  *
  * And, helper or not, the sizes a unit was written with on a machine that has changed since: the installer measures
  * a machine, and nothing else does.
+ *
+ * On OpenWrt what starts the daemon is procd's init script, which no helper compares: against this version's here.
  */
 
 import { factsOf, LAUNCHER_TEMPLATE, renderTemplate } from "@nouride/isolation";
 import type { Check } from "@/cli/commands/doctor-checks.ts";
 import { compareInstalledUnit, staleSizes } from "@/service/drift.ts";
+import { PROCD_READS, PROCD_SCRIPT, procdScriptDue } from "@/service/procd.ts";
+
+/** OpenWrt's init script, where it is ours and not the one this version writes for the same command and directory. */
+export function procdScriptChecks(installed: string | null): Check[] {
+  if (!procdScriptDue(installed)) return [];
+  return [{ level: "warn", message: `service script: ${PROCD_SCRIPT} was written by an older version`, hint: `It is rewritten after the next confirmed update, where the daemon is root; ${PROCD_READS}.` }];
+}
 
 /** Whether an installed launcher is ours and not the one this version writes for the same account and directory. Pure. */
 export function launcherBehind(installed: string): boolean {
