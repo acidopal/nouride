@@ -86,8 +86,11 @@ describe("the ring and what it opens", () => {
     expect(await shown([{ id: "five_hour", used: 30, resetsAt: NOW + HOUR }, { id: "seven_day", used: 90, resetsAt: NOW + 72 * HOUR }])).toEqual({ usedPercent: 30, resetsAt: NOW + HOUR });
     expect(await shown([{ id: "seven_day", used: 45, resetsAt: NOW + 72 * HOUR }])).toEqual({ usedPercent: 45, resetsAt: NOW + 72 * HOUR });
     expect(await shown([{ id: "five_hour", used: 30, resetsAt: NOW + HOUR }, { id: "seven_day", used: 100, resetsAt: NOW + 72 * HOUR }])).toEqual({ usedPercent: 100, resetsAt: NOW + 72 * HOUR });
-    // A window that has started again is not one.
-    expect(await shown([{ id: "five_hour", used: 80, resetsAt: NOW - HOUR }, { id: "seven_day", used: 20, resetsAt: NOW + 72 * HOUR }])).toEqual({ usedPercent: 20, resetsAt: NOW + 72 * HOUR });
+    // Five hours past the time they started again are empty until read again, and still the window shown: the week's
+    // 16% stood in the ring for them once.
+    expect(await shown([{ id: "five_hour", used: 51, resetsAt: NOW - 60_000 }, { id: "seven_day", used: 16, resetsAt: NOW + 72 * HOUR }])).toEqual({ usedPercent: 0, resetsAt: null });
+    // A week used up that has started again holds the agent back no more.
+    expect(await shown([{ id: "five_hour", used: 30, resetsAt: NOW + HOUR }, { id: "seven_day", used: 100, resetsAt: NOW - 60_000 }])).toEqual({ usedPercent: 30, resetsAt: NOW + HOUR });
   });
 
   test("before its first start, the first of its list; an account at a limit says when it is free, one near a limit does not", async () => {

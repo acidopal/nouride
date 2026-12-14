@@ -15,8 +15,13 @@ function lengthWords(minutes: number | null): string {
   return `${minutes} minutes`;
 }
 
+/**
+ * A window past the time it started again is empty until it is read again: its last share and "starts again in less
+ * than a minute" stood there long after it had begun again.
+ */
 export function UseLines({ seen }: { seen: Pick<CliAccountUse, "use" | "at" | "said"> }) {
   const { use, at, said } = seen;
+  const now = Date.now();
   if (!use || use.limits.length === 0) {
     return (
       <p className="text-base-content/65 text-xs" data-account-use>
@@ -27,17 +32,21 @@ export function UseLines({ seen }: { seen: Pick<CliAccountUse, "use" | "at" | "s
   return (
     <ul className="space-y-1.5" data-account-use>
       {use.limits.flatMap((limit) =>
-        limit.windows.map((window, index) => (
-          <li key={`${limit.id}-${index}`} className="text-xs">
-            <span className="flex flex-wrap justify-between gap-x-2">
-              <span>{limit.windows.length > 1 && window.minutes !== null ? `${limit.label}, ${lengthWords(window.minutes)}` : limit.label}</span>
-              <span className="text-base-content/65">
-                {Math.round(window.usedPercent)}% used{window.resetsAt ? `, starts again ${inTime(window.resetsAt)}` : ""}
+        limit.windows.map((window, index) => {
+          const begun = window.resetsAt !== null && window.resetsAt <= now;
+          const used = begun ? 0 : window.usedPercent;
+          return (
+            <li key={`${limit.id}-${index}`} className="text-xs" data-begun-again={begun ? "" : undefined}>
+              <span className="flex flex-wrap justify-between gap-x-2">
+                <span>{limit.windows.length > 1 && window.minutes !== null ? `${limit.label}, ${lengthWords(window.minutes)}` : limit.label}</span>
+                <span className="text-base-content/65">
+                  {begun ? "started again, not read since" : `${Math.round(used)}% used${window.resetsAt ? `, starts again ${inTime(window.resetsAt)}` : ""}`}
+                </span>
               </span>
-            </span>
-            <progress className={`progress h-1.5 w-full ${window.usedPercent >= 90 ? "progress-warning" : "progress-primary"}`} value={window.usedPercent} max={100} />
-          </li>
-        )),
+              <progress className={`progress h-1.5 w-full ${used >= 90 ? "progress-warning" : "progress-primary"}`} value={used} max={100} />
+            </li>
+          );
+        }),
       )}
       {use.creditsLeft === false ? <li className="text-warning text-xs">No credits left beyond these limits.</li> : null}
       {at ? <li className="text-base-content/65 text-[11px]">{said ? `Said while an agent worked on it, ${ago(at)}.` : `Read ${ago(at)}.`}</li> : null}

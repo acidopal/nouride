@@ -24,10 +24,15 @@ export interface LimitsSource {
 /**
  * The window the ring shows: the shortest that holds for `model` (five hours where there is one, else the week); a
  * longer one used up instead, since the agent cannot answer until it starts again. A window whose
- * length is not said counts as the longest. Null where none holds: the ring is not drawn.
+ * length is not said counts as the longest. A window past the time it started again is empty until it is read again,
+ * not gone: dropping it showed the week (16%) while the five hours had just begun again. Null where none holds: the
+ * ring is not drawn.
  */
 function shownWindow(use: CliUse | null, model: string, now: number): AgentCliLimits["shown"] {
-  const windows = (use?.limits ?? []).filter((limit) => holdsFor(limit, model)).flatMap((limit) => limit.windows).filter((window) => window.resetsAt === null || window.resetsAt > now);
+  const windows = (use?.limits ?? [])
+    .filter((limit) => holdsFor(limit, model))
+    .flatMap((limit) => limit.windows)
+    .map((window) => (window.resetsAt !== null && window.resetsAt <= now ? { ...window, usedPercent: 0, resetsAt: null } : window));
   const full = windows.find((window) => window.usedPercent >= 100);
   const shortest = [...windows].sort((a, b) => (a.minutes ?? Infinity) - (b.minutes ?? Infinity))[0];
   const shown = full ?? shortest;

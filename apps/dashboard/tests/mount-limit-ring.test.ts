@@ -82,6 +82,22 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     expect(await tone(100)).toEqual([`Full until ${clock(NOW + 2 * HOUR)}`, true, true]);
   });
 
+  test("five hours past the time they started again: the ring is those five hours, empty, and its details say so", async () => {
+    const begun = limits(0, { shown: { usedPercent: 0, resetsAt: null } });
+    begun.accounts[0]!.use = { limits: [windowOf("five_hour", "5-hour", 51, NOW - 60_000), windowOf("seven_day", "Weekly", 16, NOW + 72 * HOUR)] };
+    answer({ "/agents/nouva/cli-limits": ok(begun) });
+    const seen: unknown[] = [];
+    await renderPage("/chat?agent=nouva", async (host) => {
+      await eventually(() => ring(host) !== null, 3_000, "the ring");
+      seen.push(ring(host)!.textContent?.trim());
+      ring(host)!.click();
+      await eventually(() => details() !== null, 2_000, "the details");
+      const rows = [...details()!.querySelectorAll("[data-account-use] li")].map((row) => row.textContent?.replace(/\s+/g, " ").trim());
+      seen.push(rows[0], rows[1]);
+    });
+    expect(seen).toEqual(["0%", "5-hourstarted again, not read since", "Weekly16% used, starts again in 3 days"]);
+  });
+
   test("no ring while nothing of the account's use is known: no \"not known\" in the header", async () => {
     answer({ "/agents/nouva/cli-limits": ok(limits(0, { shown: null })) });
     let shown: unknown = "unread";
