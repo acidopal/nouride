@@ -1,26 +1,51 @@
 /**
- * A mission's model, picked by a person on its page:
+ * A mission's model and effort, picked by a person on its page:
  *
- *   POST /missions/:id/model   { model }   a name, or null for the model it takes by itself
+ *   POST /missions/:id/model   { model?, effort? }   each a value, or null for what it takes by itself
  *
- * Kept where `/model` keeps a chat's, on the mission's own conversation, which `equip` reads before the tier its turns
- * take: so a choice is that mission's alone, counts from its next turn, goes with its conversation, and is dropped with
- * every other choice of the agent's when what answers the agent is changed. A draft has no conversation yet: the
- * choice makes its row, which its first turn takes up.
+ * Kept where `/model` and `/effort` keep a chat's, on the mission's own conversation, which its turns read before the
+ * tier they take: so a choice is that mission's alone, counts from its next turn, goes with its conversation, and is
+ * dropped with every other choice of the agent's when what answers the agent is changed. A draft has no conversation
+ * yet: the choice makes its row, which its first turn takes up.
  *
- * Whoever may change the mission may pick, since a choice changes what it costs. An ended one is not changed. A coding
- * CLI's pick is held to the models it offers, the CLI asked first where none is listed yet; a model's name is not
- * checked, as `/model` does not check one, and a wrong one meets its provider's answer at the next turn.
+ * Whoever may change the mission may pick, since a choice changes what it costs. An ended one is not changed. What a
+ * choice is held to is the missions' own (`missions/choice.ts`): a coding CLI's to the models and the levels it
+ * offers, the CLI asked first where none is listed yet; a model's name is not checked, as `/model` does not check one,
+ * and a wrong one meets its provider's answer at the next turn.
  */
 
 import type { MissionWorksOn } from "@nouride/wire";
-import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import type { LoadedAgent } from "@nouride/shared";
+import { choiceRefused } from "@/modules/missions/choice.ts";
 import { isFinal } from "@/modules/missions/types.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
+import { choicePlain } from "../plain.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor } from "../whose.ts";
-import { modelChoice, OFFERED_WAIT_MS } from "./chat-choices.ts";
+import { OFFERED_WAIT_MS } from "./chat-choices.ts";
+
+/**
+ * Its coding CLI asked for what it offers, where none is listed yet (a CLI just updated), before a choice is held to
+ * the list. A disabled agent's CLI is not started to ask: what is kept is read. Still none: a name is taken as written.
+ */
+export async function listedFirst(deps: ControlDeps, agent: LoadedAgent | undefined): Promise<void> {
+  if (agent?.config.external && agent.config.enabled && deps.externalAgents) await deps.externalAgents.offeredNow(agent, OFFERED_WAIT_MS);
+}
+
+/** What the page says once a choice is kept: what changed, and from when. */
+function keptPlain(choice: { model?: string | null; effort?: string | null }, started: boolean): string {
+  const what = "model" in choice && "effort" in choice ? "this model and effort" : "effort" in choice ? "this effort" : "this model";
+  return started ? `Saved. It works on ${what} from its next turn.` : `Saved. It starts on ${what}.`;
+}
+
+/** The same for the command line: each part by its value, or that it is back on what the mission takes by itself. */
+function keptNote(choice: { model?: string | null; effort?: string | null }): string {
+  const parts = (["model", "effort"] as const).filter((key) => key in choice);
+  const back = parts.filter((key) => choice[key] === null);
+  if (back.length === parts.length) return `Back on the ${back.join(" and the ")} it takes by itself, from its next turn.`;
+  return `Kept for this mission: ${parts.map((key) => (choice[key] === null ? `the ${key} it takes by itself` : `\`${choice[key]}\``)).join(" and ")} from its next turn.`;
+}
 
 /** Registered before `/missions/:id/:verb`, which would take `model` for a verb it does not know. */
 export function registerMissionModelRoute(control: ControlApp, deps: ControlDeps): void {
@@ -33,25 +58,14 @@ export function registerMissionModelRoute(control: ControlApp, deps: ControlDeps
     if (!mission || !thingsFor(deps, principal).changes(thingOfMission(mission))) return c.json({ error: "no such mission", plain: "This mission is not there any more. Reload the list." }, 404);
     if (isFinal(mission.status)) return c.json({ error: "the mission has ended", plain: "This mission has ended. Its model is not changed." }, 409);
     const body = (await jsonBody(c)) ?? {};
-    if (!("model" in body)) return c.json({ error: "send { model }: a model's name, or null for the model it takes by itself" }, 400);
-    const read = modelChoice(body.model);
-    if ("error" in read) return c.json(read, 400);
+    if (!("model" in body) && !("effort" in body)) return c.json({ error: "send { model } or { effort }: a value, or null for what it takes by itself" }, 400);
     const agent = deps.registry.get(mission.agentId);
     if (!agent) return c.json({ error: "no such agent", plain: "Its agent is not there any more." }, 404);
-    // A coding CLI switches a session only to a model it offers: one it does not is refused here, with what it offers,
-    // rather than met as its own model at the next turn. None listed yet (a CLI just updated): the CLI is asked first.
-    // Still none (it could not say): taken as written.
-    // A disabled agent's CLI is not started to ask: what is kept is read.
-    const asked = agent.config.external && agent.config.enabled && deps.externalAgents;
-    const offered = asked ? (await deps.externalAgents!.offeredNow(agent, OFFERED_WAIT_MS)).map((one) => one.value) : (deps.externalAgents?.models.of(agent.config.id) ?? []).map((one) => one.value);
-    if (read.model !== null && offered.length > 0 && !offered.includes(read.model)) {
-      return c.json({ error: `its coding CLI does not offer \`${read.model}\` (it offers: ${offered.join(", ")})`, plain: "Its coding app does not offer that model. Pick one from the list." }, 400);
-    }
-    deps.pipeline.chooseInChat({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }, { model: read.model });
-    deps.audit.record({ action: "mission_model", actor: principal.actor, agentId: mission.agentId, details: { mission: mission.id, model: read.model } });
+    await listedFirst(deps, agent);
+    const kept = missions.choose(mission, { ...("model" in body ? { model: body.model } : {}), ...("effort" in body ? { effort: body.effort } : {}) });
+    if ("refused" in kept) return c.json({ error: choiceRefused(kept.refused), plain: choicePlain(kept.refused) }, 400);
+    deps.audit.record({ action: "mission_model", actor: principal.actor, agentId: mission.agentId, details: { mission: mission.id, ...kept.choice } });
     const worksOn = missions.worksOn(mission);
-    const plain = mission.startedAt === null ? "Saved. It starts on this model." : "Saved. It works on this model from its next turn.";
-    const note = read.model === null ? "Back on the model it takes by itself, from its next turn." : `Kept for this mission: \`${read.model}\` from its next turn.`;
-    return c.json({ ...(worksOn ? { worksOn } : {}), note, plain } satisfies { worksOn?: MissionWorksOn; note: string; plain: string });
+    return c.json({ ...(worksOn ? { worksOn } : {}), note: keptNote(kept.choice), plain: keptPlain(kept.choice, mission.startedAt !== null) } satisfies { worksOn?: MissionWorksOn; note: string; plain: string });
   });
 }

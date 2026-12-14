@@ -19,6 +19,8 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { leftOut } from "../system-files.ts";
 import { uploadPlace } from "../upload-place.ts";
 import { ADMINS_ONLY } from "./system-files.ts";
+import { helperBehindSaid } from "@/service/helper-drift.ts";
+import { HELPER_BEHIND } from "../plain.ts";
 
 /** The most one file may be: 100 MB, a choice, well over a document, a sheet or a short video. */
 const UPLOAD_MAX_BYTES = 100 * 1024 * 1024;
@@ -51,7 +53,7 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     const size = Number(c.req.header("content-length") ?? "NaN");
     if (!Number.isFinite(size)) return c.json({ error: "content-length required", reason: "size", plain: "The file's size was not sent. Try again." }, 411);
     if (size > UPLOAD_MAX_BYTES) return c.json({ error: "too large", reason: "size", plain: `A file is ${UPLOAD_MAX_BYTES / 1024 / 1024} MB at most.` }, 413);
-    const free = freeDiskBytes(`${place.under}/${place.at}`);
+    const free = (deps.freeDisk ?? freeDiskBytes)(`${place.under}/${place.at}`);
     if (free !== null && free < size + FREE_KEPT_BYTES) return c.json({ error: "disk nearly full", reason: "disk", plain: "The disk is nearly full: this file would leave less than 1 GB free." }, 507);
     const body = c.req.raw.body;
     if (!body) return c.json({ error: "no body", reason: "size", plain: "Nothing was sent." }, 400);
@@ -72,7 +74,11 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     );
     const path = `${folder.replace(/\/+$/, "")}/${name}`;
     if ("exists" in written) return c.json({ error: "exists", reason: "exists", exists: [name], plain: `${name} is already there. Replace it, keep both, or skip it.` }, 409);
-    if (!("written" in written)) return c.json({ error: "refused" in written ? written.refused : "not written", reason: "write", plain: "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, 400);
+    if (!("written" in written)) {
+      // Refused by a root helper older than this daemon: that, and the way out, rather than a try again that cannot work.
+      const behind = helperBehindSaid();
+      return c.json({ error: behind ?? ("refused" in written ? written.refused : "not written"), reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 503 : 400);
+    }
     deps.audit.record({ action: "system_file_uploaded", actor: principal.actor, details: { path, bytes: written.bytes, replaced: replace } });
     return c.json({ ok: true, path, bytes: written.bytes, replaced: replace } satisfies SystemFileUploaded, 201);
   });

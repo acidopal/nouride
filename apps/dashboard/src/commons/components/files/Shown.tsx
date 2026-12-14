@@ -8,6 +8,9 @@ import { useState, type ReactNode } from "react";
 import { FileQuestion, FileText } from "lucide-react";
 import { EmptyState } from "@/commons/components/ui/ui";
 
+/** The browser draws a PDF in the page with a reader of its own; a phone's and an app's own window often have none. */
+export const readsPdfHere = (): boolean => typeof navigator !== "undefined" && navigator.pdfViewerEnabled === true;
+
 /** `keep`: the page's own way to download the file, as the main press where nothing else is offered. */
 export function MediaShown({ kind, src, name, keep }: { kind: "picture" | "video" | "audio" | "pdf" | "other"; src: string; name: string; keep: (primary: boolean) => ReactNode }) {
   /** A video in a form this browser cannot play: the player sits there black, so the file is offered to keep. */
@@ -37,7 +40,7 @@ export function MediaShown({ kind, src, name, keep }: { kind: "picture" | "video
   if (kind === "pdf") {
     // Drawn here where the browser has a reader of its own; where it has none (a phone's, an app's own window), the
     // address is handed to the device, which opens it with what it has or keeps it.
-    if (typeof navigator !== "undefined" && navigator.pdfViewerEnabled === true) {
+    if (readsPdfHere()) {
       return <iframe src={src} title={name} data-pdf className="h-[75dvh] w-full rounded-xl border border-base-content/10 bg-white lg:h-full" />;
     }
     return offered(

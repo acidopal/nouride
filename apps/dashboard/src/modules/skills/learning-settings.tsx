@@ -15,8 +15,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sliders } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { LearningMode } from "@nouride/wire";
+import { ModelField } from "@/commons/components/models/ModelField";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { isAdmin, useMe } from "@/commons/lib/session";
 
 /**
  * The three modes, in order of how much runs without a person. A radio group rather than a toggle because the middle
@@ -53,6 +55,12 @@ const MODES: Record<LearningMode, { label: string; chip: string; badge: string; 
 export function LearningSettingsPanel({ canEdit, onShowPending }: { canEdit: boolean; onShowPending: () => void }) {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ["learning-settings"], queryFn: api.learningSettings, retry: false });
+  // The provider the install's agents run on, whose list the model field suggests from; listing it is an admin's.
+  const tiers = useQuery({ queryKey: ["model-tiers"], queryFn: api.modelTiers, retry: false });
+  const admin = isAdmin(useMe().data ?? null);
+  // An answer that is not the tiers' own (a page of something in between) names no provider: the field then lists
+  // nothing and still takes a name typed, where reading it as one took the whole page down.
+  const provider = (tiers.data as { defaults?: { provider?: string } } | undefined)?.defaults?.provider ?? "";
   const [model, setModel] = useState<string | null>(null);
   const saved = useSaved();
 
@@ -93,7 +101,7 @@ export function LearningSettingsPanel({ canEdit, onShowPending }: { canEdit: boo
       ].filter(Boolean).join(", ") || "nothing to change"
     : "";
   const editable = live.editable && canEdit;
-  const typed = model ?? live.model;
+  const typed = model ?? live.model ?? "";
 
   return (
     <details className="collapse-arrow bg-base-100 border-base-content/10 collapse rounded-2xl border">
@@ -146,22 +154,20 @@ export function LearningSettingsPanel({ canEdit, onShowPending }: { canEdit: boo
           ))}
         </fieldset>
 
-        <label className="block text-sm">
+        {/* Not a <label>: a press on its words would press the field's own button. The field suggests the models of the
+            provider the install's agents run on, as every model field does, and takes any name typed. */}
+        <div className="block text-sm" data-learning-model>
           Model for the pass
-          <span className="mt-1 flex gap-2">
-            <input
-              className="input input-sm w-full rounded-xl"
-              value={typed}
-              placeholder="the agent's own model"
-              disabled={!editable}
-              onChange={(event) => setModel(event.target.value)}
-            />
+          <span className="mt-1 flex items-start gap-2">
+            <span className="min-w-0 flex-1">
+              <ModelField provider={provider} kind="chat" admin={admin} disabled={!editable} placeholder="the agent's own model" value={typed} onChange={setModel} />
+            </span>
             <button type="button" className="btn btn-primary btn-sm rounded-xl" disabled={!editable || model === null || save.isPending} onClick={() => save.mutate({ model: typed })}>
               Save
             </button>
           </span>
           <span className="mt-1 block text-xs text-base-content/65">Empty uses the agent's own. It has to be one the agent's provider profile can serve.</span>
-        </label>
+        </div>
 
         <label className="flex items-center gap-3 text-sm">
           <input

@@ -42,7 +42,7 @@ import { existsSync, realpathSync, rmSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { BRIDGE_EXTERNALS, NATIVE_LOADER_MARKERS } from "../bridge-externals.ts";
 import { checkoutPathsIn, noBuildPathFlags } from "./build-path.ts";
-import { nourideRunFor, rustTarget } from "./nouride-run.ts";
+import { packRootSet, rootSetFor } from "./root-set.ts";
 import { carriesSqlite, sqliteForMac } from "./sqlite-mac.ts";
 import { copySkills } from "./skills.ts";
 import { artifactName as name, assertKnownFlags, parseTargets, type Edition } from "../targets.ts";
@@ -797,13 +797,13 @@ for (const target of targets) {
   // --allow-packages` installs as root. Scripts, not compiled: they are what runs as root, so they
   // ship in a form an operator can read before running the installer.
   await cp(join(ROOT, "packages", "system-packages", "root"), join(stage, "pkg"), { recursive: true });
-  // `nouride-run`, the helper that runs each agent's commands as its own user, which `install.sh` installs as root —
-  // every Linux target, and a release without it is refused here rather than an install that quietly runs without it.
-  const helper = rustTarget(target) ? await nourideRunFor(target) : null;
-  if (helper) {
-    await mkdir(join(stage, "run"), { recursive: true });
-    await cp(helper, join(stage, "run", "nouride-run"));
-  }
+  // `run/`: what root installs. `nouride-run`, the helper that runs each agent's commands as its own user, and the
+  // templates and scripts it brings up to date itself after an update, with the manifest a release signs
+  // (`root-set.ts`). Every Linux target, and a release without it is refused here rather than an install that quietly
+  // runs without it.
+  const rootSet = await rootSetFor(target, DIST);
+  const helper = rootSet !== null;
+  if (rootSet) packRootSet(rootSet.dir, join(stage, "run"));
   // A Mac's own SQLite: macOS 13's is older than the schema needs (`sqlite-mac.sh`).
   const sqlite = carriesSqlite(target) ? await sqliteForMac(target) : null;
   if (sqlite) {
@@ -848,7 +848,7 @@ for (const target of targets) {
   // answer without anyone unpacking the tarball to check.
   console.log(
     `✓ ${target}: dist/${artifactName(edition, target)}/ and .tar.gz (${await bytes(tarball)})` +
-      `\n    binary + dashboard + skills + pkg${helper ? " + run (nouride-run)" : ""}${sqlite ? " + lib (SQLite)" : ""} + config.example.toml${hasNougateFrontend ? " + frontend" : ""}` +
+      `\n    binary + dashboard + skills + pkg${rootSet ? ` + run (nouride-run and what root installs, ${rootSet.signed ? "signed" : "unsigned: no update brings it forward"})` : ""}${sqlite ? " + lib (SQLite)" : ""} + config.example.toml${hasNougateFrontend ? " + frontend" : ""}` +
       `\n    private source map: ${relative(ROOT, map)} (${await bytes(map)}) — beside the tarball, never in it` +
       // Which of the three this is, and what it means for the licence. A release that does not say
       // leaves somebody to answer it with `grep`, and the answer they need is on the front of it.

@@ -6,6 +6,7 @@ import { offeredProfiles } from "@/commons/lib/bundled-gateway";
 import { api } from "@/commons/lib/api";
 import { Card, ErrorNote, Field } from "@/commons/components/ui/ui";
 import { Combobox } from "@/commons/components/ui/Combobox";
+import { ProviderSelect } from "@/commons/components/providers/ProviderSelect";
 import type { PresetId } from "@nouride/wire";
 import { ToolPicker } from "./ToolPicker";
 import { AccountPicker, AnsweredBy } from "./AnsweredBy";
@@ -101,7 +102,7 @@ export function NewAgentForm({
   /**
    * The first profile that can actually answer, chosen once the list arrives.
    *
-   * Not a `<select>` with an empty first option: that reads as a decision left to the operator when
+   * Not a list with an empty first choice: that reads as a decision left to the operator when
    * the daemon already knows which profiles hold a credential, and an empty value would send them
    * back to whatever the server resolves — the behaviour this control exists to replace.
    */
@@ -195,18 +196,7 @@ export function NewAgentForm({
               label="Provider"
               hint={profile ? `At ${profile.baseUrl}` : "Set up on the Models page."}
             >
-              <select
-                className="select w-full rounded-xl text-sm"
-                value={provider}
-                onChange={(e) => setProvider(e.target.value)}
-              >
-                {profiles.length === 0 && <option value="">No provider set up</option>}
-                {profiles.map((entry) => (
-                  <option key={entry.name} value={entry.name}>
-                    {entry.name} {entry.hasCredential ? "" : "(No API key)"}
-                  </option>
-                ))}
-              </select>
+              <ProviderSelect profiles={profiles} value={provider} onChange={setProvider} disabled={profiles.length === 0} />
               <NougateHidden providers={providers.data?.providers ?? []} />
             </Field>
 

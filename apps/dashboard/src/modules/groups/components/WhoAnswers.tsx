@@ -10,8 +10,10 @@
 
 import { useMutation } from "@tanstack/react-query";
 import type { GroupRecord } from "@nouride/wire";
+import { AgentFace } from "@/commons/components/agents/AgentSelect";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote } from "@/commons/components/ui/ui";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { api } from "@/commons/lib/api";
 import { agentChoice, choiceSaid, choiceSent, DEFAULT, pickedOf, REQUIRED } from "@/commons/lib/who-answers";
@@ -31,6 +33,7 @@ export function WhoAnswers({
 }) {
   const nameOf = (id: string) => agents.find((agent) => agent.id === id)?.name ?? id;
   const saved = useSaved();
+  const { pickOf } = useAgentPicks();
   /** Who answers now, by the router's own answer. */
   const now = group.untagged ? `${nameOf(group.untagged)} answers` : "Nobody answers";
   const set = useMutation({
@@ -53,8 +56,10 @@ export function WhoAnswers({
         options={[
           { value: DEFAULT, label: "Default" },
           { value: REQUIRED, label: "A tag is needed" },
-          ...offered.map((agent) => ({ value: agentChoice(agent.id), label: agent.name, ...(agent.id === orchestrator ? { detail: "Orchestrator" } : {}) })),
+          ...offered.map((agent) => ({ value: agentChoice(agent.id), label: agent.name, lead: <AgentFace pick={pickOf(agent.id)} />, ...(agent.id === orchestrator ? { detail: "Orchestrator" } : {}) })),
         ]}
+        searchLabel="Find an agent"
+        noMatch={(typed) => `No agent called “${typed}”`}
         value={picked}
         onChange={(next) => {
           if (next !== picked) set.mutate(next);

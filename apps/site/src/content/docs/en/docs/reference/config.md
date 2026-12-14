@@ -327,8 +327,14 @@ A pack can name its own pair in its `[llm]`. Without one it inherits the install
 [coding CLI](/en/docs/manual/external-agents/) names its pair in `[external]`, as two models of that CLI (0.8.52):
 what another agent asks of it on a tier runs on them, and where the CLI is its only model, so do its helpers and the
 helper keys below. Nothing of `[llm]` or `[llm.defaults]` is ever handed to a coding CLI as a model. The dashboard
-shows an agent's three on its Model tab, and the install's with each helper's on the Models page, behind its
+shows an agent's three on its Brain tab, and the install's with each helper's on the Models page, behind its
 **Model tiers** button.
+
+Each tier has an effort of its own (0.8.64): `small_effort` and `high_effort`, in `[llm.defaults]` for every agent
+and in a pack's `[llm]` for one. Unset, a tier thinks at the agent's own `effort`. The same model at two efforts is a
+pair as good as two models: `high_model` unset and `high_effort = "xhigh"` runs missions on the agent's own model,
+thinking longer. An agent on a coding CLI takes a level its CLI offers for the model it is on. Both pages set them
+with the same chips as `effort` (0.8.65).
 
 Each helper key also takes a tier's name: `summary_model`, `[memory] pass_model`, `[media] image_model`,
 `[skills.learning] model` and `[queue] steer_reply_model`. `summary_model = "small"` is each agent's own small model,

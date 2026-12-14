@@ -1,0 +1,53 @@
+/**
+ * A root helper an update left behind (`service/helper-drift.ts`): the protocol level it serves against the one this
+ * Nouride asks for.
+ *
+ * `nouride update` swaps the install's own copy of the helper and never root's, nor its units. A box so updated ran a
+ * newer daemon against a helper with no `get`: every artifact was "not there", and nothing said why. Its bytes were
+ * compared first, and two builds of one source differ: a helper "behind" after every release.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import { findAgentUsers, PROTOCOL_LEVEL } from "@nouride/isolation";
+import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, noteHelperBehind } from "@/service/helper-drift.ts";
+
+const FOLDERS = { workspace: "/srv/nouride/.nouride/workspace", reads: ["/srv/nouride/.nouride/agents", "/srv/nouride/.nouride/jobs"], credentials: "/srv/nouride/.nouride/agents/shared/.credentials" };
+const INFO = `version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 4\n`;
+
+/** What boot finds of a helper that answers `info` so. */
+const found = (info: string) =>
+  findAgentUsers({ platform: "linux", inContainer: false, root: false, folders: FOLDERS, binaryPresent: true, socketPresent: true, info: async () => ({ exitCode: 0, stdout: info, stderr: "" }) });
+
+afterEach(() => noteHelperBehind(null));
+
+describe("whether the root helper is behind this Nouride", () => {
+  test("not where it serves the level this Nouride asks for, nor a higher one: the daemon a rollback puts back", async () => {
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL}\n`)).level)).toBeNull();
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL + 3}\n`)).level)).toBeNull();
+  });
+
+  test("behind where it serves a lower level, and where it says none: a helper from before it said one", async () => {
+    const before = await found(INFO);
+    // Its commands still run as each agent's own user: the wire is the one it always spoke.
+    expect(before.users?.through).toBe("socket");
+    expect(helperBehind(before.level)).toEqual({ serves: 1, asks: PROTOCOL_LEVEL });
+    expect(helperBehind((await found(`${INFO}level=${PROTOCOL_LEVEL - 1}\n`)).level)).toEqual({ serves: PROTOCOL_LEVEL - 1, asks: PROTOCOL_LEVEL });
+    // Anything but a level is none said.
+    expect(helperBehind((await found(`${INFO}level=newest\n`)).level)).toEqual({ serves: 1, asks: PROTOCOL_LEVEL });
+  });
+
+  test("a helper rebuilt from the same source is not behind: its bytes are never what is compared", async () => {
+    const one = await found(`version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 6\nlevel=${PROTOCOL_LEVEL}\n`);
+    expect(helperBehind(one.level)).toBeNull();
+  });
+
+  test("what boot found is said with both levels and the way out, and nothing once it is current", () => {
+    const behind = { serves: 1, asks: 2 };
+    expect(helperBehindSentence(behind)).toContain("it serves protocol level 1, and this Nouride asks for 2");
+    noteHelperBehind(behind);
+    expect(helperBehindSaid()).toContain(helperBehindSentence(behind));
+    expect(helperBehindSaid()).toContain(HELPER_BEHIND_HINT);
+    noteHelperBehind(null);
+    expect(helperBehindSaid()).toBeNull();
+  });
+});

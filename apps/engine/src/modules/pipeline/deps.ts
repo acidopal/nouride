@@ -246,7 +246,7 @@ export interface PipelineDeps {
   folderAsks?: FolderAsks;
   /** The external agents' coding CLIs (0.8.1, `modules/external-agents`). Absent: every agent's turn is the executor's. */
   externalAgents?: ExternalBrains;
-  /** An agent's own effort written to its pack, for `/effort … lock` (0.8.17): `setup/agent-effort.ts`, the Model tab's. */
+  /** An agent's own effort written to its pack, for `/effort … lock`: `setup/agent-effort.ts`, its Brain tab's. */
   agentEffort?: (agentId: string, effort: string, actor: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   /** MCP connections, if any agent declared a server. Absent means no external tools. */
   mcp?: McpManager;

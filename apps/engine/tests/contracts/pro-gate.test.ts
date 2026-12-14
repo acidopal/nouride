@@ -153,7 +153,8 @@ describe("release.yml", () => {
   for (const name of ["binaries", "images"]) {
     test(`builds no Pro row of ${name} from code that did not pass it — and the public rows do not wait on it`, () => {
       const job = all.get(name) ?? "";
-      expect(job).toContain("needs: [verify, verify-private, guard-visibility]");
+      // The tarballs wait on one job more: what root installs, built and signed before any row packs it.
+      expect(job).toContain(`needs: [verify, verify-private, guard-visibility${name === "binaries" ? ", root-set" : ""}]`);
       // The job still runs when the gate failed, for its public rows; the Pro rows stop at their first step.
       expect(job).not.toContain("needs.verify-private.result == 'success' &&");
       expect(job).toContain("- name: The Pro code passed its gate\n        if: matrix.private");

@@ -5,6 +5,7 @@ import { EVENT_PROTOCOL_VERSION, type GatewayStatus } from "@nouride/shared";
 import type { DaemonContext } from "@/commons/context.ts";
 import { VERSION } from "@/commons/version.ts";
 import { EDITION } from "@/commons/build.ts";
+import { rootSetSaid } from "@/service/root-set.ts";
 
 /**
  * A write-ahead log past this many megabytes is an issue, and the daemon reports degraded. `[health]
@@ -183,6 +184,10 @@ export function buildHealth(ctx: DaemonContext, readMemory: () => HealthPayload[
   // each was a `warn` in the journal and nowhere else, and a conversation went uncompacted all afternoon (2026-10-21).
   // Read from the stored log, so a restart does not hide it. Not `degraded` — every message is still answered.
   issues.push(...(ctx.helpers?.() ?? []).map((trouble) => trouble.issue));
+
+  // What root installed, where it is behind this release: the helper, its units, the daemon's own (`service/root-set.ts`).
+  const rootSet = rootSetSaid();
+  if (rootSet) issues.push(rootSet.hint ? `${rootSet.message} ${rootSet.hint}` : rootSet.message);
 
   // An appliance reports its own problems: a license naming different hardware, or one that does
   // not verify. Neither is fatal — the box answers messages either way — so they are issues rather

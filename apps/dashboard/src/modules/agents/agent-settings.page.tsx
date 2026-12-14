@@ -2,8 +2,8 @@
  * One agent's own settings: what a turn may spend, how much it hands to helpers in the background, how many missions it
  * runs at once. Its tools have a tab of their own. At its foot, for an admin, deleting the agent.
  *
- * Moved off the Model tab, which is now only the endpoint and the model: these are about how the agent
- * works, whatever it runs on, and a Model tab that also held them was where nobody looked for them.
+ * Apart from its Brain tab, which is what answers it and on which model: these are about how the agent works,
+ * whatever it runs on, and beside the model was where nobody looked for them.
  */
 
 import { useQuery } from "@tanstack/react-query";

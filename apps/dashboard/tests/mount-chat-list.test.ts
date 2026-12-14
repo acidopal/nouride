@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatListPayload } from "@nouride/wire";
 import { platformTint } from "@/commons/lib/platform";
-import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, dropdown, press, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -498,26 +498,42 @@ describe("an agent's History", () => {
 });
 
 describe("New room, from the list's +", () => {
-  // A fieldset is as wide as its widest line unless told otherwise: a long headline ran past the dialog's edge on a
-  // phone, cut off with no ellipsis, where each line is meant to end in one.
-  test("lists every agent with its headline, each line cut inside the dialog rather than running past it", async () => {
-    answer({ ...list, "/status": { status: 200, body: { ...status, agents: status.agents.map((one) => ({ ...one, headline: "A headline far longer than any phone is wide, about the odd jobs nobody else wants" })) } } });
+  // The agents were a column of ticks with a headline each, read whole to pick two. They are chips now, picked from a
+  // dropdown, so the dialog holds only the ones picked; the room is made with them, in the order they were picked.
+  test("the agents picked are chips inside the dialog, and the room is made with them", async () => {
+    const room = { gatewayId: "web:dashboard", chatId: "room_9", title: "", createdAt: NOW, members: [] };
+    answer({ ...list, "/rooms/room_9": { status: 200, body: { room } }, "/rooms/room_9/turns": { status: 200, body: { session: null, room, earlier: [], turns: [], events: [], messages: [] } } });
+    const record = recordPosts({ "/rooms": { status: 200, body: { room } } });
     const seen: Record<string, unknown> = {};
-    await renderPage("/chat", async (host) => {
-      await eventually(() => host.querySelector('button[aria-label="Start a chat or a room"]') !== null, 3_000, "the +");
-      (host.querySelector('button[aria-label="Start a chat or a room"]') as HTMLElement).click();
-      await eventually(() => byText(host.ownerDocument.body, "New room") !== undefined, 2_000, "the menu");
-      byText(host.ownerDocument.body, "New room")!.click();
-      const dialog = () => dom.document.body.querySelector('[role="dialog"][aria-label="New room"]');
-      await eventually(() => dialog()?.querySelector("fieldset") != null, 2_000, "the dialog");
-      const fieldset = dialog()!.querySelector("fieldset")!;
-      seen.fieldset = fieldset.className.split(/\s+/);
-      seen.names = [...fieldset.querySelectorAll("label")].map((label) => label.querySelector(".truncate")?.textContent);
-      seen.lines = [...fieldset.querySelectorAll("label > span.flex-col")].map((span) => span.className.split(/\s+/));
-    });
-    expect(seen.fieldset).toContain("min-w-0");
-    expect(seen.names).toEqual(["Nouva", "Nestor", "Nix", "Kuro"]);
-    expect(seen.lines).toHaveLength(4);
-    for (const line of seen.lines as string[][]) expect(line).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+    try {
+      await renderPage("/chat", async (host) => {
+        await eventually(() => host.querySelector('button[aria-label="Start a chat or a room"]') !== null, 3_000, "the +");
+        (host.querySelector('button[aria-label="Start a chat or a room"]') as HTMLElement).click();
+        await eventually(() => byText(host.ownerDocument.body, "New room") !== undefined, 2_000, "the menu");
+        byText(host.ownerDocument.body, "New room")!.click();
+        const dialog = () => dom.document.body.querySelector('[role="dialog"][aria-label="New room"]') as HTMLElement | null;
+        await eventually(() => dialog()?.querySelector('[data-agent-multi="Agents in this room"]') != null, 2_000, "the dialog");
+        const chips = () => [...dialog()!.querySelectorAll("[data-agent-chip]")].map((chip) => chip.getAttribute("data-agent-chip"));
+        seen.before = chips();
+        const add = dropdown(dialog()!, "Add an agent");
+        seen.offered = await add.open();
+        await add.pick("Nix");
+        await eventually(() => chips().length === 1, 2_000, "the first chip");
+        await dropdown(dialog()!, "Add an agent").pick("Nouva (orchestrator)");
+        await eventually(() => chips().length === 2, 2_000, "the second chip");
+        seen.after = chips();
+        seen.offeredNext = await dropdown(dialog()!, "Add an agent").open();
+        press(dialog()!, "Create room · 2 agents");
+        await eventually(() => record.posts.length > 0, 2_000, "the room made");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen.before).toEqual([]);
+    expect(seen.offered).toEqual(["Nouva (orchestrator)", "Nestor", "Nix", "Kuro"]);
+    expect(seen.after).toEqual(["nix", "nouva"]);
+    // Only the agents not picked yet are offered, so a press always adds one.
+    expect(seen.offeredNext).toEqual(["Nestor", "Kuro"]);
+    expect(record.posts).toEqual([{ path: "/rooms", body: { agentIds: ["nix", "nouva"] } }]);
   });
 });

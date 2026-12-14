@@ -11,6 +11,7 @@ import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { AgentCli, CliProfile } from "@nouride/wire";
 import { eventually } from "./wait.ts";
+import { dropdown } from "./mount-harness.ts";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
@@ -58,6 +59,9 @@ const SIGNED_IN: CliProfile[] = [
 /** Whether the scan says the agent's CLI is built in but not yet run on a real account. */
 let experimental = false;
 
+/** The agent's lighter and stronger models' efforts as its summary gives them; none unless a test says. */
+let tierEfforts: Record<"small" | "high", { own: string | null; inherits: string | null; install: string | null }> | null = null;
+
 /** `profiles`: the agent's accounts as the daemon answers them, or a function read at each ask, for an answer that changes. */
 function serve(role: "admin" | "viewer", cli: AgentCli = CLI, profiles: CliProfile[] | (() => CliProfile[]) = NOT_SIGNED_IN, accounts?: unknown): { posted: { path: string; body: unknown }[]; asked: () => number } {
   const posted: { path: string; body: unknown }[] = [];
@@ -72,7 +76,10 @@ function serve(role: "admin" | "viewer", cli: AgentCli = CLI, profiles: CliProfi
     if (path === "/api/control/agents/coder/cli") return json(cli);
     if (path === "/api/control/cli-accounts" && accounts) return json(accounts);
     if (path === "/api/control/agents/coder/cli/profiles") return ((asked += 1), json({ profiles: typeof profiles === "function" ? profiles() : profiles, separate: true, models: MODELS }));
-    if (path === "/api/control/status") return json({ agents: [{ id: "coder", displayName: "Coder" }], gateways: [] });
+    if (path === "/api/control/status") {
+      const tiers = tierEfforts ? { tiers: { small: { own: null, inherits: "", effort: tierEfforts.small }, high: { own: null, inherits: "", effort: tierEfforts.high } } } : {};
+      return json({ agents: [{ id: "coder", displayName: "Coder", external: { cli: "codex", profile: "work", name: "Codex" }, ...tiers }], gateways: [] });
+    }
     if (path === "/api/control/external-clis") return json({ room: { enough: true, bytes: 2 ** 31, needs: 2 ** 29 }, clis: [{ id: "codex", name: "Codex", command: "codex-acp", installed: true, version: "0.9.1", install: "npm i -g", login: true, ...(experimental ? { experimental: true } : {}) }] });
     return json({ error: "not found" }, 404);
   }) as typeof fetch;
@@ -85,10 +92,10 @@ async function mount(): Promise<{ host: HTMLElement; unmount: () => void }> {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { RouterProvider, createRootRoute, createRoute, createRouter, createMemoryHistory, Outlet } = await import("@tanstack/react-router");
   const { ToastProvider } = await import("@/commons/components/ui/toast");
-  const { default: AgentCliPage } = await import("@/modules/agents/cli.page");
-  // The tab links to the Models page and folds the Model tab in: a router and a toaster to hold them.
+  const { default: AgentBrainPage } = await import("@/modules/agents/brain.page");
+  // The tab links to the Models page and folds the model form in: a router and a toaster to hold them.
   const routes = createRootRoute({ component: () => React.createElement(Outlet) });
-  const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentCliPage, { agentId: "coder" })) });
+  const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentBrainPage, { agentId: "coder" })) });
   const router = createRouter({ routeTree: routes.addChildren([page]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const host = dom.document.createElement("div") as unknown as HTMLElement;
   dom.document.body.appendChild(host as never);
@@ -162,10 +169,9 @@ describe("the accounts an agent goes on with when its account reaches its limit"
       expect(host.textContent).toContain("Coder starts on work.");
       expect(card(host)!.textContent).toContain("None yet: at its limit, Nouride's own model for Coder answers until the limit ends.");
       // Only an account that is signed in, and not the one it starts on, can be gone on with.
-      const select = card(host)!.querySelector("select") as HTMLSelectElement;
-      expect([...select.options].map((option) => option.value)).toEqual(["", "spare"]);
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, "spare");
-      select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
+      const account = dropdown(card(host)!, "An account to go on with");
+      expect(await account.open()).toEqual(["spare"]);
+      await account.pick("spare");
       await eventually(() => button(card(host)!, "Add")?.disabled === false, 2_000, "the account picked");
       button(card(host)!, "Add")!.click();
       await eventually(() => (card(host)!.textContent ?? "").includes("1.spare"), 2_000, "the account listed");
@@ -554,7 +560,7 @@ describe("an external agent's Brain tab", () => {
     }
   });
 
-  const radios = (host: HTMLElement) => [...host.querySelectorAll('[role="radiogroup"][aria-label="Effort"] [role="radio"]')] as HTMLButtonElement[];
+  const radios = (host: HTMLElement) => [...host.querySelectorAll('[data-effort-chips="Effort"] [role="radio"]')] as HTMLButtonElement[];
   const chosen = (host: HTMLElement) => radios(host).find((radio) => radio.getAttribute("aria-checked") === "true")?.textContent;
 
   test("an effort is chosen here and saved with the form; unchanged, a save leaves it alone (0.8.7)", async () => {
@@ -580,11 +586,46 @@ describe("an external agent's Brain tab", () => {
 
   // An agent on a coding app had one model for everything it started: a helper on a quick lookup ran on the model
   // picked for the hard work, and nothing on the page could say otherwise.
+  test("the lighter and the stronger model each have their effort: its own checked, a pick sent as that model's effort before the rest of the form", async () => {
+    tierEfforts = { small: { own: "low", inherits: null, install: null }, high: { own: null, inherits: "xhigh", install: "xhigh" } };
+    // Its coding app's session is on `low` now, of the four levels it offers for its model.
+    const { posted } = serve("admin", { ...CLI, model: "gpt-5.5-codex", efforts: [{ value: "low", current: "low" }, { value: "medium" }, { value: "xhigh" }, { value: "max" }] }, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      const chips = (label: string) => [...host.querySelectorAll<HTMLButtonElement>(`form[data-how-it-runs] [data-effort-chips="${label}"] [role="radio"]`)];
+      const on = (label: string) => chips(label).filter((chip) => chip.getAttribute("aria-checked") === "true").map((chip) => chip.textContent?.trim());
+      await eventually(() => chips("Stronger model's effort").length > 0 && !chips("Stronger model's effort")[0]!.disabled, 2_000, "the efforts");
+      // Its own level is the one checked; one it names none for is on its first chip, which says what it follows.
+      expect(on("Lighter model's effort")).toEqual(["low"]);
+      expect(on("Stronger model's effort")).toEqual(["Default (xhigh)"]);
+      expect(chips("Lighter model's effort")[0]!.textContent?.trim()).toBe("Same as Effort");
+      // The level the app is on now is marked under the model it answers with, and under neither of the other two:
+      // there the mark read as that model's own level. One it does not offer is dimmed under all three.
+      const marked = (label: string) => chips(label).filter((chip) => chip.textContent?.trim().endsWith("·")).map((chip) => chip.textContent?.trim());
+      expect([marked("Effort"), marked("Lighter model's effort"), marked("Stronger model's effort")]).toEqual([["low ·"], [], []]);
+      const dimmed = (label: string) => chips(label).filter((chip) => chip.className.includes("opacity-60")).map((chip) => chip.textContent?.trim());
+      expect([dimmed("Effort"), dimmed("Lighter model's effort")]).toEqual([["high"], ["high"]]);
+      chips("Stronger model's effort").find((chip) => chip.textContent?.trim() === "max")!.click();
+      chips("Lighter model's effort")[0]!.click();
+      await eventually(() => on("Stronger model's effort")[0] === "max" && on("Lighter model's effort")[0] === "Same as Effort", 2_000, "the picks");
+      button(host, "Save")!.click();
+      await eventually(() => posted.length > 1, 2_000, "both saves");
+      // The efforts first: one its coding app does not offer is refused there, before anything else is written.
+      expect(posted).toEqual([
+        { path: "/api/control/agents/coder/tiers", body: { smallEffort: null, highEffort: "max" } },
+        { path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex" } },
+      ]);
+    } finally {
+      tierEfforts = null;
+      unmount();
+    }
+  });
+
   test("a lighter and a stronger model are picked beside the model, saved by their own names; untouched, a save writes neither", async () => {
     const { posted } = serve("admin", { ...CLI, model: "gpt-5.5-codex", highModel: "gpt-5.5-pro" }, SIGNED_IN);
     const { host, unmount } = await mount();
     try {
-      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')];
+      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')].slice(1);
       await eventually(() => fields().length === 2, 2_000, "the two fields");
       const [small, high] = fields() as [HTMLInputElement, HTMLInputElement];
       // What it has is shown, and an empty one says what it runs on meanwhile.
@@ -619,7 +660,7 @@ describe("an external agent's Brain tab", () => {
     serve("viewer", CLI, SIGNED_IN);
     const { host, unmount } = await mount();
     try {
-      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')];
+      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')].slice(1);
       await eventually(() => fields().length === 2, 2_000, "the two fields");
       expect(fields().map((field) => field.placeholder)).toEqual(["Same as Codex's default", "Same as Codex's default"]);
       expect(fields().every((field) => field.disabled)).toBe(true);

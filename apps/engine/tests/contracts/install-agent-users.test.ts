@@ -15,14 +15,16 @@ const between = (from: string, to: string) => INSTALL.slice(INSTALL.indexOf(from
 const BLOCK = between("# >>> agent users\n", "# <<< agent users");
 
 /** The block, with each command it runs a function that says it was called. */
-function run(o: { shadow: boolean; carried: boolean }): { calls: string[]; out: string } {
+function run(o: { shadow: boolean; carried: boolean; set?: "signed" | "unsigned" }): { calls: string[]; out: string } {
   const dir = mkdtempSync(join(tmpdir(), "nouride-agent-users-"));
   try {
     if (o.carried) {
       mkdirSync(join(dir, "stage/run"), { recursive: true });
       writeFileSync(join(dir, "stage/run/nouride-run"), "#!/bin/sh\n", { mode: 0o755 });
+      if (o.set) writeFileSync(join(dir, "stage/run/root.manifest"), "nouride-root 1\n");
+      if (o.set === "signed") writeFileSync(join(dir, "stage/run/root.manifest.sig"), "00\n");
     }
-    const stubs = ["getent", "groupadd", "usermod", "install", "chmod", "chgrp", "find"].map((name) => `${name}() { echo "${name} $*" >>"$CALLS"; }`).join("\n");
+    const stubs = ["getent", "groupadd", "usermod", "install", "chmod", "chgrp", "find", "rm"].map((name) => `${name}() { echo "${name} $*" >>"$CALLS"; }`).join("\n");
     // Without shadow's tools there is no useradd: the one the helper itself runs, so the one that decides.
     const script = `set -eu\nsay() { echo "$*"; }\nstep() { :; }\nwarn() { echo "! $*"; }\n${stubs}\n${o.shadow ? "useradd() { :; }" : ""}\nOS=Linux; HAS_SYSTEMD=1; STAGE='${dir}/stage'; SERVICE_USER=nouride; INSTALL_DIR='${dir}/srv'; CALLS='${dir}/calls'; : >"$CALLS"\n${BLOCK}\necho "RUN_READY=$RUN_READY"`;
     const done = spawnSync("/bin/sh", ["-c", script], { encoding: "utf8", env: { PATH: "/nonexistent" } });
@@ -41,6 +43,20 @@ describe("install.sh puts the helper in place", () => {
     expect(calls.some((call) => call.startsWith("install -o root -g root -m 755 ") && call.endsWith(" /usr/local/lib/nouride-run/nouride-run"))).toBe(true);
     expect(calls.some((call) => call.startsWith("chmod o=x ") && call.endsWith("/srv/.nouride"))).toBe(true);
     for (const dir of ["bin", "lib", "opt"]) expect(calls.some((call) => call.startsWith("chgrp -R nr-agents ") && call.endsWith(`/.nouride/${dir}`))).toBe(true);
+  });
+
+  test("which release's set it is goes beside the binary, for the helper to compare a later one with, and no earlier release's stays", () => {
+    const lib = "/usr/local/lib/nouride-run";
+    const record = (calls: string[]) => calls.filter((call) => call.includes("installed.manifest"));
+    const signed = record(run({ shadow: true, carried: true, set: "signed" }).calls);
+    expect(signed[0]).toBe(`rm -f ${lib}/installed.manifest ${lib}/installed.manifest.sig`);
+    expect(signed.slice(1).map((call) => call.replace(/ \S+\/stage\/run\//, " <stage>/run/"))).toEqual([
+      `install -o root -g root -m 644 <stage>/run/root.manifest ${lib}/installed.manifest`,
+      `install -o root -g root -m 644 <stage>/run/root.manifest.sig ${lib}/installed.manifest.sig`,
+    ]);
+    // A build of one's own carries no manifest: an earlier release's record is taken away, not left to speak for it.
+    expect(record(run({ shadow: true, carried: true }).calls)).toEqual([`rm -f ${lib}/installed.manifest ${lib}/installed.manifest.sig`]);
+    expect(record(run({ shadow: true, carried: true, set: "unsigned" }).calls).length).toBe(2);
   });
 
   test("without useradd, or a release without the helper, says so and leaves agents on the service account", () => {

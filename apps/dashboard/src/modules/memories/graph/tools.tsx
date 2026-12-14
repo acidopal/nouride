@@ -7,9 +7,11 @@
  * the collections come in their place.
  */
 
-import { Bot, FileText, Filter, Hash, Layers, Library, MessageCircle, Search, User, X } from "lucide-react";
+import { FileText, Filter, Hash, Layers, Library, MessageCircle, Search, User, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { MultiSelect, type Choice } from "./multi-select";
 import { DEFAULT_LIMIT, DEFAULT_RANGE, LIMITS, RANGES, type GraphSearch } from "./search";
 
@@ -53,6 +55,7 @@ export function GraphTools({
   /** The document the graph is narrowed to, by its title, where it is. */
   only: string | null;
 }) {
+  const { pickOf } = useAgentPicks();
   const show: Show = search.show ?? "conversations";
   const conversations = show !== "documents";
   const documents = show !== "conversations";
@@ -81,7 +84,7 @@ export function GraphTools({
 
       {conversations ? (
         <>
-          <MultiSelect label="Agents" none="All agents" icon={<Bot size={13} className="opacity-50" />} choices={choices.agents} selected={search.agents ?? []} onChange={(agents) => set({ agents })} />
+          <AgentMultiSelect small label="Agents" add={(search.agents ?? []).length === 0 ? "All agents" : "Add an agent"} picks={choices.agents.map((agent) => ({ ...pickOf(agent.value), ...(agent.count !== undefined ? { detail: String(agent.count) } : {}) }))} selected={search.agents ?? []} onChange={(agents) => set({ agents })} />
           <MultiSelect label="People" none="Everyone" icon={<User size={13} className="opacity-50" />} choices={choices.people} selected={search.people ?? []} onChange={(people) => set({ people })} />
         </>
       ) : null}

@@ -10,9 +10,10 @@
 
 import { given } from "@/modules/tools/arguments.ts";
 import { resolveWithin, statFile } from "@nouride/runtime";
-import { clip, createLogger, MISSION_TITLE_MAX, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { clip, createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { choiceRefused } from "@/modules/missions/choice.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { BRIEF_FILE, isDraft, signedOffBy, type DraftChange } from "@/modules/missions/drafts.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
@@ -26,6 +27,7 @@ import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
 import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
 import type { OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import type { MissionFile } from "@nouride/wire";
+import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 
 /**
  * How joint work is shaped (0.8.7), in the start's description: one owner. Two missions on one piece of work each merged
@@ -90,31 +92,6 @@ export const WHO_SIGNS =
   "away or leaving (\"do it, I'm off to sleep\") gets checks and the reviewer.";
 
 /**
- * What starts a mission, as the model reads it. A worktree is for code in a git repository (0.8.11): asked to audit a
- * spreadsheet, Nouva (live, 2026-10-31) ran `git init` in the folder holding it a minute before starting — the checks
- * said "prove an artifact here: a commit is on a local branch" — and the mission then worked on a branch of a copy,
- * committed the file there to satisfy its page, and told a person on WhatsApp the branch's name. A folder git does not
- * track gets no branch, and needs none.
- */
-const START_FIELDS = {
-  title: { type: "string", description: `Its name for the person, in English, at most ${MISSION_TITLE_MAX} characters: what the work is called ("The viewers for 0.8.39"), not what to do.` },
-  goal: { type: "string", description: "What must be true when it is done, in English, and whole: each turn starts from it, not from this conversation. Its detail goes in `brief`, never in a file of your own that the goal points at." },
-  checks: {
-    type: "array",
-    items: { type: "string" },
-    description:
-      "Read-only commands that exit 0 only when it is really done: read the result back, count, test. They run in the mission's folder, with nobody to ask and none of your credentials. " +
-      "Prove what the work leaves (the file holds what it should, or in a repository a commit on its branch), never outside state that can change, such as \"the PR is open\".",
-  },
-  review: { type: "string", description: "What a fresh reviewer should verify, in English. Default: the goal." },
-  no_review: { type: "boolean", description: "No reviewer: the person following the work in this chat accepts it (`accept`), or the checks are the whole answer." },
-  accept: { type: "boolean", description: "The person accepts after the checks pass: the sign-off when they follow the work in this chat." },
-  agent: { type: "string", description: "Another agent to do it." },
-  workdir: { type: "string", description: "Absolute path of an existing folder. Code in a git repository gets a worktree on its own branch; a person's documents are worked on where they are. Never make a repository for a mission." },
-  branch: { type: "string", description: "Its worktree's new branch: code in a git `workdir` only. Default: mission/<id>." },
-} as const;
-
-/**
  * A draft's own limits, the words that carry the rule (asserted by a test): left out is the rule, so a model that fills
  * every field it is offered does not give each draft numbers of its own; and the person sees them, so one that asks for
  * more knows it is asking.
@@ -123,23 +100,6 @@ export const OWN_LIMITS =
   "A draft may carry its own limits (`limit_hours`, `limit_turns`, `limit_tokens`), where it stops to ask the person " +
   "whether to go on. Leave them out to follow the person's setting, right for most work; name one when they asked, or " +
   "the work is known to need more or less. The draft's notice shows them to the person.";
-
-/**
- * What a brief is, as the model reads it in both tools. That the person is sent it is said, so an agent neither pastes
- * it into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it.
- */
-const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice";
-
-/** A chat's own fields (0.8.11): a draft's brief, its own limits, and `edit`'s id. */
-const CHAT_FIELDS = {
-  brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, which sends it again, not with your file tools.` },
-  [LIMIT_FIELDS.hours]: { type: "number", description: "start, edit: its own limit in hours of work, 0.25 to 168. Left out: the setting." },
-  [LIMIT_FIELDS.turns]: { type: "number", description: "start, edit: its own limit in turns, 1 to 1000. Left out: the setting." },
-  [LIMIT_FIELDS.tokens]: { type: "number", description: "start, edit: its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
-  attachments: { type: "array", items: { type: "string" }, description: "start, edit: refs of this chat's files (`attachment_read`) to give it, kept in its folder and named in its brief." },
-  after: { type: "string", description: "start, edit: id of a mission this starts after, queued until that one is done. \"\" in edit: none." },
-  id: { type: "string", description: "edit: your draft's id." },
-} as const;
 
 const log = createLogger("tools.mission");
 
@@ -244,6 +204,8 @@ function startFields(args: Record<string, unknown>, ctx: ToolContext): Omit<Star
     ...(branch ? { branch } : {}),
     ...(limits ? { limits } : {}),
     ...(text(args.brief) ? { brief: text(args.brief) } : {}),
+    ...(text(args.model) ? { model: text(args.model) } : {}),
+    ...(text(args.effort) ? { effort: text(args.effort) } : {}),
     byAgent: ctx.agentId,
     ...(ctx.untrustedRead && ctx.untrustedRead.length > 0 ? { untrusted: true } : {}),
   };
@@ -267,6 +229,13 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
     ...(typeof args.brief === "string" ? { brief: args.brief.trim() } : {}),
     ...(limits ? { limits } : {}),
   };
+  // Its model and its effort are its conversation's, not the draft's own fields: kept first, so one its agent's coding
+  // CLI does not offer changes nothing else either.
+  const choice = { ...(typeof args.model === "string" ? { model: args.model } : {}), ...(typeof args.effort === "string" ? { effort: args.effort } : {}) };
+  const chosen = Object.keys(choice).length > 0 ? missions.choose(mission, choice) : null;
+  if (chosen && "refused" in chosen) return refused(choiceRefused(chosen.refused));
+  const picked = chosen ? `Draft ${shortId(mission.id)} works on ${worksOnSaid(chosen.choice)} now.` : "";
+  if (picked && Object.keys(change).length === 0 && typeof args.after !== "string") return ok(picked);
   // Files alone are given by `keptGiven`: nothing else of the draft changes.
   if (withFiles && Object.keys(change).length === 0 && typeof args.after !== "string") return ok(`Draft ${shortId(mission.id)}:`);
   if (typeof args.after === "string") {
@@ -277,7 +246,14 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
   const edited = await missions.edit(mission.id, change, { byAgent: ctx.agentId });
   if ("refused" in edited) return refused(edited.refused);
   const brief = edited.briefFailed ? ` Its brief could not be written: ${edited.briefFailed}.` : "";
-  return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.${brief}`);
+  return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.${brief}${picked ? ` ${picked}` : ""}`);
+}
+
+/** A choice just kept, said back to the agent that made it: each part by its value, or that it is the mission's own again. */
+function worksOnSaid(choice: { model?: string | null; effort?: string | null }): string {
+  const model = "model" in choice ? (choice.model ? `the model \`${choice.model}\`` : "the model it takes by itself") : null;
+  const effort = "effort" in choice ? (choice.effort ? `the effort \`${choice.effort}\`` : "the effort it takes by itself") : null;
+  return [model, effort].filter(Boolean).join(" and ");
 }
 
 /**

@@ -65,6 +65,15 @@ export interface MissionWorksOn {
   chosen?: boolean;
   /** With `chosen`: the model it would take by itself, the agent's stronger or its own; absent where its CLI has not named it. */
   own?: string;
+  /**
+   * The effort its turns ask for: one chosen for it, else its agent's stronger model's, else the agent's own. Absent:
+   * none is asked for, and the model thinks as its provider or its coding CLI has it.
+   */
+  effort?: string;
+  /** `effort` was chosen for this mission. Absent: the effort it takes by itself. */
+  effortChosen?: boolean;
+  /** With `effortChosen`: the effort it would take by itself; absent where it would ask for none. */
+  ownEffort?: string;
 }
 
 /**
@@ -241,6 +250,9 @@ export interface MissionStart {
   brief?: string;
   /** Its own limits, where it stops to ask whether to go on: each left out is the setting's. Tokens whole, not in millions. */
   limits?: { hours?: number; turns?: number; tokens?: number };
+  /** A model and an effort for this mission alone. Each left out: its agent's stronger model, and that model's effort. */
+  model?: string;
+  effort?: string;
   /** Saved to the backlog: a draft that waits until someone starts it. Left out, it starts at once. */
   draft?: boolean;
 }

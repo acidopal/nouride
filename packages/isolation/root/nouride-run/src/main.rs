@@ -16,6 +16,9 @@
 //!   nouride-run remove [--socket <path>] --agent <id>      the agent's user removed, where this helper made it
 //!   nouride-run made [--socket <path>] --agent <id>        the agent made again: its starts no longer refused
 //!   nouride-run info [--socket <path>]
+//!   nouride-run root [--socket <path>] -- check|install
+//!                                                    what root installed, against the release the install carries, and
+//!                                                    brought to it from files that release signed (`rootset.rs`)
 //!   nouride-run grant [--socket <path>] --agent <id> [--read-only] -- <path>
 //!                                                    a person's folder given to the agent (`folders.rs`)
 //!   nouride-run revoke [--socket <path>] --agent <id> [--now-at <path> | --gone | --drive-gone] -- <path>
@@ -39,13 +42,16 @@ mod fsafe;
 mod get_under;
 mod landlock;
 mod leave;
+mod manifest;
 mod put;
 mod put_under;
 mod removing;
 mod request;
+mod rootset;
 mod serve;
 mod sha256;
 mod share;
+mod template;
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
@@ -55,7 +61,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run grant|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>\n       nouride-run revoke [--socket <path> | --local ...] --agent <id> [--now-at <path> | --gone | --drive-gone] -- <path>\n       nouride-run list [--socket <path> | --local ...] --agent <id>"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run root [--socket <path>] -- check|install\n       nouride-run grant|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>\n       nouride-run revoke [--socket <path> | --local ...] --agent <id> [--now-at <path> | --gone | --drive-gone] -- <path>\n       nouride-run list [--socket <path> | --local ...] --agent <id>"
     );
     2
 }
@@ -282,6 +288,10 @@ fn main() {
                 };
                 client::folder(&target, op, agent, argv)
             }
+            _ => usage(),
+        },
+        "root" => match (target(), args.command.as_slice()) {
+            (Some(target), [mode]) if mode == b"check" || mode == b"install" => client::root(&target, mode.clone()),
             _ => usage(),
         },
         "info" => match target() {

@@ -27,7 +27,7 @@ and stops work unchanged: killing the client closes the connection, and the help
 
 | Question | Decision | Why |
 |---|---|---|
-| Language | Rust, `libc` the only dependency | The one process that runs as root reads a request from a socket: where memory safety pays. One more crate is one more thing a review reads |
+| Language | Rust, with `libc` and one crate that checks a signature (`ed25519-compact`, which depends on nothing) | The one process that runs as root reads a request from a socket: where memory safety pays. One more crate is one more thing a review reads, and a signature check is not written by hand |
 | The request | Framed bytes (type, length, payload), not JSON | No parser to trust as root |
 | Where it lives | `/usr/local/lib/nouride-run/`, root's | The install directory is the service user's: a root binary there is root for whoever owns the daemon |
 | Whose users | Only `nr-<agent>` users it made, marked `nouride agent <id>` in GECOS | An id outside `[a-z0-9-]{1,29}` names nothing; a user someone else made under the name is never run as |

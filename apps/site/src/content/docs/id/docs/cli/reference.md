@@ -596,7 +596,7 @@ menjangkaunya sebagai orchestrator, lewat tool `nouride`, dan selalu minta izin 
 ```bash
 nouride service status                         # supervisor apa yang menjalankan proses ini
 nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
-nouride service uninstall [--kind systemd|launchd|procd]   # mencetak cara menghapusnya
+nouride service uninstall [--kind systemd|launchd|procd]   # mencetak perintah yang menghapus semua bagian instalasi
 nouride service diff                           # unit yang terpasang dibanding yang ditulis versi ini
 ```
 
@@ -611,6 +611,12 @@ kalau `/sbin/procd` ada.
 `diff` membandingkan unit systemd yang terpasang dengan unit yang akan ditulis versi ini, direktif demi
 direktif. Update mengganti binary, bukan unit-nya: jalankan ulang `install.sh` untuk menulisnya lagi, dan
 `nouride doctor` memberi tahu kapan itu perlu.
+
+Di OpenWrt, tempat daemon berjalan sebagai root, ia menulis ulang `/etc/init.d/nouride` sendiri setelah
+sebuah update terkonfirmasi, dan menyimpan skrip yang digantinya sebagai `nouride.init.previous` di
+direktori instalasi. procd membaca skrip baru saat boot berikutnya atau saat `/etc/init.d/nouride restart`;
+sebelum itu ia menghidupkan lagi daemon seperti saat didaftarkan. `nouride doctor` memberi tahu kalau
+skrip itu tertinggal.
 
 Ia menolak membuat unit yang berjalan sebagai **root**, kecuali kamu memberi `--privileged`: itu
 membuang sandbox systemd supaya agent bisa mengelola host ini, dan ditujukan untuk mesin yang

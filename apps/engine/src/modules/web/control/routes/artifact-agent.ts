@@ -22,6 +22,7 @@ import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
 import { filesRoot } from "../system-files.ts";
 import { idsFor, readPage } from "./artifacts.ts";
+import { HELPER_BEHIND } from "../plain.ts";
 
 type Placed = Extract<ArtifactPlace, { ok: true }>;
 type Refused = { ok: false; status: 400 | 403 | 404; plain: string };
@@ -70,7 +71,7 @@ export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDe
     const place = artifactPlace(deps, c.get("principal"), asked.agent, asked.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
     const ids = await idsFor(place);
-    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The page changed while its words were given ids. Run it again." : ids.status === 413 ? "This page is too large to open on the dashboard." : "That page is not there." }, ids.status);
+    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The page changed while its words were given ids. Run it again." : ids.status === 413 ? "This page is too large to open on the dashboard." : ids.status === 503 ? HELPER_BEHIND : "That page is not there." }, ids.status);
     // Run in a conversation (the tool's `NOURIDE_GATEWAY_ID` and `NOURIDE_CHAT_ID`, set from the turn): it points there.
     if (typeof body.gateway === "string" && typeof body.chat === "string" && body.gateway && body.chat) deps.sessions?.setArtifact(sessionId(place.agent, body.gateway, body.chat), place.path);
     const page = { kind: "artifact" as const, agentId: place.agent, path: place.path };

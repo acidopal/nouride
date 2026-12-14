@@ -11,7 +11,11 @@
  * Pure.
  */
 
-/** The protocol this side speaks: the script's `PROTOCOL`, which its status answer carries as `protocol=1`. */
+/**
+ * The protocol this side speaks: the script's `PROTOCOL`, which its status answer carries as `protocol=1`. Never
+ * raised: the script is root's and stays at a later release's when a rollback puts this daemon back, so a number an
+ * older daemon refuses would end its system packages (`tests/contracts/helper-protocol.test.ts`).
+ */
 const PACKAGE_PROTOCOL = 1;
 
 const PACKAGE_OPS = ["install", "remove", "upgrade"] as const;

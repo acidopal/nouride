@@ -20,6 +20,7 @@ import { cn } from "@/commons/lib/utils";
 import { DELETE_CONVERSATION } from "../lib/history";
 import { ActivePageItems } from "./ActivePage";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
+import { LimitRing } from "@/commons/components/chat/LimitRing";
 
 /** A header's button: a word beside its icon from a phone's width up, the icon alone on a phone. */
 export const HEADER_BUTTON = "btn btn-ghost h-11 min-h-11 gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold text-base-content/80 hover:bg-base-content/[0.06] max-sm:w-11 max-sm:px-0 sm:h-9 sm:min-h-9";
@@ -125,6 +126,7 @@ export function AgentHeader({
         </p>
       </div>
 
+      {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
       {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
       <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
         <History size={17} aria-hidden="true" />

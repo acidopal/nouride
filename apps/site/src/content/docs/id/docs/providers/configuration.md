@@ -200,7 +200,7 @@ balasan mulai tidak diminta ulang dan tidak dialihkan ke fallback: sebagian jawa
 yang menutup sebuah turn, balasan yang ditulis saat turn harus berhenti memanggil tool, juga pindah ke
 fallback seperti panggilan lain. Request yang ditolak tidak pernah dicoba ulang ke fallback: model mana
 pun akan mendapat jawaban yang sama. `[llm.defaults] fallbacks` adalah daftar untuk semua agent yang
-tidak menyebut miliknya sendiri, dan tab **Model** agent di dashboard mengubah daftarnya sendiri.
+tidak menyebut miliknya sendiri, dan tab **Brain** agent di dashboard mengubah daftarnya sendiri.
 Operator diberi tahu sekali per gangguan, bukan sekali per turn, dan kalau gateway seperti Nougate bilang
 akun di belakangnya yang ditolak, alert-nya menyebut itu, bukan menyuruhmu mengecek key instalasi ini.
 
@@ -222,7 +222,8 @@ berlaku. Untuk agent chat ini layak diisi: Claude Sonnet 5.5 dengan default-nya 
 detik sebelum jawaban pendek, dan selama itu tidak ada yang muncul; dengan `medium` jawaban mulai keluar
 dalam sekitar dua detik. `[llm.defaults] effort` berlaku untuk semua agent, dan `[llm] effort` milik agent
 sendiri yang menang;
-tab **Model** agent di dashboard memilih miliknya sendiri. Nilai di luar lima itu membuat daemon menolak start.
+tab **Brain** agent di dashboard memilih miliknya sendiri, dan **Model tiers** di halaman Models memilih yang untuk
+semua agent. Nilai di luar lima itu membuat daemon menolak start.
 Model yang tidak menerimanya
 (yang tidak berpikir, Claude versi lama, atau level yang tidak dikenal endpoint-nya) ditanya ulang tanpa
 effort dan sejak itu tidak dikirimi lagi; log mencatatnya sekali. `/effort high` di sebuah chat memasang level chat itu
@@ -255,7 +256,7 @@ per model. `context_window` di `[llm]` milik agent itu obatnya, dan mengalahkan 
 jendela model untuk percakapan, agent itu bekerja dengan instruksi pendek: aturan yang pokok, sepuluh tool
 yang dipakainya di setiap langkah, dan satu entri (`use_tool`) untuk membuka tool lain yang dipegangnya
 saat perlu. Itu sekitar 6.000 token, jadi model 32k tetap menjawab dan percakapannya gak hilang. Ia
-mengerjakan lebih sedikit per langkah dibanding dengan instruksi utuh, dan tab Model-nya serta
+mengerjakan lebih sedikit per langkah dibanding dengan instruksi utuh, dan tab Brain-nya serta
 `nouride doctor` bilang ia sedang memakainya. Kalau instruksi pendek pun gak muat di jendela yang memang
 dinyatakan, giliran agent itu ditolak beserta angkanya, di chat dan di halaman yang sama: beri ia model
 yang membaca lebih banyak, atau tool yang lebih sedikit.

@@ -4,7 +4,15 @@ use crate::frame::{self, read_frame, write_frame};
 use crate::landlock::Mode;
 use std::io::{self, Read, Write};
 
-pub const PROTOCOL: &str = "1";
+/// The wire's own version: every request's first frame, and `info`'s `protocol=` line. Frozen. A daemon from before the
+/// level below refuses a helper whose `protocol=` is anything else and runs every agent's command as its own user, so a
+/// helper that raised it would take isolation from the daemon a rollback puts back.
+pub const WIRE: &str = "1";
+
+/// What this helper can be asked, as one number: raised by one with every request, flag or unit need it gains. Nothing
+/// it serves is ever changed or taken away, so it serves every daemon older than itself (the record the contract test
+/// `helper-protocol` keeps holds both). `info` says it as `level=`; a daemon needs at least the one it was built with.
+pub const PROTOCOL: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
@@ -28,6 +36,9 @@ pub enum Op {
     List,
     /// The agent made again, or anew, by the daemon: what its removal left refusing every start as it is let go.
     Made,
+    /// What root installed, against the release the install carries (`argv`: `check`, which changes nothing, or
+    /// `install`): `rootset.rs`. Names no agent.
+    Root,
 }
 
 #[derive(Debug, Default)]
@@ -75,7 +86,7 @@ pub fn user_of(agent: &str) -> String {
 
 impl Request {
     pub fn write_to(&self, out: &mut impl Write) -> io::Result<()> {
-        write_frame(out, frame::VERSION, PROTOCOL.as_bytes())?;
+        write_frame(out, frame::VERSION, WIRE.as_bytes())?;
         let op = match self.op {
             Some(Op::Run) | None => "run",
             Some(Op::Groups) => "groups",
@@ -86,6 +97,7 @@ impl Request {
             Some(Op::Look) => "look",
             Some(Op::List) => "list",
             Some(Op::Made) => "made",
+            Some(Op::Root) => "root",
         };
         write_frame(out, frame::OP, op.as_bytes())?;
         write_frame(out, frame::AGENT, self.agent.as_bytes())?;
@@ -125,9 +137,9 @@ impl Request {
             }
             match kind {
                 frame::VERSION => {
-                    if payload != PROTOCOL.as_bytes() {
+                    if payload != WIRE.as_bytes() {
                         return Err(format!(
-                            "protocol {} is not this helper's ({PROTOCOL})",
+                            "protocol {} is not this helper's ({WIRE})",
                             String::from_utf8_lossy(&payload)
                         ));
                     }
@@ -144,6 +156,7 @@ impl Request {
                         b"look" => Op::Look,
                         b"list" => Op::List,
                         b"made" => Op::Made,
+                        b"root" => Op::Root,
                         other => return Err(format!("no such operation: {}", String::from_utf8_lossy(other))),
                     })
                 }
@@ -199,6 +212,13 @@ impl Request {
         }
         if request.op.is_none() {
             return Err("the request names no operation".into());
+        }
+        if request.op == Some(Op::Root) {
+            // Nothing but which of the two: where the install is and what goes where are never a request's to say.
+            return match request.argv.as_slice() {
+                [mode] if mode == b"check" || mode == b"install" => Ok(request),
+                _ => Err("what root installed is checked or installed, and the request says neither".into()),
+            };
         }
         if request.op != Some(Op::Info) && !valid_agent(&request.agent) {
             return Err(format!(
@@ -317,7 +337,7 @@ mod tests {
 
     #[test]
     fn a_request_of_another_protocol_or_past_its_bounds_is_a_reason_not_a_run() {
-        let v1 = (frame::VERSION, PROTOCOL.as_bytes());
+        let v1 = (frame::VERSION, WIRE.as_bytes());
         let run = (frame::OP, &b"run"[..]);
         let agent = (frame::AGENT, &b"nouva"[..]);
         let id = (frame::ARG, &b"id"[..]);
@@ -340,7 +360,7 @@ mod tests {
 
     #[test]
     fn remove_names_an_agent_as_run_does_or_is_refused() {
-        let v1 = (frame::VERSION, PROTOCOL.as_bytes());
+        let v1 = (frame::VERSION, WIRE.as_bytes());
         let remove = (frame::OP, &b"remove"[..]);
         let end = (frame::END, &b""[..]);
         let read = Request::read_from(&mut wire(&[v1, remove, (frame::AGENT, &b"nouva"[..]), end]).as_slice()).unwrap();
@@ -359,8 +379,29 @@ mod tests {
     }
 
     #[test]
+    fn root_says_check_or_install_and_nothing_else() {
+        let v1 = (frame::VERSION, WIRE.as_bytes());
+        let root = (frame::OP, &b"root"[..]);
+        let end = (frame::END, &b""[..]);
+        for mode in [&b"check"[..], b"install"] {
+            let read = Request::read_from(&mut wire(&[v1, root, (frame::ARG, mode), end]).as_slice()).unwrap();
+            assert_eq!((read.op, read.argv), (Some(Op::Root), vec![mode.to_vec()]));
+        }
+        // No path, no second word, no other word: where the install is comes from root's own file.
+        let dir = (frame::ARG, &b"/srv/elsewhere"[..]);
+        for bad in [
+            vec![v1, root, end],
+            vec![v1, root, dir, end],
+            vec![v1, root, (frame::ARG, &b"install"[..]), dir, end],
+            vec![v1, root, (frame::ARG, &b"restore"[..]), end],
+        ] {
+            assert!(refusal(&bad).contains("says neither"));
+        }
+    }
+
+    #[test]
     fn a_folder_operation_names_one_full_path_and_how() {
-        let v1 = (frame::VERSION, PROTOCOL.as_bytes());
+        let v1 = (frame::VERSION, WIRE.as_bytes());
         let agent = (frame::AGENT, &b"nouva"[..]);
         let end = (frame::END, &b""[..]);
         let grant = (frame::OP, &b"grant"[..]);

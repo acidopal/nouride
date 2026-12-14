@@ -251,17 +251,29 @@ seperti sebelumnya. Agent di [coding CLI](/id/docs/manual/external-agents/) puny
 (ia gak menawarkan model untuk dipilih, atau menolak namanya), misi bekerja di model agent itu sendiri, dan halamannya
 bilang begitu.
 
-Model yang lebih kuat lebih mahal, jadi notifikasi mulai dan halaman misi menyebut modelnya. Pengecekan, reviewer dan
+Misi berpikir dengan effort model yang lebih kuat itu (0.8.64): `high_effort` agent itu sendiri, kalau gak ada yang
+dipasang untuk semua agent, kalau gak ada juga effort agent itu sendiri.
+
+Model yang lebih kuat lebih mahal, jadi notifikasi mulai dan halaman misi menyebut modelnya, dengan effort-nya di
+belakang kalau ada yang diminta ("Works on Opus 5.5 at xhigh"). Pengecekan, reviewer dan
 helper yang dimulai misi tetap di tingkatnya masing-masing: reviewer di `high` karena aturannya sendiri, dan helper
 jalan di tingkat tempat ia dimulai.
 
-Kamu bisa memilih model lain untuk satu misi (0.8.64): **Change** di samping modelnya di halaman misi, selama ia masih
-draft dan selama ia masih terbuka. Untuk agent di model, nama dari daftar provider-nya atau nama yang kamu ketik; untuk
-agent di coding CLI, salah satu model yang ditawarkan CLI itu. **Back to what it takes by itself** membatalkannya.
-Pilihan itu cuma untuk misi itu: chat agent dan misi-misinya yang lain tetap di modelnya masing-masing. Draft mulai di
-model pilihan; misi yang sedang jalan memakainya dari giliran berikutnya, dan giliran yang sedang jalan selesai di model
-tempat ia mulai. Halamannya dan notifikasi mulainya bilang "chosen for this mission". Pilihan itu hilang kalau yang
-menjawab agent diganti, dan model misi yang sudah berakhir gak diubah.
+Kamu bisa memilih model lain untuk satu misi (0.8.64), dan effort lain (0.8.65): **Change** di samping modelnya di
+halaman misi, selama ia masih draft dan selama ia masih terbuka. Untuk agent di model, nama dari daftar provider-nya
+atau nama yang kamu ketik, dan salah satu dari lima level; untuk agent di coding CLI, salah satu model dan salah satu
+level yang ditawarkan CLI itu. **Back to what it takes by itself** membatalkan modelnya, dan chip pertama effort,
+**Its own**, membatalkan effort-nya. Pilihan itu cuma untuk misi itu: chat agent dan misi-misinya yang lain tetap di
+miliknya masing-masing. Draft mulai dengan pilihan itu; misi yang sedang jalan memakainya dari giliran berikutnya, dan
+giliran yang sedang jalan selesai dengan yang ia pakai waktu mulai. Halamannya dan notifikasi mulainya bilang "chosen
+for this mission". Pilihan itu hilang kalau yang menjawab agent diganti, dan model misi yang sudah berakhir gak
+diubah.
+
+Keduanya juga bisa dipilih waktu misinya dibuat (0.8.65). **Missions → New mission** punya kolom **Model** dan chip
+**Effort**-nya di bawah agent, ditawarkan dari provider atau coding CLI agent itu; kalau dibiarkan, misi memakai model
+agent yang lebih kuat dan effort model itu. Agent yang membuatkan draft misi untuk kamu juga bisa menyebut keduanya,
+kalau kamu memintanya ("jalanin di model yang gede, mikirnya yang dalem"), dan mengubahnya di draft-nya sebelum kamu
+mulai.
 
 ## Cara ia tetap di jalur
 

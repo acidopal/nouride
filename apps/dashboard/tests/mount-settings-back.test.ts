@@ -65,7 +65,7 @@ test("a page under one of them is that page's own, not Settings'", () => {
   expect(fromSettings("/models/")).toBe(true);
   // Connectors is in the menu, under Skills: not one of Settings' pages.
   expect(fromSettings("/mcp")).toBe(false);
-  expect(fromSettings("/agents/nix/model")).toBe(false);
+  expect(fromSettings("/agents/nix/brain")).toBe(false);
   expect(fromSettings("/models-old")).toBe(false);
   // Logs is a Settings page for everyone but an admin, who has it as a tab of System: no way back to Settings over it.
   expect(fromSettings("/logs")).toBe(true);

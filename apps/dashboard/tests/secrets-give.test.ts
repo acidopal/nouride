@@ -7,6 +7,7 @@
 
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
+import { dropdown } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
@@ -14,13 +15,16 @@ const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement
 let dom: Window;
 const borrow = useBorrowedGlobals();
 const mounted: (() => void)[] = [];
+let realFetch: typeof fetch;
 
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/secrets" });
   borrow(dom, GLOBALS);
+  realFetch = globalThis.fetch;
 });
 
 afterEach(() => {
+  globalThis.fetch = realFetch;
   for (const unmount of mounted.splice(0)) unmount();
 });
 
@@ -32,6 +36,10 @@ const base = { name: "nougate_nix", origin: "store", shadowed: false, fields: {}
 async function row(entry: object, admin = true, refusal: string | null = null) {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
+  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  // The agent picker reads the agents from the status, as every picker does: the three the row is given, by name.
+  const agents = ["nouva", "nix", "nexa"].map((id) => ({ id, displayName: id[0]!.toUpperCase() + id.slice(1), enabled: true, tools: [] }));
+  globalThis.fetch = (async () => new Response(JSON.stringify({ orchestrator: "nouva", agents, gateways: [] }), { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
   const { SecretRow } = await import("@/modules/secrets/components/SecretRow");
   const given: { agent: string; commands: string[] }[] = [];
   const taken: string[] = [];
@@ -39,17 +47,21 @@ async function row(entry: object, admin = true, refusal: string | null = null) {
   dom.document.body.appendChild(host as never);
   const root = createRoot(host);
   root.render(
-    React.createElement(SecretRow, {
-      entry: entry as never,
-      admin,
-      busy: false,
-      onReplace: () => {},
-      onDelete: () => {},
-      onSaveFields: async () => true,
-      agents: ["nouva", "nix", "nexa"],
-      onGive: async (agent: string, commands: string[]) => (given.push({ agent, commands }), refusal),
-      onTake: (agent: string) => void taken.push(agent),
-    }),
+    React.createElement(
+      QueryClientProvider,
+      { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+      React.createElement(SecretRow, {
+        entry: entry as never,
+        admin,
+        busy: false,
+        onReplace: () => {},
+        onDelete: () => {},
+        onSaveFields: async () => true,
+        agents: ["nouva", "nix", "nexa"],
+        onGive: async (agent: string, commands: string[]) => (given.push({ agent, commands }), refusal),
+        onTake: (agent: string) => void taken.push(agent),
+      }),
+    ),
   );
   mounted.push(() => root.unmount());
   await eventually(() => (host.textContent ?? "").includes("nougate_nix"));
@@ -94,10 +106,9 @@ describe("a secret's agents, in its row", () => {
     await eventually(() => host.querySelector("[data-give-form]") !== null);
     const form = host.querySelector("[data-give-form]")!;
     expect(form.textContent ?? "").not.toMatch(TECHNICAL);
-    const select = form.querySelector("select") as unknown as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toEqual(["nouva", "nix", "nexa"]);
-    select.value = "nix";
-    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }) as never);
+    const agent = dropdown(host, "Agent");
+    expect(await agent.open()).toEqual(["Nouva (orchestrator)", "Nix", "Nexa"]);
+    await agent.pick("Nix");
     const [, some] = [...form.querySelectorAll('input[type="radio"]')] as unknown as HTMLInputElement[];
     some!.click();
     await eventually(() => form.querySelector("input.input") !== null);
@@ -117,10 +128,9 @@ describe("a secret's agents, in its row", () => {
     await eventually(() => host.querySelector("[data-give-form]") !== null);
     const form = host.querySelector("[data-give-form]")!;
     // The first agent it is not given to yet is the one picked.
-    expect((form.querySelector("select") as unknown as HTMLSelectElement).value).toBe("nix");
-    const select = form.querySelector("select") as unknown as HTMLSelectElement;
-    select.value = "nouva";
-    select.dispatchEvent(new dom.window.Event("change", { bubbles: true }) as never);
+    const agent = dropdown(host, "Agent");
+    await eventually(() => agent.holds() === "Nix", 2_000, "the first agent not given it yet");
+    await agent.pick("Nouva (orchestrator)");
     await eventually(() => button(host, "Change") !== undefined);
     expect(form.textContent).toContain("nouva has it now for only curl; this replaces that.");
     // Programs typed, then every command chosen after all: what was typed is not what is given.

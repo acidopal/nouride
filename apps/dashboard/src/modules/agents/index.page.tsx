@@ -107,7 +107,7 @@ export default function AgentListPage({ asked }: { /** The agent its address nam
             setCreating(false);
             await queryClient.invalidateQueries({ queryKey: ["status"] });
             // An agent a coding CLI answers goes to its Brain tab, where it signs in.
-            void navigate(external ? { to: "/agents/$agentId/cli", params: { agentId: id } } : { to: "/agents/$agentId", params: { agentId: id } });
+            void navigate(external ? { to: "/agents/$agentId/brain", params: { agentId: id } } : { to: "/agents/$agentId", params: { agentId: id } });
           }}
         />
       )}

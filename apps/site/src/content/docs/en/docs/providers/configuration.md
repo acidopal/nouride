@@ -198,7 +198,7 @@ again. A stream that drops once the reply has begun is not asked again or fallen
 answer has already been written. The call that closes a turn, the reply written when it
 has to stop calling tools, falls back like the others. A refused request is never retried on a
 fallback: any model would get the same answer. `[llm.defaults] fallbacks` is the list for every agent
-that names none, and the agent's **Model** tab in the dashboard edits its own. The operator hears of an
+that names none, and the agent's **Brain** tab in the dashboard edits its own. The operator hears of an
 outage once, not once a turn, and where a gateway such as Nougate says the accounts behind it were refused,
 the alert says that rather than asking you to check this install's key.
 
@@ -217,7 +217,8 @@ pair on its own provider; a pack that says `fallback_model` again is refused for
 OpenAI-compatible one. Unset, each provider's default stands. It is worth setting for a chat agent: Claude
 Sonnet 5.5 at its default thinks for about twenty seconds before a short answer, and nothing appears while
 it does; at `medium` the answer starts in about two. `[llm.defaults] effort` sets it for every agent, and an
-agent's own `[llm] effort` wins; the agent's **Model** tab in the dashboard chooses its own. A value that is not one
+agent's own `[llm] effort` wins; the agent's **Brain** tab in the dashboard chooses its own, and **Model tiers** on the
+Models page the one for every agent. A value that is not one
 of the five refuses to start. A model that does not
 take it (one that does not reason, an older Claude, a level its endpoint does not know) is asked again
 without it and sent none from then on; the log says so once. `/effort high` in a chat sets that chat's own level over
@@ -251,7 +252,7 @@ and wins over both.
 tokens for the conversation, the agent works on short instructions instead: the essential rules, the ten
 tools it works with at every step, and one entry (`use_tool`) through which it opens any other tool it
 holds when it needs it. That is about 6,000 tokens, so a 32k model answers and keeps its conversation.
-It does less at a step than on the whole instructions, and its Model tab and `nouride doctor` say it is
+It does less at a step than on the whole instructions, and its Brain tab and `nouride doctor` say it is
 on them. Where even the short instructions do not fit a window somebody stated, the agent's turns are
 refused with the numbers, in the chat and on the same page: give it a model that reads more, or fewer
 tools.

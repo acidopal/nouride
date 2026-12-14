@@ -1,13 +1,13 @@
 /**
  * The list's +: start a chat with an agent, or make a room. A chat with an agent is a new conversation with it — the
- * agent's row already carries on its newest one — so its picker lists every agent, the orchestrator first.
+ * agent's row already carries on its newest one — so its picker lists every agent, the orchestrator first, under a
+ * field to type a name into (`AgentPickList`).
  */
 
 import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus, Plus, Users } from "lucide-react";
-import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
-import { agentTag } from "@/commons/components/agents/AgentName";
+import { AgentPickList } from "@/commons/components/agents/AgentPickList";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { orchestratorFirst } from "@/commons/lib/agents";
@@ -48,36 +48,19 @@ export function StartMenu({ data }: { data: ChatListData }) {
 
       <PopoverSheet open={picking} onClose={() => setPicking(false)} anchor={anchor} label="Chat with an agent" width={320}>
         <p className="px-4 pt-3 pb-1 font-display text-base font-medium max-md:hidden">Chat with an agent</p>
-        <ul className="flex flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5">
-          {agents.map((agent) => {
-            const name = agent.displayName || agent.id;
-            const look = data.looks.get(agent.id);
-            return (
-              <li key={agent.id}>
-                <button
-                  type="button"
-                  className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left outline-none hover:bg-base-content/[0.05] focus-visible:ring-2 focus-visible:ring-secondary/60"
-                  onClick={() => {
-                    setPicking(false);
-                    void navigate({ to: "/chat", search: { agent: agent.id } });
-                  }}
-                >
-                  {look ? <AgentAvatar look={look} name={name} size="xs" /> : null}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
-                      {agentTag(agent, data.orchestrator)}
-                    </span>
-                    {agent.headline ? <span className="block truncate text-xs text-base-content/65">{agent.headline}</span> : null}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <AgentPickList
+          className="p-1.5"
+          agents={agents}
+          looks={data.looks}
+          orchestrator={data.orchestrator}
+          onPick={(agentId) => {
+            setPicking(false);
+            void navigate({ to: "/chat", search: { agent: agentId } });
+          }}
+        />
       </PopoverSheet>
 
-      <NewRoomDialog open={making} onClose={() => setMaking(false)} data={data} />
+      <NewRoomDialog open={making} onClose={() => setMaking(false)} />
     </span>
   );
 }

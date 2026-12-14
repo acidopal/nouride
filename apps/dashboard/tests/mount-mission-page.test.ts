@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { answer, buttons, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, buttons, dropdown, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -594,7 +594,7 @@ test("a picture its report names among its own result files is drawn in place; a
       ],
     }),
   });
-  const seen = { own: [] as (string | null)[][], words: false, web: [] as unknown[], listed: [] as string[], opened: [] as boolean[], sent: [] as boolean[], pictured: [] as (string | null)[] };
+  const seen = { own: [] as (string | null)[][], words: false, web: [] as unknown[], listed: [] as string[], opened: [] as boolean[], sent: [] as boolean[], pictured: [] as (string | null)[][] };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("img[data-own-picture]") !== null, 2_000, "the report's picture");
     seen.own = [...host.querySelectorAll<HTMLImageElement>("img[data-own-picture]")].map((img) => [img.getAttribute("src"), img.getAttribute("alt")]);
@@ -607,14 +607,14 @@ test("a picture its report names among its own result files is drawn in place; a
     seen.listed = rows.map((row) => row.getAttribute("data-file") ?? "");
     seen.opened = rows.map((row) => row.querySelector("a[data-view]") !== null);
     seen.sent = rows.map((row) => row.querySelector("[data-sent]") !== null);
-    // A picture the report does not name is listed, and drawn under its name: asked to keep its picture on the page,
-    // a mission handed it back unnamed, and the page showed a file's name where the person looked for the picture.
-    seen.pictured = rows.map((row) => row.querySelector("img[data-listed-picture]")?.getAttribute("src") ?? null);
+    // A picture the report does not name is drawn under it, in the album: asked to keep its picture on the page, a
+    // mission handed it back unnamed, and the page showed a file's name where the person looked for the picture.
+    seen.pictured = [...host.querySelectorAll("[data-files] [data-album] img")].map((img) => [img.getAttribute("src"), img.getAttribute("alt")]);
   });
-  expect(seen.listed).toEqual(["notes.md", "drawing.svg", "own.png"]);
-  expect(seen.opened).toEqual([true, false, true]);
-  expect(seen.sent).toEqual([true, false, false]);
-  expect(seen.pictured).toEqual([null, null, "/api/control/missions/msn_1/files/4"]);
+  expect(seen.listed).toEqual(["notes.md", "drawing.svg"]);
+  expect(seen.opened).toEqual([true, false]);
+  expect(seen.sent).toEqual([true, false]);
+  expect(seen.pictured).toEqual([["/api/control/missions/msn_1/files/4", "own.png"]]);
   // By its place among the files, the second and the third: the daemon serves nothing by a path.
   expect(seen.own).toEqual([
     ["/api/control/missions/msn_1/files/1", "How a message travels"],
@@ -859,11 +859,10 @@ test("a draft's Starts after offers the reader's open missions, and sends only t
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
     press(host, "Change the draft");
-    await eventually(() => (host.querySelector("[data-after-choice]") as HTMLSelectElement | null)?.options.length === 2, 2_000, "the choice, filled");
-    const select = host.querySelector("[data-after-choice]") as HTMLSelectElement;
-    offered = [...select.options].map((option) => option.textContent ?? "");
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, "msn_2gate000000");
-    select.dispatchEvent(new (host.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
+    const after = dropdown(host, "Starts after");
+    await eventually(() => host.querySelector("[data-after-choice]") !== null && after.button() !== undefined, 2_000, "the choice");
+    offered = await after.open();
+    await after.pick("The gate · msn_2gate0");
     await enabled(host, "Save the draft");
     const record = recordPosts({ "/missions/msn_1/edit": { status: 200, body: { mission: {}, changed: ["it starts after The gate"] } } });
     press(host, "Save the draft");
@@ -880,26 +879,87 @@ test("a file whose name may hold credentials is named and never opened; once its
   const folder = "/srv/nouride/workspace/shared/report";
   const files = [{ path: `${folder}/.env`, send: true, held: true }, { path: `${folder}/out.csv`, send: false }, { path: `${folder}/shot.png`, send: false }];
   answer({ "/missions/msn_1": detailOf({ status: "done", seen: "done", workdir: folder, report: "Done.", files, endedAt: Date.now() - 60_000 }) });
-  const open = { links: -1, held: "", gone: true };
+  const open = { links: -1, held: "", gone: true, album: "" };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("[data-files]") !== null, 2_000, "the files");
     const held = host.querySelector('[data-file=".env"]')!;
     open.links = held.querySelectorAll("a").length;
     open.held = held.textContent ?? "";
     open.gone = (host.querySelector("[data-files]")?.textContent ?? "").includes("was removed on");
+    open.album = [...host.querySelectorAll("[data-files] [data-album] button")].map((tile) => tile.getAttribute("aria-label")).join();
   });
-  expect(open).toEqual({ links: 0, held: ".envits name says it may hold credentials, so it is not opened here", gone: false });
+  expect(open).toEqual({ links: 0, held: ".envits name says it may hold credentials, so it is not opened here", gone: false, album: "shot.png" });
 
   answer({ "/missions/msn_1": detailOf({ status: "done", seen: "done", workdir: folder, report: "Done.", files, endedAt: Date.now() - 8 * 24 * 60 * 60_000 }) });
-  const after = { links: -1, said: "", pictures: -1 };
+  const after = { links: -1, said: "", pictures: -1, tiles: -1, named: [] as string[] };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("[data-files]") !== null, 2_000, "the files");
     after.links = host.querySelectorAll("[data-files] a").length;
     after.said = host.querySelector("[data-files] p")?.textContent ?? "";
-    // A picture whose file is gone is a name too: nothing is asked for that is no longer there.
+    // A picture whose file is gone is a name too, in no album: nothing is asked for that is no longer there.
     after.pictures = host.querySelectorAll("[data-files] img").length;
+    after.tiles = host.querySelectorAll("[data-files] [data-album], [data-files] button").length;
+    after.named = [...host.querySelectorAll("[data-files] [data-file]")].map((row) => row.getAttribute("data-file") ?? "");
   });
   expect(after.links).toBe(0);
   expect(after.pictures).toBe(0);
+  expect(after.tiles).toBe(0);
+  expect(after.named).toEqual([".env", "out.csv", "shot.png"]);
   expect(after.said).toStartWith("Its folder was removed on ");
+});
+
+test("the pictures it handed back are one album under its report, a tile opening the gallery where it is; one held back, or one the browser cannot draw, is a name", async () => {
+  // Eleven screenshots, each drawn whole under the report, were a page to scroll past (live).
+  const folder = "/srv/nouride/workspace/shared/report";
+  const shots = Array.from({ length: 11 }, (_, at) => ({ path: `${folder}/shots/shot-${String(at + 1).padStart(2, "0")}.png`, send: false }));
+  const files = [{ path: `${folder}/flow.png`, send: false }, { path: `${folder}/notes.md`, send: true }, ...shots, { path: `${folder}/token.png`, send: false, held: true }];
+  answer({ "/missions/msn_1": detailOf({ status: "done", seen: "done", workdir: folder, report: "Done.\n\n![How it went](flow.png)", files, endedAt: Date.now() - 60_000 }) });
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+  const shownName = () => dialog()?.getAttribute("aria-label") ?? null;
+  const seen = { count: "", tiles: [] as (string | null)[], more: "", row: false, loose: -1, named: [] as string[], third: [] as unknown[], last: [] as unknown[], broken: [] as unknown[] };
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => host.querySelector("[data-files] [data-album]") !== null, 2_000, "the album");
+    const album = () => host.querySelector<HTMLElement>("[data-files] [data-album]")!;
+    const tiles = () => [...album().querySelectorAll<HTMLButtonElement>("button")];
+    seen.count = album().dataset.album ?? "";
+    seen.tiles = tiles().map((tile) => tile.getAttribute("aria-label"));
+    seen.more = album().querySelector("[data-album-more]")?.textContent ?? "";
+    // One row on a page, the tiles a quarter of it each: a message's square of four stood as tall as the report.
+    seen.row = album().className.includes("grid-cols-4");
+    // Nothing is drawn under the report but the album's four tiles: not the one the report draws, not the one held back.
+    seen.loose = [...host.querySelectorAll("[data-files] img")].filter((img) => img.closest("[data-album]") === null).length;
+    seen.named = [...host.querySelectorAll("[data-files] [data-file]")].map((row) => `${row.getAttribute("data-file")}:${row.querySelectorAll("a").length}`);
+
+    tiles()[2]!.click();
+    await eventually(() => shownName() === "shots/shot-03.png", 2_000, "the gallery on the third");
+    seen.third = [dialog()!.querySelector("[aria-live]")?.textContent, dialog()!.querySelector("img")?.getAttribute("src"), dialog()!.querySelector("a[data-view]") !== null, dialog()!.querySelector("a[download]")?.getAttribute("download")];
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await eventually(() => dialog() === null || dialog()!.closest("[data-leaving]") !== null, 2_000, "closed");
+    await eventually(() => dialog() === null, 2_000, "gone");
+
+    // The tile that says how many more opens on itself, and the ones not drawn are gone through from there.
+    tiles()[3]!.click();
+    await eventually(() => shownName() === "shots/shot-04.png", 2_000, "the gallery on the fourth");
+    dialog()!.querySelector<HTMLButtonElement>('[aria-label="The next picture"]')!.click();
+    await eventually(() => shownName() === "shots/shot-05.png", 2_000, "the fifth");
+    seen.last = [dialog()!.querySelector("[aria-live]")?.textContent, dialog()!.querySelector("img")?.getAttribute("src")];
+    dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await eventually(() => dialog() === null, 2_000, "gone again");
+
+    // A file the browser cannot draw leaves the album for the names, still to open and to download.
+    album().querySelector("img[alt='shots/shot-02.png']")!.dispatchEvent(new Event("error"));
+    await eventually(() => album().dataset.album === "10", 2_000, "one fewer");
+    seen.broken = [tiles()[1]!.getAttribute("aria-label"), host.querySelector('[data-file="shots/shot-02.png"]')?.querySelectorAll("a").length];
+  });
+  expect(seen.count).toBe("11");
+  expect(seen.tiles).toEqual(["shots/shot-01.png", "shots/shot-02.png", "shots/shot-03.png", "shots/shot-04.png, and 7 more"]);
+  expect(seen.more).toBe("+7");
+  expect(seen.row).toBe(true);
+  expect(seen.loose).toBe(0);
+  // The words open and download; the held picture is a name with nothing to press.
+  expect(seen.named).toEqual(["notes.md:2", "token.png:0"]);
+  // By its place among every file it handed back, not among the album's: the third shot is the fifth file.
+  expect(seen.third).toEqual(["3 / 11", "/api/control/missions/msn_1/files/4", true, "shots/shot-03.png"]);
+  expect(seen.last).toEqual(["5 / 11", "/api/control/missions/msn_1/files/6"]);
+  expect(seen.broken).toEqual(["shots/shot-03.png", 2]);
 });

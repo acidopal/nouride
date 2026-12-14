@@ -3,12 +3,12 @@
  * screenful until opened. It was a card in the side column, and a report of a few hundred words made that column a
  * scroll of its own, the questions and what decides "done" far below it.
  *
- * Every file it handed back is here, sent to its chat or not: a picture its report names drawn in place, the rest
- * listed under it, each opened on the preview page or downloaded. Only what was sent was shown before, so a mission
- * told to screenshot its work named paths nobody could open.
+ * Every file it handed back is here, sent to its chat or not: a picture its report names drawn in place, its other
+ * pictures as one album under it, the rest listed by name, each opened on the preview page or downloaded. Only what
+ * was sent was shown before, so a mission told to screenshot its work named paths nobody could open.
  */
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, Send } from "lucide-react";
 import type { MissionFile } from "@nouride/wire";
 import { ToView } from "@/commons/components/ui/ToView";
@@ -17,6 +17,8 @@ import { api } from "@/commons/lib/api";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { OwnPictures } from "@/commons/components/ui/markdown/Picture";
 import { MarkdownPreview } from "@/commons/components/ui/MarkdownPreview";
+import { Lightbox } from "@/commons/components/ui/Lightbox";
+import { Album } from "@/commons/components/chat/Album";
 import { cn } from "@/commons/lib/utils";
 import { inFolder } from "../lib/mission";
 import { Leaving } from "@/commons/components/ui/OverPage";
@@ -106,53 +108,62 @@ export function MissionResult({ missionId, report, files, workdir, endedAt }: { 
 }
 
 /**
- * Every file it handed back but the pictures its report draws: each to open on the preview page where the daemon shows
- * its kind, else to download; marked where its chat was sent it. A picture among them is drawn under its name, small,
- * and opens the same way: a mission asked to keep a picture on its page handed it back unnamed in its report, and the
- * page showed a file's name where the person looked for the picture. One whose name may hold credentials is named and
- * never opened. Once its folder is removed, a week after it ended, they are names, and the page says since when.
+ * Every file it handed back but the pictures its report draws. Its pictures are one album, each tile opening the
+ * gallery where it is: drawn one under another at their own size, eleven screenshots were a page to scroll past, the
+ * report's fold above them folding nothing of it. The rest are names, each to open on the preview page where the
+ * daemon shows its kind, else to download; marked where its chat was sent it. One whose name may hold credentials is
+ * named and never opened, a picture too. Once its folder is removed, a week after it ended, they are all names, and
+ * the page says since when.
  */
 function FileList({ missionId, files, workdir, drawn, goneOn }: { missionId: string; files: MissionFile[]; workdir: string; drawn: Set<string>; goneOn: number | null }) {
-  const listed = files.map((file, index) => ({ file, index, address: api.missionFileUrl(missionId, index) })).filter(({ address }) => !drawn.has(address));
+  /** Which of the album's pictures is open: they open as one set, a gallery. */
+  const [open, setOpen] = useState<number | null>(null);
+  /** What the album could not draw, by address: named below it as the file it is. */
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
+  // One object while the same picture is asked for: `Leaving` keeps what it was given, and the first picture is 0.
+  const opened = useMemo(() => (open === null ? null : { at: open }), [open]);
+
+  const listed = files.map((file, index) => ({ file, index, address: api.missionFileUrl(missionId, index), name: inFolder(file.path, workdir) })).filter(({ address }) => !drawn.has(address));
   if (listed.length === 0) return null;
+  const pictured = ({ file, address }: (typeof listed)[number]) => goneOn === null && !file.held && PICTURE.test(file.path) && !broken.has(address);
+  const album = listed.filter(pictured).map(({ address, name }) => ({ src: address, name, video: false }));
+  const named = listed.filter((one) => !pictured(one));
   return (
-    <div className="space-y-1.5" data-files>
+    <div className="space-y-2" data-files>
       {goneOn !== null && <p className="text-xs text-base-content/65">Its folder was removed on {dayOf(goneOn)}, with these files.</p>}
-      <ul className="flex flex-col gap-1">
-        {listed.map(({ file, index, address }) => {
-          const name = inFolder(file.path, workdir);
-          const opens = goneOn === null && !file.held;
-          return (
-            <li key={index} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]" data-file={name}>
-              <FileText size={12} className="shrink-0 text-base-content/60" aria-hidden="true" />
-              {opens && SHOWN.test(file.path) ? (
-                <ToView src={address} name={name} className="link link-primary break-all">
-                  {name}
-                </ToView>
-              ) : (
-                <span className="break-all text-base-content/80">{name}</span>
-              )}
-              {opens && (
-                <a href={address} download={name} className="btn btn-ghost btn-xs gap-1 rounded-lg px-1.5" aria-label={`Download ${name}`}>
-                  <Download size={12} aria-hidden="true" />
-                </a>
-              )}
-              {/* Held back, it was never sent, whatever its mission marked. */}
-              {file.send && !file.held && (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-base-content/65" data-sent>
-                  <Send size={10} aria-hidden="true" /> sent
-                </span>
-              )}
-              {file.held && <span className="text-[10px] text-base-content/65">its name says it may hold credentials, so it is not opened here</span>}
-              {opens && PICTURE.test(file.path) && (
-                <ToView src={address} name={name} className="block w-full pt-1">
-                  <img src={address} alt={name} loading="lazy" className="max-h-48 max-w-full rounded-xl border border-base-content/10" data-listed-picture />
-                </ToView>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {album.length > 0 && <Album items={album} align="start" row onOpen={setOpen} onBroken={(src) => setBroken((now) => new Set(now).add(src))} />}
+      {named.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {named.map(({ file, index, address, name }) => {
+            const opens = goneOn === null && !file.held;
+            return (
+              <li key={index} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]" data-file={name}>
+                <FileText size={12} className="shrink-0 text-base-content/60" aria-hidden="true" />
+                {opens && SHOWN.test(file.path) ? (
+                  <ToView src={address} name={name} className="link link-primary break-all">
+                    {name}
+                  </ToView>
+                ) : (
+                  <span className="break-all text-base-content/80">{name}</span>
+                )}
+                {opens && (
+                  <a href={address} download={name} className="btn btn-ghost btn-xs gap-1 rounded-lg px-1.5" aria-label={`Download ${name}`}>
+                    <Download size={12} aria-hidden="true" />
+                  </a>
+                )}
+                {/* Held back, it was never sent, whatever its mission marked. */}
+                {file.send && !file.held && (
+                  <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-base-content/65" data-sent>
+                    <Send size={10} aria-hidden="true" /> sent
+                  </span>
+                )}
+                {file.held && <span className="text-[10px] text-base-content/65">its name says it may hold credentials, so it is not opened here</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Leaving value={album.length > 0 && opened}>{({ at }) => <Lightbox pictures={album} at={at} onClose={() => setOpen(null)} />}</Leaving>
     </div>
   );
 }

@@ -276,11 +276,8 @@ nama yang belum pernah dipakai.
 ## Uninstall
 
 ```bash
-# Linux / Raspberry Pi
-sudo systemctl disable --now nouride
-sudo rm /etc/systemd/system/nouride.service /usr/local/bin/nouride
-sudo systemctl daemon-reload
-sudo rm -rf @@INSTALL_DIR@@          # ini menghapus agent dan percakapan kamu
+# Linux / Raspberry Pi: mencetak perintah root untuk apa yang ada di mesin kamu, tanpa menjalankannya
+nouride service uninstall
 
 # macOS
 launchctl unload -w ~/Library/LaunchAgents/tech.nouverse.nouride.plist
@@ -293,9 +290,16 @@ docker compose down
 rm -rf ./nouride
 ```
 
-`/usr/local/bin/nouride` adalah launcher kecil yang dipasang installer di `PATH` (di Mac, sebuah link,
-di `/usr/local/bin` atau `~/.local/bin`). `nouride service
-uninstall` mencetak perintah yang tepat untuk supervisor yang kamu pakai.
+Di Linux, instalasi bukan cuma unitnya. Installer juga membuat, sebagai root: helper yang menjalankan
+perintah tiap agent sebagai user agent itu sendiri, dengan dua unitnya; service paket, kalau kamu
+menyalakannya; launcher di `PATH`; `/etc/nouride`, tempat kunci secret store; grup `nr-agents` dan
+`nr-creds`, satu user untuk tiap agent, dan akun service. `nouride service uninstall` membaca mana
+saja yang ada di mesin kamu dan mencetak perintahnya dalam urutan yang aman: programnya dulu, lalu,
+terpisah, data kamu (`@@INSTALL_DIR@@`, kuncinya) dan akun-akun pemiliknya, kalau memang mau ikut
+dihapus. Sebelum keduanya, selagi Nouride masih jalan, tarik dulu folder yang kamu berikan ke agent
+(`nouride agent folder rm`): kalau gak, hak yang diberikan ke user-nya tetap menempel di folder itu.
+
+Di Mac, `/usr/local/bin/nouride` (atau `~/.local/bin/nouride`) adalah link yang dipasang installer di `PATH`.
 
 ## Disk, dan apa yang tumbuh
 

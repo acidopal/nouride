@@ -299,7 +299,7 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
       });
       log.info("agent created", { by: ctx.agentId, created: id });
 
-      const signIn = external ? signInWords({ id, displayName }, external, cli, options.linkFor?.(ctx, { kind: "agent-cli", agentId: id })) : "";
+      const signIn = external ? signInWords({ id, displayName }, external, cli, options.linkFor?.(ctx, { kind: "agent", agentId: id, tab: "brain" })) : "";
       return ok(
         `Created agent "${id}" (${displayName})${args.enable === true ? " and enabled it" : `, disabled. Turn it on with the \`nouride\` tool: {"args": ["agent", "enable", "${id}"]}`}. ` +
           `Its files are at agents/${id}/. Tell the person its id and whether it is on: an agent that exists but is off looks broken from the outside.${signIn}`,
@@ -400,7 +400,7 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
           `Your ${cli.cli} model is now ${cli.to} (it was ${cli.from}), on the account "${cli.account}": kept in your pack, and set in this session from your next turn. Your [llm] is unchanged.` +
             `${effort ? ` Effort: ${effort}.` : ""} ${told ? "The person here was told." : "This chat could not be told; the audit log has it."}`,
           undefined,
-          pagePath({ kind: "agent-cli", agentId: ctx.agentId }),
+          pagePath({ kind: "agent", agentId: ctx.agentId, tab: "brain" }),
         );
       }
 
@@ -409,8 +409,8 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
           .filter(Boolean)
           .join(", ")}. Reloaded: it takes effect on your next message.`,
         undefined,
-        // Its Brain tab where a coding CLI answers it, which holds the effort too; else its Model tab.
-        pagePath(external ? { kind: "agent-cli", agentId: ctx.agentId } : { kind: "agent", agentId: ctx.agentId, tab: "model" }),
+        // Its Brain tab: what answers it, its model and its effort, whatever answers it.
+        pagePath({ kind: "agent", agentId: ctx.agentId, tab: "brain" }),
       );
     },
   };

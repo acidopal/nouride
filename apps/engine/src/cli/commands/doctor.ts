@@ -12,11 +12,14 @@ import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
 import { SQLITE_HINT, sqliteCapabilities } from "@/db/index.ts";
-import { compareInstalledUnit, helperAnswers, INSTALLED_UNIT, systemdVersion, versionOf } from "@/service/drift.ts";
+import { helperAnswers, INSTALLED_UNIT, systemdVersion, versionOf } from "@/service/drift.ts";
+import { procdScriptChecks, rootWrittenChecks } from "@/cli/commands/doctor-root.ts";
+import { PROCD_SCRIPT } from "@/service/procd.ts";
+import { softMemoryCeiling, tmpfsCeiling } from "@/cli/commands/service.ts";
 import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
-import { agentUserChecks, agentUsersChecks, commandProbeCheck, readAccounts, rootReachCheck } from "@/cli/commands/doctor-isolation.ts";
+import { agentUserChecks, agentUsersChecks, commandProbeCheck, readAccounts, rootReachCheck, rootSetChecks } from "@/cli/commands/doctor-isolation.ts";
 import { canHaveOwnUser, findHelper, helperFolders } from "@/boot/agent-users.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
 import { commandSecretLookup } from "@/boot/secret-store.ts";
@@ -90,25 +93,24 @@ export async function doctor(args: string[] = []): Promise<void> {
   // Whether each agent's commands run as its own user, and why not — asked as boot asks it, of the daemon's situation:
   // root is whether the daemon is, which an operator's sudo does not change.
   const isolation = await isolationOf(config);
-  const isolationLines = agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", hardlinks: hardlinksProtected() });
+  const rootSet = await rootSetChecks(isolation.finding, installDirFor(config.daemon.dataDir));
+  const isolationLines = [...agentUsersChecks(isolation.finding, { expected: isolation.expected, landlock: config.security.exec.landlock ?? "auto", hardlinks: hardlinksProtected() }), ...rootSet.checks];
   // Where they are, so a daemon that turns out to run its agents' commands through a socket that is gone can replace them.
   const isolationAt = results.length;
   for (const check of isolationLines) add(check.level, check.message, check.hint);
 
-  // The installed unit against the one this version writes. Updates replace the binary and never the unit, so it keeps
-  // what it was installed with — a guard that restores less than an update swaps, a restart that kills the command a
-  // turn is running — and this used to check one directive of it, `KillMode`.
-  const drift = compareInstalledUnit(await readTextFileIfExists(INSTALLED_UNIT).catch(() => null), { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: await helperAnswers() });
-  if (drift && drift.added.length + drift.removed.length > 0) {
-    const named = [...drift.added, ...drift.removed].map((line) => line.split("=")[0]).filter((key, i, all) => all.indexOf(key) === i);
-    add(
-      "warn",
-      `service unit: written by an older version (${named.slice(0, 4).join(", ")}${named.length > 4 ? ` and ${named.length - 4} more` : ""} differ from this one's)`,
-      drift.privileged
-        ? "It is rewritten after the next confirmed update; re-run install.sh to do it now. `nouride service diff` shows each line."
-        : "Re-run install.sh once to rewrite it. It leaves .nouride/ alone. `nouride service diff` shows each line.",
-    );
+  // What root wrote, where no helper compared it itself, and the sizes a unit was written with on a machine changed since.
+  for (const check of rootWrittenChecks({
+    unit: await readTextFileIfExists(INSTALLED_UNIT).catch(() => null),
+    launcher: await readTextFileIfExists("/usr/local/bin/nouride").catch(() => null),
+    judged: rootSet.judged,
+    now: { ...versionOf(await systemdVersion()), ...(statFile(SYSTEM_KEY_FILE) ? { keyFile: SYSTEM_KEY_FILE } : {}), helper: await helperAnswers() },
+    measured: { memoryHighBytes: softMemoryCeiling(), tmpSizeBytes: tmpfsCeiling() },
+  })) {
+    add(check.level, check.message, check.hint);
   }
+
+  for (const check of procdScriptChecks(await readTextFileIfExists(PROCD_SCRIPT).catch(() => null))) add(check.level, check.message, check.hint);
 
   // Disk, the database's own check, and who can read the secrets — all of it answered with the daemon down.
   const dataDir = config.daemon.dataDir;
@@ -187,7 +189,7 @@ export async function doctor(args: string[] = []): Promise<void> {
   // The helper models' trouble from `/status`, with the count and the provider's words; `/health` says the same lines
   // without them, so each is said once.
   const helpers = status.helpers ?? [];
-  for (const check of [...atOnceChecks(status.atOnce), ...healthIssues(health?.issues ?? [], helpers), ...helperChecks(helpers, Date.now())]) add(check.level, check.message, check.hint);
+  for (const check of [...atOnceChecks(status.atOnce), ...healthIssues(health?.issues ?? [], helpers, rootSet.checks.map((check) => check.message)), ...helperChecks(helpers, Date.now())]) add(check.level, check.message, check.hint);
 
   // The keyword index's own check (FTS5 `integrity-check`). It is a cache of the vault, so the fix is a
   // rebuild, not a restore. Skipped quietly by a daemon too old to report it.

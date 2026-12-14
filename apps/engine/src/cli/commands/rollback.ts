@@ -9,6 +9,7 @@
 
 import { fileExistsSync, join, runCommand } from "@nouride/runtime";
 import { SecretError } from "@nouride/secrets";
+import { HELPER_BINARY } from "@nouride/isolation";
 import { openCommandSecretStore } from "@/boot/secret-store.ts";
 import { hasFlag, BOLD, DIM, GREEN, RESET, YELLOW, emit, fail, say } from "@nouride/cli-kit";
 import { startHint } from "@/service/hints.ts";
@@ -19,7 +20,7 @@ import { backupDirFor } from "@/commons/backup-dir.ts";
 import { listBackups, restoreDatabase } from "@/db/backup.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
-import { applyRollback, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, swapBack } from "@/modules/update/rollback.ts";
+import { applyRollback, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, swapBack } from "@/modules/update/rollback.ts";
 
 const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
@@ -50,6 +51,8 @@ export async function rollback(args: string[]): Promise<void> {
   }
   const secrets = readsPlainSecrets(plan.version) && fileExistsSync(join(dataDir, "secrets.enc")) ? await plainSecrets(dataDir, source, to) : null;
   if (secrets !== null) say(`  secrets   written as secrets.json, the only form ${to} reads; the encrypted store stays, for coming forward again`);
+  const rootParts = rootPartsOnRollback(fileExistsSync(HELPER_BINARY));
+  if (rootParts) say(`  root's    ${rootParts}`);
   emit({ to: plan.version, from: VERSION, files: plan.names, snapshot: plan.snapshot, secrets: secrets !== null, applied: false });
   if (!hasFlag(args, "--apply")) {
     say();

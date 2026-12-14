@@ -23,7 +23,8 @@ import { todaySaid } from "@/commons/lib/open-agent";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { Card, EmptyState, PageHeader } from "@/commons/components/ui/ui";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { SearchSelect } from "@/commons/components/ui/SearchSelect";
+import { AgentSelect } from "@/commons/components/agents/AgentSelect";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -115,6 +116,7 @@ export default function OpenAgentsPage({ search, onSearch }: { search: OpenAgent
   const me = useMe();
   const admin = isAdmin(me.data ?? null);
   const open = (status.data?.agents ?? []).filter((one) => one.access === "open");
+  const { pickOf } = useAgentPicks();
   const picked = open.find((one) => one.id === search.agent) ?? open[0];
   const tab: OpenAgentsTab = search.tab ?? "wrote";
   /** One filter for whichever tab is open, in the row that stays at the top of the window, as on the Access page. */
@@ -211,15 +213,7 @@ export default function OpenAgentsPage({ search, onSearch }: { search: OpenAgent
               <>
                 <SearchInput value={query} onChange={setQuery} placeholder="Filter people" className="w-48" />
                 {/* Open agents only, with no "All": one agent's people at a time. Held to the row's width: a long name is cut in the button. */}
-                <SearchSelect
-                  small
-                  className="max-w-full"
-                  label="Agent"
-                  options={open.map((one) => ({ value: one.id, label: one.displayName || one.id }))}
-                  value={picked.id}
-                  onChange={(agent) => onSearch({ ...search, agent })}
-                  width={208}
-                />
+                <AgentSelect small className="max-w-full" label="Agent" picks={open.map((one) => pickOf(one.id))} value={picked.id} onChange={(agent) => onSearch({ ...search, agent })} width={224} />
               </>
             }
           >

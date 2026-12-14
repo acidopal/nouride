@@ -45,8 +45,8 @@ describe("the model a mission works on, as it is said", () => {
       nova: { config: { llm: { ...llm, highModel: "strong-model" } } },
       nix: { config: { llm, external: { model: "sonnet", highModel: "opus" } } },
     };
-    const chosen: Record<string, string> = {};
-    const port = worksOnPort({ agent: (id) => agents[id], install: () => install, cli: (agentId, missionId) => (asked.push(`${agentId}:${missionId}`), CLI), chosen: (_agentId, missionId) => chosen[missionId] });
+    const chosen: Record<string, { model?: string; effort?: string }> = {};
+    const port = worksOnPort({ agent: (id) => agents[id], install: () => install, cli: (agentId, missionId) => (asked.push(`${agentId}:${missionId}`), CLI), chosen: (_agentId, missionId) => chosen[missionId] ?? {} });
     expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "strong-model", stronger: true });
     expect(port({ id: "m2", agentId: "nix" })).toEqual({ model: "opus", cli: "Claude Code", stronger: true });
     expect(port({ id: "m3", agentId: "gone" })).toBeNull();
@@ -55,18 +55,46 @@ describe("the model a mission works on, as it is said", () => {
     agents.nova!.config.llm.highModel = "stronger-still";
     expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "stronger-still", stronger: true });
     // A model a person chose for one mission is that mission's: the next reading says it, and another's stays.
-    chosen.m1 = "picked-model";
+    chosen.m1 = { model: "picked-model" };
     expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "picked-model", stronger: false, chosen: true, own: "stronger-still" });
     expect(port({ id: "m4", agentId: "nova" })).toEqual({ model: "stronger-still", stronger: true });
   });
 
   test("a model a person chose: that one, said as chosen, with the one it takes by itself for the picker", () => {
-    expect(worksOnOf({ llm: { ...llm, highModel: "strong-model" } }, install, null, "picked")).toEqual({ model: "picked", stronger: false, chosen: true, own: "strong-model" });
-    expect(worksOnOf({ llm, external: { model: "sonnet", highModel: "opus" } }, install, CLI, "haiku")).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "opus" });
+    expect(worksOnOf({ llm: { ...llm, highModel: "strong-model" } }, install, null, { model: "picked" })).toEqual({ model: "picked", stronger: false, chosen: true, own: "strong-model" });
+    expect(worksOnOf({ llm, external: { model: "sonnet", highModel: "opus" } }, install, CLI, { model: "haiku" })).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "opus" });
     // No model named for its CLI: what it takes by itself is the one its last session opened on.
-    expect(worksOnOf({ llm, external: {} }, install, CLI, "haiku")).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "Opus 5.5" });
+    expect(worksOnOf({ llm, external: {} }, install, CLI, { model: "haiku" })).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "Opus 5.5" });
     // Its CLI could not switch to the chosen one: it works on the agent's own, and the chosen one is named as kept.
-    expect(worksOnOf({ llm, external: { model: "sonnet" } }, install, { ...CLI, kept: "haiku" }, "haiku")).toEqual({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "haiku", chosen: true, own: "sonnet" });
+    expect(worksOnOf({ llm, external: { model: "sonnet" } }, install, { ...CLI, kept: "haiku" }, { model: "haiku" })).toEqual({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "haiku", chosen: true, own: "sonnet" });
+  });
+});
+
+describe("the effort a mission works at, as it is said", () => {
+  test("its stronger model's effort: the pack's own, else the install's, else the agent's own effort, else none", () => {
+    expect(worksOnOf({ llm: { ...llm, effort: "low", highEffort: "xhigh" } }, { ...install, highEffort: "high" }, null)).toMatchObject({ effort: "xhigh" });
+    expect(worksOnOf({ llm: { ...llm, effort: "low" } }, { ...install, highEffort: "high" }, null)).toMatchObject({ effort: "high" });
+    expect(worksOnOf({ llm: { ...llm, effort: "low" } }, install, null)).toMatchObject({ effort: "low" });
+    expect(worksOnOf({ llm }, install, null)).toEqual({ model: "install-strong", stronger: true });
+  });
+
+  test("an agent a coding CLI answers: a level its CLI names itself counts, for its stronger model first and its own after", () => {
+    expect(worksOnOf({ llm: { ...llm, highEffort: "ultra" }, external: { model: "sonnet", effort: "turbo" } }, install, CLI)).toMatchObject({ effort: "ultra" });
+    expect(worksOnOf({ llm, external: { model: "sonnet", effort: "turbo" } }, install, CLI)).toMatchObject({ effort: "turbo" });
+  });
+
+  test("one chosen for this mission: that level, said as chosen, with the one it takes by itself for the picker", () => {
+    expect(worksOnOf({ llm: { ...llm, highEffort: "xhigh" } }, install, null, { effort: "max" })).toEqual({ model: "install-strong", stronger: true, effort: "max", effortChosen: true, ownEffort: "xhigh" });
+    // Nothing it would ask for by itself: none is offered back by name.
+    expect(worksOnOf({ llm }, install, null, { effort: "max" })).toEqual({ model: "install-strong", stronger: true, effort: "max", effortChosen: true });
+  });
+
+  test("the start notice says the level after the model's name, and that it was chosen where only the level was", () => {
+    expect(worksOnLine({ model: "strong", stronger: true, effort: "xhigh" })).toBe("Works on its stronger model, `strong` at xhigh, which costs more than its own.");
+    expect(worksOnLine({ model: "strong", stronger: true, effort: "max", effortChosen: true })).toBe("Works on its stronger model, `strong` at max (chosen for this mission), which costs more than its own.");
+    expect(worksOnLine({ model: "picked", stronger: false, chosen: true, effort: "max", effortChosen: true })).toBe("Works on `picked` at max, chosen for this mission.");
+    expect(worksOnLine({ cli: "Claude Code", stronger: false, effort: "high" })).toBe("Works on its own model, Claude Code's default at high: no stronger model is set.");
+    expect(worksOnLine({ model: "own", stronger: false })).toBe("Works on its own model, `own`: no stronger model is set.");
   });
 });
 

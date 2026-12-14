@@ -1,5 +1,5 @@
 /**
- * `/llm/tiers` and `/agents/:id/tiers` over HTTP — what the Models page and an agent's Model tab send (0.8.0). The
+ * `/llm/tiers` and `/agents/:id/tiers` over HTTP — what the Models page and an agent's Brain tab send (0.8.0). The
  * install's tiers are an admin's, as the spend cap is; an agent's own pair an operator's, as its budgets are. The
  * settings service is a recorder here — what it does with a value is `config/settings-tiers.test.ts`.
  */
@@ -8,13 +8,13 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { registerTierRoutes } from "@/modules/web/control/routes/tiers.ts";
 
-const VIEW = { defaults: { provider: "main", model: "m", smallModel: "", highModel: "" }, helpers: { summaryModel: "", passModel: "", steerReplyModel: "", imageModel: "", learningModel: "" }, passProvider: "" };
+const VIEW = { defaults: { provider: "main", model: "m", smallModel: "", highModel: "", effort: "medium", smallEffort: "", highEffort: "" }, helpers: { summaryModel: "", passModel: "", steerReplyModel: "", imageModel: "", learningModel: "" }, passProvider: "" };
 
 /** Three agents: two on the install's default pair, one on a model of its own. */
 const AGENTS = [
-  { dir: "/packs/nouva", config: { id: "nouva", llm: { provider: "main", model: "m" } } },
-  { dir: "/packs/nox", config: { id: "nox", llm: { provider: "main", model: "m" } } },
-  { dir: "/packs/nexa", config: { id: "nexa", llm: { provider: "main", model: "nexa-own" } } },
+  { dir: "/packs/nouva", config: { id: "nouva", llm: { provider: "main", model: "m", effort: "medium" } } },
+  { dir: "/packs/nox", config: { id: "nox", llm: { provider: "main", model: "m", effort: "xhigh" } } },
+  { dir: "/packs/nexa", config: { id: "nexa", llm: { provider: "main", model: "nexa-own", effort: "medium" } } },
   // One a coding CLI answers, whose CLI listed the efforts its model offers.
   { dir: "/packs/claude", config: { id: "claude", llm: { provider: "", model: "" }, external: { cli: "claude-code" } } },
 ];
@@ -37,6 +37,7 @@ function app(role: "admin" | "operator" | "viewer") {
       setModelTiers: async (args: { patch: Record<string, string> }) => {
         calls.push({ what: "install", args });
         if (args.patch.model) view = { ...view, defaults: { ...view.defaults, model: args.patch.model } };
+        if (args.patch.effort !== undefined) view = { ...view, defaults: { ...view.defaults, effort: args.patch.effort } };
         return { ok: true, restartRequired: false };
       },
       saveAgentTiers: async (args: Record<string, unknown>) => (calls.push({ what: "agent", args }), { ok: true, restartRequired: false }),
@@ -67,6 +68,17 @@ describe("the install's tiers", () => {
     const admin = app("admin");
     expect((await admin.post("/llm/tiers", { model: "m-new" })).status).toBe(200);
     expect(admin.reloaded).toEqual(["nouva", "nox"]);
+  });
+
+  test("a new default effort reloads each agent that took the old one, and none that names its own", async () => {
+    const admin = app("admin");
+    expect((await admin.post("/llm/tiers", { effort: "high" })).status).toBe(200);
+    // Nox thinks at its own xhigh: the install's was never its, and it is left as it is.
+    expect(admin.reloaded).toEqual(["nouva", "nexa"]);
+    // A tier's effort is read where it is used: no agent is reloaded for one.
+    const other = app("admin");
+    await other.post("/llm/tiers", { highEffort: "xhigh" });
+    expect(other.reloaded).toEqual([]);
   });
 
   test("a save that leaves the default model as it was reloads no agent", async () => {

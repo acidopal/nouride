@@ -1,5 +1,5 @@
 //! POSIX ACLs as the kernel keeps them, in `system.posix_acl_access` and `system.posix_acl_default`: read, changed for
-//! one user, and written back on a descriptor (`folders.rs`). By hand, since libc is the only dependency; the format is
+//! one user, and written back on a descriptor (`folders.rs`). By hand, since no crate here reads one; the format is
 //! the kernel's own and small: a version, then (tag, permissions, id) entries in a fixed order.
 //!
 //! One rule holds every change here: only the named user's rights change. Adding an entry means widening the mask, and

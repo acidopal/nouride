@@ -18,6 +18,7 @@ import { registerPreviewRoutes } from "@/modules/web/control/routes/preview.ts";
 import { giveIds, spliceEdits } from "@/modules/web/control/artifact-edit.ts";
 import { attr, elements, tree, wordsOf } from "@/modules/web/control/artifact-html.ts";
 import { headersFor } from "@/modules/web/server.ts";
+import { noteHelperBehind } from "@/service/helper-drift.ts";
 
 const KEY = "sk-live-0123456789abcdef";
 const PAGE = [
@@ -226,6 +227,27 @@ describe("who may open what", () => {
       expect(await answer.text(), path).not.toContain("the daemon's own");
     }
     expect((await admin.get("/preview/artifact?agent=nobody&path=artifacts/shop/index.html")).status).toBe(404);
+  });
+
+  test("a read the helper refused, where boot found the helper behind, says that and the way out, never 'not there'", async () => {
+    // A link is what the daemon's own read refuses, as an older helper refuses a `get` it does not know.
+    symlinkSync(join(folder, "index.html"), join(folder, "linked.html"));
+    const admin = app("admin");
+    const path = "artifacts/shop/linked.html";
+    expect((await admin.get(`/preview/artifact?agent=nova&path=${path}`)).status).toBe(404);
+    noteHelperBehind({ serves: 1, asks: 2 });
+    try {
+      const page = await admin.get(`/preview/artifact?agent=nova&path=${path}`);
+      expect(page.status).toBe(503);
+      expect(await page.text()).toContain("helper on this server is older than Nouride itself");
+      const ids = await admin.post("/artifacts/ids", { agent: "nova", path });
+      expect(ids.status).toBe(503);
+      expect(String(ids.body.plain)).toContain("Whoever runs the server can bring it up to date");
+      // A page that is not there is still that.
+      expect((await admin.get("/preview/artifact?agent=nova&path=artifacts/shop/gone.html")).status).toBe(404);
+    } finally {
+      noteHelperBehind(null);
+    }
   });
 
   test("a viewer opens it but does not edit it", async () => {

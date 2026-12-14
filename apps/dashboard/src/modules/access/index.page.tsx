@@ -16,7 +16,8 @@
  * counted until the page knows which agents are open (`useOpenConnections`): before that, theirs could not be told apart.
  */
 
-import { useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { AgentFilter } from "@/commons/components/agents/AgentFilter";
+import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Lock, Shield } from "lucide-react";
@@ -26,7 +27,6 @@ import { useState } from "react";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
-import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ApprovedTab } from "./approved.tab";
 import { BlockedTab } from "./blocked.tab";
 import { DeniedTab } from "./denied.tab";
@@ -53,7 +53,6 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
   /** One filter for whichever tab is open, in the row that stays at the top of the window. */
   const [query, setQuery] = useState("");
 
-  const orchestrator = useOrchestrator();
   /** The agents open to everyone, and the connections they own: neither is this page's (`/open-agents`). */
   const opened = useOpenConnections();
   const { agentOf, onOpen } = opened;
@@ -127,14 +126,7 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
             tools={
               <>
                 <SearchInput value={query} onChange={setQuery} placeholder="Filter senders" className="w-48" />
-                <SearchSelect
-                  small
-                  label="Agent"
-                  options={[{ value: "", label: "All agents" }, ...agents.map((agent) => ({ value: agent, label: agent === orchestrator ? `♛ ${agent}` : agent }))]}
-                  value={search.agent ?? ""}
-                  onChange={(next) => onSearch({ ...search, agent: next || undefined })}
-                  width={208}
-                />
+                <AgentFilter agents={agents} value={search.agent} onChange={(agent) => onSearch({ ...search, agent })} />
               </>
             }
           >

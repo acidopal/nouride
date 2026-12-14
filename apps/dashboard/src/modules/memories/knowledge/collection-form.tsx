@@ -13,9 +13,11 @@ import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { CollectionInput, KnowledgeCollection, KnowledgeReaders } from "@nouride/wire";
+import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
 import { overPage } from "@/commons/components/ui/OverPage";
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import type { KnowledgeNames } from "./names";
 import { readersLine } from "./words";
 
@@ -98,6 +100,7 @@ function Choose({ checked, label, hint, onChoose, children }: { checked: boolean
 
 export function CollectionForm({ collection, names, admin, onClose, onSaved }: { collection?: KnowledgeCollection; names: KnowledgeNames; admin: boolean; onClose: () => void; onSaved?: (id: string) => void }) {
   const queryClient = useQueryClient();
+  const { pickOf } = useAgentPicks();
   const toast = useToast();
   const making = !collection;
   const start = collection ? choiceOf(collection.readers, names.me) : { choice: "me" as Choice, group: "", people: [] as string[] };
@@ -228,13 +231,7 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
           <legend className="text-base-content/85 mb-1.5 text-xs font-semibold uppercase tracking-wider font-mono">Which agents look in it</legend>
           <Choose checked={agents === null} label="Every agent" onChoose={() => setAgents(null)} />
           <Choose checked={agents !== null} label="Only these agents" onChoose={() => setAgents(agents ?? [])}>
-            <div className="flex flex-wrap gap-1.5">
-              {names.agents.map((agent) => (
-                <Chip key={agent.id} on={agents?.includes(agent.id) ?? false} onToggle={() => setAgents(toggled(agents ?? [], agent.id))}>
-                  {agent.name}
-                </Chip>
-              ))}
-            </div>
+            <AgentMultiSelect label="The agents that look in it" picks={names.agents.map((agent) => pickOf(agent.id))} selected={agents ?? []} onChange={setAgents} none="None yet. Add the agents that should look in it." />
           </Choose>
         </fieldset>
 

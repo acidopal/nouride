@@ -175,7 +175,7 @@ describe("the Brain tab of an agent that works in it", () => {
       if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role: "admin" });
       if (path === "/api/control/agents/coder/cli") return json(cli);
       if (path === "/api/control/agents/coder/cli/profiles") return json({ profiles: [], separate: true, models: [] });
-      if (path === "/api/control/status") return json({ orchestrator: "nouva", agents: [{ id: "coder", displayName: "Coder" }, { id: "nouva", displayName: "Nouva" }], gateways: [] });
+      if (path === "/api/control/status") return json({ orchestrator: "nouva", agents: [{ id: "coder", displayName: "Coder", external: { cli: "codex", profile: "work", name: "Codex" } }, { id: "nouva", displayName: "Nouva" }], gateways: [] });
       if (path === "/api/control/external-clis") return json({ room: { enough: true, bytes: 0, needs: 0 }, clis: [scanned] });
       return json({ error: "not found" }, 404);
     }) as typeof fetch;
@@ -184,9 +184,9 @@ describe("the Brain tab of an agent that works in it", () => {
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const { RouterProvider, createRootRoute, createRoute, createRouter, createMemoryHistory, Outlet } = await import("@tanstack/react-router");
     const { ToastProvider } = await import("@/commons/components/ui/toast");
-    const { default: AgentCliPage } = await import("@/modules/agents/cli.page");
+    const { default: AgentBrainPage } = await import("@/modules/agents/brain.page");
     const routes = createRootRoute({ component: () => React.createElement(Outlet) });
-    const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentCliPage, { agentId: "coder" })) });
+    const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentBrainPage, { agentId: "coder" })) });
     const router = createRouter({ routeTree: routes.addChildren([page]), history: createMemoryHistory({ initialEntries: ["/"] }) });
     const host = dom.document.createElement("div") as unknown as HTMLElement;
     dom.document.body.appendChild(host as never);
@@ -211,7 +211,7 @@ describe("the Brain tab of an agent that works in it", () => {
       if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role: "admin" });
       if (path === "/api/control/agents/coder/cli") return json(CLI);
       if (path === "/api/control/agents/coder/cli/profiles") return json({ profiles: [], separate: true, models: [] });
-      if (path === "/api/control/status") return json({ agents: [{ id: "coder", displayName: "Coder" }], gateways: [] });
+      if (path === "/api/control/status") return json({ agents: [{ id: "coder", displayName: "Coder", external: { cli: "codex", profile: "work", name: "Codex" } }], gateways: [] });
       if (path === "/api/control/external-clis") {
         return json({ room: { enough: true, bytes: 0, needs: 0 }, clis: [{ id: "codex", name: "Codex", command: "codex-acp", installed: true, version: "2.1.0", install: "npm i -g", login: true, standing: { standing: "older", offer: "2.5.0" } }] });
       }
@@ -222,10 +222,10 @@ describe("the Brain tab of an agent that works in it", () => {
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const { RouterProvider, createRootRoute, createRoute, createRouter, createMemoryHistory, Outlet } = await import("@tanstack/react-router");
     const { ToastProvider } = await import("@/commons/components/ui/toast");
-    const { default: AgentCliPage } = await import("@/modules/agents/cli.page");
-    // The tab links to the Models page and folds the Model tab in: a router and a toaster to hold them.
+    const { default: AgentBrainPage } = await import("@/modules/agents/brain.page");
+    // The tab links to the Models page and folds the model form in: a router and a toaster to hold them.
     const routes = createRootRoute({ component: () => React.createElement(Outlet) });
-    const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentCliPage, { agentId: "coder" })) });
+    const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentBrainPage, { agentId: "coder" })) });
     const router = createRouter({ routeTree: routes.addChildren([page]), history: createMemoryHistory({ initialEntries: ["/"] }) });
     const host = dom.document.createElement("div") as unknown as HTMLElement;
     dom.document.body.appendChild(host as never);

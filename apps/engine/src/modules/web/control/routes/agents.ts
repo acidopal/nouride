@@ -18,7 +18,7 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_A_NUMBER, NOT_RUNNING, NOT_SAVED, NO_SETTINGS, notSaved } from "../plain.ts";
 
-/** The two fields an agent's model can be refused for, as its Model tab names them. */
+/** The two fields an agent's model can be refused for, as its Brain tab names them. */
 const MODEL_FIELDS = { provider: "the provider", model: "the model" } as const;
 
 export function registerAgentRoutes(control: ControlApp, deps: ControlDeps): void {

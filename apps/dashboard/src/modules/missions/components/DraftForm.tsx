@@ -10,6 +10,7 @@ import { Pencil, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MissionEdit, MissionView } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
+import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { missionName } from "@/commons/lib/mission-name";
 import { shortId } from "../lib/mission";
@@ -168,15 +169,24 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
         </Field>
       </div>
       <Field label="Starts after" hint="Another mission it waits for: once you start this one, it begins when that one is done. None: it begins at once.">
-        <select className="select select-sm w-full rounded-xl" value={values.after} onChange={(e) => set("after")(e.target.value)} data-after-choice>
-          <option value="">None</option>
-          {values.after && !followable.some((one) => one.id === values.after) && <option value={values.after}>{mission.after?.title ?? shortId(values.after)}</option>}
-          {followable.map((one) => (
-            <option key={one.id} value={one.id}>
-              {missionName(one)} · {shortId(one.id)}
-            </option>
-          ))}
-        </select>
+        <span data-after-choice className="block">
+          <SearchSelect
+            small
+            align="start"
+            className="w-full"
+            label="Starts after"
+            searchLabel="Find a mission"
+            noMatch={(typed) => `No mission called “${typed}”`}
+            options={[
+              { value: "", label: "None" },
+              // The one it follows now, where it is no longer one that can be followed: shown, so the field says what is kept.
+              ...(values.after && !followable.some((one) => one.id === values.after) ? [{ value: values.after, label: mission.after?.title ?? shortId(values.after) }] : []),
+              ...followable.map((one) => ({ value: one.id, label: `${missionName(one)} · ${shortId(one.id)}` })),
+            ]}
+            value={values.after}
+            onChange={set("after")}
+          />
+        </span>
       </Field>
       <GivenFiles hint="Given with its brief: kept in its folder and named in its brief, a picture shown to its first turn. Added and taken away at once." files={inputs} busy={files.isPending || !writable} onAdd={(picked) => files.mutate({ add: picked })} onRemove={(name) => files.mutate({ remove: name })} />
       <ErrorNote error={files.error} />

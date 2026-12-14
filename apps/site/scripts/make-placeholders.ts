@@ -25,7 +25,7 @@ const SLOTS: { name: string; label: string; hint: string; w: number; h: number }
   { name: "dashboard-chat", label: "Dashboard — Chat", hint: "a turn with its live tool steps expanded", w: 1600, h: 900 },
   { name: "dashboard-agents", label: "Dashboard — Agents", hint: "the agent list, with the pairing switch above it", w: 1600, h: 900 },
   { name: "dashboard-agent-files", label: "Agent — Files", hint: "IDENTITY.md / SOUL.md with the markdown preview", w: 1600, h: 900 },
-  { name: "dashboard-agent-model", label: "Agent — Model", hint: "provider profile and model for one agent", w: 1600, h: 900 },
+  { name: "dashboard-agent-brain", label: "Agent — Brain", hint: "how one agent runs: its model, the lighter and the stronger one, each with its effort", w: 1600, h: 900 },
   { name: "dashboard-agent-connections", label: "Agent — Connections", hint: "the bots and numbers this agent answers on", w: 1600, h: 900 },
   { name: "dashboard-skills", label: "Skills Workshop", hint: "the pool, drafts pinned above it, per-agent badges", w: 1600, h: 900 },
   { name: "dashboard-automations", label: "Automations", hint: "the list: what starts each one, its steps, its last run", w: 1600, h: 900 },

@@ -17,6 +17,7 @@
 import type { MissionDetail, MissionView } from "@nouride/wire";
 import { relative } from "@nouride/runtime";
 import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
+import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import type { DraftChange } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -29,11 +30,12 @@ import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
+import { choicePlain } from "../plain.ts";
 import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor, type Things } from "../whose.ts";
 import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
-import { registerMissionModelRoute } from "./mission-model.ts";
+import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
 
 /** Where a mission started from the dashboard reports, when the page names no chat. */
@@ -266,6 +268,43 @@ function said(missions: Missions, verb: string, id: string, by: string, with_: {
   }
 }
 
+/**
+ * A new mission as its body asks for it, each field as the service takes it; who starts it and whose it is are the
+ * caller's to add. Its owner is the account's, wherever it reports; the command line's is nobody's.
+ */
+function startOf(body: Record<string, unknown> & { agent: string; goal: string }, limits: Partial<Mission["limits"]>, chosen: { model?: string; effort?: string }) {
+  const checks = strings(body.checks);
+  return {
+    agentId: body.agent,
+    ...(typeof body.title === "string" && body.title.trim() ? { title: body.title } : {}),
+    goal: body.goal,
+    ...(checks ? { checks } : {}),
+    ...(body.noReview === true ? { review: false as const } : typeof body.review === "string" && body.review.trim() ? { review: body.review } : {}),
+    ...(body.accept === true ? { accept: true } : {}),
+    ...(typeof body.workdir === "string" && body.workdir.trim() ? { workdir: body.workdir.trim() } : {}),
+    ...(typeof body.after === "string" && body.after.trim() ? { after: body.after.trim() } : {}),
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
+    ...(typeof body.brief === "string" && body.brief.trim() ? { brief: body.brief.trim() } : {}),
+    ...chosen,
+    // Saved to the backlog: a draft, which waits there until someone starts it.
+    ...(body.draft === true ? { proposed: true } : {}),
+    gatewayId: typeof body.gatewayId === "string" ? body.gatewayId : LOCAL_GATEWAY_ID,
+    chatId: typeof body.chatId === "string" ? body.chatId : DASHBOARD_MISSIONS_CHAT,
+  };
+}
+
+/**
+ * A model and an effort a new mission's body names for it alone, read before it is made (`missions/choice.ts`): one its
+ * agent's coding CLI does not offer makes no mission, and is said in the page's words. Each left out is not sent on.
+ */
+async function chosenFor(deps: ControlDeps, missions: Missions, agentId: string, body: Record<string, unknown>): Promise<{ model?: string; effort?: string } | { refused: ChoiceRefusal }> {
+  const chosen = { ...(typeof body.model === "string" && body.model.trim() ? { model: body.model } : {}), ...(typeof body.effort === "string" && body.effort.trim() ? { effort: body.effort } : {}) };
+  if (Object.keys(chosen).length === 0) return chosen;
+  await listedFirst(deps, deps.registry.get(agentId));
+  const refused = missions.choiceRefusal(agentId, chosen);
+  return refused ? { refused } : chosen;
+}
+
 export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): void {
   const unavailable = { error: "missions are not run in this process" };
   /** What a route answers for a mission that is not there: also for one that is another person's (`whose.ts`). */
@@ -329,29 +368,12 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     if (!atLeast(principal, "operator")) return c.json({ error: "operator only" }, 403);
     const body = await jsonBody(c);
     if (!body || typeof body.agent !== "string" || typeof body.goal !== "string") return c.json({ error: "send { agent, goal }" }, 400);
-    const checks = strings(body.checks);
     // Its own limits, the ones the form filled: one out of its bounds is refused here, in the page's words.
     const limits = ownLimitsOf(body.limits);
     if ("refused" in limits) return c.json({ error: limits.refused, plain: "The mission was not made. Check the limits you typed for it, and try again." }, 400);
-    const started = missions.start({
-      agentId: body.agent,
-      ...(typeof body.title === "string" && body.title.trim() ? { title: body.title } : {}),
-      goal: body.goal,
-      ...(checks ? { checks } : {}),
-      ...(body.noReview === true ? { review: false as const } : typeof body.review === "string" && body.review.trim() ? { review: body.review } : {}),
-      ...(body.accept === true ? { accept: true } : {}),
-      ...(typeof body.workdir === "string" && body.workdir.trim() ? { workdir: body.workdir.trim() } : {}),
-      ...(typeof body.after === "string" && body.after.trim() ? { after: body.after.trim() } : {}),
-      ...(Object.keys(limits.own).length > 0 ? { limits: limits.own } : {}),
-      ...(typeof body.brief === "string" && body.brief.trim() ? { brief: body.brief.trim() } : {}),
-      // Saved to the backlog: a draft, which waits there until someone starts it.
-      ...(body.draft === true ? { proposed: true } : {}),
-      startedBy: principal.user?.id ?? principal.actor,
-      // The account's, wherever it reports; the command line's is nobody's.
-      owner: principal.user ? `web:${principal.user.id}` : null,
-      gatewayId: typeof body.gatewayId === "string" ? body.gatewayId : LOCAL_GATEWAY_ID,
-      chatId: typeof body.chatId === "string" ? body.chatId : DASHBOARD_MISSIONS_CHAT,
-    });
+    const chosen = await chosenFor(deps, missions, body.agent, body);
+    if ("refused" in chosen) return c.json({ error: choiceRefused(chosen.refused), plain: choicePlain(chosen.refused) }, 400);
+    const started = missions.start({ ...startOf(body as Record<string, unknown> & { agent: string; goal: string }, limits.own, chosen), startedBy: principal.user?.id ?? principal.actor, owner: principal.user ? `web:${principal.user.id}` : null });
     if ("refused" in started) return c.json({ error: started.refused, plain: saysMissionOff(started.refused) ? "This agent's mission tool is off, so it cannot be given a mission. Turn it on in its Tools tab." : "The mission was not started. Check its goal, its checks and its folder, and try again." }, 400);
     deps.audit.record({ action: body.draft === true ? "mission_drafted" : "mission_started", actor: principal.actor, agentId: started.mission.agentId, details: { mission: started.mission.id } });
     // Its brief is in its folder before the page that opens next reads it; one that could not be written is said.

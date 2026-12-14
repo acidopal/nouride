@@ -12,7 +12,7 @@
  */
 
 import type { ChatChoices } from "@nouride/wire";
-import { effortOnCli, effortRefusal, LLM_EFFORTS, pickableEfforts, sessionIdFor, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
+import { effortOnCli, effortRefusal, LLM_EFFORTS, modelNamed, pickableEfforts, sessionIdFor, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { conversationNamed } from "../conversation.ts";
 import { jsonBody } from "../payloads.ts";
@@ -21,8 +21,6 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayOpen, readerOf } from "../whose.ts";
 
 const NOT_THERE = { error: "no such conversation", plain: "That conversation is not there any more." } as const;
-/** A model's name as a provider or a CLI takes it: one word. `/model` takes the first word of what is typed. */
-const MODEL_MAX = 200;
 
 /** What a request asks a conversation to choose: a value, null for the agent's own back, absent for as it is. */
 interface Choice {
@@ -43,14 +41,14 @@ function effortsOf(deps: ControlDeps, agent: LoadedAgent): { offered: string[]; 
 }
 
 /**
- * A request's `model` as `/model` reads one: a name, one word, never checked against a list; null for the agent's own
- * back, which empty, `default` and `reset` also say. A mission's picker reads its choice the same way.
+ * A request's `model` as `/model` reads one (`modelNamed`): a name, one word, never checked against a list; null for
+ * the agent's own back. `/model` takes the first word of what is typed.
  */
-export function modelChoice(value: unknown): { model: string | null } | { error: string; plain: string } {
-  if (value !== null && typeof value !== "string") return { error: "`model` is a model's name, or null for the agent's own", plain: INCOMPLETE };
-  const model = (value ?? "").trim();
-  if (model.length > MODEL_MAX || /\s/.test(model)) return { error: "`model` is one word: a model's name as its provider takes it", plain: "A model's name is one word, with no spaces." };
-  return { model: model === "" || model === "default" || model === "reset" ? null : model };
+function modelChoice(value: unknown): { model: string | null } | { error: string; plain: string } {
+  const read = modelNamed(value);
+  if (!("refused" in read)) return { model: read.model };
+  if (read.refused === "not-text") return { error: "`model` is a model's name, or null for the agent's own", plain: INCOMPLETE };
+  return { error: "`model` is one word: a model's name as its provider takes it", plain: "A model's name is one word, with no spaces." };
 }
 
 /**

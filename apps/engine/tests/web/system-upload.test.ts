@@ -17,6 +17,7 @@ import { runAgentCommandsThrough, writeUnder } from "@nouride/runtime";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { registerSystemRoutes } from "@/modules/web/control/routes/system.ts";
 import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
+import { noteHelperBehind } from "@/service/helper-drift.ts";
 
 const ACCOUNTS = {
   admin: { kind: "user", actor: "gading", role: "admin", user: { id: "u1", username: "gading", displayName: "", role: "admin" } },
@@ -28,6 +29,9 @@ let root: string;
 let app: Hono;
 let as: keyof typeof ACCOUNTS = "admin";
 const audited: { action: string; details?: Record<string, unknown> }[] = [];
+const ROOMY = 64 * 1024 ** 3;
+/** What the route is told is free on the disk; a test sets it, and every test starts with room. */
+let freeBytes: number | null = ROOMY;
 
 const put = (path: string, content = "x") => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -65,12 +69,16 @@ beforeAll(() => {
     missions: { running: () => [] },
     jobs: { list: () => [] },
     audit: { record: (entry: (typeof audited)[number]) => audited.push(entry) },
+    // The test's own disk: the machine's is a 1 GB tmpfs where the daemon runs its commands, and every upload was
+    // refused there as leaving too little free, for a reason that was never the test's.
+    freeDisk: () => freeBytes,
   } as unknown as ControlDeps);
   app = control;
 });
 afterAll(() => rmSync(top, { recursive: true, force: true }));
 beforeEach(() => {
   as = "admin";
+  freeBytes = ROOMY;
   audited.length = 0;
 });
 afterEach(() => runAgentCommandsThrough(null));
@@ -130,6 +138,17 @@ describe("what is refused before a byte is written", () => {
     as = "operator";
     expect((await upload("workspace/shared", "op.txt", "x")).status).toBe(403);
     expect(existsSync(join(root, "workspace/shared/op.txt"))).toBe(false);
+  });
+
+  test("a disk that would be left with under 1 GB free refuses the file (507) and writes nothing; one that cannot be measured is not held against it", async () => {
+    freeBytes = 1024 ** 3 + 2;
+    const refused = await upload("workspace/shared/reports", "big.txt", "abc");
+    expect(refused).toEqual({ status: 507, body: { error: "disk nearly full", reason: "disk", plain: "The disk is nearly full: this file would leave less than 1 GB free." } });
+    expect(names("workspace/shared/reports")).not.toContain("big.txt");
+    // The file's own size counts: one byte fewer fits.
+    expect((await upload("workspace/shared/reports", "fits.txt", "ab")).status).toBe(201);
+    freeBytes = null;
+    expect((await upload("workspace/shared/reports", "unmeasured.txt", "abc")).status).toBe(201);
   });
 });
 
@@ -197,5 +216,20 @@ describe("a body that ends badly", () => {
     const whole = await writeUnder(null, { under: "/x", at: "", name: "through.txt", mode: 0o664, replace: false, maxBytes: 1024 }, new Blob(["all of it"]).stream());
     expect(whole).toEqual({ written: true, bytes: 9 });
     expect(readFileSync(into, "utf8")).toBe("all of it");
+  });
+
+  test("refused by a helper older than this daemon, says that and the way out, never a try again that cannot work", async () => {
+    // An older helper knows no `put --under`: it prints its usage and ends with 2.
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => ["/bin/sh", "-c", "echo usage: nouride-run serve >&2; exit 2"], getUnder: () => [] });
+    expect((await upload("workspace/shared/reports", "old-helper.txt", "x")).body.plain).toContain("Try again");
+    noteHelperBehind({ serves: 1, asks: 2 });
+    try {
+      const answer = await upload("workspace/shared/reports", "old-helper.txt", "x");
+      expect(answer.status).toBe(503);
+      expect(String(answer.body.plain)).toContain("helper on this server is older than Nouride itself");
+      expect(String(answer.body.error)).toContain("Re-run install.sh as root");
+    } finally {
+      noteHelperBehind(null);
+    }
   });
 });

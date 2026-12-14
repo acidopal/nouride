@@ -269,11 +269,8 @@ name nothing has used.
 ## Uninstall
 
 ```bash
-# Linux / Raspberry Pi
-sudo systemctl disable --now nouride
-sudo rm /etc/systemd/system/nouride.service /usr/local/bin/nouride
-sudo systemctl daemon-reload
-sudo rm -rf @@INSTALL_DIR@@          # this deletes your agents and conversations
+# Linux / Raspberry Pi: prints root's commands for what your machine has, and runs none of them
+nouride service uninstall
 
 # macOS
 launchctl unload -w ~/Library/LaunchAgents/tech.nouverse.nouride.plist
@@ -286,9 +283,17 @@ docker compose down
 rm -rf ./nouride
 ```
 
-`/usr/local/bin/nouride` is the small launcher the installer puts on `PATH` (on a Mac, a link, in
-`/usr/local/bin` or `~/.local/bin`). `nouride service
-uninstall` prints the right commands for whichever supervisor you are on.
+On Linux an install is more than its unit. The installer also made, as root: the helper that runs
+each agent's commands as that agent's own user, with its two units; the package service, where you
+turned it on; the launcher on `PATH`; `/etc/nouride`, which holds the secret store's key; the groups
+`nr-agents` and `nr-creds`, a user for each agent, and the service account. `nouride service
+uninstall` reads which of them your machine has and prints the commands in the order that is safe:
+the program first, then, apart, your data (`@@INSTALL_DIR@@`, the key) and the accounts that own it,
+for when you mean to lose those too. Before either, while Nouride still runs, take back the folders
+you gave an agent (`nouride agent folder rm`): the rights its user was given there stay on the
+folder otherwise.
+
+On a Mac, `/usr/local/bin/nouride` (or `~/.local/bin/nouride`) is a link the installer put on `PATH`.
 
 ## Disk, and what grows
 

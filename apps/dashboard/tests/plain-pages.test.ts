@@ -63,7 +63,7 @@ const PAGES: [name: string, path: string][] = [
   ["agents", "/agents"],
   ["agent settings", "/agents/settings"],
   ["an agent's files", "/agents/nouva"],
-  ["an agent's model", "/agents/nouva/model"],
+  ["an agent's brain", "/agents/nouva/brain"],
   ["an agent's connections", "/agents/nouva/gateways"],
   ["an agent's access", "/agents/nouva/access"],
   ["an agent's skills", "/agents/nouva/skills"],

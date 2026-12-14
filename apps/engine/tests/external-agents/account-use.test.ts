@@ -71,6 +71,27 @@ describe("an account's use, asked of its maker", () => {
     expect(asked).toHaveLength(3);
   });
 
+  test("a read refused later keeps what was known, and what a CLI said stays once the CLI has stopped", async () => {
+    // A 429 emptied what Claude Code had said minutes before, and the chat's limit ring went away with it.
+    const options: { shared: string; status?: number; running?: RunningOnAccount[] } = { shared: "tok-shared" };
+    const { uses, asked, later } = harness(options);
+    expect(await uses.of(HTTP, "work")).toEqual({ use: USE, at: NOW });
+    options.status = 429;
+    later(USE_FRESH_MS);
+    expect(await uses.of(HTTP, "work")).toEqual({ use: USE, at: NOW });
+    expect(asked).toHaveLength(2);
+
+    const said: CliUse = { limits: [{ id: "five_hour", label: "5-hour", windows: [{ usedPercent: 51, minutes: 300, resetsAt: NOW + 7_200_000 }] }] };
+    later(60_000);
+    options.running = [{ ask: async () => null, accountUse: { use: said, at: NOW + USE_FRESH_MS + 60_000 } }];
+    expect(uses.known(HTTP, "work")).toEqual({ use: said, at: NOW + USE_FRESH_MS + 60_000, said: true });
+    options.running = [];
+    expect(uses.known(HTTP, "work")).toEqual({ use: said, at: NOW + USE_FRESH_MS + 60_000, said: true });
+    // Its maker is not asked again before five minutes from the last ask: the words kept do not move that.
+    expect(await uses.of(HTTP, "work")).toEqual({ use: said, at: NOW + USE_FRESH_MS + 60_000, said: true });
+    expect(asked).toHaveLength(2);
+  });
+
   test("an agent signed in by itself: its own sign-in file alone, read as that agent, with the headers beside it, never another's", async () => {
     const auth = JSON.stringify({ tokens: { access: "tok-file", account: "acc-9" } });
     const { uses, asked, read } = harness({ shared: "tok-shared", files: { "/agents/kuro/.cli/maker-cli/default/auth.json": auth } });

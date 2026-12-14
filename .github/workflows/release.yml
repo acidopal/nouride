@@ -701,14 +701,77 @@ jobs:
       # The Pro edition assembles, and carries what it says: `build:pro` asserts its plugins are in the bundle.
       - run: bun run build:pro --pro --bundle-only
 
+  # ── What root installs ──────────────────────────────────────────────────────
+  #
+  # The helper that runs each agent's commands as its own user, the templates of the units and the launcher, and the
+  # system packages' half: every tarball's `run/`, with a manifest signed by a key the helper carries
+  # (`scripts/build/root-set.ts`). After an update the helper on an install brings what root installed there to this
+  # set, and only from that signature, so nobody runs the installer as root again for it.
+  #
+  # Made once, here, and packed by every row of `binaries` as it is. This job installs no packages: what it signs is
+  # the helper's own source and its two crates, built by cargo from a lock file, and nothing an install script of one
+  # of the daemon's dependencies could have touched. That is why the key is here and not in `binaries`, where
+  # `bun install` runs. The key signs nothing else: the checksum files have their own, in `sign`.
+  root-set:
+    needs: [guard-visibility]
+    if: ${{ needs.guard-visibility.outputs.binaries != '[]' && github.repository_owner == 'nouverse' }}
+    # runs-on: [self-hosted, build-runner]
+    runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The self-hosted runner keeps its working copy between jobs, submodules and all.
+      - name: Start without the last job's submodules
+        run: if git config --get-regexp '^submodule\.' >/dev/null; then git submodule deinit --force --all; fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # Static musl for both architectures, linked by the toolchain's own `rust-lld` (scripts/build/nouride-run.ts).
+      # The toolchain the escape tests ran on; where this runner has no rustup, the build compiles it in that
+      # toolchain's container instead.
+      - name: Rust targets for nouride-run
+        run: |
+          if command -v rustup >/dev/null 2>&1; then
+            rustup toolchain install 1.99 --profile minimal --target x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+            rustup default 1.99
+          else
+            echo "no rustup here: the build compiles nouride-run in rust:1.99-bookworm"
+          fi
+      - name: Build what root installs
+        run: bun run scripts/build/root-set.ts --out dist/root-set
+      # A missing key fails a release: its installs would take the tarball and never bring root's parts forward, and
+      # say so on every one of them. A rehearsal by dispatch goes on unsigned, as a build of one's own is.
+      - name: Sign it
+        env:
+          ROOT_SET_SIGNING_KEY: ${{ secrets.ROOT_SET_SIGNING_KEY }}
+        run: |
+          error() { printf '::%s::%s\n' error "$*"; }
+          if [ -z "${ROOT_SET_SIGNING_KEY}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              error "ROOT_SET_SIGNING_KEY is not set, and what root installs must be signed: no install's helper takes an unsigned set."
+              exit 1
+            fi
+            echo "no ROOT_SET_SIGNING_KEY here: what root installs is packed unsigned, as a build of one's own is"
+            exit 0
+          fi
+          sh scripts/release/sign-root-set.sh dist/root-set/*/root.manifest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: root-set
+          path: dist/root-set
+          if-no-files-found: error
+          retention-days: 3
+
   # ── Tarballs ────────────────────────────────────────────────────────────────
   binaries:
     permissions:
       contents: write # upload assets to the release
-    needs: [verify, verify-private, guard-visibility]
+    needs: [verify, verify-private, guard-visibility, root-set]
     # `verify` is skipped when ci.yml's passed on this commit; skipped is as good as passed here. And skipped with
     # nothing planned — a dispatch with no SUBMODULE_TOKEN, every row needing it — as an empty matrix fails the job.
-    if: ${{ !cancelled() && needs.guard-visibility.result == 'success' && needs.guard-visibility.outputs.binaries != '[]' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && github.repository_owner == 'nouverse' }}
+    if: ${{ !cancelled() && needs.guard-visibility.result == 'success' && needs.root-set.result == 'success' && needs.guard-visibility.outputs.binaries != '[]' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && github.repository_owner == 'nouverse' }}
     # On the runner CI_RUNNER names, as every job is. GitHub's own runners were tried for this job in 0.7.21's rehearsal
     # and refused to start: this private repository has no Actions minutes to spend ("spending limit"), which is why the
     # whole release moved to the build runner on 2026-10-18.
@@ -806,18 +869,16 @@ jobs:
       # Bun cross-compiles from this one amd64 runner, so there is no emulation
       # here and no arm64 runner to pay for.
       #
-      # And `run/nouride-run` in each, the helper that runs every agent's commands as its own user: static musl for both
-      # architectures, linked by the toolchain's own `rust-lld` (scripts/build/nouride-run.ts). The toolchain the escape
-      # tests ran on; where this runner has no rustup, the build compiles it in that toolchain's container instead.
-      - name: Rust targets for nouride-run
-        run: |
-          if command -v rustup >/dev/null 2>&1; then
-            rustup toolchain install 1.99 --profile minimal --target x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-            rustup default 1.99
-          else
-            echo "no rustup here: the build compiles nouride-run in rust:1.99-bookworm"
-          fi
+      # And `run/` in each: the helper that runs every agent's commands as its own user, and what it brings up to date
+      # itself after an update, as `root-set` built and signed them. Packed as they are, never built again here: this
+      # job ran `bun install`, and what root installs is signed where nothing was installed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: root-set
+          path: dist/root-set
       - run: bun run ${{ matrix.script }} --target ${{ matrix.targets }} ${{ matrix.flags }}
+        env:
+          NOURIDE_ROOT_SET: dist/root-set
 
       # The build prints which variant it is and what that means for the
       # licence. Echoed into the log again so a release audit can read it off

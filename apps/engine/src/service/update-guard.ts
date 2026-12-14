@@ -33,6 +33,11 @@ export const GUARD_STARTS = 3;
  */
 export const SWAPPED = ["nouride", "dashboard", "skills", "frontend", "run", "lib", "config.example.toml"] as const;
 
+/** The install directory as the guard's script may hold it: without what would end its quoting, there or in the unit. */
+export function guardDir(dir: string): string {
+  return dir.replace(/["'$`\\]/g, "");
+}
+
 /**
  * The guard's own logic, as the unit runs it — exported so a test can run the same shell text.
  *
@@ -42,7 +47,7 @@ export const SWAPPED = ["nouride", "dashboard", "skills", "frontend", "run", "li
 export function guardScript(dir: string): string {
   const names = SWAPPED.join(" ");
   return [
-    `d="${dir.replace(/["'$`\\]/g, "")}"`,
+    `d="${guardDir(dir)}"`,
     `p="$d/${PENDING_FILE}"`,
     `[ -f "$p" ] || exit 0`,
     `n=$(( $(cat "$p.attempts" 2>/dev/null || echo 0) + 1 ))`,

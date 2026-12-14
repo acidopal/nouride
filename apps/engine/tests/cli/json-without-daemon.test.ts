@@ -140,7 +140,12 @@ describe("--json without a daemon (D5)", () => {
     const out = mkdtempSync(join(tmpdir(), "nouride-units-"));
     try {
       const written = await cli(["service", "install", "--user", "nouride", "--kind", "systemd", "--dir", out]);
-      expect(written).toMatchObject({ code: 0, answer: { ok: true, data: { helper: [join(out, "nouride-run.socket"), join(out, "nouride-run@.service")] } } });
+      expect(written).toMatchObject({ code: 0, answer: { ok: true, data: { helper: [join(out, "nouride-run.socket"), join(out, "nouride-run@.service")], values: join(out, "nouride.install.conf") } } });
+      // And the values all three were written with, which install.sh keeps as root's: what a later update writes them from.
+      const values = readFileSync(join(out, "nouride.install.conf"), "utf-8");
+      expect(values).toContain(`\ndir=${out}\n`);
+      expect(values.split("\n").find((line) => line.startsWith("serve_args="))).toContain(` --reads ${join(dir, "agents")} --reads ${join(dir, "jobs")} `);
+      expect(values).not.toMatch(/^systemd=/m);
       const service = readFileSync(join(out, "nouride-run@.service"), "utf-8");
       // `.nouride` is the data directory's parent: the folders moved out of it sit beside it (`boot/kept-folders.ts`).
       expect(service).toContain(`--reads ${join(dir, "agents")} --reads ${join(dir, "jobs")} --reads ${join(dir, "attachments")} --reads ${join(dir, "tool-output")}`);

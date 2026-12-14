@@ -50,6 +50,12 @@ export interface StartRequest {
    * person makes themselves. Work that starts with nobody's yes keeps the settings, which are a person's.
    */
   limits?: Partial<Mission["limits"]>;
+  /**
+   * A model and an effort for this mission alone, as sent (`choice.ts` reads them). Each left out is what it takes by
+   * itself: its agent's stronger model, and that model's effort.
+   */
+  model?: string;
+  effort?: string;
   /** The chat conversation the work came from, and the turn there that started it: its task moves into the mission (`carry.ts`). */
   from?: { agentId: string; gatewayId: string; chatId: string; turnId?: string };
 }

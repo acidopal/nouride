@@ -23,17 +23,13 @@ function fields(): { file: string; tag: string }[] {
   });
 }
 
-/** The fields that suggest models: a provider's, a coding CLI's. */
+/** The fields that suggest models: a provider's, a coding CLI's. Model tiers, a chat's choice and a mission's model draw `ModelEffort`, which holds theirs. */
 const MODEL_FIELDS = [
-  "modules/agents/cli.page.tsx",
-  "modules/agents/model.page.tsx",
-  "modules/agents/components/AgentModelTiers.tsx",
+  "commons/components/models/ModelEffort.tsx",
   "modules/agents/components/NewAgentForm.tsx",
   "modules/agents/components/AgentFallbacks.tsx",
-  "modules/models/components/ModelTiers.tsx",
-  "modules/memories/model-field.tsx",
+  "commons/components/models/ModelField.tsx",
   "modules/setup/AgentStep.tsx",
-  "commons/components/chat/ChatChoice.tsx",
 ];
 
 describe("a field that suggests", () => {

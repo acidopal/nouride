@@ -18,6 +18,7 @@ import { offeredProfiles } from "@/commons/lib/bundled-gateway";
 import { chatModels } from "@/commons/lib/model-kind";
 import { CliWay, type ChosenCli } from "@/commons/components/agents/CliWay";
 import { Combobox } from "@/commons/components/ui/Combobox";
+import { ProviderSelect } from "@/commons/components/providers/ProviderSelect";
 import { overPage } from "@/commons/components/ui/OverPage";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -66,8 +67,8 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
       void queryClient.invalidateQueries();
       saved(answer, `${name} is answered by ${toWords(next)}`, "From its next message.");
       onClose();
-      // Its page for what answers it now: a coding app's is Brain, a model's is Model.
-      await navigate({ to: next.kind === "cli" ? "/agents/$agentId/cli" : "/agents/$agentId/model", params: { agentId: agent.id } });
+      // Its Brain tab, which shows what answers it now.
+      await navigate({ to: "/agents/$agentId/brain", params: { agentId: agent.id } });
     },
   });
 
@@ -204,21 +205,14 @@ function ModelStep({ agent, onReady }: { agent: AgentSummary; onReady: (provider
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Provider">
-          <select
-            className="select w-full rounded-xl text-sm"
-            aria-label="Provider"
+          <ProviderSelect
+            profiles={profiles.map((one) => ({ name: one.name }))}
             value={currentProvider}
-            onChange={(event) => {
-              setProvider(event.target.value);
+            onChange={(next) => {
+              setProvider(next);
               setModel(null);
             }}
-          >
-            {profiles.map((one) => (
-              <option key={one.name} value={one.name}>
-                {one.name}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         <Field label="Model Name" hint="Search or enter a model name this provider takes.">
           <Combobox options={list.data?.ok ? chatModels(list.data.models) : []} loading={list.isLoading} value={currentModel} onChange={setModel} listOnPress={wide} />

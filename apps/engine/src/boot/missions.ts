@@ -8,7 +8,7 @@
 import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, whichBinary, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import { contained, createLogger, newId, type GlobalConfig, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
-import { sessionIdFor } from "@nouride/shared";
+import { sessionIdFor, type SessionKey } from "@nouride/shared";
 import { deliveryPorts } from "./mission-delivery.ts";
 import { givenFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import type { Notifier } from "@/commons/notify.ts";
@@ -31,6 +31,7 @@ import { missionLeft } from "./mission-left.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { toldBy } from "@/modules/missions/types.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
+import type { MissionChoice, Offered } from "@/modules/missions/choice.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
 import { atOnceBy, type Machine } from "@/commons/machine.ts";
@@ -184,8 +185,10 @@ interface MissionsLate {
   spent: (sessionId: string, since: number) => number;
   /** Tokens its helpers spent since a moment (0.8.7). */
   helpers: (sessionId: string, since: number) => number;
-  /** The model chosen for a conversation, a mission's by a person on its page: `equip` reads it before the tier. */
-  chosen: (sessionId: string) => string | undefined;
+  /** The model and the effort chosen for a conversation, a mission's own: its turns read them before the tier. `onCli`: a coding CLI answers it. */
+  chosen: (sessionId: string, onCli: boolean) => { model?: string; effort?: string };
+  /** A choice kept on a conversation, as a chat's picker keeps one (`Pipeline.chooseInChat`). */
+  choose: (key: SessionKey, choice: MissionChoice) => void;
   /** A conversation's files as `attachment_read` finds and opens them: what a draft is given by ref. */
   files: GivenFiles | undefined;
 }
@@ -217,6 +220,8 @@ export function buildMissions(params: {
   cliSpentNow?: (agentId: string, gatewayId: string, chatId: string) => number;
   /** The coding CLI that answers an agent, as a conversation of its meets it: its name, the model it opens on, one its session kept. */
   cliWorksOn?: (agentId: string, gatewayId: string, chatId: string) => WorksOnCli | null;
+  /** The models and the efforts an agent's coding CLI offers, as last listed (`ExternalAgents.models`, `.efforts`). */
+  cliOffered?: (agentId: string) => Offered;
   /** What a person last wrote in a chat (`TurnStore.lastSaid`). */
   lastSaid?: (gatewayId: string, chatId: string, senderId: string) => string | null;
   /** When a turn started (`TurnStore.get`). */
@@ -347,7 +352,9 @@ export function buildMissions(params: {
       noted(mission, text, true);
     },
     queueTurn: (envelope) => late?.queueTurn(envelope) ?? false,
-    worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null, chosen: (agentId, missionId) => late?.chosen(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId })) }),
+    worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null, chosen: (agentId, missionId) => late?.chosen(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId }), params.registry.get(agentId)?.config.external !== undefined) ?? {} }),
+    choose: (mission, choice) => late?.choose({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }, choice),
+    offered: (agentId) => params.cliOffered?.(agentId) ?? { models: [], efforts: [] },
     stopTurn: (mission) => late?.cancelTurn(mission.agentId, mission.id),
     ...wordsIntoTurn(() => late),
     branchRefusal: async ({ agentId, workdir, branch }) => {
@@ -529,7 +536,8 @@ export function buildMissions(params: {
         helper: pipeline.subagentRunner(),
         spent: (sessionId, since) => ((spent) => spent.inputTokens + spent.outputTokens)(usage.forSession(sessionId, since)),
         helpers: (sessionId, since) => usage.helperTokens(sessionId, since),
-        chosen: (sessionId) => pipeline.chatChoice(sessionId).model,
+        chosen: (sessionId, onCli) => pipeline.chatChoice(sessionId, onCli),
+        choose: (key, choice) => pipeline.chooseInChat(key, choice),
         files: pipeline.attachmentReader(),
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).

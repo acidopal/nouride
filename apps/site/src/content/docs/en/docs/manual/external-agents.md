@@ -142,7 +142,7 @@ the CLIs the box has, then the **account** it answers with. Making an agent is a
 New Agent disabled. From a terminal, `nouride agent external <id> <cli>` turns an agent that exists into an external
 one, and `nouride agent internal <id>` gives it back to its model.
 
-In the dashboard, **Answered by** at the top of an agent's **Model** or **Brain** tab says what answers it, and
+In the dashboard, **Answered by** at the top of an agent's **Brain** tab says what answers it, and
 **Change** moves it, for an admin (0.8.50): from a model to a coding app, from one coding app to another, or back to a
 model. It is three steps. Which kind; then which one, where a coding app is installed and signed in on the spot as in
 the setup, or a provider and a model are picked; then what will change, before **Switch**. Its chats, memory, files
@@ -258,6 +258,17 @@ while it works, where it says it, and says so. Where nothing says it, the accoun
 is not known**. An account signed in on this page is read once, with its own sign-in, for every agent on it
 (0.8.50). An agent that signed in by itself, in a terminal, has its own use shown under its name.
 
+**In the chat** (0.8.65), a ring beside the model in the header of a chat with an agent on a coding CLI shows a
+limit of the account it answers with now: its shortest that holds for the agent's model (the five-hour one where
+there is one, else the weekly), or a longer one once that is used up. A limit only one model has, such as Claude's
+weekly Fable limit, counts while the agent runs on that model. The share is written inside the ring, on a phone as on
+a wide window. Lavender, amber from 80%, and red once it is full, when a wide window writes beside it the time it starts
+again ("until 21:00").
+Press it for that account's limits, each with its bar, and, where the agent has more than one account, the ones it
+goes on with in their order, each ready with its share or full until a time. The accounts are changed on its
+**Brain** tab, linked there. An agent on a model has no ring, and neither has a member who may not see the accounts.
+It reads what this page reads, so it asks a maker no more often.
+
 | CLI | What is shown |
 |---|---|
 | Claude Code | Its five-hour and weekly limits, and a model's own weekly limit where it has one |
@@ -319,7 +330,7 @@ by the CLI's name, "left running" and its line (0.8.64; see [what an agent has r
 what came of it arrives as the agent's own message. A mission's turn waits for such helpers instead. If you write first, it comes before the answer to your message. If
 Nouride is stopped at once or crashes while such a command runs, the agent says so after the restart.
 
-An external agent's **Brain** tab, in place of the Model tab, holds its CLI, the account it answers with (**In use**;
+An external agent's **Brain** tab holds its CLI, the account it answers with (**In use**;
 another is picked with **Use for …**), and what is set in `[external]` in its `config.toml`:
 
 - **Model**: as the CLI names it; the field lists the models the CLI offered once a session has opened. Empty is the
@@ -332,6 +343,11 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
   did before. Where the CLI is its only model, the agent is told its three in its instruction file once one is named,
   in the words an agent on a model reads; a conversation already going keeps its session and reads them when its next
   one opens.
+- **Effort**, under each of the three (0.8.65): how long that model thinks, picked from the levels the CLI offers for
+  the model it is on. Under **Model** it is the agent's one effort (`[llm] effort`), and its first chip, **Default**,
+  follows the one set for every agent. Under the lighter and the stronger model it is that tier's own
+  (`[llm] small_effort`, `high_effort`), and its first chip, **Same as Effort**, follows the agent's. A level the CLI
+  does not offer is dimmed, and saving one for a tier is refused with the ones it does offer.
 - **What it may do without asking**: one of three presets, each the CLI's own mode:
 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |

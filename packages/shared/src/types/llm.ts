@@ -227,6 +227,21 @@ export function effortRefusal(level: string, offered: readonly string[]): "no-le
   return offered.length > 0 ? "not-offered" : null;
 }
 
+/** A model's name as a provider or a coding CLI takes it: one word, and no longer than any of them writes one. */
+const MODEL_NAME_MAX = 200;
+
+/**
+ * A model named for one conversation, as `/model`, a chat's picker and a mission read one: a name, one word, never
+ * checked against a list here (a wrong one meets its provider's own answer at the next message); null for the agent's
+ * own back, which empty, `default` and `reset` also say. Or why it is no name: not text at all, or not one word.
+ */
+export function modelNamed(value: unknown): { model: string | null } | { refused: "not-text" | "not-one-word" } {
+  if (value !== null && typeof value !== "string") return { refused: "not-text" };
+  const model = (value ?? "").trim();
+  if (model.length > MODEL_NAME_MAX || /\s/.test(model)) return { refused: "not-one-word" };
+  return { model: model === "" || model === "default" || model === "reset" ? null : model };
+}
+
 /**
  * The words that are never a level, whatever a CLI calls one of its own: Nouride reads them as "no level of its own"
  * and as `/effort`'s verbs. Claude Code offers an effort it names `default`, seen on a live install: taken as a level

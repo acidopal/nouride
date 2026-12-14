@@ -19,6 +19,7 @@ import { buttonsFor } from "./actions.ts";
 import { Asking, type Asked } from "./asking.ts";
 import { briefOf, sendBrief, StartBriefs } from "./brief-sent.ts";
 import { Checking, type Reviewing } from "./checking.ts";
+import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
 import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst, failuresAfter, limitReached, limitsNear, openInSameRepository, planSignature, stepsDone, type LimitsInForce, type MissionLimit, type Unsettled } from "./decide.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
@@ -173,6 +174,10 @@ export class Missions implements TurnShaper {
 
   /** The model its work runs on, as its start notice and its page say it (`works-on.ts`); null where the daemon cannot say. */
   worksOn = (mission: Mission) => this.deps.worksOn?.(mission) ?? null;
+  /** A model and an effort for one mission, from its page or its agent's `edit`: kept, or why not (`choice.ts`). */
+  choose = (mission: Mission, raw: { model?: unknown; effort?: unknown }) => keepChoice(this.deps, mission, raw);
+  /** Why a choice sent with a new mission is none, before anything is made; null where it is one. */
+  choiceRefusal = (agentId: string, raw: { model?: unknown; effort?: unknown }) => choiceRefusal(this.deps, agentId, raw);
 
   /**
    * An agent's missions, for its status: at work (queued, running, checking, or waiting to try its model again by
@@ -238,9 +243,12 @@ export class Missions implements TurnShaper {
   start(request: StartRequest): { mission: Mission; queued?: string; drafted?: Promise<string | null> } | { refused: string } {
     const refused = startRefusal(request, { exists: this.deps.agents.exists, ...(this.deps.agents.missionOff ? { missionOff: this.deps.agents.missionOff } : {}), store: this.deps.store, now: this.now(), ...(this.deps.checkRefusal ? { checkRefusal: this.deps.checkRefusal } : {}), ...(this.deps.readBrief ? { readBrief: this.deps.readBrief } : {}) });
     if (refused) return { refused };
+    const chosen = choiceAtStart(this.deps, request);
+    if ("refused" in chosen) return chosen;
     const id = MissionStore.newId();
     const mission = newMission(request, { id, settings: this.deps.settings(), privateDir: this.deps.agents.privateDir(request.agentId), now: this.now() });
     this.deps.store.save(mission);
+    chosen.keep(mission);
     log.info("mission created", { mission: id, agent_id: mission.agentId, by: request.byAgent ?? request.startedBy, proposed: request.proposed === true });
     // The chat's task goes with the work, when the same agent's chat started it.
     if (request.from && request.from.agentId === mission.agentId && this.deps.notes) {

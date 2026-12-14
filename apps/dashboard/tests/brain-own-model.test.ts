@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentCli, AgentSummary } from "@nouride/wire";
 import { nougateStanding } from "../src/modules/agents/components/NougateStanding.tsx";
-import { answer, press, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dropdown, press, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -45,13 +45,13 @@ describe("where Nougate stands among the providers", () => {
 describe("Free in its folder, as the server it runs on makes it", () => {
   test("held to its folder where each agent is its own user; said as free of the folder where the agents share one", async () => {
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain()) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => free(host) !== "", 3_000, "the presets");
       expect(free(host)).toBe("Works without asking inside its own folder.");
       expect(text(host)).not.toContain("asks as Risky does");
     });
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain({ sharesUser: true } as Partial<AgentCli>)) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => free(host) !== "", 3_000, "the presets");
       expect(free(host)).toBe("Works without asking. On this server it is not held to its folder: it can do anything Nouride can.");
       // It can be picked there: nothing is switched off.
@@ -64,24 +64,24 @@ describe("its coding app's models, on the Brain tab", () => {
   test("while the app is being asked the field says so, where it said to sign in a profile that was signed in; then it lists them", async () => {
     // An agent just moved to another coding app has no list yet, and its app is asked at once: a few seconds.
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain()), "/agents/nouva/cli/profiles": { status: 200, body: {}, hold: true } });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => text(host).includes("Asking Claude Code for its models…"), 3_000, "the field, while its app is asked");
       expect(text(host)).not.toContain("lists its models here once a profile is signed in");
     });
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain()), "/agents/nouva/cli/profiles": ok({ profiles: [{ name: "default", inUse: true, signedIn: true, reason: null }], separate: false, models: [{ value: "sonnet", name: "Sonnet 5.5" }] }) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => text(host).includes("One Claude Code offers, or another name it takes."), 3_000, "its models listed");
       expect(text(host)).not.toContain("Asking Claude Code for its models");
     });
     // A list it already has is shown while its app is asked again: the field does not go back to "asking".
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain({ models: [{ value: "sonnet" }] } as Partial<AgentCli>)), "/agents/nouva/cli/profiles": { status: 200, body: {}, hold: true } });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => text(host).includes("One Claude Code offers, or another name it takes."), 3_000, "the list it has");
       expect(text(host)).not.toContain("Asking Claude Code for its models");
     });
     // Asked and with none to list (signed out): what it needs is said, as before.
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain()) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => text(host).includes("Claude Code lists its models here once a profile is signed in."), 3_000, "what it needs");
     });
   });
@@ -92,7 +92,7 @@ describe("an agent on a coding app with no model of its own", () => {
   const drawn = async (list: unknown[], more: Partial<AgentCli> = { noModel: true } as Partial<AgentCli>) => {
     let out: unknown[] = [];
     answer({ "/status": status({ ...ON_CLAUDE, provider: "", model: "" }), ...page(brain(more)), "/providers": providers(list) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => card(host) !== null || text(host).includes("Nouride's own model for"), 3_000, "the foot of the tab");
       const section = card(host)?.closest("section, div.card, [class*=rounded]") ?? null;
       out = [card(host)?.dataset.noOwnModel ?? null, links(card(host)), text(host).includes("Nouride's own model for"), text(host).includes("a guess"), text(host).includes("Model Tiers"), text(section).slice(0, 400)];
@@ -126,7 +126,7 @@ describe("an agent on a coding app with no model of its own", () => {
 
   test("one that has a model keeps its settings whatever the providers are", async () => {
     answer({ "/status": status({ ...ON_CLAUDE }), ...page(brain()), "/providers": providers(nougate("off")) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => text(host).includes("Nouride's own model for"), 3_000, "its own model");
       expect(card(host)).toBeNull();
     });
@@ -134,25 +134,26 @@ describe("an agent on a coding app with no model of its own", () => {
 });
 
 describe("a provider picker that leaves Nougate out", () => {
-  test("says why under it, on an agent's Model tab and under its fallbacks once one is added; nothing where Nougate can answer", async () => {
+  test("says why under it, on an agent's Brain tab and under its fallbacks once one is added; nothing where Nougate can answer", async () => {
     answer({ "/providers": providers([...nougate("no-account"), provider("test")]) });
-    await renderPage("/agents/nouva/model", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => host.querySelector("[data-nougate-hidden]") !== null, 3_000, "the note");
       const notes = () => [...host.querySelectorAll<HTMLElement>("[data-nougate-hidden]")];
       expect(notes().map((note) => [note.dataset.nougateHidden, text(note), links(note)])).toEqual([["no-account", "Nougate is not in this list: it is on, with no account signed in to it yet. Sign in to Nougate", [["Sign in to Nougate", "/dashboard/llm-gateway"]]]]);
       // The picker itself offers what can answer.
-      expect([...host.querySelector<HTMLSelectElement>("select")!.options].map((option) => option.value)).toEqual(["test"]);
+      expect(await dropdown(host, "Provider").open()).toEqual(["test"]);
       press(host, "Add fallback");
       await eventually(() => notes().length === 2, 2_000, "the note under the fallbacks");
     });
     answer({ "/providers": providers([...nougate("off"), provider("test")]) });
-    await renderPage("/agents/nouva/model", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => host.querySelector("[data-nougate-hidden]") !== null, 3_000, "the note");
       expect(text(host.querySelector("[data-nougate-hidden]"))).toBe("Nougate is not in this list: it is turned off. Turn on Nougate");
     });
     answer({ "/providers": providers([...nougate("ready"), provider("test")]) });
-    await renderPage("/agents/nouva/model", async (host) => {
-      await eventually(() => host.querySelector("select") !== null && host.querySelector<HTMLSelectElement>("select")!.options.length === 3, 3_000, "the providers");
+    await renderPage("/agents/nouva/brain", async (host) => {
+      await eventually(() => dropdown(host, "Provider").button() !== undefined, 3_000, "the provider picker");
+      expect((await dropdown(host, "Provider").open()).length).toBe(3);
       expect(host.querySelector("[data-nougate-hidden]")).toBeNull();
     });
   });

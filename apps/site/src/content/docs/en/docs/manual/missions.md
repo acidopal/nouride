@@ -234,16 +234,27 @@ model is set, `high` is the agent's own model, and a mission runs as it did befo
 its chats stay on **Model**. Where the CLI cannot switch a session (it offers no model to pick, or refuses the name),
 the mission works on the agent's own model, and its page says so.
 
-A stronger model costs more, so the start notice and the mission's page name the model. The checks, the reviewer and
+A mission thinks at its stronger model's effort (0.8.64): the agent's own `high_effort`, else the one set for every
+agent, else the agent's own effort.
+
+A stronger model costs more, so the start notice and the mission's page name the model, with the effort after it
+where one is asked for ("Works on Opus 5.5 at xhigh"). The checks, the reviewer and
 the helpers a mission starts keep their own tiers: the reviewer is on `high` by its own rule, and a helper runs on the
 tier it was started on.
 
-You can pick another model for one mission (0.8.64): **Change** beside the model on its page, while it is a draft and
-while it is open. For an agent on a model, a name from its provider's list or one you type; for an agent on a coding
-CLI, one of the models that CLI offers. **Back to what it takes by itself** undoes it. The pick is that mission's alone:
-the agent's chats and its other missions keep theirs. A draft starts on it; a mission at work takes it from its next
-turn, and the turn at work ends on the model it began on. Its page and its start notice say "chosen for this mission".
-A pick goes when what answers the agent is changed, and an ended mission's model is not changed.
+You can pick another model for one mission (0.8.64), and another effort (0.8.65): **Change** beside the model on its
+page, while it is a draft and while it is open. For an agent on a model, a name from its provider's list or one you
+type, and any of the five levels; for an agent on a coding CLI, one of the models and one of the levels that CLI
+offers. **Back to what it takes by itself** undoes the model, and the effort's first chip, **Its own**, undoes the
+effort. The pick is that mission's alone: the agent's chats and its other missions keep theirs. A draft starts on it;
+a mission at work takes it from its next turn, and the turn at work ends on what it began with. Its page and its
+start notice say "chosen for this mission". A pick goes when what answers the agent is changed, and an ended
+mission's model is not changed.
+
+The same two can be picked as the mission is made (0.8.65). **Missions → New mission** has a **Model** field and its
+**Effort** chips under the agent, offered from that agent's provider or coding CLI; left alone, the mission takes the
+agent's stronger model and that model's effort. An agent that drafts a mission for you can name them too, when you
+ask for it ("run it on the big model, thinking hard"), and change them on its draft before you start it.
 
 ## How it stays on track
 

@@ -1,6 +1,6 @@
 /**
- * The model tiers (0.8.0) as the dashboard sets them: the install's `model`, `small_model` and `high_model`, each
- * helper key's tier — the install's settings — and one agent's own pair, in its pack.
+ * The model tiers (0.8.0) as the dashboard sets them: the install's `model`, `small_model` and `high_model` with the
+ * effort each works at, each helper key's tier — the install's settings — and one agent's own pair, in its pack.
  *
  * A helper key holds a model id, a tier's name, or nothing: nothing is the agent's own model, as every helper had before
  * tiers. `pass_model` is the one with a partner: a model id is on `pass_provider`'s profile, and a tier is each agent's
@@ -10,13 +10,20 @@
  * changes that in place (`config/follow.ts`); an agent's pair is in its pack, which the write reloads.
  */
 
-import { createLogger, isModelTier, MODEL_TIERS } from "@nouride/shared";
+import { createLogger, isLlmEffort, isModelTier, LLM_EFFORTS, MODEL_TIERS } from "@nouride/shared";
 import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { editConfigFile } from "./file.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
 
 const log = createLogger("settings");
+
+/**
+ * The effort each of the three works at, for an agent that names none of its own: `[llm.defaults] effort`, and the two
+ * tiers'. Empty is unset: the provider's own for `effort`, and for a tier the agent's own effort (`tierEffort`).
+ */
+const EFFORTS = { effort: "effort", smallEffort: "small_effort", highEffort: "high_effort" } as const;
+type Effort = keyof typeof EFFORTS;
 
 /** Each helper key a tier may be named in: where it is written, and its name in the view. */
 const HELPERS = {
@@ -30,17 +37,17 @@ type Helper = keyof typeof HELPERS;
 
 export interface ModelTiersView {
   /** `[llm.defaults]`: the provider the install's tiers are on, and the three models. Empty is unset: `model`. */
-  defaults: { provider: string; model: string; smallModel: string; highModel: string };
+  defaults: { provider: string; model: string; smallModel: string; highModel: string } & Record<Effort, string>;
   /** Each helper key as written: a model id, `small`/`default`/`high`, or empty for the agent's own. */
   helpers: Record<Helper, string>;
   /** `[memory] pass_provider`, beside `pass_model` — set only with a model id. */
   passProvider: string;
 }
 
-export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<Helper, string>>;
+export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<Effort, string> & Record<Helper, string>>;
 
 /** A field of the tiers' form, or of an agent's pair and their efforts: what a refusal names (0.8.23). */
-export type TierField = keyof Required<ModelTiersPatch> | "smallEffort" | "highEffort";
+export type TierField = keyof Required<ModelTiersPatch>;
 
 export function modelTiers(deps: Pick<SettingsDeps, "config">): ModelTiersView {
   const { config } = deps;
@@ -50,6 +57,9 @@ export function modelTiers(deps: Pick<SettingsDeps, "config">): ModelTiersView {
       model: config.llm.defaults.model,
       smallModel: config.llm.defaults.smallModel ?? "",
       highModel: config.llm.defaults.highModel ?? "",
+      effort: config.llm.defaults.effort ?? "",
+      smallEffort: config.llm.defaults.smallEffort ?? "",
+      highEffort: config.llm.defaults.highEffort ?? "",
     },
     helpers: {
       summaryModel: config.llm.context.summaryModel ?? "",
@@ -76,6 +86,10 @@ export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTi
       const value = patch[field];
       if (value !== undefined) text = value ? upsertTomlTable(text, "llm.defaults", { [key]: value }) : removeTomlKey(text, "llm.defaults", key);
     }
+    for (const field of Object.keys(EFFORTS) as Effort[]) {
+      const value = patch[field];
+      if (value !== undefined) text = value ? upsertTomlTable(text, "llm.defaults", { [EFFORTS[field]]: value }) : removeTomlKey(text, "llm.defaults", EFFORTS[field]);
+    }
     for (const helper of Object.keys(HELPERS) as Helper[]) {
       const value = patch[helper];
       if (value === undefined) continue;
@@ -96,8 +110,13 @@ export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTi
 /** Why a patch cannot be saved, and the field it is about where it is one the form has. */
 function refusal(patch: ModelTiersPatch, passProvider: string): { error: string; field?: TierField } | null {
   for (const [field, value] of Object.entries(patch)) {
-    if (field !== "model" && field !== "smallModel" && field !== "highModel" && !(field in HELPERS)) return { error: `unknown setting "${field}"` };
+    if (field !== "model" && field !== "smallModel" && field !== "highModel" && !(field in HELPERS) && !(field in EFFORTS)) return { error: `unknown setting "${field}"` };
     if (typeof value !== "string") return { field: field as TierField, error: `${field} must be text: a model, ${MODEL_TIERS.join(", ")}, or empty` };
+  }
+  // A level every provider reads, or empty for none: any other word would go out with every request and fail each one.
+  for (const field of Object.keys(EFFORTS) as Effort[]) {
+    const value = patch[field];
+    if (value !== undefined && value !== "" && !isLlmEffort(value)) return { field, error: `${EFFORTS[field]} is one of ${LLM_EFFORTS.join(", ")}, or empty for none` };
   }
   // Every agent that names no model of its own runs on it: empty, none of them would load.
   if (patch.model === "") return { field: "model", error: "the default model cannot be empty: every agent that names no model of its own runs on it" };

@@ -35,6 +35,8 @@ const route = (host: HTMLElement) => [...dialog(host)!.querySelectorAll("[data-c
 const notes = (host: HTMLElement) => [...dialog(host)!.querySelectorAll("[data-check] > div p")].map((line) => text(line));
 /** Where the step leads when there is nothing to pick: each link's words and address. */
 const ways = (host: HTMLElement) => [...dialog(host)!.querySelectorAll<HTMLAnchorElement>("[data-no-provider] a")].map((link) => [text(link), link.getAttribute("href")]);
+/** The provider the step has picked, read from its dropdown's button; null while the step is not drawn. */
+const provider = (host: HTMLElement) => dialog(host)?.querySelector('button[aria-haspopup="listbox"][aria-label^="Provider: "]')?.getAttribute("aria-label")?.slice("Provider: ".length) ?? null;
 const stepSaid = (host: HTMLElement) => text(dialog(host)?.querySelector("[data-step]"));
 const open = async (host: HTMLElement) => {
   await eventually(() => host.querySelector("[data-answered-by]") !== null, 3_000, "the card");
@@ -70,7 +72,7 @@ describe("changing what answers an agent", () => {
     answer({ ...CLIS, ...BRAIN_PAGE });
     const record = recordPosts({ "/agents/nouva/answered-by": ok({ ok: true }) });
     try {
-      await renderPage("/agents/nouva/model", async (host, app) => {
+      await renderPage("/agents/nouva/brain", async (host, app) => {
         await eventually(() => host.querySelector("[data-answered-by]") !== null, 3_000, "the card");
         expect(card(host)).toEqual(["test-model on test", ["Change"]]);
         // What a chat of its read of what answers it, a moment ago: still held by the page.
@@ -103,7 +105,7 @@ describe("changing what answers an agent", () => {
         expect(notes(host)).toEqual(["Stays: its chats, its memory, its files and its skills.", "Claude Code starts its own sessions from nothing, on its own model until you pick one on the Brain tab."]);
         expect(sent(record)).toEqual([]);
         inDialog(host, "Switch")!.click();
-        await eventually(() => sent(record).length > 0 && app.location() === "/agents/nouva/cli", 3_000, "switched, and on its Brain tab");
+        await eventually(() => sent(record).length > 0 && app.location() === "/agents/nouva/brain", 3_000, "switched, and on its Brain tab");
         await eventually(() => dialog(host) === null || dialog(host)!.closest("[data-leaving]") !== null, 2_000, "the dialog closed");
         // And its chats read again what answers it: their head named the one before until the page was loaded again.
         expect(app.queryClient.getQueryState(chat)?.isInvalidated).toBe(true);
@@ -119,7 +121,7 @@ describe("changing what answers an agent", () => {
     answer({ "/status": status(ON_CLAUDE), ...CLIS, "/cli-accounts": ok({ clis: [CODEX, CLAUDE] }), ...BRAIN_PAGE });
     const record = recordPosts({ "/agents/nouva/answered-by": ok({ ok: true }) });
     try {
-      await renderPage("/agents/nouva/cli", async (host) => {
+      await renderPage("/agents/nouva/brain", async (host) => {
         await eventually(() => host.querySelector("[data-answered-by]") !== null, 3_000, "the card");
         expect(card(host)).toEqual(['Claude Code, account "default"', ["Change"]]);
         await open(host);
@@ -158,7 +160,7 @@ describe("changing what answers an agent", () => {
   test("a coding app Nouride cannot set to ask before a command says so beside it", async () => {
     const GROK = cli("grok", "Grok Build", [{ name: "default", signedIn: true, agents: [] }]);
     answer({ "/status": ok({ ...(STATUS as object), orchestrator: null }), ...CLIS, "/cli-accounts": ok({ clis: [{ ...CLAUDE, asks: true }, GROK] }), "/external-clis/grok/job": ok({ job: null }), ...BRAIN_PAGE });
-    await renderPage("/agents/nouva/model", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await open(host);
       dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A coding app"]')!.click();
       await eventually(() => dialog(host)!.querySelector('[data-cli-choice="grok"]') !== null, 3_000, "the coding apps");
@@ -172,12 +174,12 @@ describe("changing what answers an agent", () => {
     answer({ "/status": status({ ...ON_CLAUDE, provider: "", model: "" }), ...CLIS, ...BRAIN_PAGE, ...GATE });
     const record = recordPosts({ "/agents/nouva/answered-by": ok({ ok: true }), "/agents/nouva/model": ok({ ok: true }) });
     try {
-      await renderPage("/agents/nouva/cli", async (host, app) => {
+      await renderPage("/agents/nouva/brain", async (host, app) => {
         await open(host);
         dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A model"]')!.click();
-        await eventually(() => dialog(host)!.querySelector('select[aria-label="Provider"]') !== null, 3_000, "the provider");
+        await eventually(() => provider(host) !== null, 3_000, "the provider");
         expect(stepSaid(host)).toBe("Step 2 of 3 · Which model?");
-        expect(dialog(host)!.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!.value).toBe("gate");
+        expect(provider(host)).toBe("gate");
         // No model named yet: nothing to go on with.
         expect(inDialog(host, "Continue")!.disabled).toBe(true);
         typeIn(dialog(host)!.querySelector<HTMLInputElement>('input[role="combobox"]')!, "model-two");
@@ -187,7 +189,7 @@ describe("changing what answers an agent", () => {
         expect(route(host)).toEqual(['Claude Code, account "default"', "model-two on gate"]);
         expect(notes(host)).toEqual(["Stays: its chats, its memory, its files and its skills.", "Not carried over: what Claude Code itself remembered of its sessions."]);
         inDialog(host, "Switch")!.click();
-        await eventually(() => sent(record).length === 2 && app.location() === "/agents/nouva/model", 3_000, "both sent, and on its Model tab");
+        await eventually(() => sent(record).length === 2 && app.location() === "/agents/nouva/brain", 3_000, "both sent, and on its Brain tab");
       });
       expect(sent(record)).toEqual([["/agents/nouva/model", { provider: "gate", model: "model-two" }], ["/agents/nouva/answered-by", { cli: null }]]);
     } finally {
@@ -197,7 +199,7 @@ describe("changing what answers an agent", () => {
 
   test("with no provider that has a key there is no model to move it to: said, with the way to add one, and nothing to continue with", async () => {
     answer({ "/status": status(ON_CLAUDE), ...CLIS, ...BRAIN_PAGE });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await open(host);
       dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A model"]')!.click();
       await eventually(() => dialog(host)!.querySelector("[data-no-provider]") !== null, 3_000, "no provider");
@@ -214,7 +216,7 @@ describe("changing what answers an agent", () => {
     const said = async (bundled: string) => {
       answer({ "/status": status(ON_CLAUDE), ...CLIS, ...BRAIN_PAGE, "/providers": nougate(bundled) });
       let out: unknown[] = [];
-      await renderPage("/agents/nouva/cli", async (host) => {
+      await renderPage("/agents/nouva/brain", async (host) => {
         await open(host);
         dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A model"]')!.click();
         await eventually(() => dialog(host)!.querySelector("[data-no-provider]") !== null, 3_000, "what is missing");
@@ -228,11 +230,11 @@ describe("changing what answers an agent", () => {
 
   test("Nougate with an account signed in is a provider to move it to, as any provider with a key is", async () => {
     answer({ "/status": status(ON_CLAUDE), ...CLIS, ...BRAIN_PAGE, "/providers": ok({ providers: [{ name: "nougate-openai", kind: "openai", baseUrl: "http://127.0.0.1:18255/openai/v1", apiKeySecret: "nougate_local_key", hasCredential: true, builtIn: false, headers: {}, bundled: "ready" }], editable: true }), "/providers/nougate-openai/models": ok({ ok: true, models: ["model-one"] }) });
-    await renderPage("/agents/nouva/cli", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await open(host);
       dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A model"]')!.click();
-      await eventually(() => dialog(host)!.querySelector('select[aria-label="Provider"]') !== null, 3_000, "the provider");
-      expect(dialog(host)!.querySelector<HTMLSelectElement>('select[aria-label="Provider"]')!.value).toBe("nougate-openai");
+      await eventually(() => provider(host) !== null, 3_000, "the provider");
+      expect(provider(host)).toBe("nougate-openai");
       expect(dialog(host)!.querySelector("[data-no-provider]")).toBeNull();
     });
   });
@@ -241,7 +243,7 @@ describe("changing what answers an agent", () => {
     answer({ ...CLIS, ...BRAIN_PAGE });
     const record = recordPosts({ "/agents/nouva/answered-by": { status: 400, body: { error: "nouva is open to everyone, so it cannot work through a coding CLI", plain: "Not saved: check who answers it." } } });
     try {
-      await renderPage("/agents/nouva/model", async (host, app) => {
+      await renderPage("/agents/nouva/brain", async (host, app) => {
         await open(host);
         dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A coding app"]')!.click();
         await eventually(() => inDialog(host, "Continue") !== undefined && !inDialog(host, "Continue")!.disabled, 3_000, "Continue");
@@ -249,7 +251,7 @@ describe("changing what answers an agent", () => {
         await eventually(() => inDialog(host, "Switch") !== undefined, 2_000, "the check");
         inDialog(host, "Switch")!.click();
         await eventually(() => /Not saved|open to everyone/.test(text(dialog(host)!.querySelector("[data-check]"))), 3_000, "the refusal");
-        expect(app.location()).toBe("/agents/nouva/model");
+        expect(app.location()).toBe("/agents/nouva/brain");
         expect(inDialog(host, "Switch")!.disabled).toBe(false);
       });
     } finally {
@@ -259,7 +261,7 @@ describe("changing what answers an agent", () => {
 
   test("is an admin's to change: an operator reads what answers it, with no Change", async () => {
     answer({ "/auth/me": ok({ ...(WIRE["/auth/me"] as object), role: "operator" }) });
-    await renderPage("/agents/nouva/model", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => host.querySelector("[data-answered-by]") !== null, 3_000, "the card");
       expect(card(host)).toEqual(["test-model on test", []]);
     });

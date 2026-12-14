@@ -506,7 +506,7 @@ export const PAGES: [name: string, path: string][] = [
   ["agents", "/agents"],
   ["agent settings", "/agents/settings"],
   ["agent files", "/agents/nouva"],
-  ["agent model", "/agents/nouva/model"],
+  ["agent brain", "/agents/nouva/brain"],
   ["agent connections", "/agents/nouva/gateways"],
   ["agent access", "/agents/nouva/access"],
   ["agent skills", "/agents/nouva/skills"],

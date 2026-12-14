@@ -242,7 +242,11 @@ const PER_TOOL = 5_090;
 // other language than English (measured at 54,804): asked "in Indonesian" by the agent that asked, an agent answered so.
 // 54,840 with `exec`'s `timeout_ms` saying that more than its most is a background job (measured at 54,838): under it a
 // timeout is a kill limit, where a one-second render given 120000 to be safe became a job that ended its turn.
-const TOTAL = 54_840;
+// 55,200 with `mission`'s `model` and `effort` (measured at 55,191): a mission could be given a model only from its
+// page after it was drafted, and an effort nowhere, so "run it on the big model, thinking hard" had no field to go in.
+// Each says it is for when the person asks and what holds when it is left out, since a model that fills every field it
+// is offered would move each draft off its agent's stronger model.
+const TOTAL = 55_200;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -272,8 +276,9 @@ const TOTAL = 54_840;
  * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
  * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
  * 54,804). 39,610 with `exec`'s `timeout_ms` saying what makes it a background job (measured at 39,605 against 54,838).
+ * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191).
  */
-const SENT = 39_610;
+const SENT = 39_960;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

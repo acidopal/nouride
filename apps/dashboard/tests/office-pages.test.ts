@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
+import { dropdown } from "./mount-harness.ts";
 import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "scrollTo"] as const;
@@ -300,15 +301,14 @@ describe("an agent's Look tab", () => {
     const { posted } = serve();
     const { host, unmount } = await mount("look");
     try {
-      await eventually(() => host.querySelector('select[aria-label="Fur"]') !== null && !(host.querySelector('select[aria-label="Fur"]') as HTMLSelectElement).disabled, 3_000, "the parts");
+      const fur = dropdown(host, "Fur");
+      await eventually(() => fur.button() !== undefined && !fur.button()!.disabled, 3_000, "the parts");
       // The picks are set by an effect after the agent arrives, a render after the parts are enabled: read at once, the
       // hat was still empty on the release runner (CI, 2026-10-27).
-      await eventually(() => (host.querySelector('select[aria-label="Hat"]') as HTMLSelectElement).value === "cap", 2_000, "its picks");
-      const fur = host.querySelector('select[aria-label="Fur"]') as HTMLSelectElement;
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(fur), "value")!.set!.call(fur, "black");
-      fur.dispatchEvent(new (fur.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
-      await eventually(() => fur.value === "black", 2_000, "the pick");
-      (fur.form as HTMLFormElement).requestSubmit();
+      await eventually(() => dropdown(host, "Hat").holds() === "cap", 2_000, "its picks");
+      await fur.pick("black");
+      await eventually(() => fur.holds() === "black", 2_000, "the pick");
+      host.querySelector("form")!.requestSubmit();
       await eventually(() => posted.length > 0, 2_000, "the save");
       expect(posted[0]).toEqual({ path: "/api/control/agents/codey/look", body: { fur: "black", pattern: "", outfit: "", outfitColor: "", hat: "cap", accessory: "", eyes: "" } });
     } finally {
@@ -335,12 +335,12 @@ describe("an agent's Look tab and the Office", () => {
     expect(office.fur).toBe("grey");
     const { host, unmount } = await mount("look", "nix");
     try {
-      await eventually(() => host.querySelector('select[aria-label="Fur"]') !== null, 3_000, "the parts");
+      const fur = dropdown(host, "Fur");
+      await eventually(() => fur.button() !== undefined, 3_000, "the parts");
       // Its picks are set by an effect a render after the parts appear, and "From its id" is worked out with them: read
       // at once, the fur was the one its id gives without them, as the hat was in the test above.
-      await eventually(() => (host.querySelector('select[aria-label="Pattern"]') as HTMLSelectElement).value === "tabby", 2_000, "its picks");
-      const fur = host.querySelector('select[aria-label="Fur"]') as HTMLSelectElement;
-      expect(fur.options[0]!.textContent).toBe(`From its id: ${office.fur}`);
+      await eventually(() => dropdown(host, "Pattern").holds() === "tabby", 2_000, "its picks");
+      expect((await fur.open())[0]).toBe(`From its id: ${office.fur}`);
     } finally {
       unmount();
     }

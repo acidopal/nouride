@@ -987,6 +987,14 @@ if [ "$OS" = "Linux" ] && [ "$HAS_SYSTEMD" = "1" ]; then
     usermod -aG nr-agents "$SERVICE_USER"
     install -d -o root -g root -m 755 "$RUN_LIB"
     install -o root -g root -m 755 "$STAGE/run/nouride-run" "$RUN_LIB/nouride-run"
+    # Which release's set this is, kept beside it: what the helper compares a later release's with when `nouride
+    # update` asks it to bring root's parts forward (`nouride-run root`). A build of one's own carries none, and
+    # an earlier release's record is not left to speak for it.
+    rm -f "$RUN_LIB/installed.manifest" "$RUN_LIB/installed.manifest.sig"
+    if [ -f "$STAGE/run/root.manifest" ]; then
+      install -o root -g root -m 644 "$STAGE/run/root.manifest" "$RUN_LIB/installed.manifest"
+      if [ -f "$STAGE/run/root.manifest.sig" ]; then install -o root -g root -m 644 "$STAGE/run/root.manifest.sig" "$RUN_LIB/installed.manifest.sig"; fi
+    fi
     NR="$INSTALL_DIR/.nouride"
     # Every agent passes through .nouride to its own folders, and lists nothing there.
     chmod o=x "$NR"
@@ -1068,10 +1076,30 @@ if [ "$HAS_SYSTEMD" = "1" ]; then
     >/dev/null || die "could not generate the unit; run it by hand to see why"
 
   [ -f "$INSTALL_DIR/nouride.service" ] || die "the unit was not written to $INSTALL_DIR/nouride.service"
-  cp "$INSTALL_DIR/nouride.service" /etc/systemd/system/nouride.service
+  # >>> root copies
+  # from_service <file in the install> <root's file> <mode>: what the service account wrote, put where only root writes.
+  # Read as that account and written as root, never copied by root: the install directory is the account's, and a link
+  # left there in the file's name would have root copy whatever it points at into a file everyone reads.
+  from_service() {
+    fs_tmp="$2.install.$$"
+    su -s /bin/sh "$SERVICE_USER" -c "cat '$1'" > "$fs_tmp" || { rm -f "$fs_tmp"; die "could not read $1 as $SERVICE_USER"; }
+    chown root:root "$fs_tmp"
+    chmod "$3" "$fs_tmp"
+    mv "$fs_tmp" "$2"
+  }
+  from_service "$INSTALL_DIR/nouride.service" /etc/systemd/system/nouride.service 644
+  # What the units were written with (the account, the folders, this machine's sizes), kept as root's: the helper
+  # writes a later release's units from this file and that release's signed templates, so `nouride update` brings them
+  # up to date and nobody runs this script again for it.
+  if [ -f "$INSTALL_DIR/nouride.install.conf" ]; then
+    install -d -o root -g root -m 755 /etc/nouride
+    from_service "$INSTALL_DIR/nouride.install.conf" /etc/nouride/install.conf 644
+  fi
+  # <<< root copies
   # The helper's socket before the daemon: boot asks it once whether agents' commands run as their own users.
   if [ "$RUN_READY" = "1" ] && [ -f "$INSTALL_DIR/nouride-run.socket" ] && [ -f "$INSTALL_DIR/nouride-run@.service" ]; then
-    cp "$INSTALL_DIR/nouride-run.socket" "$INSTALL_DIR/nouride-run@.service" /etc/systemd/system/
+    from_service "$INSTALL_DIR/nouride-run.socket" /etc/systemd/system/nouride-run.socket 644
+    from_service "$INSTALL_DIR/nouride-run@.service" /etc/systemd/system/nouride-run@.service 644
     systemctl daemon-reload
     systemctl enable nouride-run.socket >/dev/null 2>&1 || true
     systemctl restart nouride-run.socket

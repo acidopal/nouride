@@ -279,16 +279,28 @@ const dataPicture: TokenizerAndRendererExtension = {
 // with no fence, which would take either for a page, and a formula before a footnote's bracket.
 const reader = new Marked({ gfm: true, breaks: true }).use({ extensions: [defList, htmlRun, svgBlock, details, footnoteDef, mathBlock, emojiName, mark, footnoteRef, dataPicture, mathInline] });
 
+/** Whether the margin lines from `at` on run straight into another item of a list, with no blank line or block between. */
+function nextItemBelow(lines: string[], at: number): boolean {
+  for (const line of lines.slice(at + 1)) {
+    if (/^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(line)) return true;
+    if (line.trim() === "" || /^(?: {2,}|\t)/.test(line) || /^ {0,3}(?:>|`{3}|~{3}|#|<)/.test(line)) return false;
+  }
+  return false;
+}
+
 /**
  * A text with a blank line put before each line that Markdown would add to the list item or the quote over it though
  * it is written at the margin (a "lazy" line). In a chat such a line is the next thing said: a notice's "Accept: .."
- * under its list of helpers was drawn inside the last bullet. A line indented under an item stays the item's.
+ * under its list of helpers was drawn inside the last bullet. A line indented under an item stays the item's, and so
+ * do margin lines with the next item of the list right under them: a link written under each numbered step.
  */
 function apart(source: string): string {
   const out: string[] = [];
+  const lines = source.split("\n");
   let fence: string | null = null;
   let over: "list" | "quote" | null = null;
-  for (const line of source.split("\n")) {
+  let item = "";
+  for (const [index, line] of lines.entries()) {
     const fenced = /^\s*(`{3,}|~{3,})/.exec(line)?.[1] ?? null;
     if (fence !== null) {
       out.push(line);
@@ -296,9 +308,15 @@ function apart(source: string): string {
       continue;
     }
     const blank = line.trim() === "";
-    const entry = /^\s*(?:[-*+]|\d{1,9}[.)])\s/.test(line);
+    const marker = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/.exec(line)?.[0];
+    const entry = marker !== undefined;
     const quoted = /^ {0,3}>/.test(line);
     const under = /^(?: {2,}|\t)/.test(line);
+    if (entry) item = " ".repeat(marker.length);
+    if (!blank && fenced === null && over === "list" && !entry && !under && nextItemBelow(lines, index)) {
+      out.push(item + line);
+      continue;
+    }
     if (!blank && fenced === null && ((over === "list" && !entry && !under) || (over === "quote" && !quoted))) out.push("");
     out.push(line);
     if (fenced !== null) fence = fenced;

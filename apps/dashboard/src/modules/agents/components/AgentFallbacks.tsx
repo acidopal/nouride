@@ -14,6 +14,7 @@ import { api } from "@/commons/lib/api";
 import type { AgentSummary, FallbackPair } from "@nouride/wire";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { Combobox } from "@/commons/components/ui/Combobox";
+import { ProviderSelect } from "@/commons/components/providers/ProviderSelect";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { chatModels } from "@/commons/lib/model-kind";
 import { useWide } from "@/commons/hooks/use-wide";
@@ -60,20 +61,7 @@ function PairRow({
           <Trash2 size={14} aria-hidden="true" />
         </button>
       </div>
-      <select
-        className="select select-sm w-full sm:w-48 rounded-xl text-sm"
-        aria-label={`Fallback ${index + 1} provider`}
-        value={pair.provider}
-        disabled={!editable}
-        onChange={(event) => onChange({ ...pair, provider: event.target.value })}
-      >
-        {!profiles.includes(pair.provider) && <option value={pair.provider}>{pair.provider || "choose a provider"}</option>}
-        {profiles.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </select>
+      <ProviderSelect small className="w-full sm:w-48" label={`Fallback ${index + 1} provider`} profiles={profiles.map((name) => ({ name }))} value={pair.provider} disabled={!editable} onChange={(provider) => onChange({ ...pair, provider })} />
       <div className="flex-1 min-w-0">
         <Combobox
           options={models.data?.ok ? chatModels(models.data.models) : []}

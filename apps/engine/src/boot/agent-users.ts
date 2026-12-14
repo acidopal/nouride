@@ -52,6 +52,8 @@ import { privateWorkspace, sharedWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import type { KeptFolders } from "@/boot/kept-folders.ts";
 import { INSTALLED_UNIT, installedUnitParams } from "@/service/drift.ts";
+import { HELPER_BEHIND_HINT, helperBehind } from "@/service/helper-drift.ts";
+import { bringRootSet, rootSetAskedBy, rootSetThrough } from "@/service/root-set.ts";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { agentsOwnHome } from "@/modules/toolchain/facts.ts";
 import { SHARED_HOME_TOOLS, shareTools } from "@/modules/toolchain/shared-tools.ts";
@@ -286,8 +288,12 @@ export async function settleAgentUsers(input: {
   unitHasAgentUsers?: () => Promise<boolean>;
 }): Promise<AgentUsersBoot> {
   if (isRoot() && (await refreshHelper(dirname(dirname(input.config.daemon.dataDir))))) log.info("the helper was brought up to this release's", { binary: HELPER_BINARY });
-  const finding = await (input.find ?? findHelper)(helperFolders(input.config, input.kept));
+  const find = () => (input.find ?? findHelper)(helperFolders(input.config, input.kept));
+  let finding = await find();
   const users = finding.users;
+  // What root installed, brought to this release by the helper where it is asked over a socket (`service/root-set.ts`).
+  rootSetAskedBy(users?.through === "socket" ? rootSetThrough({ users, installDir: dirname(dirname(input.config.daemon.dataDir)), level: finding.level, again: async () => (finding = await find()).level, log }) : null);
+  const rootSet = await bringRootSet();
   if (!users) {
     // Where the unit was written for agents of their own users, its `/home` is open: the helper is that wall, and with
     // it gone the daemon's own user would be every agent's. Nothing runs as an agent then, said, until it answers.
@@ -314,6 +320,7 @@ export async function settleAgentUsers(input: {
     ...(finding.version ? { helper: finding.version } : {}),
     ...(finding.landlock ? { landlock: `${landlock()}; this kernel: ${finding.landlock}` } : {}),
   });
+  if (rootSet.how === "manual") sayHelperBehind(finding);
   const prefix = (id: string, cwd = "/") => clientPrefix(users, id, { cwd, landlock: "off", writable: [] });
   closeToOthers([input.config.memory.dir, join(input.config.daemon.agentsDir, ".git")]);
   // `.nouride`, which every agent passes through to its folders: install.sh opens it so, and this keeps it so.
@@ -371,6 +378,12 @@ export async function settleAgentUsers(input: {
       if (ready.length > 0) log.info("agents ready as their own users", { agents: ready, ms: Date.now() - started });
     },
   };
+}
+
+/** Said once at boot: a helper from before it could bring itself up, which only the installer replaces. */
+function sayHelperBehind(finding: AgentUsersFinding): void {
+  const behind = helperBehind(finding.level);
+  log.error("the root helper is from an earlier release and cannot bring itself up to date: what it does not serve yet is refused", { ...behind, hint: HELPER_BEHIND_HINT });
 }
 
 /** Whether this machine's installed unit is the one written for agents of their own users (`/home` open to them). */

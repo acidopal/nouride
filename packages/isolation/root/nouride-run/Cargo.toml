@@ -6,10 +6,16 @@ description = "Runs a Nouride agent's command as that agent's own user. The one 
 license = "FSL-1.1-ALv2"
 publish = false
 
-# libc and nothing else: this is the process that runs as root, and every crate it pulls in is code a review has to
-# read. The request is framed bytes, not JSON, so there is no parser to trust.
+# libc, and one crate to check a signature: this is the process that runs as root, and every crate it pulls in is code
+# a review has to read. The request is framed bytes, not JSON, so there is no parser to trust.
+#
+# ed25519-compact checks the release's Ed25519 signature on what this helper installs as root (`manifest.rs`). Without
+# its default features it depends on nothing: its curve arithmetic and its SHA-512 are its own, so the lock file below
+# gains this one crate and no other. Hand-written signature checking was not an option, and the crates with a larger
+# following (ed25519-dalek, ring) bring ten or more crates each into a root process.
 [dependencies]
 libc = "0.2"
+ed25519-compact = { version = "2.6.1", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = "z"

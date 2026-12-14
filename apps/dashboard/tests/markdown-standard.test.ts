@@ -102,7 +102,7 @@ describe("links", () => {
   test("in angle brackets, by reference, a mail's address, and one whose address holds a bracket", () => {
     const html = draw("<https://nouride.com>, [reference link][ref], hello@example.com, https://en.wikipedia.org/wiki/Fox_(disambiguation)\n\n[ref]: https://nouride.com/docs");
     expect(html).toContain('href="https://nouride.com"');
-    expect(html).toMatch(/<a href="https:\/\/nouride\.com\/docs"[^>]*><span>reference link<\/span>/);
+    expect(html).toMatch(/<a href="https:\/\/nouride\.com\/docs"[^>]*>reference link<svg /);
     expect(html).toContain('href="mailto:hello@example.com"');
     expect(html).toContain('href="https://en.wikipedia.org/wiki/Fox_(disambiguation)"');
     // The brackets and the line that says where `ref` leads are not drawn.
@@ -156,6 +156,21 @@ describe("lists", () => {
     expect(html).toMatch(/<li>Helper 2<\/li><\/ul><p [^>]*>Accept: \/mission accept msn_1<\/p>/);
     // One indented under the item stays the item's.
     expect(draw("- Helper 1\n  and what it did")).toMatch(/<li>Helper 1<br\/?>and what it did<\/li>/);
+  });
+
+  test("a link at the margin under each numbered step stays that step's, and every step is still a step", () => {
+    const html = draw("Could you help with these:\n1. Add the redirect\nhttps://portal.example.com/a\n2. Add the role\nhttps://portal.example.com/b\n3. Optional: make me owner\n\nThanks!");
+    expect(html.match(/<ol[^>]*>/g)).toHaveLength(1);
+    expect(html.match(/<li>/g)).toHaveLength(3);
+    expect(html).toMatch(/<li>Add the redirect<br\/?><a [^>]*href="https:\/\/portal\.example\.com\/a"[\s\S]*?<\/li><li>Add the role/);
+    expect(html).toMatch(/<\/ol><p [^>]*>Thanks!<\/p>/);
+  });
+
+  test("an address's outward sign is inside the words of its line, never a box of its own beside them", () => {
+    for (const source of ["see https://example.com/a/very/long/path", "see `https://example.com/x`"]) {
+      const link = /<a [^>]*target="_blank"[^>]*>/.exec(draw(source))?.[0] ?? "";
+      expect(link, source).not.toContain("flex");
+    }
   });
 });
 

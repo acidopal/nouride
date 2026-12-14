@@ -4,11 +4,9 @@
  */
 
 import { useNavigate } from "@tanstack/react-router";
-import { useOrchestrator } from "@/commons/components/agents/AgentName";
+import { AgentFilter } from "@/commons/components/agents/AgentFilter";
 import { PeopleFilter } from "@/commons/components/people/PeopleFilter";
-import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import type { Whose } from "@/commons/hooks/use-whose";
-import { agentOptions } from "@/commons/lib/agents";
 import { NOBODYS } from "@/commons/lib/by-person";
 
 export function MissionFilters({
@@ -24,12 +22,11 @@ export function MissionFilters({
   agents: readonly string[];
 }) {
   const navigate = useNavigate();
-  const orchestrator = useOrchestrator();
   return (
     <>
       {picker ? <PeopleFilter small value={picker.whose} onChange={picker.setWhose} label="Whose missions" nobody={NOBODYS} /> : null}
       {agents.length > 1 || agent ? (
-        <SearchSelect small label="Agent" options={agentOptions(agents, orchestrator, agent)} value={agent ?? ""} onChange={(next) => void navigate({ to: "/missions", search: next ? { agent: next } : {} })} width={208} />
+        <AgentFilter agents={agents} value={agent} onChange={(next) => void navigate({ to: "/missions", search: next ? { agent: next } : {} })} />
       ) : null}
     </>
   );

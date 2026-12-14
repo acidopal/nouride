@@ -170,9 +170,9 @@ describe("an agent's Workspace tab", () => {
       await renderPage("/agents/nouva/workspace", async (host, app) => {
         await drawn(host, "plan.md");
         expect(host.querySelector('[data-workspace="agent"]')).not.toBeNull();
-        // Beside Model among the agent's tabs, in the row that stays, and the one you are on.
+        // Beside Brain among the agent's tabs, in the row that stays, and the one you are on.
         const tabs = [...host.ownerDocument.querySelectorAll<HTMLAnchorElement>("main [data-sticky-bar] a")].filter((link) => /^\/dashboard\/agents\/nouva(\/[a-z]+)?(\?|$)/.test(link.getAttribute("href") ?? ""));
-        expect(tabs.slice(0, 4).map((link) => link.textContent)).toEqual(["Files", "Model", "Workspace", "Connections"]);
+        expect(tabs.slice(0, 4).map((link) => link.textContent)).toEqual(["Files", "Brain", "Workspace", "Connections"]);
         expect(tab(host)!.textContent).toBe("Workspace");
         expect(tabs.filter((link) => link.getAttribute("aria-current") === "page")).toEqual([tab(host)!]);
         // Its folder is the top: `workspace` and `private` are not on the way, so they are not a press away.
@@ -229,7 +229,7 @@ describe("an agent's Workspace tab", () => {
     answer({ ...FILES, ...operator() });
     await asking(async (asked) => {
       await renderPage("/agents/nouva", async (host) => {
-        await eventually(() => [...host.ownerDocument.querySelectorAll("main a")].some((link) => link.getAttribute("href") === "/dashboard/agents/nouva/model"), 3_000, "the agent's tabs");
+        await eventually(() => [...host.ownerDocument.querySelectorAll("main a")].some((link) => link.getAttribute("href") === "/dashboard/agents/nouva/brain"), 3_000, "the agent's tabs");
         expect(tab(host)).toBeUndefined();
       });
       await renderPage("/agents/nouva/workspace", async (host) => {

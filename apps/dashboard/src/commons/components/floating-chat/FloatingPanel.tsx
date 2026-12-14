@@ -17,10 +17,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronDown, Maximize2, MessageSquarePlus, Minus } from "lucide-react";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
+import { AgentPickList } from "@/commons/components/agents/AgentPickList";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { ChatLoading } from "@/commons/components/chat/ChatLoading";
 import { Conversation, STATUS_TONES, type ConversationNow } from "@/commons/components/chat/Conversation";
-import { agentTag } from "@/commons/components/agents/AgentName";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import type { useChatAgents } from "@/commons/hooks/use-chat-agents";
@@ -33,7 +33,6 @@ import { pageOpen } from "./page-open";
 
 /** A button of the bar that is an icon alone: a finger's size on a phone. */
 export const ICON_BUTTON = "btn btn-ghost btn-square size-9 shrink-0 rounded-[12px] text-base-content/65 hover:text-base-content max-sm:size-11";
-const ROW = "flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left outline-none hover:bg-base-content/[0.05] focus-visible:ring-2 focus-visible:ring-secondary/60";
 
 /** A conversation a first message here started, and the one the list named for its agent then (none, or the one it left). */
 export interface Started {
@@ -231,31 +230,12 @@ export function FloatingPanel({
   );
 }
 
-/** The agents to chat with, over the conversation: the orchestrator first, the one the panel is on marked. */
+/** The agents to chat with, over the conversation: the orchestrator first, the one the panel is on marked, a name typed to find one. */
 function AgentList({ agents, chat, current, onPick }: { agents: ReturnType<typeof useChatAgents>["agents"]; chat: ReturnType<typeof useChatAgents>; current: string; onPick: (agentId: string) => void }) {
   return (
-    <div className="absolute inset-x-0 top-14 bottom-0 z-30 overflow-y-auto overscroll-contain bg-base-100 p-1.5 animate-fade">
+    <div className="absolute inset-x-0 top-14 bottom-0 z-30 flex flex-col bg-base-100 p-1.5 animate-fade">
       <p className="px-2.5 pt-2 pb-1 text-xs font-semibold text-base-content/65">Chat with</p>
-      <ul className="flex flex-col gap-0.5">
-        {agents.map((agent) => {
-          const label = agent.displayName || agent.id;
-          const face = chat.looks.get(agent.id);
-          return (
-            <li key={agent.id}>
-              <button type="button" aria-current={agent.id === current ? "true" : undefined} className={cn(ROW, agent.id === current && "bg-secondary/10")} onClick={() => onPick(agent.id)}>
-                {face ? <AgentAvatar look={face} name={label} size="xs" /> : null}
-                <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
-                    {agentTag(agent, chat.orchestrator)}
-                  </span>
-                  {agent.headline ? <span className="block truncate text-xs text-base-content/65">{agent.headline}</span> : null}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <AgentPickList className="flex-1" agents={agents} looks={chat.looks} orchestrator={chat.orchestrator} current={current} onPick={onPick} />
     </div>
   );
 }

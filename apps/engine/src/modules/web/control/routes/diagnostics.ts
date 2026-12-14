@@ -5,7 +5,7 @@
 
 import { newToolsFor } from "@/modules/setup/tools-shown.ts";
 import { identityLine } from "@/modules/router/agent-mentions.ts";
-import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type TierEfforts } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { folderReach } from "@nouride/runtime";
@@ -78,6 +78,15 @@ function atOnceNow(deps: ControlDeps): AtOnce {
 function newTools(deps: ControlDeps, agent: LoadedAgent): { newTools?: string[] } {
   const fresh = deps.setup ? newToolsFor(deps.state, { id: agent.config.id, enabled: agent.config.tools.enabled, everyTool: agent.config.tools.everyTool === true }, deps.setup.availableTools()) : [];
   return fresh.length > 0 ? { newTools: fresh } : {};
+}
+
+/**
+ * A tier's effort as an agent's Brain tab reads it: the pack's own (null where it inherits), what it inherits, and the
+ * install's for the tier alone, so its form says whether the tier follows that or the agent's own effort.
+ */
+function tierEffortShown(agent: LoadedAgent, install: TierEfforts, tier: "small" | "high"): NonNullable<NonNullable<AgentSummary["tiers"]>["small"]["effort"]> {
+  const installs = tierEffort({}, install, tier) ?? null;
+  return { own: (tier === "small" ? agent.config.llm.smallEffort : agent.config.llm.highEffort) ?? null, inherits: installs ?? agent.config.llm.effort ?? null, install: installs };
 }
 
 export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -191,8 +200,8 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         model: agent.config.llm.model,
         // Who answers when the model cannot, in order — empty for none.
         fallbacks: agent.config.llm.fallbacks ?? [],
-        // How long its model thinks, `[llm] effort` or `[llm.defaults] effort`, and the install's (0.8.17): the Model tab
-        // chooses it, as an external agent's CLI tab does.
+        // How long its model thinks, `[llm] effort` or `[llm.defaults] effort`, and the install's (0.8.17): its Brain tab
+        // chooses it, for an agent on a model and for one a coding CLI answers.
         effort: agent.config.llm.effort ?? null,
         effortDefault: deps.ctx.config.llm.defaults.effort ?? null,
         /**
@@ -205,10 +214,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
             {
               own: (tier === "small" ? agent.config.llm.smallModel : agent.config.llm.highModel) ?? null,
               inherits: tierModel({ provider: agent.config.llm.provider, model: agent.config.llm.model }, deps.ctx.config.llm.defaults, tier),
-              effort: {
-                own: (tier === "small" ? agent.config.llm.smallEffort : agent.config.llm.highEffort) ?? null,
-                inherits: tierEffort({}, deps.ctx.config.llm.defaults, tier) ?? agent.config.llm.effort ?? null,
-              },
+              effort: tierEffortShown(agent, deps.ctx.config.llm.defaults, tier),
             },
           ]),
         ) as NonNullable<AgentSummary["tiers"]>,

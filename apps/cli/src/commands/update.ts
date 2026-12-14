@@ -84,6 +84,8 @@ function otherTrackLine(check: CheckView): string | null {
 interface UpdateResponse {
   supported: boolean;
   install: InstallView;
+  /** What root installed where it is behind this release; absent from a daemon before it said so, and when nothing is. */
+  root?: { message: string; hint?: string };
   check?: CheckView;
   error?: string;
 }
@@ -114,6 +116,12 @@ export async function update(client: Client, args: string[]): Promise<void> {
   // Which releases it is offered (0.8.18); a daemon before it sends none.
   if (response.check?.track) say(`  track        ${response.check.track}`);
   say();
+  // Root's parts an update never swaps, said before anything is taken: what is behind now stays so after it.
+  if (response.root) {
+    say(`${YELLOW}!${RESET} ${response.root.message}`);
+    if (response.root.hint) say(`  ${DIM}${response.root.hint}${RESET}`);
+    say();
+  }
 
   if (!response.supported) {
     fail("this build has no update provider, so it cannot check");

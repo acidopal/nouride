@@ -4,9 +4,30 @@
  * user cannot reach — with the one command, the operator's to run, that grants it (the isolation RFC's §8).
  */
 
-import type { AgentUsersFinding, LandlockMode } from "@nouride/isolation";
+import { rootCheckOf, type AgentUsersFinding, type LandlockMode } from "@nouride/isolation";
 import { canHaveOwnUser } from "@/boot/agent-users.ts";
 import type { Check } from "@/cli/commands/doctor-checks.ts";
+import { HELPER_BEHIND_HINT, helperBehind, helperBehindSentence } from "@/service/helper-drift.ts";
+import { askHelper, rootSetSeen, updatePending } from "@/service/root-set.ts";
+
+/**
+ * What root installed against the release this install carries, asked of the helper as boot asks it, and nothing
+ * installed from here: a start of Nouride is what brings it up. And a helper that serves less than this Nouride asks
+ * with nothing it would bring up (a build of one's own over an older install), said with both levels. `judged`: whether
+ * the helper compared root's parts itself, so nothing else has to (`doctor-root.ts`).
+ */
+export async function rootSetChecks(finding: AgentUsersFinding, installDir: string, ask: typeof askHelper = askHelper): Promise<{ checks: Check[]; judged: boolean }> {
+  const users = finding.users;
+  if (users?.through !== "socket") return { checks: [], judged: false };
+  const answer = await ask(users, "check").catch((err: unknown) => ({ exitCode: 1, stdout: "", stderr: String(err) }));
+  const check = rootCheckOf(answer);
+  const seen = rootSetSeen(check, updatePending(installDir));
+  // The helper held each part to this release's set itself: its word is the one on the unit and the launcher too.
+  const judged = check.how === "current" || check.how === "behind" || check.how === "newer";
+  const behind = helperBehind(finding.level);
+  if (behind && (!seen || seen.level === "ok")) return { checks: [{ level: "bad", message: helperBehindSentence(behind), hint: HELPER_BEHIND_HINT }], judged };
+  return { checks: seen ? [seen] : [], judged };
+}
 
 /**
  * Where agents' commands run, and Landlock: answered with the daemon down. `running` is how the daemon that is up runs

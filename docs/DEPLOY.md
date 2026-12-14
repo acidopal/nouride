@@ -274,8 +274,9 @@ recognises. What it does beyond `Restart=always`:
 - `TimeoutStopSec=45` with `KillSignal=SIGTERM` and `KillMode=mixed` — the signal goes to the daemon
   alone, which asks every running turn to stop at its next step, lets each tell its chat what it did,
   and stops its own children in order; whatever is left after 45 seconds is killed.
-- `StartLimitBurst=5` over 120 seconds — a daemon that refuses to boot ends `failed` with its reason in
-  the journal, rather than restarting for ever.
+- `StartLimitBurst=10` over 120 seconds — a daemon that refuses to boot ends `failed` with its reason in
+  the journal, rather than restarting for ever. Ten, so the update guard's four starts fit after a few
+  restarts a person made just before.
 - `ExecStartPre` — the update guard: while an update is unconfirmed, a new binary that keeps failing
   to start is replaced by the previous one. Off a box, an update confirms itself once a chat gateway is
   connected and a message has been handled, or after five minutes up with nothing to handle.
@@ -386,7 +387,15 @@ procd instead: `nouride service install --kind procd --privileged --user root --
 update guard before every start, as the systemd unit's `ExecStartPre` does, and declares itself
 (`NOURIDE_SERVICE_KIND=procd`) so the daemon knows exiting brings it back — without that an update is
 refused as a stop. A box whose offered update it cannot take says so once, in the log and to Fleet.
-Proven by test only: no OpenWrt board has run it yet.
+
+An update replaces the binary, and the daemon, root there, then rewrites `/etc/init.d/nouride` itself once the
+update has confirmed: the script it replaced is kept as `nouride.init.previous` in the install directory, and
+`nouride doctor` says a script that is behind. Nothing is restarted for it. procd reads the new script at the next
+boot or at `/etc/init.d/nouride restart`, and until then brings the daemon back as it was registered.
+
+The daemon has run under procd itself in an OpenWrt container on x86-64 (the musl build, with OpenWrt's `libstdcpp6`
+installed): enabled, started, brought back after an exit, taken through an update and the rewrite that follows it,
+restarted. No OpenWrt board has run it yet.
 
 ---
 

@@ -1,8 +1,9 @@
 /**
- * The Effort choice on an agent's Model tab (0.8.17): for an agent its own model answers, the level its requests ask
- * for in every chat, as an external agent's CLI tab has for its CLI. The level it is on is the one checked, "Default"
- * names the install's; a level picked and saved is posted as the agent's own, "Default" as `default`. A viewer sees it
- * and cannot change it, a save the daemon refuses says why, and an external agent has none here: its CLI tab has it.
+ * The Effort chips in an agent's one "How it runs" form on the Brain tab: for an agent its own model answers, the level
+ * its requests ask for in every chat. The level it is on is the one checked, "Default" names the install's; a level
+ * picked and saved with the form's one Save is posted as the agent's own, "Default" as `default`. A viewer sees it and
+ * cannot change it, a save the daemon refuses says why, and under a coding app's agent the folded form of Nouride's own
+ * model offers none: its efforts are set with the app's models.
  */
 
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
@@ -51,6 +52,10 @@ function serve(options: Served = {}): { posted: { path: string; body: unknown }[
         agents: [{ id: "nova", displayName: "Nova", provider: "gate", model: "small", effort: options.effort === undefined ? "high" : options.effort, effortDefault: "medium", ...(options.external ? { external: { cli: "codex", profile: "default" } } : {}) }],
       });
     }
+    if (path === "/api/control/agents/nova/cli") return json({ cli: "codex", profile: "default", permissions: "risky", model: null, models: [], effort: null, efforts: [], effortChoices: ["low", "medium", "high"], effortDefault: null, unavailable: null });
+    if (path === "/api/control/agents/nova/cli/profiles") return json({ profiles: [{ name: "default", inUse: true, signedIn: true, reason: null }], separate: false, models: [] });
+    if (path === "/api/control/external-clis") return json({ clis: [{ id: "codex", name: "Codex", installed: true, install: "", experimental: false }] });
+    if (path === "/api/control/cli-accounts") return json({ clis: [] });
     if (path === "/api/control/providers") return json({ providers: [{ name: "gate" }] });
     return json({ ok: false, models: [] });
   }) as typeof fetch;
@@ -61,14 +66,26 @@ async function mount(): Promise<{ host: HTMLElement; unmount: () => void }> {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-  const { default: AgentModelPage } = await import("@/modules/agents/model.page");
+  const { RouterProvider, createRootRoute, createRoute, createRouter, createMemoryHistory, Outlet } = await import("@tanstack/react-router");
+  const { default: AgentBrainPage } = await import("@/modules/agents/brain.page");
   const { ToastProvider } = await import("@/commons/components/ui/toast");
+  // A coding app's page links to the Models page: a router to hold the links.
+  const routes = createRootRoute({ component: () => React.createElement(Outlet) });
+  const page = createRoute({ getParentRoute: () => routes, path: "/", component: () => React.createElement(ToastProvider, null, React.createElement(AgentBrainPage, { agentId: "nova" })) });
+  const router = createRouter({ routeTree: routes.addChildren([page]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const host = dom.document.createElement("div") as unknown as HTMLElement;
   dom.document.body.appendChild(host as never);
   const root = createRoot(host);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  root.render(React.createElement(QueryClientProvider, { client }, React.createElement(ToastProvider, null, React.createElement(AgentModelPage, { agentId: "nova" }))));
-  await eventually(() => (host.querySelector('input[role="combobox"]') as HTMLInputElement | null)?.value === "small", 2_000, "the Model tab");
+  root.render(React.createElement(QueryClientProvider, { client }, React.createElement(RouterProvider, { router } as never)));
+  await eventually(() => host.querySelector("form[data-how-it-runs]") !== null, 2_000, "the Brain tab");
+  // The chips are disabled until the viewer is known: a press before that does nothing, and a viewer's look as disabled too.
+  await eventually(() => client.getQueryData(["me"]) !== undefined, 2_000, "who is looking");
+  // What it drew from that answer: for an account that may write, the chips pressable (or, under a coding app's agent,
+  // the line saying where its efforts are set); a viewer's stay disabled, so there is nothing more to wait for.
+  if ((client.getQueryData(["me"]) as { role?: string }).role !== "viewer") {
+    await eventually(() => levels(host).some((chip) => !chip.disabled) || host.querySelector("[data-own-efforts]") !== null, 2_000, "the page, drawn for who is looking");
+  }
   return {
     host,
     unmount: () => {
@@ -79,12 +96,12 @@ async function mount(): Promise<{ host: HTMLElement; unmount: () => void }> {
   };
 }
 
-const levels = (host: HTMLElement) => [...host.querySelectorAll('[role="radiogroup"][aria-label="Effort"] [role="radio"]')] as HTMLButtonElement[];
+const levels = (host: HTMLElement) => [...host.querySelectorAll('[data-effort-chips="Effort"] [role="radio"]')] as HTMLButtonElement[];
 const level = (host: HTMLElement, text: string) => levels(host).find((entry) => entry.textContent?.trim() === text)!;
 const checked = (host: HTMLElement) => levels(host).filter((entry) => entry.getAttribute("aria-checked") === "true").map((entry) => entry.textContent?.trim());
 const saveButton = (host: HTMLElement) => [...host.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === "Save") as HTMLButtonElement;
 
-describe("the Effort choice on the Model tab", () => {
+describe("the Effort chips on the Brain tab", () => {
   test("checks the level it is on, names the install's default, and posts the level picked as its own", async () => {
     const { posted } = serve();
     const { host, unmount } = await mount();
@@ -139,11 +156,12 @@ describe("the Effort choice on the Model tab", () => {
     unmount();
   });
 
-  test("an external agent has none here: its CLI tab chooses it", async () => {
+  test("under a coding app's agent the folded own-model form offers no effort chips, and says where they are set", async () => {
     serve({ external: true });
     const { host, unmount } = await mount();
-    expect(levels(host)).toEqual([]);
-    expect(host.textContent).not.toContain("How long the model thinks before it answers");
+    await eventually(() => host.querySelector("[data-own-efforts]") !== null, 2_000, "the line on its efforts");
+    expect(host.querySelector("details[data-own-model] form[data-how-it-runs]")).not.toBeNull();
+    expect(host.querySelector("details[data-own-model] [data-effort-chips]")).toBeNull();
     unmount();
   });
 });

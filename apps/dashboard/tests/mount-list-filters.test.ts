@@ -100,12 +100,12 @@ test("Access: the agent is a short dropdown, and what it picks is the address's 
     seen.held = agent.holds() ?? "";
     seen.options = await agent.open();
     seen.selects = host.querySelectorAll("main select").length;
-    await agent.pick("nouva");
+    await agent.pick("Nouva");
     await eventually(() => app.search().agent === "nouva", 2_000, "the address");
     seen.search = app.search();
   });
-  expect(seen.held).toBe("All agents");
-  expect(seen.options).toEqual(["All agents", "nouva"]);
+  expect(seen.held).toBe("Every agent");
+  expect(seen.options).toEqual(["Every agent", "Nouva"]);
   expect(seen.selects).toBe(0);
   expect(seen.search).toEqual({ tab: "denied", agent: "nouva" });
 });

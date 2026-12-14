@@ -1,0 +1,95 @@
+[Unit]
+Description=Nouride multi-agent runtime
+Documentation=https://github.com/nouverse/nouride
+# Chat gateways and LLM endpoints are all remote, so starting before the network is up just
+# produces a reconnect storm in the log.
+After=network-online.target
+Wants=network-online.target
+# Give up after ten starts in two minutes, and stay failed.
+#
+# Without a limit, Restart=always retries for ever, and a config the daemon refuses becomes a silent
+# loop: systemctl status reports "activating" on every check, which reads as "still starting" rather
+# than "has given up". Measured on a live box: 29 restarts in two and a half minutes, and the first
+# clue anyone had was the chat going quiet.
+#
+# Stopping makes the state honest: "failed", with the reason in the journal, and systemctl reset-failed
+# to try again once the config is fixed.
+#
+# Ten, not five: every start in the window counts, a person's restart too, and the update guard below
+# needs four of them to put the previous version back. At five, two restarts in the two minutes before
+# an update that did not come up left the unit failed on its third start, the broken build still in place.
+#
+# In [Unit], not [Service]. systemd moved these in v230; left in [Service] they are ignored, so the
+# limit would look configured and do nothing, the exact silent no-op this repo keeps finding.
+StartLimitBurst=10
+StartLimitIntervalSec=120
+
+[Service]
+Type=simple
+User=nouride
+WorkingDirectory=/srv/nouride
+# Nothing it creates is readable by other users unless it says so: the systemd default, 0022, made
+# every file world-readable for the moment before a chmod: a log, a job's output, a snapshot.
+UMask=0027
+# While an update is unconfirmed, count the starts and, on the fourth, put the previous version back
+# (modules/update/confirm.ts). Outside the binary on purpose: a new binary that crashes at once cannot
+# rescue itself. Does nothing when no update is pending, and "-" so a failure here never blocks a start.
+ExecStartPre=-/bin/sh -c 'd="/srv/nouride"; p="$$d/.nouride-pending-update"; [ -f "$$p" ] || exit 0; n=$$(( $$(cat "$$p.attempts" 2>/dev/null || echo 0) + 1 )); echo "$$n" > "$$p.attempts"; [ "$$n" -le 3 ] && exit 0; for f in nouride dashboard skills frontend run lib config.example.toml; do [ -e "$$d/.nouride-previous/$$f" ] || continue; rm -rf "$$d/$$f.failed"; [ -e "$$d/$$f" ] && mv "$$d/$$f" "$$d/$$f.failed"; mv "$$d/.nouride-previous/$$f" "$$d/$$f"; done; mv "$$p" "$$d/.nouride-rolled-back"; rm -f "$$p.attempts"; echo "nouride: the update did not come up; restored the previous version" >&2; exit 0'
+ExecStart=/srv/nouride/nouride start
+# Ours, so detectSupervisor recognises a unit we generated even where INVOCATION_ID is absent.
+Environment=NOURIDE_SERVICE_KIND=systemd
+
+Restart=always
+RestartSec=5
+# Give the shutdown sequence room: in-flight turns are saved on SIGTERM, and killing it early
+# loses conversation context. Matches [daemon] shutdown_timeout_ms with headroom.
+TimeoutStopSec=45
+KillSignal=SIGTERM
+# The signal goes to the daemon alone; whatever is left when it exits is SIGKILLed. The default sends
+# SIGTERM to every process in the unit at once, so the command a turn was running died at the start of
+# the shutdown instead of finishing its step, and MCP servers went before the turns still calling them.
+# The daemon stops its own children, in order (boot/shutdown.ts).
+KillMode=mixed
+
+# The daemon splits its cgroup in two: itself, protected, and what agents run, capped below MemoryHigh. So a
+# command that eats the machine is what the kernel stops, and the daemon keeps answering.
+Delegate=yes
+Environment=NOURIDE_CGROUP=delegated
+
+# Hardening. The daemon runs commands on this host by design, which is exactly why the blast
+# radius of the *daemon itself* should be bounded.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# The one path it must write: data/ and agents/ live here.
+ReadWritePaths=/srv/nouride
+# People's homes, read-only: the agents run as this service's own user here.
+ProtectHome=read-only
+
+# The service user's real home is read-only above, so HOME points at the writable directory
+# instead: ssh known_hosts, git config and tool caches all live under it.
+Environment=HOME=/srv/nouride/.nouride/home
+ProtectKernelTunables=true
+ProtectKernelModules=true
+# No ProtectControlGroups: on this systemd it would make the daemon's own cgroup read-only, which it splits
+# (Delegate=). An account with no capabilities can write no other.
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+# No capabilities, so none can be gained by any path NoNewPrivileges does not already close. An
+# unprivileged account holds none to lose.
+CapabilityBoundingSet=
+# Sockets of the families the daemon and what agents run use: Unix (D-Bus, nouride-pkg, ssh-agent), IPv4
+# and IPv6, and netlink, which address lookup and `ip` read through. Raw packet sockets need a
+# capability this account never has, so nothing that worked is closed.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# A realtime busy loop holds a core however hard everything else asks for it.
+RestrictRealtime=true
+
+# Journal, not a file: rotation and retention are then the system's problem rather than ours.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nouride
+
+[Install]
+WantedBy=multi-user.target

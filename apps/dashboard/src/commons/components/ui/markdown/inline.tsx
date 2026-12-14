@@ -75,9 +75,10 @@ function Linked({ href, children }: { href: string; children: ReactNode }) {
   }
   if (!/^https?:\/\//i.test(href)) return <span>{children}</span>;
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex items-center gap-0.5 break-all`}>
-      <span>{children}</span>
-      <ExternalLink size={11} className="shrink-0 opacity-70" />
+    // Inline, not a flex box: a long address wraps like the words around it, and its sign follows its last character.
+    <a href={href} target="_blank" rel="noreferrer noopener" className={`${LINK} break-all`}>
+      {children}
+      <ExternalLink size={11} className="ml-0.5 inline-block align-[-0.05em] opacity-70" />
     </a>
   );
 }
@@ -123,10 +124,10 @@ function code(text: string, key: string): ReactNode {
         href={written}
         target="_blank"
         rel="noreferrer noopener"
-        className="bg-base-200/90 text-primary hover:underline border border-base-content/10 rounded-md px-1.5 py-0.5 font-mono text-[0.85em] inline-flex items-center gap-1 break-all"
+        className="bg-base-200/90 text-primary hover:underline border border-base-content/10 rounded-md px-1.5 py-0.5 font-mono text-[0.85em] box-decoration-clone break-all"
       >
-        <span>{written}</span>
-        <ExternalLink size={10} className="shrink-0 opacity-70" />
+        {written}
+        <ExternalLink size={10} className="ml-1 inline-block align-[-0.05em] opacity-70" />
       </a>
     );
   }

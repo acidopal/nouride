@@ -582,7 +582,7 @@ it only as the orchestrator, through the `nouride` tool, and it asks a person ev
 ```bash
 nouride service status                         # which supervisor this process runs under
 nouride service install --user <u> [--dir <path>] [--kind systemd|launchd|procd] [--exec <path>] [--privileged] [--agent-users]
-nouride service uninstall [--kind systemd|launchd|procd]   # prints how to remove it
+nouride service uninstall [--kind systemd|launchd|procd]   # prints the commands that remove every part an install made
 nouride service diff                           # the installed unit against the one this version writes
 ```
 
@@ -596,6 +596,11 @@ picked by itself where `/sbin/procd` exists.
 `diff` compares the installed systemd unit with the one this version would write, directive by
 directive. An update replaces the binary, never the unit: re-run `install.sh` to rewrite it, and
 `nouride doctor` says when that is due.
+
+On OpenWrt, where the daemon is root, it rewrites `/etc/init.d/nouride` itself once an update has
+confirmed, and keeps the script it replaced as `nouride.init.previous` in the install directory.
+procd reads the new script at the next boot or at `/etc/init.d/nouride restart`; until then it
+brings the daemon back as it was registered. `nouride doctor` says a script that is behind.
 
 It refuses to generate a unit that runs as **root**, unless you pass `--privileged`: that drops the
 systemd sandbox so the agent can manage this host, and is meant for a machine dedicated to it.

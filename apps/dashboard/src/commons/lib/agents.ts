@@ -8,18 +8,6 @@ export function orchestratorFirst<T extends { id: string }>(agents: readonly T[]
   return [...agents].sort((a, b) => Number(b.id === orchestrator) - Number(a.id === orchestrator));
 }
 
-/**
- * A list's agent filter as a dropdown's options: every agent first, then each, the orchestrator said as one, and the
- * agent the address names where the list does not hold it, so the filter never shows a choice it does not have.
- */
-export function agentOptions(agents: readonly string[], orchestrator: string | null, chosen?: string): { value: string; label: string }[] {
-  return [
-    { value: "", label: "Every agent" },
-    ...agents.map((id) => ({ value: id, label: id === orchestrator ? `${id} (orchestrator)` : id })),
-    ...(chosen && !agents.includes(chosen) ? [{ value: chosen, label: chosen }] : []),
-  ];
-}
-
 /** What an agent is doing, in a few words, and the dot's colour for it: Home's chips and a chat's header say the same. */
 export function doingNow(agent: AgentSummary): { words: string; tone: "success" | "accent" | "muted" } {
   if (!agent.enabled || agent.state !== "running") return { words: agent.enabled ? "Not running" : "Switched off", tone: "muted" };
@@ -44,7 +32,7 @@ export function workingWords(working: boolean, helpers: number): string | undefi
 /**
  * Why an agent's messages are refused on its model, in the page's words, or null where they are not: its instructions
  * and tools leave the model's reading no room for a conversation (`AgentSummary.windowFit`). The person who wrote to it
- * was told in the chat; its Model tab says it where the model is chosen.
+ * was told in the chat; its Brain tab says it where the model is chosen.
  */
 export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
   if (!fit?.refused) return null;
@@ -53,7 +41,7 @@ export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
 }
 
 /**
- * What the Model tab says of an agent that works on short instructions because its model reads too little for the
+ * What its Brain tab says of an agent that works on short instructions because its model reads too little for the
  * whole of them, or null where it runs on the whole (`AgentSummary.windowFit.compact`). It answers; whoever chose
  * the model reads why it may do less at a step.
  */

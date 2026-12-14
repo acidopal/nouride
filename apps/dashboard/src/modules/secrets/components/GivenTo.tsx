@@ -14,7 +14,9 @@ import type { SecretEntry } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { failureWords } from "@/commons/lib/api.client";
 import { orchestratorFirst } from "@/commons/lib/agents";
+import { AgentSelect } from "@/commons/components/agents/AgentSelect";
 import type { Confirmation } from "@/commons/components/ui/confirm";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 
 /** Which commands, in a few words: "every command", or the programs named. Pure. */
 export function commandsWords(commands: readonly string[]): string {
@@ -51,6 +53,7 @@ export function GivenTo({
   onTake: (agent: string) => void;
 }) {
   const given = entry.givenTo ?? [];
+  const { pickOf } = useAgentPicks();
   const [agent, setAgent] = useState<string | null>(null);
   const [some, setSome] = useState(false);
   const [text, setText] = useState("");
@@ -103,13 +106,7 @@ export function GivenTo({
         <div className="space-y-2 rounded-lg border border-base-300/60 bg-base-100 p-2.5" data-give-form>
           <label className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-base-content/70">Agent</span>
-            <select className="select select-sm rounded-xl w-auto" value={agent} onChange={(e) => setAgent(e.target.value)} disabled={busy}>
-              {agents.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
+            <AgentSelect small label="Agent" className="w-auto" picks={agents.map(pickOf)} value={agent} placeholder={agent} disabled={busy} onChange={setAgent} width={224} />
           </label>
           <fieldset className="space-y-1.5 text-xs">
             <legend className="sr-only">Which of its commands</legend>

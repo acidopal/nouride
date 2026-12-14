@@ -1,0 +1,24 @@
+# Where the Nouride daemon asks for an agent's command to run as that agent's own user. See
+# /usr/local/lib/nouride-run/nouride-run and packages/isolation/README.md.
+#
+# Written by `nouride service install`, installed by install.sh. Only root and the service group may connect: the
+# daemon. No agent is ever in that group, so an agent's own command cannot ask for another agent's user. Each
+# connection starts one nouride-run@ process as root, and the rules compiled into that binary decide what it may do.
+
+[Unit]
+Description=Nouride agents' commands (socket)
+
+[Socket]
+ListenStream=/run/nouride-run.sock
+SocketUser=root
+SocketGroup=staff
+SocketMode=0660
+Accept=yes
+# Gone when stopped: the daemon reads "is the helper here" from this file, and one left behind would say ready while
+# every command was refused.
+RemoveOnStop=yes
+# A box never runs more at once; more wait in the backlog.
+MaxConnections=64
+
+[Install]
+WantedBy=sockets.target

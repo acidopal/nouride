@@ -41,8 +41,8 @@ export const missionsApi = {
   removeMissionInput: (id: string, name: string) =>
     request<MissionInputs>(`${control}/missions/${encodeURIComponent(id)}/inputs/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
-  /** The model it works on, picked by a person: a name, or null for the one it takes by itself. A 409 once it has ended. */
-  pickMissionModel: (id: string, model: string | null) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, { model }),
+  /** The model and the effort it works on, picked by a person: each a value, or null for what it takes by itself. A 409 once it has ended. */
+  chooseForMission: (id: string, choice: { model?: string | null; effort?: string | null }) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, choice),
 
   /** A 409 says why it does not apply now — it ended already, it is not waiting for that. */
   actOnMission: (id: string, verb: MissionVerb, text?: string) =>

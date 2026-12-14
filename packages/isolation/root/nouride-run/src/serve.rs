@@ -37,12 +37,13 @@ pub struct Settings {
 
 impl Settings {
     /// `info`'s answer: what boot compares with its own config before it trusts the helper.
-    pub fn describe(&self) -> String {
+    /// `level` is last: a daemon from before it reads the lines it knows and passes over the rest.
+    pub fn describe(&self, level: u32) -> String {
         let reads: Vec<String> = self.reads.iter().map(|dir| dir.display().to_string()).collect();
         format!(
-            "version={}\nprotocol={}\nworkspace={}\nreads={}\ncredentials={}\nlandlock={}\n",
+            "version={}\nprotocol={}\nworkspace={}\nreads={}\ncredentials={}\nlandlock={}\nlevel={level}\n",
             env!("CARGO_PKG_VERSION"),
-            crate::request::PROTOCOL,
+            crate::request::WIRE,
             self.workspace.display(),
             reads.join(":"),
             self.credentials
@@ -55,6 +56,17 @@ impl Settings {
             }
         )
     }
+}
+
+/// Where the helper's unit says the level it was written for (`Environment=` in `nouride-run@.service`).
+const UNIT_LEVEL: &str = "NOURIDE_RUN_LEVEL";
+
+/// The level a helper started by its unit answers: its own, held to the one that unit was written for. A newer binary
+/// under an older unit lacks what the unit does not give it (a state folder it may write, once) and must not claim it;
+/// a unit that names no level is from before there was one.
+pub fn served_level(unit: Option<&str>) -> u32 {
+    unit.and_then(|level| level.trim().parse::<u32>().ok())
+        .map_or(1, |level| level.min(crate::request::PROTOCOL))
 }
 
 /// How long a command has to stop after the connection closes before it is killed.
@@ -145,7 +157,8 @@ pub fn serve(settings: &Settings) -> i32 {
     };
     match request.op {
         Some(Op::Info) => {
-            let _ = send(&out, frame::STDOUT, settings.describe().as_bytes());
+            let level = served_level(std::env::var(UNIT_LEVEL).ok().as_deref());
+            let _ = send(&out, frame::STDOUT, settings.describe(level).as_bytes());
             let _ = send(&out, frame::EXIT, b"code 0");
             0
         }
@@ -157,6 +170,21 @@ pub fn serve(settings: &Settings) -> i32 {
             }
             Err(reason) => refuse(reason),
         },
+        Some(Op::Root) => {
+            let (places, system) = (crate::rootset::Places::system(), crate::rootset::Systemctl);
+            let answer = match request.argv.first().map(Vec::as_slice) {
+                Some(b"install") => crate::rootset::install(&places, &system, crate::manifest::KEYS),
+                _ => Ok(crate::rootset::check(&places, &system, crate::manifest::KEYS)),
+            };
+            match answer {
+                Ok(said) => {
+                    let _ = send(&out, frame::STDOUT, said.as_bytes());
+                    let _ = send(&out, frame::EXIT, b"code 0");
+                    0
+                }
+                Err(reason) => refuse(reason),
+            }
+        }
         Some(Op::Groups) => match account::set_groups(&request.agent, &request.groups) {
             Ok(()) => {
                 let _ = send(&out, frame::EXIT, b"code 0");
@@ -480,6 +508,29 @@ fn drain_unprivileged() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_level_answered_is_the_binarys_held_to_the_one_its_unit_was_written_for() {
+        let own = crate::request::PROTOCOL;
+        assert_eq!(served_level(Some(&own.to_string())), own);
+        // A unit from before there was a level, and one that says something else than a number.
+        assert_eq!(served_level(None), 1);
+        assert_eq!(served_level(Some("")), 1);
+        assert_eq!(served_level(Some("two")), 1);
+        // An older unit under this binary, and a newer unit under it: never more than either gives.
+        assert_eq!(served_level(Some("1")), 1);
+        assert_eq!(served_level(Some(&(own + 5).to_string())), own);
+        let settings = Settings {
+            workspace: PathBuf::from("/srv/nouride/.nouride/workspace"),
+            reads: vec![PathBuf::from("/srv/nouride/.nouride/agents")],
+            credentials: None,
+            service_user: "nouride".into(),
+        };
+        let said = settings.describe(own);
+        // The wire's version as every daemon before the level reads it, exactly; the level on a line of its own.
+        assert!(said.contains("\nprotocol=1\n"), "{said}");
+        assert!(said.ends_with(&format!("\nlevel={own}\n")), "{said}");
+    }
 
     #[test]
     fn landlock_required_on_a_kernel_without_it_is_a_refusal_and_otherwise_the_kernel_is_not_asked() {
