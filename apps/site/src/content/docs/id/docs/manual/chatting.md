@@ -57,7 +57,7 @@ boleh memakai tanda hubung. Kedua ejaan sama-sama jalan.
 agent. Agent yang dijawab model-nya sendiri mengirim level itu di setiap request. Model yang menolaknya ditanya ulang
 tanpa level itu, dan jawabannya ditutup satu baris yang menyebutkannya, sekali saja; `/effort` tanpa argumen juga
 menyebutnya. Model yang menerima level tapi mengabaikannya tidak bisa dibedakan dari yang mematuhinya, jadi yang
-disebut Nouride adalah apa yang ia kirim. `/effort default` mengembalikan level milik agent, yang dipilih di tab Model-nya. Claude Code dan Codex
+disebut Nouride adalah apa yang ia kirim. `/effort default` mengembalikan level milik agent, yang dipilih di tab Brain-nya. Claude Code dan Codex
 memasangnya di sesi mereka sendiri: [Agent eksternal →](/id/docs/manual/external-agents/)
 
 `/model` dan `/effort` sebuah chat tetap ada setelah restart, termasuk restart karena update, sampai
@@ -73,7 +73,7 @@ Agent yang dijawab coding CLI memilih di antara model yang
 ditawarkan CLI-nya, setelah CLI itu menyebutkannya. Room dan chat di aplikasi chat tetap memakai perintahnya.
 
 Level sebuah chat hanya berlaku di chat itu, dan misi berjalan di percakapannya sendiri. `/effort max lock` menjadikan
-level itu milik agent: ditulis ke config-nya seperti yang dilakukan tab Model, untuk semua chat dan semua misi, dan tetap
+level itu milik agent: ditulis ke config-nya seperti yang dilakukan tab Brain-nya, untuk semua chat dan semua misi, dan tetap
 ada setelah restart. `/effort lock` mengunci level yang dipasang chat ini, dan `/effort unlock` menghapus level milik
 agent. Hanya admin yang bisa, yaitu orang yang di **People** terhubung ke akun dashboard admin, sama seperti
 `/daemon-restart`.

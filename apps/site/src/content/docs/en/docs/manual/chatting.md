@@ -56,7 +56,7 @@ under **People** is linked to a dashboard account with the admin role. Telegram'
 `[llm] effort`. An agent its own model answers sends the level with each request. A model that refuses it is asked
 again without it, and the answer ends with a line saying so, once; `/effort` alone says it too. A model that takes the
 level and ignores it looks the same as one that heeds it, so what Nouride says is what it sent. `/effort default` puts
-back the agent's level, which its Model tab sets. Claude Code and Codex set it on their own session:
+back the agent's level, which its Brain tab sets. Claude Code and Codex set it on their own session:
 [External agents →](/en/docs/manual/external-agents/)
 
 A chat's `/model` and `/effort` are kept through a restart, an update included, until `/model default`,
@@ -71,7 +71,7 @@ chats on a chat app keep the commands. The chat that floats over other pages has
 (0.8.46), as its mark alone: point at it to read what the conversation is on.
 
 A chat's level is that chat's alone, and a mission runs in a conversation of its own. `/effort max lock` makes the
-level the agent's own instead: written in its config as the Model tab does, for every chat and every mission, and kept
+level the agent's own instead: written in its config as its Brain tab does, for every chat and every mission, and kept
 across a restart. `/effort lock` locks the level this chat set, and `/effort unlock` takes the agent's own away. Only an
 admin can, someone whose person under **People** is linked to an admin's dashboard account, as for `/daemon-restart`.
 

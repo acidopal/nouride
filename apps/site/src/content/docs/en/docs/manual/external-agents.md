@@ -142,7 +142,7 @@ the CLIs the box has, then the **account** it answers with. Making an agent is a
 New Agent disabled. From a terminal, `nouride agent external <id> <cli>` turns an agent that exists into an external
 one, and `nouride agent internal <id>` gives it back to its model.
 
-In the dashboard, **Answered by** at the top of an agent's **Model** or **Brain** tab says what answers it, and
+In the dashboard, **Answered by** at the top of an agent's **Brain** tab says what answers it, and
 **Change** moves it, for an admin (0.8.50): from a model to a coding app, from one coding app to another, or back to a
 model. It is three steps. Which kind; then which one, where a coding app is installed and signed in on the spot as in
 the setup, or a provider and a model are picked; then what will change, before **Switch**. Its chats, memory, files
@@ -319,7 +319,7 @@ by the CLI's name, "left running" and its line (0.8.64; see [what an agent has r
 what came of it arrives as the agent's own message. A mission's turn waits for such helpers instead. If you write first, it comes before the answer to your message. If
 Nouride is stopped at once or crashes while such a command runs, the agent says so after the restart.
 
-An external agent's **Brain** tab, in place of the Model tab, holds its CLI, the account it answers with (**In use**;
+An external agent's **Brain** tab holds its CLI, the account it answers with (**In use**;
 another is picked with **Use for …**), and what is set in `[external]` in its `config.toml`:
 
 - **Model**: as the CLI names it; the field lists the models the CLI offered once a session has opened. Empty is the
@@ -332,6 +332,11 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
   did before. Where the CLI is its only model, the agent is told its three in its instruction file once one is named,
   in the words an agent on a model reads; a conversation already going keeps its session and reads them when its next
   one opens.
+- **Effort**, under each of the three (0.8.65): how long that model thinks, picked from the levels the CLI offers for
+  the model it is on. Under **Model** it is the agent's one effort (`[llm] effort`), and its first chip, **Default**,
+  follows the one set for every agent. Under the lighter and the stronger model it is that tier's own
+  (`[llm] small_effort`, `high_effort`), and its first chip, **Same as Effort**, follows the agent's. A level the CLI
+  does not offer is dimmed, and saving one for a tier is refused with the ones it does offer.
 - **What it may do without asking**: one of three presets, each the CLI's own mode:
 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |

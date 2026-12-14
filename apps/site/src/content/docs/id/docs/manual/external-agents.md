@@ -147,7 +147,7 @@ CLI yang terpasang di box, kemudian **akun** yang dipakai. Membuat agent itu uru
 dalam keadaan nonaktif. Dari terminal, `nouride agent external <id> <cli>` mengubah agent yang sudah ada jadi agent
 eksternal, dan `nouride agent internal <id>` mengembalikannya ke model-nya.
 
-Di dashboard, **Answered by** di bagian atas tab **Model** atau **Brain** agent bilang apa yang menjawabnya, dan
+Di dashboard, **Answered by** di bagian atas tab **Brain** agent bilang apa yang menjawabnya, dan
 **Change** memindahkannya, untuk admin (0.8.50): dari model ke coding app, dari satu coding app ke yang lain, atau
 kembali ke model. Ada tiga langkah. Jenisnya dulu; lalu yang mana, di mana coding app dipasang dan di-sign-in di
 tempat seperti di setup, atau provider dan model dipilih; lalu apa yang berubah, sebelum **Switch**. Chat, memory,
@@ -336,7 +336,7 @@ chat selesai begitu ia selesai dengan bagiannya, chat bebas selama helper kerja,
 agent sendiri. Giliran sebuah misi tetap menunggu helper seperti itu. Kalau kamu nulis duluan, pesan itu datang sebelum jawaban buat pesanmu. Kalau Nouride
 dihentikan langsung atau crash waktu perintah itu masih jalan, agent bilang begitu setelah restart.
 
-Tab **Brain** agent eksternal, menggantikan tab Model, berisi CLI-nya, akun yang dipakai (**In use**; akun lain dipilih
+Tab **Brain** agent eksternal berisi CLI-nya, akun yang dipakai (**In use**; akun lain dipilih
 lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
 
 - **Model**: sesuai nama dari CLI-nya; setelah satu sesi terbuka, kolomnya menampilkan model yang ditawarkan CLI itu.
@@ -349,6 +349,12 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
   seperti semuanya dulu. Kalau CLI itu satu-satunya modelnya, begitu salah satunya diisi agent diberi tahu ketiga tingkatnya di file
   instruksinya, dengan kata-kata yang sama seperti yang dibaca agent di model; percakapan yang sedang jalan tetap di
   sesinya dan membacanya saat sesi berikutnya dibuka.
+- **Effort**, di bawah masing-masing dari ketiganya (0.8.65): seberapa lama model itu berpikir, dipilih dari level
+  yang ditawarkan CLI untuk model yang sedang dipakainya. Di bawah **Model** itu effort agent yang satu
+  (`[llm] effort`), dan chip pertamanya, **Default**, mengikuti yang dipasang untuk semua agent. Di bawah model yang
+  lebih ringan dan yang lebih kuat itu milik tingkat itu sendiri (`[llm] small_effort`, `high_effort`), dan chip
+  pertamanya, **Same as Effort**, mengikuti milik agent. Level yang gak ditawarkan CLI-nya tampil redup, dan
+  menyimpannya untuk sebuah tingkat ditolak dengan menyebut level yang ditawarkan.
 - **Apa yang boleh dilakukan tanpa nanya**: salah satu dari tiga preset, masing-masing adalah mode CLI itu sendiri:
 
 | Preset | `permissions` | Mode Claude Code | Mode Codex | Mode Antigravity |

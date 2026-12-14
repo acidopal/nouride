@@ -323,11 +323,11 @@ foldernya; id agent yang harus diketik; lalu hitungan mundur sepuluh detik di to
 terminal cuma id yang diminta, tanpa hitungan mundur. Orchestrator gak bisa dihapus: jadikan agent lain orchestrator
 dulu. Gak ada agent yang bisa menghapus agent.
 
-### Model versus Models
+### Brain versus Models
 
 Perbedaan yang nyata, bukan kebetulan penamaan. **Profil** adalah infrastruktur, endpoint, wire
 format, kredensial, didefinisikan sekali di *Models* lalu dipakai bersama. **Model** adalah pilihan
-satu agent di dalamnya, di tab *Model* milik agent itu. Memisahkan keduanya adalah yang membuat satu
+satu agent di dalamnya, di tab *Brain* milik agent itu. Memisahkan keduanya adalah yang membuat satu
 agent bisa pindah deployment tanpa menyentuh yang lain.
 
 Saat menambah profil, di bawah kolom key ada **How to get an API key** yang bisa dibuka: daftar layanan yang paling
@@ -342,17 +342,46 @@ Kebanyakan gak minta apa-apa. **Use it** untuk OpenCode Go mengisi `x-opencode-s
 diganti id percakapan di setiap request, dan setiap baris tetap bisa kamu ubah, tambah, atau hapus. Header yang sudah
 tersimpan hanya menampilkan namanya: biarkan barisnya supaya nilainya tetap.
 
-Tab *Model* juga mengatur seberapa lama model agent berpikir (**Effort**), yang diminta di setiap request-nya di semua
-chat; `/effort` di sebuah chat memasang level chat itu sendiri di atasnya, dan `/effort <level> lock` dari admin di
-sebuah chat mengatur yang ini.
+### Brain
 
-[Agent eksternal](/id/docs/manual/external-agents/) punya tab **Brain** sebagai ganti *Model*: CLI coding yang
-menjawabnya, akun, preset, dan model CLI-nya, dengan model Nouride sendiri untuknya terlipat di bawah. Akun-akunnya ada
-di *Models → Coding CLIs*, tempat tiap CLI disebut dengan versinya sendiri, beserta semua yang dipakainya untuk jalan
-dan apakah ada versi yang lebih baru (0.8.38). Tab Brain juga berisi akun-akun yang dipakai agent itu
-[begitu satu akun kena limit](/id/docs/manual/external-agents/#kalau-sebuah-akun-kena-limit).
+Setiap agent punya satu tab **Brain** (0.8.65), dengan susunan yang sama, entah yang menjawabnya model atau coding
+CLI. Sebelumnya agent di model punya tab *Model* dan agent di coding CLI punya tab *Brain*, masing-masing dengan
+kartu dan tombolnya sendiri. Urutannya:
 
-![Tab Model milik sebuah agent](/media/dashboard-agent-model.png)
+- **Answered by**: apa yang menjawab agent itu, model atau coding app, dengan **Change** untuk admin.
+- **How it runs**: satu form, tiga model berdampingan, masing-masing dengan effort-nya sendiri berupa deretan chip
+  di bawahnya. **Model** adalah yang dipakai agent untuk menjawab. **Lighter model, for small jobs** dan **Stronger
+  model, for hard jobs** untuk kerjaan yang ia serahkan, dan misinya bekerja di yang lebih kuat. Satu tombol **Save**
+  menyimpan apa pun yang berubah.
+- **Fallbacks**: siapa yang menjawab kalau modelnya gak bisa, berurutan.
+
+**Effort** adalah seberapa lama model berpikir sebelum menjawab, yang diminta di setiap request-nya di semua chat.
+`/effort` di sebuah chat memasang level chat itu sendiri di atasnya, dan `/effort <level> lock` dari admin di sebuah
+chat mengatur yang ini. Chip pertama adalah jalan baliknya: **Default** di bawah model mengikuti effort yang dipasang
+untuk semua agent, dan **Same as Effort** di bawah model yang lebih ringan dan yang lebih kuat membuat keduanya
+berpikir selama model utamanya (**Default**, dengan levelnya, kalau ada yang dipasang untuk tingkat itu bagi semua
+agent). Model yang lebih ringan atau lebih kuat yang dibiarkan kosong mengikuti yang dipasang untuk semua agent di
+halaman Models, atau model agent itu sendiri.
+
+Tab Brain [agent eksternal](/id/docs/manual/external-agents/) punya form yang sama, berisi model-model coding
+CLI-nya dan level yang ditawarkan CLI itu, dan di sekitarnya apa yang dibutuhkan coding CLI: CLI-nya dan versinya,
+akun yang dipakai untuk menjawab, **What it may do without asking**, akun-akun yang dipakainya
+[begitu satu akun kena limit](/id/docs/manual/external-agents/#kalau-sebuah-akun-kena-limit), dan di bagian bawah,
+terlipat, **Nouride's own model** untuknya. Akun-akunnya ada di *Models → Coding CLIs*, tempat tiap CLI disebut
+dengan versinya sendiri, beserta semua yang dipakainya untuk jalan dan apakah ada versi yang lebih baru (0.8.38).
+
+Di halaman Models, **Model tiers** memasang tiga hal yang sama untuk setiap agent yang gak punya miliknya sendiri:
+model default, yang lebih ringan dan yang lebih kuat, masing-masing dengan effort-nya, dipilih lewat chip yang sama.
+
+![Tab Brain milik sebuah agent](/media/dashboard-agent-brain.png)
+
+### Memilih agent, model atau provider
+
+Di mana pun satu agent dipilih (misi baru, kepada siapa sebuah secret diberikan, filter sebuah daftar, memulai
+chat), daftarnya menampilkan wajah dan nama tiap agent dan punya kolom untuk mengetik nama (0.8.65). Kalau yang
+dipilih beberapa (agent sebuah room, filter memory graph, key sebuah connector, koleksi knowledge), yang sudah
+dipilih jadi chip dan daftar yang sama menambah berikutnya. Kolom model menyarankan model dari provider-nya dan
+menerima nama apa pun yang diketik, dan provider juga dipilih dari daftar yang bisa diketik.
 
 ### Files
 

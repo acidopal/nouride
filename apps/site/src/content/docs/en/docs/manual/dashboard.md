@@ -314,11 +314,11 @@ folders hold; the agent's id, typed; then ten seconds counted down on the button
 terminal asks for the id and has no countdown. The orchestrator cannot be deleted: make another agent the
 orchestrator first. No agent can delete an agent.
 
-### Model versus Models
+### Brain versus Models
 
 A real distinction, not a naming accident. A **profile** is infrastructure, an endpoint, a wire
 format, a credential, defined once under *Models* and shared. A **model** is one agent's choice
-within it, under that agent's *Model* tab. Keeping them apart is what lets one agent move to a
+within it, under that agent's *Brain* tab. Keeping them apart is what lets one agent move to a
 different deployment without touching the others.
 
 Adding a profile, under the key's field, **How to get an API key** folds out a list of the services people most often
@@ -332,16 +332,44 @@ for nothing. **Use it** for OpenCode Go fills `x-opencode-session: {session}`, w
 conversation on each request, and every line stays yours to change, add or remove. A saved header shows its name only:
 leave its line as it is to keep its value.
 
-The *Model* tab also sets how long the agent's model thinks (**Effort**), asked for in each of its requests in every
-chat; a chat's `/effort` sets its own over it, and an admin's `/effort <level> lock` in a chat sets this one.
+### Brain
 
-An [external agent](/en/docs/manual/external-agents/) has a **Brain** tab in place of *Model*: the coding CLI that
-answers it, the account, the preset and the CLI's model, with Nouride's own model for it folded below. Its accounts
-are under *Models → Coding CLIs*, where each CLI is named by its own version, with everything it runs on and whether a
-newer one is out (0.8.38). The Brain tab also holds the accounts the agent
-[goes on with when one reaches its limit](/en/docs/manual/external-agents/#when-an-account-reaches-its-limit).
+Every agent has one **Brain** tab (0.8.65), laid out the same whether a model or a coding CLI answers it. Before
+that an agent on a model had a *Model* tab and one on a coding CLI a *Brain* tab, each with its own cards and
+buttons. In order:
 
-![An agent's Model tab](/media/dashboard-agent-model.png)
+- **Answered by**: what answers the agent, a model or a coding app, with **Change** for an admin.
+- **How it runs**: one form, three models side by side, each with its own effort as a row of chips under it.
+  **Model** is what the agent answers with. **Lighter model, for small jobs** and **Stronger model, for hard jobs**
+  are for the work it hands off, and its missions work on the stronger one. One **Save** writes whatever changed.
+- **Fallbacks**: who answers when its model cannot, in order.
+
+**Effort** is how long the model thinks before it answers, asked for in each of its requests in every chat. A chat's
+`/effort` sets its own over it, and an admin's `/effort <level> lock` in a chat sets this one. The first chip is the
+way back: **Default** under the model follows the effort set for every agent, and **Same as Effort** under the
+lighter and the stronger model lets them think as long as the model does (**Default**, with the level, where one is
+set for that tier for every agent). A lighter or stronger model left empty follows the one set for every agent on the
+Models page, or the agent's own model.
+
+An [external agent](/en/docs/manual/external-agents/)'s Brain tab has the same form, with its coding CLI's models
+and the levels that CLI offers, and around it what a coding CLI needs: the CLI and its version, the account it
+answers with, **What it may do without asking**, the accounts it
+[goes on with when one reaches its limit](/en/docs/manual/external-agents/#when-an-account-reaches-its-limit), and
+at the foot, folded, **Nouride's own model** for it. Its accounts are under *Models → Coding CLIs*, where each CLI
+is named by its own version, with everything it runs on and whether a newer one is out (0.8.38).
+
+On the Models page, **Model tiers** sets the same three for every agent that names none of its own: the default
+model, the lighter and the stronger one, each with its effort, picked with the same chips.
+
+![An agent's Brain tab](/media/dashboard-agent-brain.png)
+
+### Picking an agent, a model or a provider
+
+Wherever one agent is picked (a new mission, who a secret is given to, a list's filter, a chat's start), the list
+shows each agent's face and name and has a field to type a name into (0.8.65). Where several are picked (a room's
+agents, the memory graph's filter, a connector key, a knowledge collection), the picked ones are chips and the same
+list adds the next. A model field suggests its provider's models and takes any name typed, and a provider is picked
+from a list you can type into as well.
 
 ### Files
 

@@ -335,8 +335,15 @@ jalan di `provider` instalasi (id model gak ada artinya di endpoint lain), dan s
 `model`-nya. Agent di [coding CLI](/id/docs/manual/external-agents/) menyebut pasangannya di `[external]`, sebagai dua
 model dari CLI itu (0.8.52): yang ditanyakan agent lain kepadanya di sebuah tingkat jalan di model itu, dan kalau CLI
 itu satu-satunya modelnya, begitu juga helper-nya dan kunci helper di bawah. Gak ada isi `[llm]` atau `[llm.defaults]`
-yang pernah diberikan ke coding CLI sebagai model. Dashboard menampilkan ketiga tingkat sebuah agent di tab Model-nya, dan milik instalasi beserta tingkat
+yang pernah diberikan ke coding CLI sebagai model. Dashboard menampilkan ketiga tingkat sebuah agent di tab Brain-nya, dan milik instalasi beserta tingkat
 tiap helper di halaman Models, lewat tombol **Model tiers**.
+
+Tiap tingkat punya effort-nya sendiri (0.8.64): `small_effort` dan `high_effort`, di `[llm.defaults]` untuk semua
+agent dan di `[llm]` sebuah pack untuk satu agent. Kalau gak diisi, sebuah tingkat berpikir di `effort` agent itu
+sendiri. Model yang sama dengan dua effort sama bagusnya dengan dua model: `high_model` kosong dan
+`high_effort = "xhigh"` menjalankan misi di model agent itu sendiri, dengan berpikir lebih lama. Agent di coding CLI
+memakai level yang ditawarkan CLI-nya untuk model yang sedang dipakainya. Kedua halaman itu memasangnya lewat chip
+yang sama dengan `effort` (0.8.65).
 
 Tiap kunci helper juga menerima nama tingkat: `summary_model`, `[memory] pass_model`, `[media] image_model`,
 `[skills.learning] model`, dan `[queue] steer_reply_model`. `summary_model = "small"` berarti model small milik tiap
