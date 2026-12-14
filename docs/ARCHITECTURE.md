@@ -933,6 +933,17 @@ servers and CLIs run as the daemon's user, and boot and `nouride doctor` say so 
 isolated; there an external agent's *Free in its folder* asks as *Ask when risky* does. A Box's daemon is root
 and applies the same rules in the client's own process.
 
+**What root installed follows the release by itself, and never goes back.** `nouride update` runs as the service
+account and swaps what that account owns. The helper, its two units, the daemon's unit, the `nouride` launcher and the
+system packages' half are root's, so every release tarball carries them in `run/` with a manifest signed by a key
+compiled into the helper (`scripts/build/root-set.ts`, `manifest.rs`). Once an update has confirmed itself, and at a
+start that finds something behind, the daemon asks the helper to install that set (`service/root-set.ts`, `rootset.rs`):
+every file checked against the manifest, the units written from the release's templates and root's own file of this
+machine's values (`/etc/nouride/install.conf`), units before the binary, nothing from a release older than the one
+installed. A rollback puts the build back and not these: the helper's level only rises, and nothing it or a unit serves
+is taken away (`docs/contracts/helper-protocol.json`), so the older daemon is served by the newer parts. Whatever is
+still behind is said by `/health`, `nouride doctor` and `nouride update`, with `install.sh` as the one way out.
+
 ### Compose files
 
 | File | Use |

@@ -55,6 +55,9 @@ LOCK="${NOURIDE_PKG_LOCK:-/run/nouride-pkg.lock}"
 # `container/nouride-pkg-container` passes: removing it would break the container until it is recreated.
 MORE_PROTECTED="${NOURIDE_PKG_PROTECTED:-}"
 
+# 1 for good. A daemon refuses a service that says any other number, and what root installed is never put back with
+# the build: the daemon a rollback restores talks to this script as a later release left it. What a later daemon needs
+# is added beside what is here (a new request, a new word in an answer), never by changing this number.
 PROTOCOL=1
 BACKENDS="apt apk"
 # A request names a few packages. Twenty is well past anything an agent needs in one step, and short of

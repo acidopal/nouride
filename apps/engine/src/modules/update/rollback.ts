@@ -85,6 +85,16 @@ export function planRollback(kept: KeptBuild, snapshots: readonly { name: string
 
 const bare = (version: string) => version.replace(/^v/, "");
 
+/**
+ * What a rollback's preview says of what root installed (the root helper, the units), where there is a helper: it
+ * stays. The build going back in is served by it, as nothing a helper or a unit serves is ever taken away
+ * (`tests/contracts/helper-protocol.test.ts`); and a helper that put an older copy of itself back on a daemon's word
+ * would be how a fix in it is undone. Pure.
+ */
+export function rootPartsOnRollback(helperInstalled: boolean): string | null {
+  return helperInstalled ? "what root installed (the root helper, the units) stays as it is: it serves the versions before it too" : null;
+}
+
 /** The first version that reads the encrypted store. */
 const ENCRYPTED_STORE_SINCE = [0, 8, 19] as const;
 

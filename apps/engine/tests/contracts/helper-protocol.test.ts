@@ -21,6 +21,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { helperUnits, PROTOCOL_LEVEL } from "@nouride/isolation";
+import { rootPartsOnRollback } from "@/modules/update/rollback.ts";
 
 const ROOT = join(import.meta.dir, "../../../..");
 const CRATE = join(ROOT, "packages/isolation/root/nouride-run/src");
@@ -106,5 +107,28 @@ describe("the root helper's protocol level", () => {
       expect({ level: entry.level, gone: before.requests.filter((line) => !entry.requests.includes(line)) }).toEqual({ level: entry.level, gone: [] });
       expect({ level: entry.level, gone: before.unit.filter((line) => !entry.unit.includes(line)) }).toEqual({ level: entry.level, gone: [] });
     }
+  });
+});
+
+describe("what a rollback leaves in place", () => {
+  /**
+   * `nouride update --rollback` and the update guard put the build back and never what root installed, which the helper
+   * brought to the later release. So the daemon put back talks to the later release's root parts, and each handshake an
+   * older daemon holds to one exact number stays that number for good: what is added is added beside it.
+   */
+  test("the helper's wire version is 1 for good: a daemon from before the level refuses any other", () => {
+    expect(source("request.rs")).toMatch(/^pub const WIRE: &str = "1";$/m);
+  });
+
+  test("the system packages' helper speaks protocol 1 for good: every daemon refuses any other", () => {
+    const script = readFileSync(join(ROOT, "packages/system-packages/root/nouride-pkg"), "utf8");
+    const client = readFileSync(join(ROOT, "packages/system-packages/src/protocol.ts"), "utf8");
+    expect(script).toMatch(/^PROTOCOL=1$/m);
+    expect(client).toMatch(/^const PACKAGE_PROTOCOL = 1;$/m);
+  });
+
+  test("the rollback's preview says root's parts stay, where there are any", () => {
+    expect(rootPartsOnRollback(true)).toContain("stays as it is: it serves the versions before it too");
+    expect(rootPartsOnRollback(false)).toBeNull();
   });
 });
