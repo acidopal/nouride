@@ -173,6 +173,8 @@ export const RESPONSES: Record<string, unknown> = {
 /** Anything not named above answers with an empty collection of the right shape. */
 const EMPTY: Record<string, unknown> = {
   agents: [],
+  // A coding-CLI agent's accounts (`/agents/:id/cli-limits`): none, so no chat header draws a limit ring.
+  accounts: [],
   // Carries the id the pending sender above arrived on, so the card's agent lookup resolves and the
   // `Details` link is built rather than skipped.
   gateways: [{ id: "telegram:nouva", platform: "telegram", name: "nouva", agent: "nouva", enabled: true }],

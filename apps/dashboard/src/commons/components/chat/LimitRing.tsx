@@ -1,0 +1,114 @@
+/**
+ * The limit of the account a coding-CLI agent answers with now, as a ring in its chat's header beside the model: how
+ * full its fullest window is for the agent's model, lavender, amber from 80 % and red when it is full, with when it
+ * starts again. Pressed: that account's windows, and the accounts the agent goes on with when it is full, in order.
+ *
+ * Asked for in Telegram: a turn refused at a limit was the first a person heard of one. An agent on a model has no ring
+ * (the route says 404), and neither has a reader who may not see the accounts (403): nothing is drawn, nothing asked
+ * again. Read again every minute while the chat is open; what it reads is kept by the daemon, which asks a maker at
+ * most every few minutes (`agent-limits.ts`).
+ */
+
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import type { AgentCliLimits } from "@nouride/wire";
+import { UseLines } from "@/commons/components/models/UseLines";
+import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
+import { api } from "@/commons/lib/api";
+import { cn } from "@/commons/lib/utils";
+
+const AROUND = 2 * Math.PI * 7.5;
+
+/** The ring's colour by how full: the page's own lavender, amber from 80 %, red when full. */
+const toneOf = (used: number) => (used >= 100 ? "text-error" : used >= 80 ? "text-warning" : "text-secondary");
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function Ring({ used, className }: { used: number; className?: string }) {
+  const share = Math.min(100, Math.max(0, used));
+  return (
+    <svg viewBox="0 0 20 20" className={cn("size-[18px] shrink-0", toneOf(share), className)} aria-hidden="true" data-ring={Math.round(share)}>
+      <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity="0.22" strokeWidth="3" />
+      {share > 0 ? <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${(AROUND * share) / 100} ${AROUND}`} transform="rotate(-90 10 10)" /> : null}
+    </svg>
+  );
+}
+
+/** What the ring says in words: the share, or full and until when. */
+function ringWords(limits: AgentCliLimits): string {
+  const fullest = limits.fullest;
+  if (!fullest) return "not known";
+  if (fullest.usedPercent >= 100) return fullest.resetsAt ? `Full until ${clock(fullest.resetsAt)}` : "Full";
+  return `${Math.round(fullest.usedPercent)}%`;
+}
+
+export function LimitRing({ agentId, name, buttonClassName }: { agentId: string; name: string; buttonClassName: string }) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const limits = useQuery({
+    queryKey: ["cli-limits", agentId],
+    queryFn: () => api.agentCliLimits(agentId),
+    retry: false,
+    staleTime: 30_000,
+    // An agent on a model, or a reader who may not see accounts, is asked once.
+    refetchInterval: (query) => (query.state.error ? false : 60_000),
+  });
+  const data = limits.data;
+  // Every coding-CLI agent has an account; a list with none has nothing to show.
+  if (!data || data.accounts.length === 0) return null;
+  const used = data.fullest?.usedPercent ?? 0;
+  const words = ringWords(data);
+  const others = data.accounts.filter((one) => one.name !== data.account);
+  const on = data.accounts.find((one) => one.name === data.account);
+
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className={cn(buttonClassName, open && "bg-secondary/10 text-secondary", !open && used >= 100 && "bg-error/10 text-error", !open && used >= 80 && used < 100 && "text-warning")}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={`${data.cliName} use: ${words}, on the account ${data.account}`}
+        onClick={() => setOpen((was) => !was)}
+        data-limit-ring={Math.round(used)}
+      >
+        <Ring used={used} />
+        <span className="text-xs font-semibold tabular-nums max-lg:hidden @max-2xl/head:hidden">{words}</span>
+      </button>
+
+      <PopoverSheet open={open} onClose={() => setOpen(false)} anchor={anchor} label={`${data.cliName} use`} title={`${data.cliName} use`} width={360}>
+        <div className="space-y-4 p-4" data-limit-details>
+          <div className="space-y-2">
+            <p className="text-base-content/65 text-xs font-semibold max-md:hidden">{data.cliName}, answering now with</p>
+            <p className="text-sm">
+              <span className="font-semibold">{data.account}</span>
+              {data.accounts.length > 1 ? <span className="text-base-content/65"> · {name}'s account now</span> : null}
+            </p>
+            {on ? <UseLines seen={on} /> : null}
+          </div>
+          {others.length > 0 ? (
+            <div className="space-y-1.5 border-t border-base-content/[0.08] pt-3">
+              <p className="text-base-content/65 text-xs font-semibold">When this one is full, {name} goes on with</p>
+              <ol className="space-y-1" data-limit-next>
+                {others.map((one, index) => (
+                  <li key={one.name} className="flex min-h-9 items-center gap-2.5 text-sm">
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-base-content/[0.08] text-[11px] font-bold text-base-content/65">{index + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{one.name}</span>
+                    <Ring used={one.freeAt ? 100 : one.fullest} />
+                    <span className={cn("text-xs font-semibold", one.freeAt ? "text-error" : one.use ? "text-success" : "text-base-content/65")}>
+                      {one.freeAt ? `full, free at ${clock(one.freeAt)}` : one.use ? `${Math.round(one.fullest)}%, ready` : "not known yet"}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          <Link to="/agents/$agentId/brain" params={{ agentId }} className="link link-secondary inline-flex min-h-11 items-center text-sm font-semibold" onClick={() => setOpen(false)}>
+            Change its accounts on the Brain tab
+          </Link>
+        </div>
+      </PopoverSheet>
+    </>
+  );
+}
