@@ -15,7 +15,7 @@ describe("the page you are on", () => {
     // The agents' workspace is a page of Agents, and not one of Work for the letters its name begins with.
     expect(isCurrent(item("/agents"), "/workspace")).toBe(true);
     expect(isCurrent(item("/work"), "/workspace")).toBe(false);
-    expect(isCurrent(item("/agents"), "/agents/nix/model")).toBe(true);
+    expect(isCurrent(item("/agents"), "/agents/nix/brain")).toBe(true);
   });
 
   test("Home only at its own address, and no item by a shared beginning of a name", () => {

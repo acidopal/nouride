@@ -1,7 +1,7 @@
 /**
  * `/effort … lock` (0.8.17): a level made the agent's own, `[llm] effort` in its pack, for every chat and every mission.
  * `/effort <level>` is one conversation's, and a mission runs in a conversation of its own: a person set `max` in their
- * chat and the mission they started ran at the pack's level. The write is the Model tab's, and an admin's.
+ * chat and the mission they started ran at the pack's level. The write is its Brain tab's, and an admin's.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -126,6 +126,6 @@ describe("/effort … lock", () => {
 
   test("a daemon that writes no pack from a chat says where the agent's own is set", async () => {
     const { say } = await chat({ port: false });
-    expect(await say("max", "lock")).toBe("An agent's own effort is not set from a chat on this daemon: its Model tab sets it.");
+    expect(await say("max", "lock")).toBe("An agent's own effort is not set from a chat on this daemon: its Brain tab sets it.");
   });
 });

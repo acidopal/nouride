@@ -224,8 +224,8 @@ export interface HookDeps {
   /** The models an agent's coding CLI offered when its last session opened, for `/model`; empty before its first. */
   cliModels?: (agentId: string) => readonly { value: string; name?: string }[];
   /**
-   * An agent's own effort, `[llm] effort` in its pack, for `/effort … lock` (0.8.17): the write the Model tab and the CLI
-   * tab make (`setup/agent-effort.ts`). Absent where a chat writes no pack.
+   * An agent's own effort, `[llm] effort` in its pack, for `/effort … lock`: the write its Brain tab makes
+   * (`setup/agent-effort.ts`). Absent where a chat writes no pack.
    */
   agentEffort?: {
     /** Paired or on an allowlist, and an admin by `[[people]]`: the pack is every chat's, not this one's. */

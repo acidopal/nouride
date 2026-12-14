@@ -1357,7 +1357,8 @@
             "inherits": "test-model",
             "effort": {
               "own": null,
-              "inherits": null
+              "inherits": null,
+              "install": null
             }
           },
           "high": {
@@ -1365,7 +1366,8 @@
             "inherits": "test-model",
             "effort": {
               "own": null,
-              "inherits": null
+              "inherits": null,
+              "install": null
             }
           }
         },
@@ -2145,7 +2147,10 @@
       "provider": "test",
       "model": "test-model",
       "smallModel": "",
-      "highModel": ""
+      "highModel": "",
+      "effort": "",
+      "smallEffort": "",
+      "highEffort": ""
     },
     "helpers": {
       "summaryModel": "",

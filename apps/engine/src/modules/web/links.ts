@@ -12,9 +12,8 @@ export type DashboardPage =
   | { kind: "mission"; id: string }
   | { kind: "schedule"; job?: string }
   | { kind: "overview" }
-  | { kind: "agent-cli"; agentId: string }
-  /** An agent's own pages: its files (its persona), or one of its tabs. */
-  | { kind: "agent"; agentId: string; tab?: "model" | "skills" }
+  /** An agent's own pages: its files (its persona), or one of its tabs. Brain is what answers it and how that runs, for every agent. */
+  | { kind: "agent"; agentId: string; tab?: "brain" | "skills" }
   | { kind: "skills" }
   | { kind: "people" }
   | { kind: "mcp-install"; name: string; agent: string }
@@ -49,8 +48,6 @@ function pathOf(page: DashboardPage): string {
       return page.job ? `/automations/${at(page.job)}` : "/automations";
     case "overview":
       return "/";
-    case "agent-cli":
-      return `/agents/${at(page.agentId)}/cli`;
     case "agent":
       return `/agents/${at(page.agentId)}${page.tab ? `/${page.tab}` : ""}`;
     case "skills":

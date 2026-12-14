@@ -42,7 +42,7 @@ describe("how a page scrolls", () => {
     expect(await bar("/memories")).toMatchObject({ tabs: true, sticky: true });
     expect(await bar("/agents")).toMatchObject({ tabs: true, sticky: true });
     // An agent's own tabs stay too: the row is the page's, not the header's it used to leave with.
-    expect(await bar("/agents/nouva/model")).toMatchObject({ sticky: true });
+    expect(await bar("/agents/nouva/brain")).toMatchObject({ sticky: true });
   });
 
   // Explore's search sat in its card and scrolled away with the first results; a list's search in the head of its

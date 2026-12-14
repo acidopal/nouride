@@ -100,7 +100,7 @@ export function Combobox(props: ComboboxProps) {
    *
    * The list is drawn on `document.body`, fixed to the field's position, rather than inside it. Every
    * card here is `backdrop-blur`, and a blur makes a stacking context, so a list inside one card was
-   * drawn *under* the next card whatever its z-index — the model picker on an agent's Model tab
+   * drawn *under* the next card whatever its z-index — the model picker on an agent's Brain tab
    * opened behind the budget card below it.
    */
   const showing = open && rows.length > 0 && (query !== "" || browsing || whole);

@@ -886,12 +886,12 @@ describe("agents: orchestrator first, presets, and tools", () => {
 
   test("the orchestrator's page says so instead", async () => {
     answer(TWO);
-    expect(await renderPage("/agents/nouva/model")).not.toContain("Make orchestrator");
+    expect(await renderPage("/agents/nouva/brain")).not.toContain("Make orchestrator");
   });
 
-  test("the Model tab is only the model; budgets are under Settings, and the tools have a tab of their own", async () => {
+  test("the Brain tab is only how it runs; budgets are under Settings, and the tools have a tab of their own", async () => {
     answer(TWO);
-    const model = await renderPage("/agents/nix/model");
+    const model = await renderPage("/agents/nix/brain");
     expect(model).toContain("Settings");
     expect(model).not.toContain("Save tools");
     const settings = await renderPage("/agents/nix/settings");
@@ -909,9 +909,9 @@ describe("agents: orchestrator first, presets, and tools", () => {
   });
 
 
-  test("the Model tab says the window its turns are budgeted at and where that comes from, and lists its fallbacks in order (G2, 0.8.0)", async () => {
+  test("the Brain tab says the window its turns are budgeted at and where that comes from, and lists its fallbacks in order (G2, 0.8.0)", async () => {
     // The engine's own answer for an agent on a model nothing knows (fixtures/wire.json): the guess, said as one.
-    const guessed = await renderPage("/agents/nouva/model");
+    const guessed = await renderPage("/agents/nouva/brain");
     expect(guessed).toContain("Reads up to 32,000 tokens at a time (a guess)");
     expect(guessed).toContain("Fallbacks");
     expect(guessed).toContain("None: a turn whose model cannot answer ends with what its provider said.");
@@ -925,20 +925,20 @@ describe("agents: orchestrator first, presets, and tools", () => {
         body: { ...status, agents: status.agents.map((agent) => ({ ...agent, fallbacks, contextWindow: { tokens: 1_000_000, source: "gateway" } })) },
       },
     });
-    const stated = await renderPage("/agents/nouva/model");
+    const stated = await renderPage("/agents/nouva/brain");
     expect(stated).toContain("Reads up to 1,000,000 tokens at a time (as its provider says)");
     // Each a provider and a model, in order: the second's provider shown though no profile lists it any more.
     expect(stated.indexOf('value="spare-model"')).toBeLessThan(stated.indexOf('value="far-model"'));
-    expect(stated).toContain('aria-label="Fallback 2 provider"><option value="elsewhere">elsewhere</option>');
+    expect(stated).toContain('aria-label="Fallback 2 provider: elsewhere"');
     expect(stated).toContain('aria-label="Remove fallback 2"');
     expect(stated).toContain("Tried from the top; each once.");
   });
 
-  test("a fallback added on the Model tab saves the whole list, in order, as provider and model (0.8.0)", async () => {
+  test("a fallback added on the Brain tab saves the whole list, in order, as provider and model (0.8.0)", async () => {
     const status = WIRE["/status"] as { agents: Record<string, unknown>[] };
     answer({ "/status": { status: 200, body: { ...status, agents: status.agents.map((agent) => ({ ...agent, fallbacks: [{ provider: "test", model: "spare-model" }] })) } } });
     let sent: { path: string; body: unknown }[] = [];
-    await renderPage("/agents/nouva/model", async (host) => {
+    await renderPage("/agents/nouva/brain", async (host) => {
       await eventually(() => host.textContent?.includes("Save Fallbacks") === true, 2_000, "the fallbacks");
       const record = recordPosts();
       press(host, "Add fallback");
@@ -954,23 +954,22 @@ describe("agents: orchestrator first, presets, and tools", () => {
     expect(sent).toEqual([{ path: "/agents/nouva/fallbacks", body: { fallbacks: [{ provider: "test", model: "spare-model" }, { provider: "test", model: "last-resort" }] } }]);
   });
 
-  test("an agent's three model tiers on its Model tab, inheriting until it names its own (0.8.0)", async () => {
+  test("an agent's three model tiers on its Brain tab, empty until it names its own (0.8.0)", async () => {
     const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
     // The engine's own answer (fixtures/wire.json): nothing named anywhere, so both follow the agent's model.
-    const inheriting = text(await renderPage("/agents/nouva/model"));
-    expect(inheriting).toContain("Model Tiers");
-    expect(inheriting).toContain("Inherits test-model.");
-    expect(inheriting).not.toContain("Inherit both");
+    const inheriting = text(await renderPage("/agents/nouva/brain"));
+    expect(inheriting).toContain("Lighter model, for small jobs");
+    expect(inheriting).toContain("Stronger model, for hard jobs");
+    expect(inheriting).toContain("Empty: test-model.");
+    expect(inheriting).not.toContain("Save Tiers");
 
     const status = WIRE["/status"] as { agents: Record<string, unknown>[] };
     const tiers = { small: { own: "own-small", inherits: "m-small" }, high: { own: null, inherits: "m-high" } };
     answer({ "/status": { status: 200, body: { ...status, agents: status.agents.map((agent) => ({ ...agent, tiers })) } } });
-    const own = await renderPage("/agents/nouva/model");
+    const own = await renderPage("/agents/nouva/brain");
     expect(own).toContain('value="own-small"');
-    expect(text(own)).toContain("Set for this agent; inherits m-small when cleared.");
-    expect(text(own)).toContain("Inherits m-high.");
-    expect(text(own)).toContain("Inherit both");
-
+    expect(text(own)).toContain("Empty: m-small.");
+    expect(text(own)).toContain("Empty: m-high.");
   });
 
   test("the mention hop limit is advanced: behind its disclosure on Agent Settings, not on the card's first line (0.8.0)", async () => {
@@ -1090,7 +1089,7 @@ describe("agents: orchestrator first, presets, and tools", () => {
  * The model picker's list is drawn on `document.body`, not inside its card.
  *
  * Every card is `backdrop-blur`, which makes a stacking context, so a list inside one was drawn under
- * the next card whatever its z-index: on an agent's Model tab the suggestions opened behind the budget
+ * the next card whatever its z-index: on an agent's Brain tab the suggestions opened behind the budget
  * card below them.
  */
 describe("the model picker's suggestions", () => {
@@ -1106,7 +1105,7 @@ describe("the model picker's suggestions", () => {
     });
     // Collected rather than assigned: a `let` set inside the callback is narrowed to its initial `null` below it.
     const where: { inBody: boolean; inCard: boolean }[] = [];
-    await renderPage("/agents/nix/model", async (host) => {
+    await renderPage("/agents/nix/brain", async (host) => {
       for (let i = 0; i < 6; i += 1) await sleep(10);
       const input = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
       input.focus();
@@ -1126,13 +1125,14 @@ describe("the model picker's suggestions", () => {
  * card used to offer "Choose a provider" from a list that could not embed, and stop there.
  */
 /** The Memory page on its Settings tab, as drawn — what the two blocks below look at. */
-const settingsTab = async () => {
+const settingsTab = async (after?: (host: HTMLElement) => Promise<void>) => {
   let html = "";
   await renderPage("/memories", async (host) => {
     const tab = [...host.querySelectorAll('[role="tablist"] > [role="tab"]')].find((t) => t.textContent?.startsWith("Settings")) as HTMLElement;
     tab.click();
     for (let i = 0; i < 6; i += 1) await sleep(10);
     html = host.innerHTML;
+    await after?.(host);
   });
   return html;
 };
@@ -1143,12 +1143,11 @@ describe("semantic search without an embedder", () => {
     const html = await settingsTab();
     expect(html).toContain("You need a provider that makes embeddings");
     for (const model of ["bge-m3", "text-embedding-3-small", "gemini-embedding-001"]) expect(html).toContain(model);
-    expect(html).not.toContain('<option value="claude">');
+    expect(html).not.toContain("Provider (one that embeds): ");
   });
 
   test("with one that can, it is offered and the others are one line, not the whole guide", async () => {
-    const html = await settingsTab();
-    expect(html).toContain('<option value="ollama">');
+    const html = await settingsTab(async (host) => expect(await dropdown(host, "Provider (one that embeds)").open()).toContain("ollama"));
     expect(html).toContain("Want another?");
     expect(html).not.toContain("You need a provider that makes embeddings");
   });
@@ -1335,7 +1334,7 @@ describe("which pages own the viewport", () => {
     answer({
       "/status": { status: 200, body: { status: "ready", gateways: [], providers: [], uptimeMs: 1000, agents: ["chatbot", "logs-bot", "secrets"].map(agent) } },
     });
-    for (const path of ["/agents/chatbot/settings", "/agents/chatbot", "/agents/logs-bot/model", "/agents/secrets"]) {
+    for (const path of ["/agents/chatbot/settings", "/agents/chatbot", "/agents/logs-bot/brain", "/agents/secrets"]) {
       const html = await renderPage(path);
       expect({ path, scrolls: html.includes(SCROLLS), fills: html.includes(FILLS) }).toEqual({ path, scrolls: true, fills: false });
     }
@@ -1698,7 +1697,7 @@ describe("missions", () => {
     } finally {
       globalThis.fetch = spy;
     }
-    expect(chosen).toBe("nouva");
+    expect(chosen).toBe("Nouva");
     // The page's own asks: the menu's count reads the week's missions on every page, with no filter of its own (0.8.24).
     expect(asked.filter((search) => search !== "")[0]).toBe("?agent=nouva&days=7");
   });

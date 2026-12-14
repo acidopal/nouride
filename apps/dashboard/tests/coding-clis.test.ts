@@ -186,7 +186,7 @@ describe("Coding CLIs on the Models page", () => {
       // Codex's account too, which named a sign-in nowhere and sent each agent to its own Brain tab.
       expect(host.textContent).not.toContain("on its own Brain tab");
       expect(host.textContent).not.toContain("One sign-in per agent");
-      expect(host.querySelector('a[href$="/agents/coder/cli"]')).toBeNull();
+      expect(host.querySelector('a[href$="/agents/coder/brain"]')).toBeNull();
       await eventually(() => [...host.querySelectorAll("button")].filter((one) => one.textContent?.trim() === "Sign in").length === 2, 2_000, "a Sign in on each account");
       // A missing CLI a package manager installs: one plain line, and the orchestrator asked to set it up in a message
       // the person sends; the command under Details, for whoever runs the server (0.8.19).

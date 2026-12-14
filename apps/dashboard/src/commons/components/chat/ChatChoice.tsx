@@ -9,7 +9,7 @@
  * goes with (`first`). One that has begun keeps its own on the daemon, where the commands keep theirs: the panel reads
  * what a command set, and a command what the panel picked.
  *
- * The model field is the agent's Model tab's: it suggests, and takes any name typed. An agent a coding CLI answers
+ * The model field is the agent's Brain tab's: it suggests, and takes any name typed. An agent a coding CLI answers
  * picks among the models its CLI offers; before the CLI has listed any, the panel says where its model is set.
  *
  * In two bars: a conversation's on the Chats page, and the floating chat's, which had none: its bar sent a person to
@@ -22,10 +22,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Sparkles } from "lucide-react";
 import type { ChatChoices } from "@nouride/wire";
-import { Combobox } from "@/commons/components/ui/Combobox";
+import { ModelEffort } from "@/commons/components/models/ModelEffort";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
-import { ErrorNote, Field } from "@/commons/components/ui/ui";
-import { useWide } from "@/commons/hooks/use-wide";
+import { ErrorNote } from "@/commons/components/ui/ui";
 import { api } from "@/commons/lib/api";
 import { chatModels } from "@/commons/lib/model-kind";
 import { cn } from "@/commons/lib/utils";
@@ -167,7 +166,7 @@ export function ChatChoice({
   );
 }
 
-/** The panel: the model's field, its way back to the agent's own, and the levels. Each pick goes out as it is made. */
+/** The panel: the model's field, its way back to the agent's own, and the levels (`ModelEffort`). Each pick goes out as it is made. */
 function ChoicePanel({
   agentId,
   name,
@@ -205,9 +204,6 @@ function ChoicePanel({
   const cli = view.cli;
   const cliName = cli?.name ?? "";
   const noList = cli !== undefined && cli.models.length === 0;
-  // A press on the field opens its whole list: nobody knows there are models to pick until they see them. Not on a
-  // phone, where the keyboard that press brings up moves the list under the finger: there the field's arrow opens it.
-  const wide = useWide();
   const ownEffort = view.effort.own ? `${name}'s own (${view.effort.own})` : `${name}'s own`;
   const chooseModel = (value: string) => {
     const said = value.trim();
@@ -228,51 +224,37 @@ function ChoicePanel({
         <p className="mt-0.5 text-xs text-base-content/65">For this conversation only, from your next message. Everywhere else {name} keeps its own.</p>
       </div>
 
-      <Field label="Model" hint={noList ? `${cliName} did not say which models it offers: a name typed is taken as it is.` : cli ? `One ${cliName} offers, or another name it takes.` : "Pick one from the list, or type a model's name and press Enter."}>
-        <Combobox options={options} describe={named} loading={loading} value={model} onChange={onType} onPick={chooseModel} disabled={busy} placeholder={cli ? `${cliName}'s own` : view.model.own} listOnPress={wide} />
-      </Field>
-      {noList ? (
-        <p className="-mt-2 text-xs text-base-content/65">
-          Until then its model is set on{" "}
-          <Link to="/agents/$agentId/cli" params={{ agentId }} className="link link-secondary font-semibold" onClick={onLeave}>
-            {name}'s own page
-          </Link>
-          .
-        </p>
-      ) : null}
-      {picked.model !== undefined ? (
-        <button type="button" className="btn btn-ghost btn-sm -mt-2 justify-start rounded-xl px-2 text-secondary" disabled={busy} onClick={() => choose({ model: null })}>
-          Back to {name}'s own{view.model.own ? ` (${named(view.model.own) ?? view.model.own})` : ""}
-        </button>
-      ) : null}
-
-      {/* Not a `Field`: that is a label, and a press on a label's words presses its first control, which here is a pick. */}
-      <div className="space-y-1.5">
-        <span id="chat-choice-effort" className="block font-mono text-xs font-semibold uppercase tracking-wider text-base-content/85">
-          Effort
-        </span>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="chat-choice-effort">
-          {[null, ...view.efforts].map((level) => {
-            const checked = (picked.effort ?? null) === level;
-            return (
-              <button
-                key={level ?? "own"}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                disabled={busy}
-                onClick={() => choose({ effort: level })}
-                className={cn("btn btn-xs min-h-8 rounded-lg", level ? "font-mono" : "", checked ? "btn-primary" : "btn-ghost border border-base-content/10")}
-              >
-                {level ?? ownEffort}
+      <ModelEffort
+        label="Model"
+        hint={noList ? `${cliName} did not say which models it offers: a name typed is taken as it is.` : cli ? `One ${cliName} offers, or another name it takes.` : "Pick one from the list, or type a model's name and press Enter."}
+        model={{ value: model, onChange: onType, onPick: chooseModel, options, describe: named, loading, placeholder: cli ? `${cliName}'s own` : view.model.own }}
+        under={
+          <>
+            {noList ? (
+              <p className="-mt-1 text-xs text-base-content/65">
+                Until then its model is set on{" "}
+                <Link to="/agents/$agentId/brain" params={{ agentId }} className="link link-secondary font-semibold" onClick={onLeave}>
+                  {name}'s own page
+                </Link>
+                .
+              </p>
+            ) : null}
+            {picked.model !== undefined ? (
+              <button type="button" className="btn btn-ghost btn-sm -mt-1 justify-start rounded-xl px-2 text-secondary" disabled={busy} onClick={() => choose({ model: null })}>
+                Back to {name}'s own{view.model.own ? ` (${named(view.model.own) ?? view.model.own})` : ""}
               </button>
-            );
-          })}
-        </div>
-        <span className="block text-xs leading-normal text-base-content/65">
-          {view.effort.refusedBy ? `${view.effort.refusedBy} did not take ${view.effort.chosen}, so it is asked for none.` : "How long the model thinks before it answers."}
-        </span>
-      </div>
+            ) : null}
+          </>
+        }
+        effort={{
+          value: picked.effort ?? "",
+          onChange: (level) => choose({ effort: level || null }),
+          levels: view.efforts,
+          follow: ownEffort,
+          hint: view.effort.refusedBy ? `${view.effort.refusedBy} did not take ${view.effort.chosen}, so it is asked for none.` : "How long the model thinks before it answers.",
+        }}
+        disabled={busy}
+      />
 
       <ErrorNote error={error} />
     </form>

@@ -376,7 +376,7 @@ describe("an agent a coding CLI answers", () => {
       expect(panel()!.textContent).toContain("Claude Code did not say which models it offers: a name typed is taken as it is.");
       const link = panel()!.querySelector("a") as HTMLAnchorElement;
       expect(link.textContent).toBe("Nouva's own page");
-      expect(link.getAttribute("href")).toEndWith("/agents/nouva/cli");
+      expect(link.getAttribute("href")).toEndWith("/agents/nouva/brain");
     });
   });
 });

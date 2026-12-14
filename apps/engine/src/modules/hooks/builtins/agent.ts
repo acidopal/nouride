@@ -188,11 +188,11 @@ const NOT_ADMIN = "Only an admin can lock an effort: it is written in the agent'
  * `/effort <level> lock` (0.8.17): the level made the agent's own, `[llm] effort` in its pack, for every chat and every
  * mission. `/effort <level>` is one conversation's, and a mission runs in a conversation of its own, so it read the
  * pack's level whatever its chat had set. The pack is every chat's: the write is an admin's, as `/mention` and
- * `/secret` are, and it is the one the Model tab makes. "default" takes it away.
+ * `/secret` are, and it is the one its Brain tab makes. "default" takes it away.
  */
 async function lock(ctx: HookContext, sessionId: string, level: string | undefined, offered: readonly string[], offers: string, fallsTo: string): Promise<string> {
   const port = ctx.deps.agentEffort;
-  if (!port) return "An agent's own effort is not set from a chat on this daemon: its Model tab sets it.";
+  if (!port) return "An agent's own effort is not set from a chat on this daemon: its Brain tab sets it.";
   if (level === undefined) return "This chat has no level of its own to lock: `/effort <level> lock` sets the agent's.";
   const refusal = level === "default" ? null : effortRefusal(level, offered);
   if (refusal === "no-level") return `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}.${offers}`;

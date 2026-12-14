@@ -101,7 +101,7 @@ describe("agent_configure", () => {
     const path = pack('[agent]\nname = "Nouva"\nmodel = "not this one"\n\n[llm] # which endpoint\nprovider = "local"\n');
     const result = await configure().execute({ model: "m-2" }, ctx);
     expect(result.isError).toBe(false);
-    expect(result.page).toBe(`/agents/${ctx.agentId}/model`);
+    expect(result.page).toBe(`/agents/${ctx.agentId}/brain`);
     const toml = parseToml<Record<string, Record<string, unknown>>>(readFileSync(path, "utf8"));
     expect(toml.llm).toEqual({ provider: "local", model: "m-2" });
     expect(toml.agent?.model).toBe("not this one");
@@ -166,7 +166,7 @@ describe("agent_create, an external agent or a look (0.8.1)", () => {
     expect(result.isError).toBe(false);
     expect(config().external).toEqual({ cli: "claude-code", profile: "work" });
     expect(result.content).toContain('answers with Claude Code on the account "work"');
-    expect(result.content).toContain("https://agents.example.com/dashboard/agents/helper/cli");
+    expect(result.content).toContain("https://agents.example.com/dashboard/agents/helper/brain");
     expect(result.content).toContain("never ask for the code in a chat");
   });
 

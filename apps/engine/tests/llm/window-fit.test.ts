@@ -6,7 +6,7 @@
  * fits gets it. One it does not gets the compact profile: the short harness, the tools worked with at every step
  * sent whole and every other behind `use_tool` (`executor/profile.ts`). One even that does not fit is refused
  * before the turn starts, the person told why with the numbers; whoever runs the daemon reads the same numbers on
- * `/status` (the agent's Model tab) and in `nouride doctor`. Only a window somebody stated is refused over: one that
+ * `/status` (the agent's Brain tab) and in `nouride doctor`. Only a window somebody stated is refused over: one that
  * is a guess refuses nothing.
  */
 
@@ -161,7 +161,7 @@ describe("through the pipeline", () => {
     expect(said).toStartWith("I cannot answer on test-model: its context window is 14,000 tokens, and my instructions and tools alone, at their shortest, take about ");
     expect(said).toContain(" of the 11,200 I may use, before the 8,192 kept for a reply. That leaves no room for a conversation.");
 
-    // And whoever runs the daemon reads it where they look: `/status`, which the agent's Model tab and doctor print.
+    // And whoever runs the daemon reads it where they look: `/status`, which the agent's Brain tab and doctor print.
     const fit = await fitOf(b);
     expect(fit).toMatchObject({ model: "test-model", usable: 11_200, reply: 8_192, refused: true, compact: true });
     expect(fit.room).toBe(11_200 - fit.prompt - fit.tools - 8_192);

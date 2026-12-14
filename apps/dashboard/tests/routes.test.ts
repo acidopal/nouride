@@ -27,7 +27,7 @@ const ROOT = join(dirname(import.meta.path), "..");
 const ROUTES = join(ROOT, "src", "routes");
 
 /**
- * `agents.$agentId.model.tsx` → `/agents/$agentId/model`, which is what TanStack derives too.
+ * `agents.$agentId.brain.tsx` → `/agents/$agentId/brain`, which is what TanStack derives too.
  *
  * An `index` file keeps a trailing slash — `agents.index.tsx` is `/agents/`, not `/agents`, and the
  * distinction is TanStack's: the second is the layout route in `agents.tsx`. Dropping it made this

@@ -36,14 +36,13 @@ describe("a dashboard link", () => {
     expect(dashboardLink(SET, { kind: "schedule" })).toBe(`${BASE}/dashboard/automations`);
     expect(dashboardLink(SET, { kind: "schedule", job: "job_1&x=2" })).toBe(`${BASE}/dashboard/automations/job_1%26x%3D2`);
     expect(dashboardLink(SET, { kind: "overview" })).toBe(`${BASE}/dashboard/`);
-    expect(dashboardLink(SET, { kind: "agent-cli", agentId: "nix" })).toBe(`${BASE}/dashboard/agents/nix/cli`);
     expect(dashboardLink(SET, { kind: "mcp-install", name: "io.github.x/y z", agent: "nouva" })).toBe(`${BASE}/dashboard/mcp?install=io.github.x%2Fy%20z&agent=nouva`);
     // A file of the workspace: its agent's Workspace tab, or the Agents menu's, the file's path as one parameter.
     expect(dashboardLink(SET, { kind: "workspace-file", agentId: "nix", path: "workspace/private/nix/notes/plan a&b.md" })).toBe(`${BASE}/dashboard/agents/nix/workspace?path=workspace%2Fprivate%2Fnix%2Fnotes%2Fplan%20a%26b.md`);
     expect(dashboardLink(SET, { kind: "workspace-file", agentId: null, path: "workspace/shared/brief.md" })).toBe(`${BASE}/dashboard/workspace?path=workspace%2Fshared%2Fbrief.md`);
     // An agent's own pages, and the two lists a tool's call can add to.
     expect(dashboardLink(SET, { kind: "agent", agentId: "a/b" })).toBe(`${BASE}/dashboard/agents/a%2Fb`);
-    expect(dashboardLink(SET, { kind: "agent", agentId: "nix", tab: "model" })).toBe(`${BASE}/dashboard/agents/nix/model`);
+    expect(dashboardLink(SET, { kind: "agent", agentId: "nix", tab: "brain" })).toBe(`${BASE}/dashboard/agents/nix/brain`);
     expect(dashboardLink(SET, { kind: "agent", agentId: "nix", tab: "skills" })).toBe(`${BASE}/dashboard/agents/nix/skills`);
     expect(dashboardLink(SET, { kind: "skills" })).toBe(`${BASE}/dashboard/skills`);
     expect(dashboardLink(SET, { kind: "people" })).toBe(`${BASE}/dashboard/people`);
@@ -60,12 +59,11 @@ describe("a dashboard link", () => {
       { kind: "schedule" },
       { kind: "schedule", job: "job_1" },
       { kind: "overview" },
-      { kind: "agent-cli", agentId: "nix" },
       { kind: "mcp-install", name: "x", agent: "nix" },
       { kind: "workspace-file", agentId: "nix", path: "a.md" },
       { kind: "workspace-file", agentId: null, path: "a.md" },
       { kind: "agent", agentId: "nix" },
-      { kind: "agent", agentId: "nix", tab: "model" },
+      { kind: "agent", agentId: "nix", tab: "brain" },
       { kind: "agent", agentId: "nix", tab: "skills" },
       { kind: "skills" },
       { kind: "people" },

@@ -39,13 +39,12 @@ import { DetailLoading } from "@/commons/components/ui/Skeleton";
 interface Tab {
   to:
     | "/agents/$agentId"
-    | "/agents/$agentId/model"
+    | "/agents/$agentId/brain"
     | "/agents/$agentId/gateways"
     | "/agents/$agentId/access"
     | "/agents/$agentId/tools"
     | "/agents/$agentId/skills"
     | "/agents/$agentId/mcp"
-    | "/agents/$agentId/cli"
     | "/agents/$agentId/look"
     | "/agents/$agentId/workspace"
     | "/agents/$agentId/settings";
@@ -56,7 +55,8 @@ interface Tab {
 
 const TABS: Tab[] = [
   { to: "/agents/$agentId", label: "Files", icon: FileText, exact: true },
-  { to: "/agents/$agentId/model", label: "Model", icon: Cpu },
+  // What answers it and how that runs, for every agent: a model, or a coding app.
+  { to: "/agents/$agentId/brain", label: "Brain", icon: Cpu },
   { to: "/agents/$agentId/gateways", label: "Connections", icon: Radio },
   { to: "/agents/$agentId/access", label: "Access", icon: KeyRound },
   { to: "/agents/$agentId/tools", label: "Tools", icon: Wrench },
@@ -66,12 +66,6 @@ const TABS: Tab[] = [
   // Its cat in the Office (0.8.1).
   { to: "/agents/$agentId/look", label: "Look", icon: Palette },
 ];
-
-/**
- * An external agent's tab (0.8.1): its brain — the coding CLI, its account, its model and how it runs, and below, the
- * model Nouride's own work around it runs on. One tab in place of CLI and Model, which a person read as two answers.
- */
-const BRAIN_TAB: Tab = { to: "/agents/$agentId/cli", label: "Brain", icon: Terminal };
 
 /** Its own folder in the workspace, to look through: an admin's, as System's Files is. */
 const WORKSPACE_TAB: Tab = { to: "/agents/$agentId/workspace", label: "Workspace", icon: FolderOpen };
@@ -209,8 +203,8 @@ export default function AgentLayoutPage({ agentId }: { agentId: string }) {
           block: a row that stays is held by the block it is in, and inside the header it left with it. */}
       <StickyBar label="This agent's pages">
         <div ref={tabBar} className={SEGMENTED_BAR}>
-          {/* Its files, what answers it, then its own folder for an admin: Workspace beside Model, or Brain in its place. */}
-          {[TABS[0]!, agent.external ? BRAIN_TAB : TABS[1]!, ...(isAdmin(me.data ?? null) ? [WORKSPACE_TAB] : []), ...TABS.slice(2)].map(({ to, label, icon: Icon, exact }) => {
+          {/* Its files, what answers it, then its own folder for an admin: Workspace beside Brain. */}
+          {[TABS[0]!, TABS[1]!, ...(isAdmin(me.data ?? null) ? [WORKSPACE_TAB] : []), ...TABS.slice(2)].map(({ to, label, icon: Icon, exact }) => {
             const target = to.replace("$agentId", agentId);
             const active = exact ? pathname === target : pathname.startsWith(target);
             return (

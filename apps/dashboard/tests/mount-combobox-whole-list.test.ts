@@ -4,7 +4,7 @@
  * Typing filters by what the box holds, and a model's list never opens on focus alone (a phone's keyboard moved it
  * under the finger). So a field that already held a model offered that one model and nothing else: to see the others,
  * a person had to delete its name first. The chevron lists every option whatever the field holds, and closes the list
- * when pressed again. Mounted on an agent's Model tab, where the field arrives holding the agent's model.
+ * when pressed again. Mounted on an agent's Brain tab, where the field arrives holding the agent's model.
  *
  * In a wide window a press on the field lists them all too, as the chat's picker and the setup's field do: a field
  * that waited for typing looked empty of choices. On a phone a press lists nothing, since a list opened on it moves
@@ -32,7 +32,7 @@ test("on a phone, a field holding a model lists every model from the chevron, no
     afterSecond: "not run",
   };
 
-  await renderPage("/agents/nouva/model", async (host) => {
+  await renderPage("/agents/nouva/brain", async (host) => {
     const document = host.ownerDocument;
     const field = () => [...host.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find((input) => input.value === "test-model");
     await eventually(() => field() !== undefined, 2_000, "the model field holding the agent's model");
@@ -77,7 +77,7 @@ test("in a wide window, a press on a field holding a model lists every model, an
   answer({ "/providers/test/models": { status: 200, body: { ok: true, models: MODELS } } });
   const seen: { onFocus: unknown; listed: string[] } = { onFocus: "not run", listed: [] };
 
-  await renderPage("/agents/nouva/model", async (host) => {
+  await renderPage("/agents/nouva/brain", async (host) => {
     const document = host.ownerDocument;
     const field = () => [...host.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find((input) => input.value === "test-model");
     await eventually(() => field() !== undefined, 2_000, "the model field holding the agent's model");
@@ -104,7 +104,7 @@ test("a list the chevron opened without the field's focus closes on a press anyw
   answer({ "/providers/test/models": { status: 200, body: { ok: true, models: MODELS } } });
   const seen = { focused: true, open: false, afterPress: "not run" as unknown };
 
-  await renderPage("/agents/nouva/model", async (host) => {
+  await renderPage("/agents/nouva/brain", async (host) => {
     const document = host.ownerDocument;
     const view = document.defaultView as unknown as typeof globalThis;
     const input = () => [...host.querySelectorAll<HTMLInputElement>('input[role="combobox"]')].find((field) => field.value === "test-model");

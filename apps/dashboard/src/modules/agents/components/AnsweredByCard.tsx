@@ -1,5 +1,5 @@
 /**
- * What answers an agent, said in one line at the top of its Model or Brain tab, with the way to change it for an
+ * What answers an agent, said in one line at the top of its Brain tab, with the way to change it for an
  * admin (`ChangeAnsweredBy.tsx`). Its model and its effort are changed on the tab itself, as they were.
  */
 
