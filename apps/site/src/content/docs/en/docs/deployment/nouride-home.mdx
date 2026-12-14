@@ -34,14 +34,20 @@ A MacBook Air with Apple Silicon. The Intel half of the app is built and has not
 
    Open the disk image and drag **Nouride Home** onto **Applications**.
 
+   ![The Nouride Home disk image: Applications and the Nouride Home app, side by side](/media/home-mac-dmg.png)
+
 3. ### Open it the first time
 
    Open Nouride Home from Applications. The app is not notarized by Apple yet, so macOS stops it once and
    says **"Nouride Home" Not Opened**. Press **Done**, then:
 
+   ![macOS says "Nouride Home" Not Opened, with Done and Move to Trash](/media/home-mac-not-opened.png)
+
    1. Open **System Settings** and go to **Privacy & Security**.
    2. Scroll down to **"Nouride Home" was blocked to protect your Mac.**
    3. Press **Open Anyway** and confirm with your password or Touch ID.
+
+   ![Privacy & Security: "Nouride Home" was blocked to protect your Mac, with Open Anyway](/media/home-mac-privacy-security.png)
 
    After that it opens like any other app, and macOS does not ask again.
 
@@ -74,8 +80,15 @@ Mac from a terminal.
 
 ### Updating and removing on a Mac
 
-A new Nouride is offered in the app, under **Versions and updates**. For a new Nouride Home, download it
-again and replace the one in Applications, or run `brew upgrade --cask nouride-home`.
+From version 0.2.4 on, Nouride Home updates itself. It looks for a new version when it opens and twice a day.
+When one is out, a notification says **A new version of Nouride Home is ready**, the menu bar says it too, and a
+dot shows on **Versions and updates**. Press **Update to** and the version there: the app downloads it, checks that
+it is signed with Nouride Home's own key, puts it in place of the old one and opens again. Nouride and your agents
+stay as they are. A new Nouride is offered in the same place.
+
+Nouride Home 0.2.3 does not update itself. Put 0.2.4 over it once: download it again and replace the one in
+Applications, or run `brew upgrade --cask nouride-home`. From then on the app updates itself, also when it came
+from Homebrew, and `brew upgrade` leaves it to the app.
 
 To remove it, quit it from the menu bar and move it to the Trash. Nouride and its data (agents,
 conversations, secrets) are in `~/Library/Application Support/tech.nouverse.nouride.home` and stay until

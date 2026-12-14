@@ -30,13 +30,19 @@ MacBook Air dengan Apple Silicon. Bagian Intel dari aplikasinya ikut di-build, t
 
    Buka disk image-nya lalu seret **Nouride Home** ke **Applications**.
 
+   ![Disk image Nouride Home: Applications dan aplikasi Nouride Home, berdampingan](/media/home-mac-dmg.png)
+
 3. ### Buka untuk pertama kali
 
    Buka Nouride Home dari Applications. Aplikasinya belum dinotarisasi Apple, jadi macOS menahannya sekali dan menampilkan **"Nouride Home" Not Opened**. Tekan **Done**, lalu:
 
+   ![macOS menampilkan "Nouride Home" Not Opened, dengan Done dan Move to Trash](/media/home-mac-not-opened.png)
+
    1. Buka **System Settings**, masuk ke **Privacy & Security**.
    2. Gulir ke bawah sampai **"Nouride Home" was blocked to protect your Mac.**
    3. Tekan **Open Anyway**, lalu konfirmasi dengan password atau Touch ID.
+
+   ![Privacy & Security: "Nouride Home" was blocked to protect your Mac, dengan Open Anyway](/media/home-mac-privacy-security.png)
 
    Setelah itu aplikasinya terbuka seperti aplikasi lain, dan macOS gak bertanya lagi.
 
@@ -64,7 +70,9 @@ Atau tanpa aplikasinya sama sekali: [Instalasi](/id/docs/start/install/) memuat 
 
 ### Update dan menghapus di Mac
 
-Nouride versi baru ditawarkan di aplikasinya, di **Versions and updates**. Untuk Nouride Home versi baru, unduh lagi lalu timpa yang ada di Applications, atau jalankan `brew upgrade --cask nouride-home`.
+Mulai versi 0.2.4, Nouride Home meng-update dirinya sendiri. Ia mencari versi baru waktu dibuka dan dua kali sehari. Kalau ada, notifikasi bilang **A new version of Nouride Home is ready**, menu bar juga bilang begitu, dan ada titik di **Versions and updates**. Tekan **Update to** dan versinya di situ: aplikasinya mengunduh versi itu, mengecek tanda tangannya dengan kunci milik Nouride Home sendiri, menaruhnya menggantikan yang lama, lalu terbuka lagi. Nouride dan agent kamu tetap seperti semula. Nouride versi baru juga ditawarkan di tempat yang sama.
+
+Nouride Home 0.2.3 belum bisa meng-update dirinya sendiri. Pasang 0.2.4 di atasnya sekali: unduh lagi lalu timpa yang ada di Applications, atau jalankan `brew upgrade --cask nouride-home`. Setelah itu aplikasinya meng-update dirinya sendiri, termasuk kalau dipasang lewat Homebrew, dan `brew upgrade` menyerahkannya ke aplikasi.
 
 Untuk menghapusnya, keluar dari aplikasinya lewat menu bar lalu pindahkan ke Trash. Nouride dan datanya (agent, percakapan, secret) ada di `~/Library/Application Support/tech.nouverse.nouride.home` dan tetap di sana sampai folder itu kamu hapus.
 
