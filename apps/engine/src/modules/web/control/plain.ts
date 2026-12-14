@@ -1,3 +1,4 @@
+import type { ChoiceRefusal } from "@/modules/missions/choice.ts";
 import type { ProbeResult } from "@/modules/setup/probe.ts";
 
 /**
@@ -49,6 +50,28 @@ export const NOT_A_NUMBER = "That has to be a whole number. Nothing was saved.";
 
 /** A request the dashboard makes whole, refused as incomplete: a page older or newer than the server. */
 export const INCOMPLETE = "Nouride could not read that request. Reload the page and try again.";
+
+/**
+ * A model or an effort picked for one mission and turned down, worded from why (`missions/choice.ts`): the levels and
+ * the models its coding app offers are named where that is the reason, since the page's list may be a moment old.
+ */
+export function choicePlain(refusal: ChoiceRefusal): string {
+  switch (refusal.why) {
+    case "model-not-text":
+      return "That is not a model's name. Pick one from the list.";
+    case "model-not-one-word":
+      return "A model's name is one word, with no spaces.";
+    case "model-not-offered":
+      return "Its coding app does not offer that model. Pick one from the list.";
+    case "effort-not-text":
+    case "effort-no-level":
+      return "That is not a level. Pick one of the levels shown.";
+    case "effort-not-offered":
+      return `${refusal.level} is not offered for the model it is on: it offers ${refusal.offered.join(", ")}.`;
+    case "not-kept":
+      return "This cannot be chosen on this server.";
+  }
+}
 
 /**
  * A provider's address tried without saving it (the setup wizard, Models): what went wrong, worded from why it failed,

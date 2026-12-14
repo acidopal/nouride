@@ -1,7 +1,8 @@
 /**
- * A mission's model, picked by a person on its page (`web/control/routes/mission-model.ts`): the real route over the
- * real pipeline, so a pick is read where it counts, in the request a model is sent and the model a coding CLI's session
- * is set to. The pick is kept on the mission's own conversation, as `/model` keeps a chat's: it is that mission's
+ * A mission's model and effort, picked by a person on its page or as they make it, or by the agent that drafts it
+ * (`web/control/routes/mission-model.ts`, `missions/choice.ts`): the real routes and the real tool over the real
+ * pipeline, so a pick is read where it counts, in the request a model is sent and what a coding CLI's session is set
+ * to. The pick is kept on the mission's own conversation, as `/model` keeps a chat's: it is that mission's
  * alone, counts from its next turn, is there after a restart, and goes when what answers the agent is changed.
  */
 
@@ -10,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
-import { sessionIdFor, type MessageEnvelope } from "@nouride/shared";
+import { sessionIdFor, type MessageEnvelope, type ToolContext } from "@nouride/shared";
 import type { MissionWorksOn } from "@nouride/wire";
 import { privateWorkspace } from "@nouride/persona";
 import { ModelOverrides } from "@/modules/hooks/registry.ts";
@@ -23,7 +24,7 @@ import { NotesStore } from "@/modules/notes/store.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { externalModelsState } from "@/commons/daemon-state.ts";
+import { externalEffortsState, externalModelsState } from "@/commons/daemon-state.ts";
 import { stderrSaid } from "../external-agents/fixtures/stderr.ts";
 import { envelope, FakeGateway, stateRows } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -67,6 +68,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
           secretsFor: () => ({}),
           sessions: { load: () => ({}), save: () => {} },
           models: externalModelsState(stateRows()),
+          efforts: externalEffortsState(stateRows()),
           ...(options.now ? { now: options.now } : {}),
         });
         clis.push(service);
@@ -88,8 +90,11 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
           agent: (agentId) => bench.registry.get(agentId),
           install: () => bench.config.llm.defaults,
           cli: (agentId, missionId) => service?.worksOn(bench.registry.get(agentId), MISSION_GATEWAY_ID, missionId) ?? null,
-          chosen: (agentId, missionId) => bench.pipeline.chatChoice(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId })).model,
+          chosen: (agentId, missionId) => bench.pipeline.chatChoice(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId }), bench.registry.get(agentId)?.config.external !== undefined),
         }),
+        // A choice kept as boot keeps it: on the mission's own conversation, held to what its coding CLI last listed.
+        choose: (mission, choice) => bench.pipeline.chooseInChat({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }, choice),
+        offered: (agentId) => ({ models: service?.models.of(agentId).map((one) => one.value) ?? [], efforts: service?.efforts.of(agentId).map((one) => one.value) ?? [] }),
       });
       return { notes, shaper: missions, missionTools: createMissionTools(missions), ...(service ? { externalAgents: service } : {}) };
     },
@@ -107,10 +112,23 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
   });
   registerMissionRoutes(app as never, { ctx: STARTERS_CTX, missions, registry: bench.registry, pipeline: bench.pipeline, notes: undefined, approvals: { pending: () => [] }, audit: { record: (row: Record<string, unknown>) => void audits.push(row) }, ...(service ? { externalAgents: service } : {}) } as never);
   /** A pick from the mission's page, as `who`. */
+  const send = async (path: string, body: unknown) => {
+    const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as { worksOn?: MissionWorksOn; mission?: { id: string; worksOn?: MissionWorksOn }; error?: string; note?: string; plain?: string } };
+  };
   const pick = async (id: string, model: unknown, who: keyof typeof ACCOUNTS = "operator") => {
     as = who;
-    const res = await app.request(`/missions/${id}/model`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model }) });
-    return { status: res.status, body: (await res.json()) as { worksOn?: MissionWorksOn; error?: string; note?: string; plain?: string } };
+    return await send(`/missions/${id}/model`, { model });
+  };
+  /** Any choice from its page, a model, an effort or both, as an operator. */
+  const choose = async (id: string, choice: Record<string, unknown>) => {
+    as = "operator";
+    return await send(`/missions/${id}/model`, choice);
+  };
+  /** A mission made from the dashboard's form, as an operator. */
+  const make = async (body: Record<string, unknown>) => {
+    as = "operator";
+    return await send("/missions", { agent: "nouva", goal: "look around", ...body });
   };
   /** What its page reads of the model, as an operator. */
   const shown = async (id: string) => {
@@ -134,7 +152,13 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
   };
   const ranOn = (id: string) => [...bench.turns.forChat(MISSION_GATEWAY_ID, id)].sort((a, b) => a.startedAt - b.startedAt).map((turn) => turn.model);
   const asked = () => bench.requests.map((request: { model: string }) => request.model);
-  return { bench, missions, told, audits, pick, shown, chat, start, stuck, ranOn, asked, cli: () => service! };
+  /** The effort each request to the provider asked for, in order; null where one asked for none. */
+  const efforts = () => bench.requests.map((request: { reasoning_effort?: string }) => request.reasoning_effort ?? null);
+  /** The agent's own `mission` tool, called from the chat its missions report to. */
+  const tool = async (args: Record<string, unknown>) => await createMissionTools(missions).chat.execute(args, { agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1", chatType: "dm", senderId: "usr_operator" } as ToolContext);
+  /** What a mission works on as the missions say it, whoever's it is. */
+  const works = (id: string) => missions.worksOn(missions.get(id)!);
+  return { bench, missions, told, audits, pick, choose, make, tool, works, shown, chat, start, stuck, ranOn, efforts, asked, cli: () => service! };
 }
 
 const ON_A_MODEL = '[llm]\nprovider = "test"\nmodel = "own-model"\nhigh_model = "strong-model"\n';
@@ -199,6 +223,98 @@ describe("a model picked for a mission, on a model", () => {
   });
 });
 
+describe("an effort picked for a mission, on a model", () => {
+  const PACK = `${ON_A_MODEL}effort = "low"\nhigh_effort = "high"\n`;
+
+  test("by itself it asks for its stronger model's effort; one picked on its page is asked for from its first turn, said as chosen, and a chat keeps the agent's own", async () => {
+    const d = await daemon(PACK);
+    const id = d.start(true);
+    expect(await d.shown(id)).toEqual({ model: "strong-model", stronger: true, effort: "high" });
+    const picked = await d.choose(id, { effort: "MAX" });
+    expect(picked.status).toBe(200);
+    expect(picked.body).toEqual({ worksOn: { model: "strong-model", stronger: true, effort: "max", effortChosen: true, ownEffort: "high" }, note: "Kept for this mission: `max` from its next turn.", plain: "Saved. It starts on this effort." });
+    expect(d.audits).toEqual([{ action: "mission_model", actor: "op", agentId: "nouva", details: { mission: id, effort: "max" } }]);
+
+    d.missions.accept(id, "op");
+    await d.stuck(id);
+    expect(d.told.find((text) => text.startsWith("▶"))).toContain("\n\nWorks on its stronger model, `strong-model` at max (chosen for this mission), which costs more than its own.\n");
+    await d.chat("hello");
+    // The mission's three turns at the level picked, on the model it takes by itself; the chat at the agent's own.
+    expect(d.efforts()).toEqual(["max", "max", "max", "low"]);
+    expect(d.asked()).toEqual(["strong-model", "strong-model", "strong-model", "own-model"]);
+
+    // Null is the effort it takes by itself again: the next turns ask for its stronger model's.
+    expect((await d.choose(id, { effort: null })).body).toMatchObject({ worksOn: { model: "strong-model", stronger: true, effort: "high" }, note: "Back on the effort it takes by itself, from its next turn." });
+    d.missions.continueMission(id, "op");
+    await d.stuck(id);
+    expect(d.efforts().slice(4)).toEqual(["high", "high", "high"]);
+  });
+
+  test("a model and an effort in one pick are kept together; a word that is no level is refused and nothing is kept", async () => {
+    const d = await daemon(PACK);
+    const id = d.start(true);
+    const both = await d.choose(id, { model: "picked-model", effort: "xhigh" });
+    expect(both.body).toEqual({ worksOn: { model: "picked-model", stronger: false, chosen: true, own: "strong-model", effort: "xhigh", effortChosen: true, ownEffort: "high" }, note: "Kept for this mission: `picked-model` and `xhigh` from its next turn.", plain: "Saved. It starts on this model and effort." });
+    expect(await d.choose(id, { model: "other-model", effort: "ultra" })).toMatchObject({ status: 400, body: { error: "`ultra` is not a level: low, medium, high, xhigh, max", plain: "That is not a level. Pick one of the levels shown." } });
+    // The refused pick's model was not kept either: a choice is kept whole or not at all.
+    expect(await d.shown(id)).toMatchObject({ model: "picked-model", effort: "xhigh" });
+    expect((await d.choose(id, {})).status).toBe(400);
+  });
+
+  test("made with a model and an effort (the form's POST /missions): kept before its first turn, and a level that is none makes no mission", async () => {
+    const d = await daemon(PACK);
+    const made = await d.make({ model: "picked-model", effort: "xhigh" });
+    expect(made.status).toBe(201);
+    expect(made.body.mission?.worksOn).toEqual({ model: "picked-model", stronger: false, chosen: true, own: "strong-model", effort: "xhigh", effortChosen: true, ownEffort: "high" });
+    await d.stuck(made.body.mission!.id);
+    expect(d.asked()).toEqual(["picked-model", "picked-model", "picked-model"]);
+    expect(d.efforts()).toEqual(["xhigh", "xhigh", "xhigh"]);
+
+    const before = d.missions.recent(50).length;
+    expect(await d.make({ effort: "ultra", draft: true })).toMatchObject({ status: 400, body: { plain: "That is not a level. Pick one of the levels shown." } });
+    expect(await d.make({ model: "two words", draft: true })).toMatchObject({ status: 400, body: { plain: "A model's name is one word, with no spaces." } });
+    expect(d.missions.recent(50).length).toBe(before);
+    // Neither named: nothing is kept for it, and it takes its agent's stronger model and that model's effort.
+    const plain = await d.make({ draft: true });
+    expect(plain.body.mission?.worksOn).toEqual({ model: "strong-model", stronger: true, effort: "high" });
+  });
+
+  test("the agent's own tool: a draft started with a model and an effort works on them, `edit` changes them, and a level that is none is refused in words the agent can act on", async () => {
+    const d = await daemon(PACK);
+    const drafted = await d.tool({ action: "start", title: "A look around", goal: "look around", model: "picked-model", effort: "max" });
+    expect(drafted.isError).toBe(false);
+    const id = d.missions.stillOpen()[0]!.id;
+    expect(d.works(id)).toMatchObject({ model: "picked-model", chosen: true, effort: "max", effortChosen: true });
+
+    const edited = await d.tool({ action: "edit", id, effort: "medium" });
+    expect(edited).toMatchObject({ isError: false, content: expect.stringContaining("works on the effort `medium` now.") });
+    expect(d.works(id)).toMatchObject({ model: "picked-model", effort: "medium" });
+    // Back to what it takes by itself, by the word the tool's own fields give for it.
+    expect((await d.tool({ action: "edit", id, model: "default" })).content).toContain("works on the model it takes by itself now.");
+    expect(d.works(id)).toMatchObject({ model: "strong-model", stronger: true, effort: "medium" });
+
+    const refused = await d.tool({ action: "edit", id, effort: "ultra" });
+    expect(refused).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    const none = d.missions.stillOpen().length;
+    expect(await d.tool({ action: "start", title: "Another", goal: "look again", effort: "ultra" })).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    expect(d.missions.stillOpen().length).toBe(none);
+  });
+
+  test("the tool's two fields say when to name one and what holds when it is left out, in a chat and inside a mission", async () => {
+    const d = await daemon(PACK);
+    const { chat, inside } = createMissionTools(d.missions);
+    for (const tool of [chat, inside]) {
+      const fields = (tool.definition.parameters as { properties: Record<string, { description: string }> }).properties;
+      // Left out is the rule: a model that fills every field it is offered would move each draft off the stronger model.
+      expect(fields.model!.description).toStartWith("Only when the person asks: ");
+      expect(fields.model!.description).toEndWith("Left out: the agent's stronger model.");
+      expect(fields.effort!.description).toStartWith("Only when the person asks: ");
+      expect(fields.effort!.description).toContain("low, medium, high, xhigh, max");
+      expect(fields.effort!.description).toEndWith("Left out: its stronger model's effort.");
+    }
+  });
+});
+
 describe("a model picked for a mission, on a coding CLI", () => {
   const PACK = '[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\nmodel = "small"\nhigh_model = "big"\n';
 
@@ -252,6 +368,22 @@ describe("a model picked for a mission, on a coding CLI", () => {
     expect((await off.pick(off.start(true), "huge")).status).toBe(200);
     expect(existsSync(`${starts}-off`)).toBe(false);
     rmSync(dirname(starts), { recursive: true, force: true });
+  }, 30_000);
+
+  test("an effort is held to what its CLI offers for its model: one it names itself is kept as it writes it and set on the mission's own session; one it does not offer is refused with the ones it does", async () => {
+    const d = await daemon(PACK, { cli: { FAKE_EFFORTS: JSON.stringify({ small: ["low", "high", "Ultra"], big: ["low", "high", "Ultra"] }) } });
+    await d.chat("hello");
+    const id = d.start(true);
+    expect(await d.choose(id, { effort: "max" })).toMatchObject({ status: 400, body: { error: "its coding CLI does not offer `max` for the model it is on (it offers: low, high, Ultra)", plain: "max is not offered for the model it is on: it offers low, high, Ultra." } });
+    const picked = await d.choose(id, { effort: "ultra" });
+    expect(picked.body.worksOn).toMatchObject({ model: "big", cli: "Fake CLI", effort: "Ultra", effortChosen: true });
+    d.missions.accept(id, "op");
+    await eventually(() => d.bench.turns.forChat(MISSION_GATEWAY_ID, id).some((turn) => turn.status !== "running"), 15_000, "the mission's first turn to end");
+    d.missions.stop(id, "op");
+    await d.bench.pipeline.idle();
+    const connection = await d.cli().connection(d.bench.registry.get("nouva")!);
+    // Its session's level, set once: the chat's session was never asked for one.
+    expect(await stderrSaid(connection, (line) => line.startsWith("reasoning:"), 1)).toEqual(["reasoning:Ultra"]);
   }, 30_000);
 
   test("a CLI that could not say because it is signed out is asked again, not remembered as offering none", async () => {

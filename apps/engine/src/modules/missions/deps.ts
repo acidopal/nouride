@@ -9,6 +9,7 @@ import type { MissionWorksOn } from "@nouride/wire";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { Review } from "./checking.ts";
 import type { CheckResult } from "./checks.ts";
+import type { MissionChoice, Offered } from "./choice.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import type { Parked } from "./page.ts";
 import type { MissionsInForce } from "./slots.ts";
@@ -81,6 +82,13 @@ export interface MissionsDeps {
   progress?: (mission: Mission, text: string) => Promise<void>;
   /** The model a mission's work runs on, from its agent as set up now (`works-on.ts`); null for an agent that is gone. */
   worksOn?: (mission: Mission) => MissionWorksOn | null;
+  /**
+   * A model and an effort chosen for one mission (`choice.ts`): kept on its own conversation, where its turns read
+   * them before the tier they take. Absent where no turn machine is in reach: a choice is then refused.
+   */
+  choose?: (mission: { id: string; agentId: string }, choice: MissionChoice) => void;
+  /** What an agent's coding CLI offers, for a choice to be held to; nothing listed where no CLI answers it. */
+  offered?: (agentId: string) => Offered;
   /** A turn of a mission's conversation, into the pipeline's queue. False when it could not be queued. */
   queueTurn: (envelope: MessageEnvelope) => boolean;
   /** Stop a mission's turn that is running now. */

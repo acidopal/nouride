@@ -115,6 +115,7 @@ export function buildTurnParts(
     freeToDelete: (agent) => externalAgents.freeToDelete(agent),
     cliSpentNow: (agentId, gatewayId, chatId) => externalAgents.spentNow(agentId, gatewayId, chatId),
     cliWorksOn: (agentId, gatewayId, chatId) => externalAgents.worksOn(registry.get(agentId), gatewayId, chatId),
+    cliOffered: (agentId) => ({ models: externalAgents.models.of(agentId).map((one) => one.value), efforts: externalAgents.efforts.of(agentId).map((one) => one.value) }),
     lastSaid: (gatewayId, chatId, senderId) => turns.lastSaid(gatewayId, chatId, senderId),
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
     childEnv: stores.childEnv,
@@ -389,7 +390,7 @@ export async function buildTurnMachine(
     folderTool: createFolderTool(folderAsks),
     folderAsks,
     externalAgents,
-    // `/effort … lock` (0.8.17) writes the agent's own effort the way its Model tab does, audited.
+    // `/effort … lock` writes the agent's own effort the way its Brain tab does, audited.
     agentEffort: (agentId, effort, actor) => setEffort({ registry, audit }, { agentId, effort, actor }),
     usage,
     mcp,
