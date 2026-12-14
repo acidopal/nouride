@@ -1,0 +1,83 @@
+[Unit]
+Description=Nouride multi-agent runtime
+Documentation=https://github.com/nouverse/nouride
+# Chat gateways and LLM endpoints are all remote, so starting before the network is up just
+# produces a reconnect storm in the log.
+After=network-online.target
+Wants=network-online.target
+# Give up after five failures in two minutes, and stay failed.
+#
+# Without a limit, Restart=always retries for ever, and a config the daemon refuses becomes a silent
+# loop: systemctl status reports "activating" on every check, which reads as "still starting" rather
+# than "has given up". Measured on a live box: 29 restarts in two and a half minutes, and the first
+# clue anyone had was the chat going quiet.
+#
+# Stopping makes the state honest: "failed", with the reason in the journal, and systemctl reset-failed
+# to try again once the config is fixed.
+#
+# In [Unit], not [Service]. systemd moved these in v230; left in [Service] they are ignored, so the
+# limit would look configured and do nothing, the exact silent no-op this repo keeps finding.
+StartLimitBurst=5
+StartLimitIntervalSec=120
+
+[Service]
+Type=simple
+User=nouride
+WorkingDirectory=/srv/nouride
+# Nothing it creates is readable by other users unless it says so: the systemd default, 0022, made
+# every file world-readable for the moment before a chmod: a log, a job's output, a snapshot.
+UMask=0027
+# While an update is unconfirmed, count the starts and, on the fourth, put the previous version back
+# (modules/update/confirm.ts). Outside the binary on purpose: a new binary that crashes at once cannot
+# rescue itself. Does nothing when no update is pending, and "-" so a failure here never blocks a start.
+ExecStartPre=-/bin/sh -c 'd="/srv/nouride"; p="$$d/.nouride-pending-update"; [ -f "$$p" ] || exit 0; n=$$(( $$(cat "$$p.attempts" 2>/dev/null || echo 0) + 1 )); echo "$$n" > "$$p.attempts"; [ "$$n" -le 3 ] && exit 0; for f in nouride dashboard skills frontend run lib config.example.toml; do [ -e "$$d/.nouride-previous/$$f" ] || continue; rm -rf "$$d/$$f.failed"; [ -e "$$d/$$f" ] && mv "$$d/$$f" "$$d/$$f.failed"; mv "$$d/.nouride-previous/$$f" "$$d/$$f"; done; mv "$$p" "$$d/.nouride-rolled-back"; rm -f "$$p.attempts"; echo "nouride: the update did not come up; restored the previous version" >&2; exit 0'
+ExecStart=/srv/nouride/nouride start
+Environment=PORT=18254
+EnvironmentFile=/srv/nouride/.env
+EnvironmentFile=-/etc/nouride/nouride.env
+# Ours, so detectSupervisor recognises a unit we generated even where INVOCATION_ID is absent.
+Environment=NOURIDE_SERVICE_KIND=systemd
+
+Restart=always
+RestartSec=5
+# Give the shutdown sequence room: in-flight turns are saved on SIGTERM, and killing it early
+# loses conversation context. Matches [daemon] shutdown_timeout_ms with headroom.
+TimeoutStopSec=45
+KillSignal=SIGTERM
+# The signal goes to the daemon alone; whatever is left when it exits is SIGKILLed. The default sends
+# SIGTERM to every process in the unit at once, so the command a turn was running died at the start of
+# the shutdown instead of finishing its step, and MCP servers went before the turns still calling them.
+# The daemon stops its own children, in order (boot/shutdown.ts).
+KillMode=mixed
+
+# Soft ceiling for the daemon and everything it spawns: throttle, never kill.
+MemoryHigh=1717986918
+# A command the kernel kills for memory is killed alone: the daemon and its turns stay up.
+OOMPolicy=continue
+# The daemon splits its cgroup in two: itself, protected, and what agents run, capped below MemoryHigh. So a
+# command that eats the machine is what the kernel stops, and the daemon keeps answering.
+Delegate=yes
+Environment=NOURIDE_CGROUP=delegated
+
+# PRIVILEGED MODE: this daemon owns the host it runs on.
+#
+# No NoNewPrivileges, no ProtectSystem, no namespace restrictions: the agent is meant to run
+# `apt install`, manage services and use containers on this machine. What gates it is the approval
+# level in config.toml: `[security] approvals = "careful"` approves each new command once through the
+# paired chat, and the fixed list (mkfs, dd, rm -rf /, stopping this daemon) asks every time and can
+# never become a standing grant. Tighten THAT here; it refuses per command instead of refusing everything.
+#
+# Written by `nouride service install --privileged`. An ordinary install gets the hardened unit.
+Environment=HOME=/srv/nouride/.nouride/home
+
+# /tmp is private and bounded, because the host's is RAM charged to this unit; /var/tmp is the
+# host's own, on disk, for a file another service has to see.
+TemporaryFileSystem=/tmp:size=536870912,mode=1777
+
+# Journal, not a file: rotation and retention are then the system's problem rather than ours.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nouride
+
+[Install]
+WantedBy=multi-user.target

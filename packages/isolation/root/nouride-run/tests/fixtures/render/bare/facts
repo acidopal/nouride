@@ -1,0 +1,9 @@
+# What this machine's units are written with. Root's: install.sh writes it, and running install.sh again is how it changes.
+user=nouride
+dir=/srv/nouride
+exec_start=/srv/nouride/nouride start
+guard_dir=/srv/nouride
+agent_home=/srv/nouride/.nouride/home
+group=nouride
+serve_args=--workspace /srv/nouride/.nouride/workspace --credentials /srv/nouride/.nouride/agents/shared/.credentials --service-user nouride
+serve_paths=-/srv/nouride/.nouride/workspace -/srv/nouride/.nouride/agents/shared/.credentials

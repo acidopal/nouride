@@ -1,0 +1,12 @@
+# What this machine's units are written with. Root's: install.sh writes it, and running install.sh again is how it changes.
+user=svc
+dir=/opt/my "odd" $dir/
+exec_start=/opt/my odd $dir/nouride start
+guard_dir=/opt/my odd dir/
+agent_home=/opt/my "odd" $dir/.nouride/home
+env=NODE_OPTIONS=--max-old-space-size=512 --x
+env=A=b=c
+group=staff
+serve_args=--workspace /srv/nouride/.nouride/workspace --reads /srv/nouride/.nouride/agents --reads /srv/nouride/.nouride/data/jobs --credentials /srv/nouride/.nouride/agents/shared/.credentials --service-user svc
+serve_paths=-/srv/nouride/.nouride/workspace -/srv/nouride/.nouride/agents -/srv/nouride/.nouride/data/jobs -/srv/nouride/.nouride/agents/shared/.credentials
+systemd=238

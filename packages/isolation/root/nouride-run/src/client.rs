@@ -15,6 +15,10 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::thread;
 
+/// How often, and how far apart, the socket is tried again while it is not there or not listening.
+const SOCKET_TRIES: u32 = 20;
+const SOCKET_WAIT: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Exit codes of its own, for what never reached the command: the helper refused, or could not be reached.
 pub const EXIT_REFUSED: i32 = 125;
 
@@ -30,12 +34,27 @@ fn connect(target: &Target) -> io::Result<UnixStream> {
         .socket
         .as_ref()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no socket"))?;
-    UnixStream::connect(path).map_err(|err| {
-        io::Error::new(
-            err.kind(),
-            format!("the helper is not answering at {}: {err}", path.display()),
-        )
-    })
+    // A socket unit whose text an update changed is taken up again by systemd, and for that moment its socket is not
+    // there: a command started then waits for it instead of failing. A helper that is down is still said, a second on.
+    let mut tries = 0;
+    loop {
+        match UnixStream::connect(path) {
+            Ok(stream) => return Ok(stream),
+            Err(err)
+                if tries < SOCKET_TRIES
+                    && matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) =>
+            {
+                tries += 1;
+                thread::sleep(SOCKET_WAIT);
+            }
+            Err(err) => {
+                return Err(io::Error::new(
+                    err.kind(),
+                    format!("the helper is not answering at {}: {err}", path.display()),
+                ))
+            }
+        }
+    }
 }
 
 /// Send a request, then pass frames back as this process's output until the command's exit — which this process then
@@ -302,6 +321,22 @@ pub fn folder(target: &Target, op: Op, agent: String, argv: Vec<Vec<u8>>) -> i32
             Err(reason) => refused(&reason),
         };
     }
+    match connect(target) {
+        Ok(stream) => converse(stream, &request, false, None),
+        Err(err) => refused(&err.to_string()),
+    }
+}
+
+/// `root`: what root installed, checked against the release the install carries or brought to it (`rootset.rs`).
+pub fn root(target: &Target, mode: Vec<u8>) -> i32 {
+    if target.local.is_some() {
+        return refused("a daemon that is root brings its own helper and unit up to date: there is no one to ask");
+    }
+    let request = Request {
+        op: Some(Op::Root),
+        argv: vec![mode],
+        ..Default::default()
+    };
     match connect(target) {
         Ok(stream) => converse(stream, &request, false, None),
         Err(err) => refused(&err.to_string()),

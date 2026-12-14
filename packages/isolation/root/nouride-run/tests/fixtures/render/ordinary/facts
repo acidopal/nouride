@@ -1,0 +1,18 @@
+# What this machine's units are written with. Root's: install.sh writes it, and running install.sh again is how it changes.
+user=nouride
+dir=/srv/nouride
+exec_start=/srv/nouride/nouride start
+guard_dir=/srv/nouride
+agent_home=/srv/nouride/.nouride/home
+env=PORT=18254
+env_file=/srv/nouride/.env
+key_file=/etc/nouride/nouride.env
+memory_high=1717986918
+tmp_size=536870912
+var_tmp_size=134217728
+agent_users=1
+service_home_ro=/home/nouride
+group=nouride
+serve_args=--workspace /srv/nouride/.nouride/workspace --reads /srv/nouride/.nouride/agents --reads /srv/nouride/.nouride/data/jobs --credentials /srv/nouride/.nouride/agents/shared/.credentials --service-user nouride
+serve_paths=-/srv/nouride/.nouride/workspace -/srv/nouride/.nouride/agents -/srv/nouride/.nouride/data/jobs -/srv/nouride/.nouride/agents/shared/.credentials
+systemd=252

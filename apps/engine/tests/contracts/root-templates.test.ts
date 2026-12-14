@@ -10,11 +10,11 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DAEMON_UNIT_TEMPLATE, FACTS_FILE, factsOf, helperUnits, renderTemplate, type Facts } from "@nouride/isolation";
-import { FACTS_NAME, helperFiles } from "@/service/facts.ts";
+import { DAEMON_UNIT_TEMPLATE, FACTS_FILE, factsOf, factsText, helperUnits, renderTemplate, type Facts } from "@nouride/isolation";
+import { FACTS_NAME, helperFiles, installFacts } from "@/service/facts.ts";
 import { systemdUnit, type UnitParams } from "@/service/unit.ts";
 import { guardScript } from "@/service/update-guard.ts";
 
@@ -133,5 +133,70 @@ describe("install.sh puts what the service account wrote where only root writes"
     for (const name of ["nouride.service", FACTS_NAME, "nouride-run.socket", "nouride-run@.service"]) expect(whole).toContain(`from_service "$INSTALL_DIR/${name}" `);
     expect(whole).toContain(`from_service "$INSTALL_DIR/${FACTS_NAME}" ${FACTS_FILE} 644`);
     expect(whole).not.toMatch(/^\s*cp /m);
+  });
+});
+
+/**
+ * The helper writes the same templates as root, in Rust (`template.rs`), and its tests see only its own crate. So what
+ * the daemon writes for a handful of machines is kept there as files, the templates with it, and the helper's tests
+ * write the same from the same: two readers of one text, held to one output. Written on purpose:
+ *
+ *   NOURIDE_WRITE_CONTRACTS=1 bun test apps/engine/tests/contracts/root-templates.test.ts
+ */
+describe("what the helper is held to: the daemon's own output, kept in its crate", () => {
+  const FIXTURES = join(ROOT, "packages/isolation/root/nouride-run/tests/fixtures/render");
+  const TEMPLATES: Record<string, string> = {
+    "nouride.service.in": template("nouride.service.in"),
+    "nouride-run.socket.in": template("nouride-run.socket.in"),
+    "nouride-run@.service.in": template("nouride-run@.service.in"),
+    "nouride.launcher.in": template("nouride.launcher.in"),
+    "nouride-pkg.socket": readFileSync(join(ROOT, "packages/system-packages/root/systemd/nouride-pkg.socket"), "utf8"),
+  };
+  const odd: UnitParams = { execStart: "/opt/my odd $dir/nouride start", workingDir: "/opt/my \"odd\" $dir/", user: "svc", env: { NODE_OPTIONS: "--max-old-space-size=512 --x", A: "b=c" } };
+  /** Each machine: what its units are written with, and the systemd it has (none: one that does not say). */
+  const MACHINES: Record<string, { facts: Facts; systemd?: number }> = {
+    ordinary: { facts: installFacts(PARAMS, HELPER), systemd: 252 },
+    "ordinary-later-systemd": { facts: installFacts(PARAMS, HELPER), systemd: 257 },
+    bare: { facts: installFacts({ execStart: "/srv/nouride/nouride start", workingDir: "/srv/nouride", user: "nouride" }, { ...HELPER, folders: { ...HELPER.folders, reads: [] } }) },
+    privileged: { facts: installFacts({ ...PARAMS, privileged: true }, HELPER), systemd: 243 },
+    odd: { facts: installFacts(odd, { ...HELPER, user: "svc", group: "staff" }), systemd: 238 },
+  };
+
+  /** Every file the fixtures hold, by its path under them. */
+  function files(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const [name, text] of Object.entries(TEMPLATES)) out[`templates/${name}`] = text;
+    for (const [machine, { facts, systemd }] of Object.entries(MACHINES)) {
+      const found = new Map([...facts, ...(systemd ? [["systemd", [String(systemd)]] as const] : [])]);
+      out[`${machine}/facts`] = factsText(found);
+      for (const [name, text] of Object.entries(TEMPLATES)) out[`${machine}/${name}.out`] = renderTemplate(text, found);
+    }
+    return out;
+  }
+
+  const kept = (dir: string): string[] => readdirSync(join(FIXTURES, dir), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? kept(join(dir, entry.name)) : [join(dir, entry.name)]));
+
+  test("is what the daemon writes now, for every machine and every template, and nothing else is kept there", () => {
+    const now = files();
+    if (process.env.NOURIDE_WRITE_CONTRACTS === "1") {
+      rmSync(FIXTURES, { recursive: true, force: true });
+      for (const [path, text] of Object.entries(now)) {
+        mkdirSync(join(FIXTURES, path, ".."), { recursive: true });
+        writeFileSync(join(FIXTURES, path), text);
+      }
+    }
+    expect(kept("").sort()).toEqual(Object.keys(now).sort());
+    for (const [path, text] of Object.entries(now)) expect({ path, text: readFileSync(join(FIXTURES, path), "utf8") }).toEqual({ path, text });
+  });
+
+  test("the machines differ where a template has a line to keep or drop, so each line is written both ways", () => {
+    const now = files();
+    expect(now["ordinary/nouride.service.in.out"]).toBe(systemdUnit({ ...PARAMS, systemdVersion: 252 }));
+    expect(now["ordinary-later-systemd/nouride.service.in.out"]).toContain("ProtectControlGroups=private");
+    expect(now["bare/nouride.service.in.out"]).toContain("PrivateTmp=true");
+    expect(now["privileged/nouride.service.in.out"]).toContain("PRIVILEGED MODE");
+    expect(now["odd/nouride.service.in.out"]).toContain("Environment=NODE_OPTIONS=--max-old-space-size=512 --x\nEnvironment=A=b=c\n");
+    expect(now["odd/nouride-pkg.socket.out"]).toContain("SocketGroup=staff");
+    expect(now["ordinary/nouride.launcher.in.out"]).toContain("exec runuser -u 'nouride'");
   });
 });

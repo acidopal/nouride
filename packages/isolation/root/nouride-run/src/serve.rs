@@ -170,6 +170,21 @@ pub fn serve(settings: &Settings) -> i32 {
             }
             Err(reason) => refuse(reason),
         },
+        Some(Op::Root) => {
+            let (places, system) = (crate::rootset::Places::system(), crate::rootset::Systemctl);
+            let answer = match request.argv.first().map(Vec::as_slice) {
+                Some(b"install") => crate::rootset::install(&places, &system, crate::manifest::KEYS),
+                _ => Ok(crate::rootset::check(&places, &system, crate::manifest::KEYS)),
+            };
+            match answer {
+                Ok(said) => {
+                    let _ = send(&out, frame::STDOUT, said.as_bytes());
+                    let _ = send(&out, frame::EXIT, b"code 0");
+                    0
+                }
+                Err(reason) => refuse(reason),
+            }
+        }
         Some(Op::Groups) => match account::set_groups(&request.agent, &request.groups) {
             Ok(()) => {
                 let _ = send(&out, frame::EXIT, b"code 0");

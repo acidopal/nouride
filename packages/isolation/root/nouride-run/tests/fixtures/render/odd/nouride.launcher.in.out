@@ -1,0 +1,28 @@
+#!/bin/sh
+# Written by install.sh. Run by root, the CLI runs as svc: the binary is that account's, so
+# root never runs a file another account can change. Anyone else runs it as themselves.
+bin='/opt/my "odd" $dir//nouride'
+if [ "$(id -u)" = 0 ]; then
+  # The secret store's key is root's file, which svc cannot read: handed over in the environment, never as
+  # an argument, so decrypt, restore and a rollback find it as the service does. The CLI takes it out of its own
+  # environment as it starts, so nothing it runs inherits it.
+  key=$(grep -E '^[[:space:]]*(export[[:space:]]+)?NOURIDE_ENCRYPTION_KEY[[:space:]]*=' '/etc/nouride/nouride.env' 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"' \t\r")
+  if [ -n "$key" ]; then NOURIDE_ENCRYPTION_KEY=$key; export NOURIDE_ENCRYPTION_KEY; fi
+  unset key
+  if command -v setpriv >/dev/null 2>&1; then
+    exec setpriv --reuid='svc' --regid='svc' --init-groups -- \
+      /usr/bin/env HOME='/opt/my "odd" $dir/.nouride/home' USER='svc' LOGNAME='svc' "$bin" "$@"
+  elif command -v runuser >/dev/null 2>&1; then
+    exec runuser -u 'svc' -- \
+      /usr/bin/env HOME='/opt/my "odd" $dir/.nouride/home' USER='svc' LOGNAME='svc' "$bin" "$@"
+  elif command -v su-exec >/dev/null 2>&1; then
+    exec su-exec 'svc' \
+      /usr/bin/env HOME='/opt/my "odd" $dir/.nouride/home' USER='svc' LOGNAME='svc' "$bin" "$@"
+  fi
+  # Nothing here can drop to the service account, and running its binary as root is the one thing this
+  # launcher exists to prevent: that account — every command an agent runs — can replace the file.
+  echo "nouride: nothing on this host can run it as svc (setpriv, runuser or su-exec)." >&2
+  echo "Run it as svc instead, or install one: util-linux, or su-exec on Alpine." >&2
+  exit 1
+fi
+exec "$bin" "$@"

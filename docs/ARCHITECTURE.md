@@ -923,7 +923,7 @@ nouride (service user, sandboxed)
 
 The client's stdin, stdout, stderr and exit are the command's, so timeouts, output caps, process groups and stops are
 unchanged. The rules — which users it makes, which folders it gives which group, what it refuses — live in one Rust
-program with `libc` as its only dependency (`packages/isolation/root/nouride-run`, its design table in
+program whose dependencies are `libc` and one crate that checks a signature (`packages/isolation/root/nouride-run`, its design table in
 `packages/isolation/README.md`). What the daemon writes into an agent's own folders goes through the same helper
 (`put`), so each file there has one owner. Since 0.8.1 the long-lived processes an agent has go through it too: its
 stdio MCP servers, and an external agent's coding CLI, each as the agent with its HOME and installs

@@ -36,6 +36,10 @@ RestrictRealtime=true
 # the agent, takes back exactly what was given. Root's alone; made by systemd, and writable under ProtectSystem.
 StateDirectory=nouride-run
 StateDirectoryMode=0700
+# What it brings to the release itself after an update, from files that release signed (`nouride-run root`): its own
+# binary, the system packages' half, and the `nouride` launcher. The units are in /etc, written to above. A line of
+# its own: a unit's lines are added to and never changed, so the helper of an earlier release runs under this one.
+ReadWritePaths=-/usr/local/lib/nouride-run -/usr/local/lib/nouride-pkg -/usr/local/bin
 # The protocol level this unit was written for. The helper answers the lower of this and its own: a newer binary under
 # an older unit must not claim what that unit does not give it.
 Environment=NOURIDE_RUN_LEVEL=2

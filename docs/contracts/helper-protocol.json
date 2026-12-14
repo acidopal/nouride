@@ -152,6 +152,7 @@
       "op made",
       "op remove",
       "op revoke",
+      "op root",
       "op run",
       "verb exec",
       "verb get",
@@ -164,6 +165,7 @@
       "verb put",
       "verb remove",
       "verb revoke",
+      "verb root",
       "verb serve"
     ],
     "unit": [
@@ -186,6 +188,7 @@
       "nouride-run@.service: LockPersonality=true",
       "nouride-run@.service: ProtectHome=read-only",
       "nouride-run@.service: ProtectSystem=strict",
+      "nouride-run@.service: ReadWritePaths=-/usr/local/lib/nouride-run -/usr/local/lib/nouride-pkg -/usr/local/bin",
       "nouride-run@.service: ReadWritePaths=/etc -<workspace> -<read> -<credentials>",
       "nouride-run@.service: RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
       "nouride-run@.service: RestrictNamespaces=mnt",

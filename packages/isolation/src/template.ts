@@ -25,7 +25,8 @@ export type Facts = ReadonlyMap<string, readonly string[]>;
 /** Root's file of this machine's values, written by `install.sh` from what `nouride service install` worked out. */
 export const FACTS_FILE = "/etc/nouride/install.conf";
 
-const GUARD = /^([?!])([a-z_]+)(?:>=(\d+))?(?: |$)/;
+/** A number is at most nine digits, so this reader and the helper's hold the same one exactly. */
+const GUARD = /^([?!])([a-z_]+)(?:>=(\d{1,9}))?(?: |$)/;
 const REPEAT = /^\*([a-z_]+) /;
 const PLACE = /@([A-Z_]+)@/g;
 
@@ -33,7 +34,7 @@ const PLACE = /@([A-Z_]+)@/g;
 function holds(facts: Facts, name: string, least: string | undefined): boolean {
   const value = facts.get(name)?.[0] ?? "";
   if (least === undefined) return value !== "";
-  return /^\d+$/.test(value) && Number(value) >= Number(least);
+  return /^\d{1,9}$/.test(value) && Number(value) >= Number(least);
 }
 
 /** A line's places filled: `each` is the value of the list the line repeats for, under its own name. */

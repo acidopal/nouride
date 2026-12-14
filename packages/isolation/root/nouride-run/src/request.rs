@@ -36,6 +36,9 @@ pub enum Op {
     List,
     /// The agent made again, or anew, by the daemon: what its removal left refusing every start as it is let go.
     Made,
+    /// What root installed, against the release the install carries (`argv`: `check`, which changes nothing, or
+    /// `install`): `rootset.rs`. Names no agent.
+    Root,
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +97,7 @@ impl Request {
             Some(Op::Look) => "look",
             Some(Op::List) => "list",
             Some(Op::Made) => "made",
+            Some(Op::Root) => "root",
         };
         write_frame(out, frame::OP, op.as_bytes())?;
         write_frame(out, frame::AGENT, self.agent.as_bytes())?;
@@ -152,6 +156,7 @@ impl Request {
                         b"look" => Op::Look,
                         b"list" => Op::List,
                         b"made" => Op::Made,
+                        b"root" => Op::Root,
                         other => return Err(format!("no such operation: {}", String::from_utf8_lossy(other))),
                     })
                 }
@@ -207,6 +212,13 @@ impl Request {
         }
         if request.op.is_none() {
             return Err("the request names no operation".into());
+        }
+        if request.op == Some(Op::Root) {
+            // Nothing but which of the two: where the install is and what goes where are never a request's to say.
+            return match request.argv.as_slice() {
+                [mode] if mode == b"check" || mode == b"install" => Ok(request),
+                _ => Err("what root installed is checked or installed, and the request says neither".into()),
+            };
         }
         if request.op != Some(Op::Info) && !valid_agent(&request.agent) {
             return Err(format!(
@@ -364,6 +376,27 @@ mod tests {
             refusal(&[v1, (frame::OP, &b"erase"[..]), (frame::AGENT, &b"nouva"[..]), end]),
             "no such operation: erase"
         );
+    }
+
+    #[test]
+    fn root_says_check_or_install_and_nothing_else() {
+        let v1 = (frame::VERSION, WIRE.as_bytes());
+        let root = (frame::OP, &b"root"[..]);
+        let end = (frame::END, &b""[..]);
+        for mode in [&b"check"[..], b"install"] {
+            let read = Request::read_from(&mut wire(&[v1, root, (frame::ARG, mode), end]).as_slice()).unwrap();
+            assert_eq!((read.op, read.argv), (Some(Op::Root), vec![mode.to_vec()]));
+        }
+        // No path, no second word, no other word: where the install is comes from root's own file.
+        let dir = (frame::ARG, &b"/srv/elsewhere"[..]);
+        for bad in [
+            vec![v1, root, end],
+            vec![v1, root, dir, end],
+            vec![v1, root, (frame::ARG, &b"install"[..]), dir, end],
+            vec![v1, root, (frame::ARG, &b"restore"[..]), end],
+        ] {
+            assert!(refusal(&bad).contains("says neither"));
+        }
     }
 
     #[test]

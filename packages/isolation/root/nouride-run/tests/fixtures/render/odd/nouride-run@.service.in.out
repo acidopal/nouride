@@ -1,0 +1,45 @@
+# One agent's command, started by nouride-run.socket. Root, and without the daemon's sandbox: changing user needs it.
+# What it may do is fixed in the binary: a user only of its own making, every path touched after the drop.
+#
+# Its log: journalctl -t nouride-run
+
+[Unit]
+Description=Nouride agent command
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/nouride-run/nouride-run serve --workspace /srv/nouride/.nouride/workspace --reads /srv/nouride/.nouride/agents --reads /srv/nouride/.nouride/data/jobs --credentials /srv/nouride/.nouride/agents/shared/.credentials --service-user svc
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+SyslogIdentifier=nouride-run
+# Everything but /etc (users and groups) and the folders it gives their owners and groups stays read-only to it. The
+# command it starts is the agent's, and its own user's rights are what decide what that may write.
+ProtectSystem=strict
+# A folder not made yet is skipped (`-`), not a unit that fails to start.
+ReadWritePaths=/etc -/srv/nouride/.nouride/workspace -/srv/nouride/.nouride/agents -/srv/nouride/.nouride/data/jobs -/srv/nouride/.nouride/agents/shared/.credentials
+ProtectHome=read-only
+# SYS_PTRACE, SYS_ADMIN and SYS_CHROOT to enter the daemon's mount namespace, which is what the command sees: its
+# private /tmp and what its unit makes read-only, no more and no less than the daemon's commands always saw. FSETID to
+# set a folder setgid for a group root is not in: without it the kernel drops the bit, and what is made in shared/
+# stops taking nr-agents. The escape tests run the helper with exactly these (HELPER_CAPS in tests/escape.rs).
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_FSETID CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_KILL CAP_SYS_PTRACE CAP_SYS_ADMIN CAP_SYS_CHROOT
+# What the daemon's unit holds its own children to, held here too, since the command is this unit's child now and not
+# the daemon's: no namespace but the one it enters (mnt), the same socket families, no personality, no realtime. Not
+# RestrictSUIDSGID: setgid folders are how what the daemon writes takes an agent's group. A setgid file gains nothing
+# where it runs: every command, and the daemon, has no_new_privs.
+RestrictNamespaces=mnt
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=true
+RestrictRealtime=true
+# Where it records each person's folder it gave an agent (`nouride agent folder add`), so taking one away, or deleting
+# the agent, takes back exactly what was given. Root's alone; made by systemd, and writable under ProtectSystem.
+StateDirectory=nouride-run
+StateDirectoryMode=0700
+# What it brings to the release itself after an update, from files that release signed (`nouride-run root`): its own
+# binary, the system packages' half, and the `nouride` launcher. The units are in /etc, written to above. A line of
+# its own: a unit's lines are added to and never changed, so the helper of an earlier release runs under this one.
+ReadWritePaths=-/usr/local/lib/nouride-run -/usr/local/lib/nouride-pkg -/usr/local/bin
+# The protocol level this unit was written for. The helper answers the lower of this and its own: a newer binary under
+# an older unit must not claim what that unit does not give it.
+Environment=NOURIDE_RUN_LEVEL=2
