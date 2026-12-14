@@ -5,7 +5,7 @@ Documentation=https://github.com/nouverse/nouride
 # produces a reconnect storm in the log.
 After=network-online.target
 Wants=network-online.target
-# Give up after five failures in two minutes, and stay failed.
+# Give up after ten starts in two minutes, and stay failed.
 #
 # Without a limit, Restart=always retries for ever, and a config the daemon refuses becomes a silent
 # loop: systemctl status reports "activating" on every check, which reads as "still starting" rather
@@ -15,9 +15,13 @@ Wants=network-online.target
 # Stopping makes the state honest: "failed", with the reason in the journal, and systemctl reset-failed
 # to try again once the config is fixed.
 #
+# Ten, not five: every start in the window counts, a person's restart too, and the update guard below
+# needs four of them to put the previous version back. At five, two restarts in the two minutes before
+# an update that did not come up left the unit failed on its third start, the broken build still in place.
+#
 # In [Unit], not [Service]. systemd moved these in v230; left in [Service] they are ignored, so the
 # limit would look configured and do nothing, the exact silent no-op this repo keeps finding.
-StartLimitBurst=5
+StartLimitBurst=10
 StartLimitIntervalSec=120
 
 [Service]

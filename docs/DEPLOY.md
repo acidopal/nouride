@@ -274,8 +274,9 @@ recognises. What it does beyond `Restart=always`:
 - `TimeoutStopSec=45` with `KillSignal=SIGTERM` and `KillMode=mixed` — the signal goes to the daemon
   alone, which asks every running turn to stop at its next step, lets each tell its chat what it did,
   and stops its own children in order; whatever is left after 45 seconds is killed.
-- `StartLimitBurst=5` over 120 seconds — a daemon that refuses to boot ends `failed` with its reason in
-  the journal, rather than restarting for ever.
+- `StartLimitBurst=10` over 120 seconds — a daemon that refuses to boot ends `failed` with its reason in
+  the journal, rather than restarting for ever. Ten, so the update guard's four starts fit after a few
+  restarts a person made just before.
 - `ExecStartPre` — the update guard: while an update is unconfirmed, a new binary that keeps failing
   to start is replaced by the previous one. Off a box, an update confirms itself once a chat gateway is
   connected and a message has been handled, or after five minutes up with nothing to handle.

@@ -542,7 +542,11 @@ describe("the crash-loop backstop", () => {
     const unitSection = sections.find((part) => part.startsWith("Unit]")) ?? "";
     const serviceSection = sections.find((part) => part.startsWith("Service]")) ?? "";
 
-    expect(unitSection).toContain("StartLimitBurst=5");
+    expect(unitSection).toContain("StartLimitBurst=10");
+    // Every start in the window counts, a person's own restarts too, and the update guard puts the previous version
+    // back on the start after `GUARD_STARTS`. At a burst of five, two restarts shortly before an update that did not
+    // come up left the unit failed with the broken build in place: the guard's starts fit after five others.
+    expect(Number(/^StartLimitBurst=(\d+)$/m.exec(unitSection)?.[1]) - (GUARD_STARTS + 1)).toBeGreaterThanOrEqual(5);
     expect(unitSection).toContain("StartLimitIntervalSec=120");
     // And nowhere else: in [Service] these are ignored, so a copy there would be a no-op that looks
     // like configuration.
