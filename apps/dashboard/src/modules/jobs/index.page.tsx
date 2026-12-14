@@ -14,12 +14,12 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
 import type { BackgroundJob } from "@nouride/wire";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
-import { agentOptions } from "@/commons/lib/agents";
+import { AgentFilter } from "@/commons/components/agents/AgentFilter";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { RetentionControl } from "@/commons/components/ui/RetentionControl";
@@ -76,7 +76,6 @@ export default function JobsPage({ agent }: { agent?: string }) {
     refetchInterval: (query) => (anyRunning(query.state.data?.jobs ?? []) ? RUNNING_MS : SETTLED_MS),
     retry: false,
   });
-  const orchestrator = useOrchestrator();
   const agents = useOrchestratorFirst(status.data?.agents ?? [], (entry) => entry.id);
   const jobs = (list.data?.jobs ?? []).filter((job) => kind === "all" || kindOf(job) === kind);
   const found = useTextFilter(jobs, filter, searchedIn);
@@ -98,14 +97,7 @@ export default function JobsPage({ agent }: { agent?: string }) {
   // The address's `?agent=`, as Missions does — the daemon then sends that agent's only.
   const agentFilter =
     agents.length > 1 || agent ? (
-      <SearchSelect
-        small
-        label="Agent"
-        options={agentOptions(agents.map((entry) => entry.id), orchestrator, agent)}
-        value={agent ?? ""}
-        onChange={(next) => void navigate({ to: "/jobs", search: next ? { agent: next } : {} })}
-        width={208}
-      />
+      <AgentFilter agents={agents.map((entry) => entry.id)} value={agent} onChange={(next) => void navigate({ to: "/jobs", search: next ? { agent: next } : {} })} />
     ) : null;
 
   return (

@@ -11,9 +11,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { AtSign, Check, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus, UserPlus, X } from "lucide-react";
+import { AtSign, Check, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus, X } from "lucide-react";
 import type { ChatListRoom, Room } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
+import { AgentSelect } from "@/commons/components/agents/AgentSelect";
 import { AgentTag } from "@/commons/components/chat/AgentTag";
 import { StackedAvatars } from "@/commons/components/chat/Avatars";
 import { useConfirm } from "@/commons/components/ui/confirm";
@@ -144,35 +145,19 @@ function AddAgentMenu({ room, data, refresh }: { room: Room; data: ChatListData;
     onError: (error: unknown) => toast.error("Could not add the agent", error),
   });
   if (available.length === 0) return null;
+  // The agent picker every form has, as the header's button: a name typed finds one among a dozen, and each row says
+  // the tag it will be reached by.
   return (
-    <DropdownMenu
-      trigger={
-        <>
-          <UserPlus size={17} aria-hidden="true" />
-          <span className="max-sm:hidden">Add agent</span>
-        </>
-      }
-      triggerClassName={HEADER_BUTTON}
-      ariaLabel="Add an agent to this room"
-      width={260}
-      menuClassName={MENU}
-    >
-      {(close) =>
-        available.map((agent) => {
-          const look = data.looks.get(agent.id);
-          const agentName = agent.displayName || agent.id;
-          return (
-            <li key={agent.id}>
-              <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" disabled={addMember.isPending} onClick={() => { close(); addMember.mutate(agent.id); }}>
-                {look ? <AgentAvatar look={look} name={agentName} size="xs" /> : null}
-                <span className="min-w-0 truncate font-semibold">{agentName}</span>
-                <span className="ml-auto shrink-0 font-mono text-xs text-base-content/65">@{agent.id}</span>
-              </button>
-            </li>
-          );
-        })
-      }
-    </DropdownMenu>
+    <AgentSelect
+      label="Add an agent to this room"
+      placeholder="Add agent"
+      className={cn(HEADER_BUTTON, "font-semibold")}
+      width={280}
+      disabled={addMember.isPending}
+      picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}
+      value=""
+      onChange={(agentId) => addMember.mutate(agentId)}
+    />
   );
 }
 

@@ -177,7 +177,7 @@ describe("which agent it opens on", () => {
   });
 
   test("a page is an agent's by its address: its own pages, not the list and not every agent's settings", () => {
-    expect(["/agents/nix", "/agents/nix/model", "/agents", "/agents/settings", "/missions/msn_1", "/agentsmith/nix"].map(agentOfPage)).toEqual(["nix", "nix", undefined, undefined, undefined, undefined]);
+    expect(["/agents/nix", "/agents/nix/brain", "/agents", "/agents/settings", "/missions/msn_1", "/agentsmith/nix"].map(agentOfPage)).toEqual(["nix", "nix", undefined, undefined, undefined, undefined]);
   });
 
   test("as the app draws it: the orchestrator at first, the last one used after that, and an agent's page its own agent", async () => {
@@ -196,7 +196,7 @@ describe("which agent it opens on", () => {
     dom.localStorage.setItem(LAST_AGENT_KEY, JSON.stringify("nix"));
     expect(await face("/skills")).toBe("Chat with Nix");
     dom.localStorage.setItem(LAST_AGENT_KEY, JSON.stringify("nouva"));
-    expect(await face("/agents/nix/model")).toBe("Chat with Nix");
+    expect(await face("/agents/nix/brain")).toBe("Chat with Nix");
   });
 
   test("the person picks another in the panel's bar: the conversation is that agent's, and it is the one it opens on next", async () => {
@@ -488,9 +488,9 @@ describe("the conversation in it", () => {
 
   test("a page with no title of its own is named by where the menu puts it: its section's tab, else its menu item", () => {
     // One mission's page is in Missions and one agent's pages are in Agents: the nearest tab at or over the address.
-    expect(["/missions/msn_1", "/missions/msn_1/", "/agents/nix/model"].map(sectionTitle)).toEqual([tabLabel("/missions"), tabLabel("/missions"), tabLabel("/agents")]);
+    expect(["/missions/msn_1", "/missions/msn_1/", "/agents/nix/brain"].map(sectionTitle)).toEqual([tabLabel("/missions"), tabLabel("/missions"), tabLabel("/agents")]);
     // The pages an agent's tools name for what they made or changed: an agent's own, Skills and People.
-    expect(["/agents/helper", "/agents/nox/cli", "/agents/nouva/skills", "/skills", "/people"].map(sectionTitle)).toEqual([tabLabel("/agents"), tabLabel("/agents"), tabLabel("/agents"), itemLabel("/skills"), tabLabel("/people")]);
+    expect(["/agents/helper", "/agents/nox/brain", "/agents/nouva/skills", "/skills", "/people"].map(sectionTitle)).toEqual([tabLabel("/agents"), tabLabel("/agents"), tabLabel("/agents"), itemLabel("/skills"), tabLabel("/people")]);
     // Connectors too, which an agent's search hands a link to: every item of the menu has its name here.
     expect(["/skills", "/mcp"].map(sectionTitle)).toEqual(["Skills", "Connectors"]);
     // A page of no section is its menu item, or the one that holds it (Nougate's, in Models); Settings is its own; an

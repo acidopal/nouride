@@ -1,5 +1,5 @@
 /**
- * Making a room: pick the agents, optionally name it.
+ * Making a room: pick the agents (`AgentMultiSelect`), optionally name it.
  *
  * The agents are chosen *before* the first message rather than gathered as they are tagged, and that
  * ordering is not cosmetic. The daemon reads a room's membership list to decide who may answer in it
@@ -16,17 +16,16 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/commons/lib/api";
-import { orchestratorFirst } from "@/commons/lib/agents";
-import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
+import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { Leaving, overPage } from "@/commons/components/ui/OverPage";
 import { useToast } from "@/commons/components/ui/toast";
-import type { ChatListData } from "../hooks/use-chat-list";
 
-export function NewRoomDialog({ open, onClose, data }: { open: boolean; onClose: () => void; data: ChatListData }) {
-  return <Leaving value={open}>{() => <NewRoomBox onClose={onClose} data={data} />}</Leaving>;
+export function NewRoomDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return <Leaving value={open}>{() => <NewRoomBox onClose={onClose} />}</Leaving>;
 }
 
-function NewRoomBox({ onClose, data }: { onClose: () => void; data: ChatListData }) {
+function NewRoomBox({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -52,12 +51,8 @@ function NewRoomBox({ onClose, data }: { onClose: () => void; data: ChatListData
     return () => document.removeEventListener("keydown", escape);
   }, [onClose]);
 
-  /**
-   * The orchestrator first: the one most rooms will include, and making the reader find it among six near-identical
-   * names is a tax paid on every room.
-   */
-  const agents = orchestratorFirst(data.agents, data.orchestrator);
-  const toggle = (id: string) => setPicked((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]));
+  // The orchestrator first: the one most rooms will include.
+  const { picks } = useAgentPicks();
 
   return overPage(
     <div className="modal modal-open" role="dialog" aria-label="New room">
@@ -83,27 +78,12 @@ function NewRoomBox({ onClose, data }: { onClose: () => void; data: ChatListData
           <input className="input w-full rounded-[14px] font-medium" placeholder="Optional, like Launch crew" value={title} maxLength={100} onChange={(event) => setTitle(event.target.value)} />
         </label>
 
-        {/* `min-w-0`: a fieldset is otherwise as wide as its widest line, and a long headline ran past the dialog. */}
-        <fieldset className="flex min-h-0 min-w-0 flex-col gap-1">
-          <legend className="mb-1.5 text-sm font-semibold">Agents in this room</legend>
-          <div className="-mx-1 flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1">
-            {agents.map((agent) => {
-              const name = agent.displayName || agent.id;
-              const look = data.looks.get(agent.id);
-              const sub = [agent.id === data.orchestrator ? "Orchestrator" : "", agent.headline ?? ""].filter(Boolean).join(" · ");
-              return (
-                <label key={agent.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-base-content/[0.04]">
-                  <input type="checkbox" className="checkbox checkbox-sm rounded-md" checked={picked.includes(agent.id)} onChange={() => toggle(agent.id)} />
-                  {look ? <AgentAvatar look={look} name={name} size="xs" /> : null}
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-sm font-semibold">{name}</span>
-                    {sub ? <span className="truncate text-xs text-base-content/65">{sub}</span> : null}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        {/* The agents picked as chips, and the list with its field to add the next. A room is a few of them: a column
+            of every agent with a box to tick was read whole to pick two. */}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-sm font-semibold">Agents in this room</span>
+          <AgentMultiSelect label="Agents in this room" picks={picks} selected={picked} onChange={setPicked} none="Nobody yet. Add the agents that should be in it." />
+        </div>
 
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           <button type="button" className="btn btn-ghost rounded-[14px]" onClick={onClose}>

@@ -108,7 +108,7 @@ describe("the Access page", () => {
       seen.history = text(host);
       seen.options = await dropdown(host, "Agent").open();
     });
-    expect(seen.options).toEqual(["All agents", "♛ nouva", "nix"]);
+    expect(seen.options).toEqual(["Every agent", "Nouva (orchestrator)", "Nix"]);
     // Rudi, let in on Nora's bot before she was opened, is not counted while she is open: the server's 2 less him.
     expect(seen.tabs).toEqual(["Pending1", "Approved1", "Denied1", "Blocked1", "History"]);
     expect(seen.approved).not.toContain("Rudi Before");
@@ -144,7 +144,7 @@ describe("the Access page", () => {
     expect(back.tabs).toEqual(["Pending1", "Approved2", "Denied1", "Blocked3", "History"]);
     // Hers back, Omar's, still open, not.
     expect(back.blocked).not.toContain("Omar Troll");
-    expect(back.options).toEqual(["All agents", "♛ nouva", "nix", "nora"]);
+    expect(back.options).toEqual(["Every agent", "Nouva (orchestrator)", "Nix", "Nora"]);
   });
 });
 

@@ -11,7 +11,9 @@
  * so connecting is a copy and a paste.
  */
 
-import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
+import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
@@ -45,7 +47,7 @@ function Tokens() {
   const known = useQuery({ queryKey: ["memory-people"], queryFn: api.memoryPeople });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const people = (known.data?.people ?? []).flatMap((p) => (p.key ? [{ key: p.key, name: p.name }] : []));
-  const orchestrator = useOrchestrator();
+  const { picks } = useAgentPicks();
   const agents = useOrchestratorFirst(status.data?.agents.map((agent) => agent.id) ?? [], (id) => id);
   const [person, setPerson] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
@@ -82,7 +84,6 @@ function Tokens() {
   const askRevoke = async (id: string, name: string) => {
     if (await confirm.ask({ title: `Revoke ${name}?`, body: "The client using it loses access at once. Make another to reconnect it.", confirmLabel: "Revoke" })) revoke.mutate(id);
   };
-  const pick = (id: string, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((a) => a !== id));
   const scope = (value: McpScope, on: boolean) => setScopes(on ? [...scopes, value] : scopes.filter((s) => s !== value));
   const enabled = server.data?.enabled ?? false;
   const url = `${window.location.origin}/mcp`;
@@ -183,23 +184,14 @@ function Tokens() {
                 <input className="input input-sm w-full rounded-xl" placeholder="claude_code" /* plain-words-ok: an example of what this field takes */ value={label} onChange={(event) => setLabel(event.target.value)} />
               </Field>
             </div>
-            {/* A group, not a Field: a <label> around buttons clicks the first of them from anywhere inside. */}
-            <div role="group" aria-labelledby="mcp-agents" className="space-y-1.5">
-              <span id="mcp-agents" className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">
-                Agents
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {agents.map((id) => {
-                  const on = chosen.includes(id);
-                  return (
-                    <button key={id} type="button" aria-pressed={on} className={`btn btn-xs rounded-full gap-1 ${on ? "btn-primary" : "btn-outline border-base-content/20"}`} onClick={() => pick(id, !on)}>
-                      <AgentName id={id} orchestrator={orchestrator} size={10} />
-                    </button>
-                  );
-                })}
-                {agents.length > 1 ? (
-                  <button type="button" className="btn btn-ghost btn-xs rounded-full" onClick={() => setChosen(chosen.length === agents.length ? [] : agents)}>
-                    {chosen.length === agents.length ? "None" : "All"}
+            {/* Not a Field: a <label> around buttons clicks the first of them from anywhere inside. */}
+            <div className="space-y-1.5">
+              <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">Agents</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <AgentMultiSelect label="Agents this key reaches" picks={picks} selected={chosen} onChange={setChosen} none="None yet. Add the agents this key reaches." />
+                {agents.length > 1 && chosen.length < agents.length ? (
+                  <button type="button" className="btn btn-ghost btn-xs min-h-8 rounded-full" onClick={() => setChosen(agents)}>
+                    All
                   </button>
                 ) : null}
               </div>
