@@ -53,8 +53,13 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             // pictures are its skill's to say: told "a desktop's and a phone's", an agent sent a diagram twice. Where the
             // card is, for this chat (`pageShown`); its link is the `nouride` tool's to make, and an agent without it is
             // never told to call it.
-            `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in`,
-            `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. Ask`,
+            // A document and a report too: asked for an invoice, an agent typeset a PDF, with nothing on the dashboard
+            // to open and no word of it a person could correct. A related ask continues the artifact there is: one
+            // subject ended as three artifacts where one with three pages was meant. The rules are the `artifacts`
+            // skill's, named here so they are read whichever skill its kind has, or has switched off.
+            `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a`,
+            `  report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\``,
+            `  skill and its kind's where you have them. A related ask continues that artifact. Ask`,
             `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"))}`,
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",

@@ -60,11 +60,12 @@ const LEFT_RUNNING =
  * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
  * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: which
  * pictures its skill says (a diagram one, a mockup two); the link its own with the `nouride` tool, the daemon's under
- * its reply without (`DAEMON_LINKS_PAGE`).
+ * its reply without (`DAEMON_LINKS_PAGE`). A document and a report are artifacts too, a related ask continues the one
+ * there is, and the rules are the `artifacts` skill's, as a model's harness says and for the reasons it gives.
  */
 const cliPages = (nouride: boolean): string =>
-  "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
-  "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
+  "Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by the `artifacts` skill and its kind's where you have them. A related ask continues that artifact. " +
+  "On the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
   `${SAY_WHAT_IT_SHOWS}. ` +
   `Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
 
