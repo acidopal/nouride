@@ -55,6 +55,11 @@ test("on a machine of one's own the file is a plain line, and lines may end in a
   ]);
 });
 
+test("coloured, as bun writes on GitHub's runners, it is read the same", () => {
+  const coloured = ["\x1b[1mx.test.ts:\x1b[0m", "\x1b[31merror\x1b[0m: \x1b[2mboom\x1b[0m", "\x1b[31m(fail)\x1b[0m a > b \x1b[2m[1.00ms]\x1b[0m"].join("\n");
+  expect(failuresIn(coloured)).toEqual([{ file: "x.test.ts", name: "a > b", detail: ["error: boom"] }]);
+});
+
 test("an error with no `error:` line keeps its last lines, and a long one is cut", () => {
   const thrown = ["x.test.ts:", ...Array.from({ length: 30 }, (_, i) => `line ${i}`), "(fail) thrown"].join("\n");
   expect(failuresIn(thrown)[0]?.detail).toEqual(Array.from({ length: 12 }, (_, i) => `line ${i + 18}`));

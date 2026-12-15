@@ -406,11 +406,23 @@ function install(): void {
         }),
       );
     }
-    const body = RESPONSES[path] ?? EMPTY;
+    const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);
     return Promise.resolve(
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
     );
   };
+}
+
+/**
+ * A session's live turn as the daemon answers it: asked again about the same turn, only the steps after the cursor.
+ * The whole list each time doubled the steps on the poll after the first, and a test that read the line late — on a
+ * slow machine — counted six steps where the turn had three.
+ */
+function sinceCursor(bare: string, query: URLSearchParams, body: unknown): unknown {
+  const turn = (body as { turn?: { id: string; steps: { seq: number }[] } | null }).turn;
+  if (!/^\/sessions\/[^/]+\/live$/.test(bare) || !turn || query.get("turn") !== turn.id) return body;
+  const after = Number(query.get("after") ?? 0);
+  return { ...(body as object), turn: { ...turn, steps: turn.steps.filter((step) => step.seq > after) } };
 }
 
 /**

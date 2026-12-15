@@ -19,6 +19,8 @@ const RESULT = /^\((pass|fail|skip|todo)\) (.*?)(?: \[[\d.]+m?s\])?$/;
 /** bun's lists at the end of a run repeat names already read, without their files. */
 const RECAP = /^\d+ tests? (failed|skipped|todo):$/;
 const DETAIL_LINES = 12;
+/** bun colours its output on GitHub's runners: a `(fail)` line there starts with an escape sequence. */
+const COLOUR = /\x1b\[[0-9;]*m/g;
 
 function detailOf(lines: string[]): string[] {
   const start = lines.findIndex((line) => line.startsWith("error:"));
@@ -32,8 +34,9 @@ export class FailureReader {
   private since: string[] = [];
   private ended = false;
 
-  line(text: string): Failure | null {
+  line(raw: string): Failure | null {
     if (this.ended) return null;
+    const text = raw.replace(COLOUR, "");
     if (RECAP.test(text)) {
       this.ended = true;
       return null;
