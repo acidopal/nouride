@@ -159,6 +159,12 @@ export const RESPONSES: Record<string, unknown> = {
     parts: { config: { files: 3, bytes: 4096 }, agents: { files: 12, bytes: 20_480 }, memory: { files: 40, bytes: 204_800 }, attachments: { files: 2, bytes: 1024 } },
     database: 5 * 1024 * 1024, folders: { files: 310, bytes: 80 * 1024 * 1024 }, bytes: 5 * 1024 * 1024 + 230_400, secrets: 4, freeBytes: 20 * 1024 ** 3,
   },
+  /**
+   * Hand-written: an artifact's guest links. What a link would carry is the files of a folder on this machine, and a
+   * link is a row the daemon made; the route's own answer is the engine's `tests/web/artifact-share.test.ts`. A page
+   * with no link yet, on a server with no public address.
+   */
+  "/artifacts/shares": { publicUrl: null, days: [1, 7, 14], goes: { files: [{ path: "index.html", bytes: 2048 }], bytes: 2048, left: [] }, links: [] },
   "/update": {
     supported: true,
     install: { version: "0.7.9", edition: "basic", installDir: "/opt/nouride", supervisor: "systemd", compiled: true, platform: "linux", arch: "x64", musl: false },

@@ -4,7 +4,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactFrame, ArtifactIds, ArtifactSaved, ArtifactSourceRows, ArtifactSources } from "@nouride/wire";
+import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactFrame, ArtifactIds, ArtifactSaved, ArtifactShared, ArtifactShares, ArtifactSourceRows, ArtifactSources } from "@nouride/wire";
 
 /** An element's words by slot, before and after a person's edit. */
 export interface ArtifactEdit {
@@ -33,6 +33,11 @@ export const artifactsApi = {
   artifactSources: (agent: string, path: string) => request<ArtifactSources>(`${control}/artifacts/sources?${new URLSearchParams({ agent, path })}`),
   /** The first rows of one data file the page lists, and the file's own count of rows: never the file whole. */
   artifactSourceRows: (agent: string, path: string, file: string) => request<ArtifactSourceRows>(`${control}/artifacts/sources/rows?${new URLSearchParams({ agent, path, file })}`),
+  /** What a guest link of this page would carry, how long one may last, and the page's live links. */
+  artifactShares: (agent: string, path: string) => request<ArtifactShares>(`${control}/artifacts/shares?${new URLSearchParams({ agent, path })}`),
+  /** The press is the person's yes: a link is made at once. A refusal comes back with its own words in `plain`. */
+  shareArtifact: (input: { agent: string; path: string; days: number; password?: string }) => request<ArtifactShared>(`${control}/artifacts/shares`, { method: "POST", body: JSON.stringify(input) }),
+  revokeArtifactShare: (id: string) => request<ArtifactShared>(`${control}/artifacts/shares/revoke`, { method: "POST", body: JSON.stringify({ id }) }),
   artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
 };
 

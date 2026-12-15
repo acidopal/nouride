@@ -87,7 +87,7 @@ test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, 
   expect(seen.phone).toEqual(["Back", "Preview", "Edit", "Sources · 3", "Shared · 2"]);
 });
 
-test("Sources and Share are drawn only when the page gives them, and Preview is the mode it opens in", async () => {
+test("Sources is drawn only where the page names its sources, Share on every page, and Preview is the mode it opens in", async () => {
   answer(AT_REST);
   const seen = { bar: [] as string[], pressed: "" };
   const record = recordPosts(ANSWERS);
@@ -100,8 +100,9 @@ test("Sources and Share are drawn only when the page gives them, and Preview is 
   } finally {
     record.restore();
   }
-  expect(seen.bar).not.toContain("Sources");
-  expect(seen.bar).not.toContain("Share");
+  expect(seen.bar.filter((label) => label.startsWith("Sources"))).toEqual([]);
+  // No live link yet: the plain word, with no count.
+  expect(seen.bar.filter((label) => label.startsWith("Share"))).toEqual(["Share"]);
   expect(seen.pressed).toBe("true false");
 });
 

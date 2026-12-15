@@ -27,11 +27,13 @@ import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
 import { EditBar } from "./EditBar";
 import { PageChat } from "./PageChat";
+import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 import { usePreviewFrame } from "./use-preview-frame";
+import { useShares } from "./use-shares";
 import { useSources } from "./use-sources";
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
@@ -63,7 +65,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const src = editing.editSrc ?? preview;
   const sources = useSources(agentId, path, version);
   /** The one panel beside the page: one of its kinds at a time, or none. */
-  const [side, setSide] = useState<"sources" | null>(null);
+  const [side, setSide] = useState<"sources" | "share" | null>(null);
+  const shares = useShares(agentId, path, version);
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
@@ -92,6 +95,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     setPhone,
     // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
     ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => setSide(side === "sources" ? null : "sources") } } : {}),
+    // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.
+    share: { label: shares.live > 0 ? `Shared · ${shares.live}` : "Share", open: side === "share", onPress: () => setSide(side === "share" ? null : "share") },
     ...(writer
       ? {
           mode: {
@@ -182,6 +187,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         </div>
         {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
+        {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>
     </div>
   );
