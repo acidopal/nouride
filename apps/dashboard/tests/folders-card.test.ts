@@ -257,6 +257,65 @@ describe("an agent's folders", () => {
   });
 });
 
+/** A window of that many pixels across for the test that calls it: a `(min-width: …)` a page asks for matches where it has it. */
+function atWidth(px: number): void {
+  const view = dom.window as unknown as { matchMedia: (query: string) => unknown };
+  const was = view.matchMedia;
+  view.matchMedia = (query: string) => {
+    const asked = /\(min-width: (\d+)px\)/.exec(query);
+    return { matches: asked ? px >= Number(asked[1]) : false, media: query, addEventListener: () => {}, removeEventListener: () => {} };
+  };
+  restore.push(() => (view.matchMedia = was));
+}
+const restore: (() => void)[] = [];
+afterEach(() => {
+  for (const undo of restore.splice(0)) undo();
+});
+
+describe("where the add panel opens", () => {
+  test("from a tablet's width up it is a centred dialog at the body, held to the window, with its list scrolling in itself", async () => {
+    for (const px of [768, 1280]) {
+      atWidth(px);
+      serve();
+      const host = await mount();
+      const box = await openSheet(host);
+      expect(box.classList.contains("modal-open")).toBe(true);
+      expect(box.closest("[data-sheet]")).toBeNull();
+      expect(box.querySelector(".modal-box")!.className).toContain("max-h-[90dvh]");
+      expect(box.querySelector('ul[aria-label="Folders"]')!.className).toContain("overflow-y-auto");
+      // The folder list, the path field, Access and Add are all inside the one box.
+      for (const part of ['ul[aria-label="Folders"]', 'input[aria-label="Or paste a path"]', '[role="radiogroup"]']) expect(box.querySelector(part)).not.toBeNull();
+      expect(button(box, "Add")).toBeDefined();
+      expect(host.contains(box)).toBe(false);
+      for (const root of mounted.splice(0)) root.unmount();
+      dom.document.body.innerHTML = "";
+    }
+  });
+
+  test("the dialog closes by its close button, by a press outside it and by Escape", async () => {
+    atWidth(1280);
+    serve();
+    const host = await mount();
+    for (const close of [(box: HTMLElement) => button(box, "Close Add a folder")!.click(), (box: HTMLElement) => button(box, "Close")!.click(), () => dom.document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }))]) {
+      const box = await openSheet(host);
+      close(box);
+      await eventually(() => sheet() === null, 2_000, "the dialog gone");
+    }
+  });
+
+  test("on a phone it is the bottom sheet, with its own head and no dialog box", async () => {
+    atWidth(390);
+    serve();
+    const host = await mount();
+    const box = await openSheet(host);
+    expect(box.hasAttribute("data-sheet")).toBe(true);
+    expect(box.hasAttribute("data-open")).toBe(true);
+    expect(box.querySelector("h2")?.textContent).toBe("Add a folder");
+    expect(dom.document.querySelector(".modal")).toBeNull();
+    expect(button(box, "Close Add a folder")).toBeDefined();
+  });
+});
+
 describe("the add sheet", () => {
   test("lists the folders from the root, goes into one and up again, and says why nothing is listed", async () => {
     serve();

@@ -5,7 +5,7 @@
  * it was given is looked for by Remove; not found, the row asks where it is now, or whether it was deleted.
  */
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Folder, Plus } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -25,7 +25,6 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
   const queryClient = useQueryClient();
   const folders = useQuery({ queryKey: ["agent-folders", agentId], queryFn: () => api.agentFolders(agentId), retry: false });
   const [adding, setAdding] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
   const saved = useSaved();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["agent-folders", agentId] });
 
@@ -144,10 +143,10 @@ export function FoldersCard({ agentId, name }: { agentId: string; name?: string 
         )}
         {editable ? (
           <>
-            <button ref={addButton} type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" onClick={() => setAdding(true)}>
+            <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" onClick={() => setAdding(true)}>
               <Plus size={14} aria-hidden="true" /> Add a folder
             </button>
-            <AddFolderSheet open={adding} onClose={() => setAdding(false)} anchor={addButton} agentId={agentId} name={who} />
+            <AddFolderSheet open={adding} onClose={() => setAdding(false)} agentId={agentId} name={who} />
           </>
         ) : null}
       </div>
