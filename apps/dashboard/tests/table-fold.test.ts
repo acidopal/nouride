@@ -2,7 +2,7 @@
  * A table on a phone, by one rule written once (`FOLD`): Groups, People, Users, the audit log and Home's use by route.
  * Four of them folded their columns into the row below a phone's width, each with its own copy of the classes; Home's
  * five columns only scrolled sideways in their box. A table in an agent's reply is not one of them: its columns are the
- * agent's, and it scrolls.
+ * agent's, and it scrolls. Nor is a data file's table in an artifact's Sources: its columns are the file's.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -17,6 +17,9 @@ const SRC = join(dirname(import.meta.path), "..", "src");
 const RULE = join("commons", "components", "ui", "fold-table.ts");
 /** An agent's reply: its own table, which scrolls (`MarkdownTable.tsx`). */
 const REPLY = join("commons", "components", "ui", "MarkdownTable.tsx");
+/** A data file of an artifact, opened in Sources: the file's own columns, however many, which scroll. */
+const DATA_FILE = join("commons", "components", "artifacts", "SourcesPanel.tsx");
+const THEIR_COLUMNS = [REPLY, DATA_FILE];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -38,7 +41,7 @@ describe("the rule", () => {
   });
 
   test("every table of the dashboard's own is drawn by it, and none folds another way", () => {
-    const tables = sources(SRC).filter((path) => readFileSync(path, "utf8").includes("<table") && relative(SRC, path) !== REPLY);
+    const tables = sources(SRC).filter((path) => readFileSync(path, "utf8").includes("<table") && !THEIR_COLUMNS.includes(relative(SRC, path)));
     expect(tables.map((path) => relative(SRC, path)).sort()).toEqual([
       "modules/groups/index.page.tsx",
       "modules/home/components/UsageRoutes.tsx",
