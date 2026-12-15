@@ -14,7 +14,8 @@
  * What can differ is told from the code, not kept as a list. From source, nothing under `internals/` is reached by a
  * package's name: `import("nouride-appliance")` and the other plugins resolve only in a Pro build, whose bundler is
  * given them. So a test meets the private trees only by path, and a path names `internals`: in the test, or in
- * something it imports (a lint's script, the build's). A test is in the Pro half when its file, or any file of this
+ * something it imports (a lint's script, the build's). The one test that links a plugin into `node_modules` for its
+ * own run, to import it by name, names the path it links, and is picked by it. A test is in the Pro half when its file, or any file of this
  * repository its imports reach, names `internals` in its code. Comments do not count: the engine's say where a
  * plugin lives, and by them every test of the engine would be in.
  *
