@@ -40,6 +40,10 @@ Show the port of the thing you were asked to show, nothing else, whichever way i
 ports, the dashboard (`18254`) and the model gateway (`18256`), nor a database, an admin panel or anything
 that answers without a login it should have. If you are not sure what a port serves, `curl` it first.
 
+One thing of the dashboard's port may be asked to go outside: a guest link of an artifact (step 9). It never goes by
+pointing a tunnel at that port: it goes through the small proxy of step 9, which passes that one link and answers
+404 to the rest.
+
 ## 1. The app, as a service
 
 If it is not already running, start it with `service: true`, bound to `127.0.0.1` where it lets you
@@ -197,3 +201,61 @@ stopped it leads nowhere.
 A quick tunnel also ends when this daemon restarts; start a new one then, and the address will be
 different. It is for previews, not for hosting: a lasting address needs a named Cloudflare tunnel on
 the person's own account.
+
+## 9. A guest link of an artifact, for someone outside
+
+**Share** on an artifact's page makes a guest link at Nouride's own address:
+`<its public address>/s/artifacts/<id>`. Where that address is only this network's, someone outside cannot open the
+link. **Only when the person asks for that link to open from outside** do you put it through a tunnel. You never
+offer it unasked, and you never make the link: the person does, with Share, and gives it to you.
+
+The link is on the dashboard's port, the one port a tunnel must never be pointed at: every request through a tunnel
+reaches Nouride from this machine itself, with the sign-in page and everything else Nouride serves behind it. So
+the tunnel is pointed at a proxy that passes this one link and its files, and answers 404 to every other request
+before Nouride hears of it. It is `scripts/guest-proxy.mjs` beside this file, a Node script with nothing to install.
+
+Start it with `service: true` (`18254` is the dashboard's port; use the one this install has):
+
+```sh
+node <this skill's folder>/scripts/guest-proxy.mjs --link <the link as Share gave it> --to http://127.0.0.1:18254
+```
+
+Its live log says `listening http://127.0.0.1:<port>`. **Before any tunnel**, check that port lets the link through
+and nothing else. The first line must say `200`, every other `404`; one that does not, and you stop here and tell
+the person:
+
+```sh
+p=<port>; id=<the link's last part>
+curl -s -o /dev/null -w '%{http_code} the link\n' "http://127.0.0.1:$p/s/artifacts/$id"
+for path in / /dashboard/ /api/health /api/control/status /mcp/agent "/s/artifacts/$id/../../api/health"; do
+  curl -s -o /dev/null --path-as-is -w "%{http_code} $path\n" "http://127.0.0.1:$p$path"
+done
+```
+
+Then the quick tunnel of step 6, **pointed at the proxy's port**, never at the dashboard's:
+
+```sh
+cloudflared tunnel --no-autoupdate --url http://127.0.0.1:<port>
+```
+
+The link for the guest is the tunnel's address with the same path: `https://<words>.trycloudflare.com/s/artifacts/<id>`.
+Run the same checks through it (the link `200`, `/` and `/api/health` `404`), then send it, saying that anyone with
+it can open the page until the link ends, and that a link with a password still asks for it.
+
+The proxy looks at the link once a minute and stops by itself when the link has ended or was revoked, and after
+`--hours` (24 unless you say otherwise) at the latest; it says so in its log. Stop the tunnel's job then, and when
+the person says they are done (step 8). **Revoke** on the artifact's page ends the link itself, for everyone.
+
+A lasting address is a named Cloudflare tunnel on the person's own account and domain, theirs to set up. Its rule
+passes the same one path, to the same proxy, and everything else is a 404:
+
+```yaml
+ingress:
+  - hostname: <their name for it>
+    path: ^/s/artifacts/<id>(/.*)?$
+    service: http://127.0.0.1:<the proxy's port, fixed with --port>
+  - service: http_status:404
+```
+
+`cloudflared tunnel ingress validate` reads the file, and `cloudflared tunnel ingress rule https://<their name>/`
+says which rule an address falls under: the link's must say the first, any other the last.
