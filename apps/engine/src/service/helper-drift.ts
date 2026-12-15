@@ -14,9 +14,32 @@
  */
 
 import { PROTOCOL_LEVEL } from "@nouride/isolation";
+import { EDITION, type BuildEdition } from "@/commons/build.ts";
 
-/** What re-running the installer does here, said wherever the helper's being behind shows. */
-export const HELPER_BEHIND_HINT = "Re-run install.sh as root: it puts the helper and its units in place together, and leaves .nouride/ alone.";
+/** The docs' section on what root installed: why, and the Pro server's steps in full. */
+export const ROOT_SET_DOCS = "https://nouride.com/en/docs/deployment/updating/#run-the-installer-once-as-root";
+
+/**
+ * The installer once as root, said wherever the helper or its units are behind: the command to run first, then where
+ * the reason is. "Re-run install.sh" alone left a person guessing which command, and a Pro server that ran the public
+ * one-liner would have been put back to the free edition.
+ */
+export function installerSteps(edition: BuildEdition, arch: string, then = ""): string {
+  const where = edition === "pro" ? "In the folder with this version's Pro tarball and its CHECKSUMS-pro files: " : "";
+  return `${where}\`${installerCommand(edition, arch)}\`. It keeps your settings and .nouride/.${then ? ` ${then}` : ""} ${ROOT_SET_DOCS}`;
+}
+
+/** The installer as this edition runs it: the public one-liner, or the Pro tarball beside it, which is no public download. */
+function installerCommand(edition: BuildEdition, arch: string): string {
+  if (edition === "pro") return `sudo sh install.sh --tarball nouride-pro-linux-${arch}.tar.gz --variant pro`;
+  return `curl -fsSL https://get.nouride.com/install.sh | sudo sh${edition === "router" ? " -s -- --variant router" : ""}`;
+}
+
+/** "Run the installer again" with the command itself, for each place whose fix is the installer run once more. */
+export const RERUN_INSTALLER = `Run the installer again as root: \`${installerCommand(EDITION, process.arch)}\`.`;
+
+/** This build's own way out, for each place that says the helper is behind. */
+export const HELPER_BEHIND_HINT = `Run the installer once as root. ${installerSteps(EDITION, process.arch)}`;
 
 /** The level the helper serves and the one this Nouride asks for. */
 export interface HelperBehind {

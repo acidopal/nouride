@@ -15,6 +15,22 @@ function said(issue: string): string {
   return stopped ? `The ${stopped[1]} connection stopped and does not come back by itself: see its agent's Connections page.` : issue;
 }
 
+/** A piece of a warning: words, a command to copy (in backticks in the daemon's words), or a link to the docs. */
+export type WarningPart = { kind: "text" | "command" | "link"; value: string };
+
+/** A warning cut into what it says, the command it asks for and where to read more, so each can be shown as what it is. */
+export function warningParts(warning: string): WarningPart[] {
+  return warning
+    .split(/(`[^`]+`|https:\/\/\S+[^\s.,)])/)
+    .filter((piece) => piece.replace(/^[.,;]/, "").trim() !== "")
+    .map((piece) => {
+      if (piece.startsWith("`") && piece.endsWith("`")) return { kind: "command", value: piece.slice(1, -1) };
+      if (piece.startsWith("https://")) return { kind: "link", value: piece };
+      // The full stop after a command belongs to the sentence the command closed, which the block already ended.
+      return { kind: "text", value: piece.replace(/^[.,;]\s*/, "").trim() };
+    });
+}
+
 export function healthWarnings(health: Pick<HealthPayload, "issues" | "failedAgents">): string[] {
   return [
     ...(health.issues ?? []).map(said),

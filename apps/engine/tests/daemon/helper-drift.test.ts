@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { findAgentUsers, PROTOCOL_LEVEL } from "@nouride/isolation";
-import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, noteHelperBehind } from "@/service/helper-drift.ts";
+import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, installerSteps, noteHelperBehind, ROOT_SET_DOCS } from "@/service/helper-drift.ts";
 
 const FOLDERS = { workspace: "/srv/nouride/.nouride/workspace", reads: ["/srv/nouride/.nouride/agents", "/srv/nouride/.nouride/jobs"], credentials: "/srv/nouride/.nouride/agents/shared/.credentials" };
 const INFO = `version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 4\n`;
@@ -49,5 +49,14 @@ describe("whether the root helper is behind this Nouride", () => {
     expect(helperBehindSaid()).toContain(HELPER_BEHIND_HINT);
     noteHelperBehind(null);
     expect(helperBehindSaid()).toBeNull();
+  });
+
+  test("the way out is the command for this edition, then the docs: a Pro server is never told the public one-liner", () => {
+    expect(installerSteps("basic", "x64")).toBe(`\`curl -fsSL https://get.nouride.com/install.sh | sudo sh\`. It keeps your settings and .nouride/. ${ROOT_SET_DOCS}`);
+    expect(installerSteps("router", "x64")).toContain("`curl -fsSL https://get.nouride.com/install.sh | sudo sh -s -- --variant router`");
+    const pro = installerSteps("pro", "arm64");
+    expect(pro).toContain("`sudo sh install.sh --tarball nouride-pro-linux-arm64.tar.gz --variant pro`");
+    expect(pro).not.toContain("curl");
+    expect(pro.endsWith(ROOT_SET_DOCS)).toBe(true);
   });
 });

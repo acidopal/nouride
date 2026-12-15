@@ -15,7 +15,7 @@ import { PROTOCOL_LEVEL, type AgentUsersFinding } from "@nouride/isolation";
 import type { DaemonContext } from "@/commons/context.ts";
 import { rootSetChecks } from "@/cli/commands/doctor-isolation.ts";
 import { buildHealth } from "@/modules/web/health.ts";
-import { helperBehindSaid, noteHelperBehind } from "@/service/helper-drift.ts";
+import { HELPER_BEHIND_HINT, helperBehindSaid, noteHelperBehind, RERUN_INSTALLER } from "@/service/helper-drift.ts";
 import { bringRootSet, rootSetAfterUpdate, rootSetAskedBy, rootSetSaid, rootSetThrough } from "@/service/root-set.ts";
 import { PENDING_FILE } from "@/service/update-guard.ts";
 
@@ -120,10 +120,10 @@ describe("what root installed, asked of the helper", () => {
     const helper = world({ check: [OLD], level: 1 });
     expect(await bringRootSet()).toEqual({ how: "manual" });
     expect(helper.asked).toEqual(["check"]);
-    expect(rootSetSaid()).toEqual({ message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringMatching(/Re-run install\.sh as root.*Once: from then on an update brings them up by itself\./) });
+    expect(rootSetSaid()).toEqual({ message: "Finish this update: run the installer once, as root.", hint: expect.stringMatching(/^(In the folder .*: )?`[^`]*install\.sh[^`]*sudo sh[^`]*`\. It keeps your settings and \.nouride\/\. Later updates do not need it\. https:\/\/nouride\.com\/.*#run-the-installer-once-as-root$/) });
     expect(helperBehindSaid()).toContain("it serves protocol level 1");
-    expect(rootSetAfterUpdate()).toContain("What root installed stays as it is");
-    expect(rootSetAfterUpdate()).toContain("Re-run install.sh as root");
+    expect(rootSetAfterUpdate()).toContain("What root installed stays the earlier release's");
+    expect(rootSetAfterUpdate()).toContain(HELPER_BEHIND_HINT);
   });
 
   test("a helper that does not know the operation is that helper, whatever level it said", async () => {
@@ -137,7 +137,7 @@ describe("what root installed, asked of the helper", () => {
     expect(await bringRootSet()).toEqual({ how: "refused", behind: [], why });
     expect(helper.asked).toEqual(["check"]);
     // Nothing was compared, so nothing is called behind: what is wrong is the set in the install.
-    expect(rootSetSaid()).toEqual({ message: `The root helper refuses the files this install carries for what root installed: ${why}.`, hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(rootSetSaid()).toEqual({ message: `The root helper refuses the files this install carries for what root installed: ${why}.`, hint: HELPER_BEHIND_HINT });
     expect(helper.logged).toEqual([{ level: "error", message: "the root helper refuses the files this install carries for what root installed", data: expect.objectContaining({ why }) }]);
   });
 
@@ -197,7 +197,7 @@ describe("/health and what root installed", () => {
     world({ check: [OLD], level: 1 });
     await bringRootSet();
     const health = buildHealth(ctx());
-    expect(health.payload.issues).toEqual([expect.stringMatching(/^What root installed for Nouride .* is from an earlier release.* Re-run install\.sh as root/)]);
+    expect(health.payload.issues).toEqual([expect.stringMatching(/^Finish this update: run the installer once, as root\. .*`.*install\.sh.*`/)]);
     // Said, not failed: every message is still answered, and an update's confirmation reads this status.
     expect(health.payload.status).toBe("ok");
     rootSetAskedBy(null);
@@ -228,7 +228,7 @@ describe("nouride doctor and what root installed", () => {
   test("behind is bad, with what brings it up; while an update is to confirm itself, a warning that it will be", async () => {
     const [bad] = await checksOf(finding(PROTOCOL_LEVEL), here(), answering(BEHIND));
     expect(bad).toEqual({ level: "bad", message: "What root installed for Nouride is behind this release (nouride-run@.service, nouride-run).", hint: expect.stringContaining("`nouride restart`") });
-    expect(bad!.hint).toContain("re-run install.sh as root");
+    expect(bad!.hint).toContain(RERUN_INSTALLER);
     writeFileSync(join(dir, PENDING_FILE), "{}\n");
     const [waiting] = await checksOf(finding(PROTOCOL_LEVEL), dir, answering(BEHIND));
     expect(waiting).toMatchObject({ level: "warn", message: expect.stringContaining("once the update has confirmed itself") });
@@ -236,9 +236,9 @@ describe("nouride doctor and what root installed", () => {
 
   test("a helper from before it could do this, and a refused set: bad, each with the installer as its way out", async () => {
     const [old] = await checksOf(finding(1), here(), answering(OLD));
-    expect(old).toMatchObject({ level: "bad", message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(old).toMatchObject({ level: "bad", message: "Finish this update: run the installer once, as root.", hint: expect.stringContaining("Later updates do not need it.") });
     const [refused] = await checksOf(finding(PROTOCOL_LEVEL), dir, answering(ok("state refused\nwhy root.manifest is not signed\n")));
-    expect(refused).toMatchObject({ level: "bad", message: "The root helper refuses the files this install carries for what root installed: root.manifest is not signed.", hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(refused).toMatchObject({ level: "bad", message: "The root helper refuses the files this install carries for what root installed: root.manifest is not signed.", hint: HELPER_BEHIND_HINT });
   });
 
   test("a build of one's own whose helper serves less than it asks: said with both levels", async () => {

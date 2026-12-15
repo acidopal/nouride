@@ -4,6 +4,7 @@ import { flagValue, hasFlag, BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, fail, s
 import { FACTS_FILE } from "@nouride/isolation";
 import { connect } from "@/cli/connect.ts";
 import { FACTS_NAME, type HelperInput } from "@/service/facts.ts";
+import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 import type { UninstallPlan } from "@/service/uninstall.ts";
 import type { StatusResponse } from "@nouride/cli-kit";
 
@@ -51,7 +52,7 @@ export async function service(args: string[]): Promise<void> {
     const sizes = installed === null ? [] : staleSizes(installed, { memoryHighBytes: softMemoryCeiling(), tmpSizeBytes: tmpfsCeiling() });
     emit({ unit: INSTALLED_UNIT, ours: compared !== null, added: compared?.added ?? [], removed: compared?.removed ?? [], privileged: compared?.privileged ?? false, staleSizes: sizes });
     if (!compared) return say(`${DIM}no unit of ours at ${INSTALLED_UNIT} to compare${RESET}`);
-    for (const note of sizes) say(`${YELLOW}!${RESET} ${note} ${DIM}(re-run install.sh to measure again)${RESET}`);
+    for (const note of sizes) say(`${YELLOW}!${RESET} ${note} ${DIM}(to measure again: ${RERUN_INSTALLER})${RESET}`);
     if (compared.added.length === 0 && compared.removed.length === 0) {
       return say(`${GREEN}✓${RESET} ${INSTALLED_UNIT} is the unit this version writes${sizes.length ? ", sizes aside" : ""}`);
     }
@@ -60,8 +61,8 @@ export async function service(args: string[]): Promise<void> {
     say();
     say(
       compared.privileged
-        ? `${DIM}a privileged install rewrites it itself after its next confirmed update; re-run install.sh to do it now${RESET}`
-        : `${DIM}re-run install.sh once to rewrite it. It leaves .nouride/ alone${RESET}`,
+        ? `${DIM}a privileged install rewrites it itself after its next confirmed update. To do it now: ${RERUN_INSTALLER}${RESET}`
+        : `${DIM}${RERUN_INSTALLER} It rewrites the unit and leaves .nouride/ alone.${RESET}`,
     );
     return;
   }

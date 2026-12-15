@@ -38,14 +38,14 @@ describe("what root wrote, where no helper compares it", () => {
 
   test("a unit from an older version is said, with the installer as the way out", () => {
     const [check, ...rest] = checks({ unit: UNIT.replace(/^UMask=0027$/m, "UMask=0022") });
-    expect(check).toEqual({ level: "warn", message: "service unit: written by an older version (UMask differ from this one's)", hint: expect.stringContaining("Re-run install.sh once to rewrite it.") });
+    expect(check).toEqual({ level: "warn", message: "service unit: written by an older version (UMask differ from this one's)", hint: expect.stringContaining("Run the installer again as root: `") });
     expect(rest).toEqual([]);
   });
 
   test("a launcher from an older version is said too: nothing compared it before", () => {
     const older = LAUNCHER.replace("exec runuser -u 'nouride' --", "exec runuser -u 'nouride' -m --");
     expect(launcherBehind(older)).toBe(true);
-    expect(checks({ launcher: older })).toEqual([{ level: "warn", message: "CLI: /usr/local/bin/nouride was written by an older version", hint: expect.stringContaining("Re-run install.sh once") }]);
+    expect(checks({ launcher: older })).toEqual([{ level: "warn", message: "CLI: /usr/local/bin/nouride was written by an older version", hint: expect.stringContaining("Run the installer again as root: `") }]);
     // Ours, and written before it read this way at all.
     expect(launcherBehind("#!/bin/sh\n# Written by install.sh. Run by root.\nexec /srv/nouride/nouride \"$@\"\n")).toBe(true);
   });
@@ -64,6 +64,6 @@ describe("what root wrote, where no helper compares it", () => {
 
   test("a unit sized for a machine that has changed since is said, helper or not: only the installer measures one", () => {
     const [check] = checks({ judged: true, measured: { memoryHighBytes: 12 * GIB, tmpSizeBytes: GIB / 2 } });
-    expect(check).toEqual({ level: "warn", message: expect.stringMatching(/^service unit: MemoryHigh is 4\.0 GiB, sized for a machine with 5\.0 GiB; this one would get 12\.0 GiB$/), hint: expect.stringContaining("it measures this machine again") });
+    expect(check).toEqual({ level: "warn", message: expect.stringMatching(/^service unit: MemoryHigh is 4\.0 GiB, sized for a machine with 5\.0 GiB; this one would get 12\.0 GiB$/), hint: expect.stringContaining("It measures this machine again") });
   });
 });

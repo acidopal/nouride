@@ -13,7 +13,7 @@ describe("the store's lock", () => {
     ]);
     const install = secretStoreChecks({ encrypted: true, key: { where: "/srv/nouride/.env", level: "install" } }, true);
     expect(install[0]).toMatchObject({ level: "warn", message: "secret store: encrypted, its key in /srv/nouride/.env, beside the data" });
-    expect(install[0]?.hint).toContain("Run install.sh again");
+    expect(install[0]?.hint).toContain("Run the installer again as root: `curl -fsSL https://get.nouride.com/install.sh | sudo sh");
     const data = secretStoreChecks({ encrypted: true, key: { where: "/app/.nouride/encryption.key", level: "data" } }, true);
     expect(data[0]?.message).toContain("a copy of the data folder opens it");
     expect(data[0]?.hint).toContain("NOURIDE_ENCRYPTION_KEY_FILE");

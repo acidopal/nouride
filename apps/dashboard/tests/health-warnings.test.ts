@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { healthWarnings } from "@/commons/lib/health-warnings";
+import { healthWarnings, warningParts } from "@/commons/lib/health-warnings";
 
 describe("the Overview's warnings", () => {
   test("say each pack that did not load, with how to bring it back, after the daemon's own issues", () => {
@@ -26,5 +26,17 @@ describe("the Overview's warnings", () => {
   test("nothing to say from a daemon with none — or one older than the field", () => {
     expect(healthWarnings({})).toEqual([]);
     expect(healthWarnings({ issues: [] })).toEqual([]);
+  });
+
+  test("a warning's command is a block of its own to copy and its docs a link, the full stop after the command dropped", () => {
+    const docs = "https://nouride.com/en/docs/deployment/updating/#run-the-installer-once-as-root";
+    expect(warningParts(`One step left. Run the installer once as root: \`curl -fsSL https://get.nouride.com/install.sh | sudo sh\`. It keeps your settings. ${docs} After this once, updates do it.`)).toEqual([
+      { kind: "text", value: "One step left. Run the installer once as root:" },
+      { kind: "command", value: "curl -fsSL https://get.nouride.com/install.sh | sudo sh" },
+      { kind: "text", value: "It keeps your settings." },
+      { kind: "link", value: docs },
+      { kind: "text", value: "After this once, updates do it." },
+    ]);
+    expect(warningParts("telegram:nouva: reconnecting")).toEqual([{ kind: "text", value: "telegram:nouva: reconnecting" }]);
   });
 });

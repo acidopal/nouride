@@ -19,7 +19,8 @@
 
 import { rootCheckOf, rootCommand, rootInstallOf, type AgentUsers, type RootCheck } from "@nouride/isolation";
 import { join, runCommand, statFile } from "@nouride/runtime";
-import { HELPER_BEHIND_HINT, helperBehind, noteHelperBehind } from "@/service/helper-drift.ts";
+import { EDITION } from "@/commons/build.ts";
+import { HELPER_BEHIND_HINT, helperBehind, installerSteps, noteHelperBehind, RERUN_INSTALLER } from "@/service/helper-drift.ts";
 import { PENDING_FILE } from "@/service/update-guard.ts";
 
 /** What the helper said, as a command's run reads it. */
@@ -98,8 +99,8 @@ function rootSetSentence(set: RootSet): { message: string; hint?: string } | nul
   if (set.how === "current") return null;
   if (set.how === "manual") {
     return {
-      message: "What root installed for Nouride (its root helper, the units) is from an earlier release, and that helper is from before it could bring them up itself.",
-      hint: `${HELPER_BEHIND_HINT} Once: from then on an update brings them up by itself.`,
+      message: "Finish this update: run the installer once, as root.",
+      hint: installerSteps(EDITION, process.arch, "Later updates do not need it."),
     };
   }
   if (set.how === "waiting") {
@@ -131,7 +132,7 @@ export function rootSetSeen(check: RootCheck, pending: boolean): { level: "ok" |
   return {
     level: "bad",
     message: `What root installed for Nouride is behind this release (${parts(check.behind)}).`,
-    hint: "The root helper brings it up when Nouride starts: `nouride restart`. Still here after that: re-run install.sh as root.",
+    hint: `The root helper brings it up when Nouride starts: \`nouride restart\`. Still here after that? ${RERUN_INSTALLER}`,
   };
 }
 
@@ -195,6 +196,6 @@ export function rootSetSaid(): { message: string; hint?: string } | null {
 /** What an update just swapped in is told about root's parts, for `nouride update`; null where no helper is asked. */
 export function rootSetAfterUpdate(): string | null {
   if (!asker) return null;
-  if (found.how === "manual") return `What root installed stays as it is: the root helper here is from before it could bring it up itself. ${HELPER_BEHIND_HINT}`;
+  if (found.how === "manual") return `What root installed stays the earlier release's: the helper here cannot bring it up itself. ${HELPER_BEHIND_HINT}`;
   return "What root installed (the root helper, the units) is brought to it by the root helper once the new version has confirmed itself.";
 }

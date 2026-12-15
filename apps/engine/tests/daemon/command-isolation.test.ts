@@ -82,7 +82,7 @@ describe("where it is read", () => {
     const stale = commandsCheck({ isolated: false, systemd: true, reason: "the service unit does not hand its cgroup over — it was written before 0.7.19" });
     expect(stale?.level).toBe("warn");
     expect(stale?.message).toBe("agents' commands share the daemon's memory: the service unit does not hand its cgroup over — it was written before 0.7.19");
-    expect(stale?.hint).toContain("Re-run install.sh");
+    expect(stale?.hint).toContain("Run the installer again as root: `");
     expect(commandsCheck({ isolated: false, systemd: false, reason: "not started by a service unit that hands its cgroup over" })).toEqual({
       level: "ok",
       message: "agents' commands: beside the daemon (not started by a service unit that hands its cgroup over), the kernel's first choice when memory runs out",

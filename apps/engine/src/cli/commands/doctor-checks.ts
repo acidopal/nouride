@@ -12,6 +12,7 @@
 import { dirname, join } from "@nouride/runtime";
 import { formatBytes, plural } from "@nouride/shared";
 import { atOnceWords, type AtOnce } from "@/commons/machine.ts";
+import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 
 export interface Check {
   level: "ok" | "warn" | "bad";
@@ -149,7 +150,7 @@ export function commandsCheck(commands: { isolated?: unknown; systemd?: unknown;
   return {
     level: "warn",
     message: `agents' commands share the daemon's memory: ${reason}`,
-    hint: "One that eats it slows the daemon with it until nothing answers. Re-run install.sh once to rewrite the unit. It leaves .nouride/ alone.",
+    hint: `One that eats it slows the daemon with it until nothing answers. ${RERUN_INSTALLER} It rewrites the unit and leaves .nouride/ alone.`,
   };
 }
 
@@ -334,7 +335,7 @@ export function secretStoreChecks(lock: { encrypted: boolean; key?: { where: str
     checks.push({
       level: "warn",
       message: `secret store: encrypted, its key in ${where}, beside the data`,
-      hint: "Run install.sh again: it moves the key to /etc/nouride/nouride.env, which only root reads, and a copy of the install folder then carries no key.",
+      hint: `${RERUN_INSTALLER} It moves the key to /etc/nouride/nouride.env, which only root reads, and a copy of the install folder then carries no key.`,
     });
   } else if (lock.key?.level === "data") {
     checks.push({

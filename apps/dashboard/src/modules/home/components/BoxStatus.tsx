@@ -6,7 +6,8 @@
 import { AlertTriangle } from "lucide-react";
 import type { HealthPayload } from "@nouride/wire";
 import { editionLabel } from "@/commons/hooks/use-update";
-import { healthWarnings } from "@/commons/lib/health-warnings";
+import { healthWarnings, warningParts } from "@/commons/lib/health-warnings";
+import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { RestartButton } from "@/commons/components/box/RestartButton";
 import { CliUpdateBadge } from "./CliUpdateBadge";
 import { UpdateBadge } from "./UpdateBadge";
@@ -53,6 +54,29 @@ export function BoxLine({ health, agents = [] }: { health: HealthPayload; agents
   );
 }
 
+/** One warning: its words, the command it asks for as a block to copy, and a link to the docs where it gives one. */
+function WarningLine({ warning }: { warning: string }) {
+  return warningParts(warning).map((part, index) => {
+    const key = `${index}-${part.kind}`;
+    if (part.kind === "command") {
+      return (
+        <span key={key} className="my-1.5 flex items-center gap-2 rounded-xl bg-base-300/70 px-3 py-2 text-base-content">
+          <code className="min-w-0 flex-1 select-all font-mono text-xs [overflow-wrap:anywhere]">{part.value}</code>
+          <CopyButton text={part.value} />
+        </span>
+      );
+    }
+    if (part.kind === "link") {
+      return (
+        <a key={key} href={part.value} target="_blank" rel="noreferrer noopener" className="link font-medium">
+          Read the docs
+        </a>
+      );
+    }
+    return <span key={key}>{part.value} </span>;
+  });
+}
+
 /** The daemon's own warnings, which `/health` stays "ok" over: a card under the greeting, only while there are some. */
 export function BoxWarnings({ health }: { health: HealthPayload }) {
   const warnings = healthWarnings(health);
@@ -64,7 +88,9 @@ export function BoxWarnings({ health }: { health: HealthPayload }) {
         <p className="text-sm font-semibold">Something to look at</p>
         <ul className="list-inside list-disc space-y-0.5 text-sm">
           {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
+            <li key={warning}>
+              <WarningLine warning={warning} />
+            </li>
           ))}
         </ul>
       </div>
