@@ -119,6 +119,8 @@ export interface MissionsDeps {
   checkProse?: (request: { agentId: string }, command: string) => string | null;
   /** A brief file's text as the daemon reads it, for the English check at start (0.8.8); null where it cannot. */
   readBrief?: (path: string) => string | null;
+  /** A mission's own `BRIEF.md` read whole, whatever its length: the daemon wrote it, so it is not read to a cap. */
+  readOwnBrief?: (path: string) => string | null;
   /** A mission changed status — the event stream's row (`mission`). */
   changed?: (mission: Mission) => void;
   /** What lasts of a mission that ended, filed once as an episode of its agent's memory, from its report. */

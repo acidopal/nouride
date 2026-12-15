@@ -145,7 +145,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     },
     branchRefusal: options.branchRefusal ?? (async () => null),
     ...handedOver(options),
-    readBrief: options.readBrief ?? ((path: string) => [...briefs.entries()].find(([id]) => path.includes(`/missions/${id}/`))?.[1] ?? null),
+    readBrief: options.readBrief ?? ((path: string) => [...briefs.entries()].find(([id]) => path.includes(`/missions/${id}/`))?.[1] ?? null), readOwnBrief: (path: string) => [...briefs.entries()].find(([id]) => path.includes(`/missions/${id}/`))?.[1] ?? null,
     draftFolder: async (mission: Mission, brief?: string) => {
       folders.push(mission.id);
       if (brief !== undefined) await options.briefWritten?.(mission);

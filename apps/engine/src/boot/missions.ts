@@ -85,18 +85,20 @@ export function agentCommand(workspaceDir: string, agentId: string): AsAgent {
  */
 const BRIEF_READ_MAX = 64 * 1024;
 
+/** A plain file read to at most `max` bytes, null where it is not one, is longer, or cannot be read. */
+const plainFileTo = (max: number) => (path: string): string | null => {
+  try { return readPlainTextFile(path, max); } catch { return null; }
+};
+
 /**
  * A brief file a goal points at, as the daemon reads it — null where it is not a plain file of at most the cap, or
  * cannot be read. Through `readPlainTextFile`: a path an agent names, read on the daemon's own event loop, and a FIFO or
  * `/dev/zero` there stopped every agent and gateway (0.8.8).
  */
-export function readBrief(path: string): string | null {
-  try {
-    return readPlainTextFile(path, BRIEF_READ_MAX);
-  } catch {
-    return null;
-  }
-}
+export const readBrief = plainFileTo(BRIEF_READ_MAX);
+
+/** A mission's own `BRIEF.md`, written by the daemon: held to no length. */
+export const readOwnBrief = plainFileTo(Number.MAX_SAFE_INTEGER);
 
 /** A worktree's `.git` file, read — null for a repository's `.git` folder, or one the daemon cannot read. */
 function gitFile(path: string): string | null {
@@ -403,7 +405,7 @@ export function buildMissions(params: {
     },
     ...ownFolderPorts(params, asTheAgent),
     sourceRepository: (workdir) => sourceRepositoryOf(workdir, gitFile),
-    readBrief,
+    readBrief, readOwnBrief,
     // A coding CLI's turns: an agent whose pack names one (`ExternalAgents.runnerFor`).
     runsOnCli: (agentId) => params.registry.get(agentId)?.config.external !== undefined,
     freeToDelete: (agentId) => params.freeToDelete?.(params.registry.get(agentId)) === true,
