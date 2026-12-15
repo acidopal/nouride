@@ -160,10 +160,10 @@ describe("what root installed, said by the update routes", () => {
   test("behind with a helper from before it could bring itself up: `/update` says it with the way out, and so does the swap's note", async () => {
     await found({ exitCode: 125, stdout: "", stderr: "nouride-run: no such operation: root\n" }, 1);
     const status = (await (await call("/update", { method: "GET" })).json()) as { root?: { message: string; hint?: string } };
-    expect(status.root).toEqual({ message: expect.stringContaining("from before it could bring them up itself"), hint: expect.stringContaining("Re-run install.sh as root") });
+    expect(status.root).toEqual({ message: "Finish this update: run the installer once, as root.", hint: expect.stringContaining("install.sh | sudo sh`") });
     const applied = (await (await call("/update/apply", { body: {} })).json()) as { note: string };
-    expect(applied.note).toStartWith("Replaced nouride. What root installed stays as it is");
-    expect(applied.note).toContain("Re-run install.sh as root");
+    expect(applied.note).toStartWith("Replaced nouride. What root installed stays the earlier release's");
+    expect(applied.note).toContain("Run the installer once as root.");
   });
 
   test("current: `/update` says nothing of it, and the swap's note that the helper brings root's parts up once confirmed", async () => {
