@@ -95,9 +95,10 @@ describe("what a CLI says by itself", () => {
     const leaving = own.follow("s1", reader(), { gone: () => gone });
     gone = true;
     await leaving;
-    const started = Date.now();
-    await own.follow("s1", reader(), { gone: () => false });
-    expect(Date.now() - started).toBeLessThan(30);
+    // Nothing kept, nothing waited for: it has answered before the loop turns once, which no timer has, however
+    // short. Not measured by the clock, where a machine that paused for thirty milliseconds read as a wait.
+    const nothing = own.follow("s1", reader(), { gone: () => false }).then(() => "at once");
+    expect(await Promise.race([nothing, new Promise((resolve) => setImmediate(() => resolve("waited")))])).toBe("at once");
   });
 
   test("a session let go takes what it kept with it", () => {

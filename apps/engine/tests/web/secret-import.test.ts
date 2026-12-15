@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -203,10 +203,21 @@ describe("a key file, and what is no file to import", () => {
 
   test("nothing is written to a temp or data folder along the way", async () => {
     const { post } = await app();
-    const temp = readdirSync(tmpdir()).length;
+    // A temp folder of this request's own. The machine's is every process's: counted before and after, the count
+    // moved with whatever else made or removed a file there meanwhile, and the test failed for it.
+    const temp = mkdtempSync(join(tmpdir(), "secret-import-temp-"));
+    const machines = process.env.TMPDIR;
     const store = readdirSync(dir).sort();
-    await post("/secrets/import/read", { fileName: ".env", content: b64(ENV) });
-    expect(readdirSync(tmpdir()).length).toBe(temp);
+    process.env.TMPDIR = temp;
+    try {
+      expect(tmpdir()).toBe(temp);
+      await post("/secrets/import/read", { fileName: ".env", content: b64(ENV) });
+      expect(readdirSync(temp)).toEqual([]);
+    } finally {
+      if (machines === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = machines;
+      rmSync(temp, { recursive: true, force: true });
+    }
     expect(readdirSync(dir).sort()).toEqual(store);
   });
 });
