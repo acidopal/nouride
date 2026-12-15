@@ -103,7 +103,19 @@ export interface Goes {
   left: { path: string; why: string }[];
 }
 
-export type Made = { ok: true; row: ShareRow } | { ok: false; status: 409 | 413 | 422; plain: string };
+/**
+ * Why no link was made, as a kind and its number or file: the route says it in a person's words.
+ * `days`: not a length a link may have. `live`, `each`: as many live links as there may be, on the install or of this
+ * artifact. `page`: the page itself does not go. `files`, `large`, `all`: more files, megabytes, or megabytes with the
+ * other live links, than may be kept. `unread`, `secret`: a file that could not be read, or that holds a stored secret.
+ */
+export type NotMade =
+  | { ok: false; status: 422; why: "days" | "page" }
+  | { ok: false; status: 409; why: "live" | "each"; most: number }
+  | { ok: false; status: 413; why: "files" | "large" | "all"; most: number }
+  | { ok: false; status: 422; why: "unread" | "secret"; file: string };
+
+export type Made = { ok: true; row: ShareRow } | NotMade;
 
 /**
  * The files of an artifact's folder, as the daemon lists them: regular files only, no link followed, nothing whose
@@ -174,7 +186,7 @@ export interface SharesOptions {
   caps?: Partial<typeof SHARE_CAPS>;
 }
 
-export class ArtifactShares {
+export class ArtifactShareStore {
   /** The copies being written now, by their folder's name: a sweep leaves them alone. */
   private readonly making = new Set<string>();
 
@@ -212,21 +224,21 @@ export class ArtifactShares {
 
   /**
    * A link made: the copy written beside the others under a name of its own, then moved into place, then its row. A
-   * stored secret in any file, a copy past its size, or one link too many refuses it, in words.
+   * stored secret in any file, a copy past its size, or one link too many refuses it, with why.
    */
   async create(input: { place: Placed; title: string; days: number; password?: string; by: string; known: Record<string, string> }): Promise<Made> {
     const { place } = input;
-    if (!SHARE_DAYS.includes(input.days as (typeof SHARE_DAYS)[number])) return { ok: false, status: 422, plain: "A link lasts 1, 7 or 14 days." };
+    if (!SHARE_DAYS.includes(input.days as (typeof SHARE_DAYS)[number])) return { ok: false, status: 422, why: "days" };
     const caps = { ...SHARE_CAPS, ...this.options.caps };
-    const tooLarge: Made = { ok: false, status: 413, plain: `This artifact is larger than ${Math.round(caps.copyBytes / MB)} MB: too large to share.` };
+    const tooLarge: Made = { ok: false, status: 413, why: "large", most: Math.round(caps.copyBytes / MB) };
     const live = this.liveOf();
-    if (live.length >= caps.live) return { ok: false, status: 409, plain: `There are ${caps.live} live links already. Revoke one first.` };
-    if (live.filter((one) => one.agent === place.agent && one.path === place.path).length >= caps.each) return { ok: false, status: 409, plain: `This artifact has ${caps.each} live links already. Revoke one first.` };
+    if (live.length >= caps.live) return { ok: false, status: 409, why: "live", most: caps.live };
+    if (live.filter((one) => one.agent === place.agent && one.path === place.path).length >= caps.each) return { ok: false, status: 409, why: "each", most: caps.each };
     const goes = goesOf(place);
-    if (!goes.files.some((one) => one.path === place.name)) return { ok: false, status: 422, plain: "This page cannot be shared: it is too large, or not there any more." };
-    if (goes.files.length > caps.files) return { ok: false, status: 413, plain: `This artifact has more than ${caps.files} files: too many to share.` };
+    if (!goes.files.some((one) => one.path === place.name)) return { ok: false, status: 422, why: "page" };
+    if (goes.files.length > caps.files) return { ok: false, status: 413, why: "files", most: caps.files };
     if (goes.bytes > caps.copyBytes) return tooLarge;
-    if (live.reduce((sum, one) => sum + one.copyBytes, 0) + goes.bytes > caps.allBytes) return { ok: false, status: 413, plain: `The live links together would hold more than ${Math.round(caps.allBytes / MB)} MB. Revoke one first.` };
+    if (live.reduce((sum, one) => sum + one.copyBytes, 0) + goes.bytes > caps.allBytes) return { ok: false, status: 413, why: "all", most: Math.round(caps.allBytes / MB) };
 
     const id = base64Url(randomBytes(16));
     const final = this.copyDir(id);
@@ -239,8 +251,8 @@ export class ArtifactShares {
       for (const one of goes.files) {
         const path = place.folder ? `${place.folder}/${one.path}` : one.path;
         const [read] = await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: FILE_MAX });
-        if (!read || !("bytes" in read)) return { ok: false, status: 422, plain: `${one.path} could not be read, so nothing was shared.` };
-        if (holdsSecret(read.bytes, input.known)) return { ok: false, status: 422, plain: `${one.path} holds a stored secret, so nothing was shared. Take it out of the artifact first.` };
+        if (!read || !("bytes" in read)) return { ok: false, status: 422, why: "unread", file: one.path };
+        if (holdsSecret(read.bytes, input.known)) return { ok: false, status: 422, why: "secret", file: one.path };
         const to = join(staging, one.path);
         ensureDir(dirname(to), 0o700);
         writeBytesSync(to, read.bytes, 0o600);
@@ -294,8 +306,8 @@ export class ArtifactShares {
  * The install's guest links, as boot starts them: what an ended link or a removed agent left behind is swept now and
  * each hour after, on a timer the daemon stops with the rest (`timers`).
  */
-export function startShares(options: SharesOptions, agentThere: (agent: string) => boolean, timers: ReturnType<typeof setInterval>[]): ArtifactShares {
-  const shares = new ArtifactShares(options);
+export function startShares(options: SharesOptions, agentThere: (agent: string) => boolean, timers: ReturnType<typeof setInterval>[]): ArtifactShareStore {
+  const shares = new ArtifactShareStore(options);
   const sweep = () => {
     try {
       const swept = shares.sweep(agentThere);

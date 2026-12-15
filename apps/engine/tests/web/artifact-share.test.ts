@@ -17,7 +17,7 @@ import { hashPassword, openDatabase, type SqliteDb } from "@nouride/runtime";
 import { migrate } from "@/db/index.ts";
 import { GONE_PAGE, GUEST_PATH, shellPage } from "@/modules/web/artifact-guest-page.ts";
 import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
-import { ArtifactShares, holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
+import { ArtifactShareStore, holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
 import { registerArtifactShareRoutes } from "@/modules/web/control/routes/artifact-shares.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
@@ -66,7 +66,7 @@ type Role = "admin" | "operator" | "viewer";
 
 function setup(options: { publicUrl?: string; known?: Record<string, string>; caps?: Partial<typeof SHARE_CAPS> } = {}) {
   const agents: Record<string, { config: { enabled: boolean } }> = { nova: { config: { enabled: true } } };
-  const shares = new ArtifactShares({ db, dataDir: join(root, "data"), now: () => clock, hash: (password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 }), ...(options.caps ? { caps: options.caps } : {}) });
+  const shares = new ArtifactShareStore({ db, dataDir: join(root, "data"), now: () => clock, hash: (password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 }), ...(options.caps ? { caps: options.caps } : {}) });
   const waited: number[] = [];
   const person: { role: Role } = { role: "admin" };
   const control = new Hono<{ Variables: { principal: unknown } }>();

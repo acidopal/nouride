@@ -26,7 +26,7 @@ import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./a
 import { guestSources } from "./artifact-guest-sources.ts";
 import { folderSources } from "./control/artifact-policy.ts";
 import { restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
-import type { ArtifactShares, ShareRow } from "./control/artifact-share.store.ts";
+import type { ArtifactShareStore, ShareRow } from "./control/artifact-share.store.ts";
 import { secureCookies } from "./control/guard.ts";
 
 const log = createLogger("artifact-guest");
@@ -57,7 +57,7 @@ const PAGE_HEADERS: Record<string, string> = {
 const gone = () => new Response(GONE_PAGE, { status: 404, headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy("0", [], false) } });
 
 export interface GuestDeps {
-  shares: ArtifactShares;
+  shares: ArtifactShareStore;
   publicUrl: () => string;
   /** Whether an agent is still there: a removed agent's links open nothing. */
   agentThere: (agent: string) => boolean;

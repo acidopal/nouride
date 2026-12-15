@@ -22,7 +22,7 @@ import type { DaemonContext } from "@/commons/context.ts";
 import { KEY_COLUMNS, ON_AGENT_DELETE } from "@/db/keys.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
-import { ArtifactShares } from "@/modules/web/control/artifact-share.store.ts";
+import { ArtifactShareStore } from "@/modules/web/control/artifact-share.store.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
@@ -131,7 +131,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
     cron: { store: cron, scheduler: {} as never, timezone: "Asia/Jakarta" },
     rooms,
     mcpTokens: new McpTokenStore(db),
-    shares: new ArtifactShares({ db, dataDir }),
+    shares: new ArtifactShareStore({ db, dataDir }),
     jobs: {
       running: (agentId: string) => (running.get(agentId) ?? []).map((id) => ({ id })),
       kill: (id: string, by: string) => {
@@ -397,7 +397,7 @@ describe("deleting an agent", () => {
     await fill(i, "rex");
     await fill(i, "milo");
     const { db, dataDir } = i.bench;
-    const shares = new ArtifactShares({ db, dataDir });
+    const shares = new ArtifactShareStore({ db, dataDir });
     const link = (id: string, agent: string) => {
       db.prepare("INSERT INTO artifact_shares (id, agent_id, path, title, created_at, created_by, expires_at, copy_bytes, file_count) VALUES (?, ?, 'artifacts/a/index.html', 'A', ?, 'gading', ?, 1, 1)").run(id, agent, Date.now(), Date.now() + 60_000);
       mkdirSync(shares.copyDir(id), { recursive: true });

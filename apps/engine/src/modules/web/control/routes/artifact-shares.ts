@@ -13,23 +13,46 @@
  */
 
 import { sha256Text } from "@nouride/runtime";
-import type { ArtifactShared, ArtifactShareLink, ArtifactShares as SharesAnswer, ArtifactSharesAll } from "@nouride/wire";
+import type { ArtifactShared, ArtifactShareLink, ArtifactShares, ArtifactSharesAll } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace } from "../artifact-place.ts";
-import { goesOf, SHARE_DAYS, type ShareRow } from "../artifact-share.store.ts";
+import { goesOf, SHARE_DAYS, type NotMade, type ShareRow } from "../artifact-share.store.ts";
 import { titleOf } from "./artifact-agent.ts";
 import { readPage } from "./artifacts.ts";
 
 const refused = (plain: string) => ({ error: plain, plain });
+
+/** Why the store made no link, in a person's words: what stands in the way, and what to do where there is something. */
+function notMade(made: NotMade): string {
+  switch (made.why) {
+    case "days":
+      return "A link lasts 1, 7 or 14 days.";
+    case "page":
+      return "This page cannot be shared: it is too large, or not there any more.";
+    case "live":
+      return `There are ${made.most} live links already. Revoke one first.`;
+    case "each":
+      return `This artifact has ${made.most} live links already. Revoke one first.`;
+    case "files":
+      return `This artifact has more than ${made.most} files: too many to share.`;
+    case "large":
+      return `This artifact is larger than ${made.most} MB: too large to share.`;
+    case "all":
+      return `The live links together would hold more than ${made.most} MB. Revoke one first.`;
+    case "unread":
+      return `${made.file} could not be read, so nothing was shared.`;
+    case "secret":
+      return `${made.file} holds a stored secret, so nothing was shared. Take it out of the artifact first.`;
+  }
+}
 /** The name a link is given in a log or the audit: never the link itself. */
 const named = (id: string) => sha256Text(id).slice(0, 12);
 
 export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDeps): void {
-  const shares = deps.shares;
-  if (!shares) return;
+  const { shares } = deps;
   const base = () => deps.ctx.config.dashboard.publicUrl.trim().replace(/\/+$/, "");
   const linkOf = (row: ShareRow): ArtifactShareLink => ({
     id: row.id,
@@ -48,7 +71,7 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
   control.get("/artifacts/shares", (c) => {
     const place = placeOf(c, c.req.query("agent"), c.req.query("path"));
     if (!place.ok) return c.json(refused(place.plain), place.status);
-    return c.json({ publicUrl: base() || null, days: [...SHARE_DAYS], goes: goesOf(place), links: shares.liveOf(place.agent, place.path).map(linkOf) } satisfies SharesAnswer);
+    return c.json({ publicUrl: base() || null, days: [...SHARE_DAYS], goes: goesOf(place), links: shares.liveOf(place.agent, place.path).map(linkOf) } satisfies ArtifactShares);
   });
 
   control.get("/artifacts/shares/all", (c) => {
@@ -62,7 +85,7 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json(refused(place.plain), place.status);
-    if (!base()) return c.json(refused("This install has no public address yet. Set it in Settings, then make the link."), 409);
+    if (!base()) return c.json(refused("This server has no public address yet, so a link would lead nowhere. Whoever runs the server can set one."), 409);
     const password = body.password === undefined || body.password === "" ? undefined : body.password;
     if (password !== undefined && (typeof password !== "string" || password.length > 200)) return c.json(refused("A password is at most 200 characters."), 422);
     const read = await readPage(place);
@@ -71,7 +94,7 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     const by = principal.user?.username ?? principal.actor;
     const days = typeof body.days === "number" ? body.days : Number.NaN;
     const made = await shares.create({ place, title, days, by, known: deps.secrets.knownValues(), ...(password ? { password } : {}) });
-    if (!made.ok) return c.json(refused(made.plain), made.status);
+    if (!made.ok) return c.json(refused(notMade(made)), made.status);
     deps.audit.record({ action: "artifact_shared", actor: principal.actor, details: { agent: place.agent, path: place.path, link: named(made.row.id), days, password: password !== undefined, files: made.row.fileCount, bytes: made.row.copyBytes } });
     return c.json({ ok: true, link: linkOf(made.row), note: "link made", plain: "The link is ready." } satisfies ArtifactShared);
   });
