@@ -4,8 +4,8 @@
  *
  *   bun run test:parts <parts>        # bun run test:parts 2
  *
- * For where there is one machine. On GitHub's runners each part of the suite has a machine of its own (pr.yml,
- * ci.yml); the build runner that tests the Pro code is one machine, and so is a laptop. Each part is
+ * For where there is one machine: a laptop, a build machine of one's own. On GitHub's runners each part of the suite
+ * has a machine of its own (pr.yml, ci.yml, and the Pro checks' workflow). Each part is
  * `bun run test --shard=<i>/<parts>`: the suite as it always ran, one file after another, on its share of the files.
  * Nothing here is a new way to run a test. `bun test --parallel` was tried first and is not used: on a hosted runner
  * one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
@@ -14,10 +14,11 @@
  * with every core taken a drawing test took five seconds and a half-second bound was missed.
  *
  * Each part's output is kept apart and printed whole as the part ends, so two parts' lines are never mixed. A test
- * that fails is named the moment it does, with its file (scripts/test-failures.ts), and every one again at the end
- * with the error bun gave: a run cut off by its job's limit has said what failed, and a red run says where without
- * its log being read. On GitHub each is an annotation on the run too. The exit is 1 where any part failed, 2 for a
- * number that is not one.
+ * that fails is named the moment it does, with its file (scripts/test-failures.ts), and every one that counts again
+ * at the end with the error bun gave: a run cut off before a part printed has said what failed, and a red run says
+ * where without its log being read. A part is a run of `scripts/test-run.ts`, so its own output ends with its failed
+ * tests, and one listed in `scripts/test-quarantine.ts` does not fail it. The exit is 1 where any part failed, 2 for
+ * a number that is not one.
  */
 
 import { spawn } from "node:child_process";
@@ -25,6 +26,7 @@ import { createReadStream, createWriteStream, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Failure, FailureReader } from "./test-failures.ts";
+import { QUARANTINE, quarantineOf } from "./test-quarantine.ts";
 
 interface Ended {
   part: number;
@@ -43,7 +45,8 @@ if (!Number.isInteger(parts) || parts < 2 || parts > 16) {
 }
 
 const folder = mkdtempSync(join(tmpdir(), "nr-test-parts-"));
-const onGitHub = process.env.GITHUB_ACTIONS === "true";
+const today = new Date().toISOString().slice(0, 10);
+const counts = (failure: Failure) => quarantineOf(QUARANTINE, failure, today) === null;
 const where = (failure: Failure) => `${failure.file ?? "(file not named)"} > ${failure.name}`;
 
 /** Each line of a stream to `each`, a last line without its newline included when the stream ends. */
@@ -57,15 +60,9 @@ function lines(stream: NodeJS.ReadableStream, each: (line: string) => void): voi
   stream.on("end", () => rest && each(rest));
 }
 
-/** Named at once, apart from the part's own output, which waits for the part to end. */
+/** Named at once, apart from the part's own output, which waits for the part to end and holds its annotation. */
 function told(part: number, failure: Failure): void {
-  process.stdout.write(`── part ${part} of ${parts}: FAILED ${where(failure)}\n`);
-  if (onGitHub) {
-    const title = failure.name.replace(/[\r\n:,]/g, " ");
-    const message = (failure.detail.join("\n") || "no error was printed").replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-    const props = [failure.file && `file=${failure.file}`, `title=${title}`].filter(Boolean).join(",");
-    process.stdout.write(`::error ${props}::${message}\n`);
-  }
+  process.stdout.write(`── part ${part} of ${parts}: ${counts(failure) ? "FAILED" : "failed in quarantine"} ${where(failure)}\n`);
 }
 
 function run(part: number): Promise<Ended> {
@@ -130,8 +127,8 @@ const failed = all.filter((ended) => ended.code !== 0);
 process.stdout.write(`\n${all.map((ended) => `part ${ended.part} of ${parts}: ${ended.code === 0 ? "passed" : "FAILED"} in ${ended.seconds} s`).join("\n")}\n`);
 for (const ended of failed) {
   process.stdout.write(`\n── part ${ended.part} of ${parts} FAILED ──\n`);
-  for (const failure of ended.failures) process.stdout.write(`\n✗ ${where(failure)}\n${failure.detail.map((line) => `    ${line}`).join("\n")}\n`);
-  if (ended.failures.length === 0) {
+  for (const failure of ended.failures.filter(counts)) process.stdout.write(`\n✗ ${where(failure)}\n${failure.detail.map((line) => `    ${line}`).join("\n")}\n`);
+  if (ended.failures.filter(counts).length === 0) {
     process.stdout.write(`no test failed in its output: it ended with code ${ended.code}. Its last lines:\n${ended.tail.map((line) => `    ${line}`).join("\n")}\n`);
   }
 }
