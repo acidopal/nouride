@@ -1,32 +1,35 @@
 /**
  * An artifact's page on the dashboard, and editing its words there:
  *
- *   GET  /preview/artifact?agent=&path=                       the page, in the preview's frame, its scripts running
- *   GET  /preview/artifact/edit?agent=&path=&channel=         the page for editing: only the engine's script runs
+ *   GET  /preview/artifact?agent=&path=                       its folder opened to run the page: sent on to its address
+ *   GET  /preview/artifact/edit?agent=&path=&channel=         the same for editing: only the engine's script runs
  *   POST /artifacts/ids     { agent, path }                   ids given to text elements without one
  *   POST /artifacts/edit    { agent, path, edits: [{ id, before, after }] }   words saved into the file
  *   GET  /artifacts/picture?agent=&path=                      the picture on the page's card, `preview.png` beside it
  *
- * Who may open what is `artifact-place.ts`'s. Every read of an artifact's files, its pictures too, is the agent's own
- * (`readUnder`), and every write (`writeUnder` with the hash of what was read, so a write of the agent's in between
- * is kept and the save refused). Both previews answer only a frame (`Sec-Fetch-Dest: iframe`): opened in a tab, an
- * agent's page would draw at the dashboard's address, where a sign-in form it draws reads as the dashboard's. A save
+ * Who may open what is `artifact-place.ts`'s. The two previews check that and serve nothing themselves: they open the
+ * page's folder (`artifact-folder.ts`) and send the frame on to the address its files are served at, the page and
+ * what it loads alike. Every read of an artifact's files is the agent's own (`readUnder`), and every write
+ * (`writeUnder` with the hash of what was read, so a write of the agent's in between is kept and the save refused).
+ * Both previews answer only a frame (`Sec-Fetch-Dest: iframe`): opened in a tab, an agent's page would draw at the
+ * dashboard's address, where a sign-in form it draws reads as the dashboard's. A save
  * appends a line per changed element to `changes.jsonl` beside the page, written as the agent, which the agent reads
  * before it changes the page again.
  */
 
-import { createHash, randomHex, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
+import { createHash, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
 import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
-import { forEdit, giveIds, picturesIn, spliceEdits, withPictures, PAGE_WITH_PICTURES_MAX, type Edit } from "../artifact-edit.ts";
-import { CHANNEL, editScript } from "../artifact-script.ts";
+import { giveIds, spliceEdits, type Edit } from "../artifact-edit.ts";
+import { agentFolder, fileAddress, openFolder } from "../artifact-folder.ts";
+import { CHANNEL } from "../artifact-script.ts";
 import { hidden } from "./system-files.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
 import { HELPER_BEHIND } from "../plain.ts";
-import { ARTIFACT_EDIT_PATH, asPage, framedOnly, PAGE, PREVIEW_PATH, PREVIEW_CSP, said } from "./preview.ts";
+import { framedOnly, PREVIEW_PATH, said } from "./preview.ts";
 
 /** An artifact is read whole: at most this, a choice, as a preview is. */
 const ARTIFACT_MAX = 2 * 1024 * 1024;
@@ -99,19 +102,6 @@ async function pictureOf(place: Placed): Promise<Uint8Array | null> {
   return path ? pictureIn((await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: PICTURE_MAX }))[0]) : null;
 }
 
-/** Its pictures beside it, read as the agent, put into the page as `data:`. */
-async function pictured(place: Placed, html: string): Promise<string> {
-  const found = picturesIn(html, place.path);
-  const paths = [...new Set(found.map((one) => one.path))];
-  const read = await readUnder(place.agent, { under: place.under, paths, maxBytes: PAGE_WITH_PICTURES_MAX });
-  const bytes = new Map<string, Uint8Array>();
-  paths.forEach((path, i) => {
-    const one = read[i];
-    if (one && "bytes" in one) bytes.set(path, one.bytes);
-  });
-  return withPictures(html, found, bytes);
-}
-
 /** A file of the agent's, replaced as the agent if it is still the one read (`ifSha256`), or made where there was none. */
 async function writeAsAgent(place: Placed, path: string, bytes: Uint8Array, readSha: string | null): Promise<"written" | "changed" | "failed"> {
   const parts = path.split("/");
@@ -151,32 +141,30 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
   const placeOf = (c: { get(key: "principal"): Parameters<typeof artifactPlace>[1] }, agent: unknown, path: unknown) => artifactPlace(deps, c.get("principal"), String(agent ?? ""), String(path ?? ""));
   const pageLink = (agent: string, path: string) => `/dashboard/artifacts/${encodeURIComponent(agent)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-  control.get(`${PREVIEW_PATH}/artifact`, async (c) => {
+  /** The page's folder opened this way, and the frame sent on to the page's address in it. */
+  const sendOn = (c: { redirect(to: string, status: 302): Response }, place: Placed, how: "preview" | "edit", channel?: string) => {
+    const ticket = openFolder({ folder: agentFolder(place), how, home: pageLink(place.agent, place.path), known, ...(channel ? { channel } : {}) });
+    return c.redirect(fileAddress(ticket, place.name), 302);
+  };
+
+  control.get(`${PREVIEW_PATH}/artifact`, (c) => {
     const [agent, path] = [c.req.query("agent") ?? "", c.req.query("path") ?? ""];
     const away = framedOnly(c, pageLink(agent, path));
     if (away) return away;
     const place = placeOf(c, agent, path);
     if (!place.ok) return c.html(said(place.plain), place.status);
-    const read = await readPage(place);
-    if ("status" in read) return c.html(said(read.plain), read.status);
-    return c.body(asPage(await pictured(place, hidden(text(read.bytes), known()))), 200, PAGE);
+    return sendOn(c, place, "preview");
   });
 
-  control.get(ARTIFACT_EDIT_PATH, async (c) => {
+  control.get(`${PREVIEW_PATH}/artifact/edit`, (c) => {
     const [agent, path, channel] = [c.req.query("agent") ?? "", c.req.query("path") ?? "", c.req.query("channel") ?? ""];
-    // This path's answers take no policy from the server's table: each sets its own, the page's with its nonce.
-    c.header("Content-Security-Policy", PREVIEW_CSP);
     const away = framedOnly(c, pageLink(agent, path));
     if (away) return away;
     if (!atLeast(c.get("principal"), "operator")) return c.html(said("Editing an artifact takes a member's account."), 403);
     if (!CHANNEL.test(channel)) return c.html(said("Open this from the artifact's page."), 400);
     const place = placeOf(c, agent, path);
     if (!place.ok) return c.html(said(place.plain), place.status);
-    const read = await readPage(place);
-    if ("status" in read) return c.html(said(read.plain), read.status);
-    const nonce = randomHex(24);
-    const page = forEdit(await pictured(place, text(read.bytes)), (rest) => `<script nonce="${nonce}">${editScript(channel)}</script>\n${hidden(rest, known())}`, masked);
-    return c.body(page, 200, { ...PAGE, "Content-Security-Policy": PREVIEW_CSP.replace("script-src 'unsafe-inline'", `script-src 'nonce-${nonce}'`) });
+    return sendOn(c, place, "edit", channel);
   });
 
   // Read as the agent, by whoever may open the page. Kept by no cache: a private page's picture stays in no browser

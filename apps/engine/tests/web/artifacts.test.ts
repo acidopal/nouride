@@ -2,7 +2,8 @@
  * An artifact's page and editing its words (`routes/artifacts.ts`, `artifact-edit.ts`, `artifact-html.ts`): ids given
  * once and kept, a save that changes exactly the edited words' bytes, words the agent changed meanwhile refused with
  * what the page says now, markup sent as words written as text, `changes.jsonl` and the audit, who may open what, the
- * previews answering only a frame, the edit page's policy and what it takes out, and pictures put in as `data:`.
+ * previews answering only a frame, the edit page's policy and what it takes out, and a picture served from the page's
+ * folder. The folder's own rules (what leaves it, each way's policy) are `artifact-policy.test.ts`'s.
  *
  * Run with no helper, where the daemon reads and writes as `get` and `put --under` would (`readUnder`, `writeUnder`):
  * the helper's own walk and its `--if-sha256` are `nouride-run/tests/get_under.rs`'s.
@@ -13,6 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
 import { registerArtifactRoutes } from "@/modules/web/control/routes/artifacts.ts";
 import { registerPreviewRoutes } from "@/modules/web/control/routes/preview.ts";
 import { giveIds, spliceEdits } from "@/modules/web/control/artifact-edit.ts";
@@ -86,12 +88,25 @@ function app(role: "admin" | "operator" | "viewer" = "admin") {
   };
   registerPreviewRoutes(control as never, deps as never);
   registerArtifactRoutes(control as never, deps as never);
-  const get = (path: string, dest = "iframe") => control.request(path, { headers: dest ? { "sec-fetch-dest": dest } : {} });
+  mountArtifactFiles(control as never, () => "");
+  /** As a frame goes: a preview that opened the page's folder sends it on to the page's address there. */
+  const get = async (path: string, dest = "iframe"): Promise<Response> => {
+    const answer = await control.request(path, { headers: dest ? { "sec-fetch-dest": dest } : {} });
+    const to = answer.status === 302 ? (answer.headers.get("location") ?? "") : "";
+    return to.startsWith(`${FOLDER_PATH}/`) ? await get(to, dest) : answer;
+  };
   const post = async (path: string, body: unknown) => {
     const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   return { get, post };
+}
+
+/** The shop's page as a frame gets it, and the address of its folder, which its policy names. */
+async function shopPage(get: (path: string, dest?: string) => Promise<Response>): Promise<{ page: Response; folder: string }> {
+  const page = await get("/preview/artifact?agent=nova&path=artifacts/shop/index.html");
+  const folder = /connect-src http:\/\/localhost(\/artifact\/[0-9a-f]{64}\/)/.exec(page.headers.get("content-security-policy") ?? "")?.[1] ?? "";
+  return { page, folder };
 }
 
 const file = () => readFileSync(join(folder, "index.html"), "utf8");
@@ -279,8 +294,9 @@ describe("only as a frame", () => {
 });
 
 describe("the page for editing", () => {
-  test("only the engine's script runs, by a nonce, first in the document; meta refresh, base and link taken out", async () => {
+  test("only the engine's script runs, by a nonce, first in the document; meta refresh, base and a link that is no stylesheet of its own taken out", async () => {
     const { get, post } = app();
+    writeFileSync(join(folder, "index.html"), PAGE.replace("<title>", '<link rel="preconnect" href="https://example.com"><link rel="stylesheet" href="https://example.com/x.css"><link rel="stylesheet" href="/dashboard/x.css"><title>'));
     await post("/artifacts/ids", at);
     const channel = "abc123".repeat(4);
     const answer = await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${channel}`);
@@ -295,31 +311,37 @@ describe("the page for editing", () => {
     expect(html).toStartWith(`<!doctype html>\n<script nonce="${nonce}">(function(){var CH="${channel}";`);
     expect(html).not.toContain("http-equiv");
     expect(html).not.toContain("<base");
-    expect(html).not.toContain("<link");
+    expect(html.match(/<link[^>]*>/g)).toEqual(['<link rel="stylesheet" href="x.css">']);
+    expect(policy).toContain("connect-src 'none'");
     // The page's own script is there, but without the nonce it does not run.
     expect(html).toContain("<script>document.title = 'ran'</script>");
     // A second load is another nonce.
     const second = (await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${channel}`)).headers.get("content-security-policy");
     expect(second).not.toBe(policy);
-    // A channel that is not one is refused, under the preview's policy still.
+    // A channel that is not one is refused, and opens nothing.
     const bad = await get('/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=x";alert(1)//');
     expect(bad.status).toBe(400);
-    expect(bad.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts;");
   });
 
-  test("the server's table leaves the edit page its own policy and gives every other preview the preview's", () => {
-    expect(headersFor("/api/control/preview/artifact/edit")["Content-Security-Policy"]).toBeUndefined();
-    expect(headersFor("/api/control/preview/artifact")["Content-Security-Policy"]).toStartWith("sandbox allow-scripts;");
+  test("the server's table leaves a folder's answers their own policy and gives every preview the preview's", () => {
+    expect(headersFor(`${FOLDER_PATH}/${"a".repeat(64)}/index.html`)["Content-Security-Policy"]).toBeUndefined();
+    expect(headersFor(`${FOLDER_PATH}/${"a".repeat(64)}/index.html`)["X-Content-Type-Options"]).toBe("nosniff");
+    for (const path of ["/api/control/preview/artifact", "/api/control/preview/artifact/edit"]) expect(headersFor(path)["Content-Security-Policy"], path).toStartWith("sandbox allow-scripts;");
   });
 });
 
 describe("pictures", () => {
-  test("a picture beside the page is put in as data:, by its first bytes; an SVG only as a picture; none out of the folder", async () => {
-    writeFileSync(join(root, "workspace/private/secret.png"), PNG);
-    const html = await (await app().get("/preview/artifact?agent=nova&path=artifacts/shop/index.html")).text();
-    expect(html).toContain(`src="data:image/png;base64,${Buffer.from(PNG).toString("base64")}"`);
-    expect(html).toContain(`src="data:image/svg+xml;base64,${Buffer.from(SVG).toString("base64")}"`);
-    expect(html).toContain('<img src="../../../secret.png">');
+  test("the page is served as it is written, and a picture beside it from its folder, as the type its name says", async () => {
+    const { get } = app();
+    const answer = await shopPage(get);
+    expect(await answer.page.text()).toContain('<img src="logo.png" alt=""><img src="../../../secret.png"><img src="pic.svg">');
+    const picture = await get(`${answer.folder}logo.png`, "image");
+    expect(picture.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await picture.arrayBuffer())).toEqual(PNG);
+    const svg = await get(`${answer.folder}pic.svg`, "image");
+    expect(svg.headers.get("content-type")).toBe("image/svg+xml");
+    // Opened by itself an SVG is nobody and runs nothing.
+    expect(svg.headers.get("content-security-policy")).toStartWith("sandbox;");
   });
 });
 

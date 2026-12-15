@@ -23,6 +23,7 @@ import { readFileRange } from "@nouride/runtime";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { conversationFor } from "../conversation.ts";
+import { pagePolicy } from "../artifact-policy.ts";
 import { isHtmlRun } from "../html-run.ts";
 import { filesRoot, findFile } from "../system-files.ts";
 import { readerOf } from "../whose.ts";
@@ -30,26 +31,13 @@ import { hidden } from "./system-files.ts";
 
 /** The control API's paths that answer under the preview's policy. */
 export const PREVIEW_PATH = "/preview";
-/** An artifact served for editing: its answers set their own policy, the page's with the nonce of its one script. */
-export const ARTIFACT_EDIT_PATH = `${PREVIEW_PATH}/artifact/edit`;
 
 /**
- * The preview's policy (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`): `sandbox allow-scripts`, so the page runs with no
- * origin of its own and can move nothing around it; no request leaves it; framed by this origin's pages only.
+ * The preview's policy (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`): a page with no folder, as `pagePolicy` gives it.
+ * `sandbox allow-scripts`, so the page runs with no origin of its own and can move nothing around it; no request
+ * leaves it; framed by this origin's pages only.
  */
-export const PREVIEW_CSP = [
-  "sandbox allow-scripts",
-  "default-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline'",
-  "img-src data:",
-  "font-src data:",
-  "media-src data:",
-  "connect-src 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'self'",
-  "base-uri 'none'",
-].join("; ");
+export const PREVIEW_CSP = pagePolicy("preview");
 
 /** A page larger than this, in a file's bytes or a block's characters, is not previewed: it is read whole. A choice. */
 const PREVIEW_MAX = 2 * 1024 * 1024;

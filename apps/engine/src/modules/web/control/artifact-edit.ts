@@ -6,8 +6,8 @@
  * - **An edit**: an element found by its id, its words checked against what the person saw, the new words written as
  *   text; the page then read again, and refused if anything but those words changed.
  * - **The page for editing**: the engine's script first, before any byte of the page; `<meta http-equiv>`, `<base>`
- *   and `<link>` taken out; an element whose words hold a stored secret marked so the script leaves it alone.
- * - **Pictures** beside the page put into it as `data:`, judged by their first bytes.
+ *   and every `<link>` but a stylesheet of its own folder taken out; an element whose words hold a stored secret
+ *   marked so the script leaves it alone.
  */
 
 import { randomBytes } from "@nouride/runtime";
@@ -152,9 +152,17 @@ function escapedBack(words: string): string {
   return words.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 }
 
+/** A `<link>` that is a stylesheet named by a path of its own folder: no scheme, no host, not from the address's root. */
+function ownStylesheet(attrs: readonly { name: string; value: string | null }[]): boolean {
+  const value = (name: string) => attrs.find((one) => one.name === name)?.value?.trim() ?? "";
+  return value("rel").toLowerCase() === "stylesheet" && value("href") !== "" && !/^(?:[a-z][a-z0-9+.-]*:|\/|\\)/i.test(value("href"));
+}
+
 /**
  * The page as served for editing: its doctype, the engine's script, then the page with `<meta http-equiv>`, `<base>`
- * and `<link>` taken out and each element whose words hold a stored secret marked `data-nr-masked`.
+ * and every `<link>` but a stylesheet of its own folder taken out, and each element whose words hold a stored secret
+ * marked `data-nr-masked`. A stylesheet stays so the page looks as it did; any other link (a prefetch, a preconnect)
+ * asks for something, which a page being edited does not.
  */
 export function forEdit(html: string, script: (page: string) => string, masked: (words: string) => boolean): string {
   const list = tokens(html);
@@ -168,76 +176,11 @@ export function forEdit(html: string, script: (page: string) => string, masked: 
   for (const token of list) {
     if (token.kind !== "open") continue;
     const meta = token.name === "meta" && token.attrs.some((one) => one.name === "http-equiv");
-    if (meta || token.name === "base" || token.name === "link") splices.push({ start: token.start, end: token.end, text: "" });
+    if (meta || token.name === "base" || (token.name === "link" && !ownStylesheet(token.attrs))) splices.push({ start: token.start, end: token.end, text: "" });
   }
   for (const el of elements(tree(html))) {
     if (!attr(el.tag, "data-mid") || !isTextElement(html, el)) continue;
     if (masked((wordsOf(html, el) ?? []).join(""))) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-masked" });
   }
   return `${doctype}\n${script(apply(html, splices))}`;
-}
-
-/** At most this many pictures are put into a page, and its encoded size at most this: choices. */
-const PICTURES_MAX = 50;
-export const PAGE_WITH_PICTURES_MAX = 10 * 1024 * 1024;
-
-/** Each `<img src>` that names a file beside the page: where its attribute is, and the file by its path in the folder. */
-export function picturesIn(html: string, pagePath: string): { start: number; end: number; path: string }[] {
-  const folder = pagePath.split("/").slice(0, -1);
-  const out: { start: number; end: number; path: string }[] = [];
-  for (const token of tokens(html)) {
-    if (token.kind !== "open" || token.name !== "img") continue;
-    const src = token.attrs.find((one) => one.name === "src");
-    const value = src?.value?.trim();
-    if (!src || !value || /^(?:[a-z][a-z0-9+.-]*:|\/|\\|#)/i.test(value)) continue;
-    let rel: string;
-    try {
-      rel = decodeURIComponent(value.replace(/[?#].*$/, ""));
-    } catch {
-      continue;
-    }
-    const parts = [...folder];
-    let outside = false;
-    for (const part of rel.split("/")) {
-      if (part === "" || part === ".") continue;
-      if (part === "..") {
-        if (parts.length === 0) outside = true;
-        parts.pop();
-      } else parts.push(part);
-    }
-    if (outside || parts.length === 0) continue;
-    out.push({ start: src.start, end: src.end, path: parts.join("/") });
-    if (out.length >= PICTURES_MAX) break;
-  }
-  return out;
-}
-
-/** A picture's type by its first bytes; an SVG only as a picture, never as the page's markup. */
-function pictureType(bytes: Uint8Array): string | null {
-  const head = (n: number) => Array.from(bytes.subarray(0, n));
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  if (head(8).join() === "137,80,78,71,13,10,26,10") return "image/png";
-  if (head(3).join() === "255,216,255") return "image/jpeg";
-  if (ascii(0, 4) === "GIF8") return "image/gif";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
-  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
-  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 2048)).replace(/^﻿/, "").trimStart();
-  if (/^<(?:svg[\s>]|\?xml)/.test(text) && text.includes("<svg")) return "image/svg+xml";
-  return null;
-}
-
-/** The pictures read into the page as `data:`, while the page stays within its size; the rest left as they are. */
-export function withPictures(html: string, found: readonly { start: number; end: number; path: string }[], read: ReadonlyMap<string, Uint8Array>): string {
-  let size = html.length;
-  const splices: Splice[] = [];
-  for (const one of found) {
-    const bytes = read.get(one.path);
-    const type = bytes ? pictureType(bytes) : null;
-    if (!bytes || !type) continue;
-    const url = `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
-    if (size + url.length > PAGE_WITH_PICTURES_MAX) break;
-    size += url.length;
-    splices.push({ start: one.start, end: one.end, text: `src="${url}"` });
-  }
-  return apply(html, splices);
 }
