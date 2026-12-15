@@ -1,30 +1,31 @@
 /**
  * An artifact's page on the dashboard, and editing its words there:
  *
- *   GET  /preview/artifact?agent=&path=                       its folder opened to run the page: sent on to its address
- *   GET  /preview/artifact/edit?agent=&path=&channel=         the same for editing: only the engine's script runs
+ *   GET  /preview/artifact?agent=&path=[&channel=]            its folder opened to run the page: sent on to its address
+ *   POST /artifacts/edit-view { agent, path, channel, shown? } the same for editing (only the engine's script runs):
+ *                                                             the address its frame loads
  *   POST /artifacts/ids     { agent, path }                   ids given to text elements without one
  *   POST /artifacts/edit    { agent, path, edits: [{ id, before, after }] }   words saved into the file
  *   GET  /artifacts/picture?agent=&path=                      the picture on the page's card, `preview.png` beside it
  *
- * Who may open what is `artifact-place.ts`'s. The two previews check that and serve nothing themselves: they open the
- * page's folder (`artifact-folder.ts`) and send the frame on to the address its files are served at, the page and
- * what it loads alike. Every read of an artifact's files is the agent's own (`readUnder`), and every write
+ * Who may open what is `artifact-place.ts`'s. The first two check that and serve nothing themselves: they open the
+ * page's folder (`artifact-folder.ts`) and give the address its files are served at, the page and what it loads
+ * alike. Every read of an artifact's files is the agent's own (`readUnder`), and every write
  * (`writeUnder` with the hash of what was read, so a write of the agent's in between is kept and the save refused).
- * Both previews answer only a frame (`Sec-Fetch-Dest: iframe`): opened in a tab, an agent's page would draw at the
+ * A page answers only a frame (`Sec-Fetch-Dest: iframe`): opened in a tab, an agent's page would draw at the
  * dashboard's address, where a sign-in form it draws reads as the dashboard's. A save
  * appends a line per changed element to `changes.jsonl` beside the page, written as the agent, which the agent reads
  * before it changes the page again.
  */
 
 import { createHash, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
-import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
+import type { ArtifactEditView, ArtifactIds, ArtifactSaved } from "@nouride/wire";
 import { atLeast, callerLater, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { giveIds, spliceEdits, type Edit } from "../artifact-edit.ts";
-import { agentFolder, fileAddress, openFolder } from "../artifact-folder.ts";
+import { agentFolder, fileAddress, openFolder, PAGE_MAX } from "../artifact-folder.ts";
 import { CHANNEL } from "../artifact-script.ts";
 import { hidden } from "./system-files.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
@@ -145,34 +146,40 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
    * The page's folder opened this way, and the frame sent on to the page's address in it. The folder stays open only
    * while its opener still may open the page this way: asked again at every file, of who they are then.
    */
-  const sendOn = (c: { get(key: "principal"): Principal; req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, place: Placed, how: "preview" | "edit", channel?: string) => {
+  const opened = (c: { get(key: "principal"): Principal; req: { header(name: string): string | undefined } }, place: Placed, how: "preview" | "edit", channel?: string, shown?: string) => {
     const caller = callerLater(c.get("principal"), c.req.header("cookie"), deps.users);
     const still = () => {
       const now = caller.now();
       return now !== null && (how !== "edit" || atLeast(now, "operator")) && artifactPlace(deps, now, place.agent, place.path).ok;
     };
-    const ticket = openFolder({ folder: agentFolder(place), how, by: caller.key, still, known, ...(channel ? { channel } : {}) });
-    return c.redirect(fileAddress(ticket, place.name), 302);
+    const ticket = openFolder({ folder: agentFolder(place), how, by: caller.key, still, known, ...(channel ? { channel } : {}), ...(shown === undefined ? {} : { shown: { name: place.name, html: shown } }) });
+    return fileAddress(ticket, place.name);
   };
 
+  // With a channel, the page carries the engine's script that tells the dashboard's page which page is shown.
   control.get(`${PREVIEW_PATH}/artifact`, (c) => {
-    const [agent, path] = [c.req.query("agent") ?? "", c.req.query("path") ?? ""];
+    const [agent, path, channel] = [c.req.query("agent") ?? "", c.req.query("path") ?? "", c.req.query("channel")];
     const away = framedOnly(c, pageLink(agent, path));
     if (away) return away;
+    if (channel !== undefined && !CHANNEL.test(channel)) return c.html(said("Open this from the artifact's page."), 400);
     const place = placeOf(c, agent, path);
     if (!place.ok) return c.html(said(place.plain), place.status);
-    return sendOn(c, place, "preview");
+    return c.redirect(opened(c, place, "preview", channel), 302);
   });
 
-  control.get(`${PREVIEW_PATH}/artifact/edit`, (c) => {
-    const [agent, path, channel] = [c.req.query("agent") ?? "", c.req.query("path") ?? "", c.req.query("channel") ?? ""];
-    const away = framedOnly(c, pageLink(agent, path));
-    if (away) return away;
-    if (!atLeast(c.get("principal"), "operator")) return c.html(said("Editing an artifact takes a member's account."), 403);
-    if (!CHANNEL.test(channel)) return c.html(said("Open this from the artifact's page."), 400);
-    const place = placeOf(c, agent, path);
-    if (!place.ok) return c.html(said(place.plain), place.status);
-    return sendOn(c, place, "edit", channel);
+  // The address the frame for editing loads. A POST: it may carry the page as it is drawn now, and a frame is given
+  // only the address that answers, never one it can be sent to by a link.
+  control.post("/artifacts/edit-view", async (c) => {
+    if (!atLeast(c.get("principal"), "operator")) return c.json({ error: "operator", plain: "Editing an artifact takes a member's account." }, 403);
+    if (Number(c.req.header("content-length") ?? 0) > 3 * PAGE_MAX) return c.json({ error: "too large", plain: "This page is too large to open here." }, 413);
+    const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
+    const channel = typeof body.channel === "string" ? body.channel : "";
+    if (!CHANNEL.test(channel)) return c.json({ error: "channel", plain: "Open this from the artifact's page." }, 400);
+    if (body.shown !== undefined && typeof body.shown !== "string") return c.json({ error: "shown", plain: "Open this from the artifact's page." }, 400);
+    if (typeof body.shown === "string" && Buffer.byteLength(body.shown) > PAGE_MAX) return c.json({ error: "shown", plain: "This page is too large to open here." }, 413);
+    const place = placeOf(c, body.agent, body.path);
+    if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    return c.json({ src: opened(c, place, "edit", channel, body.shown as string | undefined) } satisfies ArtifactEditView);
   });
 
   // Read as the agent, by whoever may open the page. Kept by no cache: a private page's picture stays in no browser

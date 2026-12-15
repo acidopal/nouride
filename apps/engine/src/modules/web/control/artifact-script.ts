@@ -1,6 +1,9 @@
 /**
- * The engine's script in an artifact served for editing: the one script that runs there (by its nonce; the page's own
- * do not), first in the document, before any byte of the page.
+ * The engine's scripts in an artifact's page, one for each way it is served to a member: for editing (below), and to
+ * run (`previewScript`). Both speak to the dashboard's page over one channel, whose id is in every message.
+ *
+ * For editing it is the one script that runs there (by its nonce; the page's own do not), first in the document,
+ * before any byte of the page.
  *
  * It makes each element with a `data-mid` editable as plain text (an SVG `<text>` through an input laid over its box,
  * as SVG has no editable text of its own), and tells the dashboard each change: the element's id, its words by slot
@@ -48,6 +51,54 @@ on.call(D,"drop",function(e){prevent.call(e)},true);on.call(D,"dragover",functio
 on.call(D,"focusin",function(e){var t=e.target,el=t&&type.call(t)===1?closest.call(t,"[data-computed]"):null;if(el)tell({kind:"computed",id:getA.call(el,"data-mid"),script:getA.call(el,"data-computed")})},true);
 tell({kind:"ready",count:count})}
 if(D.readyState==="loading")on.call(D,"DOMContentLoaded",start);else start()})();`;
+
+/**
+ * The engine's script in a page served to run (Preview): first in the document, before the page's own. It tells the
+ * dashboard which page of the folder is shown, and when asked hands over the page as it is drawn now, so the page for
+ * editing can show the screen Preview left: the document written out, each canvas with a picture of what was drawn on
+ * it, each field with what was typed in it (never a password or a file), and where it was scrolled to. It outlines
+ * the element a figure of Sources names.
+ *
+ * The page's own scripts run beside it here, so nothing it says is believed: what it hands over is served only as a
+ * page for editing, where no script of the page runs, and the words an edit changes are checked against the file.
+ */
+const PREVIEW_BODY = String.raw`(function(){
+"use strict";
+var W=window,P=W.parent,D=document,DP=Document.prototype,EP=Element.prototype,NP=Node.prototype;
+var g=function(o,k){return Object.getOwnPropertyDescriptor(o,k).get};
+var qsa=DP.querySelectorAll,eqsa=EP.querySelectorAll,getA=EP.getAttribute,setA=EP.setAttribute,remA=EP.removeAttribute,remove=EP.remove,clone=NP.cloneNode,outer=g(EP,"outerHTML");
+var on=EventTarget.prototype.addEventListener,src=g(MessageEvent.prototype,"source"),data=g(MessageEvent.prototype,"data"),rootOf=g(DP,"documentElement"),headOf=g(DP,"head"),make=DP.createElement,append=NP.appendChild,into=EP.scrollIntoView;
+var me=D.currentScript;if(me)remove.call(me);
+function tell(m){m.nrArtifact=CH;P.postMessage(m,"*")}
+function drawn(){var c=clone.call(rootOf.call(D),true),i,a=qsa.call(D,"canvas"),b=eqsa.call(c,"canvas");
+for(i=0;i<a.length&&i<b.length;i++){try{var u=a[i].toDataURL("image/png");if(u.length<400000)setA.call(b[i],"data-nr-drawn",u)}catch(x){}}
+a=qsa.call(D,"input,textarea,option");b=eqsa.call(c,"input,textarea,option");
+if(a.length===b.length)for(i=0;i<a.length;i++){var x=a[i],y=b[i],n=x.localName,t=x.type;
+if(n==="input"&&(t==="checkbox"||t==="radio")){if(x.checked)setA.call(y,"checked","");else remA.call(y,"checked")}
+else if(n==="input"&&t!=="file"&&t!=="password")setA.call(y,"value",x.value);
+else if(n==="textarea")y.textContent=x.value;
+else if(n==="option"){if(x.selected)setA.call(y,"selected","");else remA.call(y,"selected")}}
+setA.call(c,"data-nr-scroll",Math.round(W.scrollX)+","+Math.round(W.scrollY));
+var h="<!doctype html>"+outer.call(c);return new Blob([h]).size>MAX?null:h}
+function outline(id){var list=qsa.call(D,"[data-nr-lit]"),i,first=null;for(i=0;i<list.length;i++)remA.call(list[i],"data-nr-lit");
+if(id===null)return;list=qsa.call(D,"[data-source]");for(i=0;i<list.length;i++)if(getA.call(list[i],"data-source")===id){setA.call(list[i],"data-nr-lit","");first=first||list[i]}
+if(!first)return;if(!qsa.call(D,"style[data-nr-lit-style]").length){var css=make.call(D,"style");setA.call(css,"data-nr-lit-style","");css.textContent="[data-nr-lit]{outline:3px solid #f97316!important;outline-offset:3px!important}";append.call(headOf.call(D)||rootOf.call(D),css)}
+into.call(first,{block:"center",inline:"nearest"})}
+on.call(W,"message",function(e){var d=data.call(e);if(src.call(e)!==P||!d||d.nrArtifact!==CH)return;
+if(d.kind==="snapshot?"){var h=null;try{h=drawn()}catch(x){}tell({kind:"snapshot",page:PG,html:h,scroll:[W.scrollX,W.scrollY]})}
+else if(d.kind==="outline")outline(typeof d.source==="string"?d.source:null)});
+tell({kind:"shown",page:PG})})();`;
+
+/**
+ * Preview's script for one load: the channel, the page's path in its folder and the most a page handed over may
+ * weigh, written into its text. `channel` must match `CHANNEL`.
+ */
+export function previewScript(channel: string, page: string, max: number): string {
+  if (!CHANNEL.test(channel)) throw new Error("not a channel id");
+  // A page's name inside a script's text: `<` written so no name ends the script, and the two line ends JSON keeps.
+  const name = JSON.stringify(page).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return `(function(){var CH="${channel}",PG=${name},MAX=${Math.floor(max)};${PREVIEW_BODY}})();`;
+}
 
 /** The script for one load: the channel written into its text. `channel` must match `CHANNEL`. */
 export function editScript(channel: string): string {

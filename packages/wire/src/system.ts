@@ -151,6 +151,11 @@ export interface ArtifactIds {
   plain: string;
 }
 
+/** `POST /artifacts/edit-view`: the address the frame for editing loads. */
+export interface ArtifactEditView {
+  src: string;
+}
+
 /** `POST /artifacts/edit`: the elements saved, by id, and whether their lines reached `changes.jsonl`. */
 export interface ArtifactSaved {
   ok: true;

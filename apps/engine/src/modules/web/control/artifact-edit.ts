@@ -7,11 +7,12 @@
  *   text; the page then read again, and refused if anything but those words changed.
  * - **The page for editing**: the engine's script first, before any byte of the page; `<meta http-equiv>`, `<base>`
  *   and every `<link>` but a stylesheet of its own folder taken out; an element whose words hold a stored secret
- *   marked so the script leaves it alone.
+ *   marked so the script leaves it alone. It may be served as it was drawn when the person left it running, and
+ *   then an element whose words are not the file's is marked too.
  */
 
 import { randomBytes } from "@nouride/runtime";
-import { attr, elements, escaped, isTextElement, tokens, tree, wordsOf, type Element } from "./artifact-html.ts";
+import { attr, elements, escaped, isTextElement, tokens, tree, wordsOf, type Element, type Token } from "./artifact-html.ts";
 
 const ID = /^[0-9a-z]{6}$/;
 const ID_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -158,29 +159,59 @@ function ownStylesheet(attrs: readonly { name: string; value: string | null }[])
   return value("rel").toLowerCase() === "stylesheet" && value("href") !== "" && !/^(?:[a-z][a-z0-9+.-]*:|\/|\\)/i.test(value("href"));
 }
 
+/** A page's doctype where it begins with one, else the one a page begins with, and the splice that takes it out. */
+function opening(html: string, list: readonly Token[]): { doctype: string; splices: Splice[] } {
+  const firstReal = list.find((token) => !(token.kind === "text" && html.slice(token.start, token.end).trim() === ""));
+  if (firstReal?.kind !== "doctype") return { doctype: "<!doctype html>", splices: [] };
+  return { doctype: html.slice(firstReal.start, firstReal.end), splices: [{ start: firstReal.start, end: firstReal.end, text: "" }] };
+}
+
+/** A page with a script of the engine's first in it: after its doctype, before any byte of the page. */
+export function withScript(html: string, script: string): string {
+  const { doctype, splices } = opening(html, tokens(html));
+  return `${doctype}\n<script>${script}</script>\n${apply(html, splices)}`;
+}
+
+/** Each text element's words by its id, as the file has them: an id two elements carry names neither. */
+function wordsById(html: string): Map<string, string> {
+  const found = new Map<string, string | null>();
+  for (const el of elements(tree(html))) {
+    const id = attr(el.tag, "data-mid");
+    if (id) found.set(id, found.has(id) || !isTextElement(html, el) ? null : JSON.stringify(wordsOf(html, el)));
+  }
+  return new Map([...found].filter((one): one is [string, string] => one[1] !== null));
+}
+
 /**
  * The page as served for editing: its doctype, the engine's script, then the page with `<meta http-equiv>`, `<base>`
  * and every `<link>` but a stylesheet of its own folder taken out, and each element whose words hold a stored secret
  * marked `data-nr-masked`. A stylesheet stays so the page looks as it did; any other link (a prefetch, a preconnect)
  * asks for something, which a page being edited does not.
+ *
+ * With `shown`, the page as it was drawn when the person left it running (a browser's writing-out of it, which the
+ * page's own scripts had their hands on), that is what is served, treated as the file is; and an element whose words
+ * there are not the file's (a script wrote them, or made the element) is marked `data-nr-scripted`. So the screen is
+ * the one that was left, and the only words that can be edited are words the file has, under the ids the file has.
  */
-export function forEdit(html: string, script: (page: string) => string, masked: (words: string) => boolean): string {
-  const list = tokens(html);
-  const splices: Splice[] = [];
-  let doctype = "<!doctype html>";
-  const firstReal = list.find((token) => !(token.kind === "text" && html.slice(token.start, token.end).trim() === ""));
-  if (firstReal?.kind === "doctype") {
-    doctype = html.slice(firstReal.start, firstReal.end);
-    splices.push({ start: firstReal.start, end: firstReal.end, text: "" });
-  }
+export function forEdit(html: string, script: (page: string) => string, masked: (words: string) => boolean, shown?: string): string {
+  const page = shown ?? html;
+  const list = tokens(page);
+  const { doctype, splices } = opening(page, list);
   for (const token of list) {
     if (token.kind !== "open") continue;
     const meta = token.name === "meta" && token.attrs.some((one) => one.name === "http-equiv");
     if (meta || token.name === "base" || (token.name === "link" && !ownStylesheet(token.attrs))) splices.push({ start: token.start, end: token.end, text: "" });
   }
-  for (const el of elements(tree(html))) {
-    if (!attr(el.tag, "data-mid") || !isTextElement(html, el)) continue;
-    if (masked((wordsOf(html, el) ?? []).join(""))) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-masked" });
+  const inFile = shown === undefined ? null : wordsById(html);
+  const seen = new Set<string>();
+  for (const el of elements(tree(page))) {
+    const id = attr(el.tag, "data-mid");
+    if (!id) continue;
+    const words = isTextElement(page, el) ? wordsOf(page, el) : null;
+    const scripted = inFile !== null && (words === null || seen.has(id) || inFile.get(id) !== JSON.stringify(words));
+    seen.add(id);
+    if (scripted) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-scripted" });
+    else if (words !== null && masked(words.join(""))) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-masked" });
   }
-  return `${doctype}\n${script(apply(html, splices))}`;
+  return `${doctype}\n${script(apply(page, splices))}`;
 }

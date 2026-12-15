@@ -104,12 +104,17 @@ function app(role: Role = "admin") {
     return to.startsWith(`${FOLDER_PATH}/`) ? await get(to, dest) : answer;
   };
   const post = async (path: string, body: unknown) => {
-    const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json", cookie: "nouride_session=s-1" }, body: JSON.stringify(body) });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  /** The page for editing as its frame gets it: the address the dashboard is given, then that address as a frame. */
+  const edit = async (body: Record<string, unknown> = {}): Promise<Response> => {
+    const res = await control.request("/artifacts/edit-view", { method: "POST", headers: { "content-type": "application/json", cookie: "nouride_session=s-1" }, body: JSON.stringify({ ...at, channel: "c".repeat(24), ...body }) });
+    return res.status === 200 ? await framed(((await res.json()) as { src: string }).src, "") : res;
   };
   /** A frame's request with the person's session, sent on nowhere: the address a preview answers with is in its `location`. */
   const framed = (path: string, cookie = "nouride_session=s-1") => control.request(path, { headers: { "sec-fetch-dest": "iframe", ...(cookie ? { cookie } : {}) } });
-  return { get, post, person, agents, framed };
+  return { get, post, edit, person, agents, framed, raw: (path: string, headers: Record<string, string>) => control.request(path, { headers }) };
 }
 
 /** The shop's page as a frame gets it, and the address of its folder, which its policy names. */
@@ -198,17 +203,16 @@ describe("a save", () => {
   });
 
   test("an element holding a stored secret is not edited, and the page shows it hidden", async () => {
-    const { get, post } = app();
+    const { get, post, edit } = app();
     await post("/artifacts/ids", at);
     const secret = element("p", 1);
     const saved = await post("/artifacts/edit", { ...at, edits: [{ id: secret.id, before: secret.words, after: ["Key: none"] }] });
     expect(saved.status).toBe(422);
     expect(file()).toContain(KEY);
     expect(await (await get("/preview/artifact?agent=nova&path=artifacts/shop/index.html")).text()).not.toContain(KEY);
-    const channel = "c".repeat(24);
-    const edit = await (await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${channel}`)).text();
-    expect(edit).not.toContain(KEY);
-    expect(edit).toContain(`data-mid="${secret.id}" data-nr-masked`);
+    const page = await (await edit()).text();
+    expect(page).not.toContain(KEY);
+    expect(page).toContain(`data-mid="${secret.id}" data-nr-masked`);
   });
 
   test("a computed element's change is marked computed", async () => {
@@ -278,7 +282,7 @@ describe("who may open what", () => {
   test("a viewer opens it but does not edit it", async () => {
     const viewer = app("viewer");
     expect((await viewer.get("/preview/artifact?agent=nova&path=artifacts/shop/index.html")).status).toBe(200);
-    expect((await viewer.get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${"c".repeat(24)}`)).status).toBe(403);
+    expect((await viewer.edit()).status).toBe(403);
   });
 });
 
@@ -305,7 +309,7 @@ describe("a folder stays open only while its opener still may open the page", ()
 
   test("what was opened to edit ends when its opener may edit no more; what they opened to look at goes on", async () => {
     const it = app("operator");
-    const edit = await opened(it, `/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${"c".repeat(24)}`);
+    const edit = (await it.post("/artifacts/edit-view", { ...at, channel: "c".repeat(24) })).body.src as string;
     const look = await opened(it);
     expect((await it.framed(edit, "")).status).toBe(200);
     it.person.role = "viewer";
@@ -345,13 +349,16 @@ describe("a folder stays open only while its opener still may open the page", ()
 
 describe("only as a frame", () => {
   test("Sec-Fetch-Dest: document gets 302 to the artifact's page; iframe gets the page; the file and turn previews too", async () => {
-    const { get } = app();
+    const { get, post, framed, raw } = app();
     const tab = await get("/preview/artifact?agent=nova&path=artifacts/shop/index.html", "document");
     expect(tab.status).toBe(302);
     expect(tab.headers.get("location")).toBe("/dashboard/artifacts/nova/artifacts/shop/index.html");
     expect((await get("/preview/artifact?agent=nova&path=artifacts/shop/index.html")).status).toBe(200);
-    const edit = await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${"c".repeat(24)}`, "document");
-    expect(edit.status).toBe(302);
+    // The page for editing has no address a link could send a tab to: its own is a folder's, which answers a frame.
+    const edit = (await post("/artifacts/edit-view", { ...at, channel: "c".repeat(24) })).body.src as string;
+    expect(edit).toStartWith(`${FOLDER_PATH}/`);
+    expect((await framed(edit, "")).status).toBe(200);
+    expect((await raw(edit, { "sec-fetch-dest": "document" })).status).toBe(404);
     const fileTab = await get("/preview/file?path=workspace/private/nova/notes/report.html", "empty");
     expect(fileTab.status).toBe(302);
     expect(fileTab.headers.get("location")).toStartWith("/dashboard/view?src=%2Fpreview%2Ffile");
@@ -366,11 +373,11 @@ describe("only as a frame", () => {
 
 describe("the page for editing", () => {
   test("only the engine's script runs, by a nonce, first in the document; meta refresh, base and a link that is no stylesheet of its own taken out", async () => {
-    const { get, post } = app();
+    const { post, edit } = app();
     writeFileSync(join(folder, "index.html"), PAGE.replace("<title>", '<link rel="preconnect" href="https://example.com"><link rel="stylesheet" href="https://example.com/x.css"><link rel="stylesheet" href="/dashboard/x.css"><title>'));
     await post("/artifacts/ids", at);
     const channel = "abc123".repeat(4);
-    const answer = await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${channel}`);
+    const answer = await edit({ channel });
     const html = await answer.text();
     const policy = answer.headers.get("content-security-policy")!;
     const nonce = /script-src 'nonce-([0-9a-f]{48})'/.exec(policy)?.[1];
@@ -387,17 +394,107 @@ describe("the page for editing", () => {
     // The page's own script is there, but without the nonce it does not run.
     expect(html).toContain("<script>document.title = 'ran'</script>");
     // A second load is another nonce.
-    const second = (await get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${channel}`)).headers.get("content-security-policy");
+    const second = (await edit({ channel })).headers.get("content-security-policy");
     expect(second).not.toBe(policy);
     // A channel that is not one is refused, and opens nothing.
-    const bad = await get('/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=x";alert(1)//');
-    expect(bad.status).toBe(400);
+    for (const bad of ['x";alert(1)//', "", 7, null]) expect((await edit({ channel: bad })).status, String(bad)).toBe(400);
+  });
+
+  test("shown as it was drawn when the person left it running: the screen that was left, and only the file's words to edit", async () => {
+    const { post, edit } = app();
+    await post("/artifacts/ids", at);
+    const [title, hours, total] = [element("h1"), element("p", 0), element("p", 2)];
+    const before = file();
+    // What a browser writes out after the page's script went to its second screen, counted a total, made a row, and
+    // copied a heading: the file's page is none of that.
+    const drawn = [
+      '<!doctype html><html data-nr-scroll="0,340"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=https://example.com/"><base href="https://example.com/"><title>Shop</title></head><body class="screen-two">',
+      `<h1 class="hero" hidden data-mid="${title.id}">Fresh   bread &amp; coffee</h1>`,
+      `<p data-mid="${hours.id}">Open <b>daily</b> from 7</p>`,
+      `<p data-computed="scripts/total.py" data-mid="${total.id}">Total: 97</p>`,
+      '<p data-mid="zzzzzz">A row a script made</p>',
+      `<h2 data-mid="${title.id}">Fresh   bread &amp; coffee</h2>`,
+      '<canvas data-nr-drawn="data:image/png;base64,AAAA"></canvas>',
+      "<script>document.title = 'ran'</script>",
+      "</body></html>",
+    ].join("\n");
+    const answer = await edit({ shown: drawn });
+    const html = await answer.text();
+    const nonce = /script-src 'nonce-([0-9a-f]{48})'/.exec(answer.headers.get("content-security-policy")!)?.[1];
+    expect(html).toStartWith(`<!doctype html>\n<script nonce="${nonce}">`);
+    // The screen that was left: what the script hid, the class it set, where it was scrolled to, what a canvas drew.
+    expect(html).toContain('<body class="screen-two">');
+    expect(html).toContain(`<h1 class="hero" hidden data-mid="${title.id}">`);
+    expect(html).toContain('data-nr-scroll="0,340"');
+    expect(html).toContain('data-nr-drawn="data:image/png;base64,AAAA"');
+    // Treated as the file is: nothing that sends the frame away, and the page's own script with no nonce.
+    expect(html).not.toContain("http-equiv");
+    expect(html).not.toContain("<base");
+    expect(html).toContain("<script>document.title = 'ran'</script>");
+    // Words that are the file's can be edited; words a script wrote, an element it made and a second one of an id cannot.
+    expect(html).toContain(`<p data-mid="${hours.id}">Open`);
+    expect(html).toContain(`data-mid="${total.id}" data-nr-scripted>Total: 97`);
+    expect(html).toContain('<p data-mid="zzzzzz" data-nr-scripted>');
+    expect(html).toContain(`<h2 data-mid="${title.id}" data-nr-scripted>`);
+    expect(html.match(/data-nr-scripted/g)).toHaveLength(3);
+
+    // An edit of a word on that screen changes that word in the file as it loads, and nothing a script did.
+    const saved = await post("/artifacts/edit", { ...at, edits: [{ id: hours.id, before: hours.words, after: ["Open ", " from 6"] }] });
+    expect(saved.status).toBe(200);
+    expect(file()).toBe(before.replace("</b> from 7", "</b> from 6"));
+    // The words a script wrote are not the file's: an edit that names them is refused, and the file stays.
+    const refused = await post("/artifacts/edit", { ...at, edits: [{ id: total.id, before: ["Total: 97"], after: ["Total: 100"] }] });
+    expect(refused.status).toBe(409);
+    expect(file()).toContain("Total: 42");
+    expect(file()).not.toContain("screen-two");
+  });
+
+  test("a drawn page is one page's, an opener's newest, and never past a page's size", async () => {
+    const { post, edit, framed } = app();
+    writeFileSync(join(folder, "second.html"), "<!doctype html><p>the second page</p>");
+    const first = (await post("/artifacts/edit-view", { ...at, channel: "c".repeat(24), shown: "<!doctype html><p>drawn once</p>" })).body.src as string;
+    expect(await (await framed(first, "")).text()).toContain("drawn once");
+    // Another page of the folder through the same address is the file's own.
+    expect(await (await framed(first.replace(/index\.html$/, "second.html"), "")).text()).toContain("the second page");
+    // Opened again, the older drawing is let go of: its address shows the file.
+    expect(await (await edit({ shown: "<!doctype html><p>drawn twice</p>" })).text()).toContain("drawn twice");
+    const again = await (await framed(first, "")).text();
+    expect(again).not.toContain("drawn once");
+    expect(again).toContain("Fresh   bread");
+    expect((await edit({ shown: "x".repeat(2 * 1024 * 1024 + 1) })).status).toBe(413);
+    expect((await edit({ shown: { html: "<p>x</p>" } })).status).toBe(400);
+    expect((await edit({ path: "artifacts/shop/missing.html" })).status).toBe(404);
+  });
+});
+
+describe("the page as it runs, with the dashboard's channel", () => {
+  const SHOP = "/preview/artifact?agent=nova&path=artifacts/shop/index.html";
+
+  test("the engine's script is first in it, with the channel and the page's own path; with no channel there is none", async () => {
+    const { get, framed } = app();
+    const channel = "abc123".repeat(4);
+    const page = await get(`${SHOP}&channel=${channel}`);
+    const html = await page.text();
+    expect(html).toStartWith(`<!doctype html>\n<script>(function(){var CH="${channel}",PG="index.html",MAX=${2 * 1024 * 1024};`);
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'unsafe-inline'");
+    // The page after it, whole.
+    expect(html).toContain("</script>\n\n<html><head>");
+    expect(html).toContain("<title>Shop</title>");
+    expect(await (await get(SHOP)).text()).not.toContain("var CH=");
+    for (const bad of ["x", 'x";alert(1)//', ""]) expect((await get(`${SHOP}&channel=${encodeURIComponent(bad)}`)).status, bad).toBe(400);
+
+    // Another page of the folder, reached by a link: its own path, written so that no name ends the script.
+    mkdirSync(join(folder, "more"));
+    writeFileSync(join(folder, "more", 'a<b"c.html'), "<p>deep</p>");
+    const to = (await framed(`${SHOP}&channel=${channel}`)).headers.get("location")!;
+    const deep = await (await framed(to.replace(/index\.html$/, `more/${encodeURIComponent('a<b"c.html')}`), "")).text();
+    expect(deep).toContain(String.raw`PG="more/a\u003cb\"c.html"`);
   });
 
   test("the server's table leaves a folder's answers their own policy and gives every preview the preview's", () => {
     expect(headersFor(`${FOLDER_PATH}/${"a".repeat(64)}/index.html`)["Content-Security-Policy"]).toBeUndefined();
     expect(headersFor(`${FOLDER_PATH}/${"a".repeat(64)}/index.html`)["X-Content-Type-Options"]).toBe("nosniff");
-    for (const path of ["/api/control/preview/artifact", "/api/control/preview/artifact/edit"]) expect(headersFor(path)["Content-Security-Policy"], path).toStartWith("sandbox allow-scripts;");
+    expect(headersFor("/api/control/preview/artifact")["Content-Security-Policy"]).toStartWith("sandbox allow-scripts;");
   });
 });
 

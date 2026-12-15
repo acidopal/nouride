@@ -31,10 +31,10 @@ import { randomHex, readUnder, type ReadOne, type ReadUnderWhy } from "@nouride/
 import { maskSecrets } from "@nouride/secrets";
 import { egressValues } from "@/commons/egress.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
-import { forEdit } from "./artifact-edit.ts";
+import { forEdit, withScript } from "./artifact-edit.ts";
 import type { ArtifactPlace } from "./artifact-place.ts";
 import { FILE_POLICY, folderSources, pagePolicy, type Served } from "./artifact-policy.ts";
-import { editScript } from "./artifact-script.ts";
+import { editScript, previewScript } from "./artifact-script.ts";
 import { HELPER_BEHIND } from "./plain.ts";
 import { asPage, PAGE, said } from "./routes/preview.ts";
 import { hidden } from "./routes/system-files.ts";
@@ -69,8 +69,10 @@ export interface Opened {
   still?: () => boolean;
   /** The values the secret store holds, hidden wherever a text file has one. */
   known: () => Record<string, string>;
-  /** For editing: the channel of the dashboard's page (`artifact-script.ts`). */
+  /** The channel of the dashboard's page (`artifact-script.ts`): what the engine's script in a page says goes there. */
   channel?: string;
+  /** For editing: one page of the folder as it was drawn when the person left it running, shown in place of the file. */
+  shown?: { name: string; html: string };
 }
 
 const TYPES: Record<string, string> = {
@@ -171,6 +173,8 @@ export function openFolder(opened: Opened, now = Date.now()): string {
     if (open.size < TICKETS_MAX) break;
     open.delete(ticket);
   }
+  // A drawn page is held in memory, and an opener's newest is the one they are looking at: the older ones go.
+  if (opened.shown) for (const one of open.values()) if (one.by === opened.by) delete one.shown;
   const ticket = randomHex(32);
   open.set(ticket, { ...opened, until: now + TICKET_MS, idle: now + IDLE_MS });
   return ticket;
@@ -202,13 +206,21 @@ function notRead(why: ReadUnderWhy, isPage: boolean): Response {
   return why === "refused" && helperBehindSaid() ? refused(503, HELPER_BEHIND) : refused(404, NOT_THERE);
 }
 
-/** A page of the folder, as it is served this way: under the policy of `how`, with the folder as its one source. */
-function page(opened: Opened, html: string, sources: readonly string[]): Response {
+/**
+ * A page of the folder (`name`, its path there), as it is served this way: under the policy of `how`, with the folder
+ * as its one source. Opened with a channel to run, it carries the engine's script that speaks to the dashboard's page.
+ */
+function page(opened: Opened, name: string, html: string, sources: readonly string[]): Response {
   const known = opened.known();
-  if (opened.how !== "edit") return new Response(asPage(hidden(html, known)), { headers: { ...PAGE, "Content-Security-Policy": pagePolicy(opened.how, sources) } });
+  if (opened.how !== "edit") {
+    const stored = hidden(html, known);
+    const served = opened.how === "preview" && opened.channel ? withScript(stored, previewScript(opened.channel, name, PAGE_MAX)) : stored;
+    return new Response(asPage(served), { headers: { ...PAGE, "Content-Security-Policy": pagePolicy(opened.how, sources) } });
+  }
   const nonce = randomHex(24);
   const masked = (words: string) => hidden(words, known) !== words;
-  const forEditing = forEdit(html, (rest) => `<script nonce="${nonce}">${editScript(opened.channel ?? "")}</script>\n${hidden(rest, known)}`, masked);
+  const shown = opened.shown?.name === name ? opened.shown.html : undefined;
+  const forEditing = forEdit(html, (rest) => `<script nonce="${nonce}">${editScript(opened.channel ?? "")}</script>\n${hidden(rest, known)}`, masked, shown);
   return new Response(forEditing, { headers: { ...PAGE, "Content-Security-Policy": pagePolicy("edit", sources, nonce) } });
 }
 
@@ -230,7 +242,7 @@ export async function serveFile(opened: Opened, rest: string, sources: readonly 
   if (isPage && dest !== undefined && dest !== "iframe") return refused(404, "This page is shown inside Nouride, not in a tab of its own.");
   const read = await opened.folder.read(parts, isPage ? PAGE_MAX : FILE_MAX);
   if ("why" in read) return notRead(read.why, isPage);
-  if (isPage) return page(opened, text(read.bytes), sources);
+  if (isPage) return page(opened, parts.join("/"), text(read.bytes), sources);
   // A stored secret by its value alone: a rule that knows a credential's shape would rewrite a library's own code.
   const words = /^text\/|json|svg/.test(type);
   const body = words ? maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }) : new Uint8Array(read.bytes);
