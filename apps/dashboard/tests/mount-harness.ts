@@ -273,6 +273,11 @@ const EMPTY: Record<string, unknown> = {
 };
 
 /** Per-test answers that win over `RESPONSES`, cleared after every test. */
+/** What the daemon answers 404 for where the thing asked is not there, unless a test says it is: a page that names no sources. */
+const NOT_THERE: Record<string, { error: string; plain: string }> = {
+  "/artifacts/sources": { error: "no sources", plain: "This artifact names no sources." },
+};
+
 /** `hold`: never answered — the page as it is while a request is on its way. */
 /** `type`: an answer that is a file, its `body` sent as it is under that type, where every other is JSON. */
 export const overrides: Record<string, { status: number; body: unknown; hold?: boolean; type?: string }> = {};
@@ -406,6 +411,8 @@ function install(): void {
         }),
       );
     }
+    const absent = NOT_THERE[bare];
+    if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
     const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);
     return Promise.resolve(
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),

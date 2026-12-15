@@ -66,9 +66,6 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "apps/cli/src/commands/access.ts": {
     ACCESS_CHANGES: "the verbs that change somebody's standing; own-cli-verbs.test.ts holds @nouride/policy's copy to it",
   },
-  "apps/dashboard/src/commons/components/artifacts/SourcesPanel.tsx": {
-    SourcesPanel: "the panel is drawn by the artifact's page, which mounts it beside the frame in the step after this one; until then only its test does",
-  },
   "apps/dashboard/src/commons/lib/shell-worker.ts": {
     forgetNewBuild: "whether a new build waits on a reload is module state; the mount harness clears it after each test",
   },

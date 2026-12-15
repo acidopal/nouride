@@ -195,6 +195,9 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
     }
   };
 
+  /** Sources' figure outlined on the page, in whichever load the frame is on; null takes the outline off. */
+  const outline = (source: string | null) => frame.current?.contentWindow?.postMessage({ nrArtifact: channel ?? previewChannel, kind: "outline", source }, "*");
+
   const src = editSrc ?? artifactFrame(agentId, previewAt, previewChannel);
-  return { frame, channel, src, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable };
+  return { frame, channel, src, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable, outline };
 }

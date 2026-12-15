@@ -8,7 +8,8 @@
  * clicks, links and scripts do nothing), where an element is picked to Ask about or to Edit words of (`use-editing.ts`);
  * what is asked is collected in the box of the conversation the page came from (`chat-draft.ts`), with a numbered pin on
  * each element. It loads again by itself when its file changes (`usePageVersion`), so a change asked for in the chat is
- * seen without a reload. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an
+ * seen without a reload. Where it names its sources, Sources opens them in the one panel beside the page (under it on a
+ * phone), and a calculation chosen there is outlined on the page itself. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an
  * id, so an edit names the element it changes.
  */
 
@@ -26,9 +27,11 @@ import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
 import { EditBar } from "./EditBar";
 import { PageChat } from "./PageChat";
+import { SourcesPanel } from "./SourcesPanel";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
+import { useSources } from "./use-sources";
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
   const { agentId, path } = at;
@@ -54,6 +57,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const chatShown = asks.rows.length > 0 && chatState === "minimized" ? "floating" : chatState;
   const unseen = useUnseen(from ?? "", chatted && chatState === "closed");
   const { about, ready, version, changedAt } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, editing: Boolean(editing.channel), onError: setError });
+  const sources = useSources(agentId, path, version);
+  /** The one panel beside the page: one of its kinds at a time, or none. */
+  const [side, setSide] = useState<"sources" | null>(null);
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
@@ -80,6 +86,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const actions: BarActions = {
     phone,
     setPhone,
+    // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
+    ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => setSide(side === "sources" ? null : "sources") } } : {}),
     ...(writer
       ? {
           mode: {
@@ -147,7 +155,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         ) : null}
       </div>
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
-      <div className="flex min-h-0 flex-1" data-side-row="">
+      <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")}>
           {ready ? (
             <iframe
@@ -169,6 +177,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
           )}
         </div>
         {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} /> : null}
+        {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
       </div>
     </div>
   );

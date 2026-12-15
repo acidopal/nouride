@@ -11,7 +11,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import type { ArtifactSources } from "@nouride/wire";
-import { answer, dom, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -275,4 +275,79 @@ test("a phone: the panel is a block under the page that scrolls inside itself, e
   for (const row of seen.rows) expect(row).toContain("min-h-14");
   // A wide table scrolls in its own box, never the page.
   expect(seen.table).toContain("overflow-x-auto");
+});
+
+/** What the frame's window was posted, from the page's side: the frame's own script is not run here. */
+function heardByFrame(frame: HTMLIFrameElement): Record<string, unknown>[] {
+  const heard: Record<string, unknown>[] = [];
+  (frame.contentWindow as unknown as { postMessage: (data: Record<string, unknown>) => void }).postMessage = (data) => void heard.push(data);
+  return heard;
+}
+
+test("on the artifact's page: Sources is in the bar with its count, opens the one panel beside the page, and a calculation chosen is outlined in the frame", async () => {
+  answer({ [SOURCES]: ok(GOOD), [`/artifacts/check?agent=nova&path=${encodeURIComponent(PAGE)}`]: ok({ ok: true, textElements: 3, findings: [], note: "0", plain: "" }) });
+  const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }) });
+  const seen = { label: "", pressed: [] as (string | null)[], row: "", outlined: [] as Record<string, unknown>[], channel: "", after: 0 };
+  await renderPage(`/artifacts/nova/${PAGE}`, async (host) => {
+    await eventually(() => host.querySelector("[data-sources]") !== null, 4_000, "Sources in the bar");
+    const button = () => host.querySelector("[data-sources]") as HTMLButtonElement;
+    seen.label = words(button());
+    seen.pressed.push(button().getAttribute("aria-pressed"));
+    expect(host.querySelector("[data-artifact-side]")).toBeNull();
+    const frame = host.querySelector("[data-artifact-frame]") as HTMLIFrameElement;
+    seen.channel = new URL(frame.getAttribute("src")!, "http://x").searchParams.get("channel")!;
+    seen.outlined = heardByFrame(frame);
+    button().click();
+    await eventually(() => host.querySelector("[data-artifact-side]") !== null, 2_000, "the panel");
+    seen.pressed.push(button().getAttribute("aria-pressed"));
+    // Beside the page in the same row, which stands as a column below a laptop's width.
+    seen.row = (host.querySelector("[data-side-row]") as HTMLElement).className;
+    expect((host.querySelector("[data-artifact-side]") as HTMLElement).parentElement).toBe(host.querySelector("[data-side-row]") as HTMLElement);
+    tab("Calculations").click();
+    await eventually(() => host.querySelector('[data-source-calculation="revenue"]') !== null, 2_000, "the calculations");
+    (host.querySelector('[data-source-calculation="revenue"] button') as HTMLButtonElement).click();
+    await eventually(() => seen.outlined.length === 1, 2_000, "the outline asked of the frame");
+    (host.querySelector("[data-artifact-side-close]") as HTMLButtonElement).click();
+    await eventually(() => host.querySelector("[data-artifact-side]") === null, 2_000, "the panel closed");
+    seen.pressed.push(button().getAttribute("aria-pressed"));
+    seen.after = seen.outlined.length;
+  });
+  record.restore();
+  expect(seen.label).toBe("Sources · 2");
+  expect(seen.pressed).toEqual(["false", "true", "false"]);
+  expect(seen.row).toContain("max-lg:flex-col");
+  expect(seen.channel).toMatch(/^[a-z0-9]{24}$/);
+  expect(seen.outlined[0]).toEqual({ nrArtifact: seen.channel, kind: "outline", source: "revenue" });
+  // Closed, the outline is taken off the page: the panel says so as it leaves.
+  expect(seen.outlined.at(-1)).toEqual({ nrArtifact: seen.channel, kind: "outline", source: null });
+  expect(seen.after).toBeGreaterThanOrEqual(2);
+});
+
+test("on the artifact's page: an artifact that names no sources has no Sources in the bar, and one whose file is wrong has it with no count", async () => {
+  const check = { [`/artifacts/check?agent=nova&path=${encodeURIComponent(PAGE)}`]: ok({ ok: true, textElements: 3, findings: [], note: "0", plain: "" }) };
+  answer({ ...check, [SOURCES]: { status: 404, body: { plain: "This artifact names no sources." } } });
+  let record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }) });
+  let none = true;
+  await renderPage(`/artifacts/nova/${PAGE}`, async (host) => {
+    await eventually(() => host.querySelector("[data-artifact-frame]") !== null, 4_000, "the frame");
+    await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "the bar settled");
+    none = host.querySelector("[data-sources]") === null;
+  });
+  record.restore();
+  expect(none).toBe(true);
+
+  answer({ ...check, [SOURCES]: ok({ files: [], calculations: [], problems: ["sources.json is not valid JSON."] }) });
+  record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }) });
+  let label = "";
+  let said = "";
+  await renderPage(`/artifacts/nova/${PAGE}`, async (host) => {
+    await eventually(() => host.querySelector("[data-sources]") !== null, 4_000, "Sources in the bar");
+    label = words(host.querySelector("[data-sources]") as HTMLElement);
+    (host.querySelector("[data-sources]") as HTMLButtonElement).click();
+    await eventually(() => host.querySelector("[data-source-problems]") !== null, 2_000, "the problem said");
+    said = words(host.querySelector("[data-source-problems]") as HTMLElement);
+  });
+  record.restore();
+  expect(label).toBe("Sources");
+  expect(said).toContain("sources.json is not valid JSON.");
 });
