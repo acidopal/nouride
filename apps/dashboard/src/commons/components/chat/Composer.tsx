@@ -20,6 +20,8 @@ import type { Room, SlashCommand } from "@nouride/wire";
 import type { Conversation } from "@/commons/hooks/use-conversation";
 import { AttachButton, AttachmentTray, type AttachedFile } from "@/commons/components/ui/FileDrop";
 import { ErrorNote } from "@/commons/components/ui/ui";
+import type { ChatAsks } from "@/commons/lib/chat-draft";
+import { AskRows } from "./AskRows.tsx";
 import { MentionMenu, type MentionCandidate } from "./MentionMenu.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
@@ -73,6 +75,8 @@ export interface ComposerProps {
    * pointed out it is an `Error`, which is the kind of guess a hand-copied prop type invites.
    */
   conversation: Pick<Conversation, "error" | "session" | "stop">;
+  /** The elements picked on a page, to go with this message: drawn over the box. */
+  asks?: ChatAsks | undefined;
 }
 
 export function Composer(props: ComposerProps) {
@@ -89,6 +93,7 @@ export function Composer(props: ComposerProps) {
     untaggedHint,
     attachments,
     conversation,
+    asks,
   } = props;
   const mentionMatches = props.mention.matches;
   const mentionActive = props.mention.active;
@@ -118,6 +123,8 @@ export function Composer(props: ComposerProps) {
         <ErrorNote error={conversation.error} />
 
         <AttachmentTray files={attachments.files} onRemove={attachments.remove} />
+
+        {asks && asks.rows.length > 0 ? <AskRows asks={asks} who={room ? undefined : agentName} /> : null}
 
         <div className="relative flex items-end gap-1 bg-base-200/60 border border-base-content/[0.12] focus-within:border-primary/50 focus-within:bg-base-100 focus-within:ring-4 focus-within:ring-primary/10 rounded-3xl p-2 sm:p-2.5 shadow-sm transition-all">
           <MentionMenu

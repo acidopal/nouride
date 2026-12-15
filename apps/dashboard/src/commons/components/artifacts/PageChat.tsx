@@ -28,7 +28,7 @@ import { MoveGrip } from "@/commons/components/floating-chat/MoveGrip";
 import { SHEET_GRAB, Sheet } from "@/commons/components/ui/Sheet";
 import { useChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useLaptop, useWide } from "@/commons/hooks/use-wide";
-import { useChatDraft } from "@/commons/lib/chat-draft";
+import { useChatAsks } from "@/commons/lib/chat-draft";
 import { cn } from "@/commons/lib/utils";
 import { PageChatMini } from "./PageChatMini";
 import { SideDivider } from "./SideDivider";
@@ -70,8 +70,8 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   const mini = useRef<HTMLDivElement>(null);
   useLiftsToasts(panel, shown === "floating" && !wide);
   useLiftsToasts(mini, shown === "minimized" && !wide);
-  /** What Share put in this conversation's box (`chat-draft.ts`). */
-  const draft = useChatDraft(from);
+  /** The elements picked on the page for this conversation's next message (`chat-draft.ts`). */
+  const asks = useChatAsks(from);
   /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */
   const box = useRef("");
   const page = (): OpenPage => ({ path: `${router.basepath.replace(/\/+$/, "")}${router.state.location.pathname}${router.state.location.searchStr}`, title });
@@ -102,7 +102,7 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
       readAs={`agent:${agentId}`}
       narrow
       box={box}
-      draft={draft}
+      asks={asks}
       onSession={() => {}}
       page={page}
       header={(now) => <Head now={now} look={chat.looks.get(now.agentId)} expanded={!floating} grip={floating ? grip : undefined} grab={!floating && !laptop} onState={onState} />}

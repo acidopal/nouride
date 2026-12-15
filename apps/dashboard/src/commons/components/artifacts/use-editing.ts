@@ -1,84 +1,200 @@
 /**
- * An artifact's edit session: the frame's address, its loads, and the changes its messages told (`ArtifactView`).
+ * An artifact's two loads of one frame, and the edit session on the second (`ArtifactView`).
  *
- * Edit loads the frame again for editing (`/preview/artifact/edit`): the page's own scripts do not run there, one
- * script of the engine's does, and each change it tells comes with the channel id this page put in the frame's address.
- * A message without it is dropped, and so is any while the page is not being edited. If the frame loads a second time
- * while editing (the page moved it), the edit session ends and it is loaded again. What to save, and for which agent
- * and file, is the page's own: the frame says only which element and what words.
+ * Preview loads the page as it is, with a channel of its own: the engine's small script there says which page of the
+ * folder is shown (`shown`) and, asked, sends that page's markup and scroll (`snapshot`). Edit asks for that snapshot
+ * (waiting a moment for it), has the daemon make the page for editing from it (`artifactEditView`, which answers the
+ * frame's address), and loads that with a channel of its own: the page's own scripts do not run there, one script of the
+ * engine's does, and each message it tells carries the channel this hook made. A message without it, or from another
+ * window, is dropped, and so is any while the page is not being edited. If the frame loads a second time while editing
+ * (the page moved it), the page is made for editing again and the changes not saved are dropped. What to save, and for
+ * which agent and file, is the page's own: the frame says only which element and what words.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/commons/lib/api";
 import { artifactFrame, type ArtifactEdit } from "@/commons/lib/api.artifacts";
 
 interface Pending extends ArtifactEdit {
   computed: string | null;
 }
 
-/** A channel id: 24 characters a frame cannot guess, made for each load for editing. */
+/** An element the person asked about, as the frame's script tells it. */
+export interface PickedAsk {
+  ref: string;
+  id: string | null;
+  tag: string;
+  words: string;
+}
+
+/** How long Edit waits for Preview's page to say what it shows, before it opens the page as the file has it. */
+const SNAPSHOT_MS = 700;
+
+/** A channel id: 24 characters a frame cannot guess, made for each load. */
 function newChannel(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return Array.from(bytes, (byte) => "abcdefghijklmnopqrstuvwxyz0123456789"[byte % 36]).join("");
 }
 
-/** The edit session: the frame's address, its loads, and the changes its messages told. */
-export function useEditing(agentId: string, path: string) {
+/** A page of the artifact's folder, as its script names it: relative, inside the folder. */
+const isPage = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length < 300 && !value.startsWith("/") && !value.split("/").includes("..");
+
+const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
+/** The page's path in the agent's folder, from the artifact's own and the page's name inside its folder. */
+const pagePath = (path: string, page: string) => `${folderOf(path)}/${page}`;
+
+export function useEditing(agentId: string, path: string, { onAsk, onError }: { onAsk: (ask: PickedAsk, page: string, channel: string) => void; onError: (error: unknown) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const [previewChannel] = useState(newChannel);
+  /** Where Preview's frame loads: the artifact's own page, then the page Edit was on. */
+  const [previewAt, setPreviewAt] = useState(path);
+  /** The page Preview is on, from its newest `shown`. */
+  const shown = useRef(path.slice(path.lastIndexOf("/") + 1));
   const [channel, setChannel] = useState<string | null>(null);
+  const [editSrc, setEditSrc] = useState<string | null>(null);
+  /** The page Edit is on, in the agent's folder. */
+  const [editPage, setEditPage] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const loads = useRef(0);
+  const alive = useRef(true);
   const [pending, setPending] = useState<Map<string, Pending>>(new Map());
   const [note, setNote] = useState<string | null>(null);
   const [computed, setComputed] = useState<string | null>(null);
   /** How many elements the frame's script made editable, once it says it started; null until then. */
   const [editable, setEditable] = useState<number | null>(null);
+  const asked = useRef(onAsk);
+  asked.current = onAsk;
+  const failed = useRef(onError);
+  failed.current = onError;
 
-  const begin = useCallback(() => {
-    loads.current = 0;
-    setEditable(null);
-    setPending(new Map());
-    setComputed(null);
-    setChannel(newChannel());
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
   }, []);
+
+  // Preview: which page it shows.
+  useEffect(() => {
+    if (channel) return;
+    const heard = (event: MessageEvent) => {
+      const data = event.data as { nrArtifact?: unknown; kind?: unknown; page?: unknown } | null;
+      if (event.source !== frame.current?.contentWindow || !data || data.nrArtifact !== previewChannel || data.kind !== "shown" || !isPage(data.page)) return;
+      shown.current = data.page;
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+  }, [channel, previewChannel]);
+
+  /** Preview's page markup and name, or null when it does not answer in time (a page too large says `html: null` itself). */
+  const snapshot = useCallback(
+    () =>
+      new Promise<{ page: string; html: string | null } | null>((resolve) => {
+        const win = frame.current?.contentWindow;
+        if (!win) return resolve(null);
+        const done = (value: { page: string; html: string | null } | null) => {
+          clearTimeout(timer);
+          window.removeEventListener("message", heard);
+          resolve(value);
+        };
+        const heard = (event: MessageEvent) => {
+          const data = event.data as { nrArtifact?: unknown; kind?: unknown; page?: unknown; html?: unknown } | null;
+          if (event.source !== win || !data || data.nrArtifact !== previewChannel || data.kind !== "snapshot" || !isPage(data.page)) return;
+          done({ page: data.page, html: typeof data.html === "string" ? data.html : null });
+        };
+        const timer = setTimeout(() => done(null), SNAPSHOT_MS);
+        window.addEventListener("message", heard);
+        win.postMessage({ nrArtifact: previewChannel, kind: "snapshot?" }, "*");
+      }),
+    [previewChannel],
+  );
+
+  /** The page at `at` made for editing, with a channel of its own, and the session started on it. */
+  const open = useCallback(
+    async (at: string, markup?: string) => {
+      const next = newChannel();
+      try {
+        const view = await api.artifactEditView({ agent: agentId, path: at, channel: next, ...(markup !== undefined ? { shown: markup } : {}) });
+        if (!alive.current) return;
+        loads.current = 0;
+        setEditable(null);
+        setPending(new Map());
+        setComputed(null);
+        setEditPage(at);
+        setEditSrc(view.src);
+        setChannel(next);
+      } catch (error) {
+        failed.current(error);
+      }
+    },
+    [agentId],
+  );
+
+  /** Edit: on the page Preview is on, as it shows it. */
+  const begin = useCallback(async () => {
+    if (opening) return;
+    setOpening(true);
+    setNote(null);
+    try {
+      const at = pagePath(path, shown.current);
+      await api.artifactIds({ agent: agentId, path: at }).catch(failed.current);
+      const seen = await snapshot();
+      await open(seen ? pagePath(path, seen.page) : at, seen?.html ?? undefined);
+    } finally {
+      if (alive.current) setOpening(false);
+    }
+  }, [agentId, opening, open, path, snapshot]);
+
+  /** Back to Preview, on the page Edit was on. */
   const end = useCallback(() => {
     loads.current = 0;
+    if (editPage) setPreviewAt(editPage);
     setEditable(null);
     setPending(new Map());
     setComputed(null);
+    setEditSrc(null);
+    setEditPage(null);
     setChannel(null);
-  }, []);
+  }, [editPage]);
 
   useEffect(() => {
     if (!channel) return;
     const heard = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
-      const data = event.data as { nrArtifact?: unknown; kind?: string; id?: string; before?: string[]; after?: string[]; computed?: string | null; script?: string };
-      if (!data || data.nrArtifact !== channel || typeof data.id !== "string" && data.kind !== "ready") return;
-      if (data.kind === "edit" && Array.isArray(data.before) && Array.isArray(data.after)) {
-        const { id, before, after } = data as Required<Pick<typeof data, "id" | "before" | "after">>;
+      const data = event.data as { nrArtifact?: unknown; kind?: string; id?: string | null; before?: string[]; after?: string[]; computed?: string | null; script?: string; count?: number; ref?: unknown; tag?: unknown; words?: unknown } | null;
+      if (!data || data.nrArtifact !== channel) return;
+      if (data.kind === "ask") {
+        if (typeof data.ref === "string" && /^r[0-9]+$/.test(data.ref) && typeof data.tag === "string" && typeof data.words === "string" && (typeof data.id === "string" || data.id === null) && editPage) {
+          asked.current({ ref: data.ref, id: data.id, tag: data.tag.slice(0, 40), words: data.words.slice(0, 80) }, editPage, channel);
+        }
+      } else if (data.kind === "ready") setEditable(typeof data.count === "number" ? data.count : 0);
+      else if (typeof data.id !== "string") return;
+      else if (data.kind === "edit" && Array.isArray(data.before) && Array.isArray(data.after)) {
+        const { id, before, after } = data as Required<Pick<typeof data, "id" | "before" | "after">> & { id: string };
         setPending((now) => {
           const next = new Map(now);
           if (JSON.stringify(before) === JSON.stringify(after)) next.delete(id);
           else next.set(id, { id, before, after, computed: typeof data.computed === "string" ? data.computed : null });
           return next;
         });
-      } else if (data.kind === "ready") setEditable(typeof (data as { count?: unknown }).count === "number" ? (data as { count: number }).count : 0);
-      else if (data.kind === "broken") setNote("Only words can be changed here: that change took part of the page with it, so it is not kept. Undo it, or Discard.");
+      } else if (data.kind === "broken") setNote("Only words can be changed here: that change took part of the page with it, so it is not kept. Undo it, or Discard.");
       else if (data.kind === "computed" && typeof data.script === "string") setComputed(data.script);
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
-  }, [channel]);
+  }, [channel, editPage]);
 
-  /** A second load while editing is the page moving itself: the session ends and the frame is loaded for editing again. */
+  /** A second load while editing is the page moving itself: the page is made for editing again. */
   const onLoad = () => {
-    if (!channel) return;
+    if (!channel || !editPage) return;
     loads.current += 1;
     if (loads.current > 1) {
       setNote("The page moved itself, so it was opened again for editing. Changes not saved were dropped.");
-      begin();
+      void open(editPage);
     }
   };
 
-  const src = artifactFrame(agentId, path, channel ?? undefined);
-  return { frame, channel, src, onLoad, begin, end, pending, note, setNote, computed, editable };
+  const src = editSrc ?? artifactFrame(agentId, previewAt, previewChannel);
+  return { frame, channel, src, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable };
 }

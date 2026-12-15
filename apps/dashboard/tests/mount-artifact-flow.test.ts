@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatTurn, TurnStep } from "@nouride/wire";
-import { answer, dom, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -31,10 +31,6 @@ const card = () => dom.document.querySelector("[data-artifact-card]") as unknown
 const view = () => dom.document.querySelector("[data-artifact-view]") as unknown as HTMLElement | null;
 const frame = () => (view()?.querySelector("iframe") ?? null) as HTMLIFrameElement | null;
 const press = (root: Element, selector: string) => (root.querySelector(selector) as HTMLElement).click();
-// By its title: the page's path in the person's own box was an engineer's word.
-const SHARE_ASK = 'Share the page "Pempek Cek Ayu" with someone outside the dashboard, with a link they can open.';
-/** The chat's box that holds `text`, wherever the conversation is drawn. */
-const boxHolding = (text: string) => ([...dom.document.querySelectorAll("textarea[data-composer]")] as unknown as HTMLTextAreaElement[]).find((box) => box.value === text) ?? null;
 
 describe("a reply whose step wrote a page", () => {
   test("carries the page's card: its title, made and when, and Open; another page keeps its own link", async () => {
@@ -165,12 +161,12 @@ describe("Open, beside the chat", () => {
       seen.at = `${app.location()} ${String(app.search().artifact)}`;
       seen.list = dom.document.querySelector('[role="region"][aria-label="Conversation"]') !== null && (dom.document.querySelector("aside, [data-chat-list]")?.className ?? "").split(" ").includes("hidden");
       seen.bar = [...view()!.querySelectorAll("[data-artifact-bar] button, [data-artifact-bar] a")].map((one) => one.getAttribute("aria-label") ?? one.textContent?.trim() ?? "");
-      // Looked at first: the page as it is, no edit marks until Edit words.
+      // Looked at first: the page as it is, running, in Preview.
       seen.frame = frame()!.getAttribute("data-artifact-frame") ?? "";
       seen.full = view()!.querySelector("[data-full-screen]")?.getAttribute("href") ?? "";
     });
     expect(seen.at).toBe("/chat/ses_1 nouva/artifacts/pempek/index.html");
-    expect(seen.bar).toEqual(["Desktop", "Phone", "Edit words", "Share", "Full screen", "Close"]);
+    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
   });
@@ -302,116 +298,26 @@ describe("full screen", () => {
     expect(seen.after).toContain("changed just now");
   });
 
-  test("on a phone, Share from the ⋯ menu writes its ask in the chat's box and puts the menu away, which stood over the page", async () => {
-    dom.happyDOM.setViewport({ width: 390, height: 844 });
-    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    const record = recordPosts();
-    const seen = { open: false, after: true, box: "" };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => Boolean(view()?.querySelector("[data-more]")), 3_000, "the menu's button");
-        press(view()!, "[data-more]");
-        await eventually(() => view()!.querySelector("[data-more-menu] [data-share]") !== null, 2_000, "the menu");
-        seen.open = true;
-        press(view()!.querySelector("[data-more-menu]")!, "[data-share]");
-        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the box");
-        seen.box = boxHolding(SHARE_ASK)!.value;
-        seen.after = view()!.querySelector("[data-more-menu]") !== null;
-      });
-    } finally {
-      record.restore();
-    }
-    expect(seen).toEqual({ open: true, after: false, box: SHARE_ASK });
-    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
-  });
-
-  test("while a turn of its conversation works, Edit words waits and says why; once it ends, it opens", async () => {
+  test("while a turn of its conversation works, Edit waits and says why; once it ends, it opens", async () => {
     // A coding CLI's turn went on minutes after the page showed its first change, and wrote it again over the words the
     // person had saved meanwhile.
     const running = { turn: { id: "turn_1", chatId: "c", startedAt: Date.now() - 5_000, steps: [] }, jobs: [] };
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok(running) });
     const seen = { disabled: false, reason: "", line: "", after: true };
     await renderPage(FULL, async () => {
-      const edit = () => view()?.querySelector<HTMLButtonElement>("[data-edit]") ?? null;
-      await eventually(() => edit()?.disabled === true && Boolean(edit()?.title), 3_000, "Edit words waiting");
+      const edit = () => view()?.querySelector<HTMLButtonElement>('[data-mode="edit"]') ?? null;
+      await eventually(() => edit()?.disabled === true && Boolean(edit()?.title), 3_000, "Edit waiting");
       seen.disabled = edit()!.disabled;
       seen.reason = edit()!.title;
       seen.line = view()!.querySelector("[data-artifact-bar]")?.textContent ?? "";
       answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: { ...running.turn, endedAt: Date.now() }, jobs: [] }) });
-      await eventually(() => edit()?.disabled === false, 5_000, "Edit words open again");
+      await eventually(() => edit()?.disabled === false, 5_000, "Edit open again");
       seen.after = edit()!.disabled;
     });
     expect(seen.disabled).toBe(true);
-    expect(seen.reason).toBe("Nouva is still working on this page: Edit words opens when it is done.");
+    expect(seen.reason).toBe("Nouva is still working on this page: Edit opens when it is done.");
     expect(seen.line).toContain("still working on it");
     expect(seen.after).toBe(false);
   });
 
-  test("on a phone, Edit words from the ⋯ menu puts the menu away too: it stood over the words to edit", async () => {
-    dom.happyDOM.setViewport({ width: 390, height: 844 });
-    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    const record = recordPosts();
-    const seen = { open: false, after: true, editing: false };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => Boolean(view()?.querySelector("[data-more]")), 3_000, "the menu's button");
-        press(view()!, "[data-more]");
-        await eventually(() => view()!.querySelector("[data-more-menu] [data-edit]") !== null, 2_000, "the menu");
-        seen.open = true;
-        press(view()!.querySelector("[data-more-menu]")!, "[data-edit]");
-        await eventually(() => view()!.querySelector("[data-more-menu]") === null, 2_000, "the menu put away");
-        seen.after = view()!.querySelector("[data-more-menu]") !== null;
-        // The press was Edit words' own: opened again, the menu offers the way out of editing.
-        press(view()!, "[data-more]");
-        await eventually(() => view()!.querySelector("[data-more-menu] [data-edit-done]") !== null, 2_000, "editing");
-        seen.editing = true;
-      });
-    } finally {
-      record.restore();
-    }
-    expect(seen).toEqual({ open: true, after: false, editing: true });
-  });
-
-  /**
-   * Share sent its ask the moment it was pressed, and the person had no say in its words: it is written in the chat's
-   * box now, as the dashboard's Ask buttons write theirs, and sent when the person sends it.
-   */
-  test("Share writes its ask in the box of the page's own conversation and sends nothing: full screen, the chat floats again to show it", async () => {
-    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    dom.localStorage.setItem("nouride-page-chat", JSON.stringify("closed"));
-    const record = recordPosts();
-    const seen = { closed: "", shown: "", box: "" };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => Boolean(view()?.querySelector("[data-share]")), 3_000, "Share");
-        seen.closed = dom.document.querySelector("[data-page-chat]") ? "drawn" : "closed";
-        press(view()!, "[data-share]");
-        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the box");
-        seen.shown = dom.document.querySelector("[data-page-chat]")?.getAttribute("data-page-chat") ?? "";
-        seen.box = boxHolding(SHARE_ASK)!.value;
-      });
-    } finally {
-      record.restore();
-    }
-    expect(seen).toEqual({ closed: "closed", shown: "floating", box: SHARE_ASK });
-    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
-  });
-
-  test("beside the chat on Chats, Share writes its ask in that conversation's box and sends nothing", async () => {
-    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
-    const record = recordPosts();
-    let box = "";
-    try {
-      await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async () => {
-        await eventually(() => Boolean(view()?.querySelector("[data-share]")), 3_000, "Share beside the chat");
-        press(view()!, "[data-share]");
-        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the conversation's box");
-        box = boxHolding(SHARE_ASK)!.value;
-      });
-    } finally {
-      record.restore();
-    }
-    expect(box).toBe(SHARE_ASK);
-    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
-  });
 });

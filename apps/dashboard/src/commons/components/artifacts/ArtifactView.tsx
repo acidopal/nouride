@@ -4,35 +4,31 @@
  * (`PageChat`), for whoever may write. Its page sat in a framed card with no way back and no chat (the first walk of
  * this flow).
  *
- * It opens to be looked at: the page as the agent wrote it, with no edit marks, until Edit words. It loads again by
- * itself when its file changes (`usePageVersion`), so a change asked for in the chat, or from the field, is seen
- * without a reload. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an id,
- * so an edit names the element it changes.
+ * It opens in Preview: the page as the agent wrote it, running, with no edit marks. Edit is the same page stopped (its
+ * clicks, links and scripts do nothing), where an element is picked to Ask about or to Edit words of (`use-editing.ts`);
+ * what is asked is collected in the box of the conversation the page came from (`chat-draft.ts`), with a numbered pin on
+ * each element. It loads again by itself when its file changes (`usePageVersion`), so a change asked for in the chat is
+ * seen without a reload. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an
+ * id, so an edit names the element it changes.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
-import { putInChat } from "@/commons/lib/chat-draft";
+import { useChatAsks } from "@/commons/lib/chat-draft";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useToast } from "@/commons/components/ui/toast";
 import { cn } from "@/commons/lib/utils";
 import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
+import { EditBar } from "./EditBar";
 import { PageChat } from "./PageChat";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
-
-/**
- * What Share writes in the box of the conversation the page came from, for the person to send: the agent's
- * `share-preview` skill does the rest. The page by its title: a file's path in their own box was an engineer's word, and
- * the agent knows its pages by title as well as by path.
- */
-const shareAsk = (title: string) => `Share the page "${title}" with someone outside the dashboard, with a link they can open.`;
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
   const { agentId, path } = at;
@@ -43,11 +39,19 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const [error, setError] = useState<unknown>(null);
   /** A person's words a save refused: the frame shows the page as it is now, and these beside it. */
   const [lost, setLost] = useState<string[]>([]);
-  const editing = useEditing(agentId, path);
+  const asks = useChatAsks(from);
   const chatted = mode === "full" && Boolean(from) && writer;
   const [chatState, setChatState] = usePageChatState();
-  // While its words are edited the chat stands minimized, out of the words' way, and comes back as it was after.
-  const chatShown = editing.channel && chatState !== "closed" ? "minimized" : chatState;
+  const editing = useEditing(agentId, path, {
+    onError: setError,
+    // In the box, not sent: the chat beside the page, or over it full screen, shown to take it.
+    onAsk: (ask, page, channel) => {
+      asks.add({ ...ask, page, channel, note: "" });
+      if (chatted && chatState !== "expanded") setChatState("floating");
+    },
+  });
+  // The minimized field has no rows: with elements picked, the chat stands as the panel, whose box takes them.
+  const chatShown = asks.rows.length > 0 && chatState === "minimized" ? "floating" : chatState;
   const unseen = useUnseen(from ?? "", chatted && chatState === "closed");
   const { about, ready, version, changedAt } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, editing: Boolean(editing.channel), onError: setError });
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
@@ -55,10 +59,10 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const who = agentName ?? agentId;
   // While its conversation's turn works on it, the person's words wait: saved meanwhile, the turn wrote over them.
   const working = useTurnRunning(from ?? "", writer && !editing.channel);
-  const waits = working ? `${who} is still working on this page: Edit words opens when it is done.` : undefined;
+  const waits = working ? `${who} is still working on this page: Edit opens when it is done.` : undefined;
 
   const save = useMutation({
-    mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path, edits }),
+    mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path: editing.editPage ?? path, edits }),
     onSuccess: (done) => {
       toast.success(done.plain);
       setLost([]);
@@ -77,18 +81,25 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     phone,
     setPhone,
     ...(writer
-      ? { edit: editing.channel ? { label: changes.length > 0 ? "Discard" : "Done", onPress: editing.end, editing: true } : { label: "Edit words", onPress: editing.begin, disabled: !ready || working, editing: false, ...(waits ? { reason: waits } : {}) } }
-      : {}),
-    ...(from && writer
       ? {
-          // In the box, not sent, as an Ask button's: the chat beside the page, or over it full screen, shown to take it.
-          share: () => {
-            putInChat(from, shareAsk(title));
-            if (mode === "full" && chatState !== "expanded") setChatState("floating");
+          mode: {
+            editing: Boolean(editing.channel),
+            onSelect: (edit: boolean) => (edit ? void editing.begin() : editing.end()),
+            ...(waits ? { editOff: waits } : !ready || working || editing.opening ? { editOff: true as const } : {}),
+            ...(changes.length > 0 ? { previewOff: "Save or discard your changes first." } : {}),
           },
         }
       : {}),
   };
+
+  // The pins on the page: one for each row picked on this load of it, numbered by the list's order. A row from another
+  // load (kept across a reload) has no element here, and keeps its number.
+  const refs = asks.rows.map((row) => (row.channel === editing.channel ? row.ref : ""));
+  const pinned = refs.join(",");
+  useEffect(() => {
+    if (!editing.channel || editing.editable === null) return;
+    editing.frame.current?.contentWindow?.postMessage({ nrArtifact: editing.channel, kind: "pins", refs: pinned ? pinned.split(",") : [] }, "*");
+  }, [editing.channel, editing.editable, editing.frame, pinned]);
 
   return (
     <div className={cn("flex min-h-0 flex-col bg-base-100", mode === "full" ? "h-dvh" : "h-full border-l border-base-content/[0.08]")} data-artifact-view={mode} data-artifact-path={path}>
@@ -106,27 +117,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         />
       )}
       {editing.channel ? (
-        <div className="shrink-0 space-y-2 bg-base-200/50 px-3 py-2 text-sm" data-edit-bar>
-          <p className="text-base-content/75" data-edit-ready={editing.editable ?? undefined}>
-            {editing.editable === null ? "Opening it for editing…" : editing.editable === 0 ? "Nothing on this page can be edited here: it has no words of its own outside its scripts." : "Press a word on the page to change it. Only words change here: never a picture, a link or the layout."}
-          </p>
-          {editing.computed ? (
-            <p className="rounded-lg border border-warning/40 bg-warning/10 px-2 py-1 text-base-content" data-computed-note>
-              This figure comes from <code className="font-mono">{editing.computed}</code>. Changing it here changes the words on the page, not the data. To change the data, ask {who} to run the script again.
-            </p>
-          ) : null}
-          {editing.note ? <p className="text-base-content/75">{editing.note}</p> : null}
-          {changes.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base-content/75" data-changes={changes.length}>
-                {changes.length === 1 ? "1 change" : `${changes.length} changes`}
-              </span>
-              <button type="button" className="btn btn-primary btn-sm min-h-11 rounded-full sm:min-h-8" disabled={save.isPending} onClick={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} data-save>
-                Save
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <EditBar who={who} editable={editing.editable} computed={editing.computed} note={editing.note} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
       ) : null}
       <div className="shrink-0 px-3 empty:hidden">
         <ErrorNote error={error} />
@@ -166,6 +157,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
               onLoad={editing.onLoad}
               title={`Artifact ${title}`}
               sandbox="allow-scripts"
+              // The frame holds no cookie or storage of the dashboard's, whatever origin the page is served from.
+              {...{ credentialless: "" }}
               referrerPolicy="no-referrer"
               data-artifact-frame={editing.channel ? "edit" : "view"}
               data-version={version}

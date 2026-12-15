@@ -1,35 +1,72 @@
 /**
- * A message put in a conversation's box by a button beside it (an artifact's Share), for the person to read, change
- * and send: never sent from here, as the dashboard's Ask buttons put theirs in the floating chat (`floating-chat.ts`).
- * Share sent its ask at once, and the person had no say in its words. Kept by the conversation's id until a box of
- * that conversation takes it (`useDraft`): beside the page on Chats, or over it full screen, wherever it is drawn.
+ * What a conversation's box keeps for its next message besides the text: the elements of a page picked in Edit to ask
+ * about (`useChatAsks`), which go with that message as one list (`askText`). They are kept in this browser by the
+ * conversation's id, so a reload keeps them and another conversation's box does not show them; the page's pins follow
+ * them (`ArtifactView`). Nothing here is sent: the box sends, once.
  */
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useMemo } from "react";
+import { useKept } from "@/commons/hooks/use-kept";
 
-const drafts = new Map<string, string>();
-const listeners = new Set<() => void>();
-
-function changed(): void {
-  for (const listener of listeners) listener();
+/** One element picked on a page, with the person's note for it. `channel` names the load of the page that gave `ref`. */
+export interface AskRow {
+  ref: string;
+  channel: string;
+  /** The page it is on, in the agent's folder. */
+  page: string;
+  /** Its `data-mid`, where the file has one for it. */
+  id: string | null;
+  tag: string;
+  words: string;
+  note: string;
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
+export interface ChatAsks {
+  rows: AskRow[];
+  add: (row: AskRow) => void;
+  setNote: (row: AskRow, note: string) => void;
+  remove: (row: AskRow) => void;
+  clear: () => void;
 }
 
-/** Put `text` in the box of conversation `sessionId`, in place of what it held, once it is drawn. */
-export function putInChat(sessionId: string, text: string): void {
-  drafts.set(sessionId, text);
-  changed();
+const NO_ROWS: AskRow[] = [];
+const TEXT_KEYS = ["ref", "channel", "page", "tag", "words", "note"];
+const isRows = (value: unknown): value is AskRow[] =>
+  Array.isArray(value) &&
+  value.every((row: Record<string, unknown> | null) => typeof row === "object" && row !== null && TEXT_KEYS.every((key) => typeof row[key] === "string") && (typeof row.id === "string" || row.id === null));
+const same = (a: AskRow, b: AskRow) => a.ref === b.ref && a.channel === b.channel;
+
+/** The elements picked for a conversation's next message, kept for it in this browser. */
+export function useChatAsks(sessionId: string | undefined): ChatAsks {
+  const [rows, setRows] = useKept<AskRow[]>(`nouride-page-asks:${sessionId ?? ""}`, NO_ROWS, isRows);
+  return useMemo(
+    () => ({
+      rows,
+      add: (row) => {
+        if (sessionId) setRows((was) => (was.some((one) => same(one, row)) ? was : [...was, row]));
+      },
+      setNote: (row, note) => setRows((was) => was.map((one) => (same(one, row) ? { ...one, note } : one))),
+      remove: (row) => setRows((was) => was.filter((one) => !same(one, row))),
+      clear: () => setRows(NO_ROWS),
+    }),
+    [rows, setRows, sessionId],
+  );
 }
 
-/** What a box of this conversation is to take, and how it lets go of it: `Conversation`'s `draft`. */
-export function useChatDraft(sessionId: string | undefined): { text: string | undefined; onTaken: () => void } {
-  const text = useSyncExternalStore(subscribe, () => (sessionId ? drafts.get(sessionId) : undefined), () => undefined);
-  const onTaken = useCallback(() => {
-    if (sessionId && drafts.delete(sessionId)) changed();
-  }, [sessionId]);
-  return { text, onTaken };
+/**
+ * The message the list goes in, for any agent to read: the general note, then each element by its number (its pin's), its
+ * kind, its first words, its `data-mid` and the person's note, under the page it is on (again where the page changes).
+ */
+export function askText(rows: AskRow[], general: string): string {
+  const lines: string[] = [];
+  let page = "";
+  rows.forEach((row, index) => {
+    if (row.page !== page) {
+      page = row.page;
+      lines.push(`${index > 0 ? "\n" : ""}On the page ${page}:`);
+    }
+    const note = row.note.trim();
+    lines.push(`${index + 1}. ${row.tag}${row.words ? ` "${row.words}"` : ""}${row.id ? ` (data-mid ${row.id})` : ""}${note ? `: ${note}` : ""}`);
+  });
+  return [general.trim(), lines.join("\n")].filter(Boolean).join("\n\n");
 }

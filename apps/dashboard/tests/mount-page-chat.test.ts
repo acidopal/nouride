@@ -151,25 +151,30 @@ describe("its states", () => {
     expect(after).toBe("floating");
   });
 
-  test("while words are edited it stands minimized, out of their way, and comes back after; closed, it stays closed", async () => {
+  test("editing leaves it as the person had it: floating stays floating, and closed stays closed", async () => {
     answer({ ...AT_REST, "/artifacts/ids": ok({ ok: true, given: 4, note: "4", plain: "" }) });
+    const record = recordPosts({ "/artifacts/edit-view": ok({ src: "/api/control/preview/artifact/edit?x=1" }) });
     const seen: string[] = [];
-    await renderPage(FULL, async () => {
-      await floating();
-      await eventually(() => dom.document.querySelector("[data-edit]:not([disabled])") !== null, 3_000, "Edit words");
-      press("[data-edit]");
-      await eventually(() => shownAs() === "minimized", 2_000, "minimized while editing");
-      seen.push(shownAs());
-      press("[data-edit-done]");
-      await eventually(() => shownAs() === "floating", 2_000, "back after");
-      seen.push(shownAs());
-      press("[data-page-chat-close]");
-      await eventually(() => chatButton() !== null, 2_000, "closed");
-      press("[data-edit]");
-      await eventually(() => dom.document.querySelector("[data-edit-done]") !== null, 2_000, "editing");
-      seen.push(shownAs());
-    });
-    expect(seen).toEqual(["minimized", "floating", "none"]);
+    try {
+      await renderPage(FULL, async () => {
+        await floating();
+        await eventually(() => dom.document.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
+        press('[data-mode="edit"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "editing");
+        seen.push(shownAs());
+        press('[data-mode="preview"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 2_000, "Preview again");
+        seen.push(shownAs());
+        press("[data-page-chat-close]");
+        await eventually(() => chatButton() !== null, 2_000, "closed");
+        press('[data-mode="edit"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "editing again");
+        seen.push(shownAs());
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual(["floating", "floating", "none"]);
   });
 });
 

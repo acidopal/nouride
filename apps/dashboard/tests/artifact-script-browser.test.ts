@@ -1,0 +1,195 @@
+/**
+ * The engine's edit script (`artifact-script.ts`) in a real browser, in a frame under a parent that records what the
+ * frame says, as the dashboard receives it: one outline and one bar however many elements are hovered, Ask's message,
+ * Edit words only where the file's words are the element's, pins numbered by the parent's list, a message from another
+ * window or channel ignored, and a page's own link and form that go nowhere. Runs only where a browser is given
+ * (`NOURIDE_TEST_BROWSER_DIR`: a folder with `node_modules/playwright`, and `NOURIDE_TEST_CHROMIUM`: its executable),
+ * as the skills' own page checks do; the script's text and the dashboard's side run everywhere.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { editScript } from "../../engine/src/modules/web/control/artifact-script.ts";
+
+const BROWSER = process.env.NOURIDE_TEST_BROWSER_DIR;
+const CHROMIUM = process.env.NOURIDE_TEST_CHROMIUM;
+const CHANNEL = "abc123".repeat(4);
+
+// Room between the elements: the bar stands under the one picked, over whatever is there.
+const PAGE = [
+  '<style>main>*{display:block;margin:0 0 64px}</style>',
+  '<main data-mid="m1"><h1 data-mid="t1">Kopi  Senja</h1>',
+  '<p data-mid="p1" data-nr-masked>secret words</p>',
+  '<p data-mid="p2" data-nr-scripted>from a script</p>',
+  '<div id="plain">no id here   with   spaces</div>',
+  '<a id="link" href="https://example.invalid/away">go</a>',
+  '<form id="form" action="https://example.invalid/post"><button id="send" type="submit">Send</button></form></main>',
+].join("");
+
+/** What the test uses of Playwright, which is not a dependency of this repository: it is lent by the folder named above. */
+interface Locator {
+  hover: () => Promise<void>;
+  click: () => Promise<void>;
+  tap: () => Promise<void>;
+  dispatchEvent: (type: string) => Promise<void>;
+  fill: (text: string) => Promise<void>;
+  count: () => Promise<number>;
+  allTextContents: () => Promise<string[]>;
+  evaluateAll: <T>(run: (list: Element[]) => T) => Promise<T>;
+}
+interface Frame {
+  locator: (selector: string) => Locator;
+  getByRole: (role: string, options: { name: string }) => Locator;
+  url: () => string;
+}
+interface Tab {
+  setContent: (html: string) => Promise<void>;
+  evaluate: <A, R>(run: (arg: A) => R, arg?: A) => Promise<R>;
+  waitForFunction: (run: () => boolean) => Promise<unknown>;
+  waitForTimeout: (ms: number) => Promise<void>;
+  $: (selector: string) => Promise<{ contentFrame: () => Promise<Frame | null> } | null>;
+}
+interface Browser {
+  newContext: (options: Record<string, unknown>) => Promise<{ newPage: () => Promise<Tab> }>;
+  close: () => Promise<void>;
+}
+
+interface Page {
+  frame: Frame;
+  tab: Tab;
+  told: () => Promise<Record<string, unknown>[]>;
+  say: (data: unknown) => Promise<void>;
+  count: (what: "outline" | "bar" | "pin") => Promise<number>;
+}
+
+describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_DIR, NOURIDE_TEST_CHROMIUM)", () => {
+  let browser: Browser;
+
+  beforeAll(async () => {
+    const { chromium } = (await import(join(BROWSER!, "node_modules", "playwright", "index.mjs"))) as { chromium: { launch: (options: Record<string, unknown>) => Promise<Browser> } };
+    browser = await chromium.launch({ executablePath: CHROMIUM!, args: ["--no-sandbox"] });
+  });
+  afterAll(async () => void (await browser?.close()));
+
+  /** The page in a frame (its own script as the engine serves it first in the document), under a parent that records messages. */
+  async function open(touch = false): Promise<Page> {
+    const context = await browser.newContext({ hasTouch: touch, isMobile: touch, viewport: { width: 800, height: 600 } });
+    const page = await context.newPage();
+    await page.setContent('<iframe id="f" style="width:760px;height:560px;border:0"></iframe><iframe id="other" srcdoc=""></iframe>');
+    await page.evaluate(() => {
+      (window as unknown as { told: unknown[] }).told = [];
+      window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
+    });
+    const html = `<!doctype html><script>${editScript(CHANNEL)}</script><body>${PAGE}</body>`;
+    await page.evaluate((srcdoc) => ((document.getElementById("f") as HTMLIFrameElement).srcdoc = srcdoc), html);
+    await page.waitForFunction(() => (window as unknown as { told: { kind: string }[] }).told.some((message) => message.kind === "ready"));
+    const frame = (await (await page.$("#f"))!.contentFrame())!;
+    return {
+      frame,
+      tab: page,
+      told: () => page.evaluate(() => (window as unknown as { told: Record<string, unknown>[] }).told),
+      say: (data) => page.evaluate((message) => void (document.getElementById("f") as HTMLIFrameElement).contentWindow!.postMessage(message, "*"), data),
+      count: (what) => frame.locator(`[data-nr-${what}]`).count(),
+    };
+  }
+
+  /** The asks the parent has heard, once `n` have come: a message crosses the frame a moment after the press. */
+  async function asks(page: Page, n = 1) {
+    for (let waited = 0; waited < 2_000; waited += 25) {
+      const heard = (await page.told()).filter((message) => message.kind === "ask");
+      if (heard.length >= n) return heard;
+      await page.tab.waitForTimeout(25);
+    }
+    return (await page.told()).filter((message) => message.kind === "ask");
+  }
+
+  test("one outline and one bar however many elements are hovered, and none before", async () => {
+    const page = await open();
+    expect([await page.count("outline"), await page.count("bar")]).toEqual([0, 0]);
+    await page.frame.locator("#plain").hover();
+    await page.frame.locator("h1").hover();
+    await page.frame.locator("#plain").hover();
+    expect([await page.count("outline"), await page.count("bar")]).toEqual([1, 1]);
+  });
+
+  test("Ask tells the dashboard the element; Edit words is offered only for words the file holds", async () => {
+    const page = await open();
+    await page.frame.locator("h1").hover();
+    expect(await page.frame.locator("[data-nr-bar] button").allTextContents()).toEqual(["Ask", "Edit words"]);
+    await page.frame.getByRole("button", { name: "Ask" }).click();
+    expect((await asks(page, 1))[0]).toMatchObject({ kind: "ask", nrArtifact: CHANNEL, id: "t1", tag: "h1", words: "Kopi Senja" });
+    for (const selector of ["#plain", "p[data-nr-masked]", "p[data-nr-scripted]"]) {
+      await page.frame.locator(selector).hover();
+      expect(await page.frame.locator("[data-nr-bar] button").allTextContents(), selector).toEqual(["Ask"]);
+    }
+    await page.frame.locator("#plain").hover();
+    await page.frame.getByRole("button", { name: "Ask" }).click();
+    expect((await asks(page, 2))[1]).toMatchObject({ id: null, tag: "div", words: "no id here with spaces" });
+  });
+
+  test("Edit words makes the element editable and tells its change", async () => {
+    const page = await open();
+    await page.frame.locator("h1").hover();
+    await page.frame.getByRole("button", { name: "Edit words" }).click();
+    await page.frame.locator("h1").fill("Kopi Baru");
+    await page.frame.locator("#plain").hover();
+    expect((await page.told()).find((message) => message.kind === "edit")).toMatchObject({ id: "t1", after: ["Kopi Baru"] });
+  });
+
+  test("pins by the parent's list, renumbered; another window's or channel's message ignored", async () => {
+    const page = await open();
+    for (const selector of ["h1", "#plain"]) {
+      await page.frame.locator(selector).hover();
+      await page.frame.getByRole("button", { name: "Ask" }).click();
+    }
+    const [first, second] = (await asks(page, 2)).map((message) => message.ref);
+    await page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [first, second] });
+    expect(await page.frame.locator("[data-nr-pin]").allTextContents()).toEqual(["1", "2"]);
+    await page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [second] });
+    expect(await page.frame.locator("[data-nr-pin]").allTextContents()).toEqual(["1"]);
+    await page.say({ nrArtifact: "z".repeat(24), kind: "pins", refs: [] });
+    expect(await page.count("pin")).toBe(1);
+    // From a window that is not the frame's parent: the sibling frame says it.
+    await page.tab.evaluate(() => {
+      const target = (document.getElementById("f") as HTMLIFrameElement).contentWindow!;
+      const other = (document.getElementById("other") as HTMLIFrameElement).contentWindow as unknown as { eval: (code: string) => void };
+      (other as unknown as { __t: Window }).__t = target;
+      other.eval(`__t.postMessage({ nrArtifact: "${"abc123".repeat(4)}", kind: "pins", refs: [] }, "*")`);
+    });
+    await page.tab.waitForTimeout(100);
+    expect(await page.count("pin")).toBe(1);
+  });
+
+  test("the page's own link and form go nowhere, and the bar's button is the script's", async () => {
+    const page = await open();
+    const before = page.frame.url();
+    // Pressed as the page's own script would press them: the bar, drawn under the element picked, may cover a real pointer's way.
+    await page.frame.locator("#link").dispatchEvent("click");
+    await page.frame.locator("#send").dispatchEvent("click");
+    await page.tab.waitForTimeout(150);
+    expect(page.frame.url()).toBe(before);
+    expect(await page.frame.locator("#plain").count()).toBe(1);
+    expect((await page.told()).some((message) => message.kind === "ask")).toBe(false);
+    await page.frame.getByRole("button", { name: "Ask" }).click();
+    expect((await asks(page, 1))[0]).toMatchObject({ tag: "button" });
+  });
+
+  test("on a touch screen a tap picks and the bar's buttons are at least 44px high", async () => {
+    const page = await open(true);
+    await page.frame.locator("h1").tap();
+    const heights = await page.frame.locator("[data-nr-bar] button").evaluateAll((list) => list.map((one) => one.getBoundingClientRect().height));
+    expect(heights).toHaveLength(2);
+    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe("the script's text", () => {
+  test("has the channel written in, takes the browser's functions from the prototypes, and refuses a channel that is not one", () => {
+    const script = editScript(CHANNEL);
+    expect(script).toStartWith(`(function(){var CH="${CHANNEL}";`);
+    expect(script).toContain("Object.getOwnPropertyDescriptor(o,k).get");
+    for (const bad of ['x";alert(1)//', "short", "A".repeat(24), ""]) expect(() => editScript(bad)).toThrow("not a channel id");
+    // Nothing of the page, or a channel, can end the script early: the only text outside its own is the channel.
+    expect(script.replace(CHANNEL, "")).not.toContain("</script");
+  });
+});
