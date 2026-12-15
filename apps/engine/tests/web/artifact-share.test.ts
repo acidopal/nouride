@@ -405,6 +405,84 @@ describe("a guest opens a link", () => {
   });
 });
 
+describe("a guest reads the sources, and writes nothing", () => {
+  const orders = `item,total\n${Array.from({ length: 25 }, (_, i) => `bread ${i + 1},${i + 3}`).join("\n")}\n`;
+  const sources = {
+    files: [
+      { path: "data/orders.csv", rows: 25, columns: ["item", "total"] },
+      { path: "data/menu.json", rows: 2, columns: ["name"] },
+      { path: "data/lost.csv", rows: 9, columns: ["a"] },
+    ],
+    calculations: [
+      { id: "revenue", name: "Revenue <script>alert(1)</script>", from: "data/orders.csv", rows: 25, result: "Rp 375", how: "SELECT SUM(total) FROM orders\n-- </pre><img src=x onerror=alert(2)>" },
+      { id: "average", name: "Average", uses: ["revenue"], result: "Rp 15", how: "Revenue / 25" },
+    ],
+  };
+  const write = () => {
+    writeFileSync(join(folder, "data/orders.csv"), orders);
+    writeFileSync(join(folder, "data/menu.json"), JSON.stringify([{ name: "Bread <b>bold</b>" }, { name: "Butter" }]));
+    writeFileSync(join(folder, "sources.json"), JSON.stringify(sources));
+  };
+  const panel = (html: string) => /<details class="src">[\s\S]*<\/details><\/header>/.exec(html)?.[0] ?? "";
+
+  test("the files with the artifact's own numbers and a file's first rows, the calculations with how each is worked out; all of it text", async () => {
+    const it = setup();
+    write();
+    const id = await it.made();
+    // What the guest reads is the copy's: the artifact's later words are not in it.
+    writeFileSync(join(folder, "sources.json"), JSON.stringify({ files: [], calculations: [{ id: "later", name: "Written later", result: "0", how: "x" }] }));
+    const answer = await it.open(`${GUEST_PATH}/${id}`);
+    const html = await answer.text();
+    const shown = panel(html);
+    expect(shown).toStartWith('<details class="src"><summary>Sources · 3</summary><div class="panel">');
+    expect(shown).not.toContain("Written later");
+    expect(shown).toContain("<b>data/orders.csv</b><span>25 rows · 2 columns · ");
+    expect(shown).toContain("<th>item</th><th>total</th>");
+    expect(shown).toContain("<td>bread 1</td><td>3</td>");
+    expect(shown).toContain("<td>bread 20</td><td>22</td>");
+    expect(shown).not.toContain("bread 21");
+    expect(shown).toContain("The first 20 of 25 rows.");
+    expect(shown).toContain("<td>Bread &lt;b&gt;bold&lt;/b&gt;</td>");
+    expect(shown).toContain("2 rows.");
+    // A file named and not there is said, never an empty table.
+    expect(shown).toContain('<div class="entry"><b>data/lost.csv</b><span>9 rows · 1 column</span><span class="wrong">Named, but not in this copy.</span></div>');
+    expect(shown).toContain("data/lost.csv is named, but it is not in the artifact");
+    expect(shown).toContain("<b>Revenue &lt;script&gt;alert(1)&lt;/script&gt;</b><span>Rp 375</span>");
+    expect(shown).toContain('<p class="note">From data/orders.csv · 25 rows</p><pre>SELECT SUM(total) FROM orders\n-- &lt;/pre&gt;&lt;img src=x onerror=alert(2)&gt;</pre>');
+    expect(shown).toContain('<p class="note">Uses revenue</p><pre>Revenue / 25</pre>');
+    // Nothing in it runs, loads or sends: no script, no picture, no form, no link, and one frame on the page.
+    expect(html).not.toMatch(/<script|<img|<form|<a |<input|<button|<[^>]* on[a-z]+=/);
+    expect(html.match(/<iframe/g)).toHaveLength(1);
+    expect(answer.headers.get("content-security-policy")).toContain("script-src 'none'");
+  });
+
+  test("an artifact that names no sources has no Sources; one whose file is wrong has it, with what is wrong", async () => {
+    const it = setup();
+    const none = await it.made();
+    expect(await (await it.open(`${GUEST_PATH}/${none}`)).text()).not.toContain('<details class="src">');
+    writeFileSync(join(folder, "sources.json"), "{ not json");
+    const wrong = panel(await (await it.open(`${GUEST_PATH}/${await it.made()}`)).text());
+    expect(wrong).toStartWith('<details class="src"><summary>Sources</summary>');
+    expect(wrong).toContain('<ul class="wrong"><li>sources.json is not valid JSON.</li></ul>');
+    expect(wrong).toContain("No data files are listed.");
+  });
+
+  test("a large file's rows are not read for the page, and a link with a password shows no sources before it", async () => {
+    const it = setup();
+    write();
+    writeFileSync(join(folder, "data/orders.csv"), `item,total\n${"bread,3\n".repeat(140_000)}`);
+    const id = await it.made({ password: "bread-and-butter" });
+    const asked = await (await it.open(`${GUEST_PATH}/${id}`)).text();
+    expect(asked).not.toContain('<details class="src">');
+    expect(asked).not.toContain("orders.csv");
+    const cookie = (await it.give(id, "bread-and-butter")).headers.get("set-cookie")!.split(";")[0]!;
+    const shown = panel(await (await it.open(`${GUEST_PATH}/${id}`, { cookie })).text());
+    expect(shown).toContain("<b>data/orders.csv</b>");
+    expect(shown).toContain("Too large to show its rows here.");
+    expect(shown).not.toContain("<td>bread</td>");
+  });
+});
+
 describe("a link that is not there", () => {
   test("unknown, ended, revoked and of an agent that was removed: one answer, the same in status, words and headers, with no cookie", async () => {
     const it = setup();

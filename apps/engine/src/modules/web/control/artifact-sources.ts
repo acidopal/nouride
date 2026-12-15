@@ -9,7 +9,7 @@
 import { statFile } from "@nouride/runtime";
 import type { ArtifactCalculation, ArtifactSourceFile, ArtifactSources } from "@nouride/wire";
 import type { ArtifactPlace } from "./artifact-place.ts";
-import { agentFolder } from "./artifact-folder.ts";
+import { agentFolder, type Folder } from "./artifact-folder.ts";
 
 type Placed = Extract<ArtifactPlace, { ok: true }>;
 
@@ -32,8 +32,8 @@ export function dataPath(path: string): string | null {
 }
 
 /** `sources.json`'s text: nothing where the artifact names none; or why it could not be read. */
-async function sourcesText(place: Placed): Promise<{ text: string } | { missing: true } | { problem: string }> {
-  const read = await agentFolder(place).read([SOURCES_FILE], SOURCES_MAX);
+async function sourcesText(folder: Folder): Promise<{ text: string } | { missing: true } | { problem: string }> {
+  const read = await folder.read([SOURCES_FILE], SOURCES_MAX);
   if ("bytes" in read) return { text: new TextDecoder("utf-8", { fatal: false }).decode(read.bytes) };
   if (read.why === "too-large") return { problem: `${SOURCES_FILE} is larger than 1 MB: it lists figures, so it is not read.` };
   if (read.why === "missing") return { missing: true };
@@ -107,13 +107,20 @@ function readShape(text: string): { files: Omit<ArtifactSourceFile, "bytes" | "t
   return { files, calculations, problems };
 }
 
-/** The sources of a page: the shape, and each listed file looked for in the folder. Null where it names none. */
-export async function readSources(place: Placed, mask: (words: string) => string): Promise<ArtifactSources | null> {
-  const found = await sourcesText(place);
+/** The sources of a page in an agent's folder. Null where it names none. */
+export function readSources(place: Placed, mask: (words: string) => string): Promise<ArtifactSources | null> {
+  return sourcesOf(agentFolder(place), (path) => statFile([place.under, place.folder, path].filter(Boolean).join("/"))?.size ?? 0, mask);
+}
+
+/**
+ * The sources a folder names: the shape, and each listed file looked for in it. `sizeOf` says a file's size by its path
+ * in the folder. Null where the folder names none.
+ */
+export async function sourcesOf(folder: Folder, sizeOf: (path: string) => number, mask: (words: string) => string): Promise<ArtifactSources | null> {
+  const found = await sourcesText(folder);
   if ("missing" in found) return null;
   if ("problem" in found) return { files: [], calculations: [], problems: [found.problem] };
   const shape = readShape(found.text);
-  const folder = agentFolder(place);
   const problems = [...shape.problems];
   // Asked for with room for nothing: a file that is there says it is too large, and only one that is not says so.
   const files = await Promise.all(
@@ -121,7 +128,7 @@ export async function readSources(place: Placed, mask: (words: string) => string
       const read = await folder.read(one.path.split("/"), 0);
       const there = "bytes" in read || read.why === "too-large";
       if (!there) problems.push(`${one.path} is named, but it is not in the artifact's folder.`);
-      const size = there ? (statFile([place.under, place.folder, one.path].filter(Boolean).join("/"))?.size ?? 0) : 0;
+      const size = there ? sizeOf(one.path) : 0;
       return { ...one, columns: one.columns.map(mask), bytes: size, there };
     }),
   );

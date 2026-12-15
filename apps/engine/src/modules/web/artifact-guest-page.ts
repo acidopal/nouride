@@ -11,8 +11,8 @@
 /** Where guest links are. */
 export const GUEST_PATH = "/s/artifacts";
 
-const text = (words: string, most = 160): string =>
-  [...words.replace(/[\u0000-\u001f\u007f]/g, " ")]
+export const text = (words: string, most = 160, lines = false): string =>
+  [...words.replace(lines ? /[\u0000-\u0009\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g, " ")]
     .slice(0, most)
     .join("")
     .replace(/&/g, "&amp;")
@@ -24,7 +24,7 @@ const text = (words: string, most = 160): string =>
 const STYLE = [
   "*{box-sizing:border-box}html,body{height:100%;margin:0}",
   "body{display:flex;flex-direction:column;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f4f1;color:#1f1b16}",
-  ".band{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e1da}",
+  ".band{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 16px;background:#fff;border-bottom:1px solid #e6e1da}",
   ".band strong{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
   ".band span{color:#6b645c;font-size:13px}",
   "iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}",
@@ -33,6 +33,18 @@ const STYLE = [
   "input{width:100%;min-height:44px;padding:8px 12px;border:1px solid #cfc8bf;border-radius:10px;font:inherit}",
   "button{margin-top:12px;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:#1f1b16;color:#fff;font:inherit;font-weight:600}",
   ".wrong{color:#b42318;font-weight:600}",
+  // Sources: a pill in the band; open, a panel over the page's right side from the band's own lower edge down
+  // (however many lines the band takes), or over the page's lower part on a phone.
+  ".src{margin-left:auto}.src>summary{list-style:none;cursor:pointer;display:flex;align-items:center;min-height:32px;padding:0 14px;border:1px solid #cfc8bf;border-radius:999px;font-weight:600;font-size:13px}",
+  ".src>summary::-webkit-details-marker{display:none}.src[open]>summary{background:#1f1b16;border-color:#1f1b16;color:#fff}",
+  ".panel{position:absolute;z-index:1;right:0;top:100%;height:calc(100dvh - 100%);width:min(26rem,100vw);overflow:auto;padding:12px 16px 24px;background:#fff;border-left:1px solid #e6e1da;font-size:13px}",
+  ".panel h2{font-size:13px;margin:16px 0 6px}.panel .note{color:#6b645c;margin:6px 0}.panel ul{margin:6px 0;padding-left:18px}",
+  ".panel details,.panel .entry{border:1px solid #e6e1da;border-radius:12px;margin:0 0 6px;padding:0 12px}.panel .entry{padding:10px 12px}",
+  ".panel details>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;min-height:44px;padding:6px 0}.panel summary span,.panel .entry span{color:#6b645c;display:block}",
+  ".panel pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f4f1;border-radius:10px;padding:10px;margin:0 0 12px;font:12.5px/1.5 ui-monospace,monospace}",
+  ".table{overflow:auto;max-height:16rem;margin-bottom:6px}.panel table{border-collapse:collapse;font-size:12px}.panel th,.panel td{border-bottom:1px solid #e6e1da;padding:4px 8px;text-align:left;white-space:nowrap}",
+  "@media (pointer:coarse){.src>summary{min-height:44px}}",
+  "@media (max-width:720px){.panel{position:fixed;left:0;top:auto;bottom:0;width:100%;height:60dvh;border-left:0;border-top:1px solid #e6e1da}}",
 ].join("");
 
 const page = (nonce: string, title: string, body: string) =>
@@ -41,9 +53,13 @@ const page = (nonce: string, title: string, body: string) =>
 /** A day as a guest reads it, in UTC: `22 Dec 2026`. */
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-/** The page around a shared artifact. `frame` is the address of the artifact's page in this visit. */
-export function shellPage(input: { nonce: string; title: string; expiresAt: number; frame: string }): string {
-  const band = `<header class="band"><strong>${text(input.title)}</strong><span>A page an AI agent made, shared with Nouride. This link ends ${text(dayOf(input.expiresAt))}.</span></header>`;
+/**
+ * The page around a shared artifact. `frame` is the address of the artifact's page in this visit; `sources` is its
+ * Sources as markup made here (`artifact-guest-sources.ts`), read only, where the artifact names any.
+ */
+export function shellPage(input: { nonce: string; title: string; expiresAt: number; frame: string; sources?: { html: string; files: number } }): string {
+  const sources = input.sources ? `<details class="src"><summary>Sources${input.sources.files > 0 ? ` · ${input.sources.files}` : ""}</summary><div class="panel">${input.sources.html}</div></details>` : "";
+  const band = `<header class="band"><strong>${text(input.title)}</strong><span>A page an AI agent made, shared with Nouride. This link ends ${text(dayOf(input.expiresAt))}.</span>${sources}</header>`;
   return page(input.nonce, input.title, `${band}<iframe sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" title="${text(input.title)}" src="${text(input.frame, 400)}"></iframe>`);
 }
 

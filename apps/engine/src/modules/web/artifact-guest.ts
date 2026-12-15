@@ -23,6 +23,7 @@ import type { Context, Hono } from "hono";
 import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readBytesSync, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
+import { guestSources } from "./artifact-guest-sources.ts";
 import { folderSources } from "./control/artifact-policy.ts";
 import { restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
 import type { ArtifactShares, ShareRow } from "./control/artifact-share.store.ts";
@@ -149,11 +150,23 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     }
   };
 
-  const shell = (c: Context, row: ShareRow, visit: string) => {
+  // A copy never changes, so its Sources are made once: kept for the links opened last, and made again after.
+  const sourcesKept = new Map<string, { html: string; files: number } | null>();
+  const sourcesFor = async (row: ShareRow) => {
+    if (sourcesKept.has(row.id)) return sourcesKept.get(row.id) ?? null;
+    const dir = deps.shares.copyDir(row.id);
+    const made = await guestSources(copyFolder(dir), (path) => statFile(join(dir, path))?.size ?? 0).catch(() => null);
+    if (sourcesKept.size >= 50) sourcesKept.clear();
+    sourcesKept.set(row.id, made);
+    return made;
+  };
+
+  const shell = async (c: Context, row: ShareRow, visit: string) => {
     const nonce = randomHex(16);
     const prefix = `${GUEST_PATH}/${row.id}/${visit}/`;
     const name = row.path.split("/").at(-1)!;
-    const html = shellPage({ nonce, title: row.title, expiresAt: row.expiresAt, frame: `${prefix}${encodeURIComponent(name)}` });
+    const sources = await sourcesFor(row);
+    const html = shellPage({ nonce, title: row.title, expiresAt: row.expiresAt, frame: `${prefix}${encodeURIComponent(name)}`, ...(sources ? { sources } : {}) });
     return new Response(html, { headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, folderSources(c.req.raw, deps.publicUrl(), prefix), false) } });
   };
   const asks = (id: string, wrong: boolean, status: 200 | 403) => {
