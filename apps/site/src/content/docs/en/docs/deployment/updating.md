@@ -99,36 +99,49 @@ does. A person at a terminal is watching it themselves and needs nothing extra; 
 explicitly.
 :::
 
-## What root installed follows the update
+## Run the installer once as root
 
-The installer puts a few things in place as root that an update, which runs as the service account,
-may never write: the helper that runs each agent's commands as its own user (`nouride-run`) with its
-two units, Nouride's own unit, the `nouride` launcher and, where you turned them on, the system
-packages' service. Through 0.8.64 they stayed at whichever release last ran the installer, and after
-some updates you had to run it again as root.
+**Who needs this:** an install that updated from 0.8.64 or earlier. Home on the dashboard shows
+"Something to look at" with this command, and so does `nouride doctor`.
 
-From 0.8.65 they follow the update by themselves. Every release carries them in `run/`, with a list
-signed by a key the helper holds. Once the new version has proved itself (the same proof as in the
-next section), the daemon asks the helper to install that set. The helper checks the signature and
-every file, writes the units before its own binary, and takes nothing from a release older than the
-one installed. A command an agent is running goes on through it, and Nouride's own unit applies from
-its next start.
+**What to run** (the free edition):
 
-- **Coming from 0.8.64 or earlier, run the installer once more, as root, after you update.** The
-  helper you have is from before it could do this. Until then `nouride doctor`, the dashboard's Home
-  and `nouride update` each say so. After that one run, no update needs root again.
-- **`nouride doctor` says where things stand:** "what root installed (the root helper, the units) is release 0.8.65's", or what is
-  behind and why. While an update is still on probation it says the helper will bring it up. A set the
-  helper refuses, a file changed since the release signed it for instance, is said with the helper's
-  reason, and the installer is the way out.
-- **Change a unit with a drop-in, never by editing it.** `systemctl edit nouride` writes a drop-in,
-  which nothing rewrites. An edit to the unit itself is replaced at Nouride's next start, as the
-  installer always replaced it; the copy from before is kept in `/var/lib/nouride-run/previous/`.
-- **Going back leaves them in place.** `nouride update --rollback` and the start guard put the build
-  back, not what root installed: the newer helper and units serve the older version too.
+```bash
+curl -fsSL @@INSTALL_URL@@ | sudo sh
+```
 
-A Box and a container have nothing to do here. A Box's daemon is root and keeps its own helper and
-unit current, and a container's image is the whole install.
+That is all. It keeps your settings, your agents and everything in `.nouride/`, takes the newest
+release if one is out, and restarts Nouride. You do this once: later updates take care of it themselves.
+
+**On the Pro edition** (the dashboard shows "Pro" next to the version), the public command would
+put the free edition in its place. Run this instead, in the folder that holds the Pro tarball of the
+version you run (`nouride-pro-linux-x64.tar.gz`, or `-arm64`) with its `CHECKSUMS-pro` and
+`CHECKSUMS-pro.sig`:
+
+```bash
+curl -fsSL @@INSTALL_URL@@ -o install.sh
+sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
+```
+
+**Check it worked:** the warning is gone from Home, and `nouride doctor` says "what root installed
+(the root helper, the units) is release" followed by your version.
+
+### Why it is needed
+
+An update runs as Nouride's own user, so it cannot change the few files that root owns: the helper
+that runs each agent's commands as that agent's own user, and the systemd service files. Up to
+0.8.64 only the installer updated them. From 0.8.65 the helper updates them after every update, but
+the helper you have is older than that, so the installer has to put the new one in place once.
+
+### Good to know
+
+- **Change a service file with a drop-in** (`systemctl edit nouride`), not by editing the file:
+  Nouride writes the file again at its next start, and keeps the one it replaced in
+  `/var/lib/nouride-run/previous/`.
+- **A rollback leaves these files as they are.** `nouride update --rollback` puts the older
+  Nouride back; the newer helper works with it.
+- **A Box and a container have nothing to do here.** A Box keeps its own up to date, and a container's
+  image is the whole install.
 
 ## If the new version does not come up
 

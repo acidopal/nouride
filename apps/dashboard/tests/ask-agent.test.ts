@@ -96,7 +96,7 @@ describe("Ask Nouva to set it up", () => {
         await eventually(() => boxIn(card())?.getAttribute("placeholder") === "Message Nix…", 3_000, "Nix's chat");
         // A screenshot pasted into Nix's box, and not sent.
         const paste = new (dom as unknown as typeof globalThis).Event("paste", { bubbles: true, cancelable: true });
-        Object.defineProperty(paste, "clipboardData", { value: { files: [new File([new Uint8Array(4)], "shot.png", { type: "image/png" })] } });
+        Object.defineProperty(paste, "clipboardData", { value: { files: [new File([new Uint8Array(4)], "shot.png", { type: "image/png" })], getData: () => "" } });
         boxIn(card())!.dispatchEvent(paste);
         await eventually(() => (card()?.textContent ?? "").includes("shot.png"), 3_000, "the file attached");
         ask(host)!.click();

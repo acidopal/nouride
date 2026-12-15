@@ -24,6 +24,8 @@ import { MentionMenu, type MentionCandidate } from "./MentionMenu.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
 import { fitTextarea } from "@/commons/lib/fit-textarea";
+import { pastedAsFile } from "@/commons/lib/pasted-text";
+
 
 /** One completion menu, from the composer's point of view. */
 export interface MenuState<T> {
@@ -236,8 +238,9 @@ export function Composer(props: ComposerProps) {
             }}
             onPaste={(e) => {
               // A screenshot on the clipboard is the most common attachment there is, and the
-              // browser offers it here as a file. Text pastes are left alone.
-              const pasted = [...e.clipboardData.files];
+              // browser offers it here as a file. A long text paste becomes one too (`pastedAsFile`).
+              const long = pastedAsFile(e.clipboardData.getData("text/plain"), attachments.files.length + 1);
+              const pasted = [...e.clipboardData.files, ...(long ? [long] : [])];
               if (pasted.length > 0) {
                 e.preventDefault();
                 attachments.add(pasted);

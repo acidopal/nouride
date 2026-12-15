@@ -36,6 +36,28 @@ describe("an agent at work", () => {
     expect(seen.refolded).toBe(true);
   });
 
+  // Each poll after the first asks for the steps after its cursor: read as the whole list again, the line counted the
+  // turn's steps twice by the second poll, which a slow machine reached before the line was read.
+  test("polled again and again, the line still counts the turn's three steps", async () => {
+    let polls = 0;
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      if (String(typeof input === "string" ? input : (input as Request).url).includes("/sessions/ses_1/live")) polls++;
+      return (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    let text: string | null = null;
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        const line = () => host.querySelector<HTMLButtonElement>("button[aria-controls][aria-expanded]");
+        await eventually(() => line() !== null && polls >= 3, 5_000, "three polls of the live turn");
+        text = line()!.textContent;
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(text).toMatch(/· 3 steps · /);
+  });
+
   const calls = Array.from({ length: 9 }, (_, i) => [
     { seq: 10 + i * 2, at: 0, kind: "tool", text: `read file-${i}.ts`, callId: `r${i}`, name: "read", ms: 0 },
     { seq: 11 + i * 2, at: 0, kind: "tool_done", text: "read ok", callId: `r${i}`, name: "read", ms: 40 },

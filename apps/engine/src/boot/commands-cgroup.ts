@@ -9,6 +9,7 @@ import { readSystem, type CommandIsolation } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { atOnceBy, machineAtBoot, machineWords, systemWords, type Machine } from "@/commons/machine.ts";
 import { detectSupervisor } from "@/service/supervisor.ts";
+import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 
 const log = createLogger("daemon");
 
@@ -26,7 +27,7 @@ export function reportCommandIsolation(commands: CommandIsolation): void {
   } else if (commands.systemd) {
     log.warn("agents' commands share the daemon's memory: one that eats it slows the daemon with it", {
       reason: commands.reason,
-      hint: "re-run install.sh to rewrite the unit; `nouride service diff` shows what changes",
+      hint: `${RERUN_INSTALLER} It rewrites the unit; \`nouride service diff\` shows what changes.`,
     });
   } else {
     log.debug("agents' commands run beside the daemon", { reason: commands.reason });

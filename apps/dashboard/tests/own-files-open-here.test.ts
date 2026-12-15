@@ -28,6 +28,7 @@ const OUTSIDE: Record<string, [count: number, what: string]> = {
   "commons/components/providers/KeyHints.tsx": [1, "where a provider hands out its keys"],
   "commons/components/ui/markdown/Picture.tsx": [1, "a picture an agent's text names on the web"],
   "commons/components/ui/markdown/inline.tsx": [2, "a link an agent wrote to the web, as a link and as an address in code"],
+  "modules/home/components/BoxStatus.tsx": [1, "the docs page a daemon warning on Home points to, on nouride.com"],
   "modules/automations/components/Reach.tsx": [1, "the manual"],
   "modules/box/components/LocalCard.tsx": [1, "this box by its name on the local network"],
   "modules/box/index.page.tsx": [2, "the box's own pages at Nouverse"],

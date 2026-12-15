@@ -25,7 +25,7 @@ import { AgentReply } from "@/commons/components/chat/AgentReply";
 import { AskAnswers } from "@/commons/components/chat/AskAnswers";
 import { ChoiceQuestion } from "@/commons/components/chat/ChoiceQuestion";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
-import { TaggedText } from "@/commons/components/chat/AgentTag";
+import { TaggedText, TagsInMarkdown } from "@/commons/components/chat/AgentTag";
 import { useToast } from "@/commons/components/ui/toast";
 import { showEdit } from "@/commons/hooks/use-page-follows";
 
@@ -54,8 +54,11 @@ export function UserBubble({
       )}
       {text && (
         // Mist, not the brand blue: the blue is for signals and actions, and a message is neither (the Nouverse design rules).
-        <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-xs bg-secondary/20 text-base-content px-4 py-3 text-sm shadow-xs font-normal leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-          <TaggedText text={text} />
+        // Markdown as an agent's answer is, so what a person writes as a list or code reads as one; tags stay tags.
+        <div className="min-w-0 max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-xs bg-secondary/20 text-base-content px-4 py-3 text-sm shadow-xs font-normal leading-relaxed [overflow-wrap:anywhere]">
+          <TagsInMarkdown>
+            <Markdown source={text} />
+          </TagsInMarkdown>
         </div>
       )}
       {edited && <EditedMark />}

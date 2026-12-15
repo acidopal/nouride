@@ -9,7 +9,8 @@ import { Forward } from "lucide-react";
 import type { RoomMessage } from "@nouride/wire";
 import { PersonAvatar } from "@/commons/components/chat/Avatars";
 import { FACE_GAP } from "@/commons/components/chat/AgentReply";
-import { TaggedText } from "@/commons/components/chat/AgentTag";
+import { TagsInMarkdown } from "@/commons/components/chat/AgentTag";
+import { Markdown } from "@/commons/components/ui/Markdown";
 
 export function PersonMessage({
   name,
@@ -38,8 +39,10 @@ export function PersonMessage({
         {forwarded ? <ForwardedMark /> : null}
         {files}
         {text ? (
-          <div className="max-w-full rounded-2xl rounded-tl-xs border border-base-content/[0.06] bg-base-200/70 px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-base-content [overflow-wrap:anywhere]">
-            <TaggedText text={text} />
+          <div className="min-w-0 max-w-full rounded-2xl rounded-tl-xs border border-base-content/[0.06] bg-base-200/70 px-4 py-2.5 text-sm leading-relaxed text-base-content [overflow-wrap:anywhere]">
+            <TagsInMarkdown>
+              <Markdown source={text} />
+            </TagsInMarkdown>
           </div>
         ) : null}
         {children}

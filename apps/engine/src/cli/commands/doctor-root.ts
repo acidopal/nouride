@@ -15,6 +15,7 @@
 
 import { factsOf, LAUNCHER_TEMPLATE, renderTemplate } from "@nouride/isolation";
 import type { Check } from "@/cli/commands/doctor-checks.ts";
+import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 import { compareInstalledUnit, staleSizes } from "@/service/drift.ts";
 import { PROCD_READS, PROCD_SCRIPT, procdScriptDue } from "@/service/procd.ts";
 
@@ -52,15 +53,15 @@ export function rootWrittenChecks(input: {
       level: "warn",
       message: `service unit: written by an older version (${named.slice(0, 4).join(", ")}${named.length > 4 ? ` and ${named.length - 4} more` : ""} differ from this one's)`,
       hint: drift.privileged
-        ? "It is rewritten after the next confirmed update; re-run install.sh to do it now. `nouride service diff` shows each line."
-        : "Re-run install.sh once to rewrite it. It leaves .nouride/ alone. `nouride service diff` shows each line.",
+        ? `It is rewritten after the next confirmed update. To do it now: ${RERUN_INSTALLER} \`nouride service diff\` shows each line.`
+        : `${RERUN_INSTALLER} It rewrites the unit and leaves .nouride/ alone. \`nouride service diff\` shows each line.`,
     });
   }
   if (!input.judged && input.launcher !== null && launcherBehind(input.launcher)) {
-    checks.push({ level: "warn", message: "CLI: /usr/local/bin/nouride was written by an older version", hint: "Re-run install.sh once to rewrite it. It leaves .nouride/ alone." });
+    checks.push({ level: "warn", message: "CLI: /usr/local/bin/nouride was written by an older version", hint: `${RERUN_INSTALLER} It rewrites the launcher and leaves .nouride/ alone.` });
   }
   for (const note of input.unit === null ? [] : staleSizes(input.unit, input.measured)) {
-    checks.push({ level: "warn", message: `service unit: ${note}`, hint: "Re-run install.sh once: it measures this machine again and writes the unit for it. It leaves .nouride/ alone." });
+    checks.push({ level: "warn", message: `service unit: ${note}`, hint: `${RERUN_INSTALLER} It measures this machine again, writes the unit for it, and leaves .nouride/ alone.` });
   }
   return checks;
 }

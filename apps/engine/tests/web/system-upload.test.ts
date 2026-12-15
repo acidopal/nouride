@@ -227,7 +227,7 @@ describe("a body that ends badly", () => {
       const answer = await upload("workspace/shared/reports", "old-helper.txt", "x");
       expect(answer.status).toBe(503);
       expect(String(answer.body.plain)).toContain("helper on this server is older than Nouride itself");
-      expect(String(answer.body.error)).toContain("Re-run install.sh as root");
+      expect(String(answer.body.error)).toContain("Run the installer once as root.");
     } finally {
       noteHelperBehind(null);
     }

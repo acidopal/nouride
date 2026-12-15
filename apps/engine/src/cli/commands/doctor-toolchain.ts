@@ -10,6 +10,7 @@ import { binProblems, binReport } from "@/modules/toolchain/bin-report.ts";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { binDirFor } from "@/modules/toolchain/facts.ts";
 import { venvVersion } from "@/modules/toolchain/python.ts";
+import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 
 type Check = { level: "ok" | "warn" | "bad"; message: string; hint?: string };
 
@@ -80,7 +81,7 @@ export async function toolchainChecks(dataDir: string): Promise<Check[]> {
     checks.push({
       level: "warn",
       message: `CLI: ${launcher} is a link to ${join(install, "nouride")}, so root running \`nouride\` runs a file the service account can change`,
-      hint: "Re-run install.sh once: it replaces the link with a launcher that runs the CLI as the service account. .nouride/ is left alone.",
+      hint: `${RERUN_INSTALLER} It replaces the link with a launcher that runs the CLI as the service account, and leaves .nouride/ alone.`,
     });
   }
   return checks;
