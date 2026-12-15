@@ -510,12 +510,13 @@ describe("connecting at boot", () => {
   });
 
   test("a server slower than the wait does not hold boot, and its tools join once it is ready", async () => {
-    const { manager } = timed({ slow: 150, quick: 5 }, { connectWaitMs: 40 });
-    const started = Date.now();
+    const { manager, seen } = timed({ slow: 150, quick: 5 }, { connectWaitMs: 40 });
 
     await manager.connectAll([agentWith("nouva", "quick", "slow")]);
 
-    expect(Date.now() - started).toBeLessThan(120);
+    // Boot went on with the slow server's handshake still at work: said by the handshake itself, not by the clock,
+    // which a busy machine runs past any bound set between the wait and the server.
+    expect(seen.running).toBe(1);
     expect([...manager.toolsFor("nouva").keys()]).toEqual(["quick__ping"]);
     await sleep(180);
     expect([...manager.toolsFor("nouva").keys()].sort()).toEqual(["quick__ping", "slow__ping"]);

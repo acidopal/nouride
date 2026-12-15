@@ -54,11 +54,26 @@ describe("ci.yml", () => {
     expect(job).not.toContain("internals/pro");
   });
 
-  test.skipIf(proVerify === null)("and that run checks everything over it: the lints, the whole suite, and a Pro build", () => {
-    for (const step of ["bun run lint:check", "bun run test", "bun run build:pro --pro --bundle-only"]) expect(proVerify).toContain(`- run: ${step}`);
-    // The submodules at the commits the main repository pins, not their branches' tips.
-    expect(proVerify).toContain("ref: ${{ steps.pins.outputs.pro }}");
-    expect(proVerify).toContain("ref: ${{ steps.pins.outputs.nougate }}");
+  test.skipIf(proVerify === null)("and that run checks everything over it: the lints, the Pro half of the suite, and a Pro build", () => {
+    const pro = jobs(proVerify!);
+    expect([...pro.keys()]).toEqual(["lint", "suite", "edition", "verify"]);
+    for (const [name, step] of [["lint", "bun run lint:check"], ["suite", 'bun run test:pro --shard="${PART}/2"'], ["edition", "bun run build:pro --pro --bundle-only"]] as const) {
+      expect(pro.get(name)).toContain(`      - run: ${step}\n`);
+      // The submodules at the commits the main repository pins, not their branches' tips.
+      expect(pro.get(name)).toContain("ref: ${{ steps.pins.outputs.pro }}");
+      expect(pro.get(name)).toContain("ref: ${{ steps.pins.outputs.nougate }}");
+    }
+    // A machine for each part, each to its end, and one name for all of it: what a failed part is run again under.
+    expect(pro.get("suite")).toContain("      fail-fast: false\n      matrix:\n        part: [1, 2]\n");
+    expect(pro.get("verify")).toContain("    needs: [lint, suite, edition]\n");
+    // Never the whole suite, in parts or not: the tests that read nothing under `internals/` have their answer from
+    // the pull request's own check, and were this run's twenty minutes and its reds.
+    expect(proVerify).not.toMatch(/- run: bun run test(:parts)?( |$)/m);
+  });
+
+  test("the Pro half is `bun run test:pro`: the Pro tree's tests and the ones scripts/pro-half.ts picks, run as the suite is", () => {
+    const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
+    expect(scripts["test:pro"]).toBe("bun run scripts/pro-half.ts bun run scripts/test-run.ts bun test --isolate --timeout=30000");
   });
 
   test("a missing token fails the job rather than skipping it", () => {
@@ -68,16 +83,17 @@ describe("ci.yml", () => {
   });
 });
 
-describe("ci.yml waits for the Pro checks to end", () => {
+describe("ci.yml takes up the commit's run of the Pro checks, and waits for it to end", () => {
   const job = jobs(read(".github/workflows/ci.yml")).get("verify-private") ?? "";
   const step = runOf(job, "The Pro checks in nouverse/nouride-pro, for this commit");
 
   /**
-   * The step, with a `gh` that answers as GitHub does over a run's life and a `sleep` that does not wait: started,
-   * found, then asked how it is. `asks` is what each of those asks is answered: a line of `status conclusion`, or
-   * `fail` for a request that fails. The last one is repeated.
+   * The step, with a `gh` that answers as GitHub does over a run's life and a `sleep` that does not wait. `found` is
+   * the commit's newest run as the step asks for it, `<id> <attempt> <status> <conclusion>`, or nothing for none.
+   * `asks` is what each ask of how the run is gets answered: `<status> <conclusion> <attempt>`, or `fail` for a
+   * request that fails. The last one is repeated. `calls` is every `gh` the step ran, by its first words.
    */
-  function waited(asks: string[]): { status: number | null; out: string; asked: number } {
+  function waited(asks: string[], found = "", rerun = 0): { status: number | null; out: string; asked: number; calls: string[] } {
     const dir = mkdtempSync(join(tmpdir(), "pro-gate-"));
     try {
       asks.forEach((line, at) => writeFileSync(join(dir, `answer-${at + 1}`), line));
@@ -85,9 +101,12 @@ describe("ci.yml waits for the Pro checks to end", () => {
         join(dir, "gh"),
         [
           "#!/bin/sh",
+          `echo "$1 $2 $3" >> "${dir}/calls"`,
           'case "$1 $2" in',
           '  "workflow run") exit 0 ;;',
-          '  "run list") echo 77 ;;',
+          // Asked twice: for the commit's newest run with its attempt, then for the one just started.
+          `  "run list") case "$*" in *attempt*) printf '%s' "${found}" ;; *) echo 77 ;; esac ;;`,
+          `  "run rerun") exit ${rerun} ;;`,
           // What the step replaced: it gives up, as it did on the day this was written.
           '  "run watch") exit 1 ;;',
           '  "run view")',
@@ -104,14 +123,16 @@ describe("ci.yml waits for the Pro checks to end", () => {
       writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
       // `-e`, as the runner's shell has it: a command that fails ends the step unless the step says otherwise.
       const run = spawnSync("sh", ["-e", "-c", step], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? "/usr/bin:/bin"}`, GH_TOKEN: "t", GITHUB_SHA: "abc" } });
-      return { status: run.status, out: run.stdout + run.stderr, asked: Number(readFileSync(join(dir, "asked"), "utf8")) };
+      const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n").filter((call) => !call.startsWith("run view") && !call.startsWith("run list"));
+      return { status: run.status, out: run.stdout + run.stderr, asked: existsSync(join(dir, "asked")) ? Number(readFileSync(join(dir, "asked"), "utf8")) : 0, calls };
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
-  test("through a request that fails and a run still at work, to the run's own conclusion", () => {
-    const passed = waited(["fail", "queued ", "in_progress ", "fail", "in_progress ", "completed success"]);
+  test("none yet: one is started, and waited for through a request that fails and a run still at work, to its own conclusion", () => {
+    const passed = waited(["fail", "queued  1", "in_progress  1", "fail", "in_progress  1", "completed success 1"]);
+    expect(passed.calls).toEqual(["workflow run verify.yml"]);
     expect(passed.out).toContain("the Pro checks: success");
     expect(passed.status).toBe(0);
     expect(passed.asked).toBe(6);
@@ -119,20 +140,56 @@ describe("ci.yml waits for the Pro checks to end", () => {
 
   test("a run that ends any other way fails the job, by what it ended as", () => {
     for (const ended of ["failure", "cancelled", "timed_out"]) {
-      const failed = waited(["in_progress ", `completed ${ended}`]);
+      const failed = waited(["in_progress  1", `completed ${ended} 1`]);
       expect(failed.out, ended).toContain(`::error::the Pro checks ended '${ended}'`);
       expect(failed.status, ended).toBe(1);
     }
   });
 
   test("a run that never ends fails the job after its 55 minutes, and is not read as ended with nothing", () => {
-    const never = waited(["in_progress "]);
+    const never = waited(["in_progress  1"]);
     expect(never.out).toContain("::error::the Pro checks had not ended after 55 minutes (their run is 77 in nouverse/nouride-pro).");
     expect(never.out).not.toContain("ended ''");
     expect(never.status).toBe(1);
-    // A hundred and ten asks, thirty seconds apart: inside the job's sixty minutes.
-    expect(never.asked).toBe(110);
+    // Two hundred and twenty asks, fifteen seconds apart: inside the job's sixty minutes.
+    expect(never.asked).toBe(220);
+    expect(step).toContain("sleep 15");
     expect(job).toContain("timeout-minutes: 60");
+  });
+
+  test("passed already on this commit: taken as it is, nothing is started and nothing run again", () => {
+    const taken = waited(["completed success 1"], "41 1 completed success");
+    expect(taken.calls).toEqual([]);
+    expect(taken.out).toContain("the Pro checks passed on this commit already (run 41 in nouverse/nouride-pro)");
+    expect(taken.status).toBe(0);
+  });
+
+  // What running this job again is for: a part of the Pro half that went red is run again alone.
+  test("failed on this commit: its failed jobs are run again, not every job, and the attempt before is not read as the new one's end", () => {
+    const again = waited(["completed failure 1", "queued  2", "in_progress  2", "completed success 2"], "41 1 completed failure");
+    expect(again.calls).toEqual(["run rerun 41"]);
+    expect(step).toContain('gh run rerun "${run}" --repo nouverse/nouride-pro --failed');
+    expect(again.out).toContain("the Pro checks: success");
+    expect(again.status).toBe(0);
+    expect(again.asked).toBe(4);
+    // Red a second time is red.
+    const still = waited(["completed failure 1", "completed failure 2"], "41 1 completed failure");
+    expect(still.out).toContain("::error::the Pro checks ended 'failure'");
+    expect(still.status).toBe(1);
+  });
+
+  test("at work on this commit: that run is waited for, and no second one started beside it", () => {
+    const joined = waited(["in_progress  1", "completed success 1"], "41 1 in_progress ");
+    expect(joined.calls).toEqual([]);
+    expect(joined.out).toContain("the Pro checks are at work on this commit (run 41 in nouverse/nouride-pro)");
+    expect(joined.status).toBe(0);
+  });
+
+  test("cancelled, or failed and refused a second run: nothing to take up, so a new run is started", () => {
+    expect(waited(["completed success 1"], "41 1 completed cancelled").calls).toEqual(["workflow run verify.yml"]);
+    const refused = waited(["completed success 1"], "41 3 completed failure", 1);
+    expect(refused.calls).toEqual(["run rerun 41", "workflow run verify.yml"]);
+    expect(refused.status).toBe(0);
   });
 });
 

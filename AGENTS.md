@@ -69,7 +69,9 @@ bun run test                           # everything; 6–12 minutes (`bun run te
 ```
 
 A test that fails in the full run and passes alone may be a known flaky one: run it alone, a few times, before you
-decide either way.
+decide either way. A run that failed names each failed test at its end, with its file and error. One that fails now
+and then for a reason that is not the code is fixed at that reason; `scripts/test-quarantine.ts` is where it waits,
+dated and with why, if a release cannot.
 
 ## Writing
 

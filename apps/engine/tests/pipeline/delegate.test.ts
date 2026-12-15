@@ -87,12 +87,11 @@ describe("delegate in the foreground", () => {
       },
     });
 
-    const started = Date.now();
     await tool.execute({ tasks: [task("a"), task("b"), task("c")] }, ctx());
 
+    // All three at work at one moment. Not also timed: one after another they could never be three at once, and
+    // three 60 ms tasks "in under 150 ms" is a bound a busy machine misses with nothing wrong.
     expect(peak).toBe(3);
-    // Three 60ms tasks in well under 180ms.
-    expect(Date.now() - started).toBeLessThan(150);
   });
 
   test("one failure does not lose the others", async () => {
