@@ -182,7 +182,7 @@ ${BOLD}Talking to a running daemon${RESET}
 
   nouride artifact link <path>     An agent's HTML page in its own folder: its dashboard page's link (never write
                                    one yourself), its words given ids to edit by, and what the check found
-  nouride artifact check <path>    The engine's check: one file, no fetch, its words its own
+  nouride artifact check <path>    The engine's check: what the page loads is in its own folder
 
   nouride secret [list]            Stored credential NAMES (values are never printed)
   nouride secret set <name> --stdin   (--value <value> inline, kept forever in the audit log)

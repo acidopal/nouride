@@ -296,7 +296,7 @@ ganti password gak menyentuhnya.
 
 ```bash
 nouride artifact link <path>     # halaman HTML agent di foldernya sendiri: link halamannya di dashboard
-nouride artifact check <path>    # pemeriksaan engine: satu file, gak ada fetch, kata-katanya miliknya sendiri
+nouride artifact check <path>    # pemeriksaan engine: yang dimuat halamannya ada di foldernya sendiri
 ```
 
 Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
