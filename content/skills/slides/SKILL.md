@@ -86,8 +86,10 @@ mkdir -p artifacts/<name>/assets && cp SL/templates/deck.html artifacts/<name>/i
 
 The deck is a page on the dashboard (an artifact) from its first line: written in `artifacts/<name>/` in your own
 folder, `<name>` short and from the request, it is on a card under your answer with Open, which is the preview, and
-nothing has to be sent or run for it (the `mockup-design` skill's `references/artifacts.md` says how such a page is
-written). Never edit the template where it is installed. Pictures go in `assets/` beside the deck and are referenced
+nothing has to be sent or run for it. **Read the `artifacts` skill first**: its rules hold for a deck (a related ask
+continues the deck there is, what a page may load, the corrections it keeps). Before you write a deck again, read
+`changes.jsonl` beside it and carry the words a person changed by hand into the new one. Never edit the template
+where it is installed. Pictures go in `assets/` beside the deck and are referenced
 as `assets/name.png`. `<work>` below is a folder of your own for what is not the page: the renders, the PowerPoint.
 
 ## 3. Write the slides
@@ -225,9 +227,8 @@ in `.body`, a paragraph) and run it again, or use `--pictures`.
   notes (`notes.md`) as a file if they will present it.
 - **On the dashboard** the deck is shown already, on its card under your answer, where they open it and change its
   words: never a path, a download or a tunnel of your own for them to see it.
-- For a link they can open in a browser and present from: the `share-preview` skill serves the deck folder
-  (`python3 -m http.server` in `artifacts/<name>`, then `index.html`). The HTML scrolls slide by slide; it is a preview,
-  not hosting.
+- A link for someone outside is the person's own press of **Share** on the deck's page. The HTML scrolls slide by
+  slide: it is a preview, and `deck.pdf` is what is presented from.
 - In a mission: `mission` done with `deck.pdf` (and `deck.pptx`) in `files`, the round list in the report. The
   renders, sheet and check pictures are evidence, not deliverables: name their folder in the report.
 

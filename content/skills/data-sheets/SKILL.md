@@ -164,9 +164,13 @@ dashboard puts a card under your answer with Open, which is the preview, with th
 document; it goes in a folder of your own **outside the page's
 folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there. `<private>` is
 your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts
-in), the one `artifacts/` is in: its whole path, never the folder above it. `<name>` is short, from the request
-(`sales-by-city`), and apart from the pages already there (`ls <private>/artifacts`): writing over an earlier page loses
-it, and the person's edits in it.
+in), the one `artifacts/` is in: its whole path, never the folder above it.
+
+**Read the `artifacts` skill first**: its rules hold for a chart and a dashboard. A chart on the subject of an
+artifact this conversation has is a page added to it, or that page changed; a new one gets a `<name>` that is short,
+from the request (`sales-by-city`), and apart from the ones already there (`ls <private>/artifacts`). Before you write
+a page again, read `changes.jsonl` beside it: the words a person changed by hand (a title, a label) go into the
+options you run it with, so the new page still says them.
 
 **Locale and currency first.** Every number on a chart is written for one reader: `--locale` is their BCP-47 tag
 (en-US, en-GB, en-IN, id-ID, de-DE, de-CH, fr-FR, ja-JP, pt-BR …) and `--currency` the ISO 4217 code of the money
@@ -279,9 +283,30 @@ dark, the colours). What your script keeps from it, every time:
 - the rules in `references/charts.md`: bars from zero, one colour per series, no dual axes, no pie past six parts;
 - the page as chart.py writes it: `svgpage.write_page(page, svgpage.figure_svg(fig), png=<the PNG>, ...)` after the
   PNG is saved, which puts the PNG beside the page as `preview.png` (the picture on its card), never a chart drawn by
-  hand in SVG or a chart library in the page;
+  hand in SVG;
 - then `read` the PNG and do the same look-check. A label cut off at the edge and a number spilling out of its tile are
   what a layout of your own gets wrong first; the example's first draft had both.
+
+### Where the figures come from: `sources.json`
+
+A page that shows figures keeps its data and says how each figure was computed, so the person can trace a number to
+its file and its formula (the artifact's page shows it as **Sources**; the `artifacts` skill has the file's shape).
+After the page is written:
+
+1. Copy the clean file the figures were computed from into the artifact: `artifacts/<name>/data/orders.csv`. It goes
+   with a share, whole: leave out a column the person would not hand to a stranger, and compute from that copy.
+2. Write `artifacts/<name>/sources.json`: each data file under `files` with its rows and columns as `profile.py`
+   printed them, and one entry under `calculations` for every figure on the page, with the SQL you ran as `how`, the
+   rows it used and the `result` exactly as the page shows it. A figure made from other figures names them in `uses`
+   and works the arithmetic through in `how`.
+3. Give the element of each figure its calculation: `data-source="<id>"`. In a page chart.py or your dashboard script
+   wrote, add it with an `edit` to the tile's or the chart's element.
+4. Check it reconciles: every `result` is a number §4 printed, and the rows of each file are the file's.
+
+**A dashboard a person uses** (a filter, a tab, a range to pick) is a page with a script: its data in `data/*.json`,
+written by your query, a chart library as a file in `lib/`, and the page drawing from them (`fetch('data/by-city.json')`).
+The numbers are still yours: computed here, checked here, and named in `sources.json`. The words around the charts
+(titles, labels, notes) are written in the HTML, so the person can correct them on the page.
 
 ## 6. Write the results
 

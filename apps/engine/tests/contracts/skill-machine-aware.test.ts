@@ -31,6 +31,7 @@ const HEAVY: Record<string, string> = {
 
 const LIGHT = [
   "api-calls",
+  "artifacts",
   "data-sheets",
   "document-reading",
   "diagrams",

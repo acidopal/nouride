@@ -11,8 +11,9 @@ author: Nouride
 
 A diagram is for seeing the shape of a thing at a glance. **Every diagram made for a person is a page on the dashboard
 (an artifact) from its first line**: `artifacts/<name>/index.html` in your own folder, the picture in it as inline SVG.
-The dashboard puts a card under your answer with Open, which is the preview. Ask nothing before the first one: what the
-request leaves open you choose, and say what in a line. In a chat app (Telegram, WhatsApp, Discord), where no card is
+The dashboard puts a card under your answer with Open, which is the preview. **Read the `artifacts` skill first**: its
+rules hold for a diagram (a related ask continues the artifact there is, the corrections it keeps, its card). Ask
+nothing before the first one: what the request leaves open you choose, and say what in a line. In a chat app (Telegram, WhatsApp, Discord), where no card is
 drawn, its PNG and its link go with your answer (§5).
 
 What the picture is laid out by:
@@ -38,8 +39,9 @@ echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\n' ' ')"
 ```
 
 `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.
-`pages:` names the pages already there: the one you make gets a name apart from them (`artifacts/<name>/`, `<name>`
-short, from the request: `order-flow`), so an earlier page and its edits are never written over.
+`pages:` names the artifacts already there. A diagram of the subject one of them is about is a page added to it, or
+that page changed; a new one gets a name apart from them (`artifacts/<name>/`, `<name>` short, from the request:
+`order-flow`), so an earlier page and its edits are never written over.
 
 | It says | Then |
 |---|---|

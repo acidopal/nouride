@@ -132,8 +132,9 @@ The outline they said yes to is what you draw: a slide's words do not grow while
 
 This step starts once the outline has its yes. Every slide is in **one** file, `artifacts/<name>/index.html` in your
 own folder, written with `write`, which makes the folders: a page on the dashboard (an artifact) from its first line,
-on a card under your answer with Open, which is the preview (the `mockup-design` skill's `references/artifacts.md`
-says how such a page is written). Pictures of theirs go in `artifacts/<name>/assets/`. `<work>` below is a folder of
+on a card under your answer with Open, which is the preview. **Read the `artifacts` skill first**: its rules hold for
+a carousel (a related ask continues the one there is, what a page may load, the corrections it keeps). Pictures of
+theirs go in `artifacts/<name>/assets/`. `<work>` below is a folder of
 your own for what is not the page: the pictures drawn, the earlier versions. Each rule here prevents a failure that
 has happened:
 
@@ -255,8 +256,7 @@ message: what they measured, found and fixed is how the slides got right, not so
 - **A document** (LinkedIn): the round's command with `--pdf`, then `send_file` `carousel.pdf`.
 - **On the dashboard** the slides are shown already, on their card under your answer, where they open them and
   change the words: never a path, a download or a tunnel of your own for them to see them.
-- **A link** for someone outside the dashboard: load the `share-preview` skill and follow it, serving
-  `artifacts/<name>`.
+- **A link** for someone outside the dashboard is the person's own press of **Share** on the page.
 - In a mission: `mission` done with the slides in `files`, the round list in the report. The sheet and the check
   pictures are evidence, not what is delivered.
 
@@ -266,8 +266,8 @@ You do not post it: where it goes is theirs to do, unless they gave you a way to
 
 - **The change is made in the file they saw**, never in a new carousel from nothing: they would lose what they
   liked.
-- **Keep what they saw first**: `cp -r artifacts/<name> <work>/<name>-v1` (then `-v2`, and so on), outside
-  `artifacts/`, where a copy would be a second page.
+- **Read `changes.jsonl` beside the page first**: the words a person changed by hand on the page are carried into
+  what you write, and a copy of what they saw is kept before you write over it, as for any artifact.
 - A change of words is a change of the outline first: say the new line back in your message when it is not theirs
   word for word.
 - The change itself is an `edit` or a `multi_edit` of the file, as a fix is. Then step 4 again, the sheet read
