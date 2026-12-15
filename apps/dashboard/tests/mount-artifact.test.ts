@@ -7,14 +7,13 @@
  */
 
 import { expect, test } from "bun:test";
-import { answer, dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
 const frame = () => dom.document.querySelector("[data-artifact-frame]") as HTMLIFrameElement | null;
-const channelOf = (src: string) => new URL(src, "http://x").searchParams.get("channel");
 const EDIT_SRC = "/api/control/preview/artifact/edit?agent=nova&path=artifacts%2Fshop%2Findex.html&page=1";
 const channelsOpened = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/edit-view").map((post) => (post.body as { channel: string }).channel);
 
@@ -41,12 +40,30 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
   record.restore();
   seen.posts = record.posts;
   expect(seen.posts[0]).toMatchObject({ path: "/artifacts/ids", body: { agent: "nova", path: "artifacts/shop/index.html" } });
-  expect(seen.src).toStartWith("/api/control/preview/artifact?agent=nova&path=artifacts%2Fshop%2Findex.html&channel=");
-  expect(channelOf(seen.src)).toMatch(/^[a-z0-9]{24}$/);
+  // The frame holds no cookie of the dashboard's, so the page asks for its address, and the frame is given only that.
+  expect(viewsAsked(seen.posts)).toEqual([{ agent: "nova", path: "artifacts/shop/index.html", channel: expect.stringMatching(/^[a-z0-9]{24}$/) }]);
+  expect(seen.posts.findIndex((post) => post.path === "/artifacts/view")).toBeGreaterThan(0);
+  expect(seen.src).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
   expect(seen.sandbox).toBe("allow-scripts");
   expect(seen.credentialless).toBe(true);
   expect(seen.findings).toContain("1 thing the check found");
   expect(seen.findings).toContain("A <canvas> is drawn by a script.");
+});
+
+test("while the ids are being given, no address is asked and nothing is framed: the page loads with its ids", async () => {
+  // Preview's markup is what Edit opens on, so a page framed before its ids were written would be edited without them.
+  answer({ "/artifacts/ids": { status: 200, body: {}, hold: true }, "/artifacts/about": ok({ title: "Shop front", sha256: "aaa", agent: "nova", path: "artifacts/shop/index.html" }) });
+  const record = recordPosts();
+  const seen = { asked: [] as string[], framed: true };
+  await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {
+    // The title is read beside the ids: once it is drawn, an address asked without waiting would have been asked too.
+    await eventually(() => host.querySelector("[data-artifact-bar]")?.textContent?.includes("Shop front") === true, 3_000, "the page's title");
+    seen.asked = record.posts.map((post) => post.path);
+    seen.framed = frame() !== null;
+  });
+  record.restore();
+  expect(seen.asked).toEqual(["/artifacts/ids"]);
+  expect(seen.framed).toBe(false);
 });
 
 test("editing: a change is heard only from the frame with its channel; a second load makes the page again; the save names the page's own file", async () => {

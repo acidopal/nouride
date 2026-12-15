@@ -1,16 +1,17 @@
 /**
  * An artifact's page on the dashboard, and editing its words there:
  *
- *   GET  /preview/artifact?agent=&path=[&channel=]            its folder opened to run the page: sent on to its address
- *   POST /artifacts/edit-view { agent, path, channel, shown? } the same for editing (only the engine's script runs):
- *                                                             the address its frame loads
+ *   POST /artifacts/view      { agent, path, channel? }        its folder opened to run the page: the address its
+ *                                                             frame loads
+ *   POST /artifacts/edit-view { agent, path, channel, shown? } the same for editing (only the engine's script runs)
  *   POST /artifacts/ids     { agent, path }                   ids given to text elements without one
  *   POST /artifacts/edit    { agent, path, edits: [{ id, before, after }] }   words saved into the file
  *   GET  /artifacts/picture?agent=&path=                      the picture on the page's card, `preview.png` beside it
  *
  * Who may open what is `artifact-place.ts`'s. The first two check that and serve nothing themselves: they open the
  * page's folder (`artifact-folder.ts`) and give the address its files are served at, the page and what it loads
- * alike. Every read of an artifact's files is the agent's own (`readUnder`), and every write
+ * alike. Both are asked by the dashboard's page with its session, never by the frame: the frame is given only that
+ * address, which answers with no session at all, so it can be a frame that holds no cookie of the dashboard's. Every read of an artifact's files is the agent's own (`readUnder`), and every write
  * (`writeUnder` with the hash of what was read, so a write of the agent's in between is kept and the save refused).
  * A page answers only a frame (`Sec-Fetch-Dest: iframe`): opened in a tab, an agent's page would draw at the
  * dashboard's address, where a sign-in form it draws reads as the dashboard's. A save
@@ -19,7 +20,7 @@
  */
 
 import { createHash, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
-import type { ArtifactEditView, ArtifactIds, ArtifactSaved } from "@nouride/wire";
+import type { ArtifactFrame, ArtifactIds, ArtifactSaved } from "@nouride/wire";
 import { atLeast, callerLater, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -30,7 +31,6 @@ import { CHANNEL } from "../artifact-script.ts";
 import { hidden } from "./system-files.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
 import { HELPER_BEHIND } from "../plain.ts";
-import { framedOnly, PREVIEW_PATH, said } from "./preview.ts";
 
 /** An artifact is read whole: at most this, a choice, as a preview is. */
 const ARTIFACT_MAX = 2 * 1024 * 1024;
@@ -140,7 +140,6 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
   const known = () => deps.secrets.knownValues();
   const masked = (words: string) => hidden(words, known()) !== words;
   const placeOf = (c: { get(key: "principal"): Parameters<typeof artifactPlace>[1] }, agent: unknown, path: unknown) => artifactPlace(deps, c.get("principal"), String(agent ?? ""), String(path ?? ""));
-  const pageLink = (agent: string, path: string) => `/dashboard/artifacts/${encodeURIComponent(agent)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
   /**
    * The page's folder opened this way, and the frame sent on to the page's address in it. The folder stays open only
@@ -156,15 +155,14 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     return fileAddress(ticket, place.name);
   };
 
-  // With a channel, the page carries the engine's script that tells the dashboard's page which page is shown.
-  control.get(`${PREVIEW_PATH}/artifact`, (c) => {
-    const [agent, path, channel] = [c.req.query("agent") ?? "", c.req.query("path") ?? "", c.req.query("channel")];
-    const away = framedOnly(c, pageLink(agent, path));
-    if (away) return away;
-    if (channel !== undefined && !CHANNEL.test(channel)) return c.html(said("Open this from the artifact's page."), 400);
-    const place = placeOf(c, agent, path);
-    if (!place.ok) return c.html(said(place.plain), place.status);
-    return c.redirect(opened(c, place, "preview", channel), 302);
+  // The address the frame loads to run the page. With a channel, the page carries the engine's script that tells the
+  // dashboard's page which page is shown.
+  control.post("/artifacts/view", async (c) => {
+    const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
+    if (body.channel !== undefined && !(typeof body.channel === "string" && CHANNEL.test(body.channel))) return c.json({ error: "channel", plain: "Open this from the artifact's page." }, 400);
+    const place = placeOf(c, body.agent, body.path);
+    if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    return c.json({ src: opened(c, place, "preview", body.channel as string | undefined) } satisfies ArtifactFrame);
   });
 
   // The address the frame for editing loads. A POST: it may carry the page as it is drawn now, and a frame is given
@@ -179,7 +177,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     if (typeof body.shown === "string" && Buffer.byteLength(body.shown) > PAGE_MAX) return c.json({ error: "shown", plain: "This page is too large to open here." }, 413);
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
-    return c.json({ src: opened(c, place, "edit", channel, body.shown as string | undefined) } satisfies ArtifactEditView);
+    return c.json({ src: opened(c, place, "edit", channel, body.shown as string | undefined) } satisfies ArtifactFrame);
   });
 
   // Read as the agent, by whoever may open the page. Kept by no cache: a private page's picture stays in no browser

@@ -278,6 +278,20 @@ const NOT_THERE: Record<string, { error: string; plain: string }> = {
   "/artifacts/sources": { error: "no sources", plain: "This artifact names no sources." },
 };
 
+/**
+ * Hand-written: the address Preview's frame loads (`POST /artifacts/view`). A new one at each ask, as the daemon makes
+ * it, ending in the page asked for, so a test can tell a frame loaded again from one left as it was. The route's own
+ * answer is the engine's `tests/web/artifacts.test.ts`.
+ */
+let views = 0;
+function viewAddress(init: RequestInit): { src: string } {
+  const { path } = JSON.parse(String(init.body)) as { path: string };
+  views += 1;
+  return { src: `/artifact/${views.toString(16).padStart(64, "0")}/${path.slice(path.lastIndexOf("/") + 1)}` };
+}
+/** What a page asked Preview's frame address with, oldest first, from the POSTs a test recorded. */
+export const viewsAsked = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body as { agent: string; path: string; channel: string });
+
 /** `hold`: never answered — the page as it is while a request is on its way. */
 /** `type`: an answer that is a file, its `body` sent as it is under that type, where every other is JSON. */
 export const overrides: Record<string, { status: number; body: unknown; hold?: boolean; type?: string }> = {};
@@ -411,6 +425,7 @@ function install(): void {
         }),
       );
     }
+    if (bare === "/artifacts/view") return Promise.resolve(new Response(JSON.stringify(viewAddress(init as RequestInit)), { status: 200, headers: { "content-type": "application/json" } }));
     const absent = NOT_THERE[bare];
     if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
     const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);

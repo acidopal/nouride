@@ -97,7 +97,7 @@ export function htmlRunAt(reply: string, at: number, length: number): string | n
  * (`Sec-Fetch-Dest`) is sent to the dashboard's page for it, which frames it. A browser says it only to an address it
  * trusts (https, or this machine's own), so on a plain-http address a request that says nothing is served as before.
  */
-export function framedOnly(c: { req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, to: string): Response | null {
+function framedOnly(c: { req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, to: string): Response | null {
   const dest = c.req.header("sec-fetch-dest");
   return dest === undefined || dest === "iframe" ? null : c.redirect(to, 302);
 }

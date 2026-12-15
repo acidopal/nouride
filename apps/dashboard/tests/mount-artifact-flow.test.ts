@@ -214,18 +214,24 @@ describe("Open, beside the chat", () => {
   test("loads the page again when its file changes, and Close puts it away", async () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
     const seen = { before: "", after: "", closed: "" };
+    const src = { before: "", after: "" };
     await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async (_host, app) => {
       await eventually(() => frame() !== null, 3_000, "the page beside the chat");
       seen.before = frame()!.getAttribute("data-version") ?? "";
+      src.before = frame()!.getAttribute("src")!;
       answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, sha256: "bbb" }) });
       await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
-      await eventually(() => frame()?.getAttribute("data-version") === "1", 3_000, "loaded again");
+      // Loaded again from an address asked for again: the one it had is the page's bytes as they were.
+      await eventually(() => frame()?.getAttribute("data-version") === "1" && frame()?.getAttribute("src") !== src.before, 3_000, "loaded again");
       seen.after = frame()!.getAttribute("data-version") ?? "";
+      src.after = frame()!.getAttribute("src")!;
       press(view()!, "[data-close]");
       await eventually(() => view() === null, 2_000, "closed");
       seen.closed = JSON.stringify(app.search());
     });
     expect(seen).toEqual({ before: "0", after: "1", closed: "{}" });
+    expect(src.before).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
+    expect(src.after).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
   });
 
   test("on a phone, full screen on the page's own address, with the conversation it came from", async () => {

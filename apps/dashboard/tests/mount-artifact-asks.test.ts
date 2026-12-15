@@ -8,7 +8,7 @@
  */
 
 import { beforeEach, describe, expect, test } from "bun:test";
-import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, type, useMountHarness, viewsAsked } from "./mount-harness.ts";
 import { boxIn, sendIn } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -28,7 +28,6 @@ const frame = () => dom.document.querySelector("[data-artifact-frame]") as unkno
 const panel = () => dom.document.querySelector("[data-page-chat]") as unknown as HTMLElement | null;
 const press = (selector: string) => (dom.document.querySelector(selector) as unknown as HTMLElement).click();
 const rows = () => [...dom.document.querySelectorAll("[data-ask-row]")] as unknown as HTMLElement[];
-const channelOf = (src: string) => new URL(src, "http://x").searchParams.get("channel")!;
 const edited = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/edit-view").map((post) => post.body as { path: string; channel: string; shown?: string });
 
 /** The frame's window says `data` (to the dashboard's window, as the frame's script does), as many times as it takes to be heard. */
@@ -276,7 +275,7 @@ describe("Preview and Edit are two loads of the frame", () => {
       await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
         await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
         seen.preview = frame()!.getAttribute("src")!;
-        const channel = channelOf(seen.preview);
+        const channel = viewsAsked(record.posts)[0]!.channel;
         const win = frame()!.contentWindow as unknown as Win;
         const posted = listen(win);
         // The frame's script says it is on the folder's second page; asked, it says that page's markup.
@@ -306,14 +305,18 @@ describe("Preview and Edit are two loads of the frame", () => {
     } finally {
       record.restore();
     }
-    expect((seen.asked as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "snapshot?")[0]).toEqual({ kind: "snapshot?", nrArtifact: channelOf(seen.preview) });
+    const views = viewsAsked(record.posts);
+    expect((seen.asked as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "snapshot?")[0]).toEqual({ kind: "snapshot?", nrArtifact: views[0]!.channel });
     expect(seen.opened).toMatchObject({ path: "artifacts/pempek/second.html", shown: '<p data-mid="t1">Second screen</p>' });
     expect(seen.opened).toMatchObject({ channel: expect.stringMatching(/^[a-z0-9]{24}$/) });
-    expect((seen.opened as { channel: string }).channel).not.toBe(channelOf(seen.preview));
+    expect((seen.opened as { channel: string }).channel).not.toBe(views[0]!.channel);
     expect(seen.ids).toContainEqual({ agent: "nouva", path: "artifacts/pempek/second.html" });
     expect(record.posts.find((post) => post.path === "/artifacts/edit")).toMatchObject({ body: { agent: "nouva", path: "artifacts/pempek/second.html", edits: [{ id: "t1" }] } });
-    expect(new URL(seen.back, "http://x").searchParams.get("path")).toBe("artifacts/pempek/second.html");
-    expect(channelOf(seen.back)).toBe(channelOf(seen.preview));
+    // Back in Preview: an address asked for the page Edit was on, with Preview's own channel, and the frame on it.
+    expect(views).toEqual([{ agent: "nouva", path: "artifacts/pempek/index.html", channel: expect.stringMatching(/^[a-z0-9]{24}$/) }, { agent: "nouva", path: "artifacts/pempek/second.html", channel: views[0]!.channel }]);
+    expect(seen.preview).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
+    expect(seen.back).toMatch(/^\/artifact\/[0-9a-f]{64}\/second\.html$/);
+    expect(seen.back).not.toBe(seen.preview);
   });
 
   test("with no answer from Preview in time, Edit opens the page without `shown`, on the page last told", async () => {
@@ -344,7 +347,7 @@ describe("Preview and Edit are two loads of the frame", () => {
     try {
       await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
         await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
-        const channel = channelOf(frame()!.getAttribute("src")!);
+        const channel = viewsAsked(record.posts)[0]!.channel;
         const win = frame()!.contentWindow as unknown as Win;
         await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
         press('[data-mode="edit"]');

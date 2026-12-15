@@ -31,6 +31,7 @@ import { SourcesPanel } from "./SourcesPanel";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
+import { usePreviewFrame } from "./use-preview-frame";
 import { useSources } from "./use-sources";
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
@@ -57,6 +58,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const chatShown = asks.rows.length > 0 && chatState === "minimized" ? "floating" : chatState;
   const unseen = useUnseen(from ?? "", chatted && chatState === "closed");
   const { about, ready, version, changedAt } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, editing: Boolean(editing.channel), onError: setError });
+  // Edit's address while editing; else Preview's, asked for once the page's ids are given and again when its file changes.
+  const preview = usePreviewFrame({ agentId, path: editing.previewAt, channel: editing.previewChannel, version, enabled: ready, onError: setError });
+  const src = editing.editSrc ?? preview;
   const sources = useSources(agentId, path, version);
   /** The one panel beside the page: one of its kinds at a time, or none. */
   const [side, setSide] = useState<"sources" | null>(null);
@@ -157,11 +161,11 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")}>
-          {ready ? (
+          {ready && src ? (
             <iframe
               ref={editing.frame}
-              key={`${editing.src}#${version}`}
-              src={editing.src}
+              key={src}
+              src={src}
               onLoad={editing.onLoad}
               title={`Artifact ${title}`}
               sandbox="allow-scripts"

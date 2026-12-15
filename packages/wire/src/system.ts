@@ -151,8 +151,8 @@ export interface ArtifactIds {
   plain: string;
 }
 
-/** `POST /artifacts/edit-view`: the address the frame for editing loads. */
-export interface ArtifactEditView {
+/** `POST /artifacts/view` and `POST /artifacts/edit-view`: the address the page's frame loads, to run it or to edit it. */
+export interface ArtifactFrame {
   src: string;
 }
 

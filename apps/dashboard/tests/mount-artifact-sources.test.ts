@@ -11,7 +11,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import type { ArtifactSources } from "@nouride/wire";
-import { answer, dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -295,7 +295,7 @@ test("on the artifact's page: Sources is in the bar with its count, opens the on
     seen.pressed.push(button().getAttribute("aria-pressed"));
     expect(host.querySelector("[data-artifact-side]")).toBeNull();
     const frame = host.querySelector("[data-artifact-frame]") as HTMLIFrameElement;
-    seen.channel = new URL(frame.getAttribute("src")!, "http://x").searchParams.get("channel")!;
+    seen.channel = viewsAsked(record.posts)[0]!.channel;
     seen.outlined = heardByFrame(frame);
     button().click();
     await eventually(() => host.querySelector("[data-artifact-side]") !== null, 2_000, "the panel");

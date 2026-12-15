@@ -1,7 +1,7 @@
 /**
  * An artifact's two loads of one frame, and the edit session on the second (`ArtifactView`).
  *
- * Preview loads the page as it is, with a channel of its own: the engine's small script there says which page of the
+ * Preview loads the page as it is (`use-preview-frame.ts` asks for its address), with a channel of its own: the engine's small script there says which page of the
  * folder is shown (`shown`) and, asked, sends that page's markup and scroll (`snapshot`). Edit asks for that snapshot
  * (waiting a moment for it), has the daemon make the page for editing from it (`artifactEditView`, which answers the
  * frame's address), and loads that with a channel of its own: the page's own scripts do not run there, one script of the
@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/commons/lib/api";
-import { artifactFrame, type ArtifactEdit } from "@/commons/lib/api.artifacts";
+import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
 
 interface Pending extends ArtifactEdit {
   computed: string | null;
@@ -198,6 +198,5 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
   /** Sources' figure outlined on the page, in whichever load the frame is on; null takes the outline off. */
   const outline = (source: string | null) => frame.current?.contentWindow?.postMessage({ nrArtifact: channel ?? previewChannel, kind: "outline", source }, "*");
 
-  const src = editSrc ?? artifactFrame(agentId, previewAt, previewChannel);
-  return { frame, channel, src, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable, outline };
+  return { frame, channel, editSrc, previewAt, previewChannel, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable, outline };
 }
