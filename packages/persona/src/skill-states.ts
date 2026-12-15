@@ -4,7 +4,7 @@
  * ```toml
  * # Every skill in agents/skills/ is on. List one here to switch it off for this agent.
  * [skills]
- * document-authoring = false
+ * documents = false
  * k8s-ingress-debug = true          # explicit, so the dashboard shows it was reviewed
  * ```
  *
@@ -29,7 +29,7 @@ export interface RawSkillStates {
 /**
  * Parse the `[skills]` table into a name → on/off map.
  *
- * Strict about the value type. `document-authoring = "off"` is exactly the mistake someone makes
+ * Strict about the value type. `documents = "off"` is exactly the mistake someone makes
  * once, and a parser that shrugged at it would leave a skill switched on while the file says
  * otherwise — the silent-setting class of bug this codebase keeps finding. `where` names the file so
  * the message points at the line to fix (invariant 7).
@@ -50,6 +50,27 @@ export function parseSkillStates(raw: RawSkillStates | null, where: string): Rec
     states[name] = value;
   }
   return states;
+}
+
+/**
+ * A skill that ships with the daemon and was given a new name: the old name, then the new one. An agent's switch on
+ * the old name, and the install's own, are written over to the new one by the daemon's start.
+ */
+export const RENAMED_SKILLS: Readonly<Record<string, string>> = { "document-authoring": "documents" };
+
+/**
+ * The switches under the names the skills have now. A switch already set on the new name stays as it is. `kept` are
+ * old names that are still a skill of the install's own pool: its switch stays beside the new one.
+ */
+export function underNewNames(states: Record<string, boolean>, kept: readonly string[] = []): Record<string, boolean> {
+  const next = { ...states };
+  for (const [old, now] of Object.entries(RENAMED_SKILLS)) {
+    const value = states[old];
+    if (value === undefined) continue;
+    if (!(now in next)) next[now] = value;
+    if (!kept.includes(old)) delete next[old];
+  }
+  return next;
 }
 
 /**

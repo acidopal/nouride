@@ -221,7 +221,7 @@ ship with Nouride. Exceptions go in `skills.toml` beside the pack:
 
 ```toml
 [skills]
-document-authoring = false
+documents = false
 ```
 
 Default-on rather than an opt-in list, because a list written today cannot name a skill that arrives

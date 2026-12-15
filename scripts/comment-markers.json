@@ -828,7 +828,7 @@
   "apps/engine/tests/contracts/diagrams-skill.test.ts": { "version": 2 },
   "apps/engine/tests/contracts/docker-cli.test.ts": { "version": 1 },
   "apps/engine/tests/contracts/docker-docs-tag.test.ts": { "version": 6 },
-  "apps/engine/tests/contracts/document-authoring-skill.test.ts": { "version": 3 },
+  "apps/engine/tests/contracts/documents-skill.test.ts": { "version": 3 },
   "apps/engine/tests/contracts/document-scripts/document-scripts.test.ts": { "version": 1, "date": 1 },
   "apps/engine/tests/contracts/fixture-signals.test.ts": { "version": 2 },
   "apps/engine/tests/contracts/free-maps.test.ts": { "version": 1, "date": 1 },

@@ -1,7 +1,7 @@
 ---
 name: data-sheets
-description: "Read before computing anything from a CSV, Excel or JSON file, and before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat. Its scripts profile columns (blanks, duplicates, Total rows, 1.234,56 vs 1,234.56, dd/mm vs mm/dd), clean a copy, sum, pivot and join with SQL, chart in the reader's locale and currency, and write a new XLSX, with totals that reconcile with the source. For data analysis, a recap, a chart or graph, top-N and growth."
-when: Read before computing anything from a CSV, Excel or JSON file, and before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat. For data analysis, a recap, a chart or graph, top-N and growth.
+description: "Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook someone already has. Its scripts profile columns (blanks, duplicates, Total rows, 1.234,56 vs 1,234.56, dd/mm vs mm/dd), clean a copy, sum and join with SQL, chart in the reader's locale, write a new XLSX and edit a copy of theirs. For data analysis, a recap, a chart, top-N and growth."
+when: Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook (.xlsx, .xlsm) someone already has. For data analysis, a recap, a chart or graph, top-N and growth.
 requires: python3
 needs_tools: exec, read, write, send_file
 author: Nouride
@@ -34,6 +34,7 @@ directory; below, `DS` stands for that `scripts` directory's full path. Write th
 | `scripts/clean.py` | a clean CSV copy: plain numbers, ISO dates, trimmed text, Total rows out, a change log and a reconciliation | same |
 | `scripts/chart.py` | a chart from a table or from inline numbers (JSON), numbers and money in the reader's locale and currency, with the plotted numbers printed: a page on the dashboard (`--page`, the chart inline as SVG) and the same figure as a PNG | matplotlib (Babel optional) |
 | `scripts/xlsx_write.py` | a new formatted workbook from tables, optionally with an Excel chart or the PNG, checked after writing | openpyxl |
+| `scripts/xlsx_edit.py` | a change in a workbook the person already has (add a sheet, set cells, append rows), written to a copy, refused where openpyxl would lose a part of it | openpyxl (its `check` needs none) |
 | `DOC query` | SQL over a sheet or CSV: sums, counts, group by, joins, window functions | python3 |
 
 Missing a library: `pip install matplotlib openpyxl`. On a Nouride host plain `pip install` goes into your own
@@ -115,8 +116,8 @@ EMPTIED 1 value(s) in "Qty" that are not numbers: row 77 "five" - check them in 
 - `--drop-duplicates` only after you decided they are double entries; `--text "No HP"` keeps a column exactly as
   text; `--keep-totals` when the Total rows are wanted; `--snake` for SQL-friendly headers.
 - `--row-numbers` adds `source_row`, so any figure can be traced to the row the person sees in Excel.
-- The person's file is never changed. To change *their* workbook (add a sheet, fix cells), use the
-  `document-authoring` skill's `xlsx_edit.py`, which refuses edits that would lose parts of the workbook.
+- The person's file is never changed here. To change *their* workbook (add a sheet, fix cells), see *Changing a
+  workbook they already have*, below.
 
 ## 3. Compute: SQL over the clean file
 
@@ -315,8 +316,8 @@ The numbers are still yours: computed here, checked here, and named in `sources.
 | an answer | the chat message (§7) |
 | the cleaned data or a result table, to open in Excel | `DS/xlsx_write.py` (below) |
 | a CSV for another program | the `clean.py` output or `DOC query ... --out result.csv` |
-| their own workbook changed | the `document-authoring` skill's `xlsx_edit.py` |
-| a report document | the finding as Markdown or PDF (`document-authoring`), with the charts |
+| their own workbook changed | `DS/xlsx_edit.py` (*Changing a workbook they already have*, below) |
+| a report document | the `documents` skill: the finding as a page, and its PDF, with the charts |
 
 ```sh
 python3 DS/xlsx_write.py work/result.xlsx "Clean data=work/clean.csv" "By city=work/by-city.csv" \
@@ -332,6 +333,22 @@ a sheet of its own. It then reopens the file and prints each sheet's rows and nu
 `checked:` at the end, or `PROBLEM` and exit 5. Never send a workbook whose check did not pass. To see it as the person
 will, where LibreOffice is installed: `libreoffice --headless --convert-to pdf --outdir work/look work/result.xlsx`,
 then `pdftoppm -png -r 60 -f 1 -l 2 work/look/result.pdf work/look/p` and `read` the pages.
+
+### Changing a workbook they already have
+
+Add a sheet, set cells, append rows in an `.xlsx` or `.xlsm` that is theirs: `DS/xlsx_edit.py`, and
+`references/workbook-edit.md` beside this file has its whole procedure. Read it before the first change. In short:
+
+```sh
+python3 DS/xlsx_edit.py check FILE                          # what the workbook holds, and what a save would lose
+python3 DS/xlsx_edit.py apply FILE "$TMPDIR/plan.json"      # -> $TMPDIR/<name>.edited.xlsx, checked after writing
+```
+
+- **A copy is written, never the original**, and the change list it prints is shown to the person.
+- **Refused (exit `4`) means ask**: say what would be lost, and let them choose. Do not reach for openpyxl directly
+  to get round it: that is the same loss without the list.
+- **A workbook on another machine** is copied here once, changed here, and copied back once, after a check that
+  nobody has it open and that the bytes arrived. Never close or kill their Excel; ask them to.
 
 ## 7. Say what you found
 

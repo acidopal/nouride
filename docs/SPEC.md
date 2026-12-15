@@ -161,7 +161,7 @@ max_background = 1                        # helpers this agent may have in the b
 # it, and this pack's exceptions live in `agents/nox/skills.toml`:
 #
 #   [skills]
-#   document-authoring = false            # off for this agent only
+#   documents = false            # off for this agent only
 ```
 
 The id is the directory's name. A key the pack does not read — a typo, a table no release reads — is named in a

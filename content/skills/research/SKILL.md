@@ -245,8 +245,9 @@ Deliver:
   chat app, send the Markdown or the PDF with the page's link. Before you write the page again, read `changes.jsonl`
   beside it and keep the words a person changed by hand.
 - **A Markdown report**: `report.final.md` with `send_file`.
-- **A PDF**: through the `document-authoring` skill. A Markdown report converts directly when `pandoc` and `tectonic`
-  are there: `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add
+- **A PDF**: through the `documents` skill. The report as a page is printed by that skill's `print.mjs`, which draws
+  the pages to look at. A Markdown report converts directly when `pandoc` and `tectonic` are there:
+  `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add
   `-V lang=<the report's language tag>`, e.g. `de` or `id`). Render page 1 to a picture and `read` it before sending, as that skill says.
 - **In a mission**: `mission` done with the summary (the answer, two or three sentences), the report as `report`,
   and the PDF or Markdown file in `files`. The ledger is evidence, not a deliverable: name its path in the report.

@@ -114,10 +114,11 @@ const SENT_COMPACT = 17_470;
  * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
  * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
  * 9,04x with `voice-over`, 486 of its own: the kinds of ask it answers and the three ways it picks between.
- * 9,416 with `artifacts`, 375 of its own (the rules every artifact follows, in one place for every skill that makes
- * one), and 16 more in `mockup-design`'s, which names a landing page. An agent's list carries its shorter `when` line.
+ * 9,375 with `artifacts`, 375 of its own (the rules every artifact follows, in one place for every skill that makes
+ * one), 16 more in `mockup-design`'s, which names a landing page, and 41 fewer between `documents` and `data-sheets`,
+ * where the change of a workbook moved. An agent's list carries its shorter `when` line.
  */
-const SKILL_DESCRIPTIONS = 9_420;
+const SKILL_DESCRIPTIONS = 9_380;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });

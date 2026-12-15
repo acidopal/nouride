@@ -41,7 +41,7 @@ blocked = ["rm", "shutdown", "reboot"]
 # of it; this agent's exceptions live in `skills.toml` beside this file:
 #
 #   [skills]
-#   document-authoring = false     # off for this agent only
+#   documents = false     # off for this agent only
 #
 # Default-on rather than an opt-in list, because a list written today cannot name a skill that
 # arrives next month: every later skill would show up switched off with nothing to say why. The

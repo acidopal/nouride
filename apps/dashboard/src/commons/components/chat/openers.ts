@@ -20,7 +20,7 @@ export const SKILL_OPENERS: readonly (readonly [skill: string, opener: string])[
   ["mockup-design", "Design a mockup of a landing page for: "],
   ["diagrams", "Draw a diagram of how this works: "],
   ["slides", "Make a slide deck about: "],
-  ["document-authoring", "Write this up as a PDF report: "],
+  ["documents", "Write a proposal for: "],
   ["data-sheets", "Chart the numbers in this sheet: "],
   ["motion-graphics", "Make a short animated intro for: "],
   ["research", "Research this, with sources: "],

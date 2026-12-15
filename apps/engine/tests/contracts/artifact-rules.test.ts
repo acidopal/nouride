@@ -97,7 +97,7 @@ describe("the `artifacts` skill is the one home of the rules", () => {
 });
 
 describe("every skill that makes an artifact points at it", () => {
-  const makers = ["mockup-design", "slides", "carousel", "diagrams", "data-sheets", "research"];
+  const makers = ["mockup-design", "slides", "carousel", "diagrams", "data-sheets", "documents", "research"];
   for (const name of makers) {
     test(name, () => {
       const skill = readFileSync(join(SKILLS, name, "SKILL.md"), "utf8");

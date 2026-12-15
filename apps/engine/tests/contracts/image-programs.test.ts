@@ -28,8 +28,6 @@ const IN_THE_IMAGE: Record<string, string> = {
 /** Programs a built-in skill names that the image leaves to be asked for, and the skill each belongs to. */
 const ASKED_FOR: Record<string, string> = {
   dot: "diagrams",
-  tectonic: "document-authoring",
-  pandoc: "document-authoring",
   "yt-dlp": "nouclip",
   nouclip: "nouclip",
 };

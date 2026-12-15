@@ -20,7 +20,7 @@ agent's exceptions live in `skills.toml` beside its pack:
 
 ```toml
 [skills]
-document-authoring = false     # off for this agent only
+documents = false              # off for this agent only
 ```
 
 Default-on rather than an opt-in list, because a list written today cannot name a skill that arrives
@@ -38,8 +38,8 @@ Four ways to flip that switch, all writing the same file: the Skills Workshop, t
 nouride skills                  # what each agent is offered, and when each skill was last read
 nouride skills nouva -v         # one agent, with each skill's description and path
 nouride skills --all            # the whole pool: who has each, and what software is missing
-nouride skills off document-authoring nouva
-nouride skills on  document-authoring nouva
+nouride skills off documents nouva
+nouride skills on  documents nouva
 ```
 
 A skill comes from one of three places, and the agent's **Skills** tab labels each row:
@@ -89,9 +89,18 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **document-reading**: what is inside a PDF, Word, Excel, PowerPoint, EPUB or scanned document. A
   helper script names a file's real type, lists its sheets, headings or pages, pulls any part out to a
   file, and answers questions over a large sheet with SQL. Needs `python3`.
-- **document-authoring**: a typeset PDF made with LaTeX, such as a paper, a report, a thesis, a letter
-  or a CV; and changes to an existing Excel workbook through a helper that edits a copy, never the
-  original, and refuses a workbook it would damage.
+- **documents**: an invoice, a quote, a proposal, a letter, an email template or a report, written as
+  a page on the dashboard that prints cleanly to a PDF. Amounts are computed by a command, what you did
+  not give is left as a blank that says what goes there, and the PDF is measured and looked at before
+  it is sent. A paper, a thesis or a journal's format is typeset with LaTeX instead.
+- **data-sheets**: figures from a CSV, Excel or JSON file, cleaned as a copy and computed with SQL so
+  the totals reconcile with the source; charts and dashboards from them; a new workbook; and changes to
+  an existing Excel workbook through a helper that edits a copy, never the original, and refuses a
+  workbook it would damage.
+- **artifacts**: the rules every page an agent makes for you follows, whatever its kind. It lives in a
+  folder of its own, a related request continues it where another would start a second one, it loads
+  files from its own folder only, and what you correct on the page is kept when the agent writes it
+  again.
 - **nouride**: operating the daemon itself. Upgrading it, restarting it, adding a connection or a
   provider, finding out why one is down, and adding an agent from a chat (a Nouride model or a coding CLI),
   asked one thing at a time.

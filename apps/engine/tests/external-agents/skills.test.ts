@@ -64,6 +64,19 @@ describe("an external agent's skills in its CLI", () => {
     expect(readFileSync(join(folder, ".claude/skills/mine/SKILL.md"), "utf8")).toBe("The person's own.\n");
   });
 
+  test("a skill given a new name leaves no folder of its old one beside the new", async () => {
+    // What an update that renames a built-in skill is to the copy: the agent holds the new name and no longer the old.
+    const { folder, skill, run, agent } = setup();
+    await syncSkills(agent([skill("typeset"), skill("deploy")]), ROW, folder, run);
+    expect(existsSync(join(folder, ".claude/skills/typeset/SKILL.md"))).toBe(true);
+    await syncSkills(agent([skill("documents"), skill("deploy")]), ROW, folder, run);
+    expect(existsSync(join(folder, ".claude/skills/typeset"))).toBe(false);
+    expect(readFileSync(join(folder, ".claude/skills/documents/SKILL.md"), "utf8")).toContain("Do documents.");
+    expect(readFileSync(join(folder, ".claude/skills/.nouride-skills"), "utf8")).not.toContain("typeset");
+    // A folder of the old name the person put there themselves is not Nouride's to take out.
+    expect(readFileSync(join(folder, ".claude/skills/mine/SKILL.md"), "utf8")).toBe("The person's own.\n");
+  });
+
   test("a file edited inside a skill — not its SKILL.md — is copied again", async () => {
     // Its folder's and its SKILL.md's ages were what said it changed: an edit in references/ never reached the CLI.
     const { folder, skill, run, agent } = setup();

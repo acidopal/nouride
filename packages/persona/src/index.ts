@@ -34,6 +34,8 @@ export {
 } from "./skills.ts";
 export {
   parseSkillStates,
+  RENAMED_SKILLS,
+  underNewNames,
   renderSkillStates,
   SKILL_STATES_FILE,
   type RawSkillStates,

@@ -20,7 +20,7 @@ Pengecualian milik satu agent tinggal di `skills.toml` di sebelah pack-nya:
 
 ```toml
 [skills]
-document-authoring = false     # mati hanya untuk agent ini
+documents = false              # mati hanya untuk agent ini
 ```
 
 Menyala secara default, bukan daftar opt-in, karena daftar yang ditulis hari ini gak bisa menyebut
@@ -40,8 +40,8 @@ milik agent, CLI, dan agent sendiri lewat `skill_toggle`.
 nouride skills                  # apa yang ditawarkan ke tiap agent, dan kapan tiap skill terakhir dibaca
 nouride skills nouva -v         # satu agent, dengan deskripsi dan path tiap skill
 nouride skills --all            # seluruh kumpulan: siapa punya apa, dan software apa yang kurang
-nouride skills off document-authoring nouva
-nouride skills on  document-authoring nouva
+nouride skills off documents nouva
+nouride skills on  documents nouva
 ```
 
 Sebuah skill datang dari salah satu dari tiga tempat, dan tab **Skills** milik agent melabeli tiap
@@ -95,9 +95,18 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   skrip bantu mengenali jenis file yang sebenarnya, mendaftar sheet, judul bagian atau halamannya,
   mengeluarkan bagian mana pun ke file, dan menjawab pertanyaan atas sheet besar dengan SQL. Butuh
   `python3`.
-- **document-authoring**: PDF hasil typesetting dengan LaTeX, seperti paper, laporan, tesis, surat
-  atau CV; dan perubahan pada workbook Excel yang sudah ada lewat skrip yang mengedit salinannya,
-  tidak pernah aslinya, dan menolak workbook yang akan rusak karenanya.
+- **documents**: invoice, penawaran harga, proposal, surat, template email atau laporan, ditulis
+  sebagai halaman di dashboard yang rapi saat dicetak ke PDF. Jumlahnya dihitung dengan perintah, yang
+  gak kamu berikan dibiarkan kosong dengan keterangan apa yang harus diisi, dan PDF-nya diukur dan
+  dilihat dulu sebelum dikirim. Paper, tesis atau format jurnal tetap di-typeset dengan LaTeX.
+- **data-sheets**: angka dari file CSV, Excel atau JSON, dibersihkan pada salinannya dan dihitung
+  dengan SQL supaya totalnya cocok dengan sumbernya; grafik dan dashboard dari angka itu; workbook
+  baru; dan perubahan pada workbook Excel yang sudah ada lewat skrip yang mengedit salinannya, tidak
+  pernah aslinya, dan menolak workbook yang akan rusak karenanya.
+- **artifacts**: aturan yang diikuti setiap halaman buatan agent untuk kamu, apa pun jenisnya.
+  Halaman itu tinggal di foldernya sendiri, permintaan yang masih berkaitan melanjutkannya dan bukan
+  membuat yang kedua, ia hanya memuat file dari foldernya sendiri, dan yang kamu koreksi di halamannya
+  tetap ada saat agent menulisnya lagi.
 - **nouride**: mengoperasikan daemon itu sendiri. Meng-upgrade-nya, me-restart-nya, menambah koneksi
   atau provider, mencari tahu kenapa salah satunya mati, dan menambah agent dari chat: model Nouride atau CLI
   coding, ditanyakan satu per satu.

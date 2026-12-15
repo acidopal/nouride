@@ -20,15 +20,15 @@ describe("parseSkillStates", () => {
   });
 
   test("reads the [skills] table", () => {
-    const raw = parseToml<{ skills?: unknown }>("[skills]\ndocument-authoring = false\nk8s = true\n");
-    expect(parseSkillStates(raw, WHERE)).toEqual({ "document-authoring": false, k8s: true });
+    const raw = parseToml<{ skills?: unknown }>("[skills]\ndocuments = false\nk8s = true\n");
+    expect(parseSkillStates(raw, WHERE)).toEqual({ "documents": false, k8s: true });
   });
 
   test("a non-boolean is refused, naming the file and the key", () => {
     // `= "off"` coerced to `true` would leave a skill switched on while the file says otherwise —
     // exactly the silent-setting failure this codebase keeps finding.
-    const raw = parseToml<{ skills?: unknown }>('[skills]\ndocument-authoring = "off"\n');
-    expect(() => parseSkillStates(raw, WHERE)).toThrow(/document-authoring must be true or false/);
+    const raw = parseToml<{ skills?: unknown }>('[skills]\ndocuments = "off"\n');
+    expect(() => parseSkillStates(raw, WHERE)).toThrow(/documents must be true or false/);
     expect(() => parseSkillStates(raw, WHERE)).toThrow(/agents\/nouva\/skills.toml/);
   });
 
