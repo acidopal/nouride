@@ -21,6 +21,7 @@ import { giveIds, spliceEdits } from "@/modules/web/control/artifact-edit.ts";
 import { attr, elements, tree, wordsOf } from "@/modules/web/control/artifact-html.ts";
 import { headersFor } from "@/modules/web/server.ts";
 import { noteHelperBehind } from "@/service/helper-drift.ts";
+import { sha256Text } from "@nouride/runtime";
 
 const KEY = "sk-live-0123456789abcdef";
 const PAGE = [
@@ -72,10 +73,16 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function app(role: "admin" | "operator" | "viewer" = "admin") {
+type Role = "admin" | "operator" | "viewer";
+
+function app(role: Role = "admin") {
   const control = new Hono<{ Variables: { principal: unknown } }>();
+  /** The one signed-in person: who they are now, and whether their session still stands. */
+  const person = { role, signedIn: true };
+  const user = () => ({ id: "u-1", username: person.role, role: person.role, displayName: person.role === "admin" ? "Gading" : "Mira" });
+  const users = { sessionByHash: (hash: string) => (person.signedIn && hash === sha256Text("s-1") ? { user: user(), device: false } : null) };
   control.use("*", async (c, next) => {
-    c.set("principal", { kind: "user", actor: role, role, user: { id: `u-${role}`, username: role, displayName: role === "admin" ? "Gading" : "Mira" } });
+    c.set("principal", { kind: "user", actor: person.role, role: person.role, user: user() });
     await next();
   });
   const agents: Record<string, { config: { enabled: boolean } }> = { nova: { config: { enabled: true } }, off: { config: { enabled: false } } };
@@ -85,13 +92,14 @@ function app(role: "admin" | "operator" | "viewer" = "admin") {
     audit: { record: (row: { action: string; details?: unknown }) => void audited.push(row) },
     ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") } } },
     turns: { get: () => null },
+    users,
   };
   registerPreviewRoutes(control as never, deps as never);
   registerArtifactRoutes(control as never, deps as never);
   mountArtifactFiles(control as never, () => "");
   /** As a frame goes: a preview that opened the page's folder sends it on to the page's address there. */
   const get = async (path: string, dest = "iframe"): Promise<Response> => {
-    const answer = await control.request(path, { headers: dest ? { "sec-fetch-dest": dest } : {} });
+    const answer = await control.request(path, { headers: { cookie: "nouride_session=s-1", ...(dest ? { "sec-fetch-dest": dest } : {}) } });
     const to = answer.status === 302 ? (answer.headers.get("location") ?? "") : "";
     return to.startsWith(`${FOLDER_PATH}/`) ? await get(to, dest) : answer;
   };
@@ -99,7 +107,9 @@ function app(role: "admin" | "operator" | "viewer" = "admin") {
     const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  return { get, post };
+  /** A frame's request with the person's session, sent on nowhere: the address a preview answers with is in its `location`. */
+  const framed = (path: string, cookie = "nouride_session=s-1") => control.request(path, { headers: { "sec-fetch-dest": "iframe", ...(cookie ? { cookie } : {}) } });
+  return { get, post, person, agents, framed };
 }
 
 /** The shop's page as a frame gets it, and the address of its folder, which its policy names. */
@@ -269,6 +279,67 @@ describe("who may open what", () => {
     const viewer = app("viewer");
     expect((await viewer.get("/preview/artifact?agent=nova&path=artifacts/shop/index.html")).status).toBe(200);
     expect((await viewer.get(`/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${"c".repeat(24)}`)).status).toBe(403);
+  });
+});
+
+describe("a folder stays open only while its opener still may open the page", () => {
+  const SHOP = "/preview/artifact?agent=nova&path=artifacts/shop/index.html";
+  const opened = async (it: ReturnType<typeof app>, path = SHOP, cookie?: string) => (await it.framed(path, cookie)).headers.get("location") ?? "";
+
+  test("a sign-out ends it, for the page and for a file beside it, and signing in again does not bring it back", async () => {
+    const it = app();
+    const page = await opened(it);
+    expect(page).toStartWith(`${FOLDER_PATH}/`);
+    const logo = page.replace(/index\.html$/, "logo.png");
+    expect((await it.framed(page, "")).status).toBe(200);
+    expect((await it.framed(logo, "")).status).toBe(200);
+    const second = await opened(it);
+    it.person.signedIn = false;
+    expect((await it.framed(logo, "")).status).toBe(404);
+    it.person.signedIn = true;
+    expect((await it.framed(page, "")).status).toBe(404);
+    expect((await it.framed(logo, "")).status).toBe(404);
+    // One they opened and did not ask of while signed out stands: it is asked again of who they are now.
+    expect((await it.framed(second, "")).status).toBe(200);
+  });
+
+  test("what was opened to edit ends when its opener may edit no more; what they opened to look at goes on", async () => {
+    const it = app("operator");
+    const edit = await opened(it, `/preview/artifact/edit?agent=nova&path=artifacts/shop/index.html&channel=${"c".repeat(24)}`);
+    const look = await opened(it);
+    expect((await it.framed(edit, "")).status).toBe(200);
+    it.person.role = "viewer";
+    expect((await it.framed(edit, "")).status).toBe(404);
+    expect((await it.framed(look, "")).status).toBe(200);
+  });
+
+  test("an agent turned off ends it for anyone but an admin, and an agent removed for everyone", async () => {
+    const member = app("operator");
+    const theirs = await opened(member);
+    const admin = app();
+    const admins = await opened(admin);
+    member.agents.nova!.config.enabled = false;
+    expect((await member.framed(theirs, "")).status).toBe(404);
+    admin.agents.nova!.config.enabled = false;
+    expect((await admin.framed(admins, "")).status).toBe(200);
+    delete admin.agents.nova;
+    expect((await admin.framed(admins, "")).status).toBe(404);
+  });
+
+  test("a page taken out of the folder ends it", async () => {
+    const it = app("operator");
+    const page = await opened(it);
+    rmSync(join(folder, "index.html"));
+    expect((await it.framed(page.replace(/index\.html$/, "logo.png"), "")).status).toBe(404);
+  });
+
+  test("opened with a session nobody can be asked of again, it opens nothing", async () => {
+    const it = app();
+    for (const cookie of ["", "nouride_session=another"]) {
+      const page = await opened(it, SHOP, cookie);
+      expect(page, cookie).toStartWith(`${FOLDER_PATH}/`);
+      expect((await it.framed(page, "")).status, cookie).toBe(404);
+    }
   });
 });
 

@@ -8,6 +8,11 @@
  * named by their address (`folderSources`), never `'self'`: under `'self'` a page's `fetch` could ask the daemon's
  * API, which answers at the same address. The internet and a CDN are in no list.
  *
+ * A policy holds what a page loads and fetches, and nothing else. A script can still open a WebRTC connection to a
+ * server it names, which is a lookup and a few packets a policy never sees (a browser that knows no `webrtc`
+ * directive ignores one). So what a page holds, a script in it can send out a little at a time: a page holds its own
+ * folder and nothing of the daemon's.
+ *
  * - **preview**: the page runs: its own scripts, inline and from its folder, and its fetches of its folder.
  * - **edit**: only the engine's script runs, by its nonce; the page's own do not, so nothing moves under an edit and
  *   nothing is fetched. Its styles, pictures, fonts and sound still come from its folder: it looks as it did.
@@ -15,7 +20,7 @@
  *   more than a member, and the page that ran for the one runs for the other.
  *
  * A page with no folder (an `html` block of a reply, a file of Nouride's files) is the preview's with no source but
- * the page itself: no request leaves it.
+ * the page itself: it loads and fetches nothing.
  */
 
 export type Served = "preview" | "edit" | "guest";

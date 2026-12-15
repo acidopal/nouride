@@ -19,7 +19,7 @@
 
 import { createHash, readUnder, statFile, writeUnder, type ReadOne } from "@nouride/runtime";
 import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
-import { atLeast } from "@/modules/users/auth.ts";
+import { atLeast, callerLater, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
@@ -141,9 +141,17 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
   const placeOf = (c: { get(key: "principal"): Parameters<typeof artifactPlace>[1] }, agent: unknown, path: unknown) => artifactPlace(deps, c.get("principal"), String(agent ?? ""), String(path ?? ""));
   const pageLink = (agent: string, path: string) => `/dashboard/artifacts/${encodeURIComponent(agent)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-  /** The page's folder opened this way, and the frame sent on to the page's address in it. */
-  const sendOn = (c: { redirect(to: string, status: 302): Response }, place: Placed, how: "preview" | "edit", channel?: string) => {
-    const ticket = openFolder({ folder: agentFolder(place), how, home: pageLink(place.agent, place.path), known, ...(channel ? { channel } : {}) });
+  /**
+   * The page's folder opened this way, and the frame sent on to the page's address in it. The folder stays open only
+   * while its opener still may open the page this way: asked again at every file, of who they are then.
+   */
+  const sendOn = (c: { get(key: "principal"): Principal; req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, place: Placed, how: "preview" | "edit", channel?: string) => {
+    const caller = callerLater(c.get("principal"), c.req.header("cookie"), deps.users);
+    const still = () => {
+      const now = caller.now();
+      return now !== null && (how !== "edit" || atLeast(now, "operator")) && artifactPlace(deps, now, place.agent, place.path).ok;
+    };
+    const ticket = openFolder({ folder: agentFolder(place), how, by: caller.key, still, known, ...(channel ? { channel } : {}) });
     return c.redirect(fileAddress(ticket, place.name), 302);
   };
 

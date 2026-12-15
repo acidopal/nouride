@@ -180,6 +180,16 @@ describe("the engine's check", () => {
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([]);
   });
 
+  test("a file that is there and of a kind a page is not given is said: the folder's address would answer it as not there", async () => {
+    const { get } = app();
+    const page = join(nova, "artifacts/menu/index.html");
+    writeFileSync(page, `${readFileSync(page, "utf8")}<script src="lib/tool.exe"></script><img src="pic.webp">`);
+    mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
+    writeFileSync(join(nova, "artifacts/menu/lib/tool.exe"), "MZ");
+    writeFileSync(join(nova, "artifacts/menu/pic.webp"), "RIFF");
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual(["lib/tool.exe is a kind of file a page is not given (its name says no type a page uses): it is not loaded."]);
+  });
+
   test("a computed figure's script looked for in the folder, as the agent: there, nothing said; gone, said", async () => {
     const { get } = app();
     expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([]);

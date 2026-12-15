@@ -16,7 +16,7 @@ import { migrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { MIN_PASSWORD_LENGTH, NO_PASSWORD, UserStore, normalizeUsername } from "@/modules/users/users.store.ts";
 import { ensureInitialAdmin, firstRunBanner, seedSharedInitialAdmin } from "@/modules/users/bootstrap.ts";
-import { atLeast, identify, readCookie, sessionCookie, type Principal } from "@/modules/users/auth.ts";
+import { atLeast, callerLater, identify, readCookie, sessionCookie, type Principal } from "@/modules/users/auth.ts";
 import { cheapPasswords } from "../helpers.ts";
 
 let dir: string;
@@ -219,6 +219,38 @@ describe("UserStore", () => {
     const only = await users.create({ username: "solo", password: GOOD, role: "admin", createdBy: "t" });
     await users.create({ username: "spare", password: GOOD, role: "admin", createdBy: "t" });
     expect(users.delete(only.id, "cli")).toEqual({ ok: true });
+  });
+});
+
+describe("who a caller is later on", () => {
+  test("asked again of their session: the role they have then, nobody once it ended, and never by its token", async () => {
+    const user = await users.create({ username: "mira", password: GOOD, role: "operator", createdBy: "t" });
+    const { token } = users.startSession(user.id);
+    const cookie = `nouride_session=${token}`;
+    const principal = identify({ tokenHeader: undefined, cookieHeader: cookie, controlToken: "t".repeat(32), users })!;
+    const caller = callerLater(principal, cookie, users);
+    expect(caller.key).toStartWith("session:");
+    expect(caller.key).not.toContain(token);
+    expect(caller.now()?.role).toBe("operator");
+    users.setRole(user.id, "viewer", "t");
+    expect(caller.now()?.role).toBe("viewer");
+    users.endSession(token);
+    expect(caller.now()).toBeNull();
+    // Another session of the same person is another caller.
+    const again = users.startSession(user.id);
+    expect(caller.now()).toBeNull();
+    expect(callerLater(principal, `nouride_session=${again.token}`, users).key).not.toBe(caller.key);
+  });
+
+  test("the control token's caller stays who it is; a person with no session to ask of is nobody", () => {
+    const cli: Principal = { kind: "token", actor: "cli", role: "admin" };
+    const caller = callerLater(cli, undefined, users);
+    expect(caller.key).toBe("token");
+    expect(caller.now()).toBe(cli);
+    const person = { kind: "user", actor: "mira", role: "admin", user: { id: "u" } } as unknown as Principal;
+    expect(callerLater(person, undefined, users).now()).toBeNull();
+    expect(callerLater(person, "nouride_session=never-started", users).now()).toBeNull();
+    expect(callerLater(person, "nouride_session=x", undefined).now()).toBeNull();
   });
 });
 

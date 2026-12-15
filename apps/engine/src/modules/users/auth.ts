@@ -11,7 +11,7 @@
  */
 
 
-import { timingSafeEqual } from "@nouride/runtime";
+import { sha256Text, timingSafeEqual } from "@nouride/runtime";
 import type { UserRole } from "@nouride/wire";
 import type { UserRecord, UsersPort } from "@/modules/users/users.store.ts";
 
@@ -106,8 +106,25 @@ export function identify(input: {
   if (!token || !input.users) return null;
 
   const session = input.users.session(token);
-  if (!session) return null;
+  return session ? ofSession(session) : null;
+}
 
-  const { user } = session;
-  return { kind: "user", actor: user.username, role: user.role, user, ...(session.device ? { device: true as const } : {}) };
+const ofSession = (session: { user: UserRecord; device: boolean }): Principal => ({ kind: "user", actor: session.user.username, role: session.user.role, user: session.user, ...(session.device ? { device: true as const } : {}) });
+
+/**
+ * Who a request's caller is later on, for what it opens and leaves open: a name for them, and a way to ask who they
+ * are now, null once their session ended (a sign-out, an account removed) and with the role they have then. The
+ * session is kept by its hash, never its token. The control token's caller stays who it is while the daemon runs.
+ */
+export function callerLater(principal: Principal, cookieHeader: string | undefined, users: UsersPort | undefined): { key: string; now: () => Principal | null } {
+  const token = principal.kind === "user" ? readCookie(cookieHeader, SESSION_COOKIE) : undefined;
+  if (!token || !users) return { key: "token", now: () => (principal.kind === "token" ? principal : null) };
+  const hash = sha256Text(token);
+  return {
+    key: `session:${hash}`,
+    now: () => {
+      const session = users.sessionByHash(hash);
+      return session ? ofSession(session) : null;
+    },
+  };
 }

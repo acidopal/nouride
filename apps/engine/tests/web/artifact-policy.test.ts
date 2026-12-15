@@ -12,7 +12,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { agentFolder, FILE_MAX, FOLDER_PATH, folderOf, mountArtifactFiles, openFolder, PAGE_MAX, partsOf, restOf, serveFile, type Opened } from "@/modules/web/control/artifact-folder.ts";
+import { agentFolder, FILE_MAX, FOLDER_PATH, folderOf, mountArtifactFiles, openFolder, PAGE_MAX, partsOf, restOf, servedType, serveFile, type Opened } from "@/modules/web/control/artifact-folder.ts";
 import { FILE_POLICY, folderSources, pagePolicy } from "@/modules/web/control/artifact-policy.ts";
 import { PREVIEW_CSP } from "@/modules/web/control/routes/preview.ts";
 
@@ -146,7 +146,7 @@ const place = (path = "artifacts/shop/index.html") => {
   const parts = path.split("/");
   return { ok: true as const, agent: "nova", under: join(root, "workspace/private/nova"), path, folder: parts.slice(0, -1).join("/"), name: parts.at(-1)! };
 };
-const opened = (how: Opened["how"] = "preview", path?: string): Opened => ({ folder: agentFolder(place(path)), how, home: "/dashboard/artifacts/nova/artifacts/shop/index.html", known: () => ({ SHOP_KEY: KEY }), ...(how === "edit" ? { channel: "c".repeat(24) } : {}) });
+const opened = (how: Opened["how"] = "preview", path?: string, by = "session:one"): Opened => ({ folder: agentFolder(place(path)), how, by, known: () => ({ SHOP_KEY: KEY }), ...(how === "edit" ? { channel: "c".repeat(24) } : {}) });
 const served = (rest: string, how: Opened["how"] = "preview", path?: string) => serveFile(opened(how, path), rest, FOLDER);
 
 describe("one handler serves a folder's files", () => {
@@ -186,7 +186,6 @@ describe("one handler serves a folder's files", () => {
       "font.woff2": "font/woff2",
       // Markup named as a picture is sent as a picture, and what the server's table adds holds a browser to that.
       "evil.png": "image/png",
-      "notes.xyz": "application/octet-stream",
     };
     for (const [rest, type] of Object.entries(types)) {
       const file = await served(rest);
@@ -234,8 +233,8 @@ describe("one handler serves a folder's files", () => {
     const library = await served("lib/big.js");
     expect(library.status).toBe(200);
     expect((await library.text()).length).toBe(PAGE_MAX + 1024 + 4);
-    writeFileSync(join(folder, "data/huge.bin"), new Uint8Array(FILE_MAX + 1));
-    const huge = await served("data/huge.bin");
+    writeFileSync(join(folder, "data/huge.mp4"), new Uint8Array(FILE_MAX + 1));
+    const huge = await served("data/huge.mp4");
     expect(huge.status).toBe(413);
     expect(await huge.text()).toContain("a file of an artifact is at most 25 MB");
     writeFileSync(join(folder, "long.html"), "x".repeat(PAGE_MAX + 1));
@@ -266,19 +265,100 @@ describe("a folder is opened by a ticket in its address", () => {
     }
   });
 
-  test("a page answers only a frame: a tab is sent to the page around it; a file of the folder is nobody's page", async () => {
+  test("a page answers only a frame, however its name is written in the address; a file of the folder is nobody's page", async () => {
     const ticket = openFolder(opened());
-    const tab = await web().request(`${FOLDER_PATH}/${ticket}/index.html`, { headers: { "sec-fetch-dest": "document" } });
-    expect(tab.status).toBe(302);
-    expect(tab.headers.get("location")).toBe("/dashboard/artifacts/nova/artifacts/shop/index.html");
+    writeFileSync(join(root, "workspace/private/nova/artifacts/shop/UPPER.HTM"), "<p>shouted</p>");
+    // The name as the reader decodes it decides: `index.%68tml` was a page to the reader and no page to the check.
+    for (const name of ["index.html", "index.%68tml", "index.ht%6Dl", "%69ndex.html", "UPPER.HTM", "UPPER.%48TM"]) {
+      for (const dest of ["document", "empty", "script", "image", "object", "embed"]) {
+        const tab = await web().request(`${FOLDER_PATH}/${ticket}/${name}`, { headers: { "sec-fetch-dest": dest } });
+        expect({ name, dest, status: tab.status }).toEqual({ name, dest, status: 404 });
+        expect(tab.headers.get("content-security-policy")).toBe(FILE_POLICY);
+        expect(await tab.text()).not.toContain("shop");
+      }
+      expect((await web().request(`${FOLDER_PATH}/${ticket}/${name}`, { headers: { "sec-fetch-dest": "iframe" } })).status, name).toBe(200);
+    }
+    // A browser says what a request is for only to an address it trusts: one that says nothing is served, as before.
     expect((await web().request(`${FOLDER_PATH}/${ticket}/index.html`)).status).toBe(200);
     expect((await web().request(`${FOLDER_PATH}/${ticket}/data/orders.json`, { headers: { "sec-fetch-dest": "document" } })).headers.get("content-security-policy")).toBe(FILE_POLICY);
   });
 
-  test("a ticket ends: after twelve hours it opens nothing", () => {
+  test("nothing under a ticket's address answers with a redirect, which would widen the page's policy to the whole host", async () => {
+    const ticket = openFolder(opened());
+    const asked = ["index.html", "index.%68tml", "second.html", "", "/", "data", "data/", "lib/", "../shop/index.html", "%2e%2e/index.html", "index.html/", "nothing.html", "data/orders.json", "INDEX.HTML"];
+    for (const rest of asked) {
+      for (const dest of ["document", "iframe", "empty", "script", undefined]) {
+        const answer = await web().request(`${FOLDER_PATH}/${ticket}/${rest}`, { ...(dest ? { headers: { "sec-fetch-dest": dest } } : {}), redirect: "manual" });
+        expect({ rest, dest, redirect: answer.status >= 300 && answer.status < 400 }).toEqual({ rest, dest, redirect: false });
+        expect(answer.headers.get("location")).toBeNull();
+      }
+    }
+    expect((await web().request(`${FOLDER_PATH}/${"0".repeat(64)}/index.html`, { headers: { "sec-fetch-dest": "document" }, redirect: "manual" })).status).toBe(404);
+  });
+
+  test("only a file whose name says a type a page uses is served: anything else would be a download from this address", async () => {
+    const folder = join(root, "workspace/private/nova/artifacts/shop");
+    for (const name of ["setup.exe", "app.apk", "notes", "archive.zip", "run.sh", "page.php", "lib/tool.wasm"]) {
+      writeFileSync(join(folder, name), "bytes");
+      const answer = await served(name);
+      expect({ name, status: answer.status }).toEqual({ name, status: 404 });
+      expect(answer.headers.get("content-type")).not.toContain("octet-stream");
+    }
+    for (const name of ["index.html", "lib/chart.umd.min.js", "data/orders.json", "logo.png"]) expect(servedType(name), name).toBe(true);
+    expect(servedType("setup.exe")).toBe(false);
+    expect(servedType("LICENSE")).toBe(false);
+  });
+
+  test("a ticket ends: after twelve hours it opens nothing, however much it was used", () => {
     const at = Date.UTC(2030, 0, 1);
+    const hour = 60 * 60 * 1000;
     const ticket = openFolder(opened(), at);
-    expect(folderOf(ticket, at + 12 * 60 * 60 * 1000 - 1)).not.toBeNull();
-    expect(folderOf(ticket, at + 12 * 60 * 60 * 1000)).toBeNull();
+    for (let used = 1; used < 12; used++) expect(folderOf(ticket, at + used * hour), `hour ${used}`).not.toBeNull();
+    expect(folderOf(ticket, at + 12 * hour - 1)).not.toBeNull();
+    expect(folderOf(ticket, at + 12 * hour)).toBeNull();
+  });
+
+  test("a ticket nobody uses ends sooner: two hours after it last gave a file", () => {
+    const at = Date.UTC(2030, 0, 1);
+    const hour = 60 * 60 * 1000;
+    const left = openFolder(opened(), at);
+    expect(folderOf(left, at + 2 * hour)).toBeNull();
+    // Ended, it stays ended: asked again a moment earlier in time it opens nothing.
+    expect(folderOf(left, at + 1)).toBeNull();
+    const used = openFolder(opened(), at);
+    expect(folderOf(used, at + hour)).not.toBeNull();
+    expect(folderOf(used, at + 3 * hour - 1)).not.toBeNull();
+    expect(folderOf(used, at + 5 * hour)).toBeNull();
+  });
+
+  test("a ticket stands only while its opener still may: asked at every file, and ended for good at the first no", async () => {
+    let may = true;
+    const asked: number[] = [];
+    const ticket = openFolder({ ...opened(), still: () => (asked.push(1), may) });
+    expect((await web().request(`${FOLDER_PATH}/${ticket}/data/orders.json`)).status).toBe(200);
+    expect((await web().request(`${FOLDER_PATH}/${ticket}/lib/chart.umd.min.js`)).status).toBe(200);
+    expect(asked.length).toBe(2);
+    may = false;
+    const after = await web().request(`${FOLDER_PATH}/${ticket}/data/orders.json`);
+    expect(after.status).toBe(404);
+    expect(await after.text()).not.toContain("orders");
+    // Signed in again, the old address is still nothing: a new one is opened by a request that is checked.
+    may = true;
+    expect((await web().request(`${FOLDER_PATH}/${ticket}/data/orders.json`)).status).toBe(404);
+  });
+
+  test("one opener's tickets never push out another's: past two hundred, their own oldest goes", () => {
+    const at = Date.UTC(2030, 0, 1);
+    const theirs = openFolder(opened("preview", undefined, "session:two"), at);
+    const first = openFolder(opened("preview", undefined, "session:greedy"), at);
+    const second = openFolder(opened("preview", undefined, "session:greedy"), at);
+    for (let n = 0; n < 198; n++) openFolder(opened("preview", undefined, "session:greedy"), at);
+    expect(folderOf(first, at)).not.toBeNull();
+    const last = openFolder(opened("preview", undefined, "session:greedy"), at);
+    expect(folderOf(first, at)).toBeNull();
+    expect(folderOf(second, at)).not.toBeNull();
+    expect(folderOf(last, at)).not.toBeNull();
+    for (let n = 0; n < 2500; n++) openFolder(opened("preview", undefined, "session:greedy"), at);
+    expect(folderOf(theirs, at)).not.toBeNull();
   });
 });

@@ -188,8 +188,9 @@ export const GATEWAY_SECURITY_HEADERS: Record<string, string> = {
  * - `sandbox allow-scripts`: its scripts run, in a document with no origin of its own. So no cookie of the session, no
  *   storage of the dashboard's and nothing of the page that frames it is its to read, and it cannot move that page,
  *   open a window, or send a form. In the header, so it holds in a tab as it does in the dashboard's frame.
- * - no request leaves it (`default-src 'none'`, `connect-src 'none'`): not to this daemon's API, not to the web. Its
- *   own inline scripts and styles, and pictures, fonts and sound given as `data:`.
+ * - it loads and fetches nothing (`default-src 'none'`, `connect-src 'none'`): not from this daemon's API, not from
+ *   the web. Its own inline scripts and styles, and pictures, fonts and sound given as `data:`. What no policy holds
+ *   is said in `control/artifact-policy.ts`.
  * - framed by this origin's pages and nothing else.
  */
 export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {

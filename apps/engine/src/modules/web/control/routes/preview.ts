@@ -6,8 +6,8 @@
  * under a policy of its own (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`), and three things hold whatever the page
  * tries:
  *
- * - **It reaches nothing.** No request leaves it: not to the daemon's API, not to the web. What it shows is what is
- *   written in it: its own markup, styles and scripts, and pictures given as `data:`.
+ * - **It loads nothing.** Not from the daemon's API, not from the web (what no policy holds is said in
+ *   `artifact-policy.ts`). What it shows is written in it: its own markup, styles and scripts, pictures as `data:`.
  * - **It is nobody.** It runs with no origin of its own, so the session's cookie, the dashboard's storage and the
  *   page around it are not its to read, in a frame and in a tab alike.
  * - **It stays where it is.** It cannot move the page around it, open a window or send a form.
