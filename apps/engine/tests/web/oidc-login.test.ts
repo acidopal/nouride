@@ -88,7 +88,7 @@ function linkOauthPlugin(): void {
   // A link that is there and leads nowhere — left from when the plugins lived in `plugins/` — reads
   // as absent to `existsSync` and as present to `symlinkSync`. Replaced, not tripped over.
   rmSync(link, { force: true });
-  symlinkSync(join(REPO_ROOT, "internals", "pro", "oauth"), link);
+  symlinkSync(join(REPO_ROOT, "internals", "pro", "packages", "oauth"), link);
 }
 
 const REPO_ROOT = new URL("../../../..", import.meta.url).pathname;
@@ -109,7 +109,7 @@ const REPO_ROOT = new URL("../../../..", import.meta.url).pathname;
  * design — `resolveOauthSupport()` answers "no flow in this build", which is the same answer the
  * `basic` and `router` artefacts give.
  */
-const HAS_PLUGIN = existsSync(join(REPO_ROOT, "internals", "pro", "oauth", "package.json"));
+const HAS_PLUGIN = existsSync(join(REPO_ROOT, "internals", "pro", "packages", "oauth", "package.json"));
 
 beforeAll(async () => {
   if (HAS_PLUGIN) linkOauthPlugin();
