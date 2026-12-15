@@ -267,6 +267,41 @@ describe("minimized", () => {
     expect(seen.code).toBe("#e3170a");
   });
 
+  test("a side question answered beside the turn at work does not take the line from it", async () => {
+    keep("nouride-page-chat", "minimized");
+    const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
+    const atWork = (extra: Record<string, unknown>) => ok({ ...live, turn: { ...live.turn, id: "turn_work", status: "running", startedAt: Date.now(), prompt: "merahin" }, ...extra });
+    answer({ ...AT_REST, "/sessions/ses_1/live": atWork({}), "/sessions/ses_1/turns": ok(transcript) });
+    const line = () => dom.document.querySelector("[data-page-chat-line]") as unknown as HTMLElement | null;
+    // What the page asked for, by path: the history read again is the proof that the answer was fetched before the line is looked at.
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(new URL(String(input), "http://localhost").pathname);
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const seen = { line: "", answer: "none" };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        const note = { ...transcript.turns[0], id: "turn_note", prompt: "/btw how long is left?", reply: "btw: ten minutes", startedAt: Date.now() + 500, endedAt: Date.now() + 500 };
+        const reads = () => asked.filter((path) => path.endsWith("/sessions/ses_1/turns")).length;
+        const polls = () => asked.filter((path) => path.endsWith("/sessions/ses_1/live")).length;
+        const before = reads();
+        // The daemon's two answers: the live read stays on the turn at work and names the finished one; the history has it.
+        answer({ ...AT_REST, "/sessions/ses_1/live": atWork({ newer: "turn_note" }), "/sessions/ses_1/turns": ok({ ...transcript, turns: [...transcript.turns, note] }) });
+        await eventually(() => reads() > before, 3_000, "the history read again");
+        const polled = polls();
+        await eventually(() => polls() > polled + 1, 3_000, "the turn at work asked about after it");
+        seen.line = line()?.getAttribute("data-page-chat-line") ?? "none";
+        seen.answer = line()?.querySelector("[data-page-chat-reply]")?.textContent ?? "none";
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen).toEqual({ line: "working", answer: "none" });
+  });
+
   test("on a phone its field says what it is for in words short enough to fit between its buttons", async () => {
     // The walk at 390 wide: "Ask Claude to change this p", cut mid-word by the send, show and close buttons.
     dom.happyDOM.setViewport({ width: 390, height: 844 });

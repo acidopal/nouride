@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { filesWords, splitForDisplay } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
@@ -56,6 +56,25 @@ const START_GRACE_MS = 30_000;
 const NO_TURNS: ChatTurn[] = [];
 /** Nothing running here or elsewhere: what a conversation holds before its first live read. */
 const NOTHING_RUNNING: RunningHere = { jobs: [] };
+
+/**
+ * Whether the history holds the message just sent: a room's by its record, a one-to-one chat's by its turn. A command's
+ * answer is a finished turn read from the history, and with another turn at work no live turn is there to clear it.
+ */
+function inHistory(room: boolean, data: { turns: ChatTurn[]; messages?: RoomMessage[] } | undefined, sentId: string | null): boolean {
+  if (room) return (data?.messages ?? []).some((message) => message.id === sentId);
+  return (data?.turns ?? []).some((turn) => turn.messageId !== undefined && turn.messageId === sentId);
+}
+
+/**
+ * Something finished beside the turn at work: a command's answer, or a side question's. The live read holds the turn at
+ * work, so the finished one is only in the transcript, read again for it once.
+ */
+function readBeside(client: QueryClient, sessionId: string, settled: Set<string>, newer: string | undefined): void {
+  if (!newer || settled.has(newer)) return;
+  settled.add(newer);
+  void client.invalidateQueries({ queryKey: ["transcript", sessionId] });
+}
 
 /**
  * What was just sent, so the route change that follows it does not lose the message.
@@ -209,9 +228,7 @@ export function useConversation(input: {
    * finally started. The room's record is the envelope's, so it carries the id the send answered with.
    */
   useEffect(() => {
-    if (!roomChatId || !pending) return;
-    const said = transcript.data?.messages ?? [];
-    if (said.some((message) => message.id === sentId.current)) setPending(null);
+    if (pending && inHistory(Boolean(roomChatId), transcript.data, sentId.current)) setPending(null);
   }, [roomChatId, pending, transcript.data]);
 
   /** Read inside the loop, which closes over the first render's state. */
@@ -404,7 +421,7 @@ export function useConversation(input: {
       nudged = false;
       let wait = IDLE_MS;
       try {
-        const { turn, ...here } = await api.live(
+        const { turn, newer, ...here } = await api.live(
           sessionId,
           cursor.current.seq,
           cursor.current.turnId || undefined,
@@ -414,6 +431,8 @@ export function useConversation(input: {
           return;
         }
         setRunning({ ...here, jobs: here.jobs ?? [] });
+
+        readBeside(queryClient, sessionId, settled.current, newer);
 
         if (!turn) {
           setLive(null);

@@ -353,6 +353,8 @@ export interface RunningHere {
   jobs: RunningJob[];
   /** Absent with none, and from a daemon before the field. */
   elsewhere?: number;
+  /** While a turn runs: the newest turn that ended after it began (a command's or a side question's answer), read from the transcript. */
+  newer?: string;
 }
 
 export type WaitState = "working" | "needs you" | "done" | "failed";
