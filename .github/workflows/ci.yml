@@ -9,7 +9,8 @@
 #
 # That runs the lint and the whole suite on Linux (its Linux-only half, process groups, prlimit, /proc, the pty,
 # never runs on a Mac), the suite's files in four parts on a machine each, with `verify` the name for all of it having
-# passed; and `verify-private`, the same with the submodules checked out, on that branch's commit. A
+# passed; and `verify-private`, the Pro checks on that branch's commit: the lints, the tests that read the private
+# trees (`bun run test:pro`, scripts/pro-half.ts) and the Pro edition's build, with the submodules checked out. A
 # tag on a commit where they passed does not run them again; on any other commit release.yml runs the suite itself
 # before it publishes anything, so no release is built from a commit the suite never passed on.
 #
@@ -252,6 +253,10 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      # The voice and video tests run ffmpeg, and skip without it: installed here, where those tests run. The Pro checks
+      # installed it and ran them while they ran the whole suite; they run the Pro half now, and these are not in it.
+      - name: ffmpeg
+        run: command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; }
       # Writes `routeTree.gen.ts`, which the dashboard's tests import.
       - run: bun run build:dashboard
       # Its temporary files in the job's own folder, which the runner empties at each job's start and end: what a test
@@ -285,11 +290,17 @@ jobs:
       - run: sh packages/isolation/scripts/test-root.sh
 
   # The Pro code, verified in nouverse/nouride-pro: its verify.yml checks this commit with Pro's submodule and Nougate's at
-  # their pins (lint, the whole suite, the Pro edition assembled). Not here since 2026-11-06: this repository is public,
-  # and so are its logs, which would say what Pro does. This job starts that run, waits for it, and reports its
-  # conclusion and nothing else; a run that cannot be started or found fails here, never passes. With `verify`, when
-  # the suite is asked for, and only under nouverse: a fork holds no token for it. The Pro half of a release asks the
-  # same of a tag unless this passed on its commit.
+  # their pins (the lints, the Pro half of the suite, the Pro edition assembled). Not here since 2026-11-06: this
+  # repository is public, and so are its logs, which would say what Pro does. This job has that run made, waits for it,
+  # and reports its conclusion and nothing else; a run that cannot be started or found fails here, never passes. With
+  # `verify`, when the suite is asked for, and only under nouverse: a fork holds no token for it. The Pro half of a
+  # release asks the same of a tag unless this passed on its commit.
+  #
+  # A commit has one run of the Pro checks, and this job takes it up as it finds it: none, and it starts one; at work,
+  # and it waits for that one; passed, and it says so; failed, and it has the jobs that failed run again
+  # (`gh run rerun --failed`), not every job. So a part of the Pro half that went red is run again alone by running
+  # this job again (`gh run rerun <this run> --failed`), and what a release then reads is this job, green. Before, each
+  # run of this job started the Pro checks from nothing, and a red part cost the whole of them a second time.
   verify-private:
     if: ${{ github.event_name == 'workflow_dispatch' && github.repository_owner == 'nouverse' }}
     runs-on: ubuntu-24.04
@@ -301,24 +312,50 @@ jobs:
         run: |
           error() { printf '::%s::%s\n' error "$*"; }
           [ -n "${GH_TOKEN}" ] || { error "RELEASES_REPO_TOKEN is not set, so the Pro code is not verified."; exit 1; }
-          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run verify.yml --repo nouverse/nouride-pro -f ref="${GITHUB_SHA}"
-          run=""
-          for _ in $(seq 1 30); do
-            sleep 5
-            run=$(gh run list --repo nouverse/nouride-pro --workflow verify.yml --event workflow_dispatch --limit 20 \
-              --json databaseId,displayTitle,createdAt --jq ".[] | select(.displayTitle == \"verify ${GITHUB_SHA}\" and .createdAt >= \"${since}\") | .databaseId" | head -n1)
-            [ -n "${run}" ] && break
-          done
-          [ -n "${run}" ] || { error "the Pro checks were started but their run was not found."; exit 1; }
+          # This commit's newest run of them, as `<id> <attempt> <status> <conclusion>`; nothing where there is none.
+          found=$(gh run list --repo nouverse/nouride-pro --workflow verify.yml --event workflow_dispatch --limit 30 \
+            --json databaseId,attempt,status,conclusion,displayTitle --jq "first(.[] | select(.displayTitle == \"verify ${GITHUB_SHA}\")) | \"\(.databaseId) \(.attempt) \(.status) \(.conclusion)\"" 2>/dev/null || true)
+          set -- ${found}
+          run="${1:-}"
+          attempt="${2:-1}"
+          case "${3:-none} ${4:-}" in
+            "completed success") echo "the Pro checks passed on this commit already (run ${run} in nouverse/nouride-pro): taken as they are" ;;
+            "completed failure")
+              if gh run rerun "${run}" --repo nouverse/nouride-pro --failed; then
+                attempt=$((attempt + 1))
+                echo "the Pro checks failed on this commit (run ${run} in nouverse/nouride-pro): its failed jobs are run again"
+              else
+                run=""
+              fi ;;
+            # Cancelled, timed out, or none: nothing to take up.
+            "completed "* | "none "*) run="" ;;
+            *) echo "the Pro checks are at work on this commit (run ${run} in nouverse/nouride-pro): waited for" ;;
+          esac
+          if [ -z "${run}" ]; then
+            since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run verify.yml --repo nouverse/nouride-pro -f ref="${GITHUB_SHA}"
+            attempt=1
+            for _ in $(seq 1 30); do
+              sleep 5
+              run=$(gh run list --repo nouverse/nouride-pro --workflow verify.yml --event workflow_dispatch --limit 20 \
+                --json databaseId,displayTitle,createdAt --jq ".[] | select(.displayTitle == \"verify ${GITHUB_SHA}\" and .createdAt >= \"${since}\") | .databaseId" | head -n1)
+              [ -n "${run}" ] && break
+            done
+            [ -n "${run}" ] || { error "the Pro checks were started but their run was not found."; exit 1; }
+          fi
           # Asked until it has ended, a request that fails among them. `gh run watch` gives up on one failed request,
           # and the run it left was then read once: still at work, it has no conclusion, and this job said the Pro
-          # checks had ended '' over a run that went on and passed.
+          # checks had ended '' over a run that went on and passed. Ended on the attempt waited for: a run whose
+          # failed jobs were just asked for again still reads as its last attempt, completed, for a moment.
           conclusion=""
-          for _ in $(seq 1 110); do
-            state=$(gh run view "${run}" --repo nouverse/nouride-pro --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null || true)
-            case "${state}" in "completed "*) conclusion="${state#completed }"; break ;; esac
-            sleep 30
+          for _ in $(seq 1 220); do
+            state=$(gh run view "${run}" --repo nouverse/nouride-pro --json status,conclusion,attempt --jq '.status + " " + .conclusion + " " + (.attempt | tostring)' 2>/dev/null || true)
+            case "${state}" in
+              "completed "*)
+                set -- ${state}
+                if [ "${3:-0}" -ge "${attempt}" ]; then conclusion="$2"; break; fi ;;
+            esac
+            sleep 15
           done
           [ -n "${conclusion}" ] || { error "the Pro checks had not ended after 55 minutes (their run is ${run} in nouverse/nouride-pro)."; exit 1; }
           echo "the Pro checks: ${conclusion}"
