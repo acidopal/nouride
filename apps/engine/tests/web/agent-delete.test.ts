@@ -22,6 +22,7 @@ import type { DaemonContext } from "@/commons/context.ts";
 import { KEY_COLUMNS, ON_AGENT_DELETE } from "@/db/keys.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
+import { ArtifactShares } from "@/modules/web/control/artifact-share.store.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
@@ -130,6 +131,7 @@ async function install(over: { account?: ControlDeps["agentAccounts"]; folders?:
     cron: { store: cron, scheduler: {} as never, timezone: "Asia/Jakarta" },
     rooms,
     mcpTokens: new McpTokenStore(db),
+    shares: new ArtifactShares({ db, dataDir }),
     jobs: {
       running: (agentId: string) => (running.get(agentId) ?? []).map((id) => ({ id })),
       kill: (id: string, by: string) => {
@@ -388,6 +390,26 @@ describe("deleting an agent", () => {
     expect(file).toContain("[gateways.telegram.milo]");
     // Deleted once: a second ask finds no such agent.
     expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(404);
+  });
+
+  test("its guest links open nothing after, and their copies are gone at once; another agent's link stays", async () => {
+    const i = await install();
+    await fill(i, "rex");
+    await fill(i, "milo");
+    const { db, dataDir } = i.bench;
+    const shares = new ArtifactShares({ db, dataDir });
+    const link = (id: string, agent: string) => {
+      db.prepare("INSERT INTO artifact_shares (id, agent_id, path, title, created_at, created_by, expires_at, copy_bytes, file_count) VALUES (?, ?, 'artifacts/a/index.html', 'A', ?, 'gading', ?, 1, 1)").run(id, agent, Date.now(), Date.now() + 60_000);
+      mkdirSync(shares.copyDir(id), { recursive: true });
+      writeFileSync(join(shares.copyDir(id), "index.html"), "x");
+      return id;
+    };
+    const [gone, kept] = [link("r".repeat(22), "rex"), link("m".repeat(22), "milo")];
+    expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
+    expect(shares.byId(gone)).toBeNull();
+    expect(existsSync(shares.copyDir(gone))).toBe(false);
+    expect(shares.live(kept)?.agent).toBe("milo");
+    expect(existsSync(join(shares.copyDir(kept), "index.html"))).toBe(true);
   });
 
   test("a token another tool reaches Nouride with keeps its other agents and loses this one", async () => {

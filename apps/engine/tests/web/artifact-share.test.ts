@@ -1,0 +1,680 @@
+/**
+ * A guest link to a copy of an artifact (`control/artifact-share.ts`, `control/routes/artifact-shares.ts`,
+ * `web/artifact-guest.ts`): what goes into the copy and what refuses it, the copy unchanged when the artifact changes,
+ * the link's end, its revoke, its password, the one same answer for a link that is not there, the copy's files asked
+ * only with a visit that holds, the pages a guest gets and their policy, and who may make, see and end a link.
+ *
+ * Run with no helper, where the daemon reads an agent's files as `get --under` would (`readUnder`).
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { eventually } from "../wait.ts";
+import { hashPassword, openDatabase, type SqliteDb } from "@nouride/runtime";
+import { migrate } from "@/db/index.ts";
+import { GONE_PAGE, GUEST_PATH, shellPage } from "@/modules/web/artifact-guest-page.ts";
+import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
+import { ArtifactShares, holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
+import { registerArtifactShareRoutes } from "@/modules/web/control/routes/artifact-shares.ts";
+import { parseConfig } from "@/modules/config/global/index.ts";
+import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
+import { bindWebServer, headersFor, SECURITY_HEADERS, type WebServer } from "@/modules/web/server.ts";
+
+const KEY = "sk-live-0123456789abcdef";
+const PAGE = '<!doctype html>\n<html><head><meta charset="utf-8"><title>Shop &amp; "till"</title><link rel="stylesheet" href="lib/site.css"></head>\n<body><h1>Fresh bread</h1><script src="lib/app.js"></script></body></html>';
+const DAY = 24 * 60 * 60 * 1000;
+const PUBLIC = "https://box.example.com";
+
+let root: string;
+let folder: string;
+let db: SqliteDb;
+let clock: number;
+let audited: { action: string; details?: Record<string, unknown> }[];
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), "shares-"));
+  folder = join(root, "workspace/private/nova/artifacts/shop");
+  mkdirSync(join(folder, "lib"), { recursive: true });
+  mkdirSync(join(folder, "data"));
+  mkdirSync(join(folder, ".git"));
+  mkdirSync(join(root, "data"));
+  writeFileSync(join(folder, "index.html"), PAGE);
+  writeFileSync(join(folder, "second.html"), "<!doctype html><title>Second</title><p>the second page</p>");
+  writeFileSync(join(folder, "lib/app.js"), "window.ran = 1");
+  writeFileSync(join(folder, "lib/site.css"), "h1{color:red}");
+  writeFileSync(join(folder, "data/orders.csv"), "item,total\nbread,3\n");
+  writeFileSync(join(folder, "changes.jsonl"), '{"who":"Mira"}\n');
+  writeFileSync(join(folder, ".git/config"), "[core]");
+  writeFileSync(join(folder, ".draft.html"), "<p>hidden</p>");
+  writeFileSync(join(folder, "tool.exe"), "MZ");
+  writeFileSync(join(root, "data/secret.txt"), "the daemon's own");
+  symlinkSync(join(root, "data/secret.txt"), join(folder, "linked.txt"));
+  db = openDatabase(join(root, "data/test.db"));
+  await migrate(db);
+  clock = Date.UTC(2026, 11, 16, 9, 0, 0);
+  audited = [];
+});
+afterEach(() => {
+  db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+type Role = "admin" | "operator" | "viewer";
+
+function setup(options: { publicUrl?: string; known?: Record<string, string>; caps?: Partial<typeof SHARE_CAPS> } = {}) {
+  const agents: Record<string, { config: { enabled: boolean } }> = { nova: { config: { enabled: true } } };
+  const shares = new ArtifactShares({ db, dataDir: join(root, "data"), now: () => clock, hash: (password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 }), ...(options.caps ? { caps: options.caps } : {}) });
+  const waited: number[] = [];
+  const person: { role: Role } = { role: "admin" };
+  const control = new Hono<{ Variables: { principal: unknown } }>();
+  control.use("*", async (c, next) => {
+    c.set("principal", { kind: "user", actor: person.role, role: person.role, user: { id: "u-1", username: person.role === "admin" ? "gading" : "mira", displayName: "x" } });
+    await next();
+  });
+  const config = { people: [], daemon: { dataDir: join(root, "data") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
+  const deps = {
+    registry: { get: (id: string) => agents[id] },
+    secrets: { knownValues: () => options.known ?? {} },
+    audit: { record: (row: { action: string; details?: Record<string, unknown> }) => void audited.push(row) },
+    ctx: { configSource: join(root, "config.toml"), config },
+    shares,
+  };
+  registerArtifactShareRoutes(control as never, deps as never);
+  const guest = new Hono();
+  mountArtifactGuest(guest, { shares, publicUrl: () => config.dashboard.publicUrl, agentThere: (id) => agents[id] !== undefined, now: () => clock, wait: async (ms) => void waited.push(ms) });
+
+  const at = { agent: "nova", path: "artifacts/shop/index.html" };
+  const post = async (path: string, body: unknown) => {
+    const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  const listed = async (query = "agent=nova&path=artifacts/shop/index.html") => {
+    const res = await control.request(`/artifacts/shares?${query}`);
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  };
+  /** A link made, by its id. */
+  const made = async (more: Record<string, unknown> = {}) => (await post("/artifacts/shares", { ...at, days: 7, ...more })).body.link.id as string;
+  const open = (path: string, headers: Record<string, string> = {}) => guest.request(`http://box.example.com${path}`, { headers });
+  const give = (id: string, password: string, headers: Record<string, string> = {}) =>
+    guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ password }).toString() });
+  /** The address of the artifact's page in the visit a guest's page frames. */
+  const frameOf = (html: string) => /<iframe[^>]* src="([^"]+)"/.exec(html)?.[1] ?? "";
+  return { agents, shares, control, guest, person, waited, config, at, post, listed, made, open, give, frameOf };
+}
+
+/** What makes two answers one answer: the status, the words, and every header. */
+const whole = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers.entries()].sort() });
+
+describe("what goes into a link's copy", () => {
+  test("the folder's own files a page uses, each named with its size; a link, a dotfile, a hidden folder and the edit log stay", async () => {
+    const it = setup();
+    const before = await it.listed();
+    expect(before.status).toBe(200);
+    expect(before.body.publicUrl).toBe(PUBLIC);
+    expect(before.body.days).toEqual([1, 7, 14]);
+    expect(before.body.goes.files.map((one: { path: string }) => one.path)).toEqual(["data/orders.csv", "index.html", "lib/app.js", "lib/site.css", "second.html"]);
+    expect(before.body.goes.files.find((one: { path: string }) => one.path === "index.html").bytes).toBe(PAGE.length);
+    expect(before.body.goes.bytes).toBe(before.body.goes.files.reduce((sum: number, one: { bytes: number }) => sum + one.bytes, 0));
+    // What stays is said where a person would miss it; what is never a page's (a dotfile, a link) is not listed at all.
+    expect(before.body.goes.left).toEqual([
+      { path: "changes.jsonl", why: "not a kind of file a page uses" },
+      { path: "tool.exe", why: "not a kind of file a page uses" },
+    ]);
+    expect(before.body.links).toEqual([]);
+
+    const id = await it.made();
+    expect(id).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    const copy = it.shares.copyDir(id);
+    const files = (dir: string): string[] => readdirSync(join(copy, dir), { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files(join(dir, one.name)) : [join(dir, one.name)]));
+    expect(files("").sort()).toEqual(["data/orders.csv", "index.html", "lib/app.js", "lib/site.css", "second.html"]);
+    expect(readFileSync(join(copy, "index.html"), "utf8")).toBe(PAGE);
+    // The daemon's own, readable by nobody else, and named by nothing that gives the link away.
+    expect(statSync(join(copy, "index.html")).mode & 0o777).toBe(0o600);
+    expect(copy).not.toContain(id);
+    expect(readdirSync(join(root, "data/shares"))).toHaveLength(1);
+  });
+
+  test("a later change to the artifact does not change the copy, and a guest gets the copy", async () => {
+    const it = setup();
+    const id = await it.made();
+    writeFileSync(join(folder, "index.html"), PAGE.replace("Fresh bread", "Stale bread"));
+    writeFileSync(join(folder, "lib/app.js"), "window.ran = 2");
+    rmSync(join(folder, "second.html"));
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+    expect(await (await it.open(frame, { "sec-fetch-dest": "iframe" })).text()).toContain("Fresh bread");
+    expect(await (await it.open(frame.replace(/index\.html$/, "lib/app.js"))).text()).toBe("window.ran = 1");
+    expect((await it.open(frame.replace(/index\.html$/, "second.html"), { "sec-fetch-dest": "iframe" })).status).toBe(200);
+  });
+
+  test("a stored secret in any file, as it is or encoded, refuses the link and names the file: nothing is copied", async () => {
+    const known = { SHOP_KEY: KEY };
+    const ways: Record<string, string | Buffer> = {
+      "as it is": `const key = "${KEY}"`,
+      hex: Buffer.from(KEY).toString("hex"),
+      "hex in capitals": Buffer.from(KEY).toString("hex").toUpperCase(),
+      base64: Buffer.from(KEY).toString("base64"),
+      "base64 after one byte": Buffer.from(`:${KEY}`).toString("base64"),
+      "base64 after two bytes": Buffer.from(`id${KEY}&x=1`).toString("base64"),
+      "base64 for an address": Buffer.from(`?>${KEY}`).toString("base64url"),
+      "inside bytes that are no text": Buffer.concat([Buffer.from([0, 255, 137, 80]), Buffer.from(KEY), Buffer.from([0, 1])]),
+    };
+    for (const [way, written] of Object.entries(ways)) {
+      const it = setup({ known });
+      writeFileSync(join(folder, "data/orders.csv"), written);
+      const refused = await it.post("/artifacts/shares", { ...it.at, days: 7 });
+      expect(refused.status, way).toBe(422);
+      expect(refused.body.plain, way).toBe("data/orders.csv holds a stored secret, so nothing was shared. Take it out of the artifact first.");
+      expect(existsSync(join(root, "data/shares")) ? readdirSync(join(root, "data/shares")) : [], way).toEqual([]);
+      expect(it.shares.liveOf(), way).toEqual([]);
+    }
+    expect(holdsSecret(Buffer.from("a key that is not stored: sk-live-ffffffffffffffff"), known)).toBe(false);
+    // With a URL's escapes, where the value has a character one escapes.
+    expect(holdsSecret(Buffer.from("k=p%40ss%2Fword%3D1234"), { ODD: "p@ss/word=1234" })).toBe(true);
+    // A short value or a plain word is not a secret anybody could find without finding it everywhere.
+    expect(holdsSecret(Buffer.from("production"), { MODE: "production" })).toBe(false);
+  });
+
+  test("the server takes 1, 7 or 14 days and works out the end itself; no public address, no link", async () => {
+    const it = setup();
+    for (const days of [0, 2, 30, -1, "7", null, 7.5]) expect((await it.post("/artifacts/shares", { ...it.at, days, expiresAt: clock + 999 * DAY })).status, String(days)).toBe(422);
+    for (const days of [1, 7, 14]) {
+      const link = (await it.post("/artifacts/shares", { ...it.at, days, expiresAt: clock + 999 * DAY })).body.link;
+      expect(link.expiresAt, String(days)).toBe(clock + days * DAY);
+      expect(link.url).toBe(`${PUBLIC}${GUEST_PATH}/${link.id}`);
+    }
+    const none = setup({ publicUrl: "" });
+    expect((await none.listed()).body.publicUrl).toBeNull();
+    const refused = await none.post("/artifacts/shares", { ...none.at, days: 7 });
+    expect(refused.status).toBe(409);
+    expect(refused.body.plain).toContain("no public address yet");
+  });
+
+  test("an artifact has at most twenty live links, and a page that is not there makes none", async () => {
+    expect(SHARE_CAPS).toEqual({ copyBytes: 100 * 1024 * 1024, files: 2000, allBytes: 1024 * 1024 * 1024, live: 200, each: 20 });
+    const it = setup();
+    for (let i = 0; i < 20; i++) expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
+    const more = await it.post("/artifacts/shares", { ...it.at, days: 1 });
+    expect(more.status).toBe(409);
+    expect(more.body.plain).toContain("This artifact has 20 live links");
+    // A link that ended or was revoked is not counted.
+    expect((await it.post("/artifacts/shares/revoke", { id: (await it.listed()).body.links[0].id })).status).toBe(200);
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
+    clock += DAY + 1;
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
+    expect((await it.post("/artifacts/shares", { agent: "nova", path: "artifacts/shop/missing.html", days: 1 })).status).toBe(404);
+    expect((await it.post("/artifacts/shares", { agent: "ghost", path: "artifacts/shop/index.html", days: 1 })).status).toBe(404);
+  });
+});
+
+describe("how much a link may hold", () => {
+  const sizes = () => ({ page: PAGE.length, all: [PAGE, "<!doctype html><title>Second</title><p>the second page</p>", "window.ran = 1", "h1{color:red}", "item,total\nbread,3\n"].reduce((sum, one) => sum + one.length, 0) });
+
+  test("a copy past its size or its number of files is refused in words, with nothing left behind", async () => {
+    const { all } = sizes();
+    const large = setup({ caps: { copyBytes: all - 1 } });
+    const refused = await large.post("/artifacts/shares", { ...large.at, days: 7 });
+    expect(refused.status).toBe(413);
+    expect(refused.body.plain).toContain("too large to share");
+    const exact = setup({ caps: { copyBytes: all } });
+    expect((await exact.post("/artifacts/shares", { ...exact.at, days: 7 })).status).toBe(200);
+    const many = setup({ caps: { files: 4 } });
+    const over = await many.post("/artifacts/shares", { ...many.at, days: 7 });
+    expect(over.status).toBe(413);
+    expect(over.body.plain).toBe("This artifact has more than 4 files: too many to share.");
+    expect(readdirSync(join(root, "data/shares"))).toHaveLength(1);
+  });
+
+  test("the live links of an install are counted, and an ended link is not one of them", async () => {
+    const it = setup({ caps: { live: 2 } });
+    writeFileSync(join(folder, "other.html"), "<!doctype html><title>Other</title>");
+    const other = { agent: "nova", path: "artifacts/shop/other.html" };
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
+    expect((await it.post("/artifacts/shares", { ...other, days: 7 })).status).toBe(200);
+    const third = await it.post("/artifacts/shares", { ...it.at, days: 7 });
+    expect(third.status).toBe(409);
+    expect(third.body.plain).toBe("There are 2 live links already. Revoke one first.");
+    clock += DAY + 1;
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 7 })).status).toBe(200);
+  });
+
+  test("what the live links hold together has a limit too, and a revoked link's room is free again", async () => {
+    const { all } = sizes();
+    const room = setup({ caps: { allBytes: all * 2 - 1 } });
+    const first = await room.made();
+    const full = await room.post("/artifacts/shares", { ...room.at, days: 7 });
+    expect(full.status).toBe(413);
+    expect(full.body.plain).toContain("The live links together would hold more than");
+    expect((await room.post("/artifacts/shares/revoke", { id: first })).status).toBe(200);
+    expect((await room.post("/artifacts/shares", { ...room.at, days: 7 })).status).toBe(200);
+  });
+
+  test("a page too large to be a page is not shared, and a file too large stays behind with why", async () => {
+    const it = setup();
+    writeFileSync(join(folder, "big.html"), `<!doctype html><title>Big</title>${"x".repeat(2 * 1024 * 1024)}`);
+    expect((await it.listed()).body.goes.left).toContainEqual({ path: "big.html", why: "a page larger than 2 MB" });
+    const refused = await it.post("/artifacts/shares", { agent: "nova", path: "artifacts/shop/big.html", days: 7 });
+    expect([413, 422]).toContain(refused.status);
+    expect(it.shares.liveOf()).toEqual([]);
+  });
+});
+
+describe("a guest opens a link", () => {
+  test("the page around the artifact: its title as text, when it ends, a frame with no origin, and no script at all", async () => {
+    const it = setup();
+    const id = await it.made();
+    const answer = await it.open(`${GUEST_PATH}/${id}`);
+    const html = await answer.text();
+    expect(answer.status).toBe(200);
+    expect(html).toContain("<strong>Shop &amp; &quot;till&quot;</strong>");
+    expect(html).toContain("This link ends 23 Dec 2026.");
+    expect(html).not.toContain("<script");
+    const frame = /<iframe[^>]*>/.exec(html)![0];
+    expect(frame).toContain('sandbox="allow-scripts"');
+    expect(frame).toContain(" credentialless ");
+    expect(frame).toContain('referrerpolicy="no-referrer"');
+    expect(frame).not.toContain("allow=");
+    expect(it.frameOf(html)).toMatch(new RegExp(`^${GUEST_PATH}/${id}/[0-9a-z]{8,11}[A-Za-z0-9_-]{43}/index\\.html$`));
+    const policy = answer.headers.get("content-security-policy")!;
+    const visit = it.frameOf(html).replace(/index\.html$/, "");
+    expect(policy).toBe(
+      [
+        "default-src 'none'",
+        "script-src 'none'",
+        `style-src 'nonce-${/style-src 'nonce-([0-9a-f]{32})'/.exec(policy)?.[1]}'`,
+        "img-src data:",
+        "connect-src 'none'",
+        `frame-src http://box.example.com${visit} https://box.example.com${visit}`,
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "require-trusted-types-for 'script'",
+      ].join("; "),
+    );
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    expect(answer.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(answer.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(answer.headers.get("permissions-policy")).toContain("camera=()");
+    expect(answer.headers.get("set-cookie")).toBeNull();
+    // What the server's table adds to it: nothing frames it, and no policy of the dashboard's in place of its own.
+    expect(headersFor(`${GUEST_PATH}/${id}`)["X-Frame-Options"]).toBe("DENY");
+    expect(headersFor(`${GUEST_PATH}/${id}`)["Content-Security-Policy"]).toBeUndefined();
+    expect(headersFor(`${GUEST_PATH}/${id}`)["Referrer-Policy"]).toBe("no-referrer");
+    expect(headersFor(`${visit}index.html`)["X-Frame-Options"]).toBe("SAMEORIGIN");
+    expect(headersFor(`${visit}index.html`)["X-Content-Type-Options"]).toBe("nosniff");
+  });
+
+  test("a title an agent wrote is never markup there, and is cut to a length", () => {
+    const html = shellPage({ nonce: "0".repeat(32), title: `</title><script>alert(1)</script><img src=x onerror=alert(2)>"'&${"x".repeat(500)}`, expiresAt: clock, frame: `${GUEST_PATH}/x/y/"><script>alert(3)</script>` });
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html.match(/<iframe/g)).toHaveLength(1);
+    expect(html).toContain("&lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt;");
+    // Cut by characters as it was written, before any of it is escaped.
+    expect(html).toContain(`&amp;${"x".repeat(96)}</title>`);
+    expect(html).not.toContain("x".repeat(97));
+  });
+
+  test("the copy's files, the page and what it loads, under a guest's policy; nothing of them to a tab, nothing that climbs out", async () => {
+    const it = setup();
+    const id = await it.made();
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+    const visit = frame.replace(/index\.html$/, "");
+    const page = await it.open(frame, { "sec-fetch-dest": "iframe" });
+    expect(page.status).toBe(200);
+    const policy = page.headers.get("content-security-policy")!;
+    expect(policy).toStartWith("sandbox allow-scripts;");
+    // Only the page around it, which is the daemon's own, frames it: `'self'` is in no other place.
+    expect(policy).toContain("frame-ancestors 'self'");
+    expect(policy.replace("frame-ancestors 'self'", "")).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|'self'/);
+    expect(policy).toContain(`connect-src http://box.example.com${visit} https://box.example.com${visit}`);
+    for (const [file, type] of Object.entries({ "lib/app.js": "text/javascript", "lib/site.css": "text/css", "data/orders.csv": "text/csv" })) {
+      const answer = await it.open(`${visit}${file}`, { "sec-fetch-dest": "empty" });
+      expect(answer.status, file).toBe(200);
+      expect(answer.headers.get("content-type"), file).toStartWith(type);
+      expect(answer.headers.get("set-cookie"), file).toBeNull();
+    }
+    const gone = await whole(await it.open(`${GUEST_PATH}/${"A".repeat(22)}`));
+    // In a tab: the page, a script, a data file alike. Whoever has the address has the page around it, not its parts.
+    for (const file of ["index.html", "lib/app.js", "data/orders.csv"]) expect(await whole(await it.open(`${visit}${file}`, { "sec-fetch-dest": "document" })), file).toEqual(gone);
+    // What is not in the copy, by any spelling.
+    for (const out of ["changes.jsonl", ".draft.html", "linked.txt", "tool.exe", "..%2f..%2ftest.db", "%2e%2e/%2e%2e/test.db", "lib/../../../test.db", "missing.html"]) {
+      const answer = await it.open(`${visit}${out}`, { "sec-fetch-dest": "empty" });
+      expect(answer.status, out).toBe(404);
+      expect(answer.headers.get("location"), out).toBeNull();
+    }
+    // A link placed in the copy by somebody else's hand is still no way out of it.
+    symlinkSync(join(root, "data/secret.txt"), join(it.shares.copyDir(id), "planted.txt"));
+    expect((await it.open(`${visit}planted.txt`)).status).toBe(404);
+  });
+
+  test("a visit holds only as it was signed, for its own link, until its end", async () => {
+    const it = setup();
+    const [one, two] = [await it.made(), await it.made()];
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${one}`)).text());
+    const visit = frame.split("/")[4]!;
+    const file = (id: string, with_: string) => it.open(`${GUEST_PATH}/${id}/${with_}/lib/app.js`);
+    expect((await file(one, visit)).status).toBe(200);
+    const gone = await whole(await it.open(`${GUEST_PATH}/${"A".repeat(22)}`));
+    const later = (Number.parseInt(visit.slice(0, -43), 36) + DAY).toString(36).padStart(8, "0");
+    const forged = [
+      `${later}${visit.slice(-43)}`,
+      `${visit.slice(0, -1)}${visit.endsWith("A") ? "B" : "A"}`,
+      visit.slice(1),
+      `${visit}A`,
+      visit.toUpperCase(),
+      `${visit.slice(0, -43)}.${visit.slice(-43)}`,
+      "x",
+    ];
+    for (const bad of forged) expect(await whole(await file(one, bad)), bad).toEqual(gone);
+    // Another link's visit is not this one's.
+    expect(await whole(await file(two, visit))).toEqual(gone);
+    // It ends twelve hours on, though the link has days left; the link then gives another.
+    clock += 12 * 60 * 60 * 1000 + 1;
+    expect(await whole(await file(one, visit))).toEqual(gone);
+    const again = it.frameOf(await (await it.open(`${GUEST_PATH}/${one}`)).text());
+    expect(again).not.toBe(frame);
+    expect((await it.open(again, { "sec-fetch-dest": "iframe" })).status).toBe(200);
+    // A second daemon (a restart) signs with another key: yesterday's visit opens nothing there.
+    const restarted = new Hono();
+    mountArtifactGuest(restarted, { shares: it.shares, publicUrl: () => PUBLIC, agentThere: () => true, now: () => clock });
+    expect((await restarted.request(`http://box.example.com${again}`, { headers: { "sec-fetch-dest": "iframe" } })).status).toBe(404);
+  });
+
+  test("opened is counted once a visit, where the artifact's page reaches the frame, never by the page around it", async () => {
+    const it = setup();
+    const id = await it.made();
+    const shell = await (await it.open(`${GUEST_PATH}/${id}`)).text();
+    // What a chat app's link preview does: the page around it, and nothing more.
+    await it.open(`${GUEST_PATH}/${id}`);
+    expect((await it.listed()).body.links[0].opened).toBe(0);
+    const frame = it.frameOf(shell);
+    await it.open(frame, { "sec-fetch-dest": "iframe" });
+    await it.open(frame.replace(/index\.html$/, "lib/app.js"));
+    await it.open(frame.replace(/index\.html$/, "second.html"), { "sec-fetch-dest": "iframe" });
+    await it.open(frame, { "sec-fetch-dest": "iframe" });
+    const link = (await it.listed()).body.links[0];
+    expect(link.opened).toBe(1);
+    expect(link.lastOpenedAt).toBe(clock);
+    // The page around it opened again a minute on is another visit.
+    clock += 60_000;
+    await it.open(it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text()), { "sec-fetch-dest": "iframe" });
+    expect((await it.listed()).body.links[0].opened).toBe(2);
+  });
+});
+
+describe("a link that is not there", () => {
+  test("unknown, ended, revoked and of an agent that was removed: one answer, the same in status, words and headers, with no cookie", async () => {
+    const it = setup();
+    const [ended, revoked, orphan, live] = [await it.made({ days: 1 }), await it.made(), await it.made(), await it.made({ password: "bread-and-butter" })];
+    const frames = Object.fromEntries(await Promise.all([ended, revoked, orphan].map(async (id) => [id, it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text())])));
+    const unknown = await whole(await it.open(`${GUEST_PATH}/${"A".repeat(22)}`));
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toBe(GONE_PAGE);
+    expect(unknown.body).toContain("This link is not there");
+    expect(unknown.headers.some(([name]) => name === "set-cookie")).toBe(false);
+    // A live link's id with a character more, or one less, is not that link; nor is anything not shaped as an id.
+    expect((await it.open(`${GUEST_PATH}/${live}`)).status).toBe(200);
+    for (const id of [`${live}x`, live.slice(0, 21), "short", "a".repeat(23), `${"a".repeat(21)}.`, encodeURIComponent(`${"a".repeat(21)}/`), `${"a".repeat(21)}%00`]) expect(await whole(await it.open(`${GUEST_PATH}/${id}`)), id).toEqual(unknown);
+
+    clock += DAY + 1;
+    expect((await it.post("/artifacts/shares/revoke", { id: revoked })).status).toBe(200);
+    // The copy goes with the revoke, at once.
+    expect(existsSync(it.shares.copyDir(revoked))).toBe(false);
+    const other = setup();
+    other.agents.ghost = { config: { enabled: true } };
+    delete it.agents.nova;
+
+    for (const [what, id] of Object.entries({ ended, revoked, orphan })) {
+      expect(await whole(await it.open(`${GUEST_PATH}/${id}`)), what).toEqual(unknown);
+      expect(await whole(await it.give(id, "x")), `${what}, a password given`).toEqual(unknown);
+      expect(await whole(await it.open(frames[id]!, { "sec-fetch-dest": "iframe" })), `${what}, its page`).toEqual(unknown);
+      expect(await whole(await it.open(frames[id]!.replace(/index\.html$/, "lib/app.js"))), `${what}, a file`).toEqual(unknown);
+    }
+  });
+
+  test("a revoke stops a frame that is already open; what an ended link and a removed agent left is swept", async () => {
+    const it = setup();
+    const [kept, ended] = [await it.made(), await it.made({ days: 1 })];
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${kept}`)).text());
+    expect((await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).status).toBe(200);
+    // A copy cut off while it was made, and a folder nobody's row names.
+    mkdirSync(join(root, "data/shares/half.making"));
+    mkdirSync(join(root, "data/shares/stray"));
+    clock += DAY + 1;
+    expect(it.shares.sweep(() => true)).toEqual({ revoked: 0, removed: 3 });
+    expect(existsSync(it.shares.copyDir(ended))).toBe(false);
+    expect(existsSync(it.shares.copyDir(kept))).toBe(true);
+    expect(it.shares.sweep(() => false)).toEqual({ revoked: 1, removed: 0 });
+    expect(existsSync(it.shares.copyDir(kept))).toBe(false);
+    expect(it.shares.byId(kept)?.revokedBy).toBe("the agent was removed");
+    expect((await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).status).toBe(404);
+  });
+});
+
+describe("a link with a password", () => {
+  test("nothing of the artifact before the password; the right one begins a visit kept in the link's own cookie", async () => {
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    expect(it.shares.byId(id)!.passwordHash).toStartWith("$argon2");
+    expect((await it.listed()).body.links[0].password).toBe(true);
+    expect(JSON.stringify((await it.listed()).body)).not.toContain("argon2");
+    const asked = await it.open(`${GUEST_PATH}/${id}`);
+    const form = await asked.text();
+    expect(asked.status).toBe(200);
+    expect(form).toContain(`<form method="post" action="${GUEST_PATH}/${id}">`);
+    expect(form).not.toContain("Shop");
+    expect(form).not.toContain("<iframe");
+    expect(form).not.toContain("<script");
+    expect(asked.headers.get("content-security-policy")).toContain("form-action 'self'");
+    expect(asked.headers.get("content-security-policy")).toContain("frame-src 'none'");
+    expect(asked.headers.get("set-cookie")).toBeNull();
+
+    const wrong = await it.give(id, "bread");
+    expect(wrong.status).toBe(403);
+    expect(await wrong.text()).toContain("That password is not right.");
+    expect(wrong.headers.get("set-cookie")).toBeNull();
+
+    const right = await it.give(id, "bread-and-butter", { origin: "https://box.example.com" });
+    expect(right.status).toBe(303);
+    expect(right.headers.get("location")).toBe(`${GUEST_PATH}/${id}`);
+    const cookie = right.headers.get("set-cookie")!;
+    expect(cookie).toMatch(new RegExp(`^nouride_visit=[0-9a-z]{8,11}[A-Za-z0-9_-]{43}; Path=${GUEST_PATH}/${id}; HttpOnly; SameSite=Strict$`));
+    expect((await it.guest.request(`https://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=bread-and-butter" })).headers.get("set-cookie")).toEndWith("; Secure");
+
+    const visit = cookie.split(";")[0]!;
+    const opened = await it.open(`${GUEST_PATH}/${id}`, { cookie: `nouride_session=a-members-session; ${visit}` });
+    const frame = it.frameOf(await opened.text());
+    expect(frame).toBe(`${GUEST_PATH}/${id}/${visit.split("=")[1]}/index.html`);
+    expect((await it.open(frame, { "sec-fetch-dest": "iframe" })).status).toBe(200);
+    // Another link's cookie, and a made-up one, ask for the password again.
+    const other = await it.made({ password: "another" });
+    expect(await (await it.open(`${GUEST_PATH}/${other}`, { cookie: visit })).text()).toContain("This page has a password");
+    expect(await (await it.open(`${GUEST_PATH}/${id}`, { cookie: "nouride_visit=zzzzzzzz" + "A".repeat(43) })).text()).toContain("This page has a password");
+  });
+
+  test("a wrong password slows that link's next check, longer each time and never past four seconds; the right one clears it", async () => {
+    const it = setup();
+    const [id, other] = [await it.made({ password: "bread-and-butter" }), await it.made({ password: "bread-and-butter" })];
+    for (let i = 0; i < 8; i++) expect((await it.give(id, `wrong-${i}`)).status).toBe(403);
+    expect(it.waited).toEqual([250, 500, 1000, 2000, 4000, 4000, 4000]);
+    // Slowed, never locked: the right password still opens it, and another link was never slowed.
+    expect((await it.give(other, "bread-and-butter")).status).toBe(303);
+    expect((await it.give(id, "bread-and-butter")).status).toBe(303);
+    expect(it.waited).toHaveLength(8);
+    expect((await it.give(id, "wrong")).status).toBe(403);
+    expect(it.waited).toHaveLength(8);
+    // What it earned is forgotten ten minutes after the last wrong one.
+    await it.give(id, "wrong");
+    clock += 10 * 60 * 1000 + 1;
+    const before = it.waited.length;
+    await it.give(id, "wrong");
+    expect(it.waited).toHaveLength(before);
+  });
+
+  test("checked for two guests at once with eight more waiting: past that the answer is busy, with no check", async () => {
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    const held: (() => void)[] = [];
+    let checks = 0;
+    const slow = new Hono();
+    mountArtifactGuest(slow, {
+      shares: it.shares,
+      publicUrl: () => PUBLIC,
+      agentThere: () => true,
+      now: () => clock,
+      verify: async () => {
+        checks++;
+        await new Promise<void>((done) => held.push(done));
+        return false;
+      },
+      wait: async () => {},
+    });
+    const give = () => slow.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=x" });
+    const first = Array.from({ length: 10 }, give);
+    await eventually(() => held.length === 2, 4_000, "two checks in hand");
+    const eleventh = await give();
+    expect(eleventh.status).toBe(503);
+    expect(eleventh.headers.get("retry-after")).toBe("5");
+    expect(eleventh.headers.get("set-cookie")).toBeNull();
+    expect(checks).toBe(2);
+    for (let answered = 0; answered < 10; answered++) {
+      await eventually(() => held.length > 0, 4_000, "the next check in hand");
+      held.shift()!();
+    }
+    expect((await Promise.all(first)).map((one) => one.status)).toEqual(Array(10).fill(403));
+    expect(checks).toBe(10);
+    // With the ten answered there is room again.
+    const after = give();
+    await eventually(() => held.length > 0, 4_000, "a check in hand again");
+    held.shift()!();
+    expect((await after).status).toBe(403);
+  });
+
+  test("a form from another site's page, a body that is no form and one past a kilobyte are not this link's own", async () => {
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    const gone = await whole(await it.open(`${GUEST_PATH}/${"A".repeat(22)}`));
+    expect(await whole(await it.give(id, "bread-and-butter", { origin: "https://evil.example" }))).toEqual(gone);
+    expect(await whole(await it.give(id, "bread-and-butter", { origin: "null" }))).toEqual(gone);
+    const json = await it.guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"password":"bread-and-butter"}' });
+    expect(await whole(json)).toEqual(gone);
+    expect(await whole(await it.give(id, "x".repeat(1100)))).toEqual(gone);
+    expect(it.waited).toEqual([]);
+    // A link with no password has nothing to give one to: sent back to its page, with no cookie.
+    const open = await it.made();
+    const back = await it.give(open, "anything");
+    expect(back.status).toBe(303);
+    expect(back.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+describe("who may make, see and end a link", () => {
+  test("a viewer sees an artifact's links and makes or ends none; the audit names a link by a hash, never by itself", async () => {
+    const it = setup();
+    it.person.role = "operator";
+    const id = await it.made({ password: "bread-and-butter" });
+    it.person.role = "viewer";
+    const seen = await it.listed();
+    expect(seen.status).toBe(200);
+    expect(seen.body.links.map((one: { id: string }) => one.id)).toEqual([id]);
+    expect(seen.body.links[0]).toMatchObject({ createdBy: "mira", files: 5, password: true, opened: 0, lastOpenedAt: null });
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 7 })).status).toBe(403);
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(403);
+    expect((await it.control.request("/artifacts/shares/all")).status).toBe(403);
+    it.person.role = "operator";
+    expect((await it.control.request("/artifacts/shares/all")).status).toBe(403);
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(200);
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(404);
+    expect((await it.listed()).body.links).toEqual([]);
+    expect(audited.map((one) => one.action)).toEqual(["artifact_shared", "artifact_share_revoked"]);
+    expect(JSON.stringify(audited)).not.toContain(id);
+    expect(audited[0]!.details).toMatchObject({ agent: "nova", path: "artifacts/shop/index.html", days: 7, password: true, files: 5 });
+    expect(String(audited[0]!.details!.link)).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  test("an admin sees every live link of the install and ends any; a member ends none of an agent that is off", async () => {
+    const it = setup();
+    const id = await it.made();
+    const all = (await (await it.control.request("/artifacts/shares/all")).json()) as { links: Record<string, unknown>[] };
+    expect(all.links).toHaveLength(1);
+    expect(all.links[0]).toMatchObject({ id, agent: "nova", path: "artifacts/shop/index.html", title: 'Shop & "till"' });
+    // A title is kept to a length, however long the agent wrote it.
+    writeFileSync(join(folder, "second.html"), `<!doctype html><title>${"t".repeat(900)}</title>`);
+    await it.post("/artifacts/shares", { agent: "nova", path: "artifacts/shop/second.html", days: 1 });
+    expect(it.shares.liveOf("nova", "artifacts/shop/second.html")[0]!.title).toBe("t".repeat(120));
+    it.agents.nova!.config.enabled = false;
+    it.person.role = "operator";
+    expect((await it.listed()).status).toBe(403);
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(404);
+    it.person.role = "admin";
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(200);
+    for (const bad of [null, 7, "", "nope", { id }]) expect((await it.post("/artifacts/shares/revoke", { id: bad })).status).toBe(404);
+  });
+});
+
+/** What a guest really gets, through the server every request goes through, with no session at all. */
+describe("a guest link on the daemon's own server", () => {
+  let web: WebServer | undefined;
+  afterEach(async () => {
+    await web?.server.stop(true);
+    web = undefined;
+  });
+
+  test("a guest with no account gets the page and its files under their own policies, nothing of the dashboard's, and no search engine is asked in", async () => {
+    const it = setup();
+    const id = await it.made();
+    const config = parseConfig({});
+    config.dashboard.host = "127.0.0.1";
+    config.dashboard.port = 0;
+    web = bindWebServer(config, Date.now(), { phase: "ready" });
+    web.serve({ config, db: { walSizeBytes: () => 0 }, gateways: new Map(), startedAt: Date.now(), configSource: null, status: "ready", agentCount: 0, providerErrors: new Map(), backgroundTimers: [] } as never, {
+      mountArtifactGuest: (app) => mountArtifactGuest(app, { shares: it.shares, publicUrl: () => "", agentThere: () => true, now: () => clock }),
+    });
+    const origin = `http://127.0.0.1:${web.server.port}`;
+    const answer = (path: string, headers: Record<string, string> = {}) => fetch(`${origin}${path}`, { redirect: "manual", headers });
+
+    const shell = await answer(`${GUEST_PATH}/${id}`);
+    expect(shell.status).toBe(200);
+    const policy = shell.headers.get("content-security-policy")!;
+    expect(policy).toStartWith("default-src 'none'; script-src 'none'; style-src 'nonce-");
+    expect(policy).not.toBe(SECURITY_HEADERS["Content-Security-Policy"]!);
+    expect(policy).toContain(`frame-src ${origin}${GUEST_PATH}/${id}/`);
+    expect(shell.headers.get("x-frame-options")).toBe("DENY");
+    expect(shell.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(shell.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(shell.headers.get("set-cookie")).toBeNull();
+
+    const frame = it.frameOf(await shell.text());
+    const page = await answer(frame, { "sec-fetch-dest": "iframe" });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("Fresh bread");
+    expect(page.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts; default-src 'none';");
+    expect(page.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    const file = await answer(frame.replace(/index\.html$/, "lib/app.js"));
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-security-policy")).toBe(FILE_POLICY);
+    expect(file.headers.get("x-content-type-options")).toBe("nosniff");
+
+    // A link that is not there is the same answer on the wire as well, and none of them a way into the dashboard.
+    const wire = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers.entries()].filter(([name]) => name !== "date").sort() });
+    const [unknown, ended] = [await wire(await answer(`${GUEST_PATH}/${"A".repeat(22)}`)), await it.made({ days: 1 })];
+    const [unknownFile, tab] = [await wire(await answer(frame.replace(id, "A".repeat(22)))), await wire(await answer(frame, { "sec-fetch-dest": "document" }))];
+    expect(unknown.status).toBe(404);
+    expect(unknown.body).toBe(GONE_PAGE);
+    expect(tab).toEqual(unknownFile);
+    expect(tab.body).toBe(GONE_PAGE);
+    const endedFrame = it.frameOf(await (await answer(`${GUEST_PATH}/${ended}`)).text());
+    clock += DAY + 1;
+    expect(await wire(await answer(`${GUEST_PATH}/${ended}`))).toEqual(unknown);
+    expect(await wire(await answer(endedFrame, { "sec-fetch-dest": "iframe" }))).toEqual(unknownFile);
+    expect((await answer(`${GUEST_PATH}/`)).status).toBe(404);
+    expect((await answer(`${GUEST_PATH}/${id}/../../api/control/status`)).status).not.toBe(200);
+
+    const robots = await answer("/robots.txt");
+    expect(robots.status).toBe(200);
+    expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+  });
+});

@@ -32,7 +32,7 @@ const log = createLogger("control.agent-delete");
 /** What the delete reaches of the daemon: the control routes' own, and the agents' users (`boot/agent-users.ts`). */
 export type AgentDeleteDeps = Pick<
   ControlDeps,
-  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders"
+  "ctx" | "registry" | "pipeline" | "approvals" | "grants" | "toolGrants" | "jobs" | "missions" | "cron" | "settings" | "rooms" | "mcpLogins" | "externalAgents" | "audit" | "folders" | "shares"
 > & {
   /** The agent's connections to its connectors, closed with it. */
   mcp?: { disconnectAgent(agentId: string): Promise<void> | void } | undefined;
@@ -211,6 +211,8 @@ export async function deleteAgent(deps: AgentDeleteDeps, agentId: string, by: st
   // Stored sign-ins: each one's tokens out of the secret store, then its row.
   for (const server of agentSignIns(deps.ctx.db, agentId)) await deps.mcpLogins?.forget(agentId, server).catch((err: unknown) => log.warn("a deleted agent's sign-in could not be forgotten", { agent: agentId, server, error: String(err) }));
   const rows = forgetAgentRows(deps.ctx.db, agentId);
+  // Its guest links went with their rows: the copies they named go now, not at the next hour's sweep.
+  deps.shares?.sweep((agent) => deps.registry.get(agent) !== undefined);
 
   // Its jobs' logs go with the jobs; the folder is made by asking for it, so it is asked for only to be removed.
   if (deps.jobs) paths.push(deps.jobs.logDirFor(agentId));

@@ -74,6 +74,8 @@ import { DeviceTokenStore } from "@/modules/users/devices.store.ts";
 import { ensureControlToken, mountControlRoutes } from "@/modules/web/control/index.ts";
 import { resolveOauthSupport } from "@/modules/users/oidc.ts";
 import { mountHooks } from "@/modules/web/hooks.ts";
+import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
+import { startShares } from "@/modules/web/control/artifact-share.store.ts";
 import { HookTests } from "@/modules/web/hook-reach.ts";
 import type { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
@@ -370,7 +372,9 @@ export async function startControlPlane(deps: {
     );
   }
 
+  const shares = startShares({ db, dataDir: config.daemon.dataDir }, (agent) => registry.get(agent) !== undefined, ctx.backgroundTimers);
   deps.web?.serve(ctx, {
+    mountArtifactGuest: (app) => mountArtifactGuest(app, { shares, publicUrl: () => ctx.config.dashboard.publicUrl, agentThere: (agent) => registry.get(agent) !== undefined }),
     ...(controlToken
       ? {
           mountControl: (app) =>
@@ -418,6 +422,7 @@ export async function startControlPlane(deps: {
               ...(setup ? { setup } : {}),
               ...(files ? { files } : {}),
               sessions,
+              shares,
               ...(notes ? { notes } : {}),
               ...(deps.missions ? { missions: deps.missions } : {}),
               ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),

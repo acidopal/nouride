@@ -71,7 +71,7 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
 }
 
 /** A page's `<title>`, its words as a person reads them: the few entities a title holds written out, its spaces one. */
-function titleOf(html: string): string | null {
+export function titleOf(html: string): string | null {
   const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
   const words = raw?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
   return words ? words.slice(0, 120) : null;

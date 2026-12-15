@@ -210,6 +210,45 @@ export interface ArtifactSourceRows {
   shown: number;
 }
 
+/** One live guest link of an artifact: its address, when it ends, whether it asks for a password, how often it was opened. */
+export interface ArtifactShareLink {
+  id: string;
+  url: string;
+  createdAt: number;
+  createdBy: string;
+  expiresAt: number;
+  password: boolean;
+  opened: number;
+  lastOpenedAt: number | null;
+  files: number;
+  bytes: number;
+}
+
+/**
+ * `GET /artifacts/shares`: what a guest link of this artifact would carry (each file that goes with its size, and the
+ * ones that stay with why), how long a link may last, the artifact's live links, and the install's public address,
+ * null where none is set: a link is made only with one.
+ */
+export interface ArtifactShares {
+  publicUrl: string | null;
+  days: number[];
+  goes: { files: { path: string; bytes: number }[]; bytes: number; left: { path: string; why: string }[] };
+  links: ArtifactShareLink[];
+}
+
+/** `POST /artifacts/shares` and `POST /artifacts/shares/revoke`: the link made, or revoked. */
+export interface ArtifactShared {
+  ok: true;
+  link: ArtifactShareLink | null;
+  note: string;
+  plain: string;
+}
+
+/** `GET /artifacts/shares/all`: every live guest link of the install, for an admin. */
+export interface ArtifactSharesAll {
+  links: (ArtifactShareLink & { agent: string; path: string; title: string })[];
+}
+
 /**
  * `GET /artifacts/about`: an artifact's name for a person (its `<title>`, null where it has none) and a hash of its
  * bytes, which changes with each write: the card under a reply names it, and its open page loads again on a change.

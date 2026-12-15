@@ -1,0 +1,310 @@
+/**
+ * A guest link's own things: its row, and the copy of the artifact's folder it opens.
+ *
+ * - **The row** (`artifact_shares`): the link's id, which artifact, when it ends, its password's hash, whether it was
+ *   revoked and by whom, how often it was opened. The id is 128 random bits and is kept as it is, so the artifact's
+ *   page can show the link again to copy; whoever reads the database reads the dashboard's sessions too.
+ * - **The copy**: every file of the artifact's folder as it was when the link was made, in a folder of the daemon's
+ *   own data, named by a hash of the id. A later change to the artifact does not change it. Each file is read as the
+ *   agent (`readUnder`), so a copy never holds more than the agent could read; a link in the folder, a file whose
+ *   name starts with a dot, a file the files listing hides and a file of a kind a page is not given are left where
+ *   they are. Where agents run as the daemon's own user (an install with no helper), an agent can write the daemon's
+ *   data, the copy with it: the copy is out of an agent's reach only where the agents have users of their own.
+ * - **Nothing a guest reads is hidden for them.** The dashboard hides a stored secret in what it shows a member; a
+ *   copy is checked once, when it is made: a stored secret found in any file, as it is or encoded (base64, hex, a
+ *   URL's escapes), refuses the link and names the file.
+ */
+
+import { base64Url, dirname, ensureDir, hashPassword, join, linkTarget, listDir, randomBytes, readUnder, removePath, renamePath, sha256Text, statFile, writeBytesSync, type SqliteDb } from "@nouride/runtime";
+import { createLogger } from "@nouride/shared";
+import { egressValues } from "@/commons/egress.ts";
+import type { ArtifactPlace } from "./artifact-place.ts";
+import { FILE_MAX, PAGE_MAX, servedType } from "./artifact-folder.ts";
+import { leftOut } from "./system-files.ts";
+
+type Placed = Extract<ArtifactPlace, { ok: true }>;
+
+const log = createLogger("artifact-shares");
+
+/** How long a link may last, in days: the server takes no other, and works out the end itself. */
+export const SHARE_DAYS = [1, 7, 14] as const;
+/**
+ * What a copy holds at most (`copyBytes`, in `files` files), what every live link's copy holds together (`allBytes`),
+ * and how many links are live in an install (`live`) and of one artifact (`each`). Choices.
+ */
+export const SHARE_CAPS = { copyBytes: 100 * 1024 * 1024, files: 2000, allBytes: 1024 * 1024 * 1024, live: 200, each: 20 };
+const MB = 1024 * 1024;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface ShareRow {
+  id: string;
+  agent: string;
+  path: string;
+  title: string;
+  createdAt: number;
+  createdBy: string;
+  expiresAt: number;
+  passwordHash: string | null;
+  passwordGen: number;
+  copyBytes: number;
+  fileCount: number;
+  revokedAt: number | null;
+  revokedBy: string | null;
+  opened: number;
+  lastOpenedAt: number | null;
+}
+
+interface Stored {
+  id: string;
+  agent_id: string;
+  path: string;
+  title: string;
+  created_at: number;
+  created_by: string;
+  expires_at: number;
+  password_hash: string | null;
+  password_gen: number;
+  copy_bytes: number;
+  file_count: number;
+  revoked_at: number | null;
+  revoked_by: string | null;
+  opened: number;
+  last_opened_at: number | null;
+}
+
+const rowOf = (one: Stored): ShareRow => ({
+  id: one.id,
+  agent: one.agent_id,
+  path: one.path,
+  title: one.title,
+  createdAt: one.created_at,
+  createdBy: one.created_by,
+  expiresAt: one.expires_at,
+  passwordHash: one.password_hash,
+  passwordGen: one.password_gen,
+  copyBytes: one.copy_bytes,
+  fileCount: one.file_count,
+  revokedAt: one.revoked_at,
+  revokedBy: one.revoked_by,
+  opened: one.opened,
+  lastOpenedAt: one.last_opened_at,
+});
+
+/** One file that goes into a copy, by its path in the artifact's folder. */
+export interface Going {
+  path: string;
+  bytes: number;
+}
+
+/** What a link of this artifact would carry: the files that go, and the ones that stay with why. */
+export interface Goes {
+  files: Going[];
+  bytes: number;
+  left: { path: string; why: string }[];
+}
+
+export type Made = { ok: true; row: ShareRow } | { ok: false; status: 409 | 413 | 422; plain: string };
+
+/**
+ * The files of an artifact's folder, as the daemon lists them: regular files only, no link followed, nothing whose
+ * name starts with a dot, nothing the files listing hides. A page outside a folder of its own is a folder of that one
+ * page, as it is when it is opened on the dashboard.
+ */
+export function goesOf(place: Placed): Goes {
+  const goes: Goes = { files: [], bytes: 0, left: [] };
+  const own = place.folder.startsWith("artifacts/");
+  const root = place.folder ? join(place.under, place.folder) : place.under;
+  const take = (rel: string) => {
+    const stat = linkTarget(join(root, rel)) === null ? statFile(join(root, rel)) : null;
+    if (!stat || stat.isDirectory) return;
+    const isPage = /\.html?$/i.test(rel);
+    if (!servedType(rel)) goes.left.push({ path: rel, why: "not a kind of file a page uses" });
+    else if (stat.size > (isPage ? PAGE_MAX : FILE_MAX)) goes.left.push({ path: rel, why: isPage ? "a page larger than 2 MB" : "larger than 25 MB" });
+    else {
+      goes.files.push({ path: rel, bytes: stat.size });
+      goes.bytes += stat.size;
+    }
+  };
+  const walk = (dir: string, depth: number) => {
+    if (depth > 16) return;
+    for (const entry of listDir(join(root, dir)).sort((a, b) => a.name.localeCompare(b.name))) {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.name.startsWith(".") || leftOut(`workspace/private/${place.agent}/${place.folder}/${rel}`)) continue;
+      if (entry.isDirectory) walk(rel, depth + 1);
+      else if (entry.isFile) take(rel);
+    }
+  };
+  if (own) walk("", 0);
+  else take(place.name);
+  return goes;
+}
+
+/** Each way a value may be written in a file: as it is, in hex, with a URL's escapes, and in base64 at each of its three alignments. */
+function needles(value: string): Buffer[] {
+  const raw = Buffer.from(value);
+  const out = [raw, Buffer.from(raw.toString("hex")), Buffer.from(raw.toString("hex").toUpperCase())];
+  const escaped = encodeURIComponent(value);
+  if (escaped !== value) out.push(Buffer.from(escaped));
+  for (let lead = 0; lead < 3; lead++) {
+    // With `lead` bytes before it, the value's own characters start after the ones that mix in what came before, and
+    // stop before the ones that mix in what comes after.
+    const whole = Buffer.concat([Buffer.alloc(lead), raw]).toString("base64").replace(/=+$/, "");
+    const from = Math.ceil((lead * 8) / 6);
+    const to = Math.floor(((lead + raw.length) * 8) / 6);
+    const middle = whole.slice(from, to);
+    if (middle.length >= 8) out.push(Buffer.from(middle), Buffer.from(middle.replace(/\+/g, "-").replace(/\//g, "_")));
+  }
+  return out;
+}
+
+/** Whether `bytes` holds one of the stored secrets, in any of the ways `needles` writes it. */
+export function holdsSecret(bytes: Uint8Array, known: Record<string, string>): boolean {
+  const hay = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return Object.values(egressValues(known)).some((value) => needles(value).some((needle) => hay.includes(needle)));
+}
+
+export interface SharesOptions {
+  db: SqliteDb;
+  /** The daemon's data folder: the copies are in `shares/` there. */
+  dataDir: string;
+  now?: () => number;
+  /** How a link's password is hashed: a test gives a cheap one. */
+  hash?: (password: string) => Promise<string>;
+  /** Smaller limits, for a test. */
+  caps?: Partial<typeof SHARE_CAPS>;
+}
+
+export class ArtifactShares {
+  /** The copies being written now, by their folder's name: a sweep leaves them alone. */
+  private readonly making = new Set<string>();
+
+  constructor(private readonly options: SharesOptions) {}
+
+  private now(): number {
+    return this.options.now?.() ?? Date.now();
+  }
+
+  private get root(): string {
+    return join(this.options.dataDir, "shares");
+  }
+
+  /** Where a link's copy is: named by a hash of the id, so a listing of the folder gives no link away. */
+  copyDir(id: string): string {
+    return join(this.root, sha256Text(id).slice(0, 32));
+  }
+
+  byId(id: string): ShareRow | null {
+    const row = this.options.db.prepare<Stored>("SELECT * FROM artifact_shares WHERE id = ?").get(id);
+    return row ? rowOf(row) : null;
+  }
+
+  /** A link that still opens: not revoked, not ended. */
+  live(id: string): ShareRow | null {
+    const row = this.byId(id);
+    return row && row.revokedAt === null && row.expiresAt > this.now() ? row : null;
+  }
+
+  /** The live links of one artifact, newest first; of every artifact with no agent named. */
+  liveOf(agent?: string, path?: string): ShareRow[] {
+    const all = this.options.db.prepare<Stored>("SELECT * FROM artifact_shares WHERE revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC").all(this.now()).map(rowOf);
+    return agent === undefined ? all : all.filter((one) => one.agent === agent && one.path === path);
+  }
+
+  /**
+   * A link made: the copy written beside the others under a name of its own, then moved into place, then its row. A
+   * stored secret in any file, a copy past its size, or one link too many refuses it, in words.
+   */
+  async create(input: { place: Placed; title: string; days: number; password?: string; by: string; known: Record<string, string> }): Promise<Made> {
+    const { place } = input;
+    if (!SHARE_DAYS.includes(input.days as (typeof SHARE_DAYS)[number])) return { ok: false, status: 422, plain: "A link lasts 1, 7 or 14 days." };
+    const caps = { ...SHARE_CAPS, ...this.options.caps };
+    const tooLarge: Made = { ok: false, status: 413, plain: `This artifact is larger than ${Math.round(caps.copyBytes / MB)} MB: too large to share.` };
+    const live = this.liveOf();
+    if (live.length >= caps.live) return { ok: false, status: 409, plain: `There are ${caps.live} live links already. Revoke one first.` };
+    if (live.filter((one) => one.agent === place.agent && one.path === place.path).length >= caps.each) return { ok: false, status: 409, plain: `This artifact has ${caps.each} live links already. Revoke one first.` };
+    const goes = goesOf(place);
+    if (!goes.files.some((one) => one.path === place.name)) return { ok: false, status: 422, plain: "This page cannot be shared: it is too large, or not there any more." };
+    if (goes.files.length > caps.files) return { ok: false, status: 413, plain: `This artifact has more than ${caps.files} files: too many to share.` };
+    if (goes.bytes > caps.copyBytes) return tooLarge;
+    if (live.reduce((sum, one) => sum + one.copyBytes, 0) + goes.bytes > caps.allBytes) return { ok: false, status: 413, plain: `The live links together would hold more than ${Math.round(caps.allBytes / MB)} MB. Revoke one first.` };
+
+    const id = base64Url(randomBytes(16));
+    const final = this.copyDir(id);
+    const staging = `${final}.making`;
+    const names = [sha256Text(id).slice(0, 32), `${sha256Text(id).slice(0, 32)}.making`];
+    for (const name of names) this.making.add(name);
+    ensureDir(staging, 0o700);
+    try {
+      let bytes = 0;
+      for (const one of goes.files) {
+        const path = place.folder ? `${place.folder}/${one.path}` : one.path;
+        const [read] = await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: FILE_MAX });
+        if (!read || !("bytes" in read)) return { ok: false, status: 422, plain: `${one.path} could not be read, so nothing was shared.` };
+        if (holdsSecret(read.bytes, input.known)) return { ok: false, status: 422, plain: `${one.path} holds a stored secret, so nothing was shared. Take it out of the artifact first.` };
+        const to = join(staging, one.path);
+        ensureDir(dirname(to), 0o700);
+        writeBytesSync(to, read.bytes, 0o600);
+        bytes += read.bytes.byteLength;
+      }
+      if (bytes > caps.copyBytes) return tooLarge;
+      const hash = input.password ? await (this.options.hash ?? hashPassword)(input.password) : null;
+      const now = this.now();
+      renamePath(staging, final);
+      this.options.db
+        .prepare("INSERT INTO artifact_shares (id, agent_id, path, title, created_at, created_by, expires_at, password_hash, copy_bytes, file_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, place.agent, place.path, input.title, now, input.by, now + input.days * DAY_MS, hash, bytes, goes.files.length);
+      return { ok: true, row: this.byId(id)! };
+    } finally {
+      removePath(staging);
+      for (const name of names) this.making.delete(name);
+    }
+  }
+
+  /** Revoked: the row is marked first, so nothing more is served, and the copy removed after. False where it was not live. */
+  revoke(id: string, by: string): boolean {
+    const done = this.options.db.prepare("UPDATE artifact_shares SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL AND expires_at > ?").run(this.now(), by, id, this.now());
+    removePath(this.copyDir(id));
+    return done.changes > 0;
+  }
+
+  /** One more opening of a link, counted. */
+  countOpened(id: string): void {
+    this.options.db.prepare("UPDATE artifact_shares SET opened = opened + 1, last_opened_at = ? WHERE id = ?").run(this.now(), id);
+  }
+
+  /**
+   * What is left behind, removed: the links of an agent that is no longer there are revoked, and every folder under
+   * `shares/` that no live link names (an ended link's copy, a copy cut off while it was made) is deleted.
+   */
+  sweep(agentThere: (agent: string) => boolean): { revoked: number; removed: number } {
+    let revoked = 0;
+    for (const one of this.liveOf()) if (!agentThere(one.agent) && this.revoke(one.id, "the agent was removed")) revoked++;
+    const kept = new Set(this.liveOf().map((one) => sha256Text(one.id).slice(0, 32)));
+    let removed = 0;
+    for (const entry of listDir(this.root)) {
+      if (kept.has(entry.name) || this.making.has(entry.name)) continue;
+      removePath(join(this.root, entry.name));
+      removed++;
+    }
+    return { revoked, removed };
+  }
+}
+
+/**
+ * The install's guest links, as boot starts them: what an ended link or a removed agent left behind is swept now and
+ * each hour after, on a timer the daemon stops with the rest (`timers`).
+ */
+export function startShares(options: SharesOptions, agentThere: (agent: string) => boolean, timers: ReturnType<typeof setInterval>[]): ArtifactShares {
+  const shares = new ArtifactShares(options);
+  const sweep = () => {
+    try {
+      const swept = shares.sweep(agentThere);
+      if (swept.revoked + swept.removed > 0) log.info("guest links swept", swept);
+    } catch (err) {
+      log.warn("guest links could not be swept", { error: String(err) });
+    }
+  };
+  sweep();
+  timers.push(setInterval(sweep, 60 * 60 * 1000));
+  return shares;
+}

@@ -1,0 +1,217 @@
+/**
+ * A guest link, as whoever has its address opens it. No account, and nothing of the dashboard's session:
+ *
+ *   GET  /s/artifacts/<id>                    the page around the artifact, or the page that asks for its password
+ *   POST /s/artifacts/<id>   password=…       the password given: a visit begun, and sent back to the page
+ *   GET  /s/artifacts/<id>/<visit>/<file>     a file of the link's copy, for the frame: the page and what it loads
+ *
+ * Mounted outside `/api`, beside the webhooks, so it is never behind the session's check and never reads its cookie.
+ *
+ * A **visit** is what the copy's files are asked with: a token in the address that says until when, signed with a key
+ * this daemon makes when it starts and keeps nowhere (a restart ends every visit; the link itself still opens). A link
+ * with no password gives one to whoever opens it; a link with one gives it for the password, and keeps it in a cookie
+ * of that link's own path so a reload does not ask again. Every file is checked again against the link's row, so a
+ * revoke or the link's end stops a frame that is already open. The files are served by the folder's one handler
+ * (`control/artifact-folder.ts`) under a guest's policy: the page runs with no origin of its own and loads only its
+ * own folder.
+ *
+ * An unknown, an ended and a revoked link get one answer, the same in status, words and headers, and no cookie. The
+ * id is never written to a log.
+ */
+
+import type { Context, Hono } from "hono";
+import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readBytesSync, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
+import { createLogger } from "@nouride/shared";
+import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
+import { folderSources } from "./control/artifact-policy.ts";
+import { restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
+import type { ArtifactShares, ShareRow } from "./control/artifact-share.store.ts";
+import { secureCookies } from "./control/guard.ts";
+
+const log = createLogger("artifact-guest");
+
+/** A link's id as it is made: 128 bits in base64url. Anything else is not looked up. */
+const ID = /^[A-Za-z0-9_-]{22}$/;
+/** A visit: when it ends (base 36), then its signature. Letters, digits, `-` and `_` only: it is part of a policy's path. */
+const VISIT = /^([0-9a-z]{8,11})([A-Za-z0-9_-]{43})$/;
+const VISIT_MS = 12 * 60 * 60 * 1000;
+const VISIT_COOKIE = "nouride_visit";
+/** A password is checked for at most two guests at once, with this many more waiting: past that the answer is "busy". */
+const CHECKS_AT_ONCE = 2;
+const CHECKS_WAITING = 8;
+/** After a wrong password a link's next check waits, longer each time, up to this: slowed, never locked. */
+const SLOWEST_MS = 4000;
+const FORGET_MS = 10 * 60 * 1000;
+
+/** What every page here carries, whatever it is. The policy is each answer's own. */
+const PAGE_HEADERS: Record<string, string> = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex, nofollow",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Permissions-Policy": "accelerometer=(), ambient-light-sensor=(), autoplay=(), bluetooth=(), camera=(), clipboard-read=(), clipboard-write=(), display-capture=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), midi=(), payment=(), publickey-credentials-get=(), screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()",
+};
+
+const gone = () => new Response(GONE_PAGE, { status: 404, headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy("0", [], false) } });
+
+export interface GuestDeps {
+  shares: ArtifactShares;
+  publicUrl: () => string;
+  /** Whether an agent is still there: a removed agent's links open nothing. */
+  agentThere: (agent: string) => boolean;
+  now?: () => number;
+  /** The password's check: a test gives a cheap one. */
+  verify?: (password: string, hash: string) => Promise<boolean>;
+  /** How a slowed check waits: a test gives one that does not. */
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** A link's copy as a folder: regular files only, read from the daemon's own data. */
+function copyFolder(dir: string): Folder {
+  return {
+    read: async (parts, maxBytes): Promise<ReadOne> => {
+      const path = join(dir, ...parts);
+      const stat = linkTarget(path) === null ? statFile(path) : null;
+      if (!stat) return { why: "missing" };
+      if (stat.isDirectory) return { why: "not-a-file" };
+      if (stat.size > maxBytes) return { why: "too-large" };
+      return { bytes: readBytesSync(path) };
+    },
+  };
+}
+
+export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
+  const key = randomBytes(32);
+  const now = () => deps.now?.() ?? Date.now();
+  const verify = deps.verify ?? verifyPassword;
+  const wait = deps.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+
+  // A keyed hash of what the visit says, by the key's own derivation (HKDF): 32 bytes, 43 characters.
+  const signed = (row: ShareRow, until: string) => base64Url(deriveKey(key, `share-visit\0${row.id}\0${until}\0${row.passwordGen}`));
+  const visitFor = (row: ShareRow) => {
+    const until = Math.min(now() + VISIT_MS, row.expiresAt).toString(36).padStart(8, "0");
+    return `${until}${signed(row, until)}`;
+  };
+  const visitHolds = (row: ShareRow, visit: string | undefined): boolean => {
+    const parts = VISIT.exec(visit ?? "");
+    if (!parts) return false;
+    const [, until, mac] = parts as unknown as [string, string, string];
+    const [given, wanted] = [Buffer.from(mac), Buffer.from(signed(row, until))];
+    return given.length === wanted.length && timingSafeEqual(given, wanted) && parseInt(until, 36) > now();
+  };
+  /** The link by its id, while it opens: a live row whose agent is still there. */
+  const liveOf = (id: string): ShareRow | null => {
+    const row = ID.test(id) ? deps.shares.live(id) : null;
+    return row && deps.agentThere(row.agent) ? row : null;
+  };
+  const cookieOf = (c: Context): string | undefined => new RegExp(`(?:^|;\\s*)${VISIT_COOKIE}=([^;]*)`).exec(c.req.header("cookie") ?? "")?.[1];
+
+  // Counted once a visit, where the artifact's page is given to the frame: a link's preview fetched by a chat app
+  // asks for the page around it and never for that.
+  const counted = new Set<string>();
+  const count = (row: ShareRow, visit: string) => {
+    if (counted.has(visit)) return;
+    if (counted.size >= 5000) counted.clear();
+    counted.add(visit);
+    deps.shares.countOpened(row.id);
+  };
+
+  const wrongs = new Map<string, { count: number; at: number }>();
+  let checking = 0;
+  let waiting = 0;
+  const queue: (() => void)[] = [];
+  /** A password checked, after what its link's wrong answers have earned it in waiting; `busy` where too many wait. */
+  const checked = async (row: ShareRow, password: string): Promise<"right" | "wrong" | "busy"> => {
+    if (waiting >= CHECKS_AT_ONCE + CHECKS_WAITING) return "busy";
+    waiting++;
+    try {
+      const before = wrongs.get(row.id);
+      if (before && now() - before.at > FORGET_MS) wrongs.delete(row.id);
+      const earned = wrongs.get(row.id)?.count ?? 0;
+      if (earned > 0) await wait(Math.min(SLOWEST_MS, 250 * 2 ** (earned - 1)));
+      while (checking >= CHECKS_AT_ONCE) await new Promise<void>((next) => queue.push(next));
+      checking++;
+      try {
+        const right = await verify(password, row.passwordHash ?? "");
+        if (right) wrongs.delete(row.id);
+        else {
+          if (wrongs.size >= 5000) wrongs.clear();
+          wrongs.set(row.id, { count: (wrongs.get(row.id)?.count ?? 0) + 1, at: now() });
+        }
+        return right ? "right" : "wrong";
+      } finally {
+        checking--;
+        queue.shift()?.();
+      }
+    } finally {
+      waiting--;
+    }
+  };
+
+  const shell = (c: Context, row: ShareRow, visit: string) => {
+    const nonce = randomHex(16);
+    const prefix = `${GUEST_PATH}/${row.id}/${visit}/`;
+    const name = row.path.split("/").at(-1)!;
+    const html = shellPage({ nonce, title: row.title, expiresAt: row.expiresAt, frame: `${prefix}${encodeURIComponent(name)}` });
+    return new Response(html, { headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, folderSources(c.req.raw, deps.publicUrl(), prefix), false) } });
+  };
+  const asks = (id: string, wrong: boolean, status: 200 | 403) => {
+    const nonce = randomHex(16);
+    return new Response(passwordPage({ nonce, action: `${GUEST_PATH}/${id}`, wrong }), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, [], true) } });
+  };
+
+  app.get(`${GUEST_PATH}/:id`, (c) => {
+    const row = liveOf(c.req.param("id"));
+    if (!row) return gone();
+    if (!row.passwordHash) return shell(c, row, visitFor(row));
+    const visit = cookieOf(c);
+    return visitHolds(row, visit) ? shell(c, row, visit!) : asks(row.id, false, 200);
+  });
+
+  app.post(`${GUEST_PATH}/:id`, async (c) => {
+    // A form posted from another site's page is not this link's own form.
+    const origin = c.req.header("origin");
+    const hosts = [c.req.header("x-forwarded-host")?.split(",")[0]?.trim(), c.req.header("host"), hostOf(deps.publicUrl())].filter(Boolean);
+    if (origin !== undefined && !hosts.includes(hostOf(origin) ?? "")) return gone();
+    if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded") || Number(c.req.header("content-length") ?? 0) > 1024) return gone();
+    const body = await c.req.text().catch(() => "");
+    if (body.length > 1024) return gone();
+    const row = liveOf(c.req.param("id"));
+    if (!row) return gone();
+    const here = `${GUEST_PATH}/${row.id}`;
+    if (!row.passwordHash) return new Response(null, { status: 303, headers: { Location: here, "Cache-Control": "no-store" } });
+    const answer = await checked(row, new URLSearchParams(body).get("password") ?? "");
+    if (answer === "busy") return new Response("Too many people are opening shared pages just now. Try again in a moment.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "5" } });
+    if (answer === "wrong") {
+      log.warn("a guest link's password was wrong");
+      return asks(row.id, true, 403);
+    }
+    // The link may have been revoked while the password was checked.
+    const still = liveOf(row.id);
+    if (!still) return gone();
+    const cookie = [`${VISIT_COOKIE}=${visitFor(still)}`, `Path=${here}`, "HttpOnly", "SameSite=Strict", ...(secureCookies(c) ? ["Secure"] : [])].join("; ");
+    return new Response(null, { status: 303, headers: { Location: here, "Set-Cookie": cookie, "Cache-Control": "no-store" } });
+  });
+
+  app.get(`${GUEST_PATH}/:id/:visit/*`, async (c) => {
+    const [id, visit] = [c.req.param("id"), c.req.param("visit")];
+    const row = liveOf(id);
+    const prefix = `${GUEST_PATH}/${id}/${visit}/`;
+    const rest = restOf(c.req.url, prefix);
+    const dest = c.req.header("sec-fetch-dest");
+    // Nothing of a copy is given to a tab: its page is the frame's, and a file opened alone is a download from here.
+    if (!row || rest === null || !visitHolds(row, visit) || dest === "document") return gone();
+    const answer = await serveFile({ folder: copyFolder(deps.shares.copyDir(row.id)), how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), dest);
+    if (answer.status === 200 && (answer.headers.get("content-type") ?? "").startsWith("text/html")) count(row, visit);
+    return answer;
+  });
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+}

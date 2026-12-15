@@ -29,6 +29,7 @@ import type { HealthPayload } from "@nouride/wire";
 import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/health.ts";
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
 import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
+import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
 import { PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
@@ -102,6 +103,8 @@ export interface WebDeps {
    * stops a later route being added to the wrong group and quietly losing its session check.
    */
   mountHooks?: (app: Hono) => void;
+  /** `/s/artifacts/<id>` — a guest link to a copy of an artifact (`artifact-guest.ts`). Outside `/api` for the reason hooks are. */
+  mountArtifactGuest?: (app: Hono) => void;
   /** `POST /mcp` — memory for other tools, by its own tokens. Outside `/api` for the reason hooks are. */
   mountMcp?: (app: Hono) => void;
   /**
@@ -205,6 +208,12 @@ export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {
  */
 const FOLDER_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(PREVIEW_SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
 
+/**
+ * A guest link's own pages (`artifact-guest.ts`): the dashboard's headers but its policy, which each of those pages
+ * sets itself, with no script in it at all. Nothing frames them.
+ */
+const GUEST_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
+
 /** The control API's preview routes, as a request's path names them. */
 const PREVIEW_PREFIX = `/api/control${PREVIEW_PATH}`;
 
@@ -227,6 +236,8 @@ export const PDF_SECURITY_HEADERS: Record<string, string> = {
  */
 export function headersFor(path: string, type?: string | null): Record<string, string> {
   if (path.startsWith(`${FOLDER_PATH}/`)) return FOLDER_HEADERS;
+  // Under a guest link's address, what follows a visit is a file of its copy, served as a folder's files are.
+  if (path.startsWith(`${GUEST_PATH}/`)) return path.slice(GUEST_PATH.length + 1).includes("/") ? FOLDER_HEADERS : GUEST_HEADERS;
   if (path === PREVIEW_PREFIX || path.startsWith(`${PREVIEW_PREFIX}/`)) return PREVIEW_SECURITY_HEADERS;
   if (isGatewayPath(path)) return GATEWAY_SECURITY_HEADERS;
   return type?.split(";")[0]?.trim().toLowerCase() === "application/pdf" ? PDF_SECURITY_HEADERS : SECURITY_HEADERS;
@@ -274,6 +285,9 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
   deps.mountHooks?.(app);
   // An artifact's files, by a ticket in the address: outside the session's routes for the reason a hook is.
   mountArtifactFiles(app, () => ctx.config.dashboard.publicUrl);
+  deps.mountArtifactGuest?.(app);
+  // Nothing at this address is for a search engine: the dashboard is its members', and a guest link its holder's.
+  app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
   deps.mountMcp?.(app);
   deps.mountLlmGateway?.(app);
 
