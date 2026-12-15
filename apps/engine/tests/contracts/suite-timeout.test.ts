@@ -17,7 +17,7 @@ const RUN = "bun run scripts/test-run.ts ";
 
 describe("the suite", () => {
   test("gives each test thirty seconds", () => {
-    expect(SCRIPTS.test).toStartWith(`${RUN}bun test --isolate --timeout=30000 `);
+    expect(SCRIPTS.test).toStartWith(`${RUN}bun test --isolate --only-failures --timeout=30000 `);
   });
 
   // Eighteen of the dashboard's test files set a DOM's globals and never take them back. One process ran every
@@ -28,7 +28,7 @@ describe("the suite", () => {
   test("gives each file a global scope of its own: what one file leaves behind, the next never meets", () => {
     for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).toStartWith(`${RUN}bun test --isolate `);
     // The Pro half too, which `scripts/pro-half.ts` hands its files to.
-    expect(SCRIPTS["test:pro"]).toBe(`bun run scripts/pro-half.ts ${RUN}bun test --isolate --timeout=30000`);
+    expect(SCRIPTS["test:pro"]).toBe(`bun run scripts/pro-half.ts ${RUN}bun test --isolate --only-failures --timeout=30000`);
   });
 
   // One file after another on one machine, the suite was a quarter of an hour of every release's wait. It is run in
@@ -52,7 +52,7 @@ describe("the suite", () => {
     expect(SCRIPTS.verify).toContain("bun run test");
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
-    expect(SCRIPTS["test:contracts"]).toStartWith(`${RUN}bun test --isolate --timeout=30000 `);
+    expect(SCRIPTS["test:contracts"]).toStartWith(`${RUN}bun test --isolate --only-failures --timeout=30000 `);
     const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts", "test:pro"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))

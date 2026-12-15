@@ -105,3 +105,11 @@ test("read line by line, a failure comes back on its own `(fail)` line, as the p
   expect(reader.line("error: now")).toBeNull();
   expect(reader.line("(fail) now [1.00ms]")).toEqual({ file: "x.test.ts", name: "now", detail: ["error: now"], at: null });
 });
+
+// `bun test --only-failures` leaves out every passing test and every file with none, so a failed test's file is the
+// only header left, and a run's count is all that says how many passed.
+test("with only failures shown, a failed test still has its file and error, and the count is read", () => {
+  const shown = ["bun test v1.4.4", "", "b.test.ts:", "error: expect(received).toBe(expected)", "", "Expected: 2", "Received: 1", "", "(fail) breaks [0.09ms]", "", " 3 pass", " 1 skip", " 1 fail", "Ran 5 tests across 2 files. [4.00ms]"];
+  expect(failuresIn(shown.join("\n"))).toEqual([{ file: "b.test.ts", name: "breaks", detail: ["error: expect(received).toBe(expected)", "Expected: 2", "Received: 1"], at: null }]);
+  expect(countedIn(shown)).toEqual({ failed: 1, errors: 0 });
+});
