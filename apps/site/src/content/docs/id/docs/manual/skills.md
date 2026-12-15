@@ -98,15 +98,17 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **documents**: invoice, penawaran harga, proposal, surat, template email atau laporan, ditulis
   sebagai halaman di dashboard yang rapi saat dicetak ke PDF. Jumlahnya dihitung dengan perintah, yang
   gak kamu berikan dibiarkan kosong dengan keterangan apa yang harus diisi, dan PDF-nya diukur dan
-  dilihat dulu sebelum dikirim. Paper, tesis atau format jurnal tetap di-typeset dengan LaTeX.
+  dilihat dulu sebelum dikirim. Paper, tesis atau format jurnal tetap di-typeset dengan LaTeX. Ini
+  yang sebelum 0.8.67 bernama `document-authoring`.
 - **data-sheets**: angka dari file CSV, Excel atau JSON, dibersihkan pada salinannya dan dihitung
   dengan SQL supaya totalnya cocok dengan sumbernya; grafik dan dashboard dari angka itu; workbook
   baru; dan perubahan pada workbook Excel yang sudah ada lewat skrip yang mengedit salinannya, tidak
   pernah aslinya, dan menolak workbook yang akan rusak karenanya.
-- **artifacts**: aturan yang diikuti setiap halaman buatan agent untuk kamu, apa pun jenisnya.
-  Halaman itu tinggal di foldernya sendiri, permintaan yang masih berkaitan melanjutkannya dan bukan
-  membuat yang kedua, ia hanya memuat file dari foldernya sendiri, dan yang kamu koreksi di halamannya
-  tetap ada saat agent menulisnya lagi.
+- **artifacts**: satu-satunya tempat aturan untuk apa pun yang dibuat agent buat kamu lihat, apa pun
+  jenisnya; setiap skill yang membuatnya (mockup-design, documents, diagrams, slides dan lainnya)
+  menunjuk ke sini. Halaman itu tinggal di foldernya sendiri, permintaan yang masih berkaitan
+  melanjutkannya dan bukan membuat yang kedua, ia hanya memuat file dari foldernya sendiri, dan yang
+  kamu koreksi di halamannya tetap ada saat agent menulisnya lagi.
 - **nouride**: mengoperasikan daemon itu sendiri. Meng-upgrade-nya, me-restart-nya, menambah koneksi
   atau provider, mencari tahu kenapa salah satunya mati, dan menambah agent dari chat: model Nouride atau CLI
   coding, ditanyakan satu per satu.
@@ -115,7 +117,9 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   dinyalakan di perangkatnya.
 - **share-preview**: cara kamu membuka sesuatu yang dibangun agent di mesinnya, lewat jalan terdekat yang
   sampai ke kamu: ssh tunnel dari komputer kamu, alamat Tailscale mesin itu kalau perangkat kamu ada di
-  tailnet yang sama, atau link publik trycloudflare.com, yang dibilang publik dulu sebelum dibuka.
+  tailnet yang sama, atau link publik trycloudflare.com, yang dibilang publik dulu sebelum dibuka. Skill ini
+  mendapat tunnel untuk satu link tamu, hanya kalau diminta. Link tamu ke sebuah artifact sendiri gak
+  butuh tunnel: lihat [Link untuk tamu](/id/docs/manual/dashboard/#link-untuk-tamu).
 - **mockup-design**: mockup sebuah layar, halaman atau aplikasi, ditulis sebagai HTML dan digambar di
   browser sungguhan pada lebar desktop dan lebar HP, diukur dan dilihat dulu sebelum dikirim. Ia bertanya
   dulu kamu mau bentuk apa: link yang bisa dibuka, gambar, gambar di dalam HP dan laptop, atau file

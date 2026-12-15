@@ -273,7 +273,7 @@ session that needs relinking. Boot, `nouride doctor` and `nouride config check` 
 enabled = true
 host = "127.0.0.1"                  # $HOST overrides. The container image sets 0.0.0.0
 port = @@PORT@@                     # $PORT overrides
-public_url = ""                     # empty rather than a guess. Links in a chat are built from it
+public_url = ""                     # empty rather than a guess. Links in a chat and an artifact's guest links are built from it
 password_login = true               # off only when [dashboard.oauth] is configured
 
 # [dashboard.oauth]                 # Nouverse sign-in. Read only by the Pro edition

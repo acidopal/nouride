@@ -92,15 +92,17 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **documents**: an invoice, a quote, a proposal, a letter, an email template or a report, written as
   a page on the dashboard that prints cleanly to a PDF. Amounts are computed by a command, what you did
   not give is left as a blank that says what goes there, and the PDF is measured and looked at before
-  it is sent. A paper, a thesis or a journal's format is typeset with LaTeX instead.
+  it is sent. A paper, a thesis or a journal's format is typeset with LaTeX instead. It is what
+  `document-authoring` was called before 0.8.67.
 - **data-sheets**: figures from a CSV, Excel or JSON file, cleaned as a copy and computed with SQL so
   the totals reconcile with the source; charts and dashboards from them; a new workbook; and changes to
   an existing Excel workbook through a helper that edits a copy, never the original, and refuses a
   workbook it would damage.
-- **artifacts**: the rules every page an agent makes for you follows, whatever its kind. It lives in a
-  folder of its own, a related request continues it where another would start a second one, it loads
-  files from its own folder only, and what you correct on the page is kept when the agent writes it
-  again.
+- **artifacts**: the one home of the rules for anything an agent makes for you to look at, whatever its
+  kind; every skill that makes one (mockup-design, documents, diagrams, slides and the rest) points at it.
+  The page lives in a folder of its own, a related request continues it where another would start a
+  second one, it loads files from its own folder only, and what you correct on the page is kept when the
+  agent writes it again.
 - **nouride**: operating the daemon itself. Upgrading it, restarting it, adding a connection or a
   provider, finding out why one is down, and adding an agent from a chat (a Nouride model or a coding CLI),
   asked one thing at a time.
@@ -109,7 +111,9 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   on at the device.
 - **share-preview**: a way for you to open something an agent built on its machine, the closest that
   reaches you: an ssh tunnel from your computer, the machine's Tailscale address when your device is on
-  the same tailnet, or a public trycloudflare.com link, which it says is public before it opens one.
+  the same tailnet, or a public trycloudflare.com link, which it says is public before it opens one. It
+  gains the tunnel for one guest link, on request only. A guest link to an artifact itself needs no
+  tunnel: see [A link for a guest](/en/docs/manual/dashboard/#a-link-for-a-guest).
 - **mockup-design**: a mockup of a screen, a page or an app, written as HTML and drawn in a real
   browser at a desktop's and a phone's width, measured and looked at before it is sent. It asks first
   how you want it: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It
