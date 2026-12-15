@@ -16,6 +16,7 @@ import { sha256Text } from "@nouride/runtime";
 import type { ArtifactShared, ArtifactShareLink, ArtifactShares, ArtifactSharesAll } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
+import { publicBase } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace } from "../artifact-place.ts";
@@ -53,7 +54,7 @@ const named = (id: string) => sha256Text(id).slice(0, 12);
 
 export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDeps): void {
   const { shares } = deps;
-  const base = () => deps.ctx.config.dashboard.publicUrl.trim().replace(/\/+$/, "");
+  const base = () => publicBase(deps.ctx.config.dashboard);
   const linkOf = (row: ShareRow): ArtifactShareLink => ({
     id: row.id,
     url: `${base()}${GUEST_PATH}/${row.id}`,
