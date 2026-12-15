@@ -1,4 +1,5 @@
 # What every `bun test` run loads first: the folders the tests make are removed when it ends (`temp-dirs.ts`), and a
-# test file that leaves `globalThis` other than it found it fails (`globals-kept.ts`).
+# test file that leaves `globalThis` other than it found it fails (`globals-kept.ts`), and the daemon's log lines below
+# an error are left out of the output (`quiet-logs.ts`).
 [test]
-preload = ["./apps/engine/tests/temp-dirs.ts", "./apps/engine/tests/globals-kept.ts"]
+preload = ["./apps/engine/tests/temp-dirs.ts", "./apps/engine/tests/globals-kept.ts", "./apps/engine/tests/quiet-logs.ts"]
