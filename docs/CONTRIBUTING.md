@@ -235,11 +235,42 @@ in four parts, a machine each (`bun run test --shard=<i>/4`, in `pr.yml` and `ci
 one job, `checks` on a pull request and `verify` when the suite is asked for, is the name for all of it having
 passed, and is what a release reads. Each part is the suite as it always ran, on a quarter of the files, so a test
 meets nothing there it did not meet before. Where there is one machine, `bun run test:parts <parts>` runs that many
-parts side by side and prints each one's output whole (`scripts/test-parts.ts`): the build runner that tests the Pro
-code, with four cores, runs three (twelve and a half minutes in two, under nine in three, measured), and a laptop
-with eight cores runs four in about five minutes. Take fewer parts than the machine has cores: with every core busy
-a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
+parts side by side and prints each one's output whole (`scripts/test-parts.ts`): a laptop with eight cores runs four
+in about five minutes. Take fewer parts than the machine has cores: with every core busy a test that measures time
+fails. `bun test --parallel` is not used: on a hosted runner
 one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
+
+**The Pro half is the tests that read the private trees, not the suite a second time.** The Pro checks
+(`verify-private`, run in the private repository) ran the whole suite with the submodules checked out: every test of
+this repository again, one machine, three parts side by side. A test that reads nothing under `internals/` met the
+same files there as in the pull request's own check and could fail only for the machine, which it did: a release
+waited two hours on reds no change had caused. From source nothing under `internals/` is reached by a package's name
+(the plugins resolve only in a Pro build), so a test meets the private trees by a path, and the path names
+`internals`. `scripts/pro-half.ts` picks the test files whose code names it, or that import a file whose code does,
+and `bun run test:pro` runs those beside the Pro tree's own tests, in parts on a machine each. What the tests do was
+held against it once, every test file run alone with its file accesses traced: the ones that touched a private tree
+are listed in `tests/contracts/pro-half.test.ts`, and each must stay picked. A test that reads a private tree some
+other way than by a path in its code or its imports' is a test the Pro half would miss: give it the path.
+
+**A failed test is named where a person looks.** `bun run test`, `bun run test:contracts` and `bun run test:pro` run
+bun through `scripts/test-run.ts`, which passes bun's output on as it comes and, at the end of a run that failed,
+names each failed test again with its file and the error bun gave, its `Expected` and `Received` among it. On a
+GitHub run each is one annotation, titled with the test's name, where bun's own is titled with the error.
+
+**A red part is run again alone.** `gh run rerun <run> --failed` runs the jobs that failed and the one job that is
+the name for all of them, in `pr.yml`, `ci.yml` and the Pro checks alike. For the Pro half that run is `ci.yml`'s
+`verify-private`: run again, it finds the commit's run of the Pro checks and has its failed jobs run again, not
+every job, and a run that passed is taken as it is.
+
+**Quarantine is for a test that fails now and then for a reason that is not the code.** Listed in
+`scripts/test-quarantine.ts` with its file, its whole name, why (what was seen, and the issue or backlog line that
+follows it) and the day, it still runs everywhere and is still named when it fails, as a warning, but a run whose
+only failed tests are listed passes. Nothing else is excused: a test not listed beside it, a run cut off, an error
+outside any test all fail the run as before. An entry holds for thirty days from its date and then counts again;
+keeping it means a commit that moves the date. The fix removes the entry. A list that names no such test, or says
+nothing of why, stops every run before it starts. First find out why it fails: a count of something the whole
+process shares, a bound on the clock, a stand-in that answers other than the real thing does. Those are fixed, not
+listed.
 
 Each file runs in a global scope of its own (`bun test --isolate`, in `bun run test` and `bun run test:contracts`).
 A file that sets a DOM's globals and leaves them was harmless only by the order of the files after it, and a part of

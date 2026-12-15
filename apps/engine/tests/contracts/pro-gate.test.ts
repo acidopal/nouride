@@ -54,11 +54,21 @@ describe("ci.yml", () => {
     expect(job).not.toContain("internals/pro");
   });
 
-  test.skipIf(proVerify === null)("and that run checks everything over it: the lints, the whole suite, and a Pro build", () => {
-    for (const step of ["bun run lint:check", "bun run test", "bun run build:pro --pro --bundle-only"]) expect(proVerify).toContain(`- run: ${step}`);
-    // The submodules at the commits the main repository pins, not their branches' tips.
-    expect(proVerify).toContain("ref: ${{ steps.pins.outputs.pro }}");
-    expect(proVerify).toContain("ref: ${{ steps.pins.outputs.nougate }}");
+  test.skipIf(proVerify === null)("and that run checks everything over it: the lints, the Pro half of the suite, and a Pro build", () => {
+    const pro = jobs(proVerify!);
+    expect([...pro.keys()]).toEqual(["lint", "suite", "edition", "verify"]);
+    for (const [name, step] of [["lint", "bun run lint:check"], ["suite", 'bun run test:pro --shard="${PART}/2"'], ["edition", "bun run build:pro --pro --bundle-only"]] as const) {
+      expect(pro.get(name)).toContain(`      - run: ${step}\n`);
+      // The submodules at the commits the main repository pins, not their branches' tips.
+      expect(pro.get(name)).toContain("ref: ${{ steps.pins.outputs.pro }}");
+      expect(pro.get(name)).toContain("ref: ${{ steps.pins.outputs.nougate }}");
+    }
+    // A machine for each part, each to its end, and one name for all of it: what a failed part is run again under.
+    expect(pro.get("suite")).toContain("      fail-fast: false\n      matrix:\n        part: [1, 2]\n");
+    expect(pro.get("verify")).toContain("    needs: [lint, suite, edition]\n");
+    // Never the whole suite, in parts or not: the tests that read nothing under `internals/` have their answer from
+    // the pull request's own check, and were this run's twenty minutes and its reds.
+    expect(proVerify).not.toMatch(/- run: bun run test(:parts)?( |$)/m);
   });
 
   test("the Pro half is `bun run test:pro`: the Pro tree's tests and the ones scripts/pro-half.ts picks, run as the suite is", () => {
