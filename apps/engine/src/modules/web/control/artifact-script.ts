@@ -13,7 +13,13 @@
  * channel id the dashboard put in the address, written into this script's text and not into an attribute. The DOM
  * functions it uses are taken from the prototypes as it starts, so a `<form name="querySelectorAll">` in the page
  * replaces nothing it calls. An element marked `data-nr-masked` (it holds a stored secret) is left alone. Nothing of the
- * page is pressed or followed here: its clicks, links, forms and activation keys are stopped.
+ * page is pressed or followed here: its clicks, links, forms and activation keys are stopped, and the mark of the
+ * script's own elements, `data-nr-ui`, is taken off any element of the page that carries it before anything is
+ * drawn, so none passes for the script's.
+ *
+ * A page made from what Preview drew is shown as it was left: a canvas gets its picture back from `data-nr-drawn` (a PNG
+ * in the attribute, nothing loaded), the window its scroll from `data-nr-scroll`. Sources' outline of a figure
+ * (`data-source`) is drawn here as it is in Preview.
  */
 
 import { PICK } from "./artifact-script-pick.ts";
@@ -30,7 +36,12 @@ var kids=g(NP,"childNodes"),type=g(NP,"nodeType"),ns=g(EP,"namespaceURI"),local=
 var dataGet=g(CharacterData.prototype,"data"),dataSet=Object.getOwnPropertyDescriptor(CharacterData.prototype,"data").set;
 var contains=NP.contains,on=EventTarget.prototype.addEventListener,prevent=Event.prototype.preventDefault,make=DP.createElement,append=NP.appendChild,remove=EP.remove;
 var bodyOf=g(DP,"body"),headOf=g(DP,"head"),valueGet=g(HTMLInputElement.prototype,"value"),valueSet=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
-var SVG="http://www.w3.org/2000/svg",said={},focusEl=HTMLElement.prototype.focus;
+var SVG="http://www.w3.org/2000/svg",said={},focusEl=HTMLElement.prototype.focus,remA=EP.removeAttribute,into=EP.scrollIntoView;
+function lit(id){var l=qsa.call(D,"[data-nr-lit]"),i,first=null;for(i=0;i<l.length;i++)remA.call(l[i],"data-nr-lit");if(id===null)return;
+l=qsa.call(D,"[data-source]");for(i=0;i<l.length;i++)if(getA.call(l[i],"data-source")===id){setA.call(l[i],"data-nr-lit","");first=first||l[i]}if(first)into.call(first,{block:"center",inline:"nearest"})}
+function redraw(c){var u=getA.call(c,"data-nr-drawn");remA.call(c,"data-nr-drawn");if(u.indexOf("data:image/png;base64,")!==0)return;
+var im=new Image();im.onload=function(){try{c.getContext("2d").drawImage(im,0,0)}catch(x){}};im.src=u}
+function rescroll(){var s=/^(\d{1,7}),(\d{1,7})$/.exec(getA.call(D.documentElement,"data-nr-scroll")||"");if(s)W.scrollTo(+s[1],+s[2])}
 function canWords(el){var n=local.call(el);return !!getA.call(el,"data-mid")&&!hasA.call(el,"data-nr-masked")&&!hasA.call(el,"data-nr-scripted")&&(ns.call(el)!==SVG||n==="text"||n==="tspan")}
 function edit(el){if(ns.call(el)===SVG){overlay(el);return}setA.call(el,"contenteditable","plaintext-only");setA.call(el,"spellcheck","true");focusEl.call(el)}
 function tell(m){m.nrArtifact=CH;P.postMessage(m,"*")}
@@ -45,7 +56,10 @@ var input=make.call(D,"input");valueSet.call(input,w[slot]);setA.call(input,"dat
 append.call(bodyOf.call(D)||D.documentElement,input);input.focus();
 var done=function(){var list=kids.call(el),k=0,first=true,v=valueGet.call(input);for(var j=0;j<list.length;j++){var t=type.call(list[j]);if(t===1){k++;continue}if(t===3&&k===slot){dataSet.call(list[j],first?v:"");first=false}}remove.call(input);report(el)};
 on.call(input,"keydown",function(e){if(e.key==="Enter"){prevent.call(e);done()}if(e.key==="Escape"){prevent.call(e);remove.call(input)}});on.call(input,"blur",done)}
-`+PICK+String.raw`function start(){var css=make.call(D,"style");css.textContent="[contenteditable]{cursor:text}[contenteditable]:focus{outline:2px solid #f97316}[data-computed]{outline-color:rgba(202,138,4,.9)!important}";append.call(headOf.call(D)||D.documentElement,css);
+`+PICK+String.raw`function start(){var own=qsa.call(D,"[data-nr-ui]"),k;for(k=0;k<own.length;k++)remA.call(own[k],"data-nr-ui");
+var css=make.call(D,"style");css.textContent="[contenteditable]{cursor:text}[contenteditable]:focus{outline:2px solid #f97316}[data-computed]{outline-color:rgba(202,138,4,.9)!important}[data-nr-lit]{outline:3px solid #f97316!important;outline-offset:3px!important}";append.call(headOf.call(D)||D.documentElement,css);
+var drawn=qsa.call(D,"canvas[data-nr-drawn]");for(k=0;k<drawn.length;k++)redraw(drawn[k]);rescroll();on.call(W,"load",rescroll);
+on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="outline")lit(typeof d.source==="string"?d.source:null)});
 var list=qsa.call(D,"[data-mid]"),count=0;
 for(var i=0;i<list.length;i++){var el=list[i];if(!canWords(el))continue;var id=getA.call(el,"data-mid"),w=words(el);said[id]={before:w,last:w};count++}
 on.call(D,"input",function(e){var host=closest.call(e.target,"[contenteditable]");if(host)within(host)},true);
@@ -83,6 +97,7 @@ if(n==="input"&&(t==="checkbox"||t==="radio")){if(x.checked)setA.call(y,"checked
 else if(n==="input"&&t!=="file"&&t!=="password")setA.call(y,"value",x.value);
 else if(n==="textarea")y.textContent=x.value;
 else if(n==="option"){if(x.selected)setA.call(y,"selected","");else remA.call(y,"selected")}}
+b=eqsa.call(c,"[data-nr-lit]");for(i=0;i<b.length;i++)remA.call(b[i],"data-nr-lit");b=eqsa.call(c,"style[data-nr-lit-style]");for(i=0;i<b.length;i++)remove.call(b[i]);
 setA.call(c,"data-nr-scroll",Math.round(W.scrollX)+","+Math.round(W.scrollY));
 var h="<!doctype html>"+outer.call(c);return new Blob([h]).size>MAX?null:h}
 function outline(id){var list=qsa.call(D,"[data-nr-lit]"),i,first=null;for(i=0;i<list.length;i++)remA.call(list[i],"data-nr-lit");

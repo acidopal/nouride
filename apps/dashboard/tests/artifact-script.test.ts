@@ -32,7 +32,7 @@ interface Loaded {
   ui: (what: "outline" | "bar" | "pin") => HTMLElement[];
 }
 
-function load(coarse = false): Loaded {
+function load(coarse = false, html = PAGE, root: Record<string, string> = {}): Loaded {
   const win = new Window();
   const told: Record<string, unknown>[] = [];
   const parent = { postMessage: (message: Record<string, unknown>) => told.push(message) };
@@ -40,7 +40,13 @@ function load(coarse = false): Loaded {
   if (coarse) (win as unknown as { matchMedia: unknown }).matchMedia = () => ({ matches: true });
   // A browser has `body` and `head` on `Document.prototype`, where the script takes them from; happy-dom keeps them on the instance.
   for (const name of ["body", "head"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name); } });
-  win.document.body.innerHTML = PAGE;
+  win.document.body.innerHTML = html;
+  for (const [name, value] of Object.entries(root)) win.document.documentElement.setAttribute(name, value);
+  // happy-dom draws nothing, so it scrolls nothing into view: the call is counted, with the element it was made on.
+  (win as unknown as { into: unknown[] }).into = [];
+  win.Element.prototype.scrollIntoView = function (this: unknown) {
+    (win as unknown as { into: unknown[] }).into.push(this);
+  };
   win.eval(editScript(CHANNEL));
   const el = (selector: string) => win.document.querySelector(selector) as unknown as HTMLElement;
   return {
@@ -217,5 +223,80 @@ describe("the page's own controls", () => {
     ask.dispatchEvent(own as never);
     expect(own.defaultPrevented).toBe(false);
     expect(page.told.some((message) => message.kind === "ask" && message.tag === "a")).toBe(true);
+  });
+});
+
+describe("a mark of the script's own on the page's element", () => {
+  test("is taken off before anything is drawn: the element is the page's, stopped and picked like any other", () => {
+    const page = load(false, `${PAGE}<a id="fake" data-nr-ui href="https://example.com/out"><b id="inner">mine</b></a>`);
+    expect(page.el("#fake").hasAttribute("data-nr-ui")).toBe(false);
+    const click = new page.win.MouseEvent("click", { bubbles: true, cancelable: true });
+    page.el("#inner").dispatchEvent(click as never);
+    expect(click.defaultPrevented).toBe(true);
+    expect(page.ui("bar")).toHaveLength(1);
+    expect(page.ui("bar")[0]!.textContent).toContain("b");
+  });
+});
+
+describe("what Sources asks to see", () => {
+  const FIGURES = `${PAGE}<p id="a" data-source="total">97</p><p id="b" data-source="total">97 again</p><p id="c" data-source="count">3</p>`;
+  const lit = (page: Loaded) => [...page.win.document.querySelectorAll("[data-nr-lit]")].map((one) => one.id);
+  const into = (page: Loaded) => (page.win as unknown as { into: { id: string }[] }).into.map((one) => one.id);
+
+  test("every element of a calculation is outlined and the first brought into view; another replaces it, and none clears it", () => {
+    const page = load(false, FIGURES);
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: "total" });
+    expect(lit(page)).toEqual(["a", "b"]);
+    expect(into(page)).toEqual(["a"]);
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: "count" });
+    expect(lit(page)).toEqual(["c"]);
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: "nothing-of-that-name" });
+    expect(lit(page)).toEqual([]);
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: "total" });
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: null });
+    expect(lit(page)).toEqual([]);
+    expect(into(page)).toEqual(["a", "c", "a"]);
+  });
+
+  test("asked by another window, or with another channel, nothing is outlined", () => {
+    const page = load(false, FIGURES);
+    page.say({ nrArtifact: CHANNEL, kind: "outline", source: "total" }, {});
+    page.say({ nrArtifact: "z".repeat(24), kind: "outline", source: "total" });
+    page.say({ kind: "outline", source: "total" });
+    expect(lit(page)).toEqual([]);
+  });
+});
+
+describe("a page made from what Preview drew", () => {
+  test("is scrolled to where it was left, by two plain numbers and nothing else", () => {
+    const at = (value: string) => {
+      const page = load(false, PAGE, { "data-nr-scroll": value });
+      return [page.win.scrollX, page.win.scrollY];
+    };
+    expect(at("12,240")).toEqual([12, 240]);
+    for (const bad of ["", "240", "1,2,3", "-1,5", "1e3,5", "a,b", "12345678,1"]) expect(at(bad), bad).toEqual([0, 0]);
+  });
+
+  test("a canvas's picture is taken from its mark, which is removed; a mark that is not a PNG in the attribute loads nothing", () => {
+    const loaded: string[] = [];
+    const page = (mark: string) => {
+      const win = new Window();
+      Object.defineProperty(win, "parent", { value: { postMessage: () => {} } });
+      for (const name of ["body", "head"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name); } });
+      win.Element.prototype.scrollIntoView = () => {};
+      (win as unknown as { Image: unknown }).Image = class {
+        set src(value: string) {
+          loaded.push(value);
+        }
+      };
+      win.document.body.innerHTML = `<canvas id="c" width="4" height="4" data-nr-drawn="${mark}"></canvas>`;
+      win.eval(editScript(CHANNEL));
+      return win.document.querySelector("#c")!;
+    };
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    expect(page(png).hasAttribute("data-nr-drawn")).toBe(false);
+    expect(loaded).toEqual([png]);
+    for (const bad of ["https://example.com/x.png", "data:image/svg+xml;base64,PHN2Zz4=", "data:text/html,x", "javascript:alert(1)", " data:image/png;base64,AAAA"]) expect(page(bad).hasAttribute("data-nr-drawn"), bad).toBe(false);
+    expect(loaded).toEqual([png]);
   });
 });

@@ -36,11 +36,14 @@ interface Locator {
   count: () => Promise<number>;
   allTextContents: () => Promise<string[]>;
   evaluateAll: <T>(run: (list: Element[]) => T) => Promise<T>;
+  getAttribute: (name: string) => Promise<string | null>;
 }
 interface Frame {
   locator: (selector: string) => Locator;
   getByRole: (role: string, options: { name: string }) => Locator;
   url: () => string;
+  evaluate: <R>(run: () => R) => Promise<R>;
+  waitForFunction: (run: () => boolean) => Promise<unknown>;
 }
 interface Tab {
   setContent: (html: string) => Promise<void>;
@@ -50,7 +53,7 @@ interface Tab {
   $: (selector: string) => Promise<{ contentFrame: () => Promise<Frame | null> } | null>;
 }
 interface Browser {
-  newContext: (options: Record<string, unknown>) => Promise<{ newPage: () => Promise<Tab> }>;
+  newContext: (options: Record<string, unknown>) => Promise<{ newPage: () => Promise<Tab>; close: () => Promise<void> }>;
   close: () => Promise<void>;
 }
 
@@ -72,7 +75,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
   afterAll(async () => void (await browser?.close()));
 
   /** The page in a frame (its own script as the engine serves it first in the document), under a parent that records messages. */
-  async function open(touch = false): Promise<Page> {
+  async function open(touch = false, body = PAGE, root = ""): Promise<Page> {
     const context = await browser.newContext({ hasTouch: touch, isMobile: touch, viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
     await page.setContent('<iframe id="f" style="width:760px;height:560px;border:0"></iframe><iframe id="other" srcdoc=""></iframe>');
@@ -80,7 +83,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
       (window as unknown as { told: unknown[] }).told = [];
       window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
     });
-    const html = `<!doctype html><script>${editScript(CHANNEL)}</script><body>${PAGE}</body>`;
+    const html = `<!doctype html><html ${root}><script>${editScript(CHANNEL)}</script><body>${body}</body></html>`;
     await page.evaluate((srcdoc) => ((document.getElementById("f") as HTMLIFrameElement).srcdoc = srcdoc), html);
     await page.waitForFunction(() => (window as unknown as { told: { kind: string }[] }).told.some((message) => message.kind === "ready"));
     const frame = (await (await page.$("#f"))!.contentFrame())!;
@@ -180,6 +183,64 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     const heights = await page.frame.locator("[data-nr-bar] button").evaluateAll((list) => list.map((one) => one.getBoundingClientRect().height));
     expect(heights).toHaveLength(2);
     for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe.skipIf(!BROWSER || !CHROMIUM)("a page made from what Preview drew, in a real browser", () => {
+  let browser: Browser;
+  beforeAll(async () => {
+    const { chromium } = (await import(join(BROWSER!, "node_modules", "playwright", "index.mjs"))) as { chromium: { launch: (options: Record<string, unknown>) => Promise<Browser> } };
+    browser = await chromium.launch({ executablePath: CHROMIUM!, args: ["--no-sandbox"] });
+  });
+  afterAll(async () => void (await browser?.close()));
+
+  test("a canvas has its picture back, the window its scroll, Sources' figure its outline, and the page's own mark is no way past the script", async () => {
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } });
+    const tab = await context.newPage();
+    await tab.setContent('<iframe id="f" style="width:760px;height:400px;border:0"></iframe>');
+    // A red square, as Preview's script hands a canvas over: a PNG in an attribute.
+    const png = await tab.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 8;
+      const pen = canvas.getContext("2d")!;
+      pen.fillStyle = "#ff0000";
+      pen.fillRect(0, 0, 8, 8);
+      return canvas.toDataURL("image/png");
+    });
+    const body = [
+      `<canvas id="c" width="8" height="8" data-nr-drawn="${png}"></canvas>`,
+      '<a id="fake" data-nr-ui href="https://example.com/out">out</a>',
+      '<div style="height:1500px">tall</div>',
+      '<p id="total" data-source="total">97</p>',
+    ].join("");
+    await tab.evaluate(() => {
+      (window as unknown as { told: unknown[] }).told = [];
+      window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
+    });
+    const html = `<!doctype html><html data-nr-scroll="0,300"><script>${editScript(CHANNEL)}</script><body>${body}</body></html>`;
+    await tab.evaluate((srcdoc) => ((document.getElementById("f") as HTMLIFrameElement).srcdoc = srcdoc), html);
+    await tab.waitForFunction(() => (window as unknown as { told: { kind: string }[] }).told.some((message) => message.kind === "ready"));
+    const frame = (await (await tab.$("#f"))!.contentFrame())!;
+
+    await frame.waitForFunction(() => (document.getElementById("c") as HTMLCanvasElement).getContext("2d")!.getImageData(4, 4, 1, 1).data[0] === 255);
+    expect(await frame.evaluate(() => [...(document.getElementById("c") as HTMLCanvasElement).getContext("2d")!.getImageData(4, 4, 1, 1).data])).toEqual([255, 0, 0, 255]);
+    expect(await frame.locator("#c").getAttribute("data-nr-drawn")).toBeNull();
+    expect(await frame.evaluate(() => window.scrollY)).toBe(300);
+
+    const before = frame.url();
+    await frame.locator("#fake").dispatchEvent("click");
+    await tab.waitForTimeout(150);
+    expect(frame.url()).toBe(before);
+    expect(await frame.locator("#fake").getAttribute("data-nr-ui")).toBeNull();
+
+    await tab.evaluate((channel) => void (document.getElementById("f") as HTMLIFrameElement).contentWindow!.postMessage({ nrArtifact: channel, kind: "outline", source: "total" }, "*"), CHANNEL);
+    await frame.waitForFunction(() => document.getElementById("total")!.hasAttribute("data-nr-lit"));
+    expect(await frame.evaluate(() => getComputedStyle(document.getElementById("total")!).outlineWidth)).toBe("3px");
+    // Brought into view: it was below the fold of a frame 400px high.
+    const top = await frame.evaluate(() => document.getElementById("total")!.getBoundingClientRect().top);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(400);
+    await context.close();
   });
 });
 

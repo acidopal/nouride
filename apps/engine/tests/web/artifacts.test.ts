@@ -436,7 +436,8 @@ describe("the page for editing", () => {
     expect(html).toContain(`data-mid="${total.id}" data-nr-scripted>Total: 97`);
     expect(html).toContain('<p data-mid="zzzzzz" data-nr-scripted>');
     expect(html).toContain(`<h2 data-mid="${title.id}" data-nr-scripted>`);
-    expect(html.match(/data-nr-scripted/g)).toHaveLength(3);
+    // Counted in the page, after the engine's script: its own text names the mark too.
+    expect(html.slice(html.indexOf("</script>")).match(/data-nr-scripted/g)).toHaveLength(3);
 
     // An edit of a word on that screen changes that word in the file as it loads, and nothing a script did.
     const saved = await post("/artifacts/edit", { ...at, edits: [{ id: hours.id, before: hours.words, after: ["Open ", " from 6"] }] });
