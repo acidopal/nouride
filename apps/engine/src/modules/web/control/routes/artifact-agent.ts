@@ -20,6 +20,7 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
+import { sourcesProblems } from "../artifact-sources.ts";
 import { FILE_MAX, servedType } from "../artifact-folder.ts";
 import { filesRoot } from "../system-files.ts";
 import { idsFor, readPage } from "./artifacts.ts";
@@ -65,6 +66,7 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
     else if (!servedType(one.path)) findings.push(`${one.named} is a kind of file a page is not given (its name says no type a page uses): it is not loaded.`);
     else if ((statFile(`${place.under}/${one.path}`)?.size ?? 0) > FILE_MAX) findings.push(`${one.named} is larger than 25 MB, the most a file of an artifact may be: it is not loaded.`);
   }
+  findings.push(...(await sourcesProblems(place)));
   return { textElements: check.textElements, findings };
 }
 

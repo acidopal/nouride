@@ -4,7 +4,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactIds, ArtifactSaved } from "@nouride/wire";
+import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactIds, ArtifactSaved, ArtifactSourceRows, ArtifactSources } from "@nouride/wire";
 
 /** An element's words by slot, before and after a person's edit. */
 export interface ArtifactEdit {
@@ -22,6 +22,10 @@ export const artifactsApi = {
   artifactCheck: (agent: string, path: string) => request<ArtifactChecked>(`${control}/artifacts/check?${new URLSearchParams({ agent, path })}`),
   /** Its title and a hash of its bytes: the chat's card names it, and an open page loads again when it changes. */
   artifactAbout: (agent: string, path: string) => request<ArtifactAbout>(`${control}/artifacts/about?${new URLSearchParams({ agent, path })}`),
+  /** What `sources.json` beside the page says, its problems in words. A 404 is a page that names no sources. */
+  artifactSources: (agent: string, path: string) => request<ArtifactSources>(`${control}/artifacts/sources?${new URLSearchParams({ agent, path })}`),
+  /** The first rows of one data file the page lists, and the file's own count of rows: never the file whole. */
+  artifactSourceRows: (agent: string, path: string, file: string) => request<ArtifactSourceRows>(`${control}/artifacts/sources/rows?${new URLSearchParams({ agent, path, file })}`),
   artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
 };
 

@@ -174,6 +174,42 @@ export interface ArtifactChecked {
   plain: string;
 }
 
+/** One data file an artifact names in `sources.json`: rows and columns as its agent wrote them, size and presence as the file is. */
+export interface ArtifactSourceFile {
+  path: string;
+  rows: number;
+  columns: string[];
+  /** What the file takes on disk; 0 where it is not there. */
+  bytes: number;
+  there: boolean;
+}
+
+/** One figure on an artifact's page, as its agent wrote it down: where it comes from and how it was worked out. */
+export interface ArtifactCalculation {
+  id: string;
+  name: string;
+  from?: string;
+  uses?: string[];
+  rows?: number;
+  result: string;
+  how: string;
+}
+
+/** `GET /artifacts/sources`: what `sources.json` beside a page says, and each thing in it that is wrong, in words. */
+export interface ArtifactSources {
+  files: ArtifactSourceFile[];
+  calculations: ArtifactCalculation[];
+  problems: string[];
+}
+
+/** `GET /artifacts/sources/rows`: the first rows of one data file, every value as text; `total` is the file's own count. */
+export interface ArtifactSourceRows {
+  columns: string[];
+  rows: string[][];
+  total: number;
+  shown: number;
+}
+
 /**
  * `GET /artifacts/about`: an artifact's name for a person (its `<title>`, null where it has none) and a hash of its
  * bytes, which changes with each write: the card under a reply names it, and its open page loads again on a change.
