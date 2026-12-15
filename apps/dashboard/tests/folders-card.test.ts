@@ -118,6 +118,8 @@ const sheet = () => dom.document.querySelector('[role="dialog"][aria-label="Add 
 const rows = (host: HTMLElement) => [...host.querySelectorAll('ul[aria-label="Folders"] > li')].map((row) => row.textContent ?? "");
 
 async function openSheet(host: HTMLElement): Promise<HTMLElement> {
+  // The card reads before the button is there: it comes with the folders' answer, which a slow machine has not drawn yet.
+  await eventually(() => button(host, "Add a folder") !== undefined, 2_000, "the add button");
   button(host, "Add a folder")!.click();
   await eventually(() => sheet() !== null && (sheet()!.querySelector('ul[aria-label="Folders"] li') !== null), 2_000, "the sheet");
   return sheet()!;
