@@ -103,38 +103,50 @@ akan disambut begitu dia kembali. Orang yang duduk di terminal mengawasinya send
 apa-apa lagi; `--no-then` menyatakannya secara eksplisit.
 :::
 
-## Yang dipasang root ikut ter-update
+## Jalankan installer sekali sebagai root
 
-Installer memasang beberapa hal sebagai root yang gak boleh ditulis oleh update, karena update jalan
-sebagai service account: helper yang menjalankan perintah tiap agent sebagai user-nya sendiri
-(`nouride-run`) beserta dua unit-nya, unit Nouride sendiri, launcher `nouride`, dan service paket
-sistem kalau kamu menyalakannya. Sampai 0.8.64 semuanya tetap di rilis yang terakhir menjalankan
-installer, dan setelah beberapa update kamu harus menjalankannya lagi sebagai root.
+**Siapa yang perlu:** install yang update dari 0.8.64 atau sebelumnya. Home di dashboard menampilkan
+"Something to look at" dengan perintah ini, begitu juga `nouride doctor`.
 
-Mulai 0.8.65 semuanya ikut update dengan sendirinya. Tiap rilis membawanya di `run/`, dengan daftar
-yang ditandatangani kunci yang dipegang helper. Begitu versi baru terbukti jalan (bukti yang sama
-seperti di bagian berikutnya), daemon meminta helper memasang set itu. Helper memeriksa tanda tangan
-dan tiap file, menulis unit sebelum binary-nya sendiri, dan gak mengambil apa pun dari rilis yang lebih
-lama daripada yang terpasang. Perintah yang sedang dijalankan agent tetap jalan selama itu, dan unit
-Nouride sendiri berlaku mulai start berikutnya.
+**Yang dijalankan** (edisi gratis):
 
-- **Kalau datang dari 0.8.64 atau sebelumnya, jalankan installer sekali lagi sebagai root setelah
-  update.** Helper yang kamu punya berasal dari sebelum ia bisa melakukan ini. Sampai itu dilakukan,
-  `nouride doctor`, Home di dashboard dan `nouride update` masing-masing mengatakannya. Setelah yang
-  satu kali itu, gak ada update yang butuh root lagi.
-- **`nouride doctor` bilang keadaannya:** "what root installed (the root helper, the units) is release 0.8.65's", atau apa yang
-  tertinggal dan kenapa. Selama update masih dalam masa percobaan, ia bilang helper akan
-  membawanya naik. Set yang ditolak helper, misalnya karena ada file yang berubah sejak ditandatangani
-  rilisnya, disebut dengan alasan dari helper, dan jalan keluarnya installer.
-- **Ubah unit lewat drop-in, jangan dengan mengedit file-nya.** `systemctl edit nouride` menulis
-  drop-in, yang gak ditulis ulang oleh apa pun. Editan di unit-nya sendiri diganti saat Nouride start
-  berikutnya, seperti yang selalu dilakukan installer; salinan sebelumnya disimpan di
+```bash
+curl -fsSL @@INSTALL_URL@@ | sudo sh
+```
+
+Cukup itu. Setting, agent, dan semua isi `.nouride/` kamu tetap, rilis terbaru ikut diambil kalau
+ada, lalu Nouride di-restart. Ini
+cukup sekali: update berikutnya mengurusnya sendiri.
+
+**Di edisi Pro** (dashboard menulis "Pro" di samping versinya), perintah publik di atas akan
+menggantinya dengan edisi gratis. Jalankan ini, di folder yang berisi tarball Pro dari versi yang
+kamu jalankan (`nouride-pro-linux-x64.tar.gz`, atau `-arm64`) bersama `CHECKSUMS-pro` dan
+`CHECKSUMS-pro.sig`-nya:
+
+```bash
+curl -fsSL @@INSTALL_URL@@ -o install.sh
+sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
+```
+
+**Cek berhasil:** peringatannya hilang dari Home, dan `nouride doctor` bilang "what root installed
+(the root helper, the units) is release" diikuti versi kamu.
+
+### Kenapa perlu
+
+Update jalan sebagai user Nouride sendiri, jadi gak bisa mengubah beberapa file milik root: helper
+yang menjalankan perintah tiap agent sebagai user agent itu, dan file service systemd. Sampai 0.8.64
+cuma installer yang memperbaruinya. Mulai 0.8.65 helper memperbaruinya setelah tiap update, tapi
+helper yang kamu punya lebih tua dari itu, jadi installer harus memasang yang baru sekali.
+
+### Perlu diketahui
+
+- **Ubah file service lewat drop-in** (`systemctl edit nouride`), jangan edit file-nya: Nouride
+  menulis ulang file itu saat start berikutnya, dan menyimpan yang diganti di
   `/var/lib/nouride-run/previous/`.
-- **Mundur gak mengubahnya.** `nouride update --rollback` dan start guard mengembalikan build-nya,
-  bukan yang dipasang root: helper dan unit yang lebih baru tetap melayani versi yang lebih lama.
-
-Box dan container gak perlu melakukan apa-apa di sini. Daemon di Box jalan sebagai root dan menjaga
-helper serta unit-nya sendiri tetap terbaru, dan image container adalah seluruh install-nya.
+- **Rollback gak mengubah file-file ini.** `nouride update --rollback` mengembalikan Nouride yang
+  lebih lama; helper yang lebih baru tetap jalan dengannya.
+- **Box dan container gak perlu apa-apa di sini.** Box menjaganya sendiri, dan image container
+  adalah seluruh install-nya.
 
 ## Kalau versi baru gak mau jalan
 
