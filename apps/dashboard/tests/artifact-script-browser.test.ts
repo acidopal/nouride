@@ -1,6 +1,7 @@
 /**
  * The engine's edit script (`artifact-script.ts`) in a real browser, in a frame under a parent that records what the
- * frame says, as the dashboard receives it: one outline and one bar however many elements are hovered, Ask's message,
+ * frame says, as the dashboard receives it: one outline and one bar however many elements are hovered, a click holding
+ * them while the pointer crosses other elements on its way to the bar, Ask's message,
  * Edit words only where the file's words are the element's, pins numbered by the parent's list, a message from another
  * window or channel ignored, and a page's own link and form that go nowhere. Runs only where a browser is given
  * (`NOURIDE_TEST_BROWSER_DIR`: a folder with `node_modules/playwright`, and `NOURIDE_TEST_CHROMIUM`: its executable),
@@ -50,6 +51,7 @@ interface Tab {
   evaluate: <A, R>(run: (arg: A) => R, arg?: A) => Promise<R>;
   waitForFunction: (run: () => boolean) => Promise<unknown>;
   waitForTimeout: (ms: number) => Promise<void>;
+  keyboard: { press: (key: string) => Promise<void> };
   $: (selector: string) => Promise<{ contentFrame: () => Promise<Frame | null> } | null>;
 }
 interface Browser {
@@ -113,6 +115,35 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     await page.frame.locator("h1").hover();
     await page.frame.locator("#plain").hover();
     expect([await page.count("outline"), await page.count("bar")]).toEqual([1, 1]);
+  });
+
+  test("a click holds the bar: the pointer crosses other elements to reach it, and the close button lets go", async () => {
+    const page = await open();
+    const tag = () => page.frame.locator("[data-nr-bar] > div > div").evaluateAll((list) => list[0]?.textContent ?? null);
+    const width = () => page.frame.locator("[data-nr-outline]").evaluateAll((list) => getComputedStyle(list[0]!).borderTopWidth);
+    await page.frame.locator("h1").hover();
+    expect(await page.frame.locator("[data-nr-close]").count()).toBe(0);
+    expect(await width()).toBe("2px");
+    await page.frame.locator("h1").click();
+    expect(await width()).toBe("3px");
+    expect(await page.frame.locator("[data-nr-bar] button").allTextContents()).toEqual(["Ask", "Edit words", "×"]);
+    // Over two other elements, as a pointer on its way does, and the bar is still the heading's.
+    await page.frame.locator("#plain").hover();
+    await page.frame.locator("p[data-nr-scripted]").hover();
+    expect(await tag()).toBe("h1");
+    // The close button is at the right end of the bar's row, and pressing it puts both away.
+    const ends = await page.frame.locator("[data-nr-bar] button").evaluateAll((list) => list.map((one) => one.getBoundingClientRect().right));
+    expect(ends[2]).toBeGreaterThan(ends[1]!);
+    await page.frame.locator("[data-nr-close]").click();
+    expect([await page.count("outline"), await page.count("bar")]).toEqual([0, 0]);
+    await page.frame.locator("#plain").hover();
+    expect(await tag()).toBe("div");
+    expect(await page.frame.locator("[data-nr-close]").count()).toBe(0);
+    // Escape lets go too, with the frame holding the keys after a click in it.
+    await page.frame.locator("#plain").click();
+    expect(await page.frame.locator("[data-nr-close]").count()).toBe(1);
+    await page.tab.keyboard.press("Escape");
+    expect([await page.count("outline"), await page.count("bar")]).toEqual([0, 0]);
   });
 
   test("Ask tells the dashboard the element; Edit words is offered only for words the file holds", async () => {
@@ -181,8 +212,12 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     const page = await open(true);
     await page.frame.locator("h1").tap();
     const heights = await page.frame.locator("[data-nr-bar] button").evaluateAll((list) => list.map((one) => one.getBoundingClientRect().height));
-    expect(heights).toHaveLength(2);
+    expect(heights).toHaveLength(3);
     for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+    // A tap holds, so the bar ends in its close button: 44px wide too, and a tap on it puts the bar away.
+    expect(await page.frame.locator("[data-nr-close]").evaluateAll((list) => list[0]!.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+    await page.frame.locator("[data-nr-close]").tap();
+    expect(await page.count("bar")).toBe(0);
   });
 });
 

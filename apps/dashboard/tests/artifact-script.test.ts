@@ -1,7 +1,7 @@
 /**
  * The engine's script in a page served for editing (`artifact-script.ts`, its pick in `artifact-script-pick.ts`), run
  * in a DOM as the frame runs it: nothing marked until an element is picked, then one outline and one bar with Ask and
- * Edit words; Ask's message; Edit words only where the file's words are the element's; pins numbered by the list the
+ * Edit words, following the pointer until a click holds them on one element; Ask's message; Edit words only where the file's words are the element's; pins numbered by the list the
  * dashboard sends, and only for a message from its parent with this load's channel; and a page's own click, link and
  * form that do nothing.
  */
@@ -145,8 +145,9 @@ describe("picking an element", () => {
     const page = load(true);
     page.el("h1").click();
     const bar = page.ui("bar")[0]!;
-    expect(buttons(bar)).toEqual(["Ask", "Edit words"]);
+    expect(buttons(bar)).toEqual(["Ask", "Edit words", "×"]);
     for (const button of bar.querySelectorAll("button")) expect(button.getAttribute("style")).toContain("min-height:44px");
+    expect(bar.querySelector("[data-nr-close]")!.getAttribute("style")).toContain("min-width:44px");
     const mouse = load();
     mouse.over("h1");
     expect(mouse.ui("bar")[0]!.querySelector("button")!.getAttribute("style")).toContain("min-height:28px");
@@ -158,6 +159,108 @@ describe("picking an element", () => {
     expect(page.ui("bar")).toHaveLength(0);
     page.el("#plain").click();
     expect(page.ui("bar")).toHaveLength(1);
+  });
+});
+
+describe("a click holds the outline and the bar on one element", () => {
+  const close = (page: Loaded) => page.ui("bar")[0]?.querySelector("[data-nr-close]") as unknown as HTMLElement | null;
+  const key = (page: Loaded, name: string, on = "body") => {
+    const event = new page.win.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+    page.el(on).dispatchEvent(event as never);
+  };
+  const held = (page: Loaded) => page.ui("outline")[0]?.getAttribute("data-nr-outline") === "held";
+  const tag = (page: Loaded) => page.ui("bar")[0]?.firstElementChild?.firstElementChild?.textContent ?? null;
+
+  test("under the pointer the bar has no close button and the outline is the thin one", () => {
+    const page = load();
+    page.over("h1");
+    expect(close(page)).toBeNull();
+    expect(held(page)).toBe(false);
+    expect(page.ui("outline")[0]!.getAttribute("style")).not.toContain("border-width:3px");
+  });
+
+  test("a click on the element shown holds it: a thicker outline, a close button last in the bar's row, and the pointer moves nothing", () => {
+    const page = load();
+    page.over("h1");
+    page.el("h1").click();
+    expect(held(page)).toBe(true);
+    expect(page.ui("outline")[0]!.getAttribute("style")).toContain("border-width:3px");
+    expect(buttons(page.ui("bar")[0]!)).toEqual(["Ask", "Edit words", "×"]);
+    expect(close(page)!.getAttribute("aria-label")).toBe("Close");
+    expect(close(page)!.getAttribute("title")).toBe("Close");
+    expect(close(page)!.hasAttribute("data-nr-ui")).toBe(true);
+    // The way to the bar crosses other elements: none of them is picked.
+    page.over("#plain");
+    page.over("#pic");
+    expect(tag(page)).toBe("h1");
+    expect(page.ui("outline")).toHaveLength(1);
+    expect(page.ui("bar")).toHaveLength(1);
+  });
+
+  test("where the bar says why words cannot be edited, the close button stands before that line, in the buttons' row", () => {
+    const page = load();
+    page.el("#plain").click();
+    const row = [...page.ui("bar")[0]!.firstElementChild!.children].map((one) => one.textContent);
+    expect(row).toEqual(["div", "Ask", "×", "Not words of the file: ask for a change instead."]);
+  });
+
+  test("a click on another element moves the hold to it", () => {
+    const page = load();
+    page.el("h1").click();
+    page.el("#plain").click();
+    expect(tag(page)).toBe("div");
+    expect(held(page)).toBe(true);
+    expect(close(page)).not.toBeNull();
+    expect(page.ui("bar")).toHaveLength(1);
+  });
+
+  test("the close button, Escape and a click on the page's empty space each let go: nothing is drawn, and the pointer is followed again", () => {
+    for (const letGo of [(page: Loaded) => close(page)!.click(), (page: Loaded) => key(page, "Escape"), (page: Loaded) => page.win.document.body.click(), (page: Loaded) => page.win.document.documentElement.click()]) {
+      const page = load();
+      page.el("h1").click();
+      expect(held(page)).toBe(true);
+      letGo(page);
+      expect(page.ui("outline")).toHaveLength(0);
+      expect(page.ui("bar")).toHaveLength(0);
+      page.over("#plain");
+      expect(tag(page)).toBe("div");
+      expect(held(page)).toBe(false);
+      expect(close(page)).toBeNull();
+      // And the element let go of can be shown again.
+      page.over("h1");
+      expect(tag(page)).toBe("h1");
+    }
+  });
+
+  test("Escape with nothing held lets go of nothing: what the pointer shows stays", () => {
+    const page = load();
+    page.over("h1");
+    key(page, "Escape");
+    expect(page.ui("bar")).toHaveLength(1);
+  });
+
+  test("Ask on a held element tells it and lets go; under the pointer, the bar stays for the next ask", () => {
+    const page = load();
+    page.el("h1").click();
+    press(page, "Ask");
+    expect(page.told.filter((message) => message.kind === "ask")).toHaveLength(1);
+    expect(page.ui("bar")).toHaveLength(0);
+    expect(page.ui("outline")).toHaveLength(0);
+    page.over("#plain");
+    press(page, "Ask");
+    expect(page.told.filter((message) => message.kind === "ask")).toHaveLength(2);
+    expect(page.ui("bar")).toHaveLength(1);
+  });
+
+  test("on a touch screen a tap holds, and the close button puts the bar away", () => {
+    const page = load(true);
+    page.el("h1").click();
+    expect(held(page)).toBe(true);
+    page.el("#plain").click();
+    expect(tag(page)).toBe("div");
+    close(page)!.click();
+    expect(page.ui("bar")).toHaveLength(0);
+    expect(page.ui("outline")).toHaveLength(0);
   });
 });
 
