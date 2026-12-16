@@ -72,6 +72,8 @@ export interface SettleState {
   endedByTool?: boolean;
   /** That the cap is a setting and how it is changed, for an agent that can change it (`capDial`). */
   capDial?: string;
+  /** The room has read the answer of every agent the turn asked (`TurnRequest.answeredInRoom`). */
+  answeredInRoom?: boolean;
 }
 
 /** One more call, tools withheld, with this instruction — or nothing, and the turn is over. */
@@ -120,10 +122,12 @@ function iterationCap(state: SettleState): Rescue {
  * the other direction, so it is the same call. Skipped when the turn was aborted: the signal is
  * already dead, the provider call would fail on it, and "I ran out of time" is something the
  * pipeline can say without asking the model. And when a tool ended the turn with no words on purpose: a question sent
- * with its choices was the turn's answer (`ask_choice`), and asked again the model said a second thing after it.
+ * with its choices was the turn's answer (`ask_choice`), and asked again the model said a second thing after it. And
+ * when the agents it asked answered in the room: told to add what is its own or nothing, it chose nothing, and asked
+ * again it retold the answer the room had just read, or said it could not put one together.
  */
 function emptyReply(state: SettleState): Rescue {
-  return !state.finalText.trim() && state.toolCallCount > 0 && !state.aborted && state.endedByTool !== true
+  return !state.finalText.trim() && state.toolCallCount > 0 && !state.aborted && state.endedByTool !== true && state.answeredInRoom !== true
     ? { instruction: EMPTY_REPLY_PROMPT, reason: "empty reply after tool calls" }
     : null;
 }

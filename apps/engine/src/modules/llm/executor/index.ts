@@ -569,7 +569,7 @@ export class TurnExecutor {
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool, answeredInRoom: req.answeredInRoom?.() === true, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
         if (!rescue) continue;
         sayRequest(working);
         finalText = await this.provider.wrapUp(req, prompt, working, usage, rescue.instruction, rescue.reason, { notApproved });

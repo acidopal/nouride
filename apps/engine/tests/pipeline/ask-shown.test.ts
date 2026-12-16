@@ -11,8 +11,15 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { Hono } from "hono";
+import type { CliRow } from "@nouride/acp";
+import { privateWorkspace } from "@nouride/persona";
+import { serveHttp, type HttpServer } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
+import { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
@@ -69,7 +76,9 @@ function provider(answer: (who: string, body: Body) => Said | Promise<Said>) {
 
 const benches: Bench[] = [];
 const stores: JobStore[] = [];
+const clis: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
+  for (const stop of clis.splice(0)) await stop();
   for (const jobs of stores.splice(0)) await jobs.killAll();
   for (const bench of benches) for (const turn of bench.pipeline.runningTurns()) turn.controller.abort();
   for (const bench of benches) await bench.pipeline.drain();
@@ -83,15 +92,34 @@ const TASK = "Check why the build failed and say which step it was.";
 /** What the agent asked answers: in the room's language, not the brief's. */
 const ANSWER = "Build-nya gagal di langkah lint: ada import yang tidak dipakai.";
 
-async function daemon(options: { answer: (who: string, body: Body) => Said | Promise<Said>; gateways?: (LocalGateway | FakeGateway)[]; config?: Record<string, unknown>; members?: string[] | null; waitMs?: number; pack?: string; progressMs?: number }) {
+/**
+ * A coding CLI for Nouva, a real process: it calls the one tool of Nouride's its prompt names, and ends its turn with
+ * no words (`fake-cli.ts`, `mcp` and quiet). Nouride's tools reach it as they do on an install, over the MCP server.
+ */
+function quietCli(workspaceDir: () => string): ExternalAgents {
+  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts")], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", FAKE_MCP_QUIET: "1" }, instructionFile: "AGENTS.md" };
+  let server: HttpServer | undefined;
+  const service = new ExternalAgents({ rows: () => [row], workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => (server ? `http://127.0.0.1:${server.port}/mcp/agent` : undefined) });
+  const app = new Hono();
+  mountAgentMcp(app, { lent: service.lent, version: "test" });
+  server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { clientAddress: info.address }) });
+  clis.push(async () => {
+    await service.stopAll();
+    await server!.stop(true);
+  });
+  return service;
+}
+
+async function daemon(options: { answer: (who: string, body: Body) => Said | Promise<Said>; gateways?: (LocalGateway | FakeGateway)[]; config?: Record<string, unknown>; members?: string[] | null; waitMs?: number; pack?: string; progressMs?: number; nouvaOnCli?: boolean }) {
   const { fetchImpl, asked } = provider(options.answer);
   const local = new LocalGateway();
   let jobs!: JobStore;
   let rooms!: RoomStore;
+  const packOf = (id: string) => (options.nouvaOnCli && id === "nouva" ? `${PACK}\n[external]\ncli = "fake"\n` : (options.pack ?? PACK));
   const bench = await pipelineBench({
     fetch: () => fetchImpl,
     gateways: options.gateways ?? [local],
-    agents: ["nouva", "nox", "nera"].map((id) => ({ id, configToml: options.pack ?? PACK })),
+    agents: ["nouva", "nox", "nera"].map((id) => ({ id, configToml: packOf(id) })),
     config: { daemon: { orchestrator: "nouva" }, agents: { mentions_enabled: true }, ...options.config },
     configure: (config: GlobalConfig) => {
       config.queue.steerReply = false;
@@ -100,7 +128,8 @@ async function daemon(options: { answer: (who: string, body: Body) => Said | Pro
       jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => config.security.jobMaxMs });
       rooms = new RoomStore(db);
       // A step line written as soon as there is a step, for the tests that read one while its turn works.
-      return { jobs, rooms, roomMessages: new RoomMessageStore(db), ...(options.progressMs ? { progressIntervalMs: options.progressMs } : {}) };
+      if (options.nouvaOnCli) mkdirSync(privateWorkspace(config.daemon.workspaceDir, "nouva"), { recursive: true });
+      return { jobs, rooms, roomMessages: new RoomMessageStore(db), ...(options.progressMs ? { progressIntervalMs: options.progressMs } : {}), ...(options.nouvaOnCli ? { externalAgents: quietCli(() => config.daemon.workspaceDir) } : {}) };
     },
   });
   benches.push(bench);
@@ -178,6 +207,63 @@ describe("an agent asked in a room it is a member of", () => {
     expect(SHOWN_TO_THE_ROOM("nox")).toContain("Do not repeat or summarize it.");
     // One model request each for the answer: nobody was asked again to write it for the room.
     expect(d.requestsOf("nox")).toHaveLength(1);
+  });
+
+  describe("and the agent that asked adds nothing after it", () => {
+    // Told the room has read the answer, "or nothing" is one of its ways on. Nouva asks once, then ends with no words.
+    const silent = (first: Said) => (who: string, body: Body): Said => (who !== "nouva" ? { text: ANSWER } : toolResults(body).length === 0 ? first : {});
+    const FAULTS = /fault on my side|could not put an answer together|did not manage to produce/;
+    const everyWord = (d: Awaited<ReturnType<typeof daemon>>) => d.said().map((turn) => turn.reply).join("\n");
+
+    test("its turn ends with no words: it is not asked once more for some, and nothing is said of a fault", async () => {
+      const d = await daemon({ answer: silent(ask("nox")) });
+      await d.say("@nouva kenapa build-nya gagal?");
+      expect(d.said().sort((a, b) => a.by.localeCompare(b.by))).toEqual([
+        { by: "nouva", reply: "", via: undefined },
+        { by: "nox", reply: ANSWER, via: "shown answer" },
+      ]);
+      expect(d.inRoom().find((turn) => turn.agentId === "nouva")).toMatchObject({ status: "done" });
+      // The ask, then the empty reply: no third request for words, which retold the answer or apologised under it.
+      expect(d.requestsOf("nouva")).toHaveLength(2);
+      expect(everyWord(d)).not.toMatch(FAULTS);
+    });
+
+    test("on a coding CLI, which no executor asks again: its turn ends with no words, and nothing is said of a fault", async () => {
+      // An agent on Codex did so on three of five runs of a release's gate, and the room read "I did the work but
+      // came back with nothing to say, which is a fault on my side" under the answer it had just read.
+      const d = await daemon({ nouvaOnCli: true, answer: () => ({ text: ANSWER }) });
+      await d.say(`@nouva CALL:ask_agent ARGS:${JSON.stringify({ agent: "nox", task: TASK })}`);
+      await eventually(() => d.inRoom().length === 2 && d.inRoom().every((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
+      expect(d.said().sort((a, b) => a.by.localeCompare(b.by))).toEqual([
+        { by: "nouva", reply: "", via: undefined },
+        { by: "nox", reply: ANSWER, via: "shown answer" },
+      ]);
+      expect(d.inRoom().find((turn) => turn.agentId === "nouva")).toMatchObject({ status: "done" });
+
+      // The same CLI in a one-to-one chat, where the answer reached nobody but it: a turn with no words is said to be one.
+      const alone = await daemon({ members: null, nouvaOnCli: true, answer: () => ({ text: ANSWER }) });
+      alone.local.dispatch({ text: `CALL:ask_agent ARGS:${JSON.stringify({ agent: "nox", task: TASK })}`, chatId: "web-1", chatType: "dm", agentId: "nouva" } as never);
+      await eventually(() => alone.bench.turns.forChat(WEB, "web-1").some((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
+      expect(alone.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual([expect.stringMatching(FAULTS)]);
+    });
+
+    test("in a one-to-one chat the answer went to it alone, so a turn with no words is still asked for some, and says so where none come", async () => {
+      const d = await daemon({ members: null, answer: silent(ask("nox")) });
+      d.local.dispatch({ text: "kenapa build-nya gagal?", chatId: "web-1", chatType: "dm", agentId: "nouva" } as never);
+      await d.bench.pipeline.idle();
+      expect(d.requestsOf("nouva").length).toBeGreaterThan(2);
+      expect(d.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual([expect.stringMatching(FAULTS)]);
+    });
+
+    test("with one more agent asked whose answer the room did not read, its words are still owed", async () => {
+      // Nera is not in the room: its answer went back to Nouva alone, and only Nouva can say it there.
+      const both: Said = { toolCalls: [{ id: "a-both", name: "ask_agent", args: { asks: [{ agent: "nox", task: TASK }, { agent: "nera", task: TASK }] } }] };
+      const d = await daemon({ answer: silent(both) });
+      await d.say("@nouva kenapa build-nya gagal?");
+      expect(d.said().filter((turn) => turn.via === "shown answer").map((turn) => turn.by)).toEqual(["nox"]);
+      expect(d.requestsOf("nouva").length).toBeGreaterThan(2);
+      expect(d.said().find((turn) => turn.by === "nouva")!.reply).toMatch(FAULTS);
+    });
   });
 
   test("a tag in its answer wakes nobody: it is said, not handed on", async () => {

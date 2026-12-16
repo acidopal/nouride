@@ -311,7 +311,7 @@ export function turnRequest(
     ...ctx.roomNameOf(envelope),
     sessionId: session.id,
     // With the call ids its helpers and peers draw from too: their steps are rows of this turn (`stepsInto`).
-    ...(record ? { turnId: record.id, callIds: ctx.callIdsOf(record.id) } : {}),
+    ...(record ? { turnId: record.id, callIds: ctx.callIdsOf(record.id), answeredInRoom: () => ctx.roomAnswers.allSaid(record.id) } : {}),
     senderId: person.senderId,
     // A mission's call that needs a person is parked, not waited on.
     ...(shape ? { parkApprovalsMs: shape.parkApprovalsMs, workdir: shape.workdir, ...(shape.parked > 0 ? { parkedCalls: shape.parked } : {}) } : {}),

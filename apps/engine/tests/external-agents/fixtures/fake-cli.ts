@@ -46,6 +46,7 @@
  *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
  *   `CALL:<tool> ARGS:{json}` on one line calls that one tool with those arguments instead, and replies
  *   "called=<tool> <what it answered>/<whether it was an error>": a CLI that hands work off with `delegate` on a tier.
+ *   `FAKE_MCP_QUIET=1`: it makes that call and ends its turn with no words, as a CLI told it may add nothing does.
  *   `FAKE_MCP_LISTS=open`: it lists the tools once, as its session opens, and says that list at every prompt, as a real
  *   CLI holds the tools it listed then. `FAKE_MCP_FIRST`, JSON: the updates it sends before any of that, what it did
  *   with a tool of its own first (a page it fetched itself);
@@ -193,7 +194,8 @@ const server = new AcpServer({
           channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "refused before the call" } });
           return "end_turn";
         }
-        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: await useNouride(servers.get(sessionId) ?? [], text(prompt), listedAtOpen.get(sessionId)) } });
+        const said = await useNouride(servers.get(sessionId) ?? [], text(prompt), listedAtOpen.get(sessionId));
+        if (process.env.FAKE_MCP_QUIET !== "1") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: said } });
         return "end_turn";
       }
       if (mode === "steer") {

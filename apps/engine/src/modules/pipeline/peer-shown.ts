@@ -26,6 +26,41 @@ import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline.peer-turn");
 
+/**
+ * The agents a turn asked and the answers said for it in the room, by the asking turn: the newest hundred turns. A
+ * turn whose every ask was answered in the room is told the room has read the answers, and to add what is its own or
+ * nothing (`SHOWN_TO_THE_ROOM`). One that then ends with no words did as it was told: it was answered for with the
+ * line of a turn that failed to speak, under the answer the room had just read, and on a model it was first asked
+ * once more for words. An answer that went back to the asking agent alone still owes the room its words.
+ */
+export class RoomAnswers {
+  private readonly turns = new Map<string, { asked: number; said: number }>();
+
+  private count(turnId: string | undefined, what: "asked" | "said"): void {
+    if (!turnId) return;
+    const counted = this.turns.get(turnId) ?? { asked: 0, said: 0 };
+    counted[what] += 1;
+    this.turns.set(turnId, counted);
+    while (this.turns.size > 100) this.turns.delete(this.turns.keys().next().value!);
+  }
+
+  /** An agent asked from this turn begins. */
+  asked(turnId: string | undefined): void {
+    this.count(turnId, "asked");
+  }
+
+  /** Its answer was said in the room. */
+  said(turnId: string | undefined): void {
+    this.count(turnId, "said");
+  }
+
+  /** Whether this turn asked, and the room has read every answer it asked for. */
+  allSaid(turnId: string | undefined): boolean {
+    const counted = turnId === undefined ? undefined : this.turns.get(turnId);
+    return counted !== undefined && counted.said > 0 && counted.said === counted.asked;
+  }
+}
+
 /** The connection an asked agent's answer is said on. */
 export interface ShownIn {
   gatewayId: string;
@@ -81,6 +116,7 @@ async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: str
     raw: { via: SHOWN_ANSWER },
   };
   if (!(await ctx.voice.reply(envelope, text, peerId, { said: true }))) return false;
+  ctx.roomAnswers.said(request.ctx.turnId);
   // Its own turn there: what it was asked is the brief, drawn nowhere in a room, and its answer is the reply.
   const record = TurnRecorder.begin(ctx.deps.turns, {
     sessionId: sessionId(peerId, where.gatewayId, request.ctx.chatId),

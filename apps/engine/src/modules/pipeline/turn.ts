@@ -285,7 +285,8 @@ export class TurnRunner {
     // they were said, so they are the answer (`writtenBesideCalls`). A person's turn too: its answer was then a dot.
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
     const said = owed || (isSystemEvent(envelope) && !hasWords(result.text) ? "" : result.text);
-    const asked = !said.trim() && this.ctx.choices.hasAsked(record?.id);
+    // Or the answers of the agents it asked, said in the room: told to add what is its own or nothing, it added nothing.
+    const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || this.ctx.roomAnswers.allSaid(record?.id));
     const notice = said.trim()
       ? null
       : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
@@ -399,7 +400,7 @@ export class TurnRunner {
       }
       return true;
     } else if (asked) {
-      // Its answer was the question a tool sent: delivered then, and owed no more.
+      // Its answer is in the chat already, a question a tool sent or what the agents it asked said in the room: owed no more.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
       delivered();
     } else {
