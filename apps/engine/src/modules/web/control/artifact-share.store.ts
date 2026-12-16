@@ -246,6 +246,8 @@ export class ArtifactShareStore {
   private readonly making = new Set<string>();
   /** How often a live copy's files were written again: what was made from a copy and kept is made again after. */
   rewritten = 0;
+  /** The look for stored secrets that runs now, and those behind it: each begins when the one before has ended. */
+  private looking: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: SharesOptions) {}
 
@@ -357,8 +359,17 @@ export class ArtifactShareStore {
    * when it is made. In a file of words the value is replaced by what the dashboard shows a member in its place. A
    * link whose copy holds it still (encoded another way, or in a file that is no text) or could not be looked
    * through is revoked: it could not be made as it is now. The links whose copy changed, and the links revoked.
+   *
+   * One look after the other: two at once read a file that holds a value of each before either wrote it back, each
+   * wrote it with its own value hidden, and the one written last put the other's value back.
    */
-  async hideStored(values: Record<string, string>): Promise<{ hidden: ShareRow[]; revoked: ShareRow[] }> {
+  hideStored(values: Record<string, string>): Promise<{ hidden: ShareRow[]; revoked: ShareRow[] }> {
+    const look = this.looking.then(() => this.hideNow(values));
+    this.looking = look.catch(() => undefined);
+    return look;
+  }
+
+  private async hideNow(values: Record<string, string>): Promise<{ hidden: ShareRow[]; revoked: ShareRow[] }> {
     const known = egressValues(values);
     const found: { hidden: ShareRow[]; revoked: ShareRow[] } = { hidden: [], revoked: [] };
     if (Object.keys(known).length === 0) return found;
