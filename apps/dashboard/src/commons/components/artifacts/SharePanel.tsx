@@ -40,15 +40,16 @@ function Made({ link }: { link: ArtifactShareLink }) {
       <p className="flex items-center gap-2 text-sm font-semibold text-success">
         <Check className="size-4" aria-hidden="true" /> The link is ready
       </p>
-      <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 break-all rounded-xl bg-base-100 px-3 py-2 font-mono text-[13px]" data-share-made-url="">
-          {link.url}
-        </p>
-        <CopyButton text={link.url} className={`${TAP} btn-primary gap-1`} />
-      </div>
-      <p className="text-[13px] text-base-content/80">
-        Ends {endDate(link.expiresAt)}.{link.password ? ` ${SEND_APART}` : ""}
+      {/* One line, the whole address in its title: broken over three lines beside Copy, it read as a block of code. */}
+      <p className="truncate rounded-xl bg-base-100 px-3 py-2.5 font-mono text-[13px]" title={link.url} data-share-made-url="">
+        {link.url}
       </p>
+      <div className="flex items-center gap-3">
+        <p className="min-w-0 flex-1 text-[13px] text-base-content/80">
+          Ends {endDate(link.expiresAt)}.{link.password ? ` ${SEND_APART}` : ""}
+        </p>
+        <CopyButton text={link.url} className={`${TAP} btn-primary shrink-0 gap-1`} />
+      </div>
     </section>
   );
 }
