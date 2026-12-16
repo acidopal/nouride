@@ -210,7 +210,7 @@ test("the password's field says its least length, and holds a shorter one back i
     seen.most = field().maxLength;
     seen.hint = words(one('[data-share-part="password"] p'));
   });
-  expect(seen).toEqual({ least: 10, most: 200, hint: "At least 10 characters. A guest types it before the page opens. Send the password apart from the link." });
+  expect(seen).toEqual({ least: 8, most: 200, hint: "At least 8 characters. A guest types it before the page opens. Send the password apart from the link." });
 });
 
 test("Create link pressed twice at once sends once, and says what it is doing meanwhile", async () => {

@@ -513,7 +513,7 @@ Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang 
   foldernya (`check.json` dan gambarnya), dan gambar kartu halaman. File yang namanya diawali titik, sebuah link, dan
   yang disembunyikan halaman Files gak ikut.
 - **How long.** 1, 7 atau 14 hari.
-- **Password**, opsional, 10 sampai 200 karakter. Tamu mengetiknya sebelum halamannya terbuka. Kirim terpisah dari
+- **Password**, opsional, 8 sampai 200 karakter. Tamu mengetiknya sebelum halamannya terbuka. Kirim terpisah dari
   link-nya.
 - **Create link.** Tekanannya adalah ya-nya: daemon langsung membuat link dan panel menampilkannya untuk disalin,
   beserta tanggal berakhirnya.

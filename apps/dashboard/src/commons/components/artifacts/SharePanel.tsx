@@ -23,7 +23,7 @@ import { useShares } from "./use-shares";
 
 const FIELD = "w-full min-h-11 rounded-xl border border-base-content/15 bg-base-100 px-3 text-base sm:min-h-10 sm:text-sm";
 const SEND_APART = "Send the password apart from the link.";
-const MIN_PASSWORD = 10;
+const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 
 const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;

@@ -799,16 +799,16 @@ describe("a link with a password", () => {
     expect((await right).status).toBe(303);
   });
 
-  test("a password is ten characters at least and two hundred at most, said in words where it is not", async () => {
+  test("a password is eight characters at least and two hundred at most, said in words where it is not", async () => {
     const it = setup();
-    for (const password of ["bread", "x".repeat(9), "x".repeat(201), 1234567890]) {
+    for (const password of ["bread", "x".repeat(7), "x".repeat(201), 12345678]) {
       const refused = await it.post("/artifacts/shares", { ...it.at, days: 7, password });
       expect(refused.status, String(password).length.toString()).toBe(422);
-      expect(refused.body.plain).toBe("A password is 10 to 200 characters.");
+      expect(refused.body.plain).toBe("A password is 8 to 200 characters.");
     }
     expect(it.shares.liveOf()).toEqual([]);
     expect(existsSync(join(root, "data/shares")) ? readdirSync(join(root, "data/shares")) : []).toEqual([]);
-    for (const password of ["x".repeat(10), "x".repeat(200)]) expect((await it.post("/artifacts/shares", { ...it.at, days: 7, password })).status, String(password.length)).toBe(200);
+    for (const password of ["x".repeat(8), "x".repeat(200)]) expect((await it.post("/artifacts/shares", { ...it.at, days: 7, password })).status, String(password.length)).toBe(200);
     // None typed is a link with none.
     expect((await it.post("/artifacts/shares", { ...it.at, days: 7, password: "" })).body.link.password).toBe(false);
   });
