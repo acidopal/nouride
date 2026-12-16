@@ -200,7 +200,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
             <span className="loading loading-spinner loading-sm self-center" />
           )}
         </div>
-        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatFoot.setHeight} /> : null}
+        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatFoot.setFoot} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
         {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>

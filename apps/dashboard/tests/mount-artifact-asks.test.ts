@@ -308,21 +308,32 @@ describe("Ask collects", () => {
   });
 });
 
-describe("on a phone the chat tells the page's frame how much of its foot it covers", () => {
+describe("the chat tells the page's frame how much of its foot it covers", () => {
   // happy-dom lays nothing out: the chat is as tall as given here, floating 300 and as its field 76, and the frame
   // ends where the window does, 844 down, or higher by what is under it: a panel, or the room left for the field.
   const covered = (posted: unknown[]) => (posted as { kind: string; bottom: number }[]).filter((message) => message.kind === "covered").map((message) => message.bottom);
   async function walked(width: number, frameEnds = 844) {
     dom.happyDOM.setViewport({ width, height: 844 });
     const element = (dom.window as unknown as { HTMLElement: { prototype: object }; HTMLIFrameElement: { prototype: { getBoundingClientRect: () => DOMRect } } });
+    // happy-dom's own measure is put back after: deleting it left every later file's elements with no offsetHeight.
+    const tallness = Object.getOwnPropertyDescriptor(element.HTMLElement.prototype, "offsetHeight");
     Object.defineProperty(element.HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.getAttribute("data-page-chat") === "floating" ? 300 : this.getAttribute("data-page-chat") === "minimized" ? 76 : 0; } });
     const measures = element.HTMLIFrameElement.prototype.getBoundingClientRect;
+    // From a tablet's width the chat is a card 16px over the window's end, from column 352 to 928.
+    const cards = (element.HTMLElement.prototype as unknown as { getBoundingClientRect: (this: HTMLElement) => DOMRect });
+    const boxes = cards.getBoundingClientRect;
+    cards.getBoundingClientRect = function (this: HTMLElement) {
+      const tall = this.getAttribute("data-page-chat") === "floating" ? 300 : this.getAttribute("data-page-chat") === "minimized" ? 56 : 0;
+      if (!tall) return boxes.call(this);
+      const top = 844 - 16 - tall;
+      return { left: 352, right: 928, width: 576, top, bottom: top + tall, height: tall, x: 352, y: top, toJSON: () => ({}) } as DOMRect;
+    };
     element.HTMLIFrameElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
       const bottom = frameEnds - Number.parseFloat(this.parentElement?.style.paddingBottom || "0");
       return { left: 0, right: width, width, top: 120, bottom, height: bottom - 120, x: 0, y: 120, toJSON: () => ({}) } as DOMRect;
     };
     answer(AT_REST);
-    const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true, room: [] as string[], side: "" };
+    const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true, room: [] as string[], side: "", told: [] as unknown[] };
     const room = () => `${frame()?.parentElement?.getAttribute("data-frame-room")} ${frame()?.parentElement?.style.paddingBottom || "none"}`;
     const record = recordPosts(ANSWERS);
     try {
@@ -350,11 +361,14 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
         seen.closed = covered(page.posted).slice(told);
         seen.room.push(room());
         seen.channels = (page.posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "covered").every((message) => message.nrArtifact === page.channel);
+        seen.told = (page.posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "covered").map(({ kind: _kind, nrArtifact: _channel, ...rest }) => rest);
       });
     } finally {
       record.restore();
-      delete (element.HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+      if (tallness) Object.defineProperty(element.HTMLElement.prototype, "offsetHeight", tallness);
+      else delete (element.HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
       element.HTMLIFrameElement.prototype.getBoundingClientRect = measures;
+      cards.getBoundingClientRect = boxes;
       dom.happyDOM.setViewport({ width: 1024, height: 768 });
     }
     return seen;
@@ -364,6 +378,8 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
     const seen = await walked(390);
     expect(seen.floating.at(-1)).toBe(300);
     expect(seen.closed.at(-1)).toBe(0);
+    // A phone's chat is the whole foot: told as a height alone, no columns.
+    expect(seen.told).toContainEqual({ bottom: 300 });
     expect(seen.channels).toBe(true);
   });
 
@@ -383,9 +399,12 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
     expect(seen.minimized.at(-1)).toBe(0);
   });
 
-  test("from a tablet's width the chat is a card moved along the foot, not the foot itself: the frame is told of none", async () => {
+  test("from a tablet's width the chat is a card over part of the foot: the frame is told its columns too, and keeps its height", async () => {
     const seen = await walked(1280);
-    expect([...new Set([...seen.floating, ...seen.minimized, ...seen.closed])]).toEqual([0]);
+    // Floating, the card begins 316px over the window's end; as its field, 72px; closed, it covers nothing.
+    expect(seen.told).toContainEqual({ bottom: 316, left: 352, right: 928 });
+    expect(seen.told).toContainEqual({ bottom: 72, left: 352, right: 928 });
+    expect(seen.told.at(-1)).toEqual({ bottom: 0 });
     expect([...new Set([...seen.room, seen.side])]).toEqual(["0 none"]);
   });
 });

@@ -446,6 +446,21 @@ describe("the bar keeps out from under the dashboard's chat", () => {
     expect(page.top()).toBe(530);
   });
 
+  test("a card over part of the foot moves only a bar that would stand under it: one beside the card keeps the frame's height", () => {
+    const page = laid();
+    expect(page.hold("foot")).toBe(530);
+    // The bar spans the frame's columns 20 to 220. A card from 240 to 390 is beside it: nothing moves.
+    page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 100, left: 240, right: 390 });
+    expect(page.top()).toBe(530);
+    // A card from 200 on reaches the bar's last columns: the bar is laid above it, as under a phone's chat.
+    page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 100, left: 200, right: 390 });
+    expect(page.top()).toBe(446);
+    // Columns that are no number are the whole width, as a phone's chat is.
+    page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 0 });
+    page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 100, left: "240", right: Number.NaN });
+    expect(page.top()).toBe(446);
+  });
+
   test("only the dashboard's own word moves it: another window's, another channel's or one that is no height does not", () => {
     const page = laid();
     expect(page.hold("foot")).toBe(530);

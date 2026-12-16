@@ -18,7 +18,8 @@
  * The bar stands under its element, or over it where no room is left under. The frame's own height is not all a person
  * sees of it: on a phone the dashboard's chat stands along the window's foot, over the frame's. The dashboard says how
  * much of the foot is covered (`covered`), and the bar is laid in what is left: over its element, or right above the
- * chat for an element that is itself under it. A pin of an element scrolled out of the frame is not drawn: it stood at
+ * chat for an element that is itself under it. From a tablet's width the chat is a card over part of the foot: the
+ * dashboard names its columns too, and a bar beside the card is laid by the frame's own height. A pin of an element scrolled out of the frame is not drawn: it stood at
  * the frame's edge, over another element.
  *
  * Everything it draws carries `data-nr-ui`: a pointer over it, or a press on it, is the script's and never picks
@@ -27,7 +28,7 @@
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9;
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode;
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
@@ -48,8 +49,8 @@ if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-siz
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
 setA.call(b,"data-nr-bar","");append.call(b,row);return b}
 function place(){if(cur&&outline){var r=box.call(cur);setA.call(outline,"style",OUT+(held?HELD:"")+"left:"+r.left+"px;top:"+r.top+"px;width:"+r.width+"px;height:"+r.height+"px");
-var br=box.call(bar),H=W.innerHeight-low,L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),T=r.bottom+br.height>H-4?Math.max(4,r.top-br.height):r.bottom;
-if(low&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
+var br=box.call(bar),L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),hit=low&&L<lowR&&L+br.width>lowL,H=W.innerHeight-(hit?low:0),T=r.bottom+br.height>H-4?Math.max(4,r.top-br.height):r.bottom;
+if(hit&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
 for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+(p.bottom<0||p.top>W.innerHeight?"display:none;":"")+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
 function show(el){var host=bodyOf.call(D)||D.documentElement;if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
@@ -64,5 +65,5 @@ on.call(D,"click",function(e){stop(e);choose(e.target,true)},true);
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
 on.call(D,"keydown",function(e){var t=e.target;if(e.key==="Escape"&&held&&!ui(t)){letGo();return}if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;if(e.key==="Enter"||e.key===" ")prevent.call(e)},true);
 on.call(W,"scroll",place,true);on.call(W,"resize",place);
-on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){low=d.bottom;place()}})}
+on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){var col=function(v,n){return typeof v==="number"&&v>-1e5&&v<1e5?v:n};low=d.bottom;lowL=col(d.left,-1e9);lowR=col(d.right,1e9);place()}})}
 `;

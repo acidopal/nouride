@@ -34,6 +34,7 @@ import { PageChatMini } from "./PageChatMini";
 import { SideDivider } from "./SideDivider";
 import { sideWidthStyle, useSideWidth } from "./side-width";
 import type { PageChatState } from "./use-page-chat";
+import type { ChatFoot } from "./use-chat-covers";
 
 /** The panel's width floating, and the field's minimized, as CSS: for where the place puts its left edge. */
 const PANEL_WIDTH = "min(36rem, 100vw - 2rem)";
@@ -43,29 +44,36 @@ const PHONE_FOOT = "fixed inset-x-0 bottom-0 z-30";
 /**
  * On a phone, what is said in the corner (a mission's notice) stands above the chat at the page's foot, never on it: by
  * its height, as a bar that saves lifts it (`--toast-lift`). Notices covered the panel's send button and its Minimize.
- * The page under the chat is told the same height (`onCovers`, 0 once the chat no longer stands there): what it draws
- * at its own foot was under the chat too.
+ * The page under the chat is told where it stands (`onCovers`, null once the chat no longer stands there): what it
+ * draws at its own foot was under the chat too. From a tablet's width the chat is a card moved along the foot: the page
+ * is told the card's place (`card`), measured again when it is moved (`moved`), and no notice is lifted.
  */
-function useAtFoot(at: RefObject<HTMLElement | null>, active: boolean, onCovers: (height: number) => void): void {
+function useAtFoot(at: RefObject<HTMLElement | null>, active: boolean, card: boolean, moved: unknown, onCovers: (foot: ChatFoot | null) => void): void {
   useEffect(() => {
     if (!active) return;
     const lift = () => {
-      const height = at.current?.offsetHeight ?? 0;
+      if (!at.current) return;
+      if (card) {
+        const box = at.current.getBoundingClientRect();
+        onCovers({ height: Math.max(0, window.innerHeight - box.top), left: box.left, right: box.right, card: true });
+        return;
+      }
+      const height = at.current.offsetHeight;
       document.documentElement.style.setProperty("--toast-lift", `${height + 12}px`);
-      onCovers(height);
+      onCovers({ height, left: 0, right: window.innerWidth, card: false });
     };
     lift();
     const watch = typeof ResizeObserver === "undefined" || !at.current ? null : new ResizeObserver(lift);
     if (at.current) watch?.observe(at.current);
     return () => {
       watch?.disconnect();
-      document.documentElement.style.removeProperty("--toast-lift");
-      onCovers(0);
+      if (!card) document.documentElement.style.removeProperty("--toast-lift");
+      onCovers(null);
     };
-  }, [active, at, onCovers]);
+  }, [active, at, card, moved, onCovers]);
 }
 
-export function PageChat({ from, agentId, who, title, shown, onState, onCovers }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void; onCovers: (height: number) => void }) {
+export function PageChat({ from, agentId, who, title, shown, onState, onCovers }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void; onCovers: (foot: ChatFoot | null) => void }) {
   const router = useRouter();
   const chat = useChatAgents();
   const foot = useFootPlace();
@@ -75,8 +83,8 @@ export function PageChat({ from, agentId, who, title, shown, onState, onCovers }
   const laptop = useLaptop();
   const panel = useRef<HTMLElement>(null);
   const mini = useRef<HTMLDivElement>(null);
-  useAtFoot(panel, shown === "floating" && !wide, onCovers);
-  useAtFoot(mini, shown === "minimized" && !wide, onCovers);
+  useAtFoot(panel, shown === "floating", wide, foot.place, onCovers);
+  useAtFoot(mini, shown === "minimized", wide, foot.place, onCovers);
   /** The elements picked on the page for this conversation's next message (`chat-draft.ts`). */
   const asks = useChatAsks(from);
   /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */
