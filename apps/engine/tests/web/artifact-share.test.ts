@@ -763,6 +763,20 @@ describe("a link with a password", () => {
     expect((await right).status).toBe(303);
   });
 
+  test("a password is ten characters at least and two hundred at most, said in words where it is not", async () => {
+    const it = setup();
+    for (const password of ["bread", "x".repeat(9), "x".repeat(201), 1234567890]) {
+      const refused = await it.post("/artifacts/shares", { ...it.at, days: 7, password });
+      expect(refused.status, String(password).length.toString()).toBe(422);
+      expect(refused.body.plain).toBe("A password is 10 to 200 characters.");
+    }
+    expect(it.shares.liveOf()).toEqual([]);
+    expect(existsSync(join(root, "data/shares")) ? readdirSync(join(root, "data/shares")) : []).toEqual([]);
+    for (const password of ["x".repeat(10), "x".repeat(200)]) expect((await it.post("/artifacts/shares", { ...it.at, days: 7, password })).status, String(password.length)).toBe(200);
+    // None typed is a link with none.
+    expect((await it.post("/artifacts/shares", { ...it.at, days: 7, password: "" })).body.link.password).toBe(false);
+  });
+
   test("a browser sends the password's own form with no origin it can name, and the right password still opens the page", async () => {
     // Read in a browser: under the page's `no-referrer` the form's request says `Origin: null`, and a guest with the
     // right password was shown the page of a link that is not there.

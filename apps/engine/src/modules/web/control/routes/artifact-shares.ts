@@ -49,6 +49,8 @@ function notMade(made: NotMade): string {
       return `${made.file} holds a stored secret, so nothing was shared. Take it out of the artifact first.`;
   }
 }
+/** A link's password is tried by whoever has the link, slowed and never locked: a short one is found before the link ends. */
+const PASSWORD_LEAST = 10;
 /** The name a link is given in a log or the audit: never the link itself. */
 const named = (id: string) => sha256Text(id).slice(0, 12);
 
@@ -88,7 +90,7 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     if (!place.ok) return c.json(refused(place.plain), place.status);
     if (!base()) return c.json(refused("This server has no public address yet, so a link would lead nowhere. Whoever runs the server can set one."), 409);
     const password = body.password === undefined || body.password === "" ? undefined : body.password;
-    if (password !== undefined && (typeof password !== "string" || password.length > 200)) return c.json(refused("A password is at most 200 characters."), 422);
+    if (password !== undefined && (typeof password !== "string" || password.length < PASSWORD_LEAST || password.length > 200)) return c.json(refused("A password is 10 to 200 characters."), 422);
     const read = await readPage(place);
     if ("status" in read) return c.json(refused(read.plain), read.status);
     const title = titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)) ?? place.name;

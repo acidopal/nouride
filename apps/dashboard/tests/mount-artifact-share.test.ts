@@ -179,6 +179,16 @@ test("a password typed is sent, then the field is cleared", async () => {
   expect(d.posts[0]!.body).toEqual({ agent: "nova", path: PAGE, days: 7, password: "senja-2026" });
 });
 
+test("the password's field says its least length, and holds a shorter one back itself", async () => {
+  const seen = { least: 0, most: 0, hint: "" };
+  await panel(daemon(), async () => {
+    seen.least = field().minLength;
+    seen.most = field().maxLength;
+    seen.hint = words(one('[data-share-part="password"] p'));
+  });
+  expect(seen).toEqual({ least: 10, most: 200, hint: "At least 10 characters. A guest types it before the page opens. Send the password apart from the link." });
+});
+
 test("Create link pressed twice at once sends once, and says what it is doing meanwhile", async () => {
   const d = daemon();
   d.hold = () => {};
@@ -227,7 +237,7 @@ test("a refusal is said as it came, and the form keeps what was typed", async ()
   const seen = { alert: "", password: "", chosen: "", made: false };
   await panel(d, async () => {
     (all('[role="radio"]').find((element) => words(element) === "1 day") as HTMLElement).click();
-    type(field(), "keep-me");
+    type(field(), "keep-me-here");
     create().click();
     await eventually(() => one("[data-share-refusal]") !== null, 3_000, "the refusal");
     seen.alert = words(one("[data-share-refusal]"));
@@ -235,7 +245,7 @@ test("a refusal is said as it came, and the form keeps what was typed", async ()
     seen.chosen = all('[role="radio"]').filter((element) => element.getAttribute("aria-checked") === "true").map(words).join();
     seen.made = one('[data-share-part="made"]') !== null;
   });
-  expect(seen).toEqual({ alert: d.refuse.plain, password: "keep-me", chosen: "1 day", made: false });
+  expect(seen).toEqual({ alert: d.refuse.plain, password: "keep-me-here", chosen: "1 day", made: false });
 });
 
 test("no public address: the panel says so, who can set one and where that is explained, and Create link is off", async () => {

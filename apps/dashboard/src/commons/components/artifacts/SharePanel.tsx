@@ -23,6 +23,7 @@ import { useShares } from "./use-shares";
 
 const FIELD = "w-full min-h-11 rounded-xl border border-base-content/15 bg-base-100 px-3 text-base sm:min-h-10 sm:text-sm";
 const SEND_APART = "Send the password apart from the link.";
+const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 200;
 
 const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
@@ -121,8 +122,10 @@ function Form({ agentId, path, data, reload, onMade }: { agentId: string; path: 
         <label htmlFor="share-password" className="text-sm font-semibold">
           Password <span className="font-normal text-base-content/65">(optional)</span>
         </label>
-        <PasswordInput id="share-password" className={FIELD} value={password} maxLength={MAX_PASSWORD} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
-        <p className="text-[13px] leading-snug text-base-content/65">A guest types it before the page opens. {SEND_APART}</p>
+        <PasswordInput id="share-password" className={FIELD} value={password} minLength={MIN_PASSWORD} maxLength={MAX_PASSWORD} autoComplete="new-password" onChange={(event) => setPassword(event.target.value)} />
+        <p className="text-[13px] leading-snug text-base-content/65">
+          At least {MIN_PASSWORD} characters. A guest types it before the page opens. {SEND_APART}
+        </p>
       </section>
       <Address publicUrl={data.publicUrl} />
       {create.isError ? (

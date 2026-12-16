@@ -486,7 +486,7 @@ An admin opens any `.html` in an agent's folder this way. Anyone else signed in 
   than 2 MB, any other file larger than 25 MB. A file whose name starts with a dot, a link, and what the Files page
   hides do not go.
 - **How long.** 1, 7 or 14 days.
-- **Password**, optional, up to 200 characters. A guest types it before the page opens. Send it apart from the link.
+- **Password**, optional, 10 to 200 characters. A guest types it before the page opens. Send it apart from the link.
 - **Create link.** The press is the yes: the daemon makes the link at once and the panel shows it to copy, with its end
   date.
 
