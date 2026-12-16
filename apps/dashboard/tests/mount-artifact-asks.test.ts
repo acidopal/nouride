@@ -21,7 +21,7 @@ const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa" };
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 const AT_REST = { "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
 const EDIT_SRC = "/api/control/preview/artifact/edit?agent=nova&n=1";
-const ANSWERS = { "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: EDIT_SRC }), "/artifacts/edit": ok({ ok: true, saved: ["t1"], logged: true, note: "1 saved", plain: "Saved 1." }) };
+const ANSWERS = { "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: EDIT_SRC }), "/artifacts/edit": ok({ ok: true, saved: ["t1"], sha256: "saved", logged: true, note: "1 saved", plain: "Saved 1." }) };
 
 type Win = { postMessage: (message: unknown) => void };
 const frame = () => dom.document.querySelector("[data-artifact-frame]") as unknown as HTMLIFrameElement | null;

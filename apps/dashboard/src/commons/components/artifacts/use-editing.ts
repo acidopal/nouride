@@ -8,7 +8,8 @@
  * engine's does, and each message it tells carries the channel this hook made. A message without it, or from another
  * window, is dropped, and so is any while the page is not being edited. If the frame loads a second time while editing
  * (the page moved it), the page is made for editing again and the changes not saved are dropped. What to save, and for
- * which agent and file, is the page's own: the frame says only which element and what words.
+ * which agent and file, is the page's own: the frame says only which element and what words. Each load of Edit keeps
+ * the hash its file had as it opened (`openedOn`), which `use-edit-follows.ts` holds the file's newer ones against.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -55,6 +56,8 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
   const [editSrc, setEditSrc] = useState<string | null>(null);
   /** The page Edit is on, in the agent's folder. */
   const [editPage, setEditPage] = useState<string | null>(null);
+  /** The file's hash read as this load of Edit was asked for: never newer than the bytes the frame then loads. */
+  const [openedOn, setOpenedOn] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const loads = useRef(0);
   const alive = useRef(true);
@@ -115,9 +118,16 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
     async (at: string, markup?: string) => {
       const next = newChannel();
       try {
-        const view = await api.artifactEditView({ agent: agentId, path: at, channel: next, ...(markup !== undefined ? { shown: markup } : {}) });
+        const [view, was] = await Promise.all([
+          api.artifactEditView({ agent: agentId, path: at, channel: next, ...(markup !== undefined ? { shown: markup } : {}) }),
+          api.artifactAbout(agentId, at).then(
+            (about) => about.sha256,
+            () => null,
+          ),
+        ]);
         if (!alive.current) return;
         loads.current = 0;
+        setOpenedOn(was);
         setEditable(null);
         setPending(new Map());
         setComputed(null);
@@ -155,8 +165,14 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
     setComputed(null);
     setEditSrc(null);
     setEditPage(null);
+    setOpenedOn(null);
     setChannel(null);
   }, [editPage]);
+
+  /** The page in Edit made for editing again, as its file has it now. */
+  const reopen = useCallback(async () => {
+    if (editPage) await open(editPage);
+  }, [editPage, open]);
 
   useEffect(() => {
     if (!channel) return;
@@ -198,5 +214,5 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
   /** Sources' figure outlined on the page, in whichever load the frame is on; null takes the outline off. */
   const outline = (source: string | null) => frame.current?.contentWindow?.postMessage({ nrArtifact: channel ?? previewChannel, kind: "outline", source }, "*");
 
-  return { frame, channel, editSrc, previewAt, previewChannel, onLoad, begin, end, opening, editPage, pending, note, setNote, computed, editable, outline };
+  return { frame, channel, editSrc, previewAt, previewChannel, onLoad, begin, end, reopen, opening, editPage, openedOn, pending, note, setNote, computed, editable, outline };
 }

@@ -181,6 +181,9 @@ describe("a save", () => {
     const saved = await post("/artifacts/edit", { ...at, edits: [{ id: h1.id, before: h1.words, after: ["Warm bread & tea"] }, { id: p.id, before: p.words, after: ["Opened ", " from 8"] }] });
     expect(saved.status).toBe(200);
     expect(file()).toBe(before.replace("Fresh   bread &amp; coffee", "Warm bread &amp; tea").replace("Open <b", "Opened <b").replace("</b> from 7", "</b> from 8"));
+    // The hash of the page as saved, the one `/artifacts/about` then reads: the page that saved knows the change as its own.
+    expect(saved.body.sha256).toBe(sha256Text(file()));
+    expect(saved.body.sha256).not.toBe(sha256Text(before));
     const lines = readFileSync(join(folder, "changes.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
     expect(lines).toMatchObject([
       { file: "index.html", id: h1.id, before: "Fresh   bread & coffee", after: "Warm bread & tea", who: "Gading", computed: false },

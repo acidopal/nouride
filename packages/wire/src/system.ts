@@ -160,6 +160,8 @@ export interface ArtifactFrame {
 export interface ArtifactSaved {
   ok: true;
   saved: string[];
+  /** The page's bytes as this save left them, hashed as `ArtifactAbout` hashes them: the page that saved knows the change as its own. */
+  sha256: string;
   logged: boolean;
   note: string;
   plain: string;

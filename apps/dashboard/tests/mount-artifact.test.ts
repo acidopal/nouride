@@ -69,7 +69,7 @@ test("while the ids are being given, no address is asked and nothing is framed: 
 test("editing: a change is heard only from the frame with its channel; a second load makes the page again; the save names the page's own file", async () => {
   const seen = { counted: [] as string[], channels: [] as string[], sandbox: "" };
   answer({ "/artifacts/check?agent=nova&path=artifacts%2Fshop%2Findex.html": ok({ ok: true, textElements: 3, findings: [], note: "0", plain: "" }) });
-  const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: EDIT_SRC }), "/artifacts/edit": ok({ ok: true, saved: ["abc123"], logged: true, note: "1 saved", plain: "Saved 1." }) });
+  const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: EDIT_SRC }), "/artifacts/edit": ok({ ok: true, saved: ["abc123"], sha256: "saved", logged: true, note: "1 saved", plain: "Saved 1." }) });
   await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {
     await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
     (host.querySelector('[data-mode="edit"]') as HTMLButtonElement).click();

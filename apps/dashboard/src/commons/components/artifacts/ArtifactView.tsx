@@ -7,8 +7,8 @@
  * It opens in Preview: the page as the agent wrote it, running, with no edit marks. Edit is the same page stopped (its
  * clicks, links and scripts do nothing), where an element is picked to Ask about or to Edit words of (`use-editing.ts`);
  * what is asked is collected in the box of the conversation the page came from (`chat-draft.ts`), with a numbered pin on
- * each element. It loads again by itself when its file changes (`usePageVersion`), so a change asked for in the chat is
- * seen without a reload. Where it names its sources, Sources opens them in the one panel beside the page (under it on a
+ * each element. It loads again by itself when its file changes (`usePageVersion`; in Edit, `useEditFollows`), so a
+ * change asked for in the chat is seen without a reload. Where it names its sources, Sources opens them in the one panel beside the page (under it on a
  * phone), and a calculation chosen there is outlined on the page itself. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an
  * id, so an edit names the element it changes.
  */
@@ -30,6 +30,7 @@ import { PageChat } from "./PageChat";
 import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useLaptop } from "@/commons/hooks/use-wide";
+import { useEditFollows } from "./use-edit-follows";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
@@ -60,7 +61,24 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   // The minimized field has no rows: with elements picked, the chat stands as the panel, whose box takes them.
   const chatShown = asks.rows.length > 0 && chatState === "minimized" ? "floating" : chatState;
   const unseen = useUnseen(from ?? "", chatted && chatState === "closed");
-  const { about, ready, version, changedAt } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, editing: Boolean(editing.channel), onError: setError });
+  const save = useMutation({
+    mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path: editing.editPage ?? path, edits }),
+    onSuccess: (done) => {
+      toast.success(done.plain);
+      took(done.sha256);
+      setLost([]);
+      setError(null);
+      editing.end();
+    },
+    onError: (err: unknown, edits) => {
+      setError(err);
+      setLost(edits.map((edit) => edit.after.join("")));
+      editing.end();
+    },
+  });
+  const { about, ready, version, changedAt, took } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, saving: save.isPending, onError: setError });
+  const changes = [...editing.pending.values()];
+  const behind = useEditFollows({ agentId, channel: editing.channel, editPage: editing.editPage, openedOn: editing.openedOn, unsaved: changes.length > 0, saving: save.isPending, reopen: editing.reopen });
   // Edit's address while editing; else Preview's, asked for once the page's ids are given and again when its file changes.
   const preview = usePreviewFrame({ agentId, path: editing.previewAt, channel: editing.previewChannel, version, enabled: ready, onError: setError });
   const src = editing.editSrc ?? preview;
@@ -81,21 +99,6 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const working = useTurnRunning(from ?? "", writer && !editing.channel);
   const waits = working ? `${who} is still working on this page: Edit opens when it is done.` : undefined;
 
-  const save = useMutation({
-    mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path: editing.editPage ?? path, edits }),
-    onSuccess: (done) => {
-      toast.success(done.plain);
-      setLost([]);
-      setError(null);
-      editing.end();
-    },
-    onError: (err: unknown, edits) => {
-      setError(err);
-      setLost(edits.map((edit) => edit.after.join("")));
-      editing.end();
-    },
-  });
-  const changes = [...editing.pending.values()];
 
   const actions: BarActions = {
     phone,
@@ -141,7 +144,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         />
       )}
       {editing.channel ? (
-        <EditBar who={who} editable={editing.editable} computed={editing.computed} note={editing.note} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
+        <EditBar who={who} editable={editing.editable} computed={editing.computed} note={editing.note} behind={behind} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
       ) : null}
       <div className="shrink-0 px-3 empty:hidden">
         <ErrorNote error={error} />

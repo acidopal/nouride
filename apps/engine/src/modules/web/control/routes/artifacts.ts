@@ -212,7 +212,8 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
       const spliced = spliceEdits(text(read.bytes), edits, masked);
       if (!spliced.ok && "conflicts" in spliced) return c.json({ error: "changed meanwhile", conflicts: spliced.conflicts, plain: "The agent changed these words meanwhile. Here is what the page says now." }, 409);
       if (!spliced.ok) return c.json({ error: spliced.refused, plain: spliced.refused }, 422);
-      const written = await writeAsAgent(place, place.path, new TextEncoder().encode(spliced.html), sha256(read.bytes));
+      const bytes = new TextEncoder().encode(spliced.html);
+      const written = await writeAsAgent(place, place.path, bytes, sha256(read.bytes));
       if (written === "changed") return c.json({ error: "the page changed while it was saved", plain: "The agent changed the page just now. Nothing was saved: open it again." }, 409);
       if (written === "failed") return c.json({ error: "not written", plain: "It was not saved. Try again; if it fails again, whoever runs the server can see why." }, 500);
       const who = principal.user?.displayName?.trim() || principal.user?.username || "the operator";
@@ -224,7 +225,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
       const logged = await writeAsAgent(place, changesPath, changes, read.changes ? sha256(read.changes) : null);
       deps.audit.record({ action: "artifact_edited", actor: principal.actor, details: { agent: place.agent, path: place.path, ids: spliced.changed.map((one) => one.id), logged: logged === "written" } });
       const plain = logged === "written" ? `Saved ${spliced.changed.length}.` : `Saved ${spliced.changed.length}, but changes.jsonl was not written, so the agent will not see what changed unless you tell it.`;
-      return c.json({ ok: true, saved: spliced.changed.map((one) => one.id), logged: logged === "written", note: `${spliced.changed.length} saved`, plain } satisfies ArtifactSaved);
+      return c.json({ ok: true, saved: spliced.changed.map((one) => one.id), sha256: sha256(bytes), logged: logged === "written", note: `${spliced.changed.length} saved`, plain } satisfies ArtifactSaved);
     });
   });
 }

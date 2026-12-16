@@ -23,7 +23,7 @@ const AT_REST = {
 const ANSWERS = {
   "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }),
   "/artifacts/edit-view": ok({ src: "/api/control/preview/artifact/edit?agent=nova&n=1" }),
-  "/artifacts/edit": ok({ ok: true, saved: ["t1"], logged: true, note: "1 saved", plain: "Saved 1." }),
+  "/artifacts/edit": ok({ ok: true, saved: ["t1"], sha256: "saved", logged: true, note: "1 saved", plain: "Saved 1." }),
 };
 
 type Posts = { path: string; body: unknown }[];
