@@ -94,10 +94,11 @@ const ANSWER = "Build-nya gagal di langkah lint: ada import yang tidak dipakai."
 
 /**
  * A coding CLI for Nouva, a real process: it calls the one tool of Nouride's its prompt names, and ends its turn with
- * no words (`fake-cli.ts`, `mcp` and quiet). Nouride's tools reach it as they do on an install, over the MCP server.
+ * no words, or on a full stop for all of them (`fake-cli.ts`, `mcp` and quiet). Nouride's tools reach it as they do on
+ * an install, over the MCP server.
  */
-function quietCli(workspaceDir: () => string): ExternalAgents {
-  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts")], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", FAKE_MCP_QUIET: "1" }, instructionFile: "AGENTS.md" };
+function quietCli(workspaceDir: () => string, ends: "1" | "dot"): ExternalAgents {
+  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts")], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", FAKE_MCP_QUIET: ends }, instructionFile: "AGENTS.md" };
   let server: HttpServer | undefined;
   const service = new ExternalAgents({ rows: () => [row], workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => (server ? `http://127.0.0.1:${server.port}/mcp/agent` : undefined) });
   const app = new Hono();
@@ -110,7 +111,7 @@ function quietCli(workspaceDir: () => string): ExternalAgents {
   return service;
 }
 
-async function daemon(options: { answer: (who: string, body: Body) => Said | Promise<Said>; gateways?: (LocalGateway | FakeGateway)[]; config?: Record<string, unknown>; members?: string[] | null; waitMs?: number; pack?: string; progressMs?: number; nouvaOnCli?: boolean }) {
+async function daemon(options: { answer: (who: string, body: Body) => Said | Promise<Said>; gateways?: (LocalGateway | FakeGateway)[]; config?: Record<string, unknown>; members?: string[] | null; waitMs?: number; pack?: string; progressMs?: number; nouvaOnCli?: boolean | "dot" }) {
   const { fetchImpl, asked } = provider(options.answer);
   const local = new LocalGateway();
   let jobs!: JobStore;
@@ -129,7 +130,7 @@ async function daemon(options: { answer: (who: string, body: Body) => Said | Pro
       rooms = new RoomStore(db);
       // A step line written as soon as there is a step, for the tests that read one while its turn works.
       if (options.nouvaOnCli) mkdirSync(privateWorkspace(config.daemon.workspaceDir, "nouva"), { recursive: true });
-      return { jobs, rooms, roomMessages: new RoomMessageStore(db), ...(options.progressMs ? { progressIntervalMs: options.progressMs } : {}), ...(options.nouvaOnCli ? { externalAgents: quietCli(() => config.daemon.workspaceDir) } : {}) };
+      return { jobs, rooms, roomMessages: new RoomMessageStore(db), ...(options.progressMs ? { progressIntervalMs: options.progressMs } : {}), ...(options.nouvaOnCli ? { externalAgents: quietCli(() => config.daemon.workspaceDir, options.nouvaOnCli === "dot" ? "dot" : "1") } : {}) };
     },
   });
   benches.push(bench);
@@ -245,6 +246,32 @@ describe("an agent asked in a room it is a member of", () => {
       alone.local.dispatch({ text: `CALL:ask_agent ARGS:${JSON.stringify({ agent: "nox", task: TASK })}`, chatId: "web-1", chatType: "dm", agentId: "nouva" } as never);
       await eventually(() => alone.bench.turns.forChat(WEB, "web-1").some((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
       expect(alone.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual([expect.stringMatching(FAULTS)]);
+    });
+
+    test("a full stop for all its words is its nothing: the room reads no dot under the answer, from a model or a coding CLI", async () => {
+      // Claude Code cannot end a turn on no words: asked in a group to ask another agent, it ended on "." five runs
+      // of five, and the room read a message holding a dot under the answer.
+      const model = await daemon({ answer: (who, body) => (who !== "nouva" ? { text: ANSWER } : toolResults(body).length === 0 ? ask("nox") : { text: "." }) });
+      await model.say("@nouva kenapa build-nya gagal?");
+      const cli = await daemon({ nouvaOnCli: "dot", answer: () => ({ text: ANSWER }) });
+      await cli.say(`@nouva CALL:ask_agent ARGS:${JSON.stringify({ agent: "nox", task: TASK })}`);
+      await eventually(() => cli.inRoom().length === 2 && cli.inRoom().every((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
+      for (const d of [model, cli]) {
+        expect(d.said().sort((a, b) => a.by.localeCompare(b.by))).toEqual([
+          { by: "nouva", reply: "", via: undefined },
+          { by: "nox", reply: ANSWER, via: "shown answer" },
+        ]);
+        expect(d.inRoom().find((turn) => turn.agentId === "nouva")).toMatchObject({ status: "done" });
+        expect(everyWord(d)).not.toMatch(FAULTS);
+      }
+      // The model was not asked once more for words either.
+      expect(model.requestsOf("nouva")).toHaveLength(2);
+
+      // In a one-to-one chat the answer went to it alone: its full stop is all the person gets, and is sent as it is.
+      const alone = await daemon({ members: null, nouvaOnCli: "dot", answer: () => ({ text: ANSWER }) });
+      alone.local.dispatch({ text: `CALL:ask_agent ARGS:${JSON.stringify({ agent: "nox", task: TASK })}`, chatId: "web-1", chatType: "dm", agentId: "nouva" } as never);
+      await eventually(() => alone.bench.turns.forChat(WEB, "web-1").some((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
+      expect(alone.bench.turns.forChat(WEB, "web-1").map((turn) => turn.reply)).toEqual(["."]);
     });
 
     test("in a one-to-one chat the answer went to it alone, so a turn with no words is still asked for some, and says so where none come", async () => {

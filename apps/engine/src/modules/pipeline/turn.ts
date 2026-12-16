@@ -284,9 +284,11 @@ export class TurnRunner {
     // Unless the turn wrote words beside a tool call that reached nobody, and ended on no word at all: to the model
     // they were said, so they are the answer (`writtenBesideCalls`). A person's turn too: its answer was then a dot.
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
-    const said = owed || (isSystemEvent(envelope) && !hasWords(result.text) ? "" : result.text);
-    // Or the answers of the agents it asked, said in the room: told to add what is its own or nothing, it added nothing.
-    const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || this.ctx.roomAnswers.allSaid(record?.id));
+    // The same silence after the answers of the agents it asked were said in the room: told to add what is its own or
+    // nothing, a coding CLI that cannot end a turn on no words says nothing as a full stop, and the room read a dot.
+    const answered = this.ctx.roomAnswers.allSaid(record?.id);
+    const said = owed || ((isSystemEvent(envelope) || answered) && !hasWords(result.text) ? "" : result.text);
+    const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || answered);
     const notice = said.trim()
       ? null
       : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
