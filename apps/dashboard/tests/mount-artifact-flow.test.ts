@@ -166,7 +166,7 @@ describe("Open, beside the chat", () => {
       seen.full = view()!.querySelector("[data-full-screen]")?.getAttribute("href") ?? "";
     });
     expect(seen.at).toBe("/chat/ses_1 nouva/artifacts/pempek/index.html");
-    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Full screen", "Close"]);
+    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Reload the page", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
   });

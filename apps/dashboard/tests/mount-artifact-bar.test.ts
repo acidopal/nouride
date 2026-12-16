@@ -43,7 +43,7 @@ async function fullBar(width: number, actions: Record<string, unknown>, read: (h
   page().body.appendChild(host);
   const root = createRoot(host);
   try {
-    root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions: { phone: false, setPhone: () => {}, ...actions } as never }));
+    root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions: { phone: false, setPhone: () => {}, reload: { onPress: () => {} }, ...actions } as never }));
     await eventually(() => host.querySelector("[data-artifact-bar]") !== null && host.querySelector("[data-share]") !== null, 2_000, "the bar");
     read(host);
   } finally {
@@ -119,11 +119,12 @@ test("full screen the row with the buttons asks its own width; a phone's row und
     seen.drawn = [...host.querySelectorAll("[data-bar-phone] button")].map((button) => ({ word: button.querySelector("span")?.textContent ?? "", hidden: has(button.querySelector("span"), "sr-only"), stays: drawn(button).stays }));
   });
   expect(seen.wide).toEqual([true, true, true, true, true, true]);
-  expect(seen.phone).toEqual([false, false, false, false]);
+  expect(seen.phone).toEqual([false, false, false, false, false]);
   expect(seen.drawn).toEqual([
     { word: "Preview", hidden: false, stays: "" },
     { word: "Edit", hidden: false, stays: "" },
     { word: "Sources · ", hidden: true, stays: "1" },
     { word: "Share", hidden: true, stays: "" },
+    { word: "", hidden: false, stays: "" },
   ]);
 });

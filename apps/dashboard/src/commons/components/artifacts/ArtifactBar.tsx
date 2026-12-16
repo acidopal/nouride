@@ -14,7 +14,7 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { besideValue, type ArtifactAt } from "./beside";
@@ -43,6 +43,17 @@ export interface BarActions {
   sources?: { count: number; open: boolean; onPress: () => void };
   /** Share's panel button, saying how it stands by its links that open: "Share", "Shared · 2". */
   share?: { live: number; open: boolean; onPress: () => void };
+  /** The page loaded again as its file has it now; `off` is why it waits (words not saved). */
+  reload: { onPress: () => void; off?: string };
+}
+
+/** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
+function Reload({ reload }: Pick<BarActions, "reload">) {
+  return (
+    <button type="button" className={ROUND} onClick={reload.onPress} disabled={Boolean(reload.off)} aria-label="Reload the page" title={reload.off ?? "Reload the page"} data-reload>
+      <RotateCw size={14} aria-hidden="true" />
+    </button>
+  );
 }
 
 /** Desktop and Phone, one pressed. */
@@ -120,6 +131,7 @@ export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactA
       {actions.mode ? <Modes mode={actions.mode} /> : null}
       <Widths phone={actions.phone} setPhone={actions.setPhone} />
       <Panels sources={actions.sources} share={actions.share} />
+      <Reload reload={actions.reload} />
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
       </Link>
@@ -176,6 +188,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
             {actions.mode ? <Modes mode={actions.mode} /> : null}
             <Widths phone={actions.phone} setPhone={actions.setPhone} />
             <Panels sources={actions.sources} share={actions.share} />
+            <Reload reload={actions.reload} />
             {from ? (
               <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
                 <Minimize2 size={14} aria-hidden="true" />
@@ -189,6 +202,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
           {actions.mode ? <Modes mode={actions.mode} /> : null}
           <Panels sources={actions.sources} share={actions.share} icons />
+          <Reload reload={actions.reload} />
         </div>
       )}
     </div>

@@ -82,9 +82,8 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const changes = [...editing.pending.values()];
   useLetGoOutside(editing.frame, editing.channel);
   const behind = useEditFollows({ agentId, channel: editing.channel, editPage: editing.editPage, openedOn: editing.openedOn, unsaved: changes.length > 0, saving: save.isPending, reopen: editing.reopen });
-  // Edit's address while editing; else Preview's, asked for once the page's ids are given and again when its file changes.
-  const preview = usePreviewFrame({ agentId, path: editing.previewAt, channel: editing.previewChannel, version, enabled: ready, onError: setError });
-  const src = editing.editSrc ?? preview;
+  // Preview's address is asked for once the page's ids are given.
+  const { src, reload } = usePreviewFrame({ agentId, editing, version, unsaved: changes.length > 0, enabled: ready, onError: setError });
   const sources = useSources(agentId, path, version);
   /** The one panel beside the page: one of its kinds at a time, or none. */
   const [side, setSide] = useState<"sources" | "share" | null>(null);
@@ -106,7 +105,6 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const working = useTurnRunning(from ?? "", writer && !editing.channel);
   const waits = working ? `${who} is still working on this page: Edit opens when it is done.` : undefined;
 
-
   const actions: BarActions = {
     phone,
     setPhone,
@@ -114,6 +112,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => toSide("sources") } } : {}),
     // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.
     share: { live: shares.live, open: side === "share", onPress: () => toSide("share") },
+    reload,
     ...(writer
       ? {
           mode: {

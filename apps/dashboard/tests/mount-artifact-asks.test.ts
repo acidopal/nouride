@@ -75,7 +75,7 @@ test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, 
     const host = dom.document.createElement("div");
     dom.document.body.appendChild(host);
     const root = createRoot(host as unknown as HTMLElement);
-    const actions = { phone: false, setPhone: () => {}, mode: { editing: false, onSelect: () => {} }, sources: { count: 3, open: false, onPress: () => {} }, share: { live: 2, open: false, onPress: () => {} } };
+    const actions = { phone: false, setPhone: () => {}, mode: { editing: false, onSelect: () => {} }, sources: { count: 3, open: false, onPress: () => {} }, share: { live: 2, open: false, onPress: () => {} }, reload: { onPress: () => {} } };
     root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions }));
     await eventually(() => host.querySelector("[data-modes]") !== null, 2_000, "the bar");
     seen[name] = [...host.querySelectorAll("[data-artifact-bar] button")].map((button) => button.textContent?.trim() ?? "");
@@ -83,8 +83,8 @@ test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, 
     host.remove();
   }
   dom.happyDOM.setViewport({ width: 1440, height: 900 });
-  expect(seen.desktop).toEqual(["Back", "Preview", "Edit", "Desktop", "Phone", "Sources · 3", "Shared · 2"]);
-  expect(seen.phone).toEqual(["Back", "Preview", "Edit", "Sources · 3", "Shared · 2"]);
+  expect(seen.desktop).toEqual(["Back", "Preview", "Edit", "Desktop", "Phone", "Sources · 3", "Shared · 2", ""]);
+  expect(seen.phone).toEqual(["Back", "Preview", "Edit", "Sources · 3", "Shared · 2", ""]);
 });
 
 test("Sources is drawn only where the page names its sources, Share on every page, and Preview is the mode it opens in", async () => {
