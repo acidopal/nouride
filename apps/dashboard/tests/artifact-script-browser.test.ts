@@ -219,6 +219,29 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     await page.frame.locator("[data-nr-close]").tap();
     expect(await page.count("bar")).toBe(0);
   });
+
+  test("told how much of the frame's foot the chat covers, the bar is laid over its element and not under the chat", async () => {
+    const page = await open(true, '<div style="height:330px">tall</div><p id="foot" data-mid="f1">Near the foot</p>');
+    await page.frame.locator("#foot").tap();
+    const laid = () =>
+      page.frame.evaluate(() => {
+        const bar = document.querySelector("[data-nr-bar]")!.getBoundingClientRect();
+        const element = document.getElementById("foot")!.getBoundingClientRect();
+        return { top: bar.top, bottom: bar.bottom, under: bar.top >= element.bottom, over: bar.bottom <= element.top, frame: window.innerHeight };
+      });
+    const free = await laid();
+    expect(free.under).toBe(true);
+    // The chat over the frame's last 150px: the bar as it stood would reach into it.
+    expect(free.bottom).toBeGreaterThan(free.frame - 150);
+    await page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 150 });
+    await page.frame.waitForFunction(() => document.querySelector("[data-nr-bar]")!.getBoundingClientRect().bottom <= window.innerHeight - 150);
+    const covered = await laid();
+    expect(covered.over).toBe(true);
+    expect(covered.top).toBeGreaterThanOrEqual(0);
+    await page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 0 });
+    await page.frame.waitForFunction(() => document.querySelector("[data-nr-bar]")!.getBoundingClientRect().top >= document.getElementById("foot")!.getBoundingClientRect().bottom);
+    expect((await laid()).top).toBe(free.top);
+  });
 });
 
 describe.skipIf(!BROWSER || !CHROMIUM)("a page made from what Preview drew, in a real browser", () => {

@@ -43,22 +43,29 @@ const PHONE_FOOT = "fixed inset-x-0 bottom-0 z-30";
 /**
  * On a phone, what is said in the corner (a mission's notice) stands above the chat at the page's foot, never on it: by
  * its height, as a bar that saves lifts it (`--toast-lift`). Notices covered the panel's send button and its Minimize.
+ * The page under the chat is told the same height (`onCovers`, 0 once the chat no longer stands there): what it draws
+ * at its own foot was under the chat too.
  */
-function useLiftsToasts(at: RefObject<HTMLElement | null>, active: boolean): void {
+function useAtFoot(at: RefObject<HTMLElement | null>, active: boolean, onCovers: (height: number) => void): void {
   useEffect(() => {
     if (!active) return;
-    const lift = () => document.documentElement.style.setProperty("--toast-lift", `${(at.current?.offsetHeight ?? 0) + 12}px`);
+    const lift = () => {
+      const height = at.current?.offsetHeight ?? 0;
+      document.documentElement.style.setProperty("--toast-lift", `${height + 12}px`);
+      onCovers(height);
+    };
     lift();
     const watch = typeof ResizeObserver === "undefined" || !at.current ? null : new ResizeObserver(lift);
     if (at.current) watch?.observe(at.current);
     return () => {
       watch?.disconnect();
       document.documentElement.style.removeProperty("--toast-lift");
+      onCovers(0);
     };
-  }, [active, at]);
+  }, [active, at, onCovers]);
 }
 
-export function PageChat({ from, agentId, who, title, shown, onState }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void }) {
+export function PageChat({ from, agentId, who, title, shown, onState, onCovers }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void; onCovers: (height: number) => void }) {
   const router = useRouter();
   const chat = useChatAgents();
   const foot = useFootPlace();
@@ -68,8 +75,8 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   const laptop = useLaptop();
   const panel = useRef<HTMLElement>(null);
   const mini = useRef<HTMLDivElement>(null);
-  useLiftsToasts(panel, shown === "floating" && !wide);
-  useLiftsToasts(mini, shown === "minimized" && !wide);
+  useAtFoot(panel, shown === "floating" && !wide, onCovers);
+  useAtFoot(mini, shown === "minimized" && !wide, onCovers);
   /** The elements picked on the page for this conversation's next message (`chat-draft.ts`). */
   const asks = useChatAsks(from);
   /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */

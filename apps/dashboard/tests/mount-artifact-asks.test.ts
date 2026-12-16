@@ -308,6 +308,63 @@ describe("Ask collects", () => {
   });
 });
 
+describe("on a phone the chat tells the page's frame how much of its foot it covers", () => {
+  // happy-dom lays nothing out: the chat is as tall as given here, floating 300 and as its field 76, and the frame
+  // ends where the window does, 844 down, or higher by what is under it.
+  const covered = (posted: unknown[]) => (posted as { kind: string; bottom: number }[]).filter((message) => message.kind === "covered").map((message) => message.bottom);
+  async function walked(width: number, frameEnds = 844) {
+    dom.happyDOM.setViewport({ width, height: 844 });
+    const element = (dom.window as unknown as { HTMLElement: { prototype: object }; HTMLIFrameElement: { prototype: { getBoundingClientRect: () => DOMRect } } });
+    Object.defineProperty(element.HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.getAttribute("data-page-chat") === "floating" ? 300 : this.getAttribute("data-page-chat") === "minimized" ? 76 : 0; } });
+    const measures = element.HTMLIFrameElement.prototype.getBoundingClientRect;
+    element.HTMLIFrameElement.prototype.getBoundingClientRect = () => ({ left: 0, right: width, width, top: 120, bottom: frameEnds, height: frameEnds - 120, x: 0, y: 120, toJSON: () => ({}) }) as DOMRect;
+    answer(AT_REST);
+    const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true };
+    const record = recordPosts(ANSWERS);
+    try {
+      await renderPage(FULL, async () => {
+        await chatDrawn();
+        const page = await openEdit(record);
+        await eventually(() => covered(page.posted).length > 0, 2_000, "the frame told");
+        seen.floating = covered(page.posted);
+        press("[data-page-chat-minimize]");
+        await eventually(() => dom.document.querySelector('[data-page-chat="minimized"]') !== null && covered(page.posted).length > seen.floating.length, 2_000, "told again, minimized");
+        seen.minimized = covered(page.posted).slice(seen.floating.length);
+        press("[data-page-chat-close]");
+        await eventually(() => dom.document.querySelector("[data-page-chat]") === null && covered(page.posted).at(-1) === 0, 2_000, "told the chat is gone");
+        seen.closed = covered(page.posted).slice(seen.floating.length + seen.minimized.length);
+        seen.channels = (page.posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "covered").every((message) => message.nrArtifact === page.channel);
+      });
+    } finally {
+      record.restore();
+      delete (element.HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+      element.HTMLIFrameElement.prototype.getBoundingClientRect = measures;
+      dom.happyDOM.setViewport({ width: 1024, height: 768 });
+    }
+    return seen;
+  }
+
+  test("floating it covers the frame's last 300px, as its field 76, closed none: each told to the frame's script on its channel", async () => {
+    const seen = await walked(390);
+    expect(seen.floating.at(-1)).toBe(300);
+    expect(seen.minimized.at(-1)).toBe(76);
+    expect(seen.closed.at(-1)).toBe(0);
+    expect(seen.channels).toBe(true);
+  });
+
+  test("a frame that ends above the chat, with a panel under the page, is covered by less or by nothing", async () => {
+    // The frame ends 644 down: a chat 300 tall begins at 544 and covers 100 of it, its field at 768 none.
+    const seen = await walked(390, 644);
+    expect(seen.floating.at(-1)).toBe(100);
+    expect(seen.minimized.at(-1)).toBe(0);
+  });
+
+  test("from a tablet's width the chat is a card moved along the foot, not the foot itself: the frame is told of none", async () => {
+    const seen = await walked(1280);
+    expect([...new Set([...seen.floating, ...seen.minimized, ...seen.closed])]).toEqual([0]);
+  });
+});
+
 describe("the chat and the panel under the page share a phone's foot", () => {
   const shareOpened = async (width: number) => {
     dom.happyDOM.setViewport({ width, height: 844 });

@@ -30,6 +30,7 @@ import { PageChat } from "./PageChat";
 import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useLaptop } from "@/commons/hooks/use-wide";
+import { useChatCovers } from "./use-chat-covers";
 import { useEditFollows } from "./use-edit-follows";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
@@ -92,6 +93,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     if (side !== kind && !laptop && chatState === "floating") setChatState("minimized");
   };
   const shares = useShares(agentId, path, version);
+  const chatCovers = useChatCovers({ frame: editing.frame, channel: editing.channel, started: editing.editable !== null, laid: `${chatShown} ${side}` });
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
@@ -195,7 +197,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
             <span className="loading loading-spinner loading-sm self-center" />
           )}
         </div>
-        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} /> : null}
+        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatCovers} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
         {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>

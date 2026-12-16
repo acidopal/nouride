@@ -341,6 +341,72 @@ describe("a mark of the script's own on the page's element", () => {
   });
 });
 
+describe("the bar keeps out from under the dashboard's chat", () => {
+  // happy-dom lays nothing out: an element stands where its `data-at` says (top, height), the bar is 200 by 50, in a
+  // frame 600 high. The script takes the box function from the prototype as it starts, so it is given before that.
+  const AT = (id: string, top: number, height = 30) => `<p id="${id}" data-mid="${id}" data-at="${top},${height}">${id}</p>`;
+  const FRAME = `<main>${AT("mid", 300)}${AT("edge", 440)}${AT("foot", 500)}${AT("under", 540)}${AT("gone", 700)}</main>`;
+  function laid() {
+    const win = new Window();
+    const parent = { postMessage: () => {} };
+    Object.defineProperty(win, "parent", { value: parent });
+    for (const name of ["body", "head"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name); } });
+    win.happyDOM.setViewport({ width: 390, height: 600 });
+    const boxed = function (this: Element) {
+      const [top, height] = (this.getAttribute("data-at") ?? (this.hasAttribute("data-nr-bar") ? "0,50" : "0,0")).split(",").map(Number) as [number, number];
+      return { left: 20, right: 220, width: 200, top, bottom: top + height, height, x: 20, y: top, toJSON: () => ({}) };
+    };
+    (win.Element.prototype as unknown as { getBoundingClientRect: unknown }).getBoundingClientRect = boxed;
+    win.document.body.innerHTML = FRAME;
+    win.eval(editScript(CHANNEL));
+    const say = (data: unknown, from: object = parent) => void win.dispatchEvent(new win.MessageEvent("message", { data, source: from as never }) as never);
+    const top = () => Number(/;top:(-?[\d.]+)px$/.exec(win.document.querySelector("[data-nr-bar]")?.getAttribute("style") ?? "")?.[1] ?? NaN);
+    const hold = (id: string) => (win.document.querySelector(`#${id}`)!.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }) as never), top());
+    return { say, top, hold, covered: (bottom: unknown, from?: object) => say({ nrArtifact: CHANNEL, kind: "covered", bottom }, from) };
+  }
+
+  test("with nothing over the frame the bar is under its element, or over it where the frame ends", () => {
+    const page = laid();
+    expect(page.hold("mid")).toBe(330);
+    expect(page.hold("foot")).toBe(530);
+    // 570 + 50 passes the frame's 600: over the element.
+    expect(page.hold("under")).toBe(490);
+  });
+
+  test("told how much of its foot is covered, the bar is laid in what is left, also the one already drawn", () => {
+    const page = laid();
+    expect(page.hold("foot")).toBe(530);
+    // The chat takes the last 100: what is left ends at 500, and the bar drawn under the element moves at once.
+    page.covered(100);
+    expect(page.top()).toBe(446);
+    expect(page.hold("mid")).toBe(330);
+    // 470 + 50 passes 500: over the element, as at the frame's own end.
+    expect(page.hold("edge")).toBe(390);
+    // An element under the chat itself: its bar right above the chat, not over the element where the chat is.
+    expect(page.hold("under")).toBe(446);
+    // One scrolled out of the frame is not followed: its bar goes with it.
+    expect(page.hold("gone")).toBe(650);
+    // The chat put away: the frame's own height again.
+    expect(page.hold("foot")).toBe(446);
+    page.covered(0);
+    expect(page.top()).toBe(530);
+  });
+
+  test("only the dashboard's own word moves it: another window's, another channel's or one that is no height does not", () => {
+    const page = laid();
+    expect(page.hold("foot")).toBe(530);
+    page.covered(100, {});
+    page.say({ nrArtifact: "z".repeat(24), kind: "covered", bottom: 100 });
+    page.say({ kind: "covered", bottom: 100 });
+    for (const bad of ["100", -1, Number.NaN, null, 1e9, { valueOf: () => 100 }]) page.covered(bad);
+    expect(page.top()).toBe(530);
+    // Told before anything is picked: nothing to move, and the next bar is laid by it.
+    const early = laid();
+    early.covered(100);
+    expect(early.hold("foot")).toBe(446);
+  });
+});
+
 describe("what Sources asks to see", () => {
   const FIGURES = `${PAGE}<p id="a" data-source="total">97</p><p id="b" data-source="total">97 again</p><p id="c" data-source="count">3</p>`;
   const lit = (page: Loaded) => [...page.win.document.querySelectorAll("[data-nr-lit]")].map((one) => one.id);

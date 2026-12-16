@@ -10,13 +10,18 @@
  * button, Escape, a click on the page's empty space or Ask lets go, and a click on another element holds that one.
  * A tap holds the same way, so on a touch screen the close button is how the bar is put away.
  *
+ * The bar stands under its element, or over it where no room is left under. The frame's own height is not all a person
+ * sees of it: on a phone the dashboard's chat stands along the window's foot, over the frame's. The dashboard says how
+ * much of the foot is covered (`covered`), and the bar is laid in what is left: over its element, or right above the
+ * chat for an element that is itself under it.
+ *
  * Everything it draws carries `data-nr-ui`: a pointer over it, or a press on it, is the script's and never picks
  * another element. The bar's top edge is padding, not a gap, so the pointer reaches it from the element it belongs to
  * without crossing another one.
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,outline=null,bar=null,pinEls=[];
+var UI="data-nr-ui",refs=[],cur=null,held=false,outline=null,bar=null,pinEls=[],low=0;
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode;
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
@@ -37,7 +42,8 @@ if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-siz
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
 setA.call(b,"data-nr-bar","");append.call(b,row);return b}
 function place(){if(cur&&outline){var r=box.call(cur);setA.call(outline,"style",OUT+(held?HELD:"")+"left:"+r.left+"px;top:"+r.top+"px;width:"+r.width+"px;height:"+r.height+"px");
-var br=box.call(bar),L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),T=r.bottom+br.height>W.innerHeight-4?Math.max(4,r.top-br.height):r.bottom;
+var br=box.call(bar),H=W.innerHeight-low,L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),T=r.bottom+br.height>H-4?Math.max(4,r.top-br.height):r.bottom;
+if(low&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
 for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
 function show(el){var host=bodyOf.call(D)||D.documentElement;if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
@@ -52,5 +58,5 @@ on.call(D,"click",function(e){stop(e);choose(e.target,true)},true);
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
 on.call(D,"keydown",function(e){var t=e.target;if(e.key==="Escape"&&held&&!ui(t)){letGo();return}if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;if(e.key==="Enter"||e.key===" ")prevent.call(e)},true);
 on.call(W,"scroll",place,true);on.call(W,"resize",place);
-on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs)})}
+on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){low=d.bottom;place()}})}
 `;
