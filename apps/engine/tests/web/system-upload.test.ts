@@ -257,6 +257,9 @@ describe("a folder uploaded: each file with the folders it is in", () => {
     expect(read("workspace/shared/proj/src/util.ts")).toBe("more");
     expect((await upload("workspace/shared", "util.ts", "newer", `${sub("proj/src")}&replace=1`)).status).toBe(201);
     expect(read("workspace/shared/proj/src/util.ts")).toBe("newer");
+    // A merge sends every file to replace: one that has nothing of its name there lands as a new one, its folders made.
+    expect(await upload("workspace/shared", "new.ts", "fresh", `${sub("proj/src/added")}&replace=1`)).toMatchObject({ status: 201, body: { path: "workspace/shared/proj/src/added/new.ts" } });
+    expect(read("workspace/shared/proj/src/added/new.ts")).toBe("fresh");
   });
 
   test("nothing leaves the folder it was dropped on: a .., an absolute path, an empty part, a link or a file at a name", async () => {

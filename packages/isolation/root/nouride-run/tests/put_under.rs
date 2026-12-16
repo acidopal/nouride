@@ -300,6 +300,18 @@ fn a_folder_uploaded_lands_in_folders_made_one_below_the_other() {
         0
     );
     assert_eq!(fs::read(tree.at("shared/top/mid/low/a.txt")).unwrap(), b"new");
+    // A replace asked where nothing has the name lands a new file, its folders made: a merge sends every file so.
+    assert_eq!(
+        put(
+            &tree,
+            "shared",
+            "e.txt",
+            &["--make", "top/added", "--replace"],
+            b"fresh"
+        ),
+        0
+    );
+    assert_eq!(fs::read(tree.at("shared/top/added/e.txt")).unwrap(), b"fresh");
 }
 
 #[test]

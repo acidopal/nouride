@@ -213,7 +213,6 @@ test("a folder dropped lands whole: each file with the folders it was in, one ro
 
 test("folders already there are asked about once, before anything is sent: Merge replaces a file of the same name in it, Keep both lands beside it", async () => {
   fake();
-  answers = { "proj/readme.md": [409, 201] };
   const there = (path: string, file = false) => ({ status: 200, body: { ...SHARED, path, entries: [], ...(file ? { file: { name: "notes", path, kind: "file", sizeBytes: 1, modifiedAt: 1 } } : {}) } });
   answer({
     "/system/files?path=workspace/shared": { status: 200, body: SHARED },
@@ -246,12 +245,12 @@ test("folders already there are asked about once, before anything is sent: Merge
   expect(seen.title).toBe("2 folders are already there");
   // A file at a folder's name is no folder to merge into.
   expect(seen.asked).toEqual([["proj", "Keep both", "Merge", "Skip"], ["notes", "Keep both", "Skip"]]);
+  // A merge's file goes up once, sent to replace what has its name: asked only after a refusal, it went up twice.
   expect(went()).toEqual([
-    ["workspace/shared", "proj/config", ".env", false],
-    ["workspace/shared", "proj", "readme.md", false],
+    ["workspace/shared", "proj/config", ".env", true],
     ["workspace/shared", "proj", "readme.md", true],
-    ["workspace/shared", "proj/src/deep", "util.ts", false],
-    ["workspace/shared", "proj/src", "main.ts", false],
+    ["workspace/shared", "proj/src/deep", "util.ts", true],
+    ["workspace/shared", "proj/src", "main.ts", true],
     ["workspace/shared", "notes (3)", "a.md", false],
     ["workspace/shared", "fresh", "b.md", false],
   ]);

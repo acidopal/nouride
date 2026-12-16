@@ -62,15 +62,15 @@ export async function freeName(folder: string, name: string): Promise<string | n
 }
 
 /**
- * A folder's files, one after the other, into `as` in `folder`. `merge`: a file of the same name there is replaced.
+ * A folder's files, one after the other, into `as` in `folder`. `merge`: a file of the same name there is replaced,
+ * which each file is sent to do from the first: asked only after a refusal, a file that is there went up twice.
  * Each file that did not land is handed to `refused` with its path and the daemon's answer; how many landed.
  */
 export async function sendTree(folder: string, tree: Tree, as: string, merge: boolean, onSent: (sent: number) => void, refused: (leaf: Leaf, path: string, answer: Sent) => void): Promise<number> {
   let landed = 0;
   for (const [at, leaf] of tree.leaves.entries()) {
     const sub = `${as}${leaf.sub.slice(tree.name.length)}`;
-    let answer = await send(folder, leaf.file, leaf.file.name, false, () => {}, sub);
-    if (answer.status === 409 && answer.reason === "exists" && merge) answer = await send(folder, leaf.file, leaf.file.name, true, () => {}, sub);
+    const answer = await send(folder, leaf.file, leaf.file.name, merge, () => {}, sub);
     if (answer.status === 201) landed += 1;
     else refused(leaf, `${sub}/${leaf.file.name}`, answer);
     onSent(at + 1);
