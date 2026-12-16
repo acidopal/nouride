@@ -7,7 +7,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
@@ -18,6 +19,7 @@ import { UserStore } from "@/modules/users/users.store.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import { Folders, type FolderHelper, type FolderHost } from "@/modules/setup/folders.ts";
+import { folderRefused } from "@/modules/setup/folder-rules.ts";
 import { privacySentence } from "@/modules/setup/folder-words.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
@@ -82,8 +84,21 @@ function appFor(host: FolderHost): Hono {
 
 let app: Hono;
 
+/**
+ * The one folder every path of a test is under. No agent is given a folder of the system's own, and `/tmp` is one:
+ * where the temporary folder is there, each folder a test asks for would be refused for where the test stands. So
+ * there the test's folder is made under this account's cache folder; `afterEach` removes it. Not in the checkout: a
+ * path inside a repository is asked for as that repository.
+ */
+function ownDir(): string {
+  if (folderRefused(join(tmpdir(), "x"), { nouride: "/nowhere/.nouride", own: [] }) === null) return tempDir("folders-route");
+  const base = join(homedir(), ".cache", "nouride-tests");
+  mkdirSync(base, { recursive: true });
+  return mkdtempSync(join(base, "folders-route-"));
+}
+
 beforeEach(async () => {
-  dir = tempDir("folders-route");
+  dir = ownDir();
   const agentsDir = join(dir, "agents");
   mkdirSync(join(agentsDir, "nix"), { recursive: true });
   writeFileSync(join(agentsDir, "nix", "IDENTITY.md"), "# IDENTITY\n- Name: Nix\n");
