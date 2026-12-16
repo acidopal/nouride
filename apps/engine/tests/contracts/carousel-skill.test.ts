@@ -120,7 +120,7 @@ describe("what the skill tells an agent", () => {
 
   test("a change is made in the file they saw, and what they saw is kept", () => {
     expect(flat).toContain("- **The change is made in the file they saw**, never in a new carousel from nothing");
-    expect(skill).toContain("cp -r artifacts/<name> <work>/<name>-v1");
+    expect(flat).toContain("**Read `changes.jsonl` beside the page first**: the words a person changed by hand on the page are carried into what you write, and a copy of what they saw is kept before you write over it, as for any artifact.");
   });
 
   test("the numbers it gives are the checker's own", () => {

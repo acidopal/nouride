@@ -15,7 +15,7 @@ import { BOLD, DIM, GREEN, RESET, YELLOW, say, usageError } from "@nouride/cli-k
 const USAGE = "Usage: nouride artifact link <path> | nouride artifact check <path>";
 
 function findings(list: readonly string[]): void {
-  if (list.length === 0) return say(`${GREEN}✓${RESET} one file, its words its own: nothing for the check to say`);
+  if (list.length === 0) return say(`${GREEN}✓${RESET} what the page loads is in its folder: nothing for the check to say`);
   for (const one of list) say(`${YELLOW}•${RESET} ${one}`);
 }
 

@@ -741,28 +741,28 @@ describe("an agent's skills, saved from the Workshop", () => {
       packDir,
       reload: async () => {},
       agentId: "nouva",
-      changes: { "document-authoring": false },
+      changes: { "documents": false },
       actor: "test",
     });
 
     // No restart: a skill is a file read during the reload the caller performs. Nothing is opened,
     // connected or spawned, which is what separates this from `saveMcpServer`.
     expect(result).toEqual({ ok: true, restartRequired: false });
-    expect(statesFile(packDir)).toContain("document-authoring = false");
+    expect(statesFile(packDir)).toContain("documents = false");
 
     // The reason the toggle got its own file: a write here can never damage the config that decides
     // whether the agent boots.
     const config = readFileSync(join(packDir, "config.toml"), "utf8");
     expect(config).toContain("# Hand-written, keep me.");
-    expect(config).not.toContain("document-authoring");
+    expect(config).not.toContain("documents");
   });
 
   test("switching one back on is a decision too: the file says it is on", async () => {
-    const packDir = writePack("nouva", "[skills]\ndocument-authoring = false\n");
+    const packDir = writePack("nouva", "[skills]\ndocuments = false\n");
 
-    await settings.saveAgentSkills({ packDir, reload: async () => {}, agentId: "nouva", changes: { "document-authoring": true }, actor: "test" });
+    await settings.saveAgentSkills({ packDir, reload: async () => {}, agentId: "nouva", changes: { "documents": true }, actor: "test" });
 
-    expect(statesFile(packDir)).toContain("document-authoring = true");
+    expect(statesFile(packDir)).toContain("documents = true");
   });
 
   test("a change merges into what the file holds, so switches flipped in two tabs both stay", async () => {

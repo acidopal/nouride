@@ -18,12 +18,13 @@ import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
+import type { PageWritten } from "@/commons/lib/conversation-artifacts";
 import { folderName, OpenArtifactContext, type ArtifactAt } from "./beside";
 
 const OPEN = "btn btn-sm min-h-11 shrink-0 rounded-full border-0 bg-secondary/10 px-4 text-secondary hover:bg-secondary/20 sm:min-h-9";
 
 /** A page, drawn small: a bar over three lines, the last in the accent of a button. */
-function PageMark() {
+export function PageMark() {
   return (
     <span aria-hidden="true" className="flex h-11 w-14 shrink-0 flex-col overflow-hidden rounded-lg border border-base-content/10 bg-base-200">
       <span className="h-2 bg-base-content/25" />
@@ -35,9 +36,6 @@ function PageMark() {
     </span>
   );
 }
-
-/** How its step wrote it, as the card says: whole by a write, in place by an edit, or by a command, which says neither. */
-export type PageWritten = "Made" | "Changed" | "Written";
 
 /** The picture as a way to the page for a pointer: Open is the one for the keyboard and a screen reader. */
 function Opens({ at, sessionId, className, children }: { at: ArtifactAt; sessionId?: string; className: string; children: ReactNode }) {
@@ -53,8 +51,21 @@ function Opens({ at, sessionId, className, children }: { at: ArtifactAt; session
   );
 }
 
-export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string }) {
+/** Open: the page beside the chat where the page has room for it, else full screen on its own address. */
+export function OpenArtifact({ at, sessionId, onOpen }: { at: ArtifactAt; sessionId?: string | undefined; /** Called as it is pressed: a list closes. */ onOpen?: () => void }) {
   const openBeside = useContext(OpenArtifactContext);
+  return openBeside ? (
+    <button type="button" className={OPEN} onClick={() => { onOpen?.(); openBeside(at); }} data-artifact-open>
+      Open
+    </button>
+  ) : (
+    <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={sessionId ? { from: sessionId } : {}} className={OPEN} onClick={onOpen} data-artifact-open>
+      Open
+    </Link>
+  );
+}
+
+export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string }) {
   const about = useQuery({ queryKey: ["artifact-about", at.agentId, at.path], queryFn: () => api.artifactAbout(at.agentId, at.path), retry: false, staleTime: 30_000 });
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const title = about.data?.title ?? folderName(at.path);
@@ -73,15 +84,7 @@ export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how
           <span className="block truncate text-sm font-semibold text-base-content">{title}</span>
           <span className="block truncate text-xs text-base-content/65">{about.isError ? (about.error instanceof ApiError && about.error.status === 404 ? "Not there any more" : "Could not be opened") : line}</span>
         </span>
-        {openBeside ? (
-          <button type="button" className={OPEN} onClick={() => openBeside(at)} data-artifact-open>
-            Open
-          </button>
-        ) : (
-          <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={sessionId ? { from: sessionId } : {}} className={OPEN} data-artifact-open>
-            Open
-          </Link>
-        )}
+        <OpenArtifact at={at} sessionId={sessionId} />
       </div>
     </div>
   );

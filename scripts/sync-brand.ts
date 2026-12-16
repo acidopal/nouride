@@ -54,6 +54,14 @@ const COPIES = [
   { from: "packages/shared/assets/app-icons/icon-512.png", to: "apps/dashboard/public/icons/icon-512.png" },
   { from: "packages/shared/assets/app-icons/icon-maskable-512.png", to: "apps/dashboard/public/icons/icon-maskable-512.png" },
   { from: "packages/shared/assets/app-icons/apple-touch-icon.png", to: "apps/dashboard/public/icons/apple-touch-icon.png" },
+  /**
+   * The page the server writes itself (`apps/engine/src/modules/web/nouride-page.ts`): its cats and faces by names that
+   * stay, since the server names them in a page it writes, where no build gives it the hashed ones.
+   */
+  { from: "packages/shared/assets/mascot/states/13-lost.webp", to: "apps/dashboard/public/brand/lost.webp" },
+  { from: "packages/shared/assets/mascot/states/05-security.webp", to: "apps/dashboard/public/brand/security.webp" },
+  { from: "apps/dashboard/src/styles/fonts/fredoka-500-latin.woff2", to: "apps/dashboard/public/brand/fredoka-500-latin.woff2" },
+  { from: "apps/dashboard/src/styles/fonts/manrope-latin.woff2", to: "apps/dashboard/public/brand/manrope-latin.woff2" },
 ];
 
 for (const { from } of COPIES) {

@@ -127,7 +127,8 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                 return (
                   <ConversationRow
                     key={session.id}
-                    link={{ to: "/chat/$sessionId", params: { sessionId: session.id } }}
+                    // The one open now goes nowhere when picked: the list is put away, as a move to another puts it away.
+                    link={{ to: "/chat/$sessionId", params: { sessionId: session.id }, ...(session.id === current ? { onClick: onClose } : {}) }}
                     name={session.title?.trim() || "A conversation"}
                     tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row" />}
                     time={shortWhen(session.updatedAt)}

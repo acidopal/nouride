@@ -289,7 +289,7 @@ leaves them.
 
 ```bash
 nouride artifact link <path>     # an agent's HTML page in its own folder: its dashboard page's link
-nouride artifact check <path>    # the engine's check of it: one file, no fetch, its words its own
+nouride artifact check <path>    # the engine's check of it: what the page loads is in its own folder
 ```
 
 An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'

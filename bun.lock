@@ -56,7 +56,7 @@
     },
     "apps/engine": {
       "name": "@nouride/engine",
-      "version": "0.8.66",
+      "version": "0.8.67",
       "bin": {
         "nouride": "./src/cli/main.ts",
       },

@@ -42,6 +42,7 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
   ];
   const stops: string[] = [];
   const pipeline = {
+    asideIn: () => false,
     waitedIn: (gatewayId: string, chatId: string) => waited.filter((work) => work.gatewayId === gatewayId && work.chatId === chatId),
     findWaited: (id: string) => waited.find((work) => work.id === id),
     stopWaited: (id: string) => (stops.push(id), waited.find((work) => work.id === id)?.state === "working"),

@@ -69,6 +69,7 @@ import type { ApprovalReach } from "@/modules/tools/reachability.ts";
 import type { DaemonRestart } from "@/modules/update/restart.ts";
 import type { UpdateOps } from "./routes/update.ts";
 import type { AccountRemoval } from "@nouride/isolation";
+import type { ArtifactShareStore } from "./artifact-share.store.ts";
 
 /**
  * What the server knows about the connection, passed down as Hono's environment.
@@ -191,6 +192,8 @@ export interface ControlDeps {
   skillRoots?: SkillRoots;
   /** The folders an agent works in beside its own (`routes/folders.ts`). */
   folders?: Folders;
+  /** Guest links to copies of artifacts (`routes/artifact-shares.ts`). */
+  shares: ArtifactShareStore;
   /** Conversations, for the dashboard's chat view. */
   sessions?: SessionsPort;
   /** Each conversation's work notes, shown and edited beside it (`routes/notes.ts`). */

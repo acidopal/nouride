@@ -231,13 +231,13 @@ describe("skill_toggle", () => {
 
   test("a built-in skill can be switched off too", async () => {
     await writeTextFile(
-      join(builtinDir, "document-authoring", "SKILL.md"),
-      "---\nname: document-authoring\ndescription: d\n---\nb\n",
+      join(builtinDir, "documents", "SKILL.md"),
+      "---\nname: documents\ndescription: d\n---\nb\n",
     );
     await registry.reload("nouva");
 
-    await tools().toggle.execute({ name: "document-authoring", enabled: false }, ctx());
-    expect(registry.get("nouva")?.skills.map((s) => s.name)).not.toContain("document-authoring");
+    await tools().toggle.execute({ name: "documents", enabled: false }, ctx());
+    expect(registry.get("nouva")?.skills.map((s) => s.name)).not.toContain("documents");
   });
 
   test("refuses a skill that does not exist, and says what does", async () => {
@@ -260,14 +260,14 @@ describe("skill_toggle", () => {
    * twice, and a skill switched off for everyone read `[on]`.
    */
   test("lists an overridden built-in once, and a globally-off skill as off", async () => {
-    await pooled("document-authoring", "the operator's copy");
-    await writeTextFile(join(builtinDir, "document-authoring", "SKILL.md"), "---\nname: document-authoring\ndescription: shipped\n---\nb\n");
+    await pooled("documents", "the operator's copy");
+    await writeTextFile(join(builtinDir, "documents", "SKILL.md"), "---\nname: documents\ndescription: shipped\n---\nb\n");
     await pooled("github");
     offGlobally = ["github"];
 
     const result = await tools().toggle.execute({}, ctx());
-    expect(result.content.match(/document-authoring/g)).toHaveLength(1);
-    expect(result.content).toContain("[on] document-authoring: the operator's copy");
+    expect(result.content.match(/documents/g)).toHaveLength(1);
+    expect(result.content).toContain("[on] documents: the operator's copy");
     expect(result.content).toContain("[off] github (off for every agent)");
   });
 

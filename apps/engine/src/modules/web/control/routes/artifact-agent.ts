@@ -12,7 +12,7 @@
  * agent's folder, and that is the agent.
  */
 
-import { createHash, isAbsolute, readUnder, realPathStrict } from "@nouride/runtime";
+import { createHash, isAbsolute, readUnder, realPathStrict, statFile } from "@nouride/runtime";
 import { sessionId } from "@nouride/shared";
 import type { ArtifactAbout, ArtifactChecked, ArtifactLink } from "@nouride/wire";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
@@ -20,6 +20,8 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace, type ArtifactPlace } from "../artifact-place.ts";
 import { checkArtifact } from "../artifact-check.ts";
+import { sourcesProblems } from "../artifact-sources.ts";
+import { FILE_MAX, servedType } from "../artifact-folder.ts";
 import { filesRoot } from "../system-files.ts";
 import { idsFor, readPage } from "./artifacts.ts";
 import { HELPER_BEHIND } from "../plain.ts";
@@ -43,7 +45,10 @@ function agentPath(deps: ControlDeps, agent: string, asked: string): { agent: st
   return { agent: owner, path: rest.join("/") };
 }
 
-/** The check's findings, and the scripts `data-computed` names looked for in the agent's folder, as the agent. */
+/**
+ * The check's findings, with what is looked for in the agent's folder, as the agent: the scripts `data-computed`
+ * names, and each file the page loads, which is there and no larger than a file of an artifact may be.
+ */
 async function checked(place: Placed, html: string): Promise<{ textElements: number; findings: string[] }> {
   const check = checkArtifact(html, place.folder);
   const findings = [...check.findings];
@@ -51,17 +56,28 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
     const read = await readUnder(place.agent, { under: place.under, paths: one.paths, maxBytes: 1024 * 1024 });
     if (!read.some((found) => "bytes" in found)) findings.push(`data-computed names ${one.named}, which is not in the folder.`);
   }
+  const loads = [...new Map(check.loads.map((one) => [one.path, one])).values()];
+  // Asked for with room for nothing: a file that is there says it is too large, and only one that is not says so.
+  const read = await readUnder(place.agent, { under: place.under, paths: loads.map((one) => one.path), maxBytes: 0 });
+  for (const [i, one] of loads.entries()) {
+    const found = read[i];
+    const there = found && ("bytes" in found || found.why === "too-large");
+    if (!there) findings.push(`The page loads ${one.named}, which is not in its folder: nothing is loaded there.`);
+    else if (!servedType(one.path)) findings.push(`${one.named} is a kind of file a page is not given (its name says no type a page uses): it is not loaded.`);
+    else if ((statFile(`${place.under}/${one.path}`)?.size ?? 0) > FILE_MAX) findings.push(`${one.named} is larger than 25 MB, the most a file of an artifact may be: it is not loaded.`);
+  }
+  findings.push(...(await sourcesProblems(place)));
   return { textElements: check.textElements, findings };
 }
 
 /** A page's `<title>`, its words as a person reads them: the few entities a title holds written out, its spaces one. */
-function titleOf(html: string): string | null {
+export function titleOf(html: string): string | null {
   const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
   const words = raw?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
   return words ? words.slice(0, 120) : null;
 }
 
-const said = (findings: string[]) => (findings.length === 0 ? "The page is what an artifact is: one file, its words its own." : `${findings.length === 1 ? "One thing" : `${findings.length} things`} to look at: ${findings.join(" ")}`);
+const said = (findings: string[]) => (findings.length === 0 ? "The check found nothing: what the page loads is in its folder." : `${findings.length === 1 ? "One thing" : `${findings.length} things`} to look at: ${findings.join(" ")}`);
 
 export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDeps): void {
   control.post("/artifacts/link", async (c) => {

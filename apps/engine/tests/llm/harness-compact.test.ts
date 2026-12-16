@@ -72,7 +72,7 @@ describe("the compact harness", () => {
   test("says where its files are, which directory is its own, what else it may reach, and that the rest is refused", () => {
     const said = compact();
     expect(said).toContain("- You are working in /data/workspace/shared: a relative path resolves there, and the other agents here share it. /data/workspace/private/nouva is yours alone, for drafts and scratch work.");
-    expect(said).toContain("- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by its skill where you have one. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.");
+    expect(said).toContain("- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by the `artifacts` skill and its kind's where you have them. A related ask continues that artifact. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.");
     // In a chat app, said for the chat it is: told "elsewhere (your message's header names the platform)", an agent whose
     // messages carry no header took a Telegram group for the dashboard, and sent no picture of a mockup.
     const inTelegram = (tools?: string[]) => renderHarness({ ...ctx({ compact: true }, tools), gateway: "telegram" } as PromptContext);

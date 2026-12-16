@@ -1,0 +1,31 @@
+/*
+ * The look of the pages the server writes itself (`apps/engine/src/modules/web/nouride-page.ts`): a guest link's
+ * password and "not there", and any address that is no page. A file, not a style in the page, so the dashboard's
+ * policy and a guest page's both take it without an inline style. The cat and the faces beside it are copied here
+ * at each build by `scripts/sync-brand.ts`; the colours are `main.css`'s, day and night.
+ */
+@font-face { font-family: Fredoka; font-weight: 500; font-display: swap; src: url("fredoka-500-latin.woff2") format("woff2"); }
+@font-face { font-family: Manrope; font-weight: 200 800; font-display: swap; src: url("manrope-latin.woff2") format("woff2"); }
+:root { color-scheme: light dark; --canvas: #faf7f2; --card: #ffffff; --ink: #2b2838; --muted: #6f6a7d; --line: rgba(43, 40, 56, 0.1); --field: #f4f0e9; --lavender: #6f5cd6; --peach: #f08a6c; --error: #b42318; }
+@media (prefers-color-scheme: dark) {
+  :root { --canvas: #1b1a24; --card: #24232f; --ink: #ecebf3; --muted: #a9a5b8; --line: rgba(255, 255, 255, 0.1); --field: #1b1a24; --lavender: #a99af0; --error: #ff8a80; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { display: flex; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; background: var(--canvas); color: var(--ink); font: 15px/1.5 Manrope, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.cat { display: block; width: 148px; height: 148px; object-fit: contain; margin-bottom: -4px; }
+.card { width: 100%; max-width: 25rem; padding: 24px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); box-shadow: 0 10px 40px rgba(43, 40, 56, 0.08); }
+h1 { margin: 0 0 6px; font: 500 22px/1.25 Fredoka, system-ui, sans-serif; letter-spacing: -0.01em; }
+p { margin: 0 0 16px; color: var(--muted); }
+p:last-child { margin-bottom: 0; }
+.wrong { color: var(--error); font-weight: 600; }
+label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+input { width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; }
+input:focus { outline: 2px solid var(--lavender); outline-offset: 1px; }
+.go { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 16px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--peach); box-shadow: 0 6px 20px rgba(240, 138, 108, 0.35); color: #2b2838; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.go:focus-visible { outline: 2px solid var(--lavender); outline-offset: 2px; }
+footer { display: flex; align-items: center; gap: 6px; margin-top: 20px; color: var(--muted); font-size: 13px; }
+footer img { width: 18px; height: 18px; }
+footer a { color: var(--lavender); font-weight: 700; text-decoration: none; }
+footer a:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

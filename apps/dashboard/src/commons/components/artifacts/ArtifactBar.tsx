@@ -1,54 +1,121 @@
 /**
- * An artifact's bar, thin, over the page: its name, and what a person does with it. Beside a chat: Desktop/Phone, Edit
- * words, Share, Full screen and Close. Full screen: "← Chat" to the conversation it came from, the same, the way back
- * beside the chat, and, while the page's chat is closed, the button that opens it again (`PageChat`); on a phone what
- * does not fit is behind "⋯". No button changes the page by itself: Share writes its ask in the chat's box, to send.
+ * An artifact's bar, thin, over the page: its name, and what a person does with it, in one order: Preview and Edit (two
+ * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then
+ * Full screen and Close. Full screen:
+ * "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
+ * the button that opens it again (`PageChat`). On a phone the modes, Sources and Share stand in a row of their own under
+ * the name, and the width switch is not drawn: the window is the phone's width. Sources and Share are drawn only where
+ * the page gives them; no button changes the page by itself.
+ *
+ * The bar is one row: its own width decides what its buttons draw (`@container/bar`), not the window's, since a chat
+ * and a panel beside the page take theirs from it. Under 56rem Desktop, Phone, Sources and Share are their icons (a
+ * count stays), under 42rem Preview and Edit too; each keeps its word as its name and its title. Beside a chat the
+ * page's name gives way first, and under the width all icons need the bar wraps and cuts nothing.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Maximize2, MessageCircle, Minimize2, MoreHorizontal, Pencil, Share2, X } from "lucide-react";
+import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
+import { ArtifactFolder } from "./ArtifactFolder";
 import { besideValue, type ArtifactAt } from "./beside";
 
 const PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 const ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
+/** A button's word in a bar too narrow for it: read, not drawn. The modes keep theirs longest. */
+const WORD = "@max-4xl/bar:sr-only";
+const MODE_WORD = "@max-2xl/bar:sr-only";
+/** An icon that stands for a word the bar has no room for. */
+const FOR_WORD = "hidden @max-4xl/bar:block";
 
 export interface BarActions {
   phone: boolean;
   setPhone: (phone: boolean) => void;
-  /** Edit words, or what ends the edit session ("Done", "Discard") while it is open; absent for someone who only reads. */
-  edit?: { label: string; onPress: () => void; disabled?: boolean; editing: boolean; /** Why it waits, said beside it. */ reason?: string };
-  /** Asks the agent to share the page; absent where the page came from no conversation. */
-  share?: () => void;
+  /** Preview and Edit; absent for someone who only reads. */
+  mode?: {
+    editing: boolean;
+    onSelect: (editing: boolean) => void;
+    /** Edit waits, and why: said as its title. */
+    editOff?: string | true;
+    /** Preview waits (changes not saved), and why. */
+    previewOff?: string;
+  };
+  /** The data files behind the page: the panel's button, with how many; absent where the page has none to show. */
+  sources?: { count: number; open: boolean; onPress: () => void };
+  /** Share's panel button, saying how it stands by its links that open: "Share", "Shared · 2". */
+  share?: { live: number; open: boolean; onPress: () => void };
+  /** Its folder in the agent's Workspace: an admin's. */
+  folder?: boolean;
+  /** The page loaded again as its file has it now; `off` is why it waits (words not saved). */
+  reload: { onPress: () => void; off?: string };
+}
+
+/** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
+function Reload({ reload }: Pick<BarActions, "reload">) {
+  return (
+    <button type="button" className={ROUND} onClick={reload.onPress} disabled={Boolean(reload.off)} aria-label="Reload the artifact" title={reload.off ?? "Reload the artifact"} data-artifact-reload>
+      <RotateCw size={14} aria-hidden="true" />
+    </button>
+  );
 }
 
 /** Desktop and Phone, one pressed. */
 function Widths({ phone, setPhone }: Pick<BarActions, "phone" | "setPhone">) {
-  const seg = (on: boolean) => cn("rounded-full px-3 py-1 text-sm font-medium transition-colors", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
+  const seg = (on: boolean) => cn("inline-flex min-h-7 items-center rounded-full px-3 py-1 text-sm font-medium transition-colors", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
   return (
     <div className="flex rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Width">
-      <button type="button" className={seg(!phone)} aria-pressed={!phone} onClick={() => setPhone(false)} data-width="desktop">
-        Desktop
+      <button type="button" className={seg(!phone)} aria-pressed={!phone} onClick={() => setPhone(false)} title="Desktop" data-width="desktop">
+        <Monitor size={16} className={FOR_WORD} aria-hidden="true" />
+        <span className={WORD}>Desktop</span>
       </button>
-      <button type="button" className={seg(phone)} aria-pressed={phone} onClick={() => setPhone(true)} data-width="phone">
-        Phone
+      <button type="button" className={seg(phone)} aria-pressed={phone} onClick={() => setPhone(true)} title="Phone" data-width="phone">
+        <Smartphone size={16} className={FOR_WORD} aria-hidden="true" />
+        <span className={WORD}>Phone</span>
       </button>
     </div>
   );
 }
 
-function Actions({ edit, share }: Pick<BarActions, "edit" | "share">) {
+/** Preview and Edit, one pressed: two modes of the page, not two buttons. */
+function Modes({ mode }: { mode: NonNullable<BarActions["mode"]> }) {
+  const seg = (on: boolean) => cn("inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium transition-colors disabled:opacity-50 sm:min-h-8", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
+  const editWhy = typeof mode.editOff === "string" ? mode.editOff : undefined;
+  return (
+    <div className="flex rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Mode" data-modes>
+      <button type="button" className={seg(!mode.editing)} aria-pressed={!mode.editing} disabled={mode.editing && Boolean(mode.previewOff)} title={(mode.editing && mode.previewOff) || "Preview"} onClick={() => mode.editing && mode.onSelect(false)} data-mode="preview">
+        <Play size={14} aria-hidden="true" />
+        <span className={MODE_WORD}>Preview</span>
+      </button>
+      <button type="button" className={seg(mode.editing)} aria-pressed={mode.editing} disabled={!mode.editing && Boolean(mode.editOff)} title={(!mode.editing && editWhy) || "Edit"} onClick={() => !mode.editing && mode.onSelect(true)} data-mode="edit">
+        <MousePointer2 size={14} aria-hidden="true" />
+        <span className={MODE_WORD}>Edit</span>
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Sources, then Share: the buttons of the panels beside the page. `icons`: their words are read, not drawn, as on a
+ * phone's row, where the modes' words and theirs together wrapped Share to a third row at 390 px.
+ */
+function Panels({ sources, share, icons = false }: Pick<BarActions, "sources" | "share"> & { icons?: boolean }) {
+  const pill = (open: boolean) => cn(PILL, open && "bg-base-300");
+  const word = icons ? "sr-only" : WORD;
   return (
     <>
-      {edit ? (
-        <button type="button" className={PILL} onClick={edit.onPress} disabled={edit.disabled} {...(edit.reason ? { title: edit.reason } : {})} {...(edit.editing ? { "data-edit-done": "" } : { "data-edit": "" })}>
-          {edit.editing ? null : <Pencil size={14} aria-hidden="true" />} {edit.label}
+      {sources ? (
+        <button type="button" className={pill(sources.open)} aria-pressed={sources.open} onClick={sources.onPress} title="Sources" data-sources>
+          <Database size={14} aria-hidden="true" />
+          <span className={word}>{sources.count > 0 ? "Sources · " : "Sources"}</span>
+          {sources.count > 0 ? sources.count : null}
         </button>
       ) : null}
       {share ? (
-        <button type="button" className={PILL} onClick={share} data-share>
-          <Share2 size={14} aria-hidden="true" /> Share
+        <button type="button" className={pill(share.open)} aria-pressed={share.open} onClick={share.onPress} title={share.live > 0 ? "Shared" : "Share"} data-share>
+          <Share2 size={14} aria-hidden="true" />
+          <span className={word}>{share.live > 0 ? "Shared · " : "Share"}</span>
+          {share.live > 0 ? share.live : null}
         </button>
       ) : null}
     </>
@@ -58,15 +125,18 @@ function Actions({ edit, share }: Pick<BarActions, "edit" | "share">) {
 /** The bar beside a chat: the page's name and where it is, and its buttons. */
 export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactAt; title: string; actions: BarActions; from?: string; onClose: () => void }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
-      <div className="mr-auto min-w-0">
+    <div className="@container/bar flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
+      <div className="min-w-0 flex-1 basis-40" data-bar-name>
         <p className="truncate text-sm font-semibold text-base-content">{title}</p>
         <p className="truncate font-mono text-xs text-base-content/65">
           {at.agentId} · {at.path.replace(/\/index\.html$/, "")}
         </p>
       </div>
+      {actions.mode ? <Modes mode={actions.mode} /> : null}
       <Widths phone={actions.phone} setPhone={actions.setPhone} />
-      <Actions edit={actions.edit} share={actions.share} />
+      <Panels sources={actions.sources} share={actions.share} />
+      {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
+      <Reload reload={actions.reload} />
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
       </Link>
@@ -98,7 +168,7 @@ function OpenChat({ who, unseen, onOpen }: ClosedChat) {
 
 /** The bar full screen: back to the chat it came from, the page's name and when it changed, and its buttons. */
 export function FullBar({ at, title, line, actions, from, chat }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat }) {
-  const [more, setMore] = useState(false);
+  const wide = useWide();
   const back = from ? (
     <Link to="/chat/$sessionId" params={{ sessionId: from }} className={PILL} data-to-chat>
       <ArrowLeft size={14} aria-hidden="true" /> Chat
@@ -109,38 +179,39 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
     </button>
   );
   return (
-    <div className="relative flex shrink-0 items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="full">
-      {back}
-      <div className="mr-auto min-w-0">
-        <p className="truncate text-sm font-semibold text-base-content">{title}</p>
-        <p className="truncate text-xs text-base-content/65" data-changed-line>
-          {line}
-        </p>
-      </div>
-      <div className="flex items-center gap-2 max-md:hidden">
-        <Widths phone={actions.phone} setPhone={actions.setPhone} />
-        <Actions edit={actions.edit} share={actions.share} />
-        {from ? (
-          <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
-            <Minimize2 size={14} aria-hidden="true" />
-          </Link>
-        ) : null}
-      </div>
-      {chat ? <OpenChat {...chat} /> : null}
-      <button type="button" className={cn(ROUND, "md:hidden")} aria-expanded={more} aria-label="More" title="Width, Edit words, Share" onClick={() => setMore((was) => !was)} data-more>
-        <MoreHorizontal size={16} aria-hidden="true" />
-      </button>
-      {more ? (
-        <div className="absolute right-3 top-full z-20 mt-1 flex flex-col items-stretch gap-2 rounded-2xl border border-base-content/10 bg-base-100 p-3 shadow-soft md:hidden" data-more-menu>
-          <Widths phone={actions.phone} setPhone={actions.setPhone} />
-          {/* An action closes the menu, the width stays a toggle: left open, the menu stood over the page's top while the
-              agent shared it, and over the words being edited. */}
-          <Actions
-            {...(actions.edit ? { edit: { ...actions.edit, onPress: () => (setMore(false), actions.edit!.onPress()) } } : {})}
-            {...(actions.share ? { share: () => (setMore(false), actions.share!()) } : {})}
-          />
+    <div className="shrink-0 border-b border-base-content/[0.08] bg-base-200" data-artifact-bar="full">
+      <div className="@container/bar flex items-center gap-2 px-3 py-2">
+        {back}
+        <div className="mr-auto min-w-0">
+          <p className="truncate text-sm font-semibold text-base-content">{title}</p>
+          <p className="truncate text-xs text-base-content/65" data-changed-line>
+            {line}
+          </p>
         </div>
-      ) : null}
+        {wide ? (
+          <div className="flex items-center gap-2">
+            {actions.mode ? <Modes mode={actions.mode} /> : null}
+            <Widths phone={actions.phone} setPhone={actions.setPhone} />
+            <Panels sources={actions.sources} share={actions.share} />
+            {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
+            <Reload reload={actions.reload} />
+            {from ? (
+              <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
+                <Minimize2 size={14} aria-hidden="true" />
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {chat ? <OpenChat {...chat} /> : null}
+      </div>
+      {wide ? null : (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
+          {actions.mode ? <Modes mode={actions.mode} /> : null}
+          <Panels sources={actions.sources} share={actions.share} icons />
+          {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
+          <Reload reload={actions.reload} />
+        </div>
+      )}
     </div>
   );
 }

@@ -14,15 +14,19 @@ import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
 
-type BriefPorts = Pick<MissionsDeps, "briefOf" | "goalBriefOf" | "readBrief">;
+type BriefPorts = Pick<MissionsDeps, "briefOf" | "goalBriefOf" | "readBrief" | "readOwnBrief">;
 
-/** Its brief as written, and where: its own `BRIEF.md`, else one its goal names inside its agent's own folder. */
+/**
+ * Its brief as written, and where: its own `BRIEF.md`, read whole at any length, else one its goal names inside its agent's
+ * own folder, which is a file the agent chose and is read to the English check's cap.
+ */
 export function briefOf(deps: BriefPorts, mission: Mission): { path: string; text: string } | null {
-  for (const path of [deps.briefOf?.(mission), deps.goalBriefOf?.(mission)]) {
-    const text = path ? (deps.readBrief?.(path) ?? null) : null;
-    if (path && text !== null) return { path, text };
-  }
-  return null;
+  const own = deps.briefOf?.(mission);
+  const ownText = own ? (deps.readOwnBrief?.(own) ?? null) : null;
+  if (own && ownText !== null) return { path: own, text: ownText };
+  const named = deps.goalBriefOf?.(mission);
+  const namedText = named ? (deps.readBrief?.(named) ?? null) : null;
+  return named && namedText !== null ? { path: named, text: namedText } : null;
 }
 
 /** Its brief as `BRIEF.md` into its chat; where the chat could not take it, said so, with where it is read instead. */

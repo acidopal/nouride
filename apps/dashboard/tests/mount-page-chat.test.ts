@@ -151,25 +151,30 @@ describe("its states", () => {
     expect(after).toBe("floating");
   });
 
-  test("while words are edited it stands minimized, out of their way, and comes back after; closed, it stays closed", async () => {
+  test("editing leaves it as the person had it: floating stays floating, and closed stays closed", async () => {
     answer({ ...AT_REST, "/artifacts/ids": ok({ ok: true, given: 4, note: "4", plain: "" }) });
+    const record = recordPosts({ "/artifacts/edit-view": ok({ src: "/api/control/preview/artifact/edit?x=1" }) });
     const seen: string[] = [];
-    await renderPage(FULL, async () => {
-      await floating();
-      await eventually(() => dom.document.querySelector("[data-edit]:not([disabled])") !== null, 3_000, "Edit words");
-      press("[data-edit]");
-      await eventually(() => shownAs() === "minimized", 2_000, "minimized while editing");
-      seen.push(shownAs());
-      press("[data-edit-done]");
-      await eventually(() => shownAs() === "floating", 2_000, "back after");
-      seen.push(shownAs());
-      press("[data-page-chat-close]");
-      await eventually(() => chatButton() !== null, 2_000, "closed");
-      press("[data-edit]");
-      await eventually(() => dom.document.querySelector("[data-edit-done]") !== null, 2_000, "editing");
-      seen.push(shownAs());
-    });
-    expect(seen).toEqual(["minimized", "floating", "none"]);
+    try {
+      await renderPage(FULL, async () => {
+        await floating();
+        await eventually(() => dom.document.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
+        press('[data-mode="edit"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "editing");
+        seen.push(shownAs());
+        press('[data-mode="preview"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 2_000, "Preview again");
+        seen.push(shownAs());
+        press("[data-page-chat-close]");
+        await eventually(() => chatButton() !== null, 2_000, "closed");
+        press('[data-mode="edit"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "editing again");
+        seen.push(shownAs());
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual(["floating", "floating", "none"]);
   });
 });
 
@@ -260,6 +265,41 @@ describe("minimized", () => {
     expect(seen.sent).toEqual(["merahin ses_1"]);
     expect(seen.working).toStartWith("Nouva is at work · ");
     expect(seen.code).toBe("#e3170a");
+  });
+
+  test("a side question answered beside the turn at work does not take the line from it", async () => {
+    keep("nouride-page-chat", "minimized");
+    const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
+    const atWork = (extra: Record<string, unknown>) => ok({ ...live, turn: { ...live.turn, id: "turn_work", status: "running", startedAt: Date.now(), prompt: "merahin" }, ...extra });
+    answer({ ...AT_REST, "/sessions/ses_1/live": atWork({}), "/sessions/ses_1/turns": ok(transcript) });
+    const line = () => dom.document.querySelector("[data-page-chat-line]") as unknown as HTMLElement | null;
+    // What the page asked for, by path: the history read again is the proof that the answer was fetched before the line is looked at.
+    const asked: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(new URL(String(input), "http://localhost").pathname);
+      return realFetch(input, init);
+    }) as typeof fetch;
+    const seen = { line: "", answer: "none" };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        const note = { ...transcript.turns[0], id: "turn_note", prompt: "/btw how long is left?", reply: "btw: ten minutes", startedAt: Date.now() + 500, endedAt: Date.now() + 500 };
+        const reads = () => asked.filter((path) => path.endsWith("/sessions/ses_1/turns")).length;
+        const polls = () => asked.filter((path) => path.endsWith("/sessions/ses_1/live")).length;
+        const before = reads();
+        // The daemon's two answers: the live read stays on the turn at work and names the finished one; the history has it.
+        answer({ ...AT_REST, "/sessions/ses_1/live": atWork({ newer: "turn_note" }), "/sessions/ses_1/turns": ok({ ...transcript, turns: [...transcript.turns, note] }) });
+        await eventually(() => reads() > before, 3_000, "the history read again");
+        const polled = polls();
+        await eventually(() => polls() > polled + 1, 3_000, "the turn at work asked about after it");
+        seen.line = line()?.getAttribute("data-page-chat-line") ?? "none";
+        seen.answer = line()?.querySelector("[data-page-chat-reply]")?.textContent ?? "none";
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen).toEqual({ line: "working", answer: "none" });
   });
 
   test("on a phone its field says what it is for in words short enough to fit between its buttons", async () => {

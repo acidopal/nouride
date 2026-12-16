@@ -182,7 +182,7 @@ const mathInline: TokenizerAndRendererExtension = {
   level: "inline",
   start: (src) => src.search(/\$|\\\(/),
   tokenizer(src) {
-    const found = /^\$\$([^$\n]+?)\$\$/.exec(src) ?? /^\\\((.+?)\\\)/.exec(src) ?? /^\$(?=[^\s$])([^$\n`]*?[^\s$\\])\$(?!\d)/.exec(src);
+    const found = /^\$\$([^$\n]+?)\$\$/.exec(src) ?? /^\\\((.+?)\\\)/.exec(src) ?? /^\$(?=[^\s$])([^$\n`]*?[^\s$\\`])\$(?!\d)/.exec(src);
     if (!found) return undefined;
     const token: MathInline = { type: "mathInline", raw: found[0], text: found[1]! };
     return token;

@@ -470,6 +470,8 @@ export class Pipeline {
   onToldRead(...args: Parameters<TurnControl["onToldRead"]>) { return this.control.onToldRead(...args); }
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
   waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }
+  /** A side question is being answered in this conversation now (`SideQuestions.answeringIn`). */
+  asideIn(sessionId: string): boolean { return this.sideQuestions.answeringIn(sessionId); }
   findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }
   stopWaited(...args: Parameters<TurnControl["stopWaited"]>) { return this.control.stopWaited(...args); }
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }

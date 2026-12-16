@@ -65,6 +65,12 @@ export function isSideAnswer(text: string): boolean {
 }
 
 /**
+ * The question's own mark. Without it the question followed the conversation as one more line of it: a small model read
+ * a long /btw after a conversation as a request with no question, and answered the conversation.
+ */
+const QUESTION = "[The side question, the one to answer:]";
+
+/**
  * What the side turn is asked: who it is answering as and what it may do, the conversation, the work in flight, what
  * was sent with the question, and the question. Its rule is the owner's (2026-11-05): itself and in their language, a
  * question answered, a request to do something sent to the chat in its own words.
@@ -91,6 +97,7 @@ export function sideQuestionMessage(question: string, conversation: string, step
         ]
       : []),
     "",
+    QUESTION,
     question,
   ].join("\n");
 }
@@ -133,6 +140,8 @@ export const SIDE_SAYS = {
 export class SideQuestions {
   /** The chats a side question is being answered in now, `gatewayId:chatId`. */
   private readonly answering = new Set<string>();
+  /** The conversations those are, by session id: what a conversation's live read is asked (`answeringIn`). */
+  private readonly conversations = new Set<string>();
   /** What reads the files sent with one, and keeps none of them (`side-files.ts`). */
   private readonly sent: SideFiles;
 
@@ -148,6 +157,8 @@ export class SideQuestions {
     const chat = `${envelope.gatewayId}:${envelope.chatId}`;
     if (this.answering.has(chat)) return SIDE_SAYS.busy;
     this.answering.add(chat);
+    const conversation = sessionIdFor({ agentId: agent.config.id, gatewayId: envelope.gatewayId, chatId: envelope.chatId });
+    this.conversations.add(conversation);
     const startedAt = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort("a side question's minute is up"), this.ctx.deps.sideQuestionMs ?? SIDE_MS);
@@ -158,11 +169,11 @@ export class SideQuestions {
       const sent = this.sent.take(agent, envelope, question.trim(), controller.signal);
       discard = sent.discard;
       const files = await withinTheMinute(sent.read, controller.signal);
-      const conversation = conversationSoFar(this.ctx.deps.sessions.load(key).messages, CONVERSATION_BUDGET);
+      const soFar = conversationSoFar(this.ctx.deps.sessions.load(key).messages, CONVERSATION_BUDGET);
       const steps = workInFlight(this.ctx.deps, agent.config.id, envelope.gatewayId, envelope.chatId);
       const lines = (text: string) => (text ? text.split("\n").length : 0);
-      log.info("side question asked", { agent_id: agent.config.id, chat_id: envelope.chatId, conversation: lines(conversation), steps: lines(steps), files: files.names.length, pictures: files.pictures.length });
-      const sessionId = childSessionId(sessionIdFor(key), "btw");
+      log.info("side question asked", { agent_id: agent.config.id, chat_id: envelope.chatId, conversation: lines(soFar), steps: lines(steps), files: files.names.length, pictures: files.pictures.length });
+      const sessionId = childSessionId(conversation, "btw");
       const workspace = this.ctx.workspaceFor(agent.config.id);
       const result = await withinTheMinute(this.executor(agent, sessionId).run({
         signal: controller.signal,
@@ -177,7 +188,7 @@ export class SideQuestions {
         // in the CLI, and an agent's own history holds every tool result, most of a long session, for an aside.
         history: [],
         // Parts where a picture is shown beside the question, a string otherwise, as a turn's message is.
-        userMessage: { role: "user", content: composeContent(sideQuestionMessage(question.trim(), conversation, steps, files), files.pictures), timestamp: Date.now() },
+        userMessage: { role: "user", content: composeContent(sideQuestionMessage(question.trim(), soFar, steps, files), files.pictures), timestamp: Date.now() },
         workspaceDir: workspace.shared,
         privateDir: workspace.own,
         readOnlyRoots: this.ctx.readOnlyRoots(agent, sessionId),
@@ -209,8 +220,18 @@ export class SideQuestions {
     } finally {
       clearTimeout(timer);
       this.answering.delete(chat);
+      this.conversations.delete(conversation);
       discard();
     }
+  }
+
+  /**
+   * Whether a side question is being answered in this conversation now. Its answer is a turn record only once it is
+   * there, up to a minute after it was asked: until then nothing else says the daemon took the question and is at it,
+   * and a page that sent it and waits for a turn to start read that as nothing started.
+   */
+  answeringIn(sessionId: string): boolean {
+    return this.conversations.has(sessionId);
   }
 
   /** The agent's own model, as its helpers run on it, metered as a side question in its own session. */

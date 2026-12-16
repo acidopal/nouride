@@ -467,8 +467,14 @@ export class UserStore {
    * The dashboard offers no Sign out in such a session: the app that holds the token trades it again at once.
    */
   session(token: string): { user: UserRecord; device: boolean } | null {
-    if (!token) return null;
-    const hash = sha256Text(token);
+    return token ? this.sessionByHash(sha256Text(token)) : null;
+  }
+
+  /**
+   * The same, by the hash a session's row is kept under: what a request opens and leaves open (an artifact's folder)
+   * asks later whether its session still stands, without keeping the token.
+   */
+  sessionByHash(hash: string): { user: UserRecord; device: boolean } | null {
     const row = this.options.db
       .prepare<{ user_id: string; expires_at: number; device_id: string | null }>(
         "SELECT user_id, expires_at, device_id FROM user_sessions WHERE token_hash = ?",

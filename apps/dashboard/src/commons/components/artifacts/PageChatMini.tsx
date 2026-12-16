@@ -17,8 +17,10 @@ import { formatElapsed, newestStep } from "@/commons/lib/steps";
 const ROUND = "btn btn-ghost btn-circle btn-sm min-h-11 min-w-11 shrink-0 text-base-content/65 hover:text-base-content sm:min-h-9 sm:min-w-9";
 const LINE = "pointer-events-auto flex w-full items-start gap-2 rounded-2xl border border-base-content/10 bg-base-100/95 px-3 py-2 text-sm shadow-soft";
 
-/** The conversation's newest turn, finished or at work. */
+/** The conversation's turn at work, else its newest: an answer recorded beside a turn at work (a side question's) is not what the agent is doing. */
 function newestTurn(conversation: Conversation): ChatTurn | undefined {
+  const atWork = conversation.liveTurns.find((turn) => turn.status === "running");
+  if (atWork) return atWork;
   return [...conversation.turns, ...conversation.liveTurns].reduce<ChatTurn | undefined>((newest, turn) => (!newest || turn.startedAt >= newest.startedAt ? turn : newest), undefined);
 }
 

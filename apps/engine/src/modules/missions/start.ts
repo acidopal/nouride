@@ -113,15 +113,12 @@ export function titleRefusal(title: string | undefined, byAgent: boolean): strin
   return null;
 }
 
-/** A brief is a page or two — read every turn, and written whole where it is given in a call (0.8.11). */
-const BRIEF_MAX = 20_000;
-
 /**
- * Why a draft's brief cannot be kept as it is, or null (0.8.11, `drafts.ts`): read every turn and by the reviewer, so an
- * agent's is held to English as its goal is, and bounded. A person's is theirs.
+ * Why a draft's brief cannot be kept as it is, or null (`drafts.ts`): read every turn, so an agent's is held to English
+ * as its goal is. Its length is not held: it is a file in the mission's folder, which each turn is told the path of. A
+ * person's is theirs.
  */
 export function briefRefusal(text: string, byAgent: boolean): string | null {
-  if (text.length > BRIEF_MAX) return `Keep the brief under ${BRIEF_MAX} characters.`;
   if (byAgent && !workTextIsEnglish(text)) return writeWorkInEnglish("The brief");
   return null;
 }

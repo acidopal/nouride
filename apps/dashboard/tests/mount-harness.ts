@@ -159,6 +159,12 @@ export const RESPONSES: Record<string, unknown> = {
     parts: { config: { files: 3, bytes: 4096 }, agents: { files: 12, bytes: 20_480 }, memory: { files: 40, bytes: 204_800 }, attachments: { files: 2, bytes: 1024 } },
     database: 5 * 1024 * 1024, folders: { files: 310, bytes: 80 * 1024 * 1024 }, bytes: 5 * 1024 * 1024 + 230_400, secrets: 4, freeBytes: 20 * 1024 ** 3,
   },
+  /**
+   * Hand-written: an artifact's guest links. What a link would carry is the files of a folder on this machine, and a
+   * link is a row the daemon made; the route's own answer is the engine's `tests/web/artifact-share.test.ts`. A page
+   * with no link yet, on a server with no public address.
+   */
+  "/artifacts/shares": { publicUrl: null, days: [1, 7, 14], goes: { files: [{ path: "index.html", bytes: 2048 }], bytes: 2048, left: [] }, links: [] },
   "/update": {
     supported: true,
     install: { version: "0.7.9", edition: "basic", installDir: "/opt/nouride", supervisor: "systemd", compiled: true, platform: "linux", arch: "x64", musl: false },
@@ -273,6 +279,25 @@ const EMPTY: Record<string, unknown> = {
 };
 
 /** Per-test answers that win over `RESPONSES`, cleared after every test. */
+/** What the daemon answers 404 for where the thing asked is not there, unless a test says it is: a page that names no sources. */
+const NOT_THERE: Record<string, { error: string; plain: string }> = {
+  "/artifacts/sources": { error: "no sources", plain: "This artifact names no sources." },
+};
+
+/**
+ * Hand-written: the address Preview's frame loads (`POST /artifacts/view`). A new one at each ask, as the daemon makes
+ * it, ending in the page asked for, so a test can tell a frame loaded again from one left as it was. The route's own
+ * answer is the engine's `tests/web/artifacts.test.ts`.
+ */
+let views = 0;
+function viewAddress(init: RequestInit): { src: string } {
+  const { path } = JSON.parse(String(init.body)) as { path: string };
+  views += 1;
+  return { src: `/artifact/${views.toString(16).padStart(64, "0")}/${path.slice(path.lastIndexOf("/") + 1)}` };
+}
+/** What a page asked Preview's frame address with, oldest first, from the POSTs a test recorded. */
+export const viewsAsked = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body as { agent: string; path: string; channel: string });
+
 /** `hold`: never answered — the page as it is while a request is on its way. */
 /** `type`: an answer that is a file, its `body` sent as it is under that type, where every other is JSON. */
 export const overrides: Record<string, { status: number; body: unknown; hold?: boolean; type?: string }> = {};
@@ -406,6 +431,9 @@ function install(): void {
         }),
       );
     }
+    if (bare === "/artifacts/view") return Promise.resolve(new Response(JSON.stringify(viewAddress(init as RequestInit)), { status: 200, headers: { "content-type": "application/json" } }));
+    const absent = NOT_THERE[bare];
+    if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
     const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);
     return Promise.resolve(
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),

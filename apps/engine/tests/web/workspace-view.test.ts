@@ -103,7 +103,7 @@ describe("shared and private, as the agent is told them", () => {
     const nouride = { name: "nouride", description: "", parameters: { type: "object", properties: {} } };
     const both = { dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] };
     expect(promptWith(both, [nouride] as never)).toContain(
-      `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in\n  ${OWN}/artifacts/<name>/index.html from its first line, made by its skill where you have one. Ask\n  nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.\n`,
+      `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a\n  report) is a page in ${OWN}/artifacts/<name>/index.html from its first line, made by the \`artifacts\`\n  skill and its kind's where you have them. A related ask continues that artifact. Ask\n  nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.\n`,
     );
     // Said for the chat it is: told "elsewhere (your message's header names the platform)", an agent whose messages
     // carry no header took a Telegram group for the dashboard, sent no picture of a mockup, and said a card was there.

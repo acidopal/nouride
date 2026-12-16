@@ -13,6 +13,7 @@ import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
+import { askText, type ChatAsks } from "@/commons/lib/chat-draft";
 import { Composer } from "./Composer";
 import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
@@ -37,6 +38,7 @@ export function ConversationComposer({
   untaggedHint,
   attachments,
   conversation,
+  asks,
   onSend,
 }: {
   handleRef: RefObject<ConversationComposerHandle | null>;
@@ -50,6 +52,8 @@ export function ConversationComposer({
   untaggedHint?: string | undefined;
   attachments: ReturnType<typeof useAttachments>;
   conversation: Pick<ConversationState, "error" | "liveTurns" | "session" | "stop">;
+  /** Elements picked on a page: they go with the next message, as a list after what is typed, and are gone once it is sent. */
+  asks: ChatAsks | undefined;
   onSend: (text: string, ready: ReturnType<typeof useAttachments>["ready"]) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -91,11 +95,12 @@ export function ConversationComposer({
   });
 
   const canSend =
-    writable && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0);
+    writable && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
 
   const submit = () => {
     if (!canSend) return;
-    onSend(input.trim(), attachments.ready);
+    onSend(asks && asks.rows.length > 0 ? askText(asks.rows, input) : input.trim(), attachments.ready);
+    asks?.clear();
     setInput("");
     attachments.clear();
     if (textareaRef.current) textareaRef.current.style.height = "auto";
@@ -115,6 +120,7 @@ export function ConversationComposer({
       {...(room ? { untaggedHint } : {})}
       attachments={attachments}
       conversation={conversation}
+      asks={asks}
       slash={slash}
       mention={mention}
     />

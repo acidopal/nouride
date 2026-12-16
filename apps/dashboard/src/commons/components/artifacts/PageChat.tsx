@@ -28,12 +28,13 @@ import { MoveGrip } from "@/commons/components/floating-chat/MoveGrip";
 import { SHEET_GRAB, Sheet } from "@/commons/components/ui/Sheet";
 import { useChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useLaptop, useWide } from "@/commons/hooks/use-wide";
-import { useChatDraft } from "@/commons/lib/chat-draft";
+import { useChatAsks } from "@/commons/lib/chat-draft";
 import { cn } from "@/commons/lib/utils";
 import { PageChatMini } from "./PageChatMini";
 import { SideDivider } from "./SideDivider";
 import { sideWidthStyle, useSideWidth } from "./side-width";
 import type { PageChatState } from "./use-page-chat";
+import type { ChatFoot } from "./use-chat-covers";
 
 /** The panel's width floating, and the field's minimized, as CSS: for where the place puts its left edge. */
 const PANEL_WIDTH = "min(36rem, 100vw - 2rem)";
@@ -43,22 +44,36 @@ const PHONE_FOOT = "fixed inset-x-0 bottom-0 z-30";
 /**
  * On a phone, what is said in the corner (a mission's notice) stands above the chat at the page's foot, never on it: by
  * its height, as a bar that saves lifts it (`--toast-lift`). Notices covered the panel's send button and its Minimize.
+ * The page under the chat is told where it stands (`onCovers`, null once the chat no longer stands there): what it
+ * draws at its own foot was under the chat too. From a tablet's width the chat is a card moved along the foot: the page
+ * is told the card's place (`card`), measured again when it is moved (`moved`), and no notice is lifted.
  */
-function useLiftsToasts(at: RefObject<HTMLElement | null>, active: boolean): void {
+function useAtFoot(at: RefObject<HTMLElement | null>, active: boolean, card: boolean, moved: unknown, onCovers: (foot: ChatFoot | null) => void): void {
   useEffect(() => {
     if (!active) return;
-    const lift = () => document.documentElement.style.setProperty("--toast-lift", `${(at.current?.offsetHeight ?? 0) + 12}px`);
+    const lift = () => {
+      if (!at.current) return;
+      if (card) {
+        const box = at.current.getBoundingClientRect();
+        onCovers({ height: Math.max(0, window.innerHeight - box.top), left: box.left, right: box.right, card: true });
+        return;
+      }
+      const height = at.current.offsetHeight;
+      document.documentElement.style.setProperty("--toast-lift", `${height + 12}px`);
+      onCovers({ height, left: 0, right: window.innerWidth, card: false });
+    };
     lift();
     const watch = typeof ResizeObserver === "undefined" || !at.current ? null : new ResizeObserver(lift);
     if (at.current) watch?.observe(at.current);
     return () => {
       watch?.disconnect();
-      document.documentElement.style.removeProperty("--toast-lift");
+      if (!card) document.documentElement.style.removeProperty("--toast-lift");
+      onCovers(null);
     };
-  }, [active, at]);
+  }, [active, at, card, moved, onCovers]);
 }
 
-export function PageChat({ from, agentId, who, title, shown, onState }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void }) {
+export function PageChat({ from, agentId, who, title, shown, onState, onCovers }: { from: string; agentId: string; who: string; title: string; shown: PageChatState; onState: (next: PageChatState) => void; onCovers: (foot: ChatFoot | null) => void }) {
   const router = useRouter();
   const chat = useChatAgents();
   const foot = useFootPlace();
@@ -68,10 +83,10 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   const laptop = useLaptop();
   const panel = useRef<HTMLElement>(null);
   const mini = useRef<HTMLDivElement>(null);
-  useLiftsToasts(panel, shown === "floating" && !wide);
-  useLiftsToasts(mini, shown === "minimized" && !wide);
-  /** What Share put in this conversation's box (`chat-draft.ts`). */
-  const draft = useChatDraft(from);
+  useAtFoot(panel, shown === "floating", wide, foot.place, onCovers);
+  useAtFoot(mini, shown === "minimized", wide, foot.place, onCovers);
+  /** The elements picked on the page for this conversation's next message (`chat-draft.ts`). */
+  const asks = useChatAsks(from);
   /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */
   const box = useRef("");
   const page = (): OpenPage => ({ path: `${router.basepath.replace(/\/+$/, "")}${router.state.location.pathname}${router.state.location.searchStr}`, title });
@@ -102,7 +117,7 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
       readAs={`agent:${agentId}`}
       narrow
       box={box}
-      draft={draft}
+      asks={asks}
       onSession={() => {}}
       page={page}
       header={(now) => <Head now={now} look={chat.looks.get(now.agentId)} expanded={!floating} grip={floating ? grip : undefined} grab={!floating && !laptop} onState={onState} />}

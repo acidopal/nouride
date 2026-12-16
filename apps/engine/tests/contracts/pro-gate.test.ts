@@ -73,7 +73,7 @@ describe("ci.yml", () => {
 
   test("the Pro half is `bun run test:pro`: the Pro tree's tests and the ones scripts/pro-half.ts picks, run as the suite is", () => {
     const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
-    expect(scripts["test:pro"]).toBe("bun run scripts/pro-half.ts bun run scripts/test-run.ts bun test --isolate --timeout=30000");
+    expect(scripts["test:pro"]).toBe("bun run scripts/pro-half.ts bun run scripts/test-run.ts bun test --isolate --only-failures --timeout=30000");
   });
 
   test("a missing token fails the job rather than skipping it", () => {

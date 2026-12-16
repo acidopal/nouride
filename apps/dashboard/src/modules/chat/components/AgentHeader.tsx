@@ -1,8 +1,8 @@
 /**
  * The bar over a conversation with one agent: its cat, its name, what it is doing now, the model and effort this
- * conversation is answered with (`ChatChoice`), its History, a new chat with it, and a menu with what is done to this
- * conversation as a whole. On a phone a way back to the list comes first, and the
- * buttons keep their icons only, each a finger's size and named for whoever cannot see it.
+ * conversation is answered with (`ChatChoice`) and the artifacts it made (`ChatArtifacts`), its History, a new chat with
+ * it, and a menu with what is done to this conversation as a whole. On a phone a way back to the list comes first, and
+ * the buttons keep their icons only, each a finger's size and named for whoever cannot see it.
  *
  * A private chat on a chat app says where it lives and that it is read here, in the words beside the name.
  */
@@ -18,7 +18,7 @@ import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { DELETE_CONVERSATION } from "../lib/history";
-import { ActivePageItems } from "./ActivePage";
+import { ChatArtifacts } from "./ChatArtifacts";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { LimitRing } from "@/commons/components/chat/LimitRing";
 
@@ -127,6 +127,7 @@ export function AgentHeader({
       </div>
 
       {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
+      {sessionId ? <ChatArtifacts sessionId={sessionId} agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} wordClassName={NARROW_HIDDEN} /> : null}
       {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
       <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
         <History size={17} aria-hidden="true" />
@@ -148,7 +149,6 @@ export function AgentHeader({
         >
           {(close) => (
             <>
-              {sessionId ? <ActivePageItems sessionId={sessionId} agentId={agentId} close={close} /> : null}
               {notes ? (
                 <li>
                   <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); notes.toggle(); }}>

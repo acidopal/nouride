@@ -11,7 +11,7 @@ Reopens what it wrote and checks every sheet's row count and column totals again
                           [--dates-in dayfirst|monthfirst] [--force]
 
 Each table is read as profile.py reads it (CSV/TSV/JSON/XLSX; best is a CSV from clean.py). A sheet name is at most
-31 characters, without : \\ / ? * [ ]. To CHANGE an existing workbook use the document-authoring skill's xlsx_edit.py,
+31 characters, without : \\ / ? * [ ]. To CHANGE an existing workbook use xlsx_edit.py beside this script,
 not this - this only writes new files and refuses to overwrite one without --force.
 
 Number formats are Excel's own (#,##0 and #,##0.00): Excel shows them with the separators of the computer that opens
@@ -75,7 +75,7 @@ def main(argv) -> int:
             raise Stop(1, f"{p} is both a source and the output")
     if os.path.exists(a.out) and not a.force:
         raise Stop(1, f"{a.out} exists. This writes new workbooks only: choose another name, or --force to replace it. "
-                      "To change a workbook, use the document-authoring skill's xlsx_edit.py")
+                      "To change a workbook, use xlsx_edit.py beside this script")
     try:
         import openpyxl
         from openpyxl.chart import BarChart, LineChart, Reference

@@ -71,7 +71,7 @@ copies, read by one test that keeps it parsing. Grouping them says only that nei
 
 A skill is a directory holding `SKILL.md`. Three scopes load them at runtime, and the two directories
 named `skills` in the tree above are for **different audiences** — worth stating plainly, because a
-skill under `.agents/skills/` and `content/skills/document-authoring` look identical and are not.
+skill under `.agents/skills/` and `content/skills/documents` look identical and are not.
 
 | Scope | Where | Who it is for | Default |
 |---|---|---|---|
@@ -93,7 +93,7 @@ of it, and a pack carries **only exceptions** in `agents/<id>/skills.toml`:
 
 ```toml
 [skills]
-document-authoring = false      # off for this agent, on for the others
+documents = false      # off for this agent, on for the others
 ```
 
 **Default-on, and the switch is a map of decisions.** An opt-in list has to be rewritten in full on

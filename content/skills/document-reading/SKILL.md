@@ -39,7 +39,7 @@ what to install when they are missing. It never prints a traceback. Exit codes: 
 | the formulas, not their values | `extract ... --formulas` |
 | Word tracked changes marked, not accepted | `extract ... --changes` |
 | some pages of a PDF | `extract FILE --pages 3-5` |
-| to change a workbook | `inspect` it first, then the `document-authoring` skill's `xlsx_edit.py` |
+| to change a workbook | `inspect` it first, then the `data-sheets` skill's `xlsx_edit.py` |
 
 **Always `inspect` first.** It decides the type from the bytes, not the name, and says what to watch for. For a
 workbook it gives each sheet's real used range (not Excel's padded one), the header row, merged cells, formulas
@@ -89,7 +89,7 @@ scp 'laptop:C:/Users/Sam/Documents/Report.xlsx' "$TMPDIR/Report.xlsx"   # forwar
 python3 DOC inspect "$TMPDIR/Report.xlsx"
 ```
 
-To put an edited copy back, see the `document-authoring` skill: it checks the file is not open first, and compares
+To put an edited copy back, see the `data-sheets` skill's `references/workbook-edit.md`: it checks the file is not open first, and compares
 size and SHA-256 on the far side before anything is called done. A copy here works the same way the other
 direction: `wc -c` and `sha256sum` (macOS `shasum -a 256`) on the local copy against the far side's
 (`(Get-Item P).Length` and `Get-FileHash -Algorithm SHA256 P` on Windows) say the bytes you read are the bytes

@@ -18,7 +18,7 @@ const COMPONENT = (what: string): string => `${what}: its state, its handlers an
 
 export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/commons/components/chat/Composer.tsx": { Composer: { lines: 174, why: COMPONENT("everything below the transcript: the box, two menus, files, send") } },
-  "apps/dashboard/src/commons/components/chat/Conversation.tsx": { Conversation: { lines: 159, why: COMPONENT("one conversation, wherever drawn: data, scroll, send, choices") } },
+  "apps/dashboard/src/commons/components/chat/Conversation.tsx": { Conversation: { lines: 160, why: COMPONENT("one conversation: data, scroll, send, choices, picked elements") } },
   "apps/dashboard/src/commons/components/mcp/McpServerForm.tsx": { McpServerForm: { lines: 267, why: COMPONENT("the form that adds or edits one MCP server, by hand or from the catalog") } },
   "apps/dashboard/src/commons/components/ui/Combobox.tsx": { Combobox: { lines: 221, why: "a text field that suggests: the typed text, the filtered list, the whole list on a press, the keys and a row picked, over one open state; its list closes when its field scrolls out of sight (0.8.45)" } },
   "apps/dashboard/src/commons/components/ui/NotesModal.tsx": { NotesModal: { lines: 156, why: COMPONENT("the one dialog for notes, to read and to edit") } },
@@ -36,7 +36,7 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/modules/setup/index.page.tsx": { KeyForm: { lines: 164, why: COMPONENT("setup's form for a provider's key, with where a key comes from") } },
   "apps/dashboard/src/modules/users/index.page.tsx": { UsersPage: { lines: 213, why: COMPONENT("the dashboard's users, and the devices that stay signed in") } },
   "apps/dashboard/src/modules/web-search/index.page.tsx": { WebSearchPage: { lines: 172, why: COMPONENT("the web search settings: five services, and the key name each one keeps") } },
-  "apps/engine/src/boot/control-plane.ts": { startControlPlane: { lines: 276, why: "boot's wiring of the control API and the dashboard: every port their routes take (the two catalogs, the agents' users and folders, an open agent's count among them), in the order they need each other" } },
+  "apps/engine/src/boot/control-plane.ts": { startControlPlane: { lines: 279, why: "boot's wiring of the control API and the dashboard: every port their routes take (the catalogs, the agents' users and folders, an open agent's count, guest links among them), in the order they need" } },
   "apps/engine/src/boot/memory-pass.ts": { startMemoryPass: { lines: 157, why: "the nightly memory pass wired at boot: its clock, its model and its budget, and the run its timer starts; a line: the weekly tidy of tags goes before the embedding that follows a run" } },
   "apps/engine/src/boot/missions.ts": { buildMissions: { lines: 286, why: "boot's wiring of the missions: the service and every port it takes (its slots' machine, an agent's row, name, a draft's notice, what commands and CLI left, learning, a file, its model and effort)" } },
   "apps/cli/src/run.ts": { runCli: { lines: 159, why: "the dispatch from a command's name to its module, one case each in `nouride help`'s order (the help check reads them); the commands of one kind in a function of their own is the seam" } },

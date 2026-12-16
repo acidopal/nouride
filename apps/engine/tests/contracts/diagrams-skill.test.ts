@@ -39,7 +39,7 @@ describe("the skill", () => {
     expect(skill).toContain("**Every diagram made for a person is a page on the dashboard (an artifact) from its first line**: `artifacts/<name>/index.html` in your own folder, the picture in it as inline SVG.");
     expect(skill).toContain("Ask nothing before the first one: what the request leaves open you choose, and say what in a line.");
     expect(skill).toContain(`echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\\n' ' ')"`);
-    expect(skill).toContain("the one you make gets a name apart from them");
+    expect(skill).toContain("a new one gets a name apart from them");
     expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
     expect(skill).toContain("go in a folder of your own **outside the page's folder** (`$TMPDIR/<name>`): that folder is what a Share serves, and both scripts refuse to write there.");
     expect(skill).toContain("No mermaid, no chart or diagram library, no script in the page, no online renderer, and never SVG coordinates written by hand");

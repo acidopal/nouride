@@ -413,24 +413,59 @@ ask it to look.
 
 ### An artifact's page
 
-An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'
-convention (0.8.64). Its page on the dashboard, `/dashboard/artifacts/<agent>/<path>`, shows it in the same sandboxed
-frame as any preview, at a desktop's width or a phone's (390 px) by a switch. Pictures beside it (`logo.png`) are put
-into the page; nothing else it names is fetched.
+An artifact is a folder an agent writes in its own folder: `artifacts/<name>/index.html` is its first page, and its
+other pages, scripts, libraries (`lib/`), pictures and data files (`data/`) sit beside it. Its page on the dashboard,
+`/dashboard/artifacts/<agent>/<path>`, shows it in a sandboxed frame, at a desktop's width or a phone's (390 px) by a
+switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, **Sources**, **Share**,
+its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and close. Reload
+loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and it waits
+while words of yours are not saved.
 
-**Edit** makes its words editable in place: press a heading, a paragraph, a price, a button's label, and type. An SVG
-chart's label opens a small box over it. Only words change: never a tag, a picture, a link or the layout, and the page's
-own scripts do not run while it is edited. **Save** writes the new words into the file as the agent, keeping the rest
-of it byte for byte, and adds a line per change to `changes.jsonl` beside it (who, when, the words before and after),
-which the agent reads before it changes the page again. If the agent changed the same words meanwhile, nothing is saved
-and the page shows what it says now, with your words beside it. A figure an agent's script computed says so before you
-change it: the change is to the page's words, not the data. Words that hold a stored secret are hidden and not editable.
+**Preview** and **Edit** are two modes of the same page, and it opens in Preview. Someone who may only read has no
+Edit. Preview runs the page: its scripts run, and its links to other pages of its folder work.
 
-A conversation keeps one **active artifact**: the page the agent last wrote there, or linked with `nouride artifact
-link`, or the one you picked. The chat shows it under its header (**Active artifact: menu**, with **Open**, and a menu
-to switch to another of the agent's pages or clear it), and the agent is told it with each message, so "change the
-headline" needs no file named. Other chat apps have no such line: `/status` names it. A page deleted or moved is
-dropped from the conversation by itself.
+**Edit** shows the same screen Preview was left on, with the page's own scripts off, so nothing moves while you work.
+It waits while the agent is still working on the page in its conversation, and the button says so. Point at an element,
+or press it on a phone, and a small bar names it and offers two things. It names the element by the label the agent gave
+it (`data-label`, which the agent puts on each card, chart, table and part of a chart), else by its tag, and says what
+it is in. A press anywhere outside the page puts the bar away.
+
+- **Ask** adds the element to a list over the chat's box, with a note for it ("What should change here?"). Nothing is
+  sent yet: the elements stay in the list, numbered like the pins on the page, until you send the message, and then
+  they go to the agent together as one message with whatever you typed in the box. The list is kept in this browser for
+  that conversation.
+- **Edit words** makes the element's text editable in place: type. An SVG chart's label opens a small box over it. Only
+  words change: never a tag, a picture, a link or the layout. An element whose words are not the file's (a script writes
+  them, or they are kept secret) has no **Edit words**, and says to use **Ask** instead.
+
+**Save** and **Discard** appear once a word is changed, and Preview waits until you press one. **Save** writes the new
+words into the file as the agent, keeping the rest of it byte for byte, and adds a line per change to `changes.jsonl`
+beside it (who, when, the words before and after), which the agent reads before it changes the page again. If the agent
+changed the same words meanwhile, nothing is saved and the page shows what it says now, with your words beside it. A
+figure an agent's script computed says so before you change it: the change is to the page's words, not the data.
+
+A page uses the files of its own folder only: its libraries, pictures, fonts, sound and data (a `fetch` of a file beside
+it works). Nothing from the internet or a CDN loads, and the daemon's API is out of the page's reach. Two limits to
+know:
+
+- The page's policy does not govern a browser's WebRTC. Measured in Chromium, a page could still make a peer connection
+  to a server it names. So the fence is strong against honest mistakes and most hostile pages, and it is not a proof
+  that no byte can leave.
+- Stored secrets are hidden where their exact value appears in a page's words. That is not a boundary: a value that is
+  encoded or split passes. Do not put secrets into artifacts.
+
+Where the artifact's folder has a `sources.json`, the bar shows **Sources**, with the count of data files. It opens a
+panel beside the page (under it on a phone) with two tabs. **Files** lists each data file with its rows, its columns, its
+size and its first rows. **Calculations** lists each figure on the page with its result and the calculation behind it (a
+query or a formula); choosing one outlines that figure on the page. The numbers are the artifact's own words, written
+by the agent: Nouride works none of them out, and says in words what in the list is wrong or not in the folder.
+
+A conversation's artifacts are counted in its header, beside the model: a button with the number, which opens the list,
+newest first. With none made there is no button. Each row has the page's picture, its title, when it was made or changed,
+and **Open**. The one the conversation points at (the page the agent last wrote there, or linked with `nouride artifact
+link`, or the one you opened) is marked "The page it is working on", and has **Let go** for whoever may write in the
+chat. The agent is told that page with each message, so "change the headline" needs no file named. Other chat apps have
+no header: `/status` names it. A page deleted or moved is dropped from the conversation by itself.
 
 Anything visual an agent makes for you (a mockup, a design, a diagram, a chart, slides) is such a page, with a card
 under its answer in the dashboard's chat. Where the page's skill drew a picture of it, `preview.png` beside the page
@@ -444,6 +479,56 @@ account, as every dashboard link Nouride gives in a chat.
 
 An admin opens any `.html` in an agent's folder this way. Anyone else signed in opens and edits what is in an agent's
 `artifacts` folder, for an agent that is on; a viewer looks without editing.
+
+#### A link for a guest
+
+**Share** gives someone with no account a link to a copy of the page. It opens a panel with four parts:
+
+- **What goes.** A copy of the artifact's folder as it is now: the files its page uses, with each data file named and
+  its size, and a warning that anyone who has the link can read the data files. A change made later, by you or the
+  agent, is not in the copy. What stays behind is listed with why: a file of a kind a page does not use, a page larger
+  than 2 MB, any other file larger than 25 MB, what a check of the page wrote into the folder (its `check.json` and
+  pictures), and the picture on the page's card. A file whose name starts with a dot, a link, and what the Files page
+  hides do not go.
+- **How long.** 1, 7 or 14 days.
+- **Password**, optional, 8 to 200 characters. A guest types it before the page opens. Send it apart from the link.
+- **Create link.** The press is the yes: the daemon makes the link at once and the panel shows it to copy, with its end
+  date.
+
+The link is `[dashboard] public_url` followed by `/s/artifacts/` and a code, and this same server answers it. No tunnel
+and no second server is started, and the agent is not asked to do anything. A guest sees the page under a thin band with
+its title and the day the link ends, with **Sources** to read where the artifact has them. There is no Edit and no chat
+for a guest. The guest's page still runs its scripts, and still loads only its own files. A link with a password first
+shows a page asking for it, and a link that has ended or is not right shows a page saying so; neither says anything of
+the artifact.
+
+A link ends on its date, or at once on **Revoke**, which asks once. Either way the copy is removed (an ended link's
+copy at the next hourly clean-up at the latest). After a wrong password the next try on that link waits longer each
+time, up to 4 seconds: slowed, never locked. Create is refused, naming the file, where a file of the folder holds a
+stored secret (as it is, or base64, hex or URL-escaped). It is refused too past these limits, each with its own
+sentence: a copy of more than 2,000 files or 100 MB, 20 live links for one artifact, 200 live links on the install, or
+1 GB in all the live links' copies together. Revoke one first where one of the last three applies.
+
+The check for stored secrets catches a mistake, not somebody hiding one. A secret written another way (split in two,
+compressed, in another encoding) is not found, and neither is one stored after the link was made. Read what goes before
+you share. Where many guests open pages at the same moment, a file or a password may be answered with "try again in a
+moment": the server holds only so much for guests at once.
+
+Where the public address is plain `http`, a guest's browser can also open the page inside the band in a tab of its
+own. It is sandboxed there as well, but use `https` for an address guests reach.
+
+A member (operator) or an admin makes and revokes links. A viewer sees what goes and the links, and makes none. The
+panel also lists the page's live links, each with who made it, when it ends, whether it has a password and how many
+times it was opened, with **Copy** and **Revoke**. The bar says **Shared** with the count of live links.
+
+Links need an address a guest can reach. Without `[dashboard] public_url` no link can be made and the panel says so:
+whoever runs the server sets it in the daemon's `config.toml`, the last card of **Agents → Settings**
+([reference](/en/docs/reference/config/)), and restarts the daemon. The visits in progress end when the daemon
+restarts: a guest opens the link again.
+
+Where the agents run as the daemon's own user (an install with no separate users set up), an agent can write in the
+daemon's data, so the copy is not out of an agent's reach on such an install. It is out of reach only where each agent
+has a user of its own.
 
 ### Settings, for every agent
 
@@ -586,7 +671,8 @@ with **Continue** and **Stop**, and its card opens the automation. Memory propos
 
 Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and a mission's
 *started*, *needs you* and *done* notices carry one. Links are built from `[dashboard] public_url`, the address the
-dashboard is reached at from outside. Without it there are none: a `localhost` address opens nothing on a phone.
+dashboard is reached at from outside. Without it there are none: a `localhost` address opens nothing on a phone. An artifact's guest links
+are built from it too.
 
 - **In a direct chat**, a link goes to a person who holds a dashboard account: an id `web:<account>` in their People
   entry. Anyone else gets the same answer, report and files, without the link.

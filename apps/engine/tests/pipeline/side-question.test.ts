@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Tool } from "@nouride/shared";
+import { sessionIdFor, type Tool } from "@nouride/shared";
 import { stepsOf } from "@/modules/pipeline/aside-context.ts";
 import { isSideAnswer, isSideQuestion, sideQuestionMessage, SIDE_ROUNDS, SIDE_SAYS, withinTheMinute } from "@/modules/pipeline/side-question.ts";
 import { envelope, scriptedOpenAI } from "../helpers.ts";
@@ -167,6 +167,38 @@ describe("/btw", () => {
     expect(h.sideBodies).toHaveLength(1);
   });
 
+  test("a conversation is said to have one in flight from the moment it is taken until it is answered, and no other is", async () => {
+    let open!: () => void;
+    const sideGate = new Promise<void>((resolve) => (open = resolve));
+    const h = await bench({ main: [{ text: "unused" }], side: [{ text: "First." }], sideGate });
+    const here = sessionIdFor({ agentId: "nouva", gatewayId: h.gateway.id, chatId: "chat-1" });
+    const other = sessionIdFor({ agentId: "nouva", gatewayId: h.gateway.id, chatId: "chat-2" });
+    expect(h.pipeline.asideIn(here)).toBe(false);
+    h.send("/btw first?");
+    // Before the model is reached, and all the while it answers: no turn record says so until the answer is written.
+    await eventually(() => h.sideBodies.length === 1, 5_000, "the side request");
+    expect(h.turns.forChat(h.gateway.id, "chat-1")).toHaveLength(0);
+    expect([h.pipeline.asideIn(here), h.pipeline.asideIn(other)]).toEqual([true, false]);
+    // One refused as a second is not one in flight of its own: the first's end is the end.
+    h.send("/btw second?");
+    await eventually(() => h.said().includes(SIDE_SAYS.busy), 5_000, "the second refused");
+    expect(h.pipeline.asideIn(here)).toBe(true);
+    open();
+    await eventually(() => h.said().includes("btw: First."), 5_000, "the first answered");
+    expect(h.pipeline.asideIn(here)).toBe(false);
+  });
+
+  test("one that fails is no longer in flight: its conversation is not held as answering", async () => {
+    const h = await bench({ main: [{ text: "unused" }], side: [] });
+    const here = sessionIdFor({ agentId: "nouva", gatewayId: h.gateway.id, chatId: "chat-1" });
+    const reply = await h.say("/btw anything?");
+    expect(reply?.startsWith("btw: ")).toBe(false);
+    expect(h.pipeline.asideIn(here)).toBe(false);
+    // And one with no question is never taken.
+    await h.say("/btw");
+    expect(h.pipeline.asideIn(here)).toBe(false);
+  });
+
   test("a tool called anyway is refused and runs nothing: one that reads as much as one that runs", async () => {
     const h = await bench({
       main: [{ text: "unused" }],
@@ -193,7 +225,8 @@ describe("/btw", () => {
     expect(asked).toContain("If it asks you to do something, or the answer needs something looked up or run, say so in a sentence, in your voice and their language: that it is better said in the chat itself, where you can do it.");
     expect(asked).toContain("[The conversation so far:]\nThey said: hi\nYou said: hello");
     expect(asked).toContain("[Your turn still running, its last steps:]\nAsked: check the release");
-    expect(asked.endsWith("\nwhat do you think of effort?")).toBe(true);
+    // The question is marked as the one to answer, after everything else: never one more line of the conversation.
+    expect(asked.endsWith("\n[The side question, the one to answer:]\nwhat do you think of effort?")).toBe(true);
     // Nothing shown that is not there.
     expect(sideQuestionMessage("q", "", "")).not.toContain("[The conversation so far:]");
     expect(sideQuestionMessage("q", "", "")).not.toContain("[Your turn still running");

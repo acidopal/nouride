@@ -129,27 +129,65 @@ describe("what a page is called, and whether it changed", () => {
 });
 
 describe("the engine's check", () => {
-  test("a page that is not one file with its words its own: each thing found, and the page still opens", () => {
+  test("what a page's policy will refuse is each found, and the page still opens: another host, the address's root, out of the folder, a socket", () => {
     const html = [
-      '<script src="https://cdn.example.com/chart.js"></script><link rel="stylesheet" href="style.css"><script src="app.js"></script>',
+      '<script src="https://cdn.example.com/chart.js"></script><link rel="stylesheet" href="//cdn.example.com/x.css"><img src="/dashboard/logo.png"><img src="../other/pic.png">',
       "<h1>Sales</h1><canvas></canvas><div id=\"list\"></div>",
-      "<script>fetch('/data.json').then(r=>r.json()).then(d=>{document.getElementById('list').textContent=d})</script>",
+      "<script>fetch('https://api.example.com/x');fetch('/api/control/users');new WebSocket('wss://x')</script>",
       '<p data-computed="scripts/gone.py">42</p>',
     ].join("");
     const check = checkArtifact(html, "artifacts/sales");
     expect(check.textElements).toBe(2);
-    expect(check.findings.join("\n")).toContain("<script> loads https://cdn.example.com/chart.js: nothing from another host is fetched");
-    expect(check.findings.join("\n")).toContain("<link> loads style.css beside the file");
-    expect(check.findings.join("\n")).toContain("<script> loads app.js beside the file");
-    expect(check.findings.join("\n")).toContain("A script fetches when the page loads");
-    expect(check.findings.join("\n")).toContain("A <canvas> is drawn by a script");
-    expect(check.findings.join("\n")).toContain("#list is empty until a script fills it");
+    expect(check.findings).toEqual([
+      "<script> loads https://cdn.example.com/chart.js: nothing from another host is loaded on an artifact's page. Keep the file in the artifact's folder (a library in lib/) and name it by its path there.",
+      "<link> loads //cdn.example.com/x.css: nothing from another host is loaded on an artifact's page. Keep the file in the artifact's folder (a library in lib/) and name it by its path there.",
+      "<img> loads /dashboard/logo.png: a page loads only the files of its own folder. Name it by its path there.",
+      "<img> loads ../other/pic.png: a page loads only the files of its own folder. Name it by its path there.",
+      "A script asks another host or opens a socket: nothing but the page's own folder answers, so what it asks for never comes. Keep the data in the folder (data/orders.json) and fetch it from there.",
+      "A script fetches from the address's root (a path that starts with /): a page reads only the files of its own folder. Name the file by its path there, as in fetch('data/orders.json').",
+    ]);
     expect(check.computed).toEqual([{ named: "scripts/gone.py", paths: ["artifacts/sales/scripts/gone.py", "scripts/gone.py"] }]);
+  });
+
+  test("a mini app is nothing to find: a library, a stylesheet and a picture of its folder, a fetch of its own data, a canvas, an element a script fills", () => {
+    const html = [
+      '<link rel="stylesheet" href="lib/site.css"><script src="lib/chart.umd.min.js?v=2"></script><link rel="preconnect" href="https://example.com">',
+      '<h1>Sales</h1><canvas id="chart"></canvas><div id="list"></div><img src="./pics/my%20logo.png"><img src="data:image/png;base64,AA"><a href="second.html">next</a>',
+      "<script>fetch('data/orders.json').then(r=>r.json()).then(d=>{document.getElementById('list').textContent=d})</script>",
+    ].join("");
+    const check = checkArtifact(html, "artifacts/sales");
+    expect(check.findings).toEqual([]);
+    expect(check.loads).toEqual([
+      { named: "lib/site.css", path: "artifacts/sales/lib/site.css" },
+      { named: "lib/chart.umd.min.js?v=2", path: "artifacts/sales/lib/chart.umd.min.js" },
+      { named: "./pics/my%20logo.png", path: "artifacts/sales/pics/my logo.png" },
+    ]);
   });
 
   test("a page drawn wholly by its script has no words of its own; a plain page has nothing to say", () => {
     expect(checkArtifact('<div id="app"></div><script>render()</script>', "").findings).toContain("The page has no words of its own to edit: its content is all drawn by its scripts, or there is none.");
     expect(checkArtifact('<h1>Hi</h1><a href="https://example.com">out</a><img src="data:image/png;base64,AA">', "").findings).toEqual([]);
+  });
+
+  test("a file the page loads is looked for in its folder, as the agent: there, nothing said; not there, said by the name the page gave it", async () => {
+    const { get } = app();
+    const page = join(nova, "artifacts/menu/index.html");
+    writeFileSync(page, `${readFileSync(page, "utf8")}<script src="lib/chart.js"></script><link rel="stylesheet" href="lib/site.css">`);
+    mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
+    writeFileSync(join(nova, "artifacts/menu/lib/chart.js"), "var chart=1");
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual(["The page loads lib/site.css, which is not in its folder: nothing is loaded there."]);
+    writeFileSync(join(nova, "artifacts/menu/lib/site.css"), "p{}");
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual([]);
+  });
+
+  test("a file that is there and of a kind a page is not given is said: the folder's address would answer it as not there", async () => {
+    const { get } = app();
+    const page = join(nova, "artifacts/menu/index.html");
+    writeFileSync(page, `${readFileSync(page, "utf8")}<script src="lib/tool.exe"></script><img src="pic.webp">`);
+    mkdirSync(join(nova, "artifacts/menu/lib"), { recursive: true });
+    writeFileSync(join(nova, "artifacts/menu/lib/tool.exe"), "MZ");
+    writeFileSync(join(nova, "artifacts/menu/pic.webp"), "RIFF");
+    expect((await get({ agent: "nova", path: "artifacts/menu/index.html" })).body.findings).toEqual(["lib/tool.exe is a kind of file a page is not given (its name says no type a page uses): it is not loaded."]);
   });
 
   test("a computed figure's script looked for in the folder, as the agent: there, nothing said; gone, said", async () => {

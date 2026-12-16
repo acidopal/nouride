@@ -10,8 +10,9 @@ cannot open asks you for it, once.
 ## Give an agent a folder
 
 On the dashboard: **Agents → the agent → Workspace → Folders → Add a folder**. Pick the folder in the browser, or
-paste its path, choose **Read and write** or **Read only**, and press **Add**. When it is done, the sheet says so in
-one line: "Nouva can read and write /home/you/projects."
+paste its path, choose **Read and write** or **Read only**, and press **Add**. From a tablet's width up it opens as a
+dialog in the middle of the page, and on a phone as a sheet from the bottom; the folder list scrolls inside it, so
+**Add** stays in view. When it is done, it says so in one line: "Nouva can read and write /home/you/projects."
 
 From a terminal:
 

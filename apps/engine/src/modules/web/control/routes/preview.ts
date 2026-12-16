@@ -6,8 +6,8 @@
  * under a policy of its own (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`), and three things hold whatever the page
  * tries:
  *
- * - **It reaches nothing.** No request leaves it: not to the daemon's API, not to the web. What it shows is what is
- *   written in it: its own markup, styles and scripts, and pictures given as `data:`.
+ * - **It loads nothing.** Not from the daemon's API, not from the web (what no policy holds is said in
+ *   `artifact-policy.ts`). What it shows is written in it: its own markup, styles and scripts, pictures as `data:`.
  * - **It is nobody.** It runs with no origin of its own, so the session's cookie, the dashboard's storage and the
  *   page around it are not its to read, in a frame and in a tab alike.
  * - **It stays where it is.** It cannot move the page around it, open a window or send a form.
@@ -23,6 +23,7 @@ import { readFileRange } from "@nouride/runtime";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { conversationFor } from "../conversation.ts";
+import { pagePolicy } from "../artifact-policy.ts";
 import { isHtmlRun } from "../html-run.ts";
 import { filesRoot, findFile } from "../system-files.ts";
 import { readerOf } from "../whose.ts";
@@ -30,26 +31,13 @@ import { hidden } from "./system-files.ts";
 
 /** The control API's paths that answer under the preview's policy. */
 export const PREVIEW_PATH = "/preview";
-/** An artifact served for editing: its answers set their own policy, the page's with the nonce of its one script. */
-export const ARTIFACT_EDIT_PATH = `${PREVIEW_PATH}/artifact/edit`;
 
 /**
- * The preview's policy (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`): `sandbox allow-scripts`, so the page runs with no
- * origin of its own and can move nothing around it; no request leaves it; framed by this origin's pages only.
+ * The preview's policy (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`): a page with no folder, as `pagePolicy` gives it.
+ * `sandbox allow-scripts`, so the page runs with no origin of its own and can move nothing around it; no request
+ * leaves it; framed by this origin's pages only.
  */
-export const PREVIEW_CSP = [
-  "sandbox allow-scripts",
-  "default-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline'",
-  "img-src data:",
-  "font-src data:",
-  "media-src data:",
-  "connect-src 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'self'",
-  "base-uri 'none'",
-].join("; ");
+export const PREVIEW_CSP = pagePolicy("preview");
 
 /** A page larger than this, in a file's bytes or a block's characters, is not previewed: it is read whole. A choice. */
 const PREVIEW_MAX = 2 * 1024 * 1024;
@@ -109,7 +97,7 @@ export function htmlRunAt(reply: string, at: number, length: number): string | n
  * (`Sec-Fetch-Dest`) is sent to the dashboard's page for it, which frames it. A browser says it only to an address it
  * trusts (https, or this machine's own), so on a plain-http address a request that says nothing is served as before.
  */
-export function framedOnly(c: { req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, to: string): Response | null {
+function framedOnly(c: { req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, to: string): Response | null {
   const dest = c.req.header("sec-fetch-dest");
   return dest === undefined || dest === "iframe" ? null : c.redirect(to, 302);
 }

@@ -228,7 +228,7 @@ Nouride. Pengecualiannya di `skills.toml` di sebelah pack:
 
 ```toml
 [skills]
-document-authoring = false
+documents = false
 ```
 
 Menyala secara default, bukan daftar opt-in, karena daftar yang ditulis hari ini gak bisa menyebut

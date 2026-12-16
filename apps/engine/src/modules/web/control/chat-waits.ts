@@ -32,8 +32,11 @@ export function runningJobs(
   fallback?: { agentId: string; gatewayId: string; chatId: string },
 ): RunningHere {
   const session = deps.sessions?.find(sessionId) ?? fallback;
-  if (!session) return { jobs: [] };
-  return runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]);
+  // A side question being answered is no row of the strip: said apart, and of a conversation that has no session or
+  // turn yet too, so the page that sent it knows an answer is on its way (`RunningHere.aside`).
+  const aside = deps.pipeline?.asideIn(sessionId) ? { aside: true as const } : {};
+  if (!session) return { jobs: [], ...aside };
+  return { ...runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]), ...aside };
 }
 
 /**

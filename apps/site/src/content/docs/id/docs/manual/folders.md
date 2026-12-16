@@ -10,8 +10,9 @@ agent yang menemui folder yang gak bisa dibukanya akan memintanya ke kamu, sekal
 ## Beri agent sebuah folder
 
 Di dashboard: **Agents → agent-nya → Workspace → Folders → Add a folder**. Pilih folder di browser, atau tempel
-path-nya, pilih **Read and write** atau **Read only**, lalu tekan **Add**. Kalau sudah selesai, sheet-nya bilang
-begitu dalam satu baris: "Nouva can read and write /home/you/projects."
+path-nya, pilih **Read and write** atau **Read only**, lalu tekan **Add**. Dari lebar tablet ke atas ia terbuka sebagai
+dialog di tengah halaman, dan di ponsel sebagai sheet dari bawah; daftar folder bergulir di dalamnya, jadi **Add**
+tetap terlihat. Kalau sudah selesai, ia bilang begitu dalam satu baris: "Nouva can read and write /home/you/projects."
 
 Dari terminal:
 

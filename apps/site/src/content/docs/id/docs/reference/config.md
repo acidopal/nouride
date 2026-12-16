@@ -280,7 +280,7 @@ tokennya ditolak, sesi yang perlu ditautkan ulang. Boot, `nouride doctor` dan `n
 enabled = true
 host = "127.0.0.1"                  # $HOST menimpanya. Image container menyetelnya ke 0.0.0.0
 port = @@PORT@@                     # $PORT menimpanya
-public_url = ""                     # dikosongkan, bukan ditebak. Link di chat dibangun darinya
+public_url = ""                     # dikosongkan, bukan ditebak. Link di chat dan link tamu artifact dibangun darinya
 password_login = true               # boleh mati hanya kalau [dashboard.oauth] dikonfigurasi
 
 # [dashboard.oauth]                 # login Nouverse. Hanya dibaca edisi Pro

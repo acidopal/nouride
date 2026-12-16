@@ -23,7 +23,7 @@ import { whichBinary } from "@nouride/runtime";
 
 const ROOT = join(import.meta.dir, "../../../../..");
 const DOC = join(ROOT, "content/skills/document-reading/scripts/doc.py");
-const EDIT = join(ROOT, "content/skills/document-authoring/scripts/xlsx_edit.py");
+const EDIT = join(ROOT, "content/skills/data-sheets/scripts/xlsx_edit.py");
 const FIXTURES = join(import.meta.dir, "fixtures.py");
 
 function probe(code: string): boolean {
@@ -363,19 +363,32 @@ describe.skipIf(!PYTHON)("xlsx_edit.py", () => {
 });
 
 /**
- * The two SKILL.md files are read by a model, so the rules that keep a person's document safe are asserted on as
+ * These files are read by a model, so the rules that keep a person's document safe are asserted on as
  * wording: where the script is, inspect before anything, the original never written, the far machine's lock checked
- * and the person's Excel never killed, big data queried rather than printed.
+ * and the person's Excel never killed, big data queried rather than printed. The workbook editor is the sheets
+ * skill's, which already writes workbooks: its rules in short in that skill, its whole procedure in a reference.
  */
 describe("the document skills say how to use the scripts", () => {
   const reading = readFileSync(join(ROOT, "content/skills/document-reading/SKILL.md"), "utf8");
-  const authoring = readFileSync(join(ROOT, "content/skills/document-authoring/SKILL.md"), "utf8");
+  const sheets = readFileSync(join(ROOT, "content/skills/data-sheets/SKILL.md"), "utf8");
+  const authoring = readFileSync(join(ROOT, "content/skills/data-sheets/references/workbook-edit.md"), "utf8");
 
   test("both need python3, and say where their script is from the path the SKILLS list gave", () => {
     expect(reading).toMatch(/^requires: .*python3/m);
-    expect(authoring).toMatch(/^requires: .*python3/m);
+    expect(sheets).toMatch(/^requires: .*python3/m);
     expect(reading).toContain("The script is\n`scripts/doc.py` in that same directory");
-    expect(authoring).toContain("the helper is\n`scripts/xlsx_edit.py` in that directory");
+    expect(sheets).toContain("| `scripts/xlsx_edit.py` | a change in a workbook the person already has");
+    expect(authoring).toContain("`DS/xlsx_edit.py`, where `DS` is that `scripts` directory's full\npath");
+  });
+
+  test("the sheets skill is picked for a workbook change, and carries its rules in short", () => {
+    const listed = /^when: (.*)$/m.exec(sheets)?.[1] ?? "";
+    expect(listed).toContain("before changing an Excel workbook (.xlsx, .xlsm) someone already has");
+    expect(sheets).toContain("`references/workbook-edit.md` beside this file has its whole procedure. Read it before the first change.");
+    expect(sheets).toContain("**A copy is written, never the original**");
+    expect(sheets).toContain("Do not reach for openpyxl directly\n  to get round it");
+    expect(sheets).toContain("Never close or kill their Excel; ask them to.");
+    expect(reading).toContain("then the `data-sheets` skill's `xlsx_edit.py`");
   });
 
   test("reading: inspect first, convert to a file, query a big sheet instead of printing it", () => {
@@ -391,9 +404,7 @@ describe("the document skills say how to use the scripts", () => {
     expect(authoring).toContain("Do not reach for openpyxl directly to get round it");
     expect(authoring).toContain("**make sure nobody has it open**");
     expect(authoring).toContain("Never close or kill their Excel; ask them to.");
-    // Missing tectonic must not send an agent off to install a typesetter to edit a spreadsheet.
-    expect(authoring).toContain("that is about the PDF part only");
-    // The ordering that matters: editing is described before the LaTeX procedure, not appended under it.
-    expect(authoring.indexOf("## Editing a workbook")).toBeLessThan(authoring.indexOf("## 1. Check the toolchain first"));
+    // Look before a change, with the reader's own inspect, never a script written to list sheets.
+    expect(authoring).toContain("Never write a script just to list sheets or find where data ends.");
   });
 });

@@ -7,8 +7,8 @@
 
 import { describe, expect, test } from "bun:test";
 import { crumbsUnder, heldTo, within } from "@/commons/lib/files/paths";
-import { agentFolder, WORKSPACE_FOLDERS } from "@/modules/agents/lib/workspace";
-import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { agentFolder, WORKSPACE_FOLDERS } from "@/commons/lib/files/workspace";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -191,6 +191,29 @@ describe("an agent's Workspace tab", () => {
         "/system/files?path=workspace/private/nouva/drafts&root=workspace/private/nouva",
       ]);
     });
+  });
+
+  // An artifact's bar opens its folder here: the files stood under the folders the agent works in, out of the window.
+  test("arrived at a folder in it, the files are brought into view, once; arrived at its top, the page is left where it is", async () => {
+    answer(FILES);
+    const seen: string[][] = [];
+    const proto = (dom.window as unknown as { HTMLElement: { prototype: { scrollIntoView: unknown } } }).HTMLElement.prototype;
+    const was = proto.scrollIntoView;
+    try {
+      for (const address of ["/agents/nouva/workspace?path=workspace/private/nouva/drafts", "/agents/nouva/workspace"]) {
+        const scrolled: string[] = [];
+        proto.scrollIntoView = function (this: HTMLElement) {
+          scrolled.push(this.getAttribute("data-workspace") ?? this.tagName);
+        };
+        await renderPage(address, async (host) => {
+          await drawn(host, address.endsWith("drafts") ? "one.md" : "plan.md");
+        });
+        seen.push(scrolled.filter((one) => one === "agent"));
+      }
+    } finally {
+      proto.scrollIntoView = was;
+    }
+    expect(seen).toEqual([["agent"], []]);
   });
 
   // An agent that has kept nothing has no folder yet: the page said "It is no longer there", in red, of a folder that

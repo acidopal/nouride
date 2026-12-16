@@ -23,6 +23,7 @@ const SRC = join(import.meta.dir, "..", "src");
 /** Each file that opens a new tab, how many times, and what is opened: always an address that is not Nouride's file. */
 const OUTSIDE: Record<string, [count: number, what: string]> = {
   "commons/components/agents/CliSignIn.tsx": [1, "a coding CLI's sign-in page, on its maker's site"],
+  "commons/components/artifacts/SharePanel.tsx": [1, "the manual, on how a guest link gets an address"],
   "commons/components/mcp/McpExplore.tsx": [1, "an MCP server's own page"],
   "commons/components/mcp/McpServerLogin.tsx": [2, "an MCP server's sign-in, on its own site: the tab opened for it, and its link"],
   "commons/components/providers/KeyHints.tsx": [1, "where a provider hands out its keys"],

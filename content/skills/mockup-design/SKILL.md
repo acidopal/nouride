@@ -1,7 +1,7 @@
 ---
 name: mockup-design
-description: "Read before designing or mocking up a screen, a page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
-when: Read before designing or mocking up a screen, a page, an app or a site for someone to look at.
+description: "Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
+when: Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride
@@ -18,6 +18,11 @@ What goes wrong is what you cannot see from the code: a page that scrolls sidewa
 a finger, grey text on grey, a desktop layout squeezed into a phone's width. So **every screen is drawn at both
 widths, measured and looked at, round after round, before anything is sent**. It is made at once: nothing is asked
 before the first one, and it is a page the person opens from a card under your answer.
+
+**A mockup is an artifact: read the `artifacts` skill first.** It holds the rules every artifact follows (where it
+lives, when a request continues the one there is, what a page may load, the corrections it keeps, its card). This
+skill is the craft of a design. A landing page draft is made here too: the page itself, written as the real one
+would be, its sections in order and its words the person's own.
 
 ## This skill has no look of its own
 
@@ -46,7 +51,6 @@ directory's full path. Write it out in every command.
 | `scripts/judge.mjs` | the rules `render.mjs` measures by, each with its number and where the number comes from. Read it only when a finding surprises you |
 | `scripts/frame.mjs` | puts pictures drawn earlier inside a phone and a laptop. `render.mjs --frame` does it in the same run; this is for framing again without drawing again |
 | `references/craft.md` | what to look for that no script can measure. Read it once, in the same `read` call as your first round's pictures |
-| `references/artifacts.md` | screens as a page on the dashboard (an artifact): how they are written, shown and changed again. Every mockup is one: read it with your first screen |
 
 `render.mjs` and `frame.mjs` borrow Playwright and its browser from the **`browser-automation` skill's folder**,
 `<private>/browser` by its full path. The next section says whether it is there. `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.
@@ -67,7 +71,8 @@ ls <private>/browser/node_modules/playwright-core >/dev/null 2>&1 && echo "brows
 echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\n' ' ')"
 ```
 
-`pages:` names the pages already in your `artifacts/`: the one you make is named apart from them (step 1).
+`pages:` names the artifacts already in your `artifacts/`: a related ask continues one of them, and a new one is
+named apart from them (step 1).
 
 | It says | Then |
 |---|---|
@@ -84,16 +89,15 @@ chose in a line of your answer; they change it by asking, on the page or in the 
 anything is drawn leaves the person with nothing to look at and a form to fill.
 
 **Every mockup is a page on the dashboard (an artifact) from its first line.** The screens are written in
-`artifacts/<name>/` in your own folder, `index.html` the first, `<name>` short, from the request (`kopi-senja`) and
-none of the `pages:` above, never in another folder copied there later. The dashboard puts a card under your answer with Open, which shows the
-page beside the chat and full screen at both widths: that is the preview. Nothing has to be sent, run or checked for
-it to be there. `references/artifacts.md` says how such a page is written.
+`artifacts/<name>/` in your own folder, `index.html` the first, never in another folder copied there later. The
+dashboard puts a card under your answer with Open, which shows the page beside the chat and full screen at both
+widths: that is the preview. Nothing has to be sent, run or checked for it to be there.
 
-**Each request makes its own page.** A page already in `artifacts/` from an earlier conversation is not this one, and
-is not shown by pointing at it: a card comes only with a step of this turn that writes the page. Give this one a name
-none of the `pages:` has: writing over an earlier page loses it, and the person's edits in it. An earlier page is
-changed only when they ask for that one, and then the change is what brings its card.
-Never say a card is under your answer for a page no step of this turn wrote.
+**A related ask continues the artifact there is** (the `artifacts` skill's rule): another screen of the same product
+is a page added to its folder and linked from the others, and a change is made in the page they saw. A new artifact
+is for another subject, its `<name>` short, from the request (`kopi-senja`) and none of the `pages:` above. A card
+comes only with a step of this turn that writes a page: an artifact from an earlier turn is not shown by pointing at
+it. Never say a card is under your answer for a page no step of this turn wrote.
 
 Pictures, the mockup inside a phone and a laptop, the HTML file, or a link for someone outside are made when they ask
 for one (step 4). In a chat app (Telegram, WhatsApp, Discord), where no card is drawn, step 4 says what goes with it.
@@ -125,14 +129,15 @@ earlier versions. Each rule here prevents a failure that has happened:
   skill), or a plain box that says what goes there ("product photo, 4:3"). Never a photo
   from the web you have no licence for; the `motion-graphics` skill's `references/assets.md` says where to find
   ones you may use. Icons are inline SVG or words: an icon font from a CDN is an empty square offline.
-- **Fonts**: the ones their brand names, with a fallback in the list. A page fetches nothing from another host
-  (`references/artifacts.md`), so a font the device does not have is drawn in the next one; `render.mjs` says when.
+- **Fonts**: the ones their brand names, with a fallback in the list. A page loads nothing from another host: a
+  font's file goes in the artifact's folder, and one the device does not have is drawn in the next of the list;
+  `render.mjs` says when.
 - **Screens that lead to each other link to each other** (`<a href="order.html">`), so the page can be clicked
   through.
 - **The layout is CSS.** A script is for what is pressed (a menu that opens, a tab), never for where things sit.
 - **Light and dark**, when they asked for both: under `prefers-color-scheme`, so `--dark` draws the second one.
-- **Nothing fetched, the content in the file**: the page's own rules, in `references/artifacts.md`. The person
-  sees both widths there and changes the words.
+- **What a page may load, and where its words are**: an artifact's rules. The person sees both widths there and
+  changes the words.
 
 ## 3. Render, measure and look, every round
 
@@ -223,12 +228,12 @@ the screen, which they can see: what you chose where the request said nothing an
 or three lines. **The rounds are yours, never part of the message**: what they measured, found and fixed is how the
 page got right, and a person who asked for a mockup is not given a report of it ("two contrast findings fixed, the
 render found nothing measurable"). Only a finding you kept on purpose is named. Never its path, the file to download,
-a server or a tunnel of your own, or a command that failed (`references/artifacts.md`).
+a server or a tunnel of your own, or a command that failed.
 
 **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer,
 always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's
 (`<work>/mockup/render/<name>-desktop.png` and `<name>-mobile.png`), each with a caption that says the width, then
-your short message and the page's link where you can make one (`references/artifacts.md`, "In a chat app"). Never say
+your short message and the page's link where you can make one (`nouride artifact link`, as for any artifact). Never say
 there that the page is on a card under your answer: there is none.
 
 What else is made only when they ask for it:
@@ -242,13 +247,8 @@ What else is made only when they ask for it:
   round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
-- **A link** for someone outside the dashboard, or for a page that needs a server running: load the
-  `share-preview` skill and follow it, serving the page's folder alone
-  (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `artifacts/<name>`). It takes the closest of three
-  ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another
-  device on this machine's tailnet, the tailnet; someone outside, a public link, which you say is public **before**
-  you open it. Send the address of the first screen. Say what `share-preview` says to say for the way it went: who
-  can open it, and that it lasts while this machine keeps it up.
+- **A link for someone outside the dashboard** is the person's own press of **Share** on the artifact's page: say
+  so, and make none yourself. A tunnel to that link, when they ask for one, is the `share-preview` skill's.
 - **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
   pictures beside it is sent as the folder, zipped: `cd artifacts && zip -r <work>/<name>.zip <name>`.
 - In a mission: `mission` done with the page named in the report and what they asked for in `files`, the round list
@@ -258,10 +258,8 @@ What else is made only when they ask for it:
 ## 5. When they want a change
 
 - **The change is made in the file they saw**, never in a new mockup from nothing: they would lose what they liked.
-- **An artifact**: read its `changes.jsonl` first, say what you took from it, and keep every `data-mid`
-  (`references/artifacts.md`).
-- **Keep what they saw first**: `cp -r artifacts/<name> <work>/<name>-v1` (then `-v2`, and so on), outside
-  `artifacts/`, where a copy would be a second page. "The earlier one" is asked for more often than not.
+- **An artifact's own rules hold**: read its `changes.jsonl` first and say what you took from it, keep every
+  `data-mid`, and keep a copy of what they saw before you write over it.
 - The change itself is an `edit` or a `multi_edit` of the file, as a fix is.
 - Then step 3 again, every round, the windows read again at both widths: a change in one place moves another. Then
   send what changed, the frames drawn again by the same command where they asked for frames. A before and an after

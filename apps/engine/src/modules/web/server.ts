@@ -28,7 +28,11 @@ import { dashboardFile } from "@/modules/web/dashboard-files.ts";
 import type { HealthPayload } from "@nouride/wire";
 import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/health.ts";
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
-import { ARTIFACT_EDIT_PATH, PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
+import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
+import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
+import { NO_PAGE } from "@/modules/web/nouride-page.ts";
+import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
+import { PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
 const log = createLogger("web");
 
@@ -100,6 +104,8 @@ export interface WebDeps {
    * stops a later route being added to the wrong group and quietly losing its session check.
    */
   mountHooks?: (app: Hono) => void;
+  /** `/s/artifacts/<id>` — a guest link to a copy of an artifact (`artifact-guest.ts`). Outside `/api` for the reason hooks are. */
+  mountArtifactGuest?: (app: Hono) => void;
   /** `POST /mcp` — memory for other tools, by its own tokens. Outside `/api` for the reason hooks are. */
   mountMcp?: (app: Hono) => void;
   /**
@@ -186,8 +192,9 @@ export const GATEWAY_SECURITY_HEADERS: Record<string, string> = {
  * - `sandbox allow-scripts`: its scripts run, in a document with no origin of its own. So no cookie of the session, no
  *   storage of the dashboard's and nothing of the page that frames it is its to read, and it cannot move that page,
  *   open a window, or send a form. In the header, so it holds in a tab as it does in the dashboard's frame.
- * - no request leaves it (`default-src 'none'`, `connect-src 'none'`): not to this daemon's API, not to the web. Its
- *   own inline scripts and styles, and pictures, fonts and sound given as `data:`.
+ * - it loads and fetches nothing (`default-src 'none'`, `connect-src 'none'`): not from this daemon's API, not from
+ *   the web. Its own inline scripts and styles, and pictures, fonts and sound given as `data:`. What no policy holds
+ *   is said in `control/artifact-policy.ts`.
  * - framed by this origin's pages and nothing else.
  */
 export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {
@@ -196,8 +203,17 @@ export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {
   "X-Frame-Options": "SAMEORIGIN",
 };
 
-/** An artifact served for editing: the preview's headers but its policy, which each answer sets with its own nonce. */
-const ARTIFACT_EDIT_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(PREVIEW_SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
+/**
+ * A file of an artifact's folder (`control/artifact-folder.ts`): the preview's headers but its policy, which each
+ * answer sets itself, a page's by how it is served and with its folder's address in it.
+ */
+const FOLDER_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(PREVIEW_SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
+
+/**
+ * A guest link's own pages (`artifact-guest.ts`): the dashboard's headers but its policy, which each of those pages
+ * sets itself, with no script in it at all. Nothing frames them.
+ */
+const GUEST_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
 
 /** The control API's preview routes, as a request's path names them. */
 const PREVIEW_PREFIX = `/api/control${PREVIEW_PATH}`;
@@ -215,11 +231,14 @@ export const PDF_SECURITY_HEADERS: Record<string, string> = {
 };
 
 /**
- * The headers an answer goes out under, by its path: the preview's, the gateway's dashboard's, else the dashboard's
- * own, which for an answer sent as a PDF (`type`, its `Content-Type`) lets this origin's pages frame it.
+ * The headers an answer goes out under, by its path: an artifact's folder's, the preview's, the gateway's dashboard's,
+ * else the dashboard's own, which for an answer sent as a PDF (`type`, its `Content-Type`) lets this origin's pages
+ * frame it.
  */
 export function headersFor(path: string, type?: string | null): Record<string, string> {
-  if (path === `/api/control${ARTIFACT_EDIT_PATH}`) return ARTIFACT_EDIT_HEADERS;
+  if (path.startsWith(`${FOLDER_PATH}/`)) return FOLDER_HEADERS;
+  // Under a guest link's address, what follows a visit is a file of its copy, served as a folder's files are.
+  if (path.startsWith(`${GUEST_PATH}/`)) return path.slice(GUEST_PATH.length + 1).includes("/") ? FOLDER_HEADERS : GUEST_HEADERS;
   if (path === PREVIEW_PREFIX || path.startsWith(`${PREVIEW_PREFIX}/`)) return PREVIEW_SECURITY_HEADERS;
   if (isGatewayPath(path)) return GATEWAY_SECURITY_HEADERS;
   return type?.split(";")[0]?.trim().toLowerCase() === "application/pdf" ? PDF_SECURITY_HEADERS : SECURITY_HEADERS;
@@ -239,9 +258,12 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
     // rebuilds the response and drops its Content-Type, which with `nosniff` means
     // the browser refuses to apply our CSS and to run our JS — a blank dashboard
     // with no error worth reading.
-    for (const [name, value] of Object.entries(headersFor(c.req.path, c.res.headers.get("content-type")))) {
+    const headers = headersFor(c.req.path, c.res.headers.get("content-type"));
+    for (const [name, value] of Object.entries(headers)) {
       c.res.headers.set(name, value);
     }
+    // An answer that was to set its own policy and set none goes out under the one that allows nothing.
+    if (!("Content-Security-Policy" in headers) && !c.res.headers.has("content-security-policy")) c.res.headers.set("Content-Security-Policy", FILE_POLICY);
   });
 
   const health = (c: Context) => {
@@ -262,6 +284,11 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
   // `/hooks/<token>` says what it is; it also keeps this route visibly outside the group that
   // carries the dashboard's session check.
   deps.mountHooks?.(app);
+  // An artifact's files, by a ticket in the address: outside the session's routes for the reason a hook is.
+  mountArtifactFiles(app, () => ctx.config.dashboard.publicUrl);
+  deps.mountArtifactGuest?.(app);
+  // Nothing at this address is for a search engine: the dashboard is its members', and a guest link its holder's.
+  app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
   deps.mountMcp?.(app);
   deps.mountLlmGateway?.(app);
 
@@ -272,6 +299,8 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
   app.get("/", (c) => c.redirect("/dashboard/"));
   app.get("/dashboard", (c) => c.redirect("/dashboard/"));
   app.get("/dashboard/*", serveDashboard);
+  // An address that is no page: a person's browser is shown Nouride's page saying so, a program a word it can read.
+  app.notFound((c) => (/text\/html/.test(c.req.header("accept") ?? "") ? c.html(NO_PAGE, 404) : c.text("Not found", 404)));
 
   return app;
 }

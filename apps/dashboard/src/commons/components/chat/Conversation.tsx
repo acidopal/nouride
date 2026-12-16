@@ -32,6 +32,7 @@ import { doingNow, orchestratorFirst, workingWords } from "@/commons/lib/agents"
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
+import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
 import { useMe } from "@/commons/lib/session";
 import { startWith } from "@/commons/lib/start-with";
@@ -86,6 +87,8 @@ export interface ConversationProps {
   aside?: (now: ConversationNow) => ReactNode;
   /** A message written for the person to send (`useDraft`), and its giver letting go of it once it is in the box. */
   draft?: { text: string | undefined; onTaken: () => void };
+  /** The elements picked on an artifact's page for this conversation: drawn over the box and sent with its next message. */
+  asks?: ChatAsks;
   /** In a room, who answers a message that tags nobody, as the chat list says it. */
   untagged?: string | undefined;
   /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
@@ -104,7 +107,7 @@ export interface ConversationProps {
 
 const NO_TURNS: readonly LiveTurn[] = [];
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -338,6 +341,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               handleRef={composerRef}
               box={box}
               draft={draft}
+              asks={asks}
               writable={writable}
               busy={busy}
               room={room}

@@ -151,10 +151,17 @@ export interface ArtifactIds {
   plain: string;
 }
 
+/** `POST /artifacts/view` and `POST /artifacts/edit-view`: the address the page's frame loads, to run it or to edit it. */
+export interface ArtifactFrame {
+  src: string;
+}
+
 /** `POST /artifacts/edit`: the elements saved, by id, and whether their lines reached `changes.jsonl`. */
 export interface ArtifactSaved {
   ok: true;
   saved: string[];
+  /** The page's bytes as this save left them, hashed as `ArtifactAbout` hashes them: the page that saved knows the change as its own. */
+  sha256: string;
   logged: boolean;
   note: string;
   plain: string;
@@ -167,6 +174,81 @@ export interface ArtifactChecked {
   findings: string[];
   note: string;
   plain: string;
+}
+
+/** One data file an artifact names in `sources.json`: rows and columns as its agent wrote them, size and presence as the file is. */
+export interface ArtifactSourceFile {
+  path: string;
+  rows: number;
+  columns: string[];
+  /** What the file takes on disk; 0 where it is not there. */
+  bytes: number;
+  there: boolean;
+}
+
+/** One figure on an artifact's page, as its agent wrote it down: where it comes from and how it was worked out. */
+export interface ArtifactCalculation {
+  id: string;
+  name: string;
+  from?: string;
+  uses?: string[];
+  rows?: number;
+  result: string;
+  how: string;
+}
+
+/** `GET /artifacts/sources`: what `sources.json` beside a page says, and each thing in it that is wrong, in words. */
+export interface ArtifactSources {
+  files: ArtifactSourceFile[];
+  calculations: ArtifactCalculation[];
+  problems: string[];
+}
+
+/** `GET /artifacts/sources/rows`: the first rows of one data file, every value as text; `total` is the file's own count. */
+export interface ArtifactSourceRows {
+  columns: string[];
+  rows: string[][];
+  total: number;
+  shown: number;
+}
+
+/** One live guest link of an artifact: its address, when it ends, whether it asks for a password, how often it was opened. */
+export interface ArtifactShareLink {
+  id: string;
+  url: string;
+  createdAt: number;
+  createdBy: string;
+  expiresAt: number;
+  password: boolean;
+  opened: number;
+  lastOpenedAt: number | null;
+  files: number;
+  bytes: number;
+}
+
+/**
+ * `GET /artifacts/shares`: what a guest link of this artifact would carry (each file that goes with its size, and the
+ * ones that stay with why), how long a link may last, the artifact's live links, and the install's public address,
+ * null where none is set: a link is made only with one.
+ */
+export interface ArtifactShares {
+  publicUrl: string | null;
+  days: number[];
+  goes: { files: { path: string; bytes: number }[]; bytes: number; left: { path: string; why: string }[] };
+  links: ArtifactShareLink[];
+}
+
+/** `POST /artifacts/shares` and `POST /artifacts/shares/revoke`: the link made, or revoked. */
+export interface ArtifactShared {
+  ok: true;
+  link: ArtifactShareLink | null;
+  note: string;
+  plain: string;
+}
+
+/** `GET /artifacts/shares/all`: every live guest link of the install, for an admin. */
+export interface ArtifactSharesAll {
+  links: (ArtifactShareLink & { agent: string; path: string; title: string })[];
 }
 
 /**

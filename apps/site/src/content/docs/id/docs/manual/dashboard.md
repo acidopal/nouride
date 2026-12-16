@@ -428,25 +428,64 @@ melihatnya.
 
 ### Halaman artifact
 
-Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
-kebiasaan skill-nya (0.8.64). Halamannya di dashboard, `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame
-sandbox yang sama dengan preview lain, selebar desktop atau ponsel (390 px) lewat satu tombol. Gambar di sebelahnya
-(`logo.png`) dimasukkan ke halaman; hal lain yang disebutnya gak diambil.
+Artifact adalah folder yang ditulis agent di foldernya sendiri: `artifacts/<nama>/index.html` adalah halaman pertamanya,
+dan halaman lain, script, library (`lib/`), gambar, dan file data (`data/`) ada di sebelahnya. Halamannya di dashboard,
+`/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame sandbox, selebar desktop atau ponsel (390 px) lewat satu
+tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**,
+folder-nya (untuk admin: Workspace agent itu, terbuka di folder artifact-nya), muat ulang, layar penuh, dan tutup. Muat
+ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya lagi seperti digambar Preview, dan
+menunggu selama ada kata-katamu yang belum disimpan.
 
-**Edit** bikin kata-katanya bisa diubah langsung: tekan judul, paragraf, harga, label tombol, lalu ketik. Label di
-grafik SVG membuka kotak kecil di atasnya. Yang berubah cuma kata-kata: gak pernah tag, gambar, link, atau tata letak,
-dan script halaman itu sendiri gak jalan selama diedit. **Save** menulis kata-kata baru ke file sebagai agent itu,
-sisanya tetap sama persis per byte, dan menambah satu baris per perubahan ke `changes.jsonl` di sebelahnya (siapa,
-kapan, kata sebelum dan sesudah), yang dibaca agent sebelum ia mengubah halaman itu lagi. Kalau agent sudah mengubah
-kata yang sama di antaranya, gak ada yang disimpan dan halaman menampilkan isinya sekarang, dengan kata-katamu di
-sebelahnya. Angka yang dihitung script agent bilang begitu sebelum kamu mengubahnya: yang berubah kata di halaman,
-bukan datanya. Kata yang memuat secret yang tersimpan disembunyikan dan gak bisa diedit.
+**Preview** dan **Edit** adalah dua mode dari halaman yang sama, dan halaman selalu terbuka di Preview. Yang cuma boleh
+membaca gak punya Edit. Preview menjalankan halamannya: script-nya jalan, dan link ke halaman lain di foldernya
+berfungsi.
 
-Sebuah percakapan menyimpan satu **artifact aktif**: halaman yang terakhir ditulis agent di sana, atau di-link dengan
-`nouride artifact link`, atau yang kamu pilih. Chat menampilkannya di bawah header-nya (**Active artifact: menu**,
-dengan **Open**, dan menu untuk pindah ke halaman lain milik agent itu atau mengosongkannya), dan agent diberi tahu
-di setiap pesan, jadi "ganti judulnya" gak perlu menyebut file. Aplikasi chat lain gak punya baris itu: `/status`
-yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari percakapan dengan sendirinya.
+**Edit** menampilkan layar yang sama dengan yang ditinggalkan Preview, dengan script halaman itu sendiri dimatikan, jadi
+gak ada yang bergerak selagi kamu bekerja. Edit menunggu selama agent masih mengerjakan halaman itu di percakapannya,
+dan tombolnya bilang begitu. Arahkan ke sebuah elemen, atau tekan di ponsel, lalu bar kecil menyebut namanya dan
+menawarkan dua hal. Namanya adalah label yang diberikan agent (`data-label`, yang dipasang agent di tiap kartu, grafik,
+tabel, dan bagian grafik), atau tag-nya kalau gak ada, beserta tempat elemen itu berada. Tekan di mana saja di luar
+halaman, dan bar itu hilang.
+
+- **Ask** menambahkan elemen itu ke daftar di atas kotak chat, dengan catatan untuknya ("What should change here?").
+  Belum ada yang terkirim: elemennya tinggal di daftar, bernomor seperti pin di halaman, sampai kamu mengirim pesan,
+  lalu semuanya dikirim ke agent bersama sebagai satu pesan, dengan apa pun yang kamu ketik di kotak. Daftarnya
+  disimpan di browser ini untuk percakapan itu.
+- **Edit words** membuat teks elemen itu bisa diubah langsung: ketik. Label di grafik SVG membuka kotak kecil di
+  atasnya. Yang berubah cuma kata-kata: gak pernah tag, gambar, link, atau tata letak. Elemen yang katanya bukan dari
+  file (ditulis script, atau dirahasiakan) gak punya **Edit words**, dan menyuruh pakai **Ask**.
+
+**Save** dan **Discard** muncul begitu ada kata yang diubah, dan Preview menunggu sampai kamu menekan salah satunya.
+**Save** menulis kata-kata baru ke file sebagai agent itu, sisanya tetap sama persis per byte, dan menambah satu baris
+per perubahan ke `changes.jsonl` di sebelahnya (siapa, kapan, kata sebelum dan sesudah), yang dibaca agent sebelum ia
+mengubah halaman itu lagi. Kalau agent sudah mengubah kata yang sama di antaranya, gak ada yang disimpan dan halaman
+menampilkan isinya sekarang, dengan kata-katamu di sebelahnya. Angka yang dihitung script agent bilang begitu sebelum
+kamu mengubahnya: yang berubah kata di halaman, bukan datanya.
+
+Halaman hanya memakai file di foldernya sendiri: library, gambar, font, suara, dan datanya (`fetch` ke file di
+sebelahnya jalan). Gak ada yang dimuat dari internet atau CDN, dan API daemon di luar jangkauan halaman. Dua batas yang
+perlu kamu tahu:
+
+- Policy halaman gak mengatur WebRTC milik browser. Diukur di Chromium, halaman masih bisa membuat peer connection ke
+  server yang disebutnya. Jadi pagarnya kuat untuk kesalahan yang jujur dan kebanyakan halaman jahat, dan bukan bukti
+  bahwa gak ada satu byte pun yang bisa keluar.
+- Secret yang tersimpan disembunyikan di tempat nilainya persis muncul di kata-kata halaman. Itu bukan batas: nilai yang
+  di-encode atau dipecah lolos. Jangan taruh secret di artifact.
+
+Kalau folder artifact punya `sources.json`, bar menampilkan **Sources**, dengan jumlah file data. Ia membuka panel di
+samping halaman (di bawahnya di ponsel) dengan dua tab. **Files** mendaftar tiap file data dengan jumlah baris, kolom,
+ukuran, dan beberapa baris pertamanya. **Calculations** mendaftar tiap angka di halaman dengan hasilnya dan perhitungan
+di baliknya (query atau rumus); memilih satu menandai angka itu di halaman dengan garis tepi. Angkanya kata-kata artifact
+itu sendiri, yang ditulis agent: Nouride gak menghitung satu pun, dan menyebut dengan kata-kata apa di daftar yang salah
+atau gak ada di folder.
+
+Artifact sebuah percakapan dihitung di header-nya, di samping model: tombol dengan jumlahnya, yang membuka daftar,
+terbaru dulu. Kalau belum ada yang dibuat, gak ada tombolnya. Tiap baris punya gambar halamannya, judulnya, kapan dibuat
+atau diubah, dan **Open**. Yang ditunjuk percakapan itu (halaman yang terakhir ditulis agent di sana, atau di-link
+dengan `nouride artifact link`, atau yang kamu buka) ditandai "The page it is working on", dan punya **Let go** untuk
+yang boleh menulis di chat. Agent diberi tahu halaman itu di setiap pesan, jadi "ganti judulnya" gak perlu menyebut
+file. Aplikasi chat lain gak punya header: `/status` yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari
+percakapan dengan sendirinya.
 
 Semua yang visual yang dibuat agent buat kamu (mockup, desain, diagram, chart, slide) jadi halaman seperti ini, dengan
 kartu di bawah jawabannya di chat dashboard. Kalau skill halaman itu menggambar gambarnya, `preview.png` di samping
@@ -460,6 +499,61 @@ buat yang punya akun dashboard, sama seperti setiap link dashboard yang Nouride 
 
 Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang masuk membuka dan mengedit isi folder
 `artifacts` agent yang sedang aktif; viewer cuma melihat tanpa mengedit.
+
+<a id="a-link-for-a-guest"></a>
+
+#### Link untuk tamu
+
+**Share** memberi orang yang gak punya akun sebuah link ke salinan halaman itu. Ia membuka panel dengan empat bagian:
+
+- **What goes.** Salinan folder artifact seperti sekarang: file yang dipakai halamannya, dengan tiap file data disebut
+  namanya dan ukurannya, plus peringatan bahwa siapa pun yang punya link bisa membaca file data itu. Perubahan yang
+  dibuat kemudian, oleh kamu atau agent, gak ada di salinan. Yang tertinggal didaftar beserta alasannya: file jenis yang
+  gak dipakai halaman, halaman lebih dari 2 MB, file lain lebih dari 25 MB, yang ditulis pemeriksaan halaman ke
+  foldernya (`check.json` dan gambarnya), dan gambar kartu halaman. File yang namanya diawali titik, sebuah link, dan
+  yang disembunyikan halaman Files gak ikut.
+- **How long.** 1, 7 atau 14 hari.
+- **Password**, opsional, 8 sampai 200 karakter. Tamu mengetiknya sebelum halamannya terbuka. Kirim terpisah dari
+  link-nya.
+- **Create link.** Tekanannya adalah ya-nya: daemon langsung membuat link dan panel menampilkannya untuk disalin,
+  beserta tanggal berakhirnya.
+
+Link-nya adalah `[dashboard] public_url` diikuti `/s/artifacts/` dan sebuah kode, dan server yang sama ini yang
+menjawabnya. Gak ada tunnel dan gak ada server kedua yang dijalankan, dan agent gak diminta melakukan apa pun. Tamu
+melihat halaman di bawah bar tipis dengan judulnya dan hari link itu berakhir, dengan **Sources** untuk dibaca kalau
+artifact-nya punya. Tamu gak punya Edit dan gak punya chat. Halaman tamu tetap menjalankan script-nya, dan tetap cuma
+memuat file miliknya sendiri. Link dengan password lebih dulu menampilkan halaman yang memintanya, dan link yang sudah
+berakhir atau salah alamat menampilkan halaman yang bilang begitu; dua-duanya gak menyebut apa pun tentang artifact-nya.
+
+Link berakhir pada tanggalnya, atau langsung lewat **Revoke**, yang bertanya sekali. Dua-duanya menghapus salinannya
+(salinan link yang sudah berakhir paling lambat di pembersihan per jam berikutnya). Setelah password salah, percobaan
+berikutnya di link itu menunggu makin lama tiap kali, sampai 4 detik: diperlambat, gak pernah dikunci. Create ditolak,
+dengan menyebut file-nya, kalau sebuah file di folder memuat secret yang tersimpan (apa adanya, atau base64, hex, atau
+URL-escaped). Create juga ditolak di atas batas ini, masing-masing dengan kalimatnya sendiri: salinan lebih dari 2.000
+file atau 100 MB, 20 link aktif untuk satu artifact, 200 link aktif di instalasi, atau 1 GB di seluruh salinan link
+aktif bersama. Revoke satu dulu kalau salah satu dari tiga yang terakhir berlaku.
+
+Pemeriksaan secret tersimpan itu menangkap keteledoran, bukan orang yang sengaja menyembunyikan. Secret yang ditulis
+dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu, begitu juga secret yang disimpan setelah link-nya
+dibuat. Baca dulu apa yang ikut sebelum kamu share. Kalau banyak tamu membuka halaman di saat yang sama, sebuah file
+atau password bisa dijawab "try again in a moment": server cuma menahan sejumlah tertentu untuk tamu sekaligus.
+
+Kalau alamat publiknya `http` biasa, browser tamu juga bisa membuka halaman di dalam bar itu di tab sendiri. Di sana
+ia tetap di-sandbox, tapi pakai `https` untuk alamat yang dijangkau tamu.
+
+Member (operator) atau admin yang membuat dan me-revoke link. Viewer melihat apa yang ikut dan link-nya, dan gak membuat
+apa pun. Panelnya juga mendaftar link aktif halaman itu, masing-masing dengan siapa yang membuat, kapan berakhir, ada
+passwordnya atau tidak, dan berapa kali dibuka, dengan **Copy** dan **Revoke**. Bar menulis **Shared** dengan jumlah
+link aktif.
+
+Link butuh alamat yang bisa dijangkau tamu. Tanpa `[dashboard] public_url` gak ada link yang bisa dibuat dan panelnya
+bilang begitu: yang menjalankan server mengisinya di `config.toml` milik daemon, kartu terakhir
+**Agents → Settings** ([referensi](/id/docs/reference/config/)), lalu me-restart daemon. Kunjungan yang sedang berjalan
+berakhir saat daemon restart: tamu membuka link-nya lagi.
+
+Di tempat agent berjalan sebagai user milik daemon sendiri (instalasi tanpa user terpisah), agent bisa menulis di data
+daemon, jadi salinannya gak di luar jangkauan agent di instalasi seperti itu. Salinan di luar jangkauan hanya di tempat
+tiap agent punya user sendiri.
 
 ### Settings, untuk semua agent
 
@@ -609,7 +703,7 @@ automation itu. Memory proposals tampil sebagai angka di tab *Proposals*.
 
 Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan notifikasi misi
 *mulai*, *butuh kamu*, dan *selesai* juga membawanya. Link dibangun dari `[dashboard] public_url`, alamat dashboard dari
-luar. Tanpa itu tidak ada link: alamat `localhost` tidak bisa dibuka dari HP.
+luar. Tanpa itu tidak ada link: alamat `localhost` tidak bisa dibuka dari HP. Link tamu sebuah artifact juga dibangun darinya.
 
 - **Di chat pribadi**, link hanya diberikan ke orang yang punya akun dashboard: id `web:<akun>` di entri People-nya.
   Yang lain tetap mendapat jawaban, laporan, dan file yang sama, tanpa link.

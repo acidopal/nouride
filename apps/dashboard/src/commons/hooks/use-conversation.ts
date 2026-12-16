@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { filesWords, splitForDisplay } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
@@ -52,10 +52,42 @@ const HIDDEN_MS = 30_000;
  */
 const START_GRACE_MS = 30_000;
 
+/**
+ * Whether a message sent at `since` has waited its grace out with nothing started on it.
+ *
+ * A side question being answered is something started, though no turn says so: its answer is recorded as a turn only
+ * when it is written, up to a minute after it was asked. While the daemon says one is in flight (`aside`) the wait
+ * starts over, so the page said "no agent started" half a minute into an answer that then came, and kept saying it
+ * beside the answer. Once it is no longer in flight the wait runs again: an answer that never becomes a turn is said.
+ */
+function waitedOut(since: { current: number }, turn: LiveTurn | null, aside: boolean): boolean {
+  if (aside) since.current = Date.now();
+  return turn?.status !== "running" && Date.now() - since.current > START_GRACE_MS;
+}
+
 /** No turns, the same list every time: a new one each draw would be read as a change. */
 const NO_TURNS: ChatTurn[] = [];
 /** Nothing running here or elsewhere: what a conversation holds before its first live read. */
 const NOTHING_RUNNING: RunningHere = { jobs: [] };
+
+/**
+ * Whether the history holds the message just sent: a room's by its record, a one-to-one chat's by its turn. A command's
+ * answer is a finished turn read from the history, and with another turn at work no live turn is there to clear it.
+ */
+function inHistory(room: boolean, data: { turns: ChatTurn[]; messages?: RoomMessage[] } | undefined, sentId: string | null): boolean {
+  if (room) return (data?.messages ?? []).some((message) => message.id === sentId);
+  return (data?.turns ?? []).some((turn) => turn.messageId !== undefined && turn.messageId === sentId);
+}
+
+/**
+ * Something finished beside the turn at work: a command's answer, or a side question's. The live read holds the turn at
+ * work, so the finished one is only in the transcript, read again for it once.
+ */
+function readBeside(client: QueryClient, sessionId: string, settled: Set<string>, newer: string | undefined): void {
+  if (!newer || settled.has(newer)) return;
+  settled.add(newer);
+  void client.invalidateQueries({ queryKey: ["transcript", sessionId] });
+}
 
 /**
  * What was just sent, so the route change that follows it does not lose the message.
@@ -209,9 +241,7 @@ export function useConversation(input: {
    * finally started. The room's record is the envelope's, so it carries the id the send answered with.
    */
   useEffect(() => {
-    if (!roomChatId || !pending) return;
-    const said = transcript.data?.messages ?? [];
-    if (said.some((message) => message.id === sentId.current)) setPending(null);
+    if (pending && inHistory(Boolean(roomChatId), transcript.data, sentId.current)) setPending(null);
   }, [roomChatId, pending, transcript.data]);
 
   /** Read inside the loop, which closes over the first render's state. */
@@ -404,7 +434,7 @@ export function useConversation(input: {
       nudged = false;
       let wait = IDLE_MS;
       try {
-        const { turn, ...here } = await api.live(
+        const { turn, newer, ...here } = await api.live(
           sessionId,
           cursor.current.seq,
           cursor.current.turnId || undefined,
@@ -414,6 +444,8 @@ export function useConversation(input: {
           return;
         }
         setRunning({ ...here, jobs: here.jobs ?? [] });
+
+        readBeside(queryClient, sessionId, settled.current, newer);
 
         if (!turn) {
           setLive(null);
@@ -473,11 +505,7 @@ export function useConversation(input: {
         }
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin.
-        if (
-          pendingRef.current &&
-          turn?.status !== "running" &&
-          Date.now() - pendingSince.current > START_GRACE_MS
-        ) {
+        if (pendingRef.current && waitedOut(pendingSince, turn, here.aside === true)) {
           setPending(null);
           setStartError(
             new Error(

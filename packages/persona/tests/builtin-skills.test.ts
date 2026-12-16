@@ -49,8 +49,8 @@ beforeAll(async () => {
   builtinDir = mkdtempSync(join(tmpdir(), "nouride-builtin-skills-"));
 
   await writeTextFile(
-    join(builtinDir, "document-authoring", "SKILL.md"),
-    skill("document-authoring", "Typeset a PDF."),
+    join(builtinDir, "documents", "SKILL.md"),
+    skill("documents", "Typeset a PDF."),
   );
   await writeTextFile(
     join(builtinDir, "web-research", "SKILL.md"),
@@ -58,7 +58,7 @@ beforeAll(async () => {
   );
   // Ships beside a skill and is not one. A skill that bundles files is the normal case, so this
   // must be skipped rather than loaded as a nameless entry.
-  await writeTextFile(join(builtinDir, "document-authoring", "templates", "two-column.tex"), "%\n");
+  await writeTextFile(join(builtinDir, "documents", "templates", "two-column.tex"), "%\n");
 });
 
 afterAll(async () => {
@@ -73,7 +73,7 @@ describe("builtin skills", () => {
     await writePack("fresh");
     const agent = await load("fresh");
 
-    expect(agent.skills.map((s) => s.name).sort()).toEqual(["document-authoring", "web-research"]);
+    expect(agent.skills.map((s) => s.name).sort()).toEqual(["documents", "web-research"]);
     expect(agent.skills.every((s) => s.scope === "builtin")).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe("builtin skills", () => {
     await writeTextFile(join(agentsDir, "picky", "skills.toml"), "[skills]\nweb-research = false\n");
     const agent = await load("picky");
 
-    expect(agent.skills.map((s) => s.name)).toEqual(["document-authoring"]);
+    expect(agent.skills.map((s) => s.name)).toEqual(["documents"]);
   });
 
   test("a skill added later stays on even when the deny list is non-empty", async () => {
@@ -104,7 +104,7 @@ describe("builtin skills", () => {
     );
 
     const agent = await load("upgraded");
-    expect(agent.skills.map((s) => s.name).sort()).toEqual(["document-authoring", "shipped-later"]);
+    expect(agent.skills.map((s) => s.name).sort()).toEqual(["documents", "shipped-later"]);
 
     await removePath(join(builtinDir, "shipped-later"));
   });
@@ -114,18 +114,18 @@ describe("builtin skills", () => {
     // different bodies would leave the model to pick, with nothing in the prompt to pick on.
     await writePack("override");
     await writeTextFile(
-      join(agentsDir, "skills", "document-authoring", "SKILL.md"),
-      skill("document-authoring", "Our house style, not the shipped one."),
+      join(agentsDir, "skills", "documents", "SKILL.md"),
+      skill("documents", "Our house style, not the shipped one."),
     );
 
     const agent = await load("override");
-    const matches = agent.skills.filter((s) => s.name === "document-authoring");
+    const matches = agent.skills.filter((s) => s.name === "documents");
 
     expect(matches).toHaveLength(1);
     expect(matches[0]?.scope).toBe("shared");
     expect(matches[0]?.description).toBe("Our house style, not the shipped one.");
 
-    await removePath(join(agentsDir, "skills", "document-authoring"));
+    await removePath(join(agentsDir, "skills", "documents"));
   });
 
   test("one switch covers both scopes", async () => {
@@ -142,7 +142,7 @@ describe("builtin skills", () => {
     );
 
     const agent = await load("uniform");
-    expect(agent.skills.map((s) => s.name)).toEqual(["document-authoring"]);
+    expect(agent.skills.map((s) => s.name)).toEqual(["documents"]);
 
     await removePath(join(agentsDir, "skills", "house-style"));
   });
@@ -167,9 +167,9 @@ describe("builtin skills", () => {
  */
 describe("[skills] off", () => {
   test("a skill named there is not loaded, whatever the pack says", async () => {
-    await writePack("opted-in", '[skills]\n"document-authoring" = true\n');
-    const agent = await load("opted-in", ["document-authoring"]);
-    expect(agent.skills.map((s) => s.name)).not.toContain("document-authoring");
+    await writePack("opted-in", '[skills]\n"documents" = true\n');
+    const agent = await load("opted-in", ["documents"]);
+    expect(agent.skills.map((s) => s.name)).not.toContain("documents");
     // The others are untouched — this is a list, not a switch for the whole pool.
     expect(agent.skills.map((s) => s.name)).toContain("web-research");
   });
@@ -181,14 +181,14 @@ describe("[skills] off", () => {
      * with nothing anywhere to say why.
      */
     await writePack("created-later");
-    const agent = await load("created-later", ["document-authoring"]);
-    expect(agent.skills.map((s) => s.name)).not.toContain("document-authoring");
+    const agent = await load("created-later", ["documents"]);
+    expect(agent.skills.map((s) => s.name)).not.toContain("documents");
   });
 
   test("an empty list changes nothing", async () => {
     await writePack("untouched");
     const agent = await load("untouched", []);
-    expect(agent.skills.map((s) => s.name).sort()).toEqual(["document-authoring", "web-research"]);
+    expect(agent.skills.map((s) => s.name).sort()).toEqual(["documents", "web-research"]);
   });
 
   test("a name that matches nothing is ignored rather than refused", async () => {
@@ -196,7 +196,7 @@ describe("[skills] off", () => {
     // the one state where a missing skill is not a problem.
     await writePack("stale-entry");
     const agent = await load("stale-entry", ["deleted-months-ago"]);
-    expect(agent.skills.map((s) => s.name).sort()).toEqual(["document-authoring", "web-research"]);
+    expect(agent.skills.map((s) => s.name).sort()).toEqual(["documents", "web-research"]);
   });
 
   test("it is read at load time, so a change lands on the next reload", async () => {
@@ -207,9 +207,9 @@ describe("[skills] off", () => {
      */
     const off: string[] = [];
     await writePack("live");
-    expect((await load("live", () => off)).skills.map((s) => s.name)).toContain("document-authoring");
+    expect((await load("live", () => off)).skills.map((s) => s.name)).toContain("documents");
 
-    off.push("document-authoring");
-    expect((await load("live", () => off)).skills.map((s) => s.name)).not.toContain("document-authoring");
+    off.push("documents");
+    expect((await load("live", () => off)).skills.map((s) => s.name)).not.toContain("documents");
   });
 });

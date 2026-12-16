@@ -57,6 +57,8 @@ export interface KeyColumn {
 }
 
 export const KEY_COLUMNS: readonly KeyColumn[] = [
+  // A guest link to a copy of an agent's artifact.
+  { table: "artifact_shares", column: "agent_id", kind: "agent" },
   { table: "approvals", column: "gateway", kind: "gateway" },
   { table: "approvals", column: "agent_id", kind: "agent" },
   { table: "approvals", column: "chat_id", kind: "chatId" },
@@ -288,6 +290,8 @@ export type AgentDeleteRule = "deleted" | "unlisted" | "stopped" | "expired" | "
 export const ON_AGENT_DELETE: Readonly<Record<string, AgentDeleteRule>> = {
   // An approval still pending would be answered into nothing; a settled one is the record of what was asked.
   "approvals.agent_id": "expired",
+  // Its guest links: they open nothing once it is gone, and their copies go with the rows.
+  "artifact_shares.agent_id": "deleted",
   "audit_log.agent_id": "kept",
   // Files in a room's chat, with who sent them: the room's history.
   "chat_attachments.from_agent": "kept",

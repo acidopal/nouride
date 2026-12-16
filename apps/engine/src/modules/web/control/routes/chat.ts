@@ -533,9 +533,10 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
        * `exec background: true` returns immediately, so the turn ends and the conversation looks idle
        * while a build runs for ten minutes. The job then wakes the agent and a new turn appears out of
        * nowhere. Reporting the jobs here is what makes that legible in between: the chat can say what
-       * is still running, in the conversation that started it.
+       * is still running, in the conversation that started it. `newer`: a finished turn recorded beside the one at work
+       * (a side question's answer), which the history has and this read does not.
        */
-      ...runningJobs(deps, c.get("principal"), sessionId, turn),
+      ...runningJobs(deps, c.get("principal"), sessionId, turn), ...(turn.status === "running" ? { newer: deps.turns.finishedAfter(turn) ?? undefined } : {}),
       turn: {
         ...toTurnPayload({ ...turn, steps: [] }),
         ...askedBy(deps, turn),

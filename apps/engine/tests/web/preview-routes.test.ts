@@ -9,13 +9,15 @@
  * a browser then holds a page to it is seen in a real one.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { asPage, htmlBlockAt, htmlRunAt, registerPreviewRoutes } from "@/modules/web/control/routes/preview.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
+import { FOLDER_PATH, openFolder } from "@/modules/web/control/artifact-folder.ts";
+import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
 import { bindWebServer, headersFor, PREVIEW_SECURITY_HEADERS, SECURITY_HEADERS, type WebServer } from "@/modules/web/server.ts";
 
 const PAGE = '<!doctype html>\n<h1>Menu</h1>\n<script>document.title = "ran"</script>';
@@ -293,7 +295,7 @@ describe("the policy a preview answers under", () => {
     expect(policy).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals|allow-downloads/);
   });
 
-  test("it reaches nothing: no request leaves it, not to the daemon and not to the web", () => {
+  test("it loads and fetches nothing, not from the daemon and not from the web", () => {
     expect(rules["default-src"]).toEqual(["'none'"]);
     expect(rules["connect-src"]).toEqual(["'none'"]);
     expect(rules["form-action"]).toEqual(["'none'"]);
@@ -354,5 +356,29 @@ describe("the policy a preview is served with", () => {
     const beside = await answer("/api/control/turns/turn_1");
     expect(beside.headers.get("content-security-policy")).toBe(SECURITY_HEADERS["Content-Security-Policy"]!);
     expect(beside.headers.get("x-frame-options")).toBe("DENY");
+
+    // Under a folder's address every answer, a refusal and a fault too, is one that runs nothing and is no page's.
+    const broken = openFolder({ folder: { read: () => Promise.reject(new Error("the disk")) }, how: "preview", by: "session:one", known: () => ({}) });
+    const refusals: Record<string, number> = {
+      [`${FOLDER_PATH}/${"0".repeat(64)}/index.html`]: 404,
+      [`${FOLDER_PATH}/${"0".repeat(64)}/lib/app.js`]: 404,
+      [`${FOLDER_PATH}/${broken}/notes.exe`]: 404,
+      [`${FOLDER_PATH}/${broken}/..%2f..%2fconfig.toml`]: 404,
+      [`${FOLDER_PATH}/${broken}/data/sales.json`]: 500,
+    };
+    // The fault is written to the log as any route's is: not into this run's output.
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    for (const [path, status] of Object.entries(refusals)) {
+      const refused = await answer(path);
+      expect(refused.status, path).toBe(status);
+      expect(refused.headers.get("content-security-policy"), path).toBe(FILE_POLICY);
+      expect(refused.headers.get("x-content-type-options"), path).toBe("nosniff");
+      expect(refused.headers.get("referrer-policy"), path).toBe("no-referrer");
+      expect(refused.headers.get("x-frame-options"), path).toBe("SAMEORIGIN");
+      expect(refused.headers.get("location"), path).toBeNull();
+      expect(refused.headers.get("set-cookie"), path).toBeNull();
+    }
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 });

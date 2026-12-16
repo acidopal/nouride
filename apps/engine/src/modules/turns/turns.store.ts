@@ -654,14 +654,16 @@ export abstract class TurnStore {
     return turns.length === 0 ? new Map() : askAnswers(this.db, turns);
   }
 
-  /** The newest turn of a conversation, whether or not it is still running. */
+  /** The turn at work in a conversation, else its newest: a finished record can start after the one running (a side question's answer, `note`). */
   latestForSession(sessionId: string): TurnRecord | null {
-    const row = this.db
-      .prepare<TurnRow>(
-        "SELECT * FROM turn_records WHERE session_id = ? ORDER BY started_at DESC, seq DESC LIMIT 1",
-      )
-      .get(sessionId);
+    const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE session_id = ? ORDER BY (status = 'running') DESC, started_at DESC, seq DESC LIMIT 1").get(sessionId);
     return row ? toRecord(row) : null;
+  }
+
+  /** The newest finished turn recorded after this one began, or null: a command's answer, written beside a turn at work. */
+  finishedAfter(turn: Pick<TurnRecord, "id" | "sessionId">): string | null {
+    const row = this.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE session_id = ?1 AND status <> 'running' AND id <> ?2 AND started_at >= (SELECT started_at FROM turn_records WHERE id = ?2) ORDER BY started_at DESC LIMIT 1").get(turn.sessionId, turn.id);
+    return row?.id ?? null;
   }
 
   /**

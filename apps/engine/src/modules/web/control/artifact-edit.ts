@@ -6,12 +6,13 @@
  * - **An edit**: an element found by its id, its words checked against what the person saw, the new words written as
  *   text; the page then read again, and refused if anything but those words changed.
  * - **The page for editing**: the engine's script first, before any byte of the page; `<meta http-equiv>`, `<base>`
- *   and `<link>` taken out; an element whose words hold a stored secret marked so the script leaves it alone.
- * - **Pictures** beside the page put into it as `data:`, judged by their first bytes.
+ *   and every `<link>` but a stylesheet of its own folder taken out; an element whose words hold a stored secret
+ *   marked so the script leaves it alone. It may be served as it was drawn when the person left it running, and
+ *   then an element whose words are not the file's is marked too.
  */
 
 import { randomBytes } from "@nouride/runtime";
-import { attr, elements, escaped, isTextElement, tokens, tree, wordsOf, type Element } from "./artifact-html.ts";
+import { attr, elements, escaped, isTextElement, tokens, tree, wordsOf, type Element, type Token } from "./artifact-html.ts";
 
 const ID = /^[0-9a-z]{6}$/;
 const ID_CHARS = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -152,92 +153,65 @@ function escapedBack(words: string): string {
   return words.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 }
 
+/** A `<link>` that is a stylesheet named by a path of its own folder: no scheme, no host, not from the address's root. */
+function ownStylesheet(attrs: readonly { name: string; value: string | null }[]): boolean {
+  const value = (name: string) => attrs.find((one) => one.name === name)?.value?.trim() ?? "";
+  return value("rel").toLowerCase() === "stylesheet" && value("href") !== "" && !/^(?:[a-z][a-z0-9+.-]*:|\/|\\)/i.test(value("href"));
+}
+
+/** A page's doctype where it begins with one, else the one a page begins with, and the splice that takes it out. */
+function opening(html: string, list: readonly Token[]): { doctype: string; splices: Splice[] } {
+  const firstReal = list.find((token) => !(token.kind === "text" && html.slice(token.start, token.end).trim() === ""));
+  if (firstReal?.kind !== "doctype") return { doctype: "<!doctype html>", splices: [] };
+  return { doctype: html.slice(firstReal.start, firstReal.end), splices: [{ start: firstReal.start, end: firstReal.end, text: "" }] };
+}
+
+/** A page with a script of the engine's first in it: after its doctype, before any byte of the page. */
+export function withScript(html: string, script: string): string {
+  const { doctype, splices } = opening(html, tokens(html));
+  return `${doctype}\n<script>${script}</script>\n${apply(html, splices)}`;
+}
+
+/** Each text element's words by its id, as the file has them: an id two elements carry names neither. */
+function wordsById(html: string): Map<string, string> {
+  const found = new Map<string, string | null>();
+  for (const el of elements(tree(html))) {
+    const id = attr(el.tag, "data-mid");
+    if (id) found.set(id, found.has(id) || !isTextElement(html, el) ? null : JSON.stringify(wordsOf(html, el)));
+  }
+  return new Map([...found].filter((one): one is [string, string] => one[1] !== null));
+}
+
 /**
  * The page as served for editing: its doctype, the engine's script, then the page with `<meta http-equiv>`, `<base>`
- * and `<link>` taken out and each element whose words hold a stored secret marked `data-nr-masked`.
+ * and every `<link>` but a stylesheet of its own folder taken out, and each element whose words hold a stored secret
+ * marked `data-nr-masked`. A stylesheet stays so the page looks as it did; any other link (a prefetch, a preconnect)
+ * asks for something, which a page being edited does not.
+ *
+ * With `shown`, the page as it was drawn when the person left it running (a browser's writing-out of it, which the
+ * page's own scripts had their hands on), that is what is served, treated as the file is; and an element whose words
+ * there are not the file's (a script wrote them, or made the element) is marked `data-nr-scripted`. So the screen is
+ * the one that was left, and the only words that can be edited are words the file has, under the ids the file has.
  */
-export function forEdit(html: string, script: (page: string) => string, masked: (words: string) => boolean): string {
-  const list = tokens(html);
-  const splices: Splice[] = [];
-  let doctype = "<!doctype html>";
-  const firstReal = list.find((token) => !(token.kind === "text" && html.slice(token.start, token.end).trim() === ""));
-  if (firstReal?.kind === "doctype") {
-    doctype = html.slice(firstReal.start, firstReal.end);
-    splices.push({ start: firstReal.start, end: firstReal.end, text: "" });
-  }
+export function forEdit(html: string, script: (page: string) => string, masked: (words: string) => boolean, shown?: string): string {
+  const page = shown ?? html;
+  const list = tokens(page);
+  const { doctype, splices } = opening(page, list);
   for (const token of list) {
     if (token.kind !== "open") continue;
     const meta = token.name === "meta" && token.attrs.some((one) => one.name === "http-equiv");
-    if (meta || token.name === "base" || token.name === "link") splices.push({ start: token.start, end: token.end, text: "" });
+    if (meta || token.name === "base" || (token.name === "link" && !ownStylesheet(token.attrs))) splices.push({ start: token.start, end: token.end, text: "" });
   }
-  for (const el of elements(tree(html))) {
-    if (!attr(el.tag, "data-mid") || !isTextElement(html, el)) continue;
-    if (masked((wordsOf(html, el) ?? []).join(""))) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-masked" });
+  const inFile = shown === undefined ? null : wordsById(html);
+  const seen = new Set<string>();
+  for (const el of elements(tree(page))) {
+    const id = attr(el.tag, "data-mid");
+    if (!id) continue;
+    const words = isTextElement(page, el) ? wordsOf(page, el) : null;
+    const scripted = inFile !== null && (words === null || seen.has(id) || inFile.get(id) !== JSON.stringify(words));
+    seen.add(id);
+    if (scripted) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-scripted" });
+    else if (words !== null && masked(words.join(""))) splices.push({ start: attrPlace(el), end: attrPlace(el), text: " data-nr-masked" });
   }
-  return `${doctype}\n${script(apply(html, splices))}`;
-}
-
-/** At most this many pictures are put into a page, and its encoded size at most this: choices. */
-const PICTURES_MAX = 50;
-export const PAGE_WITH_PICTURES_MAX = 10 * 1024 * 1024;
-
-/** Each `<img src>` that names a file beside the page: where its attribute is, and the file by its path in the folder. */
-export function picturesIn(html: string, pagePath: string): { start: number; end: number; path: string }[] {
-  const folder = pagePath.split("/").slice(0, -1);
-  const out: { start: number; end: number; path: string }[] = [];
-  for (const token of tokens(html)) {
-    if (token.kind !== "open" || token.name !== "img") continue;
-    const src = token.attrs.find((one) => one.name === "src");
-    const value = src?.value?.trim();
-    if (!src || !value || /^(?:[a-z][a-z0-9+.-]*:|\/|\\|#)/i.test(value)) continue;
-    let rel: string;
-    try {
-      rel = decodeURIComponent(value.replace(/[?#].*$/, ""));
-    } catch {
-      continue;
-    }
-    const parts = [...folder];
-    let outside = false;
-    for (const part of rel.split("/")) {
-      if (part === "" || part === ".") continue;
-      if (part === "..") {
-        if (parts.length === 0) outside = true;
-        parts.pop();
-      } else parts.push(part);
-    }
-    if (outside || parts.length === 0) continue;
-    out.push({ start: src.start, end: src.end, path: parts.join("/") });
-    if (out.length >= PICTURES_MAX) break;
-  }
-  return out;
-}
-
-/** A picture's type by its first bytes; an SVG only as a picture, never as the page's markup. */
-function pictureType(bytes: Uint8Array): string | null {
-  const head = (n: number) => Array.from(bytes.subarray(0, n));
-  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
-  if (head(8).join() === "137,80,78,71,13,10,26,10") return "image/png";
-  if (head(3).join() === "255,216,255") return "image/jpeg";
-  if (ascii(0, 4) === "GIF8") return "image/gif";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
-  if (ascii(4, 8) === "ftyp" && /^avi[fs]$/.test(ascii(8, 12))) return "image/avif";
-  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 2048)).replace(/^﻿/, "").trimStart();
-  if (/^<(?:svg[\s>]|\?xml)/.test(text) && text.includes("<svg")) return "image/svg+xml";
-  return null;
-}
-
-/** The pictures read into the page as `data:`, while the page stays within its size; the rest left as they are. */
-export function withPictures(html: string, found: readonly { start: number; end: number; path: string }[], read: ReadonlyMap<string, Uint8Array>): string {
-  let size = html.length;
-  const splices: Splice[] = [];
-  for (const one of found) {
-    const bytes = read.get(one.path);
-    const type = bytes ? pictureType(bytes) : null;
-    if (!bytes || !type) continue;
-    const url = `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
-    if (size + url.length > PAGE_WITH_PICTURES_MAX) break;
-    size += url.length;
-    splices.push({ start: one.start, end: one.end, text: `src="${url}"` });
-  }
-  return apply(html, splices);
+  return `${doctype}\n${script(apply(page, splices))}`;
 }

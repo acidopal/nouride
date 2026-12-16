@@ -236,9 +236,18 @@ Deliver:
 
 - **In the chat**: short answers go in the message, sources as a numbered list of links at the end. A long chat
   message is hard to read on a phone. Over about 300 words, send a file instead and a 3–5 line summary in the message.
+- **A report as a page** (an artifact): the form for a report a person will read on the dashboard, correct there or
+  share. Read the `artifacts` skill first, then write `artifacts/<name>/index.html` from `report.final.md`: the same
+  words, each `[n]` a link to its source in the list at the end (`<a href="#s3">[3]</a>`), and under each source its
+  title, its address as a link, the day it was read, and the quote from the ledger that each claim rests on
+  (`<blockquote>`), so a figure is checked without leaving the page. Its styles are in the page and nothing is loaded
+  from a source's host: a source is a link the person presses. The dashboard puts its card under your answer; in a
+  chat app, send the Markdown or the PDF with the page's link. Before you write the page again, read `changes.jsonl`
+  beside it and keep the words a person changed by hand.
 - **A Markdown report**: `report.final.md` with `send_file`.
-- **A PDF**: through the `document-authoring` skill. A Markdown report converts directly when `pandoc` and `tectonic`
-  are there: `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add
+- **A PDF**: through the `documents` skill. The report as a page is printed by that skill's `print.mjs`, which draws
+  the pages to look at. A Markdown report converts directly when `pandoc` and `tectonic` are there:
+  `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add
   `-V lang=<the report's language tag>`, e.g. `de` or `id`). Render page 1 to a picture and `read` it before sending, as that skill says.
 - **In a mission**: `mission` done with the summary (the answer, two or three sentences), the report as `report`,
   and the PDF or Markdown file in `files`. The ledger is evidence, not a deliverable: name its path in the report.

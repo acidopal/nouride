@@ -79,9 +79,12 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * the person's register beside their language (30,536 on this bench, 99 more): told the language alone, an agent
  * answered a person writing casual Indonesian in formal "saya/Anda". 30,620 with that rule taken out again and how an
  * agent talks left to its SOUL.md and the person's notes, and an answer to another agent's ask named as work in English
- * (30,605, 69 more than the register): a rule of the harness's spoke over every agent's own voice.
+ * (30,605, 69 more than the register): a rule of the harness's spoke over every agent's own voice. 30,712 with a
+ * document and a report named among what is a page for a person, a related ask continuing the artifact there is, and
+ * the `artifacts` skill named beside its kind's (30,614 on this bench, 92 more): asked for an invoice an agent typeset
+ * a PDF, and one subject ended as three artifacts.
  */
-const HARNESS = 30_620;
+const HARNESS = 30_712;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -93,8 +96,10 @@ const HARNESS = 30_620;
  * with how a folder outside its own is asked for (7,407, 258 more). 7,520 with the person's register (7,506, 99 more).
  * 7,590 with SOUL.md and the person's notes in its place (7,575, 69 more). 7,610 with which pictures go to a chat app
  * named as the page's skill's to say, as the whole harness says it (7,598, 23 more): a diagram one, a mockup two.
+ * 7,711 with a document and a report, a related ask and the `artifacts` skill in that line, as the whole harness has
+ * them (7,693 on this bench, 101 more).
  */
-const HARNESS_COMPACT = 7_610;
+const HARNESS_COMPACT = 7_711;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
@@ -114,8 +119,11 @@ const SENT_COMPACT = 17_470;
  * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
  * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
  * 9,04x with `voice-over`, 486 of its own: the kinds of ask it answers and the three ways it picks between.
+ * 9,375 with `artifacts`, 375 of its own (the rules every artifact follows, in one place for every skill that makes
+ * one), 16 more in `mockup-design`'s, which names a landing page, and 41 fewer between `documents` and `data-sheets`,
+ * where the change of a workbook moved. An agent's list carries its shorter `when` line.
  */
-const SKILL_DESCRIPTIONS = 9_060;
+const SKILL_DESCRIPTIONS = 9_380;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });
