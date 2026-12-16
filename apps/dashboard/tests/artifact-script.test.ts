@@ -32,8 +32,9 @@ interface Loaded {
   ui: (what: "outline" | "bar" | "pin") => HTMLElement[];
 }
 
-function load(coarse = false, html = PAGE, root: Record<string, string> = {}): Loaded {
+function load(coarse = false, html = PAGE, root: Record<string, string> = {}, before?: (win: Window) => void): Loaded {
   const win = new Window();
+  before?.(win);
   const told: Record<string, unknown>[] = [];
   const parent = { postMessage: (message: Record<string, unknown>) => told.push(message) };
   Object.defineProperty(win, "parent", { value: parent });
@@ -315,6 +316,29 @@ describe("pins", () => {
     expect(numbers(page)).toEqual(["1", "2"]);
     page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [] });
     expect(numbers(page)).toEqual([]);
+  });
+
+  test("a pin of an element scrolled out of the frame is not drawn at the frame's edge, and is again once it is back", () => {
+    // The script takes the browser's functions when it starts: where an element is, is given before.
+    const at: Record<string, [number, number]> = {};
+    const page = load(false, PAGE, {}, (win) => {
+      (win.Element.prototype as unknown as { getBoundingClientRect: (this: Element) => unknown }).getBoundingClientRect = function (this: Element) {
+        const [top, bottom] = at[this.id || this.localName] ?? [10, 40];
+        return { left: 0, right: 100, width: 100, top, bottom, height: bottom - top, x: 0, y: top, toJSON: () => ({}) };
+      };
+    });
+    const [h1, plain, pic] = asked(page);
+    page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [h1, plain, pic] });
+    const hidden = () => page.ui("pin").map((pin) => (pin.getAttribute("style") ?? "").includes("display:none"));
+    // The heading scrolled up past the frame's top, the picture down past its foot, the line still in view.
+    at.h1 = [-80, -40];
+    at.pic = [page.win.innerHeight + 20, page.win.innerHeight + 60];
+    page.win.dispatchEvent(new page.win.Event("scroll") as never);
+    expect(hidden()).toEqual([true, false, true]);
+    at.h1 = [-20, 30];
+    delete at.pic;
+    page.win.dispatchEvent(new page.win.Event("scroll") as never);
+    expect(hidden()).toEqual([false, false, false]);
   });
 
   test("a handle the script did not give is no pin", () => {

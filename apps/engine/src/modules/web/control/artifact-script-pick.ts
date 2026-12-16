@@ -18,7 +18,8 @@
  * The bar stands under its element, or over it where no room is left under. The frame's own height is not all a person
  * sees of it: on a phone the dashboard's chat stands along the window's foot, over the frame's. The dashboard says how
  * much of the foot is covered (`covered`), and the bar is laid in what is left: over its element, or right above the
- * chat for an element that is itself under it.
+ * chat for an element that is itself under it. A pin of an element scrolled out of the frame is not drawn: it stood at
+ * the frame's edge, over another element.
  *
  * Everything it draws carries `data-nr-ui`: a pointer over it, or a press on it, is the script's and never picks
  * another element. The bar's top edge is padding, not a gap, so the pointer reaches it from the element it belongs to
@@ -50,7 +51,7 @@ function place(){if(cur&&outline){var r=box.call(cur);setA.call(outline,"style",
 var br=box.call(bar),H=W.innerHeight-low,L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),T=r.bottom+br.height>H-4?Math.max(4,r.top-br.height):r.bottom;
 if(low&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
-for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
+for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+(p.bottom<0||p.top>W.innerHeight?"display:none;":"")+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
 function show(el){var host=bodyOf.call(D)||D.documentElement;if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
 function letGo(e){held=false;cur=null;still=e&&typeof e.clientX==="number"?[e.clientX,e.clientY]:null;if(bar){remove.call(bar);bar=null}if(outline){remove.call(outline);outline=null}}
 function choose(t,hold){if(!t||type.call(t)!==1||ui(t))return;var n=local.call(t);if(n==="html"||n==="body"){if(hold)letGo();return}if(hold){held=true;show(t)}else if(!held&&t!==cur)show(t)}
