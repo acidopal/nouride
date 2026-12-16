@@ -42,6 +42,9 @@ artifact**: it changes a page of it, or adds a page to it (`share.html` beside `
 other). **A new artifact is for another subject.** In doubt, continue the active one. One subject that ends as three
 artifacts is three cards the person has to tell apart; one artifact with three pages is the thing they asked for.
 
+- **A new artifact takes a name no folder has.** Look first (`ls artifacts/`): a folder already there that this
+  conversation did not make is another conversation's work. Add a word to your name (`kopi-senja-menu`), and never
+  write over it.
 - **Say where it went**: "added as `share.html` in the same artifact, linked from the first page".
 - **Keep a copy before you write over a page**: `cp -r artifacts/<name> <work>/<name>-v1` (then `-v2`), outside
   `artifacts/`, where a copy would be a second artifact. "The earlier one" is asked for more often than not.

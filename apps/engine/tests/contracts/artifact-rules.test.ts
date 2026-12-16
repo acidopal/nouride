@@ -28,6 +28,8 @@ describe("the `artifacts` skill is the one home of the rules", () => {
     "a related ask continues the artifact": [
       "**A request on the subject of the conversation's active artifact, or of one this conversation made, continues that artifact**: it changes a page of it, or adds a page to it (`share.html` beside `index.html`, each linked from the other).",
       "**A new artifact is for another subject.** In doubt, continue the active one.",
+      "**A new artifact takes a name no folder has.** Look first (`ls artifacts/`): a folder already there that this conversation did not make is another conversation's work.",
+      "Add a word to your name (`kopi-senja-menu`), and never write over it.",
       "**Say where it went**",
       "**Keep a copy before you write over a page**: `cp -r artifacts/<name> <work>/<name>-v1`",
     ],
