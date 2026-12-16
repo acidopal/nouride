@@ -77,6 +77,7 @@ function pickStart(){
 on.call(D,"pointerover",function(e){if(coarse||e.pointerType==="touch"||(still&&Math.abs(e.clientX-still[0])<1&&Math.abs(e.clientY-still[1])<1))return;still=null;choose(e.target,false)},true);
 var stop=function(e){if(ui(e.target))return;prevent.call(e);e.stopPropagation()};
 on.call(D,"click",function(e){stop(e);choose(e.target,true)},true);
+on.call(D,"mousedown",function(e){var t=e.target;if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;prevent.call(e)},true);
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
 on.call(D,"keydown",function(e){var t=e.target;if(e.key==="Escape"&&held&&!ui(t)){letGo();return}if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;if(e.key==="Enter"||e.key===" ")prevent.call(e)},true);
 on.call(W,"scroll",place,true);on.call(W,"resize",place);
