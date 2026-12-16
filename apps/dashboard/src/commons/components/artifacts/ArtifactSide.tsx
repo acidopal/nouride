@@ -3,6 +3,8 @@
  * page has one place where more of itself is read or done. Not a modal and not a popover: the page stays in view and in
  * reach beside it. From a laptop's width it is a column of its own width at the page's right; below that it is a block
  * under the page that stops at 60% of the screen and scrolls inside itself, so the page keeps a usable height above it.
+ * There the chat's field stands at the screen's foot over the panel's end: what scrolls ends above it, by the height the
+ * field says for what must keep clear of it (`--toast-lift`), so the panel's last button is never under the field.
  */
 
 import type { ReactNode } from "react";
@@ -21,7 +23,7 @@ export function ArtifactSide({ title, note, onClose, children }: { title: string
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto max-lg:scroll-pb-[var(--toast-lift,0px)] max-lg:pb-[var(--toast-lift,0px)]" data-artifact-side-body="">{children}</div>
     </aside>
   );
 }
