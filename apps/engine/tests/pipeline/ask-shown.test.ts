@@ -266,6 +266,10 @@ describe("an agent asked in a room it is a member of", () => {
       }
       // The model was not asked once more for words either.
       expect(model.requestsOf("nouva")).toHaveLength(2);
+      // An emoji is not nothing: it is the agent's own answer to the room, and is said there.
+      const thumb = await daemon({ answer: (who, body) => (who !== "nouva" ? { text: ANSWER } : toolResults(body).length === 0 ? ask("nox") : { text: "\u{1F44D}" }) });
+      await thumb.say("@nouva kenapa build-nya gagal?");
+      expect(thumb.said().find((turn) => turn.by === "nouva")!.reply).toBe("\u{1F44D}");
 
       // In a one-to-one chat the answer went to it alone: its full stop is all the person gets, and is sent as it is.
       const alone = await daemon({ members: null, nouvaOnCli: "dot", answer: () => ({ text: ANSWER }) });

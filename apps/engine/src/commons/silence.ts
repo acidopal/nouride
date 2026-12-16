@@ -11,6 +11,9 @@ export const SAY_NOTHING = 'reply with only "." (it is not sent)';
 /** Whether an answer holds a word: a letter or a digit. "." and "…" hold none. */
 export const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
 
+/** Whether an answer says anything to a person: a word, or a picture standing for one (an emoji). "." says nothing. */
+export const saysSomething = (text: string): boolean => hasWords(text) || /\p{Extended_Pictographic}/u.test(text);
+
 /**
  * What a turn wrote beside its tool calls, in order: the words of each step that also called a tool.
  *

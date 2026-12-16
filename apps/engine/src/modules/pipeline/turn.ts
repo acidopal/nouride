@@ -31,7 +31,7 @@ import type { RoomMemory } from "./room-memory.ts";
 import { STOPPED_BY_PERSON, TurnContext } from "./turn-context.ts";
 import { causeOf, endEarly } from "./turn-endings.ts";
 import { compactAfterReply } from "./session-lifecycle.ts";
-import { hasWords, writtenBesideCalls } from "@/commons/silence.ts";
+import { hasWords, saysSomething, writtenBesideCalls } from "@/commons/silence.ts";
 import { Preamble } from "./preamble.ts";
 import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudges.ts";
 import { outcomeOf, type TurnShape } from "./turn-shape.ts";
@@ -286,8 +286,10 @@ export class TurnRunner {
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
     // The same silence after the answers of the agents it asked were said in the room: told to add what is its own or
     // nothing, a coding CLI that cannot end a turn on no words says nothing as a full stop, and the room read a dot.
+    // An emoji there is its own answer to the room, and is sent.
     const answered = this.ctx.roomAnswers.allSaid(record?.id);
-    const said = owed || ((isSystemEvent(envelope) || answered) && !hasWords(result.text) ? "" : result.text);
+    const silent = isSystemEvent(envelope) ? !hasWords(result.text) : answered && !saysSomething(result.text);
+    const said = owed || (silent ? "" : result.text);
     const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || answered);
     const notice = said.trim()
       ? null
