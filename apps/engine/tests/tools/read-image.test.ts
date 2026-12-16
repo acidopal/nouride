@@ -8,9 +8,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readFileBytes, realPath, removePath, writeFileAtomic, writeTextFile } from "@nouride/runtime";
 import type { ImageRefPart, ToolContext } from "@nouride/shared";
+import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { createReadTool } from "@/modules/tools/builtins/files.ts";
 import { lookAtReturned, type ReadImages } from "@/modules/tools/builtins/read-image.ts";
 import { tempDir } from "../helpers.ts";
@@ -35,8 +37,12 @@ const ctx = (): ToolContext =>
     agentDir: dir,
     workspaceRoots: [dir],
     scratchpadDir: join(dir, "scratch"),
+    // As the executor hands it: the conversation's kept files, outside the agent's folder.
+    keepPicture: (bytes: Uint8Array, extension: string) => new ToolOutputSpill(join(dir, "..", `${dir.split("/").pop()}-kept`)).keepPicture({ agentId: "nouva", sessionId: "s1" }, bytes, extension),
     signal: new AbortController().signal,
   }) as ToolContext;
+const keptDir = () => join(dir, "..", `${dir.split("/").pop()}-kept`);
+const PNG_SHA256 = createHash("sha256").update(PNG).digest("hex");
 
 const described: string[] = [];
 const images = (mode: "native" | "described" | "off", maxBytes = 8 * 1024 * 1024): ReadImages => ({
@@ -54,7 +60,10 @@ beforeEach(async () => {
   await writeFileAtomic(join(dir, "shot.png"), PNG);
   await writeTextFile(join(dir, "notes.md"), "the button is top right\n");
 });
-afterEach(() => removePath(dir));
+afterEach(() => {
+  removePath(dir);
+  removePath(keptDir());
+});
 
 describe("read, on a picture, called by a coding CLI over MCP", () => {
   test("answers in words that the CLI's own reader shows it: a reply over MCP carries text alone, and a picture promised would never come", async () => {
@@ -72,7 +81,7 @@ describe("read, on a picture, called by a coding CLI over MCP", () => {
 });
 
 describe("read, on a picture", () => {
-  test("puts it in front of the model, by its path — and says to read it again when a request leaves it out", async () => {
+  test("puts it in front of the model, named by its path and held as a copy of the bytes it was", async () => {
     const result = await createReadTool(images("native")).execute({ path: "shot.png" }, ctx());
 
     expect(result.isError).toBe(false);
@@ -80,7 +89,25 @@ describe("read, on a picture", () => {
     const [picture] = (result.media ?? []) as ImageRefPart[];
     // Resolved, as every path `read` opens is — on macOS the temp dir is a symlink into /private.
     const path = realPath(join(dir, "shot.png"));
-    expect(picture).toEqual({ type: "image_ref", ref: `file:${path}`, localPath: path, mimeType: "image/png", filename: "shot.png" });
+    const copy = join(realPath(keptDir()), "nouva", "s1", `picture-${PNG_SHA256}.png`);
+    expect(picture).toEqual({ type: "image_ref", ref: `file:${path}`, localPath: copy, kept: PNG_SHA256, mimeType: "image/png", filename: "shot.png" });
+    expect(await readFileBytes(copy)).toEqual(PNG);
+  });
+
+  test("the file written again under the same name is another picture: the first copy stays what it was", async () => {
+    const read = createReadTool(images("native"));
+    const [first] = ((await read.execute({ path: "shot.png" }, ctx())).media ?? []) as ImageRefPart[];
+    const other = Uint8Array.from([...PNG, 0]);
+    await writeFileAtomic(join(dir, "shot.png"), other);
+    const [second] = ((await read.execute({ path: "shot.png" }, ctx())).media ?? []) as ImageRefPart[];
+    expect(second!.ref).toBe(first!.ref);
+    expect(second!.localPath).not.toBe(first!.localPath);
+    expect(await readFileBytes(first!.localPath)).toEqual(PNG);
+    expect(await readFileBytes(second!.localPath)).toEqual(other);
+    // And the same bytes opened again are the copy there is.
+    await writeFileAtomic(join(dir, "shot.png"), PNG);
+    const [third] = ((await read.execute({ path: "shot.png" }, ctx())).media ?? []) as ImageRefPart[];
+    expect(third).toEqual(first);
   });
 
   test("asks the image model when the conversation model cannot look", async () => {
@@ -156,7 +183,10 @@ describe("a picture a tool returned", () => {
 
     expect(shown.media).toHaveLength(1);
     const [picture] = shown.media;
-    expect(picture!.localPath.startsWith(join(dir, "scratch", "tool-images", "browser__screenshot-"))).toBe(true);
+    // Named by the file in the scratchpad, which the agent can open again; sent from the copy kept of it.
+    expect(picture!.ref.startsWith(`file:${join(dir, "scratch", "tool-images", "browser__screenshot-")}`)).toBe(true);
+    expect(await readFileBytes(picture!.ref.slice("file:".length))).toEqual(PNG);
+    expect(picture!.localPath).toBe(join(realPath(keptDir()), "nouva", "s1", `picture-${PNG_SHA256}.png`));
     expect(await readFileBytes(picture!.localPath)).toEqual(PNG);
     expect(shown.lines[0]).toContain("the picture follows these results");
     // A format no model takes is said, not silently dropped.

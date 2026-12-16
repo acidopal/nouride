@@ -30,9 +30,22 @@ const ctx = (dir: string): ToolContext =>
 const native: ReadImages = { mode: () => "native", describe: async () => ({ description: "" }), maxBytes: () => 8 * 1024 * 1024 };
 
 describe("a picture `read` opened", () => {
-  test("is kept as the file the read checked, never as its path looked up again", async () => {
-    const result = await lookAt(native, ctx("/w"), { path: "/w/p/IMG_0001.png", at: "/w/real/IMG_0001.png", shown: "p/IMG_0001.png", size: 10, mimeType: "image/png" });
-    expect((result.media as ImageRefPart[])[0]!.localPath).toBe("/w/real/IMG_0001.png");
+  test("is kept as the bytes read through what was opened, never as its path looked up again", async () => {
+    // The path names a file that is not there: what is kept is what the open descriptor held.
+    const kept: { bytes: Uint8Array; extension: string }[] = [];
+    const keeping = { ...ctx("/w"), keepPicture: async (bytes: Uint8Array, extension: string) => (kept.push({ bytes, extension }), { path: "/kept/picture-abc.png", sha256: "abc" }) };
+    const result = await lookAt(native, keeping, { path: "/w/p/IMG_0001.png", shown: "p/IMG_0001.png", size: 3, mimeType: "image/png", bytes: () => new Uint8Array([1, 2, 3]) });
+    expect(kept).toEqual([{ bytes: new Uint8Array([1, 2, 3]), extension: "png" }]);
+    expect((result.media as ImageRefPart[])[0]).toEqual({ type: "image_ref", ref: "file:/w/p/IMG_0001.png", localPath: "/kept/picture-abc.png", kept: "abc", mimeType: "image/png", filename: "IMG_0001.png" });
+  });
+
+  test("is not shown where its copy could not be kept, and says so", async () => {
+    for (const keepPicture of [undefined, async () => null]) {
+      const result = await lookAt(native, { ...ctx("/w"), ...(keepPicture ? { keepPicture } : {}) }, { path: "/w/a.png", shown: "a.png", size: 3, mimeType: "image/png", bytes: () => new Uint8Array([1, 2, 3]) });
+      expect(result.isError).toBe(true);
+      expect(result.media).toBeUndefined();
+      expect(String(result.content)).toContain("its copy for this conversation could not be written, so it is not shown");
+    }
   });
 });
 

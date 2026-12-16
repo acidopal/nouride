@@ -11,7 +11,8 @@
 
 import { estimateTokens } from "@nouride/llm";
 import { createLogger, type ChatMessage, type LLMProvider, type Skill, type SystemBlock , toolIterationsFor, resolveTurnDurationMs, tierModel } from "@nouride/shared";
-import { compactionThreshold, conversationBudget, pruneToolOutputs, resolveCompactionLimit, truncateContext } from "@/modules/llm/context.ts";
+import { compactionThreshold, conversationBudget, newestTurnsFrom, pruneToolOutputs, resolveCompactionLimit, truncateContext } from "@/modules/llm/context.ts";
+import { foldOlderCopies } from "@/modules/llm/opened-pictures.ts";
 import { ASSUMED_CACHE_LIFETIME_MS, CacheBreaks } from "@/modules/llm/cache-breaks.ts";
 import { compactHistory } from "@/modules/llm/summarize.ts";
 import { holdToWindow } from "@/modules/llm/window-fit.ts";
@@ -487,14 +488,17 @@ function clearStaleOutput(deps: ExecutorDeps, req: TurnRequest, history: ChatMes
       history_tokens: estimateTokens(history.map((message) => (typeof message.content === "string" ? message.content : JSON.stringify(message.content))).join("\n")),
     });
   }
-  const stale = pruneToolOutputs(history, {
+  const worth = lost ? 1 : CLEAR_WORTH_TOKENS;
+  // The older copies of a picture opened again go under the same rule, and count toward what the rewrite is worth.
+  const copies = foldOlderCopies(history, newestTurnsFrom(history, STALE_AFTER_TURNS));
+  const stale = pruneToolOutputs(copies.messages, {
     protectTokens: 0,
     protectTurns: STALE_AFTER_TURNS,
-    minSavingsTokens: lost ? 1 : CLEAR_WORTH_TOKENS,
+    minSavingsTokens: Math.max(1, worth - copies.savedTokens),
     ...(deps.spill ? { keep: deps.spill.keeperFor({ agentId: req.agent.config.id, sessionId: req.sessionId }) } : {}),
   });
-  if (stale.pruned === 0) return history;
-  log.info("old tool output cleared from the history", { agent_id: req.agent.config.id, turn_id: req.turnId, cleared: stale.pruned, saved_tokens: stale.savedTokens, cache_lost: lost });
+  if (stale.pruned === 0 && copies.savedTokens < worth) return history;
+  log.info("old tool output cleared from the history", { agent_id: req.agent.config.id, turn_id: req.turnId, cleared: stale.pruned, pictures_folded: copies.folded, saved_tokens: stale.savedTokens + copies.savedTokens, cache_lost: lost });
   deps.onCompacted?.(stale.messages);
   return stale.messages;
 }

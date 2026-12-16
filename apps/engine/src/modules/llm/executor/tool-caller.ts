@@ -288,12 +288,8 @@ export class ToolCaller {
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.
       ...(req.privateDir ? { privateDir: req.privateDir, scratchpadDir: scratchpadFor(req.privateDir) } : {}),
-      // Where a streaming tool puts an output too big to hold, so the spill below can name it instead
-      // of writing it a second time. See `ToolContext.spoolPath`.
       // Not for an agent open to everyone: nothing of its conversations is written to a file (`keepsNothing`).
-      ...(this.deps.spill && !keepsNothing(agent)
-        ? { spoolPath: this.deps.spill.pathFor({ agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) }
-        : {}),
+      ...(this.deps.spill && !keepsNothing(agent) ? keptFor(this.deps.spill, { agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) : {}),
       ...(this.deps.spill ? { resultChars: resultCharsFor(maxResultTokens) } : {}),
       // Outside content: what the prompt carried, then what the turn's tools brought.
       ...untrustedFor(req.outsideContent, this.untrustedRead.get(req)),
@@ -571,6 +567,15 @@ function jobGrantFor(req: TurnRequest, decision: GateDecision, out: SendsOut | n
   const jobId = req.unattended?.jobId;
   if (!jobId || decision.action !== "ask" || decision.hardlineClass !== "unwatched" || !out?.to.length) return undefined;
   return { jobId, keys: [...out.to], label: out.what };
+}
+
+/**
+ * What a call may leave as files of the conversation: where a streaming tool puts an output too big to hold, so the
+ * spill can name it instead of writing it a second time (`ToolContext.spoolPath`), and the keeper of a picture it
+ * opens (`ToolContext.keepPicture`).
+ */
+function keptFor(spill: NonNullable<ExecutorDeps["spill"]>, scope: { agentId: string; sessionId: string; callId: string }): Pick<ToolContext, "spoolPath" | "keepPicture"> {
+  return { spoolPath: spill.pathFor(scope), keepPicture: (bytes, extension) => spill.keepPicture(scope, bytes, extension) };
 }
 
 /** The outside content a call is handed (`ToolContext.untrustedRead`): absent while there is none. */
