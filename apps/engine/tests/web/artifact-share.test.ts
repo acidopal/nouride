@@ -137,6 +137,40 @@ describe("what goes into a link's copy", () => {
     expect(readdirSync(join(root, "data/shares"))).toHaveLength(1);
   });
 
+  test("what a check of the page wrote into the folder stays behind, named with why; a page's own picture of such a name goes where no check is", async () => {
+    // An agent had a skill's script draw its pictures into the artifact: beside the page, and in a folder under it.
+    const CHECKS = "written by a check of the page, not part of it";
+    const beside = ["check.json", "index-desktop.png", "index-desktop-1.png", "index-desktop-check.png", "index-mobile-12.png", "index-mobile-dark.png", "index-tablet.png", "index-devices.png", "index-laptop.png", "index-phone.png"];
+    const deck = ["check.json", "check-03.png", "deck.pdf", "notes.md", "sheet.png", "slide-01.png", "more/any.txt"];
+    for (const name of beside) writeFileSync(join(folder, name), "x");
+    mkdirSync(join(folder, "index-render/more"), { recursive: true });
+    for (const name of deck) writeFileSync(join(folder, "index-render", name), "x");
+    // The page's own: its card's picture, a picture of a check's name in a folder no check wrote in, and one beside
+    // the check's that a check does not name.
+    mkdirSync(join(folder, "assets"));
+    for (const name of ["preview.png", "assets/hero-desktop.png", "assets/slide-01.png", "shop-front.png", "desktop.png"]) writeFileSync(join(folder, name), "x");
+    const it = setup();
+    const listed = await it.listed();
+    const goes = ["assets/hero-desktop.png", "assets/slide-01.png", "data/orders.csv", "desktop.png", "index.html", "lib/app.js", "lib/site.css", "preview.png", "second.html", "shop-front.png"];
+    expect(listed.body.goes.files.map((one: { path: string }) => one.path)).toEqual(goes);
+    const left = (listed.body.goes.left as { path: string; why: string }[]).filter((one) => one.why === CHECKS).map((one) => one.path);
+    expect(left.sort()).toEqual([...beside, ...deck.map((name) => `index-render/${name}`)].sort());
+    // What the panel lists is what is copied: the link's copy holds the first list and nothing of the second.
+    const id = await it.made();
+    const copy = it.shares.copyDir(id);
+    const files = (dir: string): string[] => readdirSync(join(copy, dir), { withFileTypes: true }).flatMap((one) => (one.isDirectory() ? files(join(dir, one.name)) : [join(dir, one.name)]));
+    expect(files("").sort()).toEqual(goes);
+    expect((await it.listed()).body.links[0].files).toBe(goes.length);
+  });
+
+  test("without a check's findings beside them, pictures named as a check names them are the page's and go", async () => {
+    for (const name of ["index-desktop.png", "slide-01.png", "sheet.png"]) writeFileSync(join(folder, name), "x");
+    const it = setup();
+    const listed = await it.listed();
+    expect(listed.body.goes.files.map((one: { path: string }) => one.path)).toEqual(["data/orders.csv", "index-desktop.png", "index.html", "lib/app.js", "lib/site.css", "second.html", "sheet.png", "slide-01.png"]);
+    expect((listed.body.goes.left as { why: string }[]).map((one) => one.why)).toEqual(["not a kind of file a page uses", "not a kind of file a page uses"]);
+  });
+
   test("a later change to the artifact does not change the copy, and a guest gets the copy", async () => {
     const it = setup();
     const id = await it.made();

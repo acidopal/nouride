@@ -34,6 +34,8 @@ the dashboard, uses it there (its buttons, its links, its flow), corrects it the
   label or a paragraph a person may want to correct is written in the HTML, not put there by a script: what a script
   or a library draws cannot be corrected by hand on the page.
 - **Sizes.** A page at most 2 MB, any other file at most 25 MB; a shared artifact at most 100 MB in all.
+- **Only what the pages use is in the folder.** What a script draws to check a page goes to an `--out` outside
+  `artifacts/`: the folder is what a share copies.
 
 ## A related ask continues the artifact
 

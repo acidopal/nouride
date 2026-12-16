@@ -49,6 +49,10 @@ describe("the `artifacts` skill is the one home of the rules", () => {
       "**A library is a file in `lib/`, never a CDN.** Download it while you build, where your own tools have the network",
       "Open source only, and its licence notice goes beside it (`lib/chart.LICENSE.txt`): it travels with the artifact when it is shared.",
     ],
+    "a check's pictures stay out of its folder": [
+      "**Only what the pages use is in the folder.**",
+      "What a script draws to check a page goes to an `--out` outside `artifacts/`: the folder is what a share copies.",
+    ],
     "what a script may change": [
       "**A script may change what a page shows while it runs; the words a person edits are in the file as it loads.**",
       "what a script or a library draws cannot be corrected by hand on the page",

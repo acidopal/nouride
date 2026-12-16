@@ -2,15 +2,27 @@
  * What a guest link of an artifact carries, in the Share panel (`SharePanel`): a copy of the page as it is now, which
  * still runs and fetches nothing outside its own files; its data files, each with its size, readable by whoever has the
  * link; and the files that stay behind, each with why. The files and sizes are the daemon's answer; the one line for
- * the files that are not data adds their sizes as the daemon gave them.
+ * the files that are not data adds their sizes as the daemon gave them. A reason more than three files share is said
+ * once, its first two files named and the rest counted: a check's twelve pictures were twelve lines of one sentence.
  */
 
 import type { ArtifactShares } from "@nouride/wire";
 import { formatBytes } from "@/commons/lib/format";
 
+/** How many files one reason names each by itself, before it names two and counts the rest. */
+const EACH = 3;
+
+/** The files that stay, by why, in the daemon's order. */
+function byWhy(left: ArtifactShares["goes"]["left"]): [why: string, paths: string[]][] {
+  const groups = new Map<string, string[]>();
+  for (const file of left) groups.set(file.why, [...(groups.get(file.why) ?? []), file.path]);
+  return [...groups];
+}
+
 export function ShareGoes({ goes }: { goes: ArtifactShares["goes"] }) {
   const data = goes.files.filter((file) => file.path.startsWith("data/"));
   const rest = goes.files.filter((file) => !file.path.startsWith("data/"));
+  const name = (path: string) => <span className="font-mono text-[12px] break-all">{path}</span>;
   return (
     <section data-share-part="goes" className="flex flex-col gap-2.5">
       <h3 className="text-sm font-semibold">What goes</h3>
@@ -43,11 +55,19 @@ export function ShareGoes({ goes }: { goes: ArtifactShares["goes"] }) {
         <div className="text-[13px] leading-snug" data-share-left="">
           <p className="font-medium">These stay behind</p>
           <ul className="mt-1 flex flex-col gap-0.5">
-            {goes.left.map((file) => (
-              <li key={file.path} className="text-base-content/65">
-                <span className="font-mono text-[12px] break-all">{file.path}</span>: {file.why}
-              </li>
-            ))}
+            {byWhy(goes.left).flatMap(([why, paths]) =>
+              paths.length > EACH
+                ? [
+                    <li key={why} className="text-base-content/65" data-left-files={paths.length}>
+                      {name(paths[0]!)}, {name(paths[1]!)} and {paths.length - 2} more: {why}
+                    </li>,
+                  ]
+                : paths.map((path) => (
+                    <li key={path} className="text-base-content/65">
+                      {name(path)}: {why}
+                    </li>
+                  )),
+            )}
           </ul>
         </div>
       ) : null}

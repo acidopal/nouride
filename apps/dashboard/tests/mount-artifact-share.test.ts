@@ -118,6 +118,20 @@ async function panel(d: Daemon, during: () => Promise<void>, props: { canWrite?:
   }
 }
 
+test("a reason many files share is said once: a check's pictures are one line, the first two named and the rest counted", async () => {
+  const CHECKS = "written by a check of the page, not part of it";
+  const it = daemon();
+  const drawn = ["check.json", "index-desktop-1.png", "index-desktop-2.png", "index-desktop.png", "index-mobile.png"];
+  it.answer = { ...ANSWER, goes: { ...ANSWER.goes, left: [...drawn.map((path) => ({ path, why: CHECKS })), { path: "notes.pdf", why: "not a kind of file a page uses" }, { path: "tool.exe", why: "not a kind of file a page uses" }] } };
+  const seen = { lines: [] as string[], counted: "" };
+  await panel(it, async () => {
+    seen.lines = [...one("[data-share-left]")!.querySelectorAll("li")].map((line) => words(line));
+    seen.counted = one("[data-left-files]")?.getAttribute("data-left-files") ?? "";
+  });
+  expect(seen.lines).toEqual([`check.json, index-desktop-1.png and 3 more: ${CHECKS}`, "notes.pdf: not a kind of file a page uses", "tool.exe: not a kind of file a page uses"]);
+  expect(seen.counted).toBe("5");
+});
+
 const field = () => one("#share-password") as HTMLInputElement;
 const create = () => button("Create link")!;
 const copiedTo = (copied: string[]) => {

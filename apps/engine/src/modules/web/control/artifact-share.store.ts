@@ -7,8 +7,8 @@
  * - **The copy**: every file of the artifact's folder as it was when the link was made, in a folder of the daemon's
  *   own data, named by a hash of the id. A later change to the artifact does not change it. Each file is read as the
  *   agent (`readUnder`), so a copy never holds more than the agent could read; a link in the folder, a file whose
- *   name starts with a dot, a file the files listing hides and a file of a kind a page is not given are left where
- *   they are. Where agents run as the daemon's own user (an install with no helper), an agent can write the daemon's
+ *   name starts with a dot, a file the files listing hides, a file of a kind a page is not given and what a check of
+ *   the page wrote there (`CHECK_DREW`) are left where they are. Where agents run as the daemon's own user (an install with no helper), an agent can write the daemon's
  *   data, the copy with it: the copy is out of an agent's reach only where the agents have users of their own.
  * - **Nothing a guest reads is hidden for them.** The dashboard hides a stored secret in what it shows a member; a
  *   copy is checked once, when it is made: a stored secret found in any file, as it is or encoded (base64, hex, a
@@ -118,35 +118,51 @@ export type NotMade =
 export type Made = { ok: true; row: ShareRow } | NotMade;
 
 /**
+ * What a skill's check of a page writes, where an agent had it write into the artifact's folder: its findings
+ * (`check.json`) and, by the names its scripts give them, the pictures it drew to be read (a screen at a width, whole,
+ * window by window, with its findings outlined, in a device; a deck's or a carousel's slides, their sheet, their PDF
+ * and their notes). They are the agent's working files, and went to a guest with the page.
+ */
+const CHECK_FOUND = "check.json";
+const CHECK_DREW = /(?:-(?:desktop|mobile|tablet)(?:-dark)?(?:-\d+|-check)?|-(?:phone|laptop|devices)|^(?:slide|check)-\d+|^sheet)\.png$|^(?:deck|carousel)\.pdf$|^notes\.md$/;
+const CHECKS = "written by a check of the page, not part of it";
+
+/**
  * The files of an artifact's folder, as the daemon lists them: regular files only, no link followed, nothing whose
  * name starts with a dot, nothing the files listing hides. A page outside a folder of its own is a folder of that one
- * page, as it is when it is opened on the dashboard.
+ * page, as it is when it is opened on the dashboard. A check's own files stay, and are named with why: a folder under
+ * the artifact's that holds a check's findings is the check's, all of it; beside the pages themselves, where a page's
+ * own files are too, only the findings and the pictures named as a check names them, and only where its findings are.
  */
 export function goesOf(place: Placed): Goes {
   const goes: Goes = { files: [], bytes: 0, left: [] };
   const own = place.folder.startsWith("artifacts/");
   const root = place.folder ? join(place.under, place.folder) : place.under;
-  const take = (rel: string) => {
+  const take = (rel: string, checks = false) => {
     const stat = linkTarget(join(root, rel)) === null ? statFile(join(root, rel)) : null;
     if (!stat || stat.isDirectory) return;
     const isPage = /\.html?$/i.test(rel);
-    if (!servedType(rel)) goes.left.push({ path: rel, why: "not a kind of file a page uses" });
+    if (checks) goes.left.push({ path: rel, why: CHECKS });
+    else if (!servedType(rel)) goes.left.push({ path: rel, why: "not a kind of file a page uses" });
     else if (stat.size > (isPage ? PAGE_MAX : FILE_MAX)) goes.left.push({ path: rel, why: isPage ? "a page larger than 2 MB" : "larger than 25 MB" });
     else {
       goes.files.push({ path: rel, bytes: stat.size });
       goes.bytes += stat.size;
     }
   };
-  const walk = (dir: string, depth: number) => {
+  const walk = (dir: string, depth: number, checks: boolean) => {
     if (depth > 16) return;
-    for (const entry of listDir(join(root, dir)).sort((a, b) => a.name.localeCompare(b.name))) {
+    const entries = listDir(join(root, dir)).sort((a, b) => a.name.localeCompare(b.name));
+    const found = entries.some((entry) => entry.isFile && entry.name === CHECK_FOUND);
+    const all = checks || (found && dir !== "");
+    for (const entry of entries) {
       const rel = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.name.startsWith(".") || leftOut(`workspace/private/${place.agent}/${place.folder}/${rel}`)) continue;
-      if (entry.isDirectory) walk(rel, depth + 1);
-      else if (entry.isFile) take(rel);
+      if (entry.isDirectory) walk(rel, depth + 1, all);
+      else if (entry.isFile) take(rel, all || (found && (entry.name === CHECK_FOUND || CHECK_DREW.test(entry.name))));
     }
   };
-  if (own) walk("", 0);
+  if (own) walk("", 0, false);
   else take(place.name);
   return goes;
 }
