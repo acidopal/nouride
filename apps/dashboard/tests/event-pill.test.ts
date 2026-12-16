@@ -15,10 +15,29 @@ import { eventWords } from "@/commons/lib/event-words";
 const render = (text: string) => renderToStaticMarkup(createElement(EventPill, { event: { id: "e1", kind: "note", text, at: 0 } as never }));
 
 describe("an event in the chat", () => {
-  test("a short one is a pill", () => {
+  test("a short one is a pill, with corners that still hold two lines, never wider than the chat", () => {
     const html = render("Nero joined the room.");
-    expect(html).toContain("rounded-full");
+    expect(html).toContain("rounded-2xl");
+    expect(html).not.toContain("rounded-full");
+    expect(html).toContain("max-w-full");
+    expect(html).toContain("[overflow-wrap:anywhere]");
     expect(html).not.toContain('data-shape="card"');
+  });
+
+  // A mission's "8 files on the mission's page: <address>" ran 90px past a phone's screen: the address was one word the
+  // pill could not break, and the whole conversation scrolled sideways.
+  test("an address in a pill is a link that says Open, and the address a line under the words, cut at the edge", () => {
+    const address = "https://agents.example.com/dashboard/missions/msn_1113f79d217f4460ab65";
+    const html = render(`8 files on the mission's page: ${address}`);
+    expect(html).toContain("8 files on the mission&#x27;s page · ");
+    expect(html).toMatch(new RegExp(`<a href="${address}"[^>]*>Open`));
+    expect(html).toMatch(/<span class="block truncate[^"]*" title="https:\/\/agents\.example\.com[^"]*" data-address="">agents\.example\.com\/dashboard\/missions\/msn_1113f79d217f4460ab65<\/span>/);
+    expect(html).not.toContain("page: https://");
+  });
+
+  test("words after the address stay, after the link", () => {
+    const html = render("Report at https://example.com/r/1 until Friday.");
+    expect(html).toMatch(/Report at · <a [^>]*>Open.*<\/a> until Friday\./);
   });
 
   test("a mission's notice is a card: each line its own, its code as code, a long branch broken rather than run out", () => {
