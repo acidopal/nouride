@@ -16,6 +16,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { registerSystemRoutes } from "@/modules/web/control/routes/system.ts";
 import type { ControlApp, ControlDeps } from "@/modules/web/control/types.ts";
 import { eventually } from "../helpers.ts";
+import { bytesOf, onceCounted, onDisk } from "./disk-count.ts";
 
 const ACCOUNTS = {
   admin: { kind: "user", actor: "gading", role: "admin", user: { id: "u1", username: "gading", displayName: "", role: "admin" } },
@@ -53,11 +54,12 @@ beforeAll(() => {
   root = join(top, ".nouride");
   put("config.toml", "[daemon]\n");
   put("data/.control-token", "the-control-token");
-  put("encryption.key", "k".repeat(64 * 1024));
+  put("encryption.key", bytesOf(64 * 1024));
   put("data/nouride.db", "SQLite format 3\0");
   put("workspace/notes.md", `# Notes\n\nThe deploy key is ${GITHUB_TOKEN} and the gateway's is ${STORED}.\n`);
   put("workspace/plain.md", "nothing to hide here\n");
   put("workspace/long.txt", "a".repeat(500 * 1024));
+  put("workspace/weight.bin", bytesOf(500 * 1024));
   put("workspace/blob.bin", new Uint8Array([1, 2, 0, 3, 4]));
   put("workspace/shot.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
   put("workspace/page.html", "<script>alert(1)</script>");
@@ -150,6 +152,11 @@ describe("what the machine is using", () => {
   });
 
   test("the folder's size is measured after it is asked for, and names only what Files lists", async () => {
+    // One measure is kept, so it is asked for once the disk has counted the two files the sizes below stand on.
+    await onceCounted(
+      async () => ({ key: await onDisk(join(root, "encryption.key")), weight: await onDisk(join(root, "workspace/weight.bin")) }),
+      (counted) => counted.key >= 64 * 1024 && counted.weight >= 500 * 1024,
+    );
     const first = (await ask("/system/folder-sizes")).body as unknown as SystemFolderSizes;
     expect(["measuring", "ready"]).toContain(first.state);
     let sizes = first;
@@ -172,7 +179,7 @@ describe("what the machine is using", () => {
     // Each says what kind of thing it is, as Files does.
     expect(Object.fromEntries(sizes.entries.map((entry) => [entry.name, entry.kind]))).toEqual({ "config.toml": "file", data: "folder", workspace: "folder" });
     expect(sizes.entries[0]!.bytes).toBeGreaterThan(400 * 1024);
-  });
+  }, 40_000);
 });
 
 describe("a view held to one folder: an agent's Workspace tab, the Workspace tab", () => {
@@ -401,17 +408,19 @@ describe("deleting what agents left behind", () => {
   };
 
   test("the question before it: what it is, how many files and how much of the disk", async () => {
-    put("workspace/shared/report/out/a.bin", "a".repeat(64 * 1024));
-    put("workspace/shared/report/out/b.bin", "b".repeat(64 * 1024));
+    put("workspace/shared/report/out/a.bin", bytesOf(64 * 1024));
+    put("workspace/shared/report/out/b.bin", bytesOf(64 * 1024));
     put("workspace/shared/report/BRIEF.md", "the brief\n");
-    const folder = (await weighed("workspace/shared/report")).body as unknown as SystemFileWeight;
+    const folder = await onceCounted(
+      async () => (await weighed("workspace/shared/report")).body as unknown as SystemFileWeight,
+      (weight) => (weight.bytes ?? 0) >= 128 * 1024,
+    );
     expect(folder).toMatchObject({ entry: { name: "report", path: "workspace/shared/report", kind: "folder" }, files: 3, more: false });
-    expect(folder.bytes).toBeGreaterThanOrEqual(128 * 1024);
     expect((await weighed("workspace/shared/report/BRIEF.md")).body).toMatchObject({ entry: { name: "BRIEF.md", kind: "file" }, files: 1, more: false, bytes: 10 });
     // Asking deletes nothing.
     expect(existsSync(join(root, "workspace/shared/report/BRIEF.md"))).toBe(true);
     expect(audited).toEqual([]);
-  });
+  }, 30_000);
 
   test("a file is deleted, a folder with all that is in it, and each is written down with who did it", async () => {
     put("workspace/shared/old/a.txt");

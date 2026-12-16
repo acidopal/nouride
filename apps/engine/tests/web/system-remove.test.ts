@@ -11,11 +11,12 @@ import { dirname, join } from "node:path";
 import { runAgentCommandsThrough } from "@nouride/runtime";
 import { findRemovable } from "@/modules/web/control/system-files.ts";
 import { countFiles, remove, usedBy, weigh } from "@/modules/web/control/system-remove.ts";
+import { bytesOf, onceCounted } from "./disk-count.ts";
 
 let top: string;
 let root: string;
 
-const put = (path: string, text = "x") => {
+const put = (path: string, text: string | Uint8Array = "x") => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text);
 };
@@ -59,15 +60,17 @@ describe("what a delete would take", () => {
   });
 
   test("a file is itself; a folder is its files and what it takes on disk, as the system counts it", async () => {
-    put("workspace/shared/big/one.bin", "a".repeat(300 * 1024));
-    put("workspace/shared/big/sub/two.bin", "b".repeat(200 * 1024));
+    put("workspace/shared/big/one.bin", bytesOf(300 * 1024));
+    put("workspace/shared/big/sub/two.bin", bytesOf(200 * 1024));
     const file = await weigh(found("workspace/shared/big/one.bin"));
     expect(file).toEqual({ entry: expect.objectContaining({ name: "one.bin", kind: "file" }), files: 1, more: false, bytes: 300 * 1024 });
-    const folder = await weigh(found("workspace/shared/big"));
+    const folder = await onceCounted(
+      () => weigh(found("workspace/shared/big")),
+      (weight) => (weight.bytes ?? 0) >= 500 * 1024,
+    );
     expect(folder).toMatchObject({ entry: { name: "big", kind: "folder" }, files: 2, more: false });
-    expect(folder.bytes).toBeGreaterThanOrEqual(500 * 1024);
     expect(folder.bytes).toBeLessThan(2 * 1024 * 1024);
-  });
+  }, 30_000);
 
   test("the size is asked of the folder itself, and one that cannot be measured is said as not known", async () => {
     const asked: string[][] = [];
