@@ -82,7 +82,11 @@ export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string
               event.preventDefault();
               setOver(true);
             }}
-            onDragLeave={() => setOver(false)}
+            onDragLeave={(event) => {
+              // From one row to the next is not out of the listing: taken for it, the line above came and went under a
+              // held pointer, the rows moved with it, and a drop made then fell on nothing.
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+            }}
             onDrop={(event) => {
               setOver(false);
               upload.onDrop(event);

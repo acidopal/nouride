@@ -354,3 +354,34 @@ test("a folder picked with Upload folder goes as a dropped one, at a phone's wid
   expect(seen).toEqual({ tall: true, asks: "", rows: [["site/", "done"]] });
   expect(went()).toEqual([["workspace/shared", "site", ".env", false], ["workspace/shared", "site/css", "main.css", false], ["workspace/shared", "site", "index.html", false]]);
 });
+
+test("a drag held over the listing says where a drop goes until it leaves the listing, not at every row it crosses", async () => {
+  fake();
+  answer({ "/system/files?path=workspace/shared": { status: 200, body: SHARED } });
+  const seen = { over: "", crossed: "", left: "" };
+  await renderPage("/files?path=workspace/shared", async (host) => {
+    await ready(host);
+    const zone = host.querySelector("[data-drop]")!;
+    const said = () => (zone.textContent ?? "").includes("Drop to put them in shared");
+    const fire = (type: string, from: Element, to: Element | null) => {
+      const event = new (dom as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "relatedTarget", { value: to });
+      from.dispatchEvent(event);
+    };
+    fire("dragover", zone, null);
+    await eventually(said, 3_000, "the line while held");
+    seen.over = String(said());
+    // The pointer crosses from one row into another: a leave of the first, still inside the listing.
+    const row = zone.querySelector("li, a, button, div")!;
+    fire("dragleave", row, zone);
+    // Something else the page draws after it, so a line taken away by that leave is gone by now: a file sent.
+    pick(host, ["while-held.txt"]);
+    await eventually(() => rows(host).some(([name, state]) => name === "while-held.txt" && state === "done"), 3_000, "a file sent meanwhile");
+    seen.crossed = String(said());
+    // Out of the listing, the line goes.
+    fire("dragleave", zone, dom.document.body as unknown as Element);
+    await eventually(() => !said(), 3_000, "the line gone");
+    seen.left = String(said());
+  });
+  expect(seen).toEqual({ over: "true", crossed: "true", left: "false" });
+});
