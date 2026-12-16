@@ -1,7 +1,8 @@
 /**
  * Files put into the workspace from Files (`routes/system-upload.ts`, `upload-place.ts`, `writeUnder`): where they may
  * land, judged on the written and the real path; a credential's name refused before a byte is written; a name there
- * never replaced without asking; the size, the disk and an aborted body; an admin's alone; a row in the audit.
+ * never replaced without asking; the size, the disk and an aborted body; an admin's alone; a row in the audit. And a
+ * folder's files, each with the folders it is in (`sub`): made where missing, never through a link or by `..`.
  *
  * Here the daemon writes, as it does where agents' commands run as its own user. Through the helper the same rules are
  * `put --under`'s at the moment of the write, tested against the real binary in `nouride-run/tests/put_under.rs`.
@@ -231,5 +232,106 @@ describe("a body that ends badly", () => {
     } finally {
       noteHelperBehind(null);
     }
+  });
+});
+
+describe("a folder uploaded: each file with the folders it is in", () => {
+  const sub = (folders: string) => `&sub=${encodeURIComponent(folders)}`;
+
+  test("lands whole in shared/ and in an agent's folder: the folders made where missing, one below the other", async () => {
+    const umask = process.umask(0o077);
+    expect(await upload("workspace/shared", "readme.md", "# top", sub("proj"))).toEqual({ status: 201, body: { ok: true, path: "workspace/shared/proj/readme.md", bytes: 5, replaced: false } });
+    expect((await upload("workspace/shared", "main.ts", "code", sub("proj/src/deep"))).status).toBe(201);
+    expect((await upload("workspace/shared", "util.ts", "more", sub("proj/src"))).status).toBe(201);
+    expect((await upload("workspace/private/nix", "a.txt", "mine", sub("drop/one/two"))).status).toBe(201);
+    process.umask(umask);
+    expect(names("workspace/shared/proj")).toEqual(["readme.md", "src"]);
+    expect(names("workspace/shared/proj/src")).toEqual(["deep", "util.ts"]);
+    expect(read("workspace/shared/proj/src/deep/main.ts")).toBe("code");
+    expect(read("workspace/private/nix/drop/one/two/a.txt")).toBe("mine");
+    // A folder every agent can put a file in, whatever the daemon's umask: the file's mode with search added.
+    for (const made of ["workspace/shared/proj", "workspace/shared/proj/src", "workspace/shared/proj/src/deep"]) expect([made, statSync(join(root, made)).mode & 0o777]).toEqual([made, 0o775]);
+    expect(audited.map((entry) => entry.details?.path)).toEqual(["workspace/shared/proj/readme.md", "workspace/shared/proj/src/deep/main.ts", "workspace/shared/proj/src/util.ts", "workspace/private/nix/drop/one/two/a.txt"]);
+    // A name there in a folder there is asked about as beside it, and replaced when asked.
+    expect(await upload("workspace/shared", "util.ts", "newer", sub("proj/src"))).toMatchObject({ status: 409, body: { reason: "exists", exists: ["util.ts"] } });
+    expect(read("workspace/shared/proj/src/util.ts")).toBe("more");
+    expect((await upload("workspace/shared", "util.ts", "newer", `${sub("proj/src")}&replace=1`)).status).toBe(201);
+    expect(read("workspace/shared/proj/src/util.ts")).toBe("newer");
+  });
+
+  test("nothing leaves the folder it was dropped on: a .., an absolute path, an empty part, a link or a file at a name", async () => {
+    const before = names("workspace/shared");
+    const deep = Array.from({ length: 33 }, (_, i) => `d${i}`).join("/");
+    for (const folders of ["..", "../private/nix", "esc/../..", "esc/..", "/etc", "/esc/low", "esc//low", "esc/", "esc/./low", "esc\\low", "esc/bad\u0001", deep]) {
+      const answer = await upload("workspace/shared", "new.txt", "escaped", sub(folders));
+      expect([folders, answer.status, answer.body.reason]).toEqual([folders, 400, "name"]);
+    }
+    expect((await upload("workspace/shared", "new.txt", "escaped", sub(deep))).body.plain).toBe("A folder is uploaded 32 folders deep at most.");
+    // A link out of the workspace, a link into an agent's folder, a folder below a link, a file at a folder's name.
+    for (const folders of ["x", "x/deeper", "into-nix", "into-nix/deeper", "reports/old.txt", "reports/old.txt/deeper"]) {
+      const answer = await upload("workspace/shared", "new.txt", "escaped", `${sub(folders)}&replace=1`);
+      expect([folders, answer.status, answer.body.reason]).toEqual([folders, 409, "blocked"]);
+      expect(String(answer.body.plain)).toContain("a file, a link or another user's folder");
+    }
+    expect(names("data")).toEqual(["nouride.db"]);
+    expect(names("workspace/private/nix")).not.toContain("new.txt");
+    expect(names("workspace/private/nix")).not.toContain("deeper");
+    // The write holds it too, asked past the route: as the helper's does, where the daemon is the one that writes.
+    const ask = { under: join(root, "workspace"), at: "shared", name: "new.txt", mode: 0o664, replace: true, maxBytes: 1024 };
+    for (const make of ["..", "esc/../..", "/etc", "esc//low", "esc\\low", deep]) expect([make, "refused" in (await writeUnder(null, { ...ask, make }, new Blob(["escaped"]).stream()))]).toEqual([make, true]);
+    for (const make of ["x", "into-nix/deeper", "reports/old.txt"]) expect([make, await writeUnder(null, { ...ask, make }, new Blob(["escaped"]).stream())]).toEqual([make, { blocked: true }]);
+    expect(names("data")).toEqual(["nouride.db"]);
+    expect(names("workspace/private/nix")).not.toContain("new.txt");
+    expect(names("workspace/shared")).toEqual(before);
+    expect(read("workspace/shared/reports/old.txt")).not.toBe("escaped");
+    expect(existsSync(join(root, "workspace/esc"))).toBe(false);
+    expect(existsSync(join(root, "workspace/new.txt"))).toBe(false);
+    expect(audited).toEqual([]);
+  });
+
+  test("a credential's name in it is refused by its name, as beside it, and no folder is made for it", async () => {
+    // By the file's name, and by a folder's it is in: `.ssh/config` is a credential where `config` beside it is not.
+    for (const [folders, name] of [["site/config", ".env"], ["site", "deploy.pem"], ["site/.ssh", "config"], ["site/.aws", "credentials"]] as const) {
+      const answer = await upload("workspace/shared", name, "SECRET=1", sub(folders));
+      expect([name, answer.status, answer.body.reason]).toEqual([name, 422, "credential"]);
+      expect(answer.body.plain).toContain("Keep it in the secret store");
+    }
+    expect(existsSync(join(root, "workspace/shared/site"))).toBe(false);
+    // The file beside it lands, in the folder the credential would have been in.
+    expect((await upload("workspace/shared", "index.html", "<p>", sub("site/config"))).status).toBe(201);
+    expect(names("workspace/shared/site/config")).toEqual(["index.html"]);
+  });
+
+  test("a file that does not land takes the folders made for it away again, and no folder that was there", async () => {
+    const broken = () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("half of it"));
+          controller.error(new Error("the connection dropped"));
+        },
+      });
+    const ask = { under: join(root, "workspace"), at: "shared", name: "half.txt", mode: 0o664, replace: false, maxBytes: 1024 };
+    expect(await writeUnder(null, { ...ask, make: "gone/a/b" }, broken())).toEqual({ refused: "the connection dropped" });
+    expect(existsSync(join(root, "workspace/shared/gone"))).toBe(false);
+    expect(await writeUnder(null, { ...ask, make: "reports/new/deep" }, broken())).toEqual({ refused: "the connection dropped" });
+    expect(names("workspace/shared/reports")).not.toContain("new");
+    expect(existsSync(join(root, "workspace/shared/reports"))).toBe(true);
+    // Past its size, the same.
+    expect(await writeUnder(null, { ...ask, make: "big/a", maxBytes: 4 }, new Blob(["12345"]).stream())).toEqual({ refused: "it is larger than an upload may be" });
+    expect(existsSync(join(root, "workspace/shared/big"))).toBe(false);
+  });
+
+  test("through the helper the folders are the helper's to make: `--make` on its command, and its refusal of a name said as it is", async () => {
+    const seen = join(top, "put-args.txt");
+    // A stand-in `put` that keeps its arguments and ends as the real one does for a link at a name in `--make` (19).
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: (_agent, args) => ["/bin/sh", "-c", 'printf "%s\\n" "$@" > "$0"; cat > /dev/null; exit 19', seen, ...args], getUnder: () => [] });
+    const answer = await upload("workspace/shared", "a.txt", "x", sub("proj two/src"));
+    expect([answer.status, answer.body.reason]).toEqual([409, "blocked"]);
+    const args = readFileSync(seen, "utf8").trim().split("\n");
+    expect(args.slice(args.indexOf("--make"), args.indexOf("--make") + 2)).toEqual(["--make", "proj two/src"]);
+    expect(args.slice(args.indexOf("--at"), args.indexOf("--at") + 2)).toEqual(["--at", "shared"]);
+    // A file beside the folder asks for none.
+    await upload("workspace/shared", "b.txt", "x");
+    expect(readFileSync(seen, "utf8").split("\n")).not.toContain("--make");
   });
 });

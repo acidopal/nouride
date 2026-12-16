@@ -426,6 +426,18 @@ tampak seperti kredensial (`.env`, sebuah key) gak ditaruh di sana: simpan di ha
 sepuluh berkas sekaligus, masing-masing sampai 100 MB. Agent-nya gak diberi tahu: bilang ke dia, atau minta dia
 melihatnya.
 
+Folder masuk lewat dua cara yang sama (0.8.68): diseret dan dilepas ke daftar, atau dipilih dengan **Upload folder**,
+yang muncul kalau browser-nya bisa memilih folder. Folder itu masuk utuh, tiap berkas di folder tempatnya semula,
+dengan satu baris untuk foldernya dan satu baris untuk tiap berkas yang gak masuk. Berkas di dalamnya yang namanya
+tampak seperti kredensial ditolak seperti berkas di sebelahnya, dan sisa foldernya tetap masuk. Folder dengan nama
+yang sudah ada ditanyakan sekali, sebelum ada yang dikirim: **Keep both** menaruhnya di samping yang sudah ada dengan
+nama kosong berikutnya, **Merge** memasukkan berkasnya ke folder yang sudah ada dan menimpa berkas bernama sama di
+dalamnya, **Skip** gak mengirim apa-apa. Satu folder paling banyak 500 berkas dan 500 MB seluruhnya, tiap berkas
+sampai 100 MB, paling dalam 32 folder; kalau lebih, halamannya bilang begitu dan gak ada yang dikirim. Folder tanpa
+berkas di dalamnya gak dibuat. Di server yang tiap agent-nya berjalan sebagai user sendiri, ini butuh root helper dari
+rilis ini: kalau sebuah update meninggalkan helper yang lebih lama, halamannya bilang untuk
+[menjalankan installer sekali sebagai root](/id/docs/deployment/updating/#jalankan-installer-sekali-sebagai-root).
+
 ### Halaman artifact
 
 Artifact adalah folder yang ditulis agent di foldernya sendiri: `artifacts/<nama>/index.html` adalah halaman pertamanya,

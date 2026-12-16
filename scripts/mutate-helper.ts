@@ -57,6 +57,20 @@ const MUTANTS: Mutant[] = [
     edits: [["    fsafe::check(unsafe { libc::fsync(file.as_raw_fd()) })?;\n", ""]],
     lives: "what reaches the disk before a crash is no test's to see",
   },
+  // `put --under --make`: a folder a person uploads, its folders made below the one dropped on (`put_under.rs`).
+  { name: "put-under-make-parts", file: "src/put_under.rs", edits: [off("    if parts.iter().any(|part| !one_part(part)) {")] },
+  {
+    name: "put-under-make-follows",
+    file: "src/put_under.rs",
+    edits: [["        let below = match fsafe::open_at(dir.as_raw_fd(), part) {", "        let below = match fsafe::check(unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) }).map(|fd| unsafe { OwnedFd::from_raw_fd(fd) }) {"]],
+  },
+  { name: "put-under-make-owner", file: "src/put_under.rs", edits: [["        if !fsafe::is_dir(&st) || st.st_uid != me {", "        if !fsafe::is_dir(&st) {"]] },
+  { name: "put-under-make-depth", file: "src/put_under.rs", edits: [off("    if parts.len() > MAKE_DEPTH {")] },
+  { name: "put-under-make-kept", file: "src/put_under.rs", edits: [off("    if landed.is_err() {")] },
+  { name: "put-under-make-unmakes-any", file: "src/put_under.rs", edits: [["        if new {\n            made.push(Made {", "        if new || !new {\n            made.push(Made {"]] },
+  { name: "put-under-make-umask", file: "src/put_under.rs", edits: [["    unsafe { libc::umask(0) };\n", ""]] },
+  { name: "put-under-make-mode", file: "src/put_under.rs", edits: [["    let mode = (ask.mode | ((ask.mode & 0o444) >> 2)) & 0o777;", "    let mode = 0o777;"]] },
+  { name: "put-under-make-group", file: "src/put_under.rs", edits: [["            fsafe::check(unsafe { libc::fchown(below.as_raw_fd(), u32::MAX, gid) })?;", "            let _ = gid;"]] },
   // `put --under --if-sha256`: a save replaces only the file that was read (`put_under.rs`).
   { name: "put-if-sha256-skipped", file: "src/put_under.rs", edits: [["        .and_then(|()| still(dir.as_raw_fd(), &name, ask.if_sha256))\n", ""]] },
   { name: "put-if-sha256-any", file: "src/put_under.rs", edits: [off("    if hash.finish() != want {")] },

@@ -11,8 +11,15 @@
 //! `--if-sha256 <hex>`, with `--replace`: the file at the name is read and hashed just before the new one is moved in,
 //! and nothing is moved unless it is still the file the daemon read, so a write of the agent's in between is kept.
 //!
+//! `--make <folders>`, for a folder a person uploads: the folders below `--at` the file goes in, each made where it is
+//! missing and opened by its name in the one above with no link followed. One that is there must be a folder of the
+//! writer's own: a file, a link or another user's folder at the name stops the call (19). At most `MAKE_DEPTH` folders
+//! down. A new folder has the file's mode with search added where read is, the group asked for, and whatever its
+//! parent hands down (setgid, default ACLs). A call that fails takes away the folders it made, empty as they are.
+//!
 //! Exit codes: 0 written; 17 the name is there and `--replace` was not given (or what is there is no regular file);
-//! 18 the file at the name is not the one `--if-sha256` names; 1 anything else, said on stderr.
+//! 18 the file at the name is not the one `--if-sha256` names; 19 a name in `--make` is taken by what is no folder of
+//! the writer's own; 1 anything else, said on stderr.
 
 use std::ffi::CString;
 use std::io::{self, Read};
@@ -26,6 +33,8 @@ pub struct Under {
     pub under: std::path::PathBuf,
     /// The folder under `under`, by its parts; empty for `under` itself.
     pub at: Vec<u8>,
+    /// The folders below `at` the file goes in, by their parts, made where missing; empty for `at` itself.
+    pub make: Vec<u8>,
     pub name: Vec<u8>,
     pub mode: u32,
     /// A group the new file is given, which the writer is in: `nr-agents` in `shared/`.
@@ -38,12 +47,19 @@ pub struct Under {
 
 pub const EXISTS: i32 = 17;
 pub const CHANGED: i32 = 18;
+pub const BLOCKED: i32 = 19;
+/// The most folders one call goes down below `--at`: deeper than a person's folder is, short of a planted chain.
+pub const MAKE_DEPTH: usize = 32;
 
 pub fn put_under(ask: &Under) -> i32 {
     match write(ask) {
         Ok(()) => 0,
         Err(Refused::Exists) => EXISTS,
         Err(Refused::Changed) => CHANGED,
+        Err(Refused::Blocked) => {
+            eprintln!("nouride-run: put --under: a name in --make is taken by what is no folder of the writer's own");
+            BLOCKED
+        }
         Err(Refused::Io(err)) => {
             eprintln!("nouride-run: put --under: {err}");
             1
@@ -54,6 +70,7 @@ pub fn put_under(ask: &Under) -> i32 {
 enum Refused {
     Exists,
     Changed,
+    Blocked,
     Io(io::Error),
 }
 
@@ -181,6 +198,82 @@ fn sweep(dir: RawFd) {
     }
 }
 
+/// A folder this call made: where, by what name, and which one, to take it away again if the file does not land.
+struct Made {
+    parent: OwnedFd,
+    name: CString,
+    ino: libc::ino_t,
+}
+
+/// The folders this call made, taken away deepest first: only one still the folder made, and only while it is empty.
+fn unmake(made: &[Made]) {
+    for folder in made.iter().rev() {
+        let same = fsafe::stat_at(folder.parent.as_raw_fd(), folder.name.as_bytes())
+            .map(|st| st.st_ino == folder.ino && fsafe::is_dir(&st))
+            .unwrap_or(false);
+        if same {
+            unsafe { libc::unlinkat(folder.parent.as_raw_fd(), folder.name.as_ptr(), libc::AT_REMOVEDIR) };
+        }
+    }
+}
+
+/// Down `make` from `dir`, a folder of the writer's own: each part made where it is missing, then opened by its name
+/// with no link followed, and the writer's own as the one above. The last one, and what this call made on the way.
+fn make_down(dir: OwnedFd, ask: &Under, gid: Option<libc::gid_t>, made: &mut Vec<Made>) -> Result<OwnedFd, Refused> {
+    if ask.make.is_empty() {
+        return Ok(dir);
+    }
+    let parts: Vec<&[u8]> = ask.make.split(|b| *b == b'/').collect();
+    if parts.iter().any(|part| !one_part(part)) {
+        return Err(invalid(
+            "a path to make with an empty part, . or .., or a character no name holds",
+        ));
+    }
+    if parts.len() > MAKE_DEPTH {
+        return Err(invalid("more folders deep than an upload goes"));
+    }
+    // The mode as asked, whatever the caller's umask: in `shared/` a folder the group cannot write is one no agent can
+    // put a file in.
+    unsafe { libc::umask(0) };
+    let mode = (ask.mode | ((ask.mode & 0o444) >> 2)) & 0o777;
+    let me = unsafe { libc::geteuid() };
+    let mut dir = dir;
+    for part in parts {
+        let name = fsafe::cstr(part)?;
+        let new = unsafe { libc::mkdirat(dir.as_raw_fd(), name.as_ptr(), mode as libc::mode_t) } == 0;
+        if !new {
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() != Some(libc::EEXIST) {
+                return Err(err.into());
+            }
+        }
+        let below = match fsafe::open_at(dir.as_raw_fd(), part) {
+            Ok(below) => below,
+            // A link or a file at the name, also one put there since the `mkdirat`.
+            Err(err) if matches!(err.raw_os_error(), Some(libc::ELOOP) | Some(libc::ENOTDIR)) => {
+                return Err(Refused::Blocked)
+            }
+            Err(err) => return Err(err.into()),
+        };
+        let st = fstat(below.as_raw_fd())?;
+        if new {
+            made.push(Made {
+                parent: dir,
+                name,
+                ino: st.st_ino,
+            });
+        }
+        if !fsafe::is_dir(&st) || st.st_uid != me {
+            return Err(Refused::Blocked);
+        }
+        if let (true, Some(gid)) = (new, gid) {
+            fsafe::check(unsafe { libc::fchown(below.as_raw_fd(), u32::MAX, gid) })?;
+        }
+        dir = below;
+    }
+    Ok(dir)
+}
+
 fn write(ask: &Under) -> Result<(), Refused> {
     if !one_part(&ask.name) {
         return Err(invalid(
@@ -202,6 +295,16 @@ fn write(ask: &Under) -> Result<(), Refused> {
         )));
     }
     let gid = ask.group.as_deref().map(group_id).transpose()?;
+    let mut made = Vec::new();
+    let landed = make_down(dir, ask, gid, &mut made).and_then(|dir| write_in(dir, ask, gid));
+    if landed.is_err() {
+        unmake(&made);
+    }
+    landed
+}
+
+/// The file into `dir`, the folder it goes in, opened and the writer's own.
+fn write_in(dir: OwnedFd, ask: &Under, gid: Option<libc::gid_t>) -> Result<(), Refused> {
     sweep(dir.as_raw_fd());
     let name = fsafe::cstr(&ask.name)?;
     // What is at the name, the link itself where it is one: a new name refuses anything there, a replace anything but a

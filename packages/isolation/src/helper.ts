@@ -16,7 +16,7 @@ const WIRE = "1";
  * helper answers its own as `level=`, raised with every request, flag or unit need it gains and never lowered, so a
  * helper at or above this one serves this daemon, and one below it was left behind by an update.
  */
-export const PROTOCOL_LEVEL = 2;
+export const PROTOCOL_LEVEL = 3;
 
 /**
  * The folders the helper's rules cover, from the daemon's config. Written into its unit (`helperUnits`) and asked back
