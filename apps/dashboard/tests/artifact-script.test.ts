@@ -90,6 +90,27 @@ describe("picking an element", () => {
     expect(page.ui("outline")).toHaveLength(1);
   });
 
+  test("the bar names an element by its label and says what it is in; Ask sends those, and the id of what holds a part a script drew", () => {
+    const CHART = [
+      '<section><h2>Sales</h2><p id="note">A line</p>',
+      '<div data-mid="c1" data-label="Monthly sales chart"><svg><rect id="bar3" data-label="March: Rp 2.4 jt"></rect><rect id="bare"></rect></svg></div></section>',
+    ].join("");
+    const page = load(false, CHART);
+    page.over("#bar3");
+    const named = [...page.ui("bar")[0]!.firstElementChild!.children].slice(0, 2).map((one) => one.textContent);
+    press(page, "Ask");
+    page.over("#bare");
+    press(page, "Ask");
+    page.over("#note");
+    press(page, "Ask");
+    const asks = page.told.filter((message) => message.kind === "ask");
+    expect(named).toEqual(["March: Rp 2.4 jt", "in Monthly sales chart"]);
+    expect(asks[0]).toMatchObject({ id: null, tag: "rect", label: "March: Rp 2.4 jt", within: "Monthly sales chart", withinId: "c1" });
+    expect(asks[1]).toMatchObject({ id: null, tag: "rect", label: "", within: "Monthly sales chart", withinId: "c1" });
+    // No label around it: the heading before it says where it is.
+    expect(asks[2]).toMatchObject({ tag: "p", label: "", within: "Sales", withinId: null });
+  });
+
   test("Ask tells the dashboard the element: a handle, its id or null, its tag and its first words", () => {
     const page = load();
     page.over("h1");
@@ -202,7 +223,7 @@ describe("a click holds the outline and the bar on one element", () => {
     const page = load();
     page.el("#plain").click();
     const row = [...page.ui("bar")[0]!.firstElementChild!.children].map((one) => one.textContent);
-    expect(row).toEqual(["div", "Ask", "×", "Not words of the file: ask for a change instead."]);
+    expect(row).toEqual(["div", "in Kopi Senja", "Ask", "×", "Not words of the file: ask for a change instead."]);
   });
 
   test("a click on another element moves the hold to it", () => {

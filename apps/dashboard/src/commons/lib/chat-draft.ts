@@ -18,6 +18,12 @@ export interface AskRow {
   id: string | null;
   tag: string;
   words: string;
+  /** Its `data-label`, or "": what the page calls it. */
+  label: string;
+  /** What it is in: the nearest label around it, else the heading before it, or "". */
+  within: string;
+  /** The nearest `data-mid` around an element with none of its own: a part a script drew, by what holds it. */
+  withinId: string | null;
   note: string;
 }
 
@@ -30,10 +36,10 @@ export interface ChatAsks {
 }
 
 const NO_ROWS: AskRow[] = [];
-const TEXT_KEYS = ["ref", "channel", "page", "tag", "words", "note"];
+const TEXT_KEYS = ["ref", "channel", "page", "tag", "words", "label", "within", "note"];
 const isRows = (value: unknown): value is AskRow[] =>
   Array.isArray(value) &&
-  value.every((row: Record<string, unknown> | null) => typeof row === "object" && row !== null && TEXT_KEYS.every((key) => typeof row[key] === "string") && (typeof row.id === "string" || row.id === null));
+  value.every((row: Record<string, unknown> | null) => typeof row === "object" && row !== null && TEXT_KEYS.every((key) => typeof row[key] === "string") && [row.id, row.withinId].every((id) => typeof id === "string" || id === null));
 const same = (a: AskRow, b: AskRow) => a.ref === b.ref && a.channel === b.channel;
 
 /** The elements picked for a conversation's next message, kept for it in this browser. */
@@ -55,7 +61,7 @@ export function useChatAsks(sessionId: string | undefined): ChatAsks {
 
 /**
  * The message the list goes in, for any agent to read: the general note, then each element by its number (its pin's), its
- * kind, its first words, its `data-mid` and the person's note, under the page it is on (again where the page changes).
+ * label or kind, its first words, its `data-mid`, what it is in and the person's note, under the page it is on (again where the page changes).
  */
 export function askText(rows: AskRow[], general: string): string {
   const lines: string[] = [];
@@ -66,7 +72,9 @@ export function askText(rows: AskRow[], general: string): string {
       lines.push(`${index > 0 ? "\n" : ""}On the page ${page}:`);
     }
     const note = row.note.trim();
-    lines.push(`${index + 1}. ${row.tag}${row.words ? ` "${row.words}"` : ""}${row.id ? ` (data-mid ${row.id})` : ""}${note ? `: ${note}` : ""}`);
+    const name = row.label ? `${row.label} (${row.tag})` : row.tag;
+    const within = row.within || row.withinId ? ` in ${[row.within && `"${row.within}"`, row.withinId && `(data-mid ${row.withinId})`].filter(Boolean).join(" ")}` : "";
+    lines.push(`${index + 1}. ${name}${row.words ? ` "${row.words}"` : ""}${row.id ? ` (data-mid ${row.id})` : ""}${within}${note ? `: ${note}` : ""}`);
   });
   return [general.trim(), lines.join("\n")].filter(Boolean).join("\n\n");
 }

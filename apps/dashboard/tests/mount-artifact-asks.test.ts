@@ -59,7 +59,7 @@ async function openEdit(record: { posts: { path: string; body: unknown }[] }, co
   return { channel, win, posted };
 }
 
-const ask = (channel: string, ref: string, id: string | null, tag: string, words: string) => ({ kind: "ask", nrArtifact: channel, ref, id, tag, words });
+const ask = (channel: string, ref: string, id: string | null, tag: string, words: string) => ({ kind: "ask", nrArtifact: channel, ref, id, tag, words, label: "", within: "", withinId: null as string | null });
 async function asked(page: Awaited<ReturnType<typeof openEdit>>, ...list: ReturnType<typeof ask>[]) {
   for (const [index, one] of list.entries()) await toldUntil(page.win, one, () => rows().length > index, `row ${index + 1}`);
 }
@@ -221,7 +221,7 @@ describe("Ask collects", () => {
 
   test("a row kept from an earlier load of the page has no pin on this one, and keeps its number", async () => {
     answer(AT_REST);
-    const old = { ref: "r0", channel: "o".repeat(24), page: "artifacts/pempek/index.html", id: null, tag: "div", words: "from before", note: "" };
+    const old = { ref: "r0", channel: "o".repeat(24), page: "artifacts/pempek/index.html", id: null, tag: "div", words: "from before", label: "", within: "", withinId: null, note: "" };
     dom.localStorage.setItem("nouride-page-asks:ses_1", JSON.stringify([old]));
     const record = recordPosts(ANSWERS);
     let refs: string[] | undefined;
@@ -283,13 +283,15 @@ describe("Ask collects", () => {
   test("one Send is one message with the list, once; then no rows and no pins", async () => {
     answer(AT_REST);
     const record = recordPosts({ ...ANSWERS, "/chat/send": ok({ sessionId: "ses_1", chatId: "web-1", messageId: "msg_9", agentId: "nouva", text: "x" }) });
-    const seen = { offBefore: false, onAfterAsk: false, pins: undefined as string[] | undefined, rows: -1, box: "?" };
+    const seen = { offBefore: false, onAfterAsk: false, named: "", pins: undefined as string[] | undefined, rows: -1, box: "?" };
     try {
       await renderPage(FULL, async () => {
         await chatDrawn();
         seen.offBefore = sendIn(panel())!.disabled;
         const page = await openEdit(record);
-        await asked(page, ask(page.channel, "r0", "t1", "h1", "Kopi Senja"), ask(page.channel, "r1", null, "div", "Matcha Latte"), ask(page.channel, "r2", "b1", "button", "Bayar"));
+        await asked(page, ask(page.channel, "r0", "t1", "h1", "Kopi Senja"), { ...ask(page.channel, "r1", null, "rect", ""), label: "March: Rp 2.4 jt", within: "Monthly sales chart", withinId: "c1" }, ask(page.channel, "r2", "b1", "button", "Bayar"));
+        // A row names its element by the page's label, and says what it is in.
+        seen.named = rows()[1]!.querySelectorAll("span")[1]!.textContent ?? "";
         seen.onAfterAsk = !sendIn(panel())!.disabled;
         const notes = [...dom.document.querySelectorAll("[data-ask-note]")] as unknown as HTMLInputElement[];
         type(notes[0]!, "Add a small logo");
@@ -309,9 +311,9 @@ describe("Ask collects", () => {
     const sent = record.posts.filter((post) => post.path === "/chat/send");
     expect(sent).toHaveLength(1);
     expect((sent[0]!.body as { text: string }).text).toBe(
-      ["Keep the brown", 'On the page artifacts/pempek/index.html:\n1. h1 "Kopi Senja" (data-mid t1): Add a small logo\n2. div "Matcha Latte": Label it Baru\n3. button "Bayar" (data-mid b1)'].join("\n\n"),
+      ["Keep the brown", 'On the page artifacts/pempek/index.html:\n1. h1 "Kopi Senja" (data-mid t1): Add a small logo\n2. March: Rp 2.4 jt (rect) in "Monthly sales chart" (data-mid c1): Label it Baru\n3. button "Bayar" (data-mid b1)'].join("\n\n"),
     );
-    expect(seen).toEqual({ offBefore: true, onAfterAsk: true, pins: [], rows: 0, box: "" });
+    expect(seen).toEqual({ offBefore: true, onAfterAsk: true, named: "March: Rp 2.4 jt · in Monthly sales chart", pins: [], rows: 0, box: "" });
   });
 
   test("Send is on for rows alone, with no text in the box, and the rows are scrolled inside their own height", async () => {

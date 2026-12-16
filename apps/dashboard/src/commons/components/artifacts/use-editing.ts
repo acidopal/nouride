@@ -19,18 +19,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/commons/lib/api";
 import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
+import type { AskRow } from "@/commons/lib/chat-draft";
 
 interface Pending extends ArtifactEdit {
   computed: string | null;
 }
 
 /** An element the person asked about, as the frame's script tells it. */
-export interface PickedAsk {
-  ref: string;
-  id: string | null;
-  tag: string;
-  words: string;
-}
+export type PickedAsk = Omit<AskRow, "channel" | "page" | "note">;
 
 /** How long Edit waits for Preview's page to say what it shows, before it opens the page as the file has it. */
 const SNAPSHOT_MS = 700;
@@ -242,11 +238,14 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
     if (!channel) return;
     const heard = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return;
-      const data = event.data as { nrArtifact?: unknown; kind?: string; id?: string | null; before?: string[]; after?: string[]; computed?: string | null; script?: string; count?: number; ref?: unknown; tag?: unknown; words?: unknown } | null;
+      const data = event.data as { nrArtifact?: unknown; kind?: string; id?: string | null; before?: string[]; after?: string[]; computed?: string | null; script?: string; count?: number; ref?: unknown; tag?: unknown; words?: unknown; label?: unknown; within?: unknown; withinId?: unknown } | null;
       if (!data || data.nrArtifact !== channel) return;
       if (data.kind === "ask") {
-        if (typeof data.ref === "string" && /^r[0-9]+$/.test(data.ref) && typeof data.tag === "string" && typeof data.words === "string" && (typeof data.id === "string" || data.id === null) && editPage) {
-          asked.current({ ref: data.ref, id: data.id, tag: data.tag.slice(0, 40), words: data.words.slice(0, 80) }, editPage, channel);
+        const { ref, tag, words, label, within, withinId } = data;
+        const named = [tag, words, label, within].every((one) => typeof one === "string") && [data.id, withinId].every((id) => typeof id === "string" || id === null);
+        if (typeof ref === "string" && /^r[0-9]+$/.test(ref) && named && editPage) {
+          const cut = (one: unknown, most: number) => String(one).slice(0, most);
+          asked.current({ ref, id: data.id as string | null, tag: cut(tag, 40), words: cut(words, 80), label: cut(label, 80), within: cut(within, 80), withinId: withinId as string | null }, editPage, channel);
         }
       } else if (data.kind === "ready") setEditable(typeof data.count === "number" ? data.count : 0);
       else if (typeof data.id !== "string") return;

@@ -41,7 +41,7 @@ function tell(from: unknown, data: unknown) {
   dom.window.dispatchEvent(new Message("message", { data, source: from as never }) as never);
 }
 
-const ask = (channel: unknown, ref: string) => ({ kind: "ask", nrArtifact: channel, ref, id: "t1", tag: "h1", words: "Kopi Senja" });
+const ask = (channel: unknown, ref: string) => ({ kind: "ask", nrArtifact: channel, ref, id: "t1", tag: "h1", words: "Kopi Senja", label: "", within: "", withinId: null });
 const edit = (channel: unknown, id: string) => ({ kind: "edit", nrArtifact: channel, id, before: ["Fresh"], after: ["Warm"], computed: null });
 /** Every kind the listener knows, one message each. */
 const everyKind = (channel: unknown) => [

@@ -33,6 +33,9 @@ the dashboard, uses it there (its buttons, its links, its flow), corrects it the
   cashier's total may follow the items added, a tab may switch, a chart may be drawn from `data/`. But a heading, a
   label or a paragraph a person may want to correct is written in the HTML, not put there by a script: what a script
   or a library draws cannot be corrected by hand on the page.
+- **Label what a person may point at.** A card, a chart, a table, a section, and each part a script draws (a bar, a
+  point, a row) carries `data-label`, short and in the person's language: `data-label="Sales by month"`,
+  `data-label="March: Rp 2.4 jt"`. Edit names an element by it, and an ask about it carries it.
 - **Sizes.** A page at most 2 MB, any other file at most 25 MB; a shared artifact at most 100 MB in all.
 - **Only what the pages use is in the folder.** What a script draws to check a page goes to an `--out` outside
   `artifacts/`: the folder is what a share copies.
@@ -63,8 +66,8 @@ A person changes words on the page by hand, and asks for changes from an element
 - **Keep every `data-mid`** on an element you keep: it is how the page finds the element again, and how an ask names
   the element it is about. A new element needs none: the page gives it one.
 - **Change the file with edits**, never by writing it again from a template: the person's words are in it.
-- **An ask that names elements** (each with its `data-mid`, its first words and a note) is one request: make all of
-  its changes in one pass over the file, each at its element.
+- **An ask that names elements** (each with its label, its `data-mid` or the one around it, its first words, what it
+  is in and a note) is one request: make all of its changes in one pass over the file, each at its element.
 
 ## Its sources
 

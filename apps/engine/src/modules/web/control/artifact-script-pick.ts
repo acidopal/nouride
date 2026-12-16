@@ -25,6 +25,11 @@
  * The pointer gone out of the frame takes the outline that only followed it; a press anywhere on the dashboard, outside
  * the frame, lets go of a held one too (`let-go`, the dashboard's word).
  *
+ * The bar names its element by its `data-label` (the artifacts skill asks a page for one on each element a person may
+ * point at), else by its tag, and says what it is in: the nearest label around it, else the heading before it. Ask
+ * sends those too, with the nearest `data-mid` around an element that has none, so the agent finds a part a script
+ * drew by the element in the file that holds it.
+ *
  * Everything it draws carries `data-nr-ui`: a pointer over it, or a press on it, is the script's and never picks
  * another element. The bar's top edge is padding, not a gap, so the pointer reaches it from the element it belongs to
  * without crossing another one.
@@ -32,7 +37,7 @@
 
 export const PICK = String.raw`
 var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9;
-var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode;
+var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode,up=g(NP,"parentElement"),prev=g(EP,"previousElementSibling");
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
 var PIN="position:fixed;z-index:2147483645;pointer-events:none;width:22px;height:22px;border-radius:11px;background:#5b48d0;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 0 2px #fff;";
@@ -41,12 +46,18 @@ function ui(t){return !!t&&type.call(t)===1&&!!closest.call(t,"["+UI+"]")}
 function mk(css,tag,label){var e=make.call(D,tag||"div");setA.call(e,UI,"");setA.call(e,"style",css);if(label)append.call(e,text.call(D,label));return e}
 function button(label,css,fn){var b=mk("font:600 12px system-ui;border:0;border-radius:8px;color:#fff;cursor:pointer;padding:0 10px;min-height:"+(coarse?44:28)+"px;"+css,"button",label);setA.call(b,"type","button");on.call(b,"click",fn);return b}
 function textOf(el){var s="",l=kids.call(el);for(var i=0;i<l.length;i++){var t=type.call(l[i]);if(t===3)s+=dataGet.call(l[i]);else if(t===1)s+=textOf(l[i])}return s}
-function wordsOf(el){var t=local.call(el)==="img"?(getA.call(el,"alt")||""):textOf(el);t=t.replace(/\s+/g," ").trim();return t.length>80?t.slice(0,80):t}
+function wordsOf(el){return plain(local.call(el)==="img"?getA.call(el,"alt"):textOf(el))}
+function plain(t){t=(t||"").replace(/\s+/g," ").trim();return t.length>80?t.slice(0,80):t}
+function labelOf(el){return plain(getA.call(el,"data-label")||getA.call(el,"aria-label"))}
+function heading(el){for(var a=el,k=0;a&&k<12;a=up.call(a),k++)for(var s=prev.call(a);s;s=prev.call(s))if(/^h[1-6]$/.test(local.call(s)))return plain(textOf(s));return ""}
+function about(el){var pa=up.call(el),l=pa?closest.call(pa,"[data-label]"):null,m=pa&&!getA.call(el,"data-mid")?closest.call(pa,"[data-mid]"):null;
+return {label:labelOf(el),within:l?plain(getA.call(l,"data-label")):heading(el),withinId:m?getA.call(m,"data-mid"):null}}
 function refOf(el){var i=refs.indexOf(el);if(i<0){i=refs.length;refs.push(el)}return "r"+i}
 function why(el){if(hasA.call(el,"data-nr-masked"))return "Its words are kept secret here.";if(hasA.call(el,"data-nr-scripted"))return "A script writes its words: ask for a change instead.";return "Not words of the file: ask for a change instead."}
 function pickBar(el){var b=mk(BAR),row=mk("display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#26233a;color:#fff;border-radius:12px;padding:6px 8px;box-shadow:0 6px 20px rgba(0,0,0,.3)");
-append.call(row,mk("opacity:.75;font:11px ui-monospace,monospace","div",local.call(el)));
-append.call(row,button("Ask","background:#5b48d0",function(e){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el)});if(held)letGo(e)}));
+var at=about(el),name=at.label?mk("font-weight:600","div",at.label):mk("opacity:.75;font:11px ui-monospace,monospace","div",local.call(el));setA.call(name,"data-nr-name","");append.call(row,name);
+if(at.within)append.call(row,mk("opacity:.7","div","in "+at.within));
+append.call(row,button("Ask","background:#5b48d0",function(e){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el),label:at.label,within:at.within,withinId:at.withinId});if(held)letGo(e)}));
 var own=canWords(el);if(own)append.call(row,button("Edit words","background:#3d3a52",function(){edit(el)}));
 if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-size:18px;line-height:1;min-width:"+(coarse?44:28)+"px",letGo);setA.call(x,"aria-label","Close");setA.call(x,"title","Close");setA.call(x,"data-nr-close","");append.call(row,x)}
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
