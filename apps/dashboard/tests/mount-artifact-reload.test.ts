@@ -18,7 +18,7 @@ const ANSWERS = { "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: ""
 
 const frame = () => dom.document.querySelector("[data-artifact-frame]") as unknown as HTMLIFrameElement | null;
 const press = (selector: string) => (dom.document.querySelector(selector) as unknown as HTMLElement).click();
-const reload = () => dom.document.querySelector("[data-reload]") as unknown as HTMLButtonElement | null;
+const reload = () => dom.document.querySelector("[data-artifact-reload]") as unknown as HTMLButtonElement | null;
 const edited = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/edit-view").map((post) => post.body as { channel: string; shown?: string });
 
 function tell(from: unknown, data: unknown) {
@@ -44,7 +44,7 @@ test("in Preview, Reload loads the page again from a new address", async () => {
       await eventually(() => (frame()?.getAttribute("src") ?? "") !== "" && reload() !== null, 3_000, "Preview");
       seen.before = frame()!.getAttribute("src")!;
       const asked = viewsAsked(record.posts).length;
-      press("[data-reload]");
+      press("[data-artifact-reload]");
       await eventually(() => frame()?.getAttribute("src") !== seen.before, 3_000, "the page loaded again");
       seen.after = frame()!.getAttribute("src")!;
       seen.asked = viewsAsked(record.posts).length - asked;
@@ -70,7 +70,7 @@ test("in Edit, Reload opens the page again through Preview; with words not saved
       seen.why = reload()!.getAttribute("title") ?? "";
       tell(frame()!.contentWindow, { kind: "edit", nrArtifact: seen.first, id: "t1", before: ["Pempek asli Palembang"], after: ["Pempek asli Palembang"], computed: null });
       await eventually(() => reload()?.disabled === false, 3_000, "the change taken back");
-      press("[data-reload]");
+      press("[data-artifact-reload]");
       await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview first");
       seen.preview = frame()!.getAttribute("data-artifact-frame")!;
       const channel = viewsAsked(record.posts).at(-1)!.channel;

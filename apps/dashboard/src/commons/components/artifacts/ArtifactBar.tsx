@@ -50,7 +50,7 @@ export interface BarActions {
 /** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
 function Reload({ reload }: Pick<BarActions, "reload">) {
   return (
-    <button type="button" className={ROUND} onClick={reload.onPress} disabled={Boolean(reload.off)} aria-label="Reload the page" title={reload.off ?? "Reload the page"} data-reload>
+    <button type="button" className={ROUND} onClick={reload.onPress} disabled={Boolean(reload.off)} aria-label="Reload the artifact" title={reload.off ?? "Reload the artifact"} data-artifact-reload>
       <RotateCw size={14} aria-hidden="true" />
     </button>
   );
