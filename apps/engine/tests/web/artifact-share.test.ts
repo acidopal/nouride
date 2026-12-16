@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -64,9 +64,9 @@ afterEach(() => {
 
 type Role = "admin" | "operator" | "viewer";
 
-function setup(options: { publicUrl?: string; known?: Record<string, string>; caps?: Partial<typeof SHARE_CAPS> } = {}) {
+function setup(options: { publicUrl?: string; known?: Record<string, string>; caps?: Partial<typeof SHARE_CAPS>; hash?: (password: string) => Promise<string>; heldMost?: number } = {}) {
   const agents: Record<string, { config: { enabled: boolean } }> = { nova: { config: { enabled: true } } };
-  const shares = new ArtifactShareStore({ db, dataDir: join(root, "data"), now: () => clock, hash: (password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 }), ...(options.caps ? { caps: options.caps } : {}) });
+  const shares = new ArtifactShareStore({ db, dataDir: join(root, "data"), now: () => clock, hash: options.hash ?? ((password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 })), ...(options.caps ? { caps: options.caps } : {}) });
   const waited: number[] = [];
   const person: { role: Role } = { role: "admin" };
   const control = new Hono<{ Variables: { principal: unknown } }>();
@@ -84,7 +84,7 @@ function setup(options: { publicUrl?: string; known?: Record<string, string>; ca
   };
   registerArtifactShareRoutes(control as never, deps as never);
   const guest = new Hono();
-  mountArtifactGuest(guest, { shares, publicUrl: () => config.dashboard.publicUrl, agentThere: (id) => agents[id] !== undefined, now: () => clock, wait: async (ms) => void waited.push(ms) });
+  mountArtifactGuest(guest, { shares, publicUrl: () => config.dashboard.publicUrl, agentThere: (id) => agents[id] !== undefined, now: () => clock, wait: async (ms) => void waited.push(ms), ...(options.heldMost === undefined ? {} : { heldMost: options.heldMost }) });
 
   const at = { agent: "nova", path: "artifacts/shop/index.html" };
   const post = async (path: string, body: unknown) => {
@@ -258,6 +258,42 @@ describe("how much a link may hold", () => {
     const refused = await it.post("/artifacts/shares", { agent: "nova", path: "artifacts/shop/big.html", days: 7 });
     expect([413, 422]).toContain(refused.status);
     expect(it.shares.liveOf()).toEqual([]);
+  });
+
+  test("a file that grew after it was weighed is not read past that weight: nothing is written of it, and nothing is shared", async () => {
+    const it = setup();
+    const place = { ok: true as const, agent: "nova", under: realpathSync(join(root, "workspace/private/nova")), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html" };
+    // The files are weighed, and the first of them read, before this call gives its promise back: the last one grows
+    // while the others are copied.
+    const making = it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: {} });
+    appendFileSync(join(folder, "second.html"), "x".repeat(64 * 1024));
+    expect(await making).toEqual({ ok: false, status: 422, why: "unread", file: "second.html" });
+    expect(readdirSync(join(root, "data/shares"))).toEqual([]);
+    expect(it.shares.liveOf()).toEqual([]);
+    // Weighed again as it is now, it goes.
+    const again = await it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: {} });
+    expect(again.ok && again.row.copyBytes).toBe(sizes().all + 64 * 1024);
+  });
+
+  test("two links made at once where one more is allowed: the second is refused where its row would be written, and leaves no copy", async () => {
+    const hashing: (() => void)[] = [];
+    const it = setup({
+      caps: { live: 2 },
+      hash: async () => {
+        await new Promise<void>((done) => hashing.push(done));
+        return "$argon2id$held";
+      },
+    });
+    await it.made();
+    const both = [it.post("/artifacts/shares", { ...it.at, days: 7, password: "bread-and-butter" }), it.post("/artifacts/shares", { ...it.at, days: 7, password: "bread-and-butter" })];
+    // Both were counted while one link was live, and both copies are written.
+    await eventually(() => hashing.length === 2, 4_000, "both copies written");
+    for (const done of hashing) done();
+    const answers = (await Promise.all(both)).sort((a, b) => a.status - b.status);
+    expect(answers.map((one) => one.status)).toEqual([200, 409]);
+    expect(answers[1]!.body.plain).toBe("There are 2 live links already. Revoke one first.");
+    expect(it.shares.liveOf()).toHaveLength(2);
+    expect(readdirSync(join(root, "data/shares"))).toHaveLength(2);
   });
 });
 
@@ -582,7 +618,7 @@ describe("a link with a password", () => {
     expect(frame).toBe(`${GUEST_PATH}/${id}/${visit.split("=")[1]}/index.html`);
     expect((await it.open(frame, { "sec-fetch-dest": "iframe" })).status).toBe(200);
     // Another link's cookie, and a made-up one, ask for the password again.
-    const other = await it.made({ password: "another" });
+    const other = await it.made({ password: "another-one" });
     expect(await (await it.open(`${GUEST_PATH}/${other}`, { cookie: visit })).text()).toContain("This page has a password");
     expect(await (await it.open(`${GUEST_PATH}/${id}`, { cookie: "nouride_visit=zzzzzzzz" + "A".repeat(43) })).text()).toContain("This page has a password");
   });
@@ -717,6 +753,7 @@ describe("who may make, see and end a link", () => {
     expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(200);
     for (const bad of [null, 7, "", "nope", { id }]) expect((await it.post("/artifacts/shares/revoke", { id: bad })).status).toBe(404);
   });
+
 });
 
 /** What a guest really gets, through the server every request goes through, with no session at all. */

@@ -238,7 +238,8 @@ export class ArtifactShareStore {
     if (!goes.files.some((one) => one.path === place.name)) return { ok: false, status: 422, why: "page" };
     if (goes.files.length > caps.files) return { ok: false, status: 413, why: "files", most: caps.files };
     if (goes.bytes > caps.copyBytes) return tooLarge;
-    if (live.reduce((sum, one) => sum + one.copyBytes, 0) + goes.bytes > caps.allBytes) return { ok: false, status: 413, why: "all", most: Math.round(caps.allBytes / MB) };
+    const tooMuch: Made = { ok: false, status: 413, why: "all", most: Math.round(caps.allBytes / MB) };
+    if (live.reduce((sum, one) => sum + one.copyBytes, 0) + goes.bytes > caps.allBytes) return tooMuch;
 
     const id = base64Url(randomBytes(16));
     const final = this.copyDir(id);
@@ -250,7 +251,9 @@ export class ArtifactShareStore {
       let bytes = 0;
       for (const one of goes.files) {
         const path = place.folder ? `${place.folder}/${one.path}` : one.path;
-        const [read] = await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: FILE_MAX });
+        // A file is read up to the size it was listed at, so the copy holds no more than was weighed above: one that
+        // grew since is not read, and nothing is shared.
+        const [read] = await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: one.bytes });
         if (!read || !("bytes" in read)) return { ok: false, status: 422, why: "unread", file: one.path };
         if (holdsSecret(read.bytes, input.known)) return { ok: false, status: 422, why: "secret", file: one.path };
         const to = join(staging, one.path);
@@ -258,9 +261,13 @@ export class ArtifactShareStore {
         writeBytesSync(to, read.bytes, 0o600);
         bytes += read.bytes.byteLength;
       }
-      if (bytes > caps.copyBytes) return tooLarge;
       const hash = input.password ? await (this.options.hash ?? hashPassword)(input.password) : null;
+      // Another link may have been made while this one was copied: the counts are read again where its row is written.
       const now = this.now();
+      const others = this.liveOf();
+      if (others.length >= caps.live) return { ok: false, status: 409, why: "live", most: caps.live };
+      if (others.filter((one) => one.agent === place.agent && one.path === place.path).length >= caps.each) return { ok: false, status: 409, why: "each", most: caps.each };
+      if (others.reduce((sum, one) => sum + one.copyBytes, 0) + bytes > caps.allBytes) return tooMuch;
       renamePath(staging, final);
       this.options.db
         .prepare("INSERT INTO artifact_shares (id, agent_id, path, title, created_at, created_by, expires_at, password_hash, copy_bytes, file_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
