@@ -117,10 +117,10 @@ describe("an asked agent's answer, in the chat", () => {
     await renderPage("/chat/ses_1", async (host) => {
       await eventually(() => lines(host).length === 1, 3_000, "the answer's line");
       const text = host.textContent ?? "";
-      seen.order = ["Nox is looking", "nox answered from the background", "Answer from Nox", "Nox is back: lint."].sort((a, b) => text.indexOf(a) - text.indexOf(b));
+      seen.order = ["Nox is looking", "Nox answered from the background", "Answer from Nox", "Nox is back: lint."].sort((a, b) => text.indexOf(a) - text.indexOf(b));
       expect(text.indexOf("Nox is looking")).toBeGreaterThan(-1);
     });
-    expect(seen.order).toEqual(["Nox is looking", "nox answered from the background", "Answer from Nox", "Nox is back: lint."]);
+    expect(seen.order).toEqual(["Nox is looking", "Nox answered from the background", "Answer from Nox", "Nox is back: lint."]);
   });
 
   test("a later word it sent is drawn as its update, on the turn it woke, under the daemon's note", async () => {
@@ -139,7 +139,7 @@ describe("an asked agent's answer, in the chat", () => {
       seen.text = host.textContent ?? "";
     });
     expect(seen.closed).toBe("Update from Nox");
-    expect(seen.text).toContain("an update from nox");
+    expect(seen.text).toContain("An update from nox");
     expect(seen.text.indexOf("an update from nox")).toBeLessThan(seen.text.indexOf("Update from Nox"));
   });
 

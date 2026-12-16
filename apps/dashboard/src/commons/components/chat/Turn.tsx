@@ -14,16 +14,17 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { HtmlBlocks, turnHtmlPreview } from "@/commons/lib/html-preview";
-import type { ChatTurn, LiveTurn, TurnAttachment, TurnCause, TurnStep } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, TurnAttachment, TurnStep } from "@nouride/wire";
 import { AttachmentList } from "./Attachments";
 import { saidWhileWorking, splitThinking } from "@/commons/lib/steps";
-import { answersAnEdit, saidAsDrawn, systemHeading, wordsOf } from "@/commons/lib/turn-display";
+import { answersAnEdit, saidAsDrawn, wordsOf } from "@/commons/lib/turn-display";
 import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { PersonMessage } from "@/commons/components/chat/PersonMessage";
 import { AgentReply } from "@/commons/components/chat/AgentReply";
 import { AskAnswers } from "@/commons/components/chat/AskAnswers";
+import { SystemNote } from "@/commons/components/chat/SystemNote";
 import { ChoiceQuestion } from "@/commons/components/chat/ChoiceQuestion";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
 import { TaggedText, TagsInMarkdown } from "@/commons/components/chat/AgentTag";
@@ -91,39 +92,6 @@ function EditedMark() {
  * words do, in the column beside the agent's cat, rather than a step to the right of them.
  */
 const COPY_CLASS = "btn btn-ghost btn-xs h-6 max-sm:h-8 px-2 -ml-2 rounded-lg gap-1 text-[11px] text-base-content/65 hover:text-base-content";
-
-/**
- * A turn the daemon started, not a person.
- *
- * A finished background job wakes the agent by putting a message into the conversation. Drawn as a
- * user bubble — which is what happened before this — it reads as the operator asking about a job they
- * never mentioned. So it is marked as what it is, and the harness's own text is there to open if you
- * want to see exactly what the agent was told.
- */
-function SystemNote({ text, cause }: { text: string; cause?: TurnCause | undefined }) {
-  const [open, setOpen] = useState(false);
-  // From why the daemon started it, never from its words — see `systemHeading`.
-  const heading = systemHeading(cause);
-
-  return (
-    <div className="flex flex-col items-center w-full">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-base-200/70 hover:bg-base-300/70 border border-base-content/[0.08] text-[10px] font-mono text-base-content/65 hover:text-base-content/80 transition-all"
-      >
-        <span>⚙</span>
-        <span className="uppercase tracking-wider font-semibold font-mono">{heading}</span>
-        <span className="text-base-content/65">woke the agent</span>
-      </button>
-      {open && (
-        <pre className="mt-2 max-w-xl w-full whitespace-pre-wrap break-words text-[10px] leading-relaxed text-base-content/65 bg-base-200/40 border border-base-content/[0.06] rounded-xl p-3 font-mono max-h-64 overflow-y-auto">
-          {text}
-        </pre>
-      )}
-    </div>
-  );
-}
 
 /**
  * What was said while the turn worked: a message the person sent it, read at its next step rather than after
