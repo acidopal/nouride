@@ -88,6 +88,12 @@ describe("words in a line", () => {
     expect(kinds("Harganya $5 dan $10, total $15.").mathInline).toBeUndefined();
   });
 
+  test("an amount in dollars before a code span holding a dollar sign stays text", () => {
+    const source = 'Totalnya "$85,546" dari kolom `$amount` di tabel.';
+    expect(kinds(source).mathInline).toBeUndefined();
+    expect(words(draw(source))).toContain('Totalnya "$85,546" dari kolom');
+  });
+
   test("a comment is not drawn, and the words around it are joined", () => {
     expect(words(draw("Sebelum<!-- ini komentar tersembunyi -->sesudah"))).toBe("Sebelumsesudah");
     expect(words(draw("Atas\n\n<!-- sendiri di barisnya -->\n\nBawah"))).toBe("AtasBawah");
