@@ -502,6 +502,14 @@ stored secret (as it is, or base64, hex or URL-escaped). It is refused too past 
 sentence: a copy of more than 2,000 files or 100 MB, 20 live links for one artifact, 200 live links on the install, or
 1 GB in all the live links' copies together. Revoke one first where one of the last three applies.
 
+The check for stored secrets catches a mistake, not somebody hiding one. A secret written another way (split in two,
+compressed, in another encoding) is not found, and neither is one stored after the link was made. Read what goes before
+you share. Where many guests open pages at the same moment, a file or a password may be answered with "try again in a
+moment": the server holds only so much for guests at once.
+
+Where the public address is plain `http`, a guest's browser can also open the page inside the band in a tab of its
+own. It is sandboxed there as well, but use `https` for an address guests reach.
+
 A member (operator) or an admin makes and revokes links. A viewer sees what goes and the links, and makes none. The
 panel also lists the page's live links, each with who made it, when it ends, whether it has a password and how many
 times it was opened, with **Copy** and **Revoke**. The bar says **Shared** with the count of live links.

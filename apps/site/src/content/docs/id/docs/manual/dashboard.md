@@ -526,6 +526,14 @@ URL-escaped). Create juga ditolak di atas batas ini, masing-masing dengan kalima
 file atau 100 MB, 20 link aktif untuk satu artifact, 200 link aktif di instalasi, atau 1 GB di seluruh salinan link
 aktif bersama. Revoke satu dulu kalau salah satu dari tiga yang terakhir berlaku.
 
+Pemeriksaan secret tersimpan itu menangkap keteledoran, bukan orang yang sengaja menyembunyikan. Secret yang ditulis
+dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu, begitu juga secret yang disimpan setelah link-nya
+dibuat. Baca dulu apa yang ikut sebelum kamu share. Kalau banyak tamu membuka halaman di saat yang sama, sebuah file
+atau password bisa dijawab "try again in a moment": server cuma menahan sejumlah tertentu untuk tamu sekaligus.
+
+Kalau alamat publiknya `http` biasa, browser tamu juga bisa membuka halaman di dalam bar itu di tab sendiri. Di sana
+ia tetap di-sandbox, tapi pakai `https` untuk alamat yang dijangkau tamu.
+
 Member (operator) atau admin yang membuat dan me-revoke link. Viewer melihat apa yang ikut dan link-nya, dan gak membuat
 apa pun. Panelnya juga mendaftar link aktif halaman itu, masing-masing dengan siapa yang membuat, kapan berakhir, ada
 passwordnya atau tidak, dan berapa kali dibuka, dengan **Copy** dan **Revoke**. Bar menulis **Shared** dengan jumlah
