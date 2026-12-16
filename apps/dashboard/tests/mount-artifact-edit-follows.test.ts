@@ -1,7 +1,7 @@
 /**
  * Edit follows the page's file (`use-edit-follows.ts`, `use-page-version.ts`). A person in Edit asked the agent for a
  * change, the agent wrote it, and Edit went on showing the copy it had opened on until it was closed and opened again.
- * Here: with nothing unsaved the page is made for editing again from the file; with words not saved they are kept and
+ * Here: with nothing unsaved the page is opened again through Preview, whose scripts draw it; with words not saved they are kept and
  * a line says whose change waits, until they are saved, dropped or taken back; and the person's own Save, which
  * changes the file too, is no change of the agent's: no second load, no line saying the agent changed it.
  */
@@ -62,42 +62,42 @@ async function readAt(client: Client, sha256: string): Promise<void> {
   }
 }
 
-test("with nothing unsaved, what the agent wrote is opened for editing from the file, and Preview has it after", async () => {
+test("with nothing unsaved, what the agent wrote is opened again through Preview: its scripts draw it, and Edit is made from that", async () => {
+  // Made from the file alone, a page whose charts and figures its scripts draw came back empty in Edit, since no
+  // script runs there: the person had to go to Preview and back to Edit to see the agent's change.
   answer(fileAt("aaa"));
   const record = recordPosts(ANSWERS);
-  const seen = { before: 0, again: {} as { path: string; channel: string; shown?: string }, first: "", note: null as string | null, version: "", preview: "" };
+  const DRAWN = "<!doctype html><html><body><svg data-mid='c1'><rect/></svg>Rp 2.412.000</body></html>";
+  const seen = { before: 0, preview: "", again: {} as { path: string; channel: string; shown?: string }, first: "", note: null as string | null, after: "" };
   try {
-    await renderPage(FULL, async (_host, app) => {
+    await renderPage(FULL, async () => {
       seen.first = await openEdit(record);
       seen.before = edited(record.posts).length;
       // The agent's turn wrote the page. Nothing here asks for the hash: Edit reads it by its own clock, as Preview does.
       answer(fileAt("bbb"));
-      await eventually(() => edited(record.posts).length === 2, 8_000, "the page made for editing again");
-      seen.again = edited(record.posts)[1]!;
-      seen.note = behind();
-      await eventually(() => frame()?.getAttribute("data-version") === "1", 8_000, "the version counted in Edit");
-      // Once more and no more: the load it opened again on is the file as it is.
-      await readAt(app.queryClient as never, "bbb");
-      seen.version = frame()!.getAttribute("data-artifact-frame")!;
-      // Back to Preview: the page as the agent left it, from an address asked for it.
-      press('[data-mode="preview"]');
-      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
+      // Preview first, on the page's new version.
+      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view" && frame()?.getAttribute("data-version") === "1", 8_000, "Preview on the new page");
       seen.preview = frame()!.getAttribute("data-version")!;
+      // Preview's script says the page is shown, and hands over the page as its scripts drew it when Edit asks.
+      const channel = viewsAsked(record.posts).at(-1)!.channel;
+      await eventually(() => (tell(frame()!.contentWindow, { nrArtifact: channel, kind: "shown", page: "index.html" }), tell(frame()!.contentWindow, { nrArtifact: channel, kind: "snapshot", page: "index.html", html: DRAWN }), edited(record.posts).length === 2), 4_000, "Edit made again from what Preview drew");
+      seen.again = edited(record.posts)[1]!;
+      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 3_000, "Edit again");
+      seen.after = frame()!.getAttribute("data-artifact-frame")!;
+      seen.note = behind();
     });
   } finally {
     record.restore();
   }
   expect(seen.before).toBe(1);
-  // From the file: no markup of the old page is sent, and the load has a channel of its own.
-  expect(seen.again.path).toBe("artifacts/pempek/index.html");
-  expect(seen.again.shown).toBeUndefined();
-  expect(seen.again.channel).not.toBe(seen.first);
-  expect(seen.note).toBeNull();
-  expect(seen.version).toBe("edit");
   expect(seen.preview).toBe("1");
+  expect(seen.again.path).toBe("artifacts/pempek/index.html");
+  expect(seen.again.shown).toBe(DRAWN);
+  expect(seen.again.channel).not.toBe(seen.first);
+  expect(seen.after).toBe("edit");
+  expect(seen.note).toBeNull();
   expect(edited(record.posts)).toHaveLength(2);
-  expect(viewsAsked(record.posts).length).toBeGreaterThanOrEqual(2);
-}, 20_000);
+}, 25_000);
 
 test("words not saved are kept and a line says whose change waits; taken back, the page is opened again", async () => {
   answer(fileAt("aaa"));
@@ -113,9 +113,15 @@ test("words not saved are kept and a line says whose change waits; taken back, t
       seen.line = behind();
       seen.kept = unsaved();
       seen.opened = edited(record.posts).length;
-      // The person takes the words back: nothing is unsaved, so the page is made again from the file.
+      // The person takes the words back: nothing is unsaved, so the page is opened again, by Preview.
       await toldUntil(words(channel, "Pempek asli Palembang"), () => unsaved() === null, "the change taken back");
-      await eventually(() => edited(record.posts).length === 2, 4_000, "the page made for editing again");
+      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 4_000, "Preview on the new page");
+      // Said until it is heard, as a browser says it: the page's script first, then the frame's load. Each said again
+      // moves nothing, and the load after "shown" did put the wait back to the page's whole load.
+      const shownBy = viewsAsked(record.posts).at(-1)!.channel;
+      const Loaded = (dom.window as unknown as { Event: typeof Event }).Event;
+      const sayLoaded = () => (tell(frame()!.contentWindow, { nrArtifact: shownBy, kind: "shown", page: "index.html" }), frame()!.dispatchEvent(new Loaded("load") as never));
+      await eventually(() => (sayLoaded(), edited(record.posts).length === 2), 4_000, "the page made for editing again");
       await eventually(() => behind() === null, 2_000, "the line gone");
       seen.after = behind();
     });

@@ -10,6 +10,10 @@
  * (the page moved it), the page is made for editing again and the changes not saved are dropped. What to save, and for
  * which agent and file, is the page's own: the frame says only which element and what words. Each load of Edit keeps
  * the hash its file had as it opened (`openedOn`), which `use-edit-follows.ts` holds the file's newer ones against.
+ *
+ * Opened again for a change of the agent's (`reopen`), Edit goes the way a person would: Preview loads the new page,
+ * its own scripts draw it, and Edit is made from that. Made from the file alone, a page whose charts and figures its
+ * scripts draw came back empty, since no script runs in Edit.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,6 +34,10 @@ export interface PickedAsk {
 
 /** How long Edit waits for Preview's page to say what it shows, before it opens the page as the file has it. */
 const SNAPSHOT_MS = 700;
+/** Opened again for the agent's change: how long Preview's new page is let draw after it says it is shown. */
+const DRAWN_MS = 800;
+/** …and how long its load is waited for, before Edit opens on what Preview has. */
+const LOAD_MS = 5_000;
 
 /** A channel id: 24 characters a frame cannot guess, made for each load. */
 function newChannel(): string {
@@ -44,6 +52,75 @@ const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /** The page's path in the agent's folder, from the artifact's own and the page's name inside its folder. */
 const pagePath = (path: string, page: string) => `${folderOf(path)}/${page}`;
+
+/** Preview's page markup and name, or null when it does not answer in time (a page too large says `html: null` itself). */
+function snapshotOf(win: Window | null | undefined, previewChannel: string) {
+  return new Promise<{ page: string; html: string | null } | null>((resolve) => {
+    if (!win) return resolve(null);
+    const done = (value: { page: string; html: string | null } | null) => {
+      clearTimeout(timer);
+      window.removeEventListener("message", heard);
+      resolve(value);
+    };
+    const heard = (event: MessageEvent) => {
+      const data = event.data as { nrArtifact?: unknown; kind?: unknown; page?: unknown; html?: unknown } | null;
+      if (event.source !== win || !data || data.nrArtifact !== previewChannel || data.kind !== "snapshot" || !isPage(data.page)) return;
+      done({ page: data.page, html: typeof data.html === "string" ? data.html : null });
+    };
+    const timer = setTimeout(() => done(null), SNAPSHOT_MS);
+    window.addEventListener("message", heard);
+    win.postMessage({ nrArtifact: previewChannel, kind: "snapshot?" }, "*");
+  });
+}
+
+/**
+ * Edit to open again once Preview's new page is drawn (`reopen`). The wait is first for Preview's page, then, once its
+ * script says the page is shown, for a moment for its scripts to draw, counted again from the frame's load where that
+ * comes after: the script says so as the page is read, before its files are, and a page that draws from a data file
+ * draws after its load. Said again, neither moves it a second time. `opens` is the press on Edit it makes, given once
+ * it exists; a press meanwhile opens it once (`cancel`).
+ */
+function useOpenAgain() {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitsFor = useRef<"load" | "drawn">("load");
+  /** The page said it is shown, and the frame's load came after it: each moves the wait once. */
+  const heard = useRef({ shown: false, loaded: false });
+  const opens = useRef<() => Promise<void>>(async () => {});
+  const follow = (what: "load" | "drawn") => {
+    if (timer.current) clearTimeout(timer.current);
+    waitsFor.current = what;
+    timer.current = setTimeout(
+      () => {
+        timer.current = null;
+        void opens.current();
+      },
+      what === "load" ? LOAD_MS : DRAWN_MS,
+    );
+  };
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => cancel, []);
+  return {
+    opens,
+    cancel,
+    wait: () => {
+      heard.current = { shown: false, loaded: false };
+      follow("load");
+    },
+    loaded: () => {
+      if (!timer.current || !heard.current.shown || heard.current.loaded) return;
+      heard.current.loaded = true;
+      follow("drawn");
+    },
+    shown: () => {
+      if (!timer.current || heard.current.shown) return;
+      heard.current.shown = true;
+      follow("drawn");
+    },
+  };
+}
 
 export function useEditing(agentId: string, path: string, { onAsk, onError }: { onAsk: (ask: PickedAsk, page: string, channel: string) => void; onError: (error: unknown) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -71,6 +148,8 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
   const failed = useRef(onError);
   failed.current = onError;
 
+  const again = useOpenAgain();
+
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -85,33 +164,13 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
       const data = event.data as { nrArtifact?: unknown; kind?: unknown; page?: unknown } | null;
       if (event.source !== frame.current?.contentWindow || !data || data.nrArtifact !== previewChannel || data.kind !== "shown" || !isPage(data.page)) return;
       shown.current = data.page;
+      again.shown();
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
   }, [channel, previewChannel]);
 
-  /** Preview's page markup and name, or null when it does not answer in time (a page too large says `html: null` itself). */
-  const snapshot = useCallback(
-    () =>
-      new Promise<{ page: string; html: string | null } | null>((resolve) => {
-        const win = frame.current?.contentWindow;
-        if (!win) return resolve(null);
-        const done = (value: { page: string; html: string | null } | null) => {
-          clearTimeout(timer);
-          window.removeEventListener("message", heard);
-          resolve(value);
-        };
-        const heard = (event: MessageEvent) => {
-          const data = event.data as { nrArtifact?: unknown; kind?: unknown; page?: unknown; html?: unknown } | null;
-          if (event.source !== win || !data || data.nrArtifact !== previewChannel || data.kind !== "snapshot" || !isPage(data.page)) return;
-          done({ page: data.page, html: typeof data.html === "string" ? data.html : null });
-        };
-        const timer = setTimeout(() => done(null), SNAPSHOT_MS);
-        window.addEventListener("message", heard);
-        win.postMessage({ nrArtifact: previewChannel, kind: "snapshot?" }, "*");
-      }),
-    [previewChannel],
-  );
+  const snapshot = useCallback(() => snapshotOf(frame.current?.contentWindow, previewChannel), [previewChannel]);
 
   /** The page at `at` made for editing, with a channel of its own, and the session started on it. */
   const open = useCallback(
@@ -144,6 +203,7 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
   /** Edit: on the page Preview is on, as it shows it. */
   const begin = useCallback(async () => {
     if (opening) return;
+    again.cancel();
     setOpening(true);
     setNote(null);
     try {
@@ -155,6 +215,7 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
       if (alive.current) setOpening(false);
     }
   }, [agentId, opening, open, path, snapshot]);
+  again.opens.current = begin;
 
   /** Back to Preview, on the page Edit was on. */
   const end = useCallback(() => {
@@ -169,10 +230,13 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
     setChannel(null);
   }, [editPage]);
 
-  /** The page in Edit made for editing again, as its file has it now. */
+  /** The page in Edit made for editing again, as its file has it now: by Preview, which runs its scripts. */
   const reopen = useCallback(async () => {
-    if (editPage) await open(editPage);
-  }, [editPage, open]);
+    if (!editPage) return;
+    end();
+    again.wait();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `again` sets a ref and a timer, the same each render
+  }, [editPage, end]);
 
   useEffect(() => {
     if (!channel) return;
@@ -203,6 +267,8 @@ export function useEditing(agentId: string, path: string, { onAsk, onError }: { 
 
   /** A second load while editing is the page moving itself: the page is made for editing again. */
   const onLoad = () => {
+    // Preview loaded while Edit waits to open again: its scripts are let draw from here.
+    if (!channel) again.loaded();
     if (!channel || !editPage) return;
     loads.current += 1;
     if (loads.current > 1) {
