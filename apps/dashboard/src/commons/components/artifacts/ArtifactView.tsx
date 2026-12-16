@@ -32,6 +32,7 @@ import { SourcesPanel } from "./SourcesPanel";
 import { useLaptop } from "@/commons/hooks/use-wide";
 import { useChatCovers } from "./use-chat-covers";
 import { useEditFollows } from "./use-edit-follows";
+import { useLetGoOutside } from "./use-let-go-outside";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
@@ -79,6 +80,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   });
   const { about, ready, version, changedAt, took } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, saving: save.isPending, onError: setError });
   const changes = [...editing.pending.values()];
+  useLetGoOutside(editing.frame, editing.channel);
   const behind = useEditFollows({ agentId, channel: editing.channel, editPage: editing.editPage, openedOn: editing.openedOn, unsaved: changes.length > 0, saving: save.isPending, reopen: editing.reopen });
   // Edit's address while editing; else Preview's, asked for once the page's ids are given and again when its file changes.
   const preview = usePreviewFrame({ agentId, path: editing.previewAt, channel: editing.previewChannel, version, enabled: ready, onError: setError });

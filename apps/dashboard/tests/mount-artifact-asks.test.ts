@@ -107,6 +107,34 @@ test("Sources is drawn only where the page names its sources, Share on every pag
 });
 
 describe("Ask collects", () => {
+  test("a press on the dashboard outside the frame tells the page to let go of what it holds; in Preview nothing is told", async () => {
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    const seen = { edit: [] as unknown[], preview: [] as unknown[] };
+    const letGo = (posted: unknown[]) => (posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "let-go");
+    try {
+      await renderPage(FULL, async () => {
+        await chatDrawn();
+        const page = await openEdit(record);
+        const Pointer = (dom.window as unknown as { MouseEvent: typeof MouseEvent }).MouseEvent;
+        dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerdown", { bubbles: true }) as never);
+        await eventually(() => letGo(page.posted).length === 1, 2_000, "told to let go");
+        seen.edit = letGo(page.posted);
+        press('[data-mode="preview"]');
+        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
+        const previewPosted = listen(frame()!.contentWindow as unknown as Win);
+        dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerdown", { bubbles: true }) as never);
+        seen.preview = letGo(previewPosted);
+        seen.edit.push(...letGo(page.posted).slice(1));
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen.edit).toHaveLength(1);
+    expect((seen.edit[0] as { nrArtifact: string }).nrArtifact).toHaveLength(24);
+    expect(seen.preview).toEqual([]);
+  });
+
   test("an ask adds a numbered row and sends the pins; a row taken out renumbers the rest and its pin goes", async () => {
     answer(AT_REST);
     const record = recordPosts(ANSWERS);
