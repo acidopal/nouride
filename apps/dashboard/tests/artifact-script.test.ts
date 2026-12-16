@@ -232,6 +232,36 @@ describe("a click holds the outline and the bar on one element", () => {
     }
   });
 
+  test("a button that lets go leaves nothing picked where the pointer rests: it is followed again once it moves", () => {
+    const page = load();
+    const pointer = (selector: string, x: number, y: number) => void page.el(selector).dispatchEvent(new page.win.MouseEvent("pointerover", { bubbles: true, clientX: x, clientY: y }) as never);
+    const pressAt = (button: HTMLElement, x: number, y: number) => void button.dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }) as never);
+    const drawn = () => [page.ui("outline").length, page.ui("bar").length];
+    page.el("h1").click();
+    pressAt(close(page)!, 120, 40);
+    // The browser says the pointer is over what the button covered, at the place of the press.
+    pointer("#plain", 120, 40);
+    expect(drawn()).toEqual([0, 0]);
+    pointer("#plain", 121, 40);
+    expect(tag(page)).toBe("div");
+    // Ask on a held element lets go the same way.
+    page.el("h1").click();
+    pressAt([...page.ui("bar")[0]!.querySelectorAll("button")].find((button) => button.textContent === "Ask") as unknown as HTMLElement, 60, 30);
+    // A press's place is whole pixels, a pointer's has parts of one: the same place still.
+    pointer("#plain", 60.078125, 30.5);
+    expect(drawn()).toEqual([0, 0]);
+    pointer("h1", 60, 31);
+    expect(tag(page)).toBe("h1");
+    // Once moved, the place of the press is no longer kept: the pointer back on it is followed.
+    pointer("#plain", 60, 30);
+    expect(tag(page)).toBe("div");
+    // Escape and a click on the page's empty space are no press on a button: the pointer is followed at once.
+    page.el("h1").click();
+    key(page, "Escape");
+    pointer("#plain", 60, 30);
+    expect(tag(page)).toBe("div");
+  });
+
   test("Escape with nothing held lets go of nothing: what the pointer shows stays", () => {
     const page = load();
     page.over("h1");

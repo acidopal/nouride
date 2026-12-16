@@ -10,6 +10,11 @@
  * button, Escape, a click on the page's empty space or Ask lets go, and a click on another element holds that one.
  * A tap holds the same way, so on a touch screen the close button is how the bar is put away.
  *
+ * A button that lets go leaves the pointer resting over whatever the bar covered, and a browser says so at once, as a
+ * pointer come over it. Picking that would draw an outline in the same instant the person closed one, so the place of
+ * the press is kept (`still`) and the pointer is followed again from its first move away from it. Within a pixel is
+ * the same place: a press's place is said in whole pixels and a pointer's in parts of one.
+ *
  * The bar stands under its element, or over it where no room is left under. The frame's own height is not all a person
  * sees of it: on a phone the dashboard's chat stands along the window's foot, over the frame's. The dashboard says how
  * much of the foot is covered (`covered`), and the bar is laid in what is left: over its element, or right above the
@@ -21,7 +26,7 @@
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,outline=null,bar=null,pinEls=[],low=0;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0;
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode;
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
@@ -36,7 +41,7 @@ function refOf(el){var i=refs.indexOf(el);if(i<0){i=refs.length;refs.push(el)}re
 function why(el){if(hasA.call(el,"data-nr-masked"))return "Its words are kept secret here.";if(hasA.call(el,"data-nr-scripted"))return "A script writes its words: ask for a change instead.";return "Not words of the file: ask for a change instead."}
 function pickBar(el){var b=mk(BAR),row=mk("display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#26233a;color:#fff;border-radius:12px;padding:6px 8px;box-shadow:0 6px 20px rgba(0,0,0,.3)");
 append.call(row,mk("opacity:.75;font:11px ui-monospace,monospace","div",local.call(el)));
-append.call(row,button("Ask","background:#5b48d0",function(){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el)});if(held)letGo()}));
+append.call(row,button("Ask","background:#5b48d0",function(e){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el)});if(held)letGo(e)}));
 var own=canWords(el);if(own)append.call(row,button("Edit words","background:#3d3a52",function(){edit(el)}));
 if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-size:18px;line-height:1;min-width:"+(coarse?44:28)+"px",letGo);setA.call(x,"aria-label","Close");setA.call(x,"title","Close");setA.call(x,"data-nr-close","");append.call(row,x)}
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
@@ -47,12 +52,12 @@ if(low&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
 for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
 function show(el){var host=bodyOf.call(D)||D.documentElement;if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
-function letGo(){held=false;cur=null;if(bar){remove.call(bar);bar=null}if(outline){remove.call(outline);outline=null}}
+function letGo(e){held=false;cur=null;still=e&&typeof e.clientX==="number"?[e.clientX,e.clientY]:null;if(bar){remove.call(bar);bar=null}if(outline){remove.call(outline);outline=null}}
 function choose(t,hold){if(!t||type.call(t)!==1||ui(t))return;var n=local.call(t);if(n==="html"||n==="body"){if(hold)letGo();return}if(hold){held=true;show(t)}else if(!held&&t!==cur)show(t)}
 function pins(list){var host=bodyOf.call(D)||D.documentElement,i;for(i=0;i<pinEls.length;i++)remove.call(pinEls[i].el);pinEls=[];
 for(i=0;i<list.length;i++){var el=/^r[0-9]+$/.test(list[i])?refs[+list[i].slice(1)]:null;if(!el)continue;var pin=mk(PIN,"div",String(i+1));setA.call(pin,"data-nr-pin","");append.call(host,pin);pinEls.push({el:pin,at:el})}place()}
 function pickStart(){
-on.call(D,"pointerover",function(e){if(!coarse&&e.pointerType!=="touch")choose(e.target,false)},true);
+on.call(D,"pointerover",function(e){if(coarse||e.pointerType==="touch"||(still&&Math.abs(e.clientX-still[0])<1&&Math.abs(e.clientY-still[1])<1))return;still=null;choose(e.target,false)},true);
 var stop=function(e){if(ui(e.target))return;prevent.call(e);e.stopPropagation()};
 on.call(D,"click",function(e){stop(e);choose(e.target,true)},true);
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
