@@ -239,8 +239,7 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     return new Response(html, { headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, folderSources(c.req.raw, deps.publicUrl(), prefix), false) } });
   };
   const asks = (id: string, wrong: boolean, status: 200 | 403) => {
-    const nonce = randomHex(16);
-    return new Response(passwordPage({ nonce, action: `${GUEST_PATH}/${id}`, wrong }), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, [], true) } });
+    return new Response(passwordPage({ action: `${GUEST_PATH}/${id}`, wrong }), { status, headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(randomHex(16), [], true) } });
   };
 
   app.get(`${GUEST_PATH}/:id`, (c) => {

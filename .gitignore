@@ -62,3 +62,8 @@ apps/site/.astro/
 # Nouride Home, the Android app: its own repository (nouverse/nouride-android-appliance), linked from the README, not
 # a submodule since 2026-11-08. A clone of it here, to work on it beside Nouride, is its own and not tracked here.
 /apps/android-appliance/
+# Copied by scripts/sync-brand.ts at every dashboard build; page.css beside them is tracked.
+apps/dashboard/public/brand/lost.webp
+apps/dashboard/public/brand/security.webp
+apps/dashboard/public/brand/fredoka-500-latin.woff2
+apps/dashboard/public/brand/manrope-latin.woff2

@@ -30,6 +30,7 @@ import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/he
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
 import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
+import { NO_PAGE } from "@/modules/web/nouride-page.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
 import { PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
@@ -298,6 +299,8 @@ function createWebApp(ctx: DaemonContext, deps: WebDeps = {}): Hono {
   app.get("/", (c) => c.redirect("/dashboard/"));
   app.get("/dashboard", (c) => c.redirect("/dashboard/"));
   app.get("/dashboard/*", serveDashboard);
+  // An address that is no page: a person's browser is shown Nouride's page saying so, a program a word it can read.
+  app.notFound((c) => (/text\/html/.test(c.req.header("accept") ?? "") ? c.html(NO_PAGE, 404) : c.text("Not found", 404)));
 
   return app;
 }

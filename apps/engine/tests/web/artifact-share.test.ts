@@ -354,8 +354,9 @@ describe("a guest opens a link", () => {
       [
         "default-src 'none'",
         "script-src 'none'",
-        `style-src 'nonce-${/style-src 'nonce-([0-9a-f]{32})'/.exec(policy)?.[1]}'`,
-        "img-src data:",
+        `style-src 'nonce-${/style-src 'nonce-([0-9a-f]{32})'/.exec(policy)?.[1]}' 'self'`,
+        "img-src 'self' data:",
+        "font-src 'self'",
         "connect-src 'none'",
         `frame-src http://box.example.com${visit} https://box.example.com${visit}`,
         "frame-ancestors 'none'",
