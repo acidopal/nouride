@@ -97,9 +97,41 @@ function endpointAt(kind: unknown, baseUrl: unknown): KnownEndpoint | undefined 
   return at ? KNOWN_ENDPOINTS.find((endpoint) => endpoint.kind === kind && address(endpoint.baseUrl) === at) : undefined;
 }
 
-/** How long a profile's endpoint keeps a cached prompt, in minutes, where it is known by its address and states one. */
-export function knownCacheMinutes(kind: unknown, baseUrl: unknown): number | undefined {
-  return endpointAt(kind, baseUrl)?.cacheMinutes;
+/** This machine, as a profile may spell it. */
+const LOOPBACK: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
+
+/**
+ * Whether a profile is on the Anthropic route of the gateway a build carries: this machine, on `[nougate] port`
+ * (`nougate-profiles.ts` writes `nougate-anthropic` there). Known by its address like the rest of the table, with the
+ * one part of it an install chooses.
+ */
+function onCarriedAnthropicRoute(kind: unknown, baseUrl: unknown, port: number): boolean {
+  if (kind !== "anthropic" || typeof baseUrl !== "string") return false;
+  try {
+    const url = new URL(baseUrl.trim());
+    return url.protocol === "http:" && LOOPBACK.includes(url.hostname) && url.port === String(port) && url.pathname.replace(/\/+$/, "") === "/anthropic/v1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What the carried gateway's Anthropic route is read with. It passes the cache marker the client sends to its
+ * upstream unchanged, and five minutes is the shortest lifetime of what it reaches. Read as any other endpoint, an
+ * hour, a conversation idle between the two kept its old tool output when clearing it was free, and its log said the
+ * prefix changed while the cache was warm when the cache was gone. A longer cache read as five is cleared a little
+ * early, once.
+ */
+const CARRIED_ANTHROPIC_CACHE_MINUTES = 5;
+
+/**
+ * How long a profile's endpoint keeps a cached prompt, in minutes, where it is known by its address and states one.
+ * `carriedPort` is `[nougate] port`, where the gateway a build carries listens.
+ */
+export function knownCacheMinutes(kind: unknown, baseUrl: unknown, carriedPort?: number): number | undefined {
+  const known = endpointAt(kind, baseUrl)?.cacheMinutes;
+  if (known !== undefined || carriedPort === undefined) return known;
+  return onCarriedAnthropicRoute(kind, baseUrl, carriedPort) ? CARRIED_ANTHROPIC_CACHE_MINUTES : undefined;
 }
 
 /** The `[providers]` tables as the file holds them. */

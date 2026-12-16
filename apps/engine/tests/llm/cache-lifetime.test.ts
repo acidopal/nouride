@@ -5,12 +5,16 @@
  * history. Anthropic's own API keeps a cache five minutes: between five minutes and an hour idle the cache was gone
  * and the free moment to clear was not used. The lifetime is now a profile's (`cache_minutes`), with the known
  * endpoints' table giving it for an endpoint whose vendor states one, and an hour for one that does not say.
+ *
+ * The gateway a build carries was among those that do not say. Its Anthropic route hands the client's cache marker to
+ * Anthropic unchanged, so a model agent on it had a five-minute cache read as an hour's: the same bug, one hop on.
  */
 
 import { describe, expect, test } from "bun:test";
 import { SecretStore } from "@nouride/secrets";
-import type { ChatMessage, ChatParams, LLMProvider } from "@nouride/shared";
+import { addLogSink, type ChatMessage, type ChatParams, type LLMProvider, type LogEntry } from "@nouride/shared";
 import { parseConfig } from "@/modules/config/global/index.ts";
+import { bundledOrigin, NOUGATE_PROFILES } from "@/modules/config/nougate-profiles.ts";
 import { ASSUMED_CACHE_LIFETIME_MS, CacheBreaks } from "@/modules/llm/cache-breaks.ts";
 import { TRIMMED_TOOL_PREFIX } from "@/modules/llm/context.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
@@ -30,6 +34,10 @@ const profiles = (extra: Record<string, Record<string, unknown>> = {}) => ({
   },
 });
 
+/** What the executor logged when it cleared old tool output at a turn's start, by the turn's conversation. */
+const clearings: LogEntry[] = [];
+addLogSink((entry) => void (entry.message === "old tool output cleared from the history" && clearings.push(entry)));
+
 describe("[providers.<name>] cache_minutes", () => {
   test("left out: five minutes on Anthropic's own API, not known anywhere else", () => {
     const { providers } = parseConfig(profiles());
@@ -39,14 +47,47 @@ describe("[providers.<name>] cache_minutes", () => {
     expect(providers.openai?.cacheMinutes).toBeUndefined();
     expect(providers.openrouter?.cacheMinutes).toBeUndefined();
     expect(providers.ollama?.cacheMinutes).toBeUndefined();
-    // The Anthropic wire on another address is another server: its lifetime is its own.
-    expect(providers.nougate?.cacheMinutes).toBeUndefined();
+  });
+
+  describe("the Anthropic route of the gateway a build carries", () => {
+    const at = (base_url: string, more: Record<string, unknown> = {}) => parseConfig({ ...profiles({ nougate: { base_url } }), ...more }).providers.nougate?.cacheMinutes;
+
+    test("left out: five minutes, on this machine at `[nougate] port`, however this machine is spelled", () => {
+      expect(at("http://127.0.0.1:18256/anthropic/v1")).toBe(5);
+      expect(at("http://localhost:18256/anthropic/v1/")).toBe(5);
+      expect(at("http://[::1]:18256/anthropic/v1")).toBe(5);
+      // The port is the install's: where it says another, the gateway is there and no longer here.
+      expect(at("http://127.0.0.1:19000/anthropic/v1", { nougate: { port: 19000 } })).toBe(5);
+      expect(at("http://127.0.0.1:18256/anthropic/v1", { nougate: { port: 19000 } })).toBeUndefined();
+    });
+
+    test("the profile a new install is written for that route is one it reads so", () => {
+      const written = NOUGATE_PROFILES.find((profile) => profile.kind === "anthropic")!;
+      const origin = bundledOrigin(parseConfig({}));
+      const config = parseConfig({ providers: { [written.name]: { kind: written.kind, base_url: `${origin}${written.path}`, api_key: "nougate_local_key" } } });
+      expect(config.providers[written.name]?.cacheMinutes).toBe(5);
+    });
+
+    test("not its OpenAI route, another path there, or the same route on another machine: each is any other endpoint", () => {
+      expect(parseConfig({ providers: { gw: { kind: "openai", base_url: "http://127.0.0.1:18256/openai/v1", api_key: "k" } } }).providers.gw?.cacheMinutes).toBeUndefined();
+      // The other wire pointed at this route sends no cache marker: nothing is known of what it keeps.
+      expect(parseConfig({ providers: { gw: { kind: "openai", base_url: "http://127.0.0.1:18256/anthropic/v1", api_key: "k" } } }).providers.gw?.cacheMinutes).toBeUndefined();
+      expect(at("http://127.0.0.1:18256/v1")).toBeUndefined();
+      expect(at("http://10.0.0.7:18256/anthropic/v1")).toBeUndefined();
+      expect(at("https://gateway.example/anthropic/v1")).toBeUndefined();
+    });
+
+    test("the client the registry builds for it declares five minutes", async () => {
+      const secrets = await SecretStore.open(tempDir("secrets"), { ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k", OPENROUTER_API_KEY: "k", OLLAMA_API_KEY: "k", NOUGATE_API_KEY: "k" });
+      expect(new ProviderRegistry(parseConfig(profiles()).providers, secrets, {}, () => ({})).get("nougate").cacheLifetimeMs).toBe(5 * MINUTE);
+    });
   });
 
   test("a profile's own key wins over the table, and says it for an endpoint the table does not know", () => {
-    const { providers } = parseConfig(profiles({ anthropic: { cache_minutes: 60 }, nougate: { cache_minutes: 5 }, ollama: { cache_minutes: 0 } }));
+    const { providers } = parseConfig(profiles({ anthropic: { cache_minutes: 60 }, nougate: { cache_minutes: 45 }, openrouter: { cache_minutes: 5 }, ollama: { cache_minutes: 0 } }));
     expect(providers.anthropic?.cacheMinutes).toBe(60);
-    expect(providers.nougate?.cacheMinutes).toBe(5);
+    expect(providers.nougate?.cacheMinutes).toBe(45);
+    expect(providers.openrouter?.cacheMinutes).toBe(5);
     // None at all: an endpoint that caches nothing.
     expect(providers.ollama?.cacheMinutes).toBe(0);
   });
@@ -130,7 +171,7 @@ describe("at a turn's start, through the executor", () => {
     }).run({
       agent, provider, toolset, history: history(idleMs),
       userMessage: { role: "user", content: "and now?", timestamp: Date.now() },
-      gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm", sessionId, senderId: "814",
+      gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm", sessionId, senderId: "814", turnId: `turn_${sessionId}`,
     });
     return asked[0]!.messages.filter((message) => message.role === "tool").map(text);
   }
@@ -140,6 +181,18 @@ describe("at a turn's start, through the executor", () => {
   test("an endpoint that keeps a cache five minutes: twenty minutes idle, the old output goes; three, it stays", async () => {
     expect(cleared(await sentAfter(20 * MINUTE, "ses_5m_idle", 5 * MINUTE))).toEqual([true, true, false, false]);
     expect(cleared(await sentAfter(3 * MINUTE, "ses_5m_warm", 5 * MINUTE))).toEqual([false, false, false, false]);
+  });
+
+  test("a model agent on the carried gateway's Anthropic route, idle six minutes: the old output goes however little, logged as a lost cache", async () => {
+    // The lifetime the turn runs with is the one the profile was read with, as the registry hands it to the client.
+    const lifetime = parseConfig(profiles()).providers.nougate!.cacheMinutes! * MINUTE;
+    expect(cleared(await sentAfter(6 * MINUTE, "ses_carried_idle", lifetime))).toEqual([true, true, false, false]);
+    // About a thousand tokens cleared, far under what is worth a rewrite while a cache is warm: it went because the cache had.
+    const logged = clearings.find((entry) => entry.turn_id === "turn_ses_carried_idle");
+    expect(logged?.data).toMatchObject({ cleared: 2, cache_lost: true });
+    expect(Number(logged?.data?.saved_tokens)).toBeLessThan(16_000);
+    // Read as an endpoint that does not say, as it was: six minutes idle is a warm cache, and nothing is cleared.
+    expect(cleared(await sentAfter(6 * MINUTE, "ses_carried_as_unknown"))).toEqual([false, false, false, false]);
   });
 
   test("one that keeps it an hour, or does not say: twenty minutes idle stays; past the hour it goes", async () => {

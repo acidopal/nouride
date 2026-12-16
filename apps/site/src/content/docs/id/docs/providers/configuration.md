@@ -124,10 +124,13 @@ punya satu field, `max_tokens`, jadi profil Anthropic yang minta `max_completion
 
 `cache_minutes` adalah berapa lama endpoint menyimpan cache prompt sebuah percakapan setelah request terakhirnya.
 Nouride membersihkan output tool lama dari riwayat percakapan saat itu gak makan biaya, dan salah satu saatnya adalah
-ketika percakapan sudah diam lebih lama daripada umur cache endpoint-nya: request berikutnya toh dibaca penuh. Profil
-di `https://api.anthropic.com/v1` dibaca `cache_minutes = 5` tanpa perlu kamu tulis, yaitu umur cache yang
-didokumentasikan Anthropic untuk jenis cache yang diminta Nouride. Endpoint lain dibaca `60` kecuali key ini kamu isi:
-menganggap cache masih ada padahal sudah hilang cuma membuat output lama tinggal sedikit lebih lama, sedangkan
+ketika percakapan sudah diam lebih lama daripada umur cache endpoint-nya: request berikutnya toh dibaca penuh. Profil di
+`https://api.anthropic.com/v1` dibaca `cache_minutes = 5` tanpa perlu kamu tulis, yaitu umur cache yang didokumentasikan
+Anthropic untuk jenis cache yang diminta Nouride. Begitu juga profil di route Anthropic milik Nougate yang jalan di
+dalam Nouride, di mesin ini pada `[nougate] port` (`http://127.0.0.1:18256/anthropic/v1`): ia meneruskan permintaan itu
+ke akun yang menjawab, dan lima menit adalah umur cache terpendek di antara semuanya. Nougate di mesin lain gak dikenali
+dari alamatnya: tulis sendiri `cache_minutes = 5` di profil Anthropic-nya. Endpoint lain dibaca `60` kecuali key ini
+kamu isi: menganggap cache masih ada padahal sudah hilang cuma membuat output lama tinggal sedikit lebih lama, sedangkan
 sebaliknya membuang cache yang lebih murah dibaca. API OpenAI sendiri termasuk di situ, karena dokumentasinya menyebut
 umur cache dari beberapa menit sampai sehari, tergantung model dan pengaturan organisasinya. Isi `cache_minutes` kalau
 kamu tahu angkanya; `0` untuk endpoint yang gak menyimpan cache sama sekali.
