@@ -85,6 +85,11 @@ function stopQuestion(job: RunningJob, who: string | null): ConfirmRequest {
   return { title: "Stop this command?", body: "It ends where it is. What it printed so far stays on its page.", confirmLabel: "Stop it" };
 }
 
+/**
+ * The strip's line, in the words of a sentence: in capitals and a monospace face it was a label, and the widest thing in a
+ * phone's chat. A finger's height on a phone.
+ */
+const LINE = "inline-flex min-h-8 max-sm:min-h-11 flex-wrap items-center gap-x-2 rounded-lg text-left text-xs font-semibold text-base-content/65";
 const ROW = "p-2 rounded-lg bg-base-100/80 border border-base-content/[0.05] text-[11px] flex gap-2 text-base-content/80";
 /** What opens a page when pressed: lit as a list's row is, and ringed when the keyboard is on it. */
 const OPENS = "outline-none transition-colors hover:text-base-content focus-visible:ring-2 focus-visible:ring-primary/50";
@@ -110,14 +115,25 @@ export function JobStrip({ jobs, elsewhere = 0, onStop }: { jobs: RunningJob[]; 
       }
     : undefined;
 
+  // Nothing of this chat's own: there is nothing to unfold here, and the line is the way to Work itself.
+  if (jobs.length === 0) {
+    return (
+      <div className="w-full max-w-xl" data-waiting-strip="">
+        <Link to="/work" className={`${LINE} ${OPENS}`} data-elsewhere={elsewhere}>
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success ring-[3px] ring-success/20" />
+          {line.more}
+          <span className="inline-flex items-center text-secondary">
+            · Open Work
+            <ChevronRight size={12} aria-hidden="true" />
+          </span>
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="w-full max-w-xl space-y-1.5" data-waiting-strip="">
-      <button
-        type="button"
-        aria-expanded={shown}
-        onClick={() => setShown((was) => !was)}
-        className="inline-flex min-h-8 flex-wrap items-center gap-x-2 rounded-lg text-left text-[10px] font-bold uppercase tracking-wider text-base-content/65 font-mono hover:text-base-content"
-      >
+      <button type="button" aria-expanded={shown} onClick={() => setShown((was) => !was)} className={`${LINE} hover:text-base-content`}>
         {moves(jobs) ? <Loader2 size={11} className="animate-spin text-primary" /> : <Layers size={11} className="text-base-content/40" aria-hidden="true" />}
         {line.words}
         {line.needsYou > 0 ? <span className="text-warning">· {line.needsYou} {plural(line.needsYou, "needs", "need")} you</span> : null}

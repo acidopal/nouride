@@ -48,7 +48,7 @@ const running = (jobs: RunningJob[], elsewhere?: number) =>
   answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { turn: TURN, jobs, ...(elsewhere ? { elsewhere } : {}) } } });
 
 const strip = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-waiting-strip]");
-const line = (host: HTMLElement) => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button")?.textContent ?? "";
+const line = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-waiting-strip] > button, [data-waiting-strip] > a")?.textContent ?? "";
 /** A person's press on the strip's line where it is folded: the strip starts folded, and its rows are read once opened. */
 function unfold(host: HTMLElement): void {
   const fold = host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
@@ -123,14 +123,14 @@ describe("what an agent has running, from its chat", () => {
       seen.rows = rows(host).length;
       seen.foot = foot()!.textContent ?? "";
       seen.opens = foot()!.getAttribute("href");
-      // Nothing of this chat's own left: the count stays, and says it alone.
+      // Nothing of this chat's own left: the count stays, says it alone, and is itself the way to Work: nothing unfolds.
       running([], 3);
-      await eventually(() => line(host) === "3 running from other chats", 3_000, "the line of what runs elsewhere alone");
+      await eventually(() => line(host) === "3 running from other chats· Open Work", 3_000, "the line of what runs elsewhere alone");
       seen.alone = line(host);
       seen.aloneFoot = foot()?.textContent ?? "";
       seen.aloneRows = rows(host).length;
     });
-    expect(seen).toEqual({ line: "1 background job running· 2 more from other chats", rows: 1, foot: "2 more from other chatsOpen Work", opens: "/dashboard/work", alone: "3 running from other chats", aloneFoot: "3 running from other chatsOpen Work", aloneRows: 0 });
+    expect(seen).toEqual({ line: "1 background job running· 2 more from other chats", rows: 1, foot: "2 more from other chatsOpen Work", opens: "/dashboard/work", alone: "3 running from other chats· Open Work", aloneFoot: "3 running from other chats· Open Work", aloneRows: 0 });
   });
 
   test("one that ends leaves the list at the next read, with no reload; the last one takes the line with it", async () => {
