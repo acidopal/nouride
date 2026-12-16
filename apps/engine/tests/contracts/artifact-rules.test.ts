@@ -58,6 +58,8 @@ describe("the `artifacts` skill is the one home of the rules", () => {
       "What a script draws to check a page goes to an `--out` outside `artifacts/`: the folder is what a share copies.",
     ],
     "what a script may change": [
+      // Said outright: "a mini app" and two examples left an agent to guess that a page may be interactive at all.
+      "**A page may run JavaScript freely for what a person does on it**: buttons, forms, filters, state that changes as it is used (a cashier's total, a tab), a small game.",
       "**A script may change what a page shows while it runs; the words a person edits are in the file as it loads.**",
       "what a script or a library draws cannot be corrected by hand on the page",
     ],

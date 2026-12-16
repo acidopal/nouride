@@ -29,10 +29,11 @@ the dashboard, uses it there (its buttons, its links, its flow), corrects it the
 - **A library is a file in `lib/`, never a CDN.** Download it while you build, where your own tools have the network
   (`curl -sSLo artifacts/<name>/lib/chart.umd.min.js <its address>`). Open source only, and its licence notice goes
   beside it (`lib/chart.LICENSE.txt`): it travels with the artifact when it is shared.
+- **A page may run JavaScript freely for what a person does on it**: buttons, forms, filters, state that changes as
+  it is used (a cashier's total, a tab), a small game.
 - **A script may change what a page shows while it runs; the words a person edits are in the file as it loads.** A
-  cashier's total may follow the items added, a tab may switch, a chart may be drawn from `data/`. But a heading, a
-  label or a paragraph a person may want to correct is written in the HTML, not put there by a script: what a script
-  or a library draws cannot be corrected by hand on the page.
+  heading, a label or a paragraph a person may want to correct is written in the HTML, not put there by a script:
+  what a script or a library draws cannot be corrected by hand on the page.
 - **Label what a person may point at.** A card, a chart, a table, a section, and each part a script draws (a bar, a
   point, a row) carries `data-label`, short and in the person's language: `data-label="Sales by month"`,
   `data-label="March: Rp 2.4 jt"`. Edit names an element by it, and an ask about it carries it.
