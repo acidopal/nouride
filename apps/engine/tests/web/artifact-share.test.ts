@@ -836,6 +836,26 @@ describe("who may make, see and end a link", () => {
     for (const bad of [null, 7, "", "nope", { id }]) expect((await it.post("/artifacts/shares/revoke", { id: bad })).status).toBe(404);
   });
 
+  test("a link to a page outside the artifacts folder is an admin's to make, to see and to end", async () => {
+    const it = setup();
+    mkdirSync(join(root, "workspace/private/nova/notes"));
+    writeFileSync(join(root, "workspace/private/nova/notes/plan.html"), "<!doctype html><title>Plan</title><p>the plan</p>");
+    const plan = { agent: "nova", path: "notes/plan.html" };
+    const made = await it.post("/artifacts/shares", { ...plan, days: 7 });
+    expect(made.status).toBe(200);
+    const id = made.body.link.id as string;
+    it.person.role = "operator";
+    expect((await it.post("/artifacts/shares", { ...plan, days: 7 })).status).toBe(403);
+    expect((await it.listed("agent=nova&path=notes/plan.html")).status).toBe(403);
+    const refused = await it.post("/artifacts/shares/revoke", { id });
+    expect(refused.status).toBe(404);
+    expect(refused.body.plain).toBe("That link is not there any more.");
+    expect(it.shares.live(id)).not.toBeNull();
+    expect(audited.map((one) => one.action)).toEqual(["artifact_shared"]);
+    it.person.role = "admin";
+    expect((await it.post("/artifacts/shares/revoke", { id })).status).toBe(200);
+    expect(it.shares.live(id)).toBeNull();
+  });
 });
 
 /** What a guest really gets, through the server every request goes through, with no session at all. */

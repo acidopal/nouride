@@ -105,8 +105,9 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     if (!atLeast(principal, "operator")) return c.json(refused("Revoking a link takes a member's account."), 403);
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const row = typeof body.id === "string" ? shares.live(body.id) : null;
-    // Whoever may open the agent's artifacts may end a link to one, the artifact's own file still there or not.
-    const may = row && (atLeast(principal, "admin") || deps.registry.get(row.agent)?.config.enabled === true);
+    // Whoever may open the artifact may end a link to it, its own file still there or not: an admin any page of an
+    // agent, anyone else what is in the `artifacts` folder of an agent that is on.
+    const may = row && (atLeast(principal, "admin") || (deps.registry.get(row.agent)?.config.enabled === true && row.path.startsWith("artifacts/")));
     if (!row || !may) return c.json(refused("That link is not there any more."), 404);
     shares.revoke(row.id, principal.user?.username ?? principal.actor);
     deps.audit.record({ action: "artifact_share_revoked", actor: principal.actor, details: { agent: row.agent, path: row.path, link: named(row.id) } });
