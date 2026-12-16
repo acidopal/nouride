@@ -31,7 +31,7 @@ export function AskRows({ asks, who, onPast }: { asks: ChatAsks; who: string | u
               <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">
                 {row.label || row.tag}
                 {row.words && row.words !== row.label ? ` · ${row.words}` : ""}
-                {row.within ? <span className="font-normal text-base-content/60">{` · in ${row.within}`}</span> : null}
+                {row.within ? <span className="font-normal text-base-content/65">{` · in ${row.within}`}</span> : null}
               </span>
               <button type="button" tabIndex={-1} className="btn btn-ghost btn-sm btn-square min-h-11 min-w-11 shrink-0 sm:min-h-8 sm:min-w-8" aria-label={`Remove element ${index + 1}`} onClick={() => asks.remove(row)} data-ask-remove>
                 <X size={14} aria-hidden="true" />
