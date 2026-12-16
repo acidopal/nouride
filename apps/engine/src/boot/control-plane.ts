@@ -75,7 +75,7 @@ import { ensureControlToken, mountControlRoutes } from "@/modules/web/control/in
 import { resolveOauthSupport } from "@/modules/users/oidc.ts";
 import { mountHooks } from "@/modules/web/hooks.ts";
 import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
-import { startShares } from "@/modules/web/control/artifact-share.store.ts";
+import { startShares } from "@/modules/web/control/artifact-share-start.ts";
 import { HookTests } from "@/modules/web/hook-reach.ts";
 import type { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
@@ -372,7 +372,7 @@ export async function startControlPlane(deps: {
     );
   }
 
-  const shares = startShares({ db, dataDir: config.daemon.dataDir }, (agent) => registry.get(agent) !== undefined, ctx.backgroundTimers);
+  const shares = startShares({ db, dataDir: config.daemon.dataDir }, { agentThere: (agent) => registry.get(agent) !== undefined, timers: ctx.backgroundTimers, secrets, audit });
   deps.web?.serve(ctx, {
     mountArtifactGuest: (app) => mountArtifactGuest(app, { shares, publicUrl: () => ctx.config.dashboard.publicUrl, agentThere: (agent) => registry.get(agent) !== undefined }),
     ...(controlToken

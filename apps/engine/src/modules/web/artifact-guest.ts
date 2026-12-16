@@ -219,9 +219,13 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   let held = 0;
   const heldMost = deps.heldMost ?? HELD_MOST;
 
-  // A copy never changes, so its Sources are made once: kept for the links opened last, and made again after.
+  // A copy changes only where a secret stored later is hidden in it (`rewritten`), so its Sources are made once: kept
+  // for the links opened last, and made again after.
   const sourcesKept = new Map<string, { html: string; files: number } | null>();
+  let keptAt = deps.shares.rewritten;
   const sourcesFor = async (row: ShareRow) => {
+    if (keptAt !== deps.shares.rewritten) sourcesKept.clear();
+    keptAt = deps.shares.rewritten;
     if (sourcesKept.has(row.id)) return sourcesKept.get(row.id) ?? null;
     const dir = deps.shares.copyDir(row.id);
     const made = await guestSources(copyFolder(dir), (path) => statFile(join(dir, path))?.size ?? 0).catch(() => null);

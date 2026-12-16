@@ -534,9 +534,16 @@ file atau 100 MB, 20 link aktif untuk satu artifact, 200 link aktif di instalasi
 aktif bersama. Revoke satu dulu kalau salah satu dari tiga yang terakhir berlaku.
 
 Pemeriksaan secret tersimpan itu menangkap keteledoran, bukan orang yang sengaja menyembunyikan. Secret yang ditulis
-dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu, begitu juga secret yang disimpan setelah link-nya
-dibuat. Baca dulu apa yang ikut sebelum kamu share. Kalau banyak tamu membuka halaman di saat yang sama, sebuah file
-atau password bisa dijawab "try again in a moment": server cuma menahan sejumlah tertentu untuk tamu sekaligus.
+dengan cara lain (dipecah dua, dikompres, encoding lain) gak ketemu. Baca dulu apa yang ikut sebelum kamu share.
+
+Secret yang disimpan setelah link-nya dibuat dicari di salinan setiap link yang masih aktif saat secret itu disimpan,
+dan sekali lagi tiap daemon mulai. Di file teks salinan itu nilainya diganti `[REDACTED:<nama>]`, sama seperti yang
+dashboard tampilkan ke kamu, dan link-nya tetap bisa dibuka. Link yang salinannya memuat nilai itu di tempat yang gak
+bisa diganti (base64, hex, atau file yang bukan teks) di-revoke, karena link seperti itu sekarang gak akan bisa dibuat;
+audit log menyebut artifact-nya. File artifact-nya sendiri gak diubah.
+
+Kalau banyak tamu membuka halaman di saat yang sama, sebuah file atau password bisa dijawab "try again in a moment":
+server cuma menahan sejumlah tertentu untuk tamu sekaligus.
 
 Kalau alamat publiknya `http` biasa, browser tamu juga bisa membuka halaman di dalam bar itu di tab sendiri. Di sana
 ia tetap di-sandbox, tapi pakai `https` untuk alamat yang dijangkau tamu.

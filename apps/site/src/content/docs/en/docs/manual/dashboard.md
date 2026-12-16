@@ -510,9 +510,16 @@ sentence: a copy of more than 2,000 files or 100 MB, 20 live links for one artif
 1 GB in all the live links' copies together. Revoke one first where one of the last three applies.
 
 The check for stored secrets catches a mistake, not somebody hiding one. A secret written another way (split in two,
-compressed, in another encoding) is not found, and neither is one stored after the link was made. Read what goes before
-you share. Where many guests open pages at the same moment, a file or a password may be answered with "try again in a
-moment": the server holds only so much for guests at once.
+compressed, in another encoding) is not found. Read what goes before you share.
+
+A secret stored after a link was made is looked for in every live link's copy as it is stored, and once more each time
+the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:<name>]`, as the dashboard shows it to
+you, and the link goes on opening. A link whose copy holds the value where it cannot be replaced (base64, hex, or a
+file that is not text) is revoked, as that link could not be made now; the audit log names the artifact. The artifact's
+own files are not changed.
+
+Where many guests open pages at the same moment, a file or a password may be answered with "try again in a moment": the
+server holds only so much for guests at once.
 
 Where the public address is plain `http`, a guest's browser can also open the page inside the band in a tab of its
 own. It is sandboxed there as well, but use `https` for an address guests reach.

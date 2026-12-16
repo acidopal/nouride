@@ -12,7 +12,6 @@
  * The copy and the row are `artifact-share.ts`'s. A link's id is the link: the audit names it by a hash.
  */
 
-import { sha256Text } from "@nouride/runtime";
 import type { ArtifactShared, ArtifactShareLink, ArtifactShares, ArtifactSharesAll } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
@@ -20,7 +19,7 @@ import { publicBase } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace } from "../artifact-place.ts";
-import { goesOf, SHARE_DAYS, type NotMade, type ShareRow } from "../artifact-share.store.ts";
+import { goesOf, linkName as named, SHARE_DAYS, type NotMade, type ShareRow } from "../artifact-share.store.ts";
 import { titleOf } from "./artifact-agent.ts";
 import { readPage } from "./artifacts.ts";
 
@@ -54,8 +53,6 @@ function notMade(made: NotMade): string {
  * Eight characters outlast any link's days at that pace; fewer could be found before it ends.
  */
 const PASSWORD_LEAST = 8;
-/** The name a link is given in a log or the audit: never the link itself. */
-const named = (id: string) => sha256Text(id).slice(0, 12);
 
 export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDeps): void {
   const { shares } = deps;
@@ -99,7 +96,7 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     const title = titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)) ?? place.name;
     const by = principal.user?.username ?? principal.actor;
     const days = typeof body.days === "number" ? body.days : Number.NaN;
-    const made = await shares.create({ place, title, days, by, known: deps.secrets.knownValues(), ...(password ? { password } : {}) });
+    const made = await shares.create({ place, title, days, by, known: () => deps.secrets.knownValues(), ...(password ? { password } : {}) });
     if (!made.ok) return c.json(refused(notMade(made)), made.status);
     deps.audit.record({ action: "artifact_shared", actor: principal.actor, details: { agent: place.agent, path: place.path, link: named(made.row.id), days, password: password !== undefined, files: made.row.fileCount, bytes: made.row.copyBytes } });
     return c.json({ ok: true, link: linkOf(made.row), note: "link made", plain: "The link is ready." } satisfies ArtifactShared);

@@ -23,6 +23,7 @@ import { SecretError, type SecretPart } from "./store-error.ts";
 import { ENCRYPTED_FILE, encodeStore, PLAIN_FILE, type StoredSecret, valuesOnly } from "./store-file.ts";
 import { fileSignature, type Format, parseStored, readDisk } from "./store-disk.ts";
 import { findStoreKeys, forgetMadeKey, type KeyLayout, type KeyLevel, makeStoreKey, type StoreKey } from "./store-key.ts";
+import { NewValues, type ValuesListener } from "./store-values.ts";
 
 export { SecretError, type SecretPart };
 
@@ -144,6 +145,8 @@ export class SecretStore {
 
   private readonly listeners: (() => void)[] = [];
 
+  private readonly values: NewValues;
+
   private constructor(
     private readonly dataDir: string,
     private stored: Record<string, StoredSecret>,
@@ -155,6 +158,7 @@ export class SecretStore {
     private readonly now: () => Date,
   ) {
     this.seen = this.signature();
+    this.values = new NewValues(stored);
   }
 
   static async open(
@@ -462,6 +466,15 @@ export class SecretStore {
   }
 
   /**
+   * Called with every value this store comes to hold, by its name: a secret stored or replaced through any of its
+   * writes, and one another process stored, when it is read again. A write answers only after each listener has: what
+   * was shown somewhere while the value was no secret yet is looked for before anyone is told it is stored.
+   */
+  onValues(listener: ValuesListener): void {
+    this.values.listen(listener);
+  }
+
+  /**
    * The file encrypted again with the first key found, when its key is another: the key given since (a container's
    * `NOURIDE_ENCRYPTION_KEY`, root's file `install.sh` made), over the one this daemon made itself, which then goes.
    */
@@ -523,6 +536,7 @@ export class SecretStore {
       this.format = disk.format;
       this.lockedWith = disk.lockedWith;
       this.seen = now;
+      void this.values.tell(this.stored);
     } catch (err) {
       log.warn("could not read the secret store again; going on with what was read before", { path: this.dataDir, error: String(err) });
     }
@@ -547,6 +561,7 @@ export class SecretStore {
         log.warn("after a write of the secret store, a listener failed", { error: String(err) });
       }
     }
+    await this.values.tell(this.stored);
   }
 
   private encPath(): string {

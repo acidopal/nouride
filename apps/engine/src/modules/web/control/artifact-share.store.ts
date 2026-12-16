@@ -11,15 +11,18 @@
  *   the page wrote there (`CHECK_DREW`) are left where they are. Where agents run as the daemon's own user (an install with no helper), an agent can write the daemon's
  *   data, the copy with it: the copy is out of an agent's reach only where the agents have users of their own.
  * - **Nothing a guest reads is hidden for them.** The dashboard hides a stored secret in what it shows a member; a
- *   copy is checked once, when it is made: a stored secret found in any file, as it is or encoded (base64, hex, a
- *   URL's escapes), refuses the link and names the file.
+ *   copy is checked when it is made: a stored secret found in any file, as it is or encoded (base64, hex, a URL's
+ *   escapes), refuses the link and names the file. It is checked again for every value the secret store comes to
+ *   hold after (`hideStored`): the value is hidden in the copy's own files, and a link whose copy cannot be cleared
+ *   of it is revoked.
  */
 
-import { base64Url, dirname, ensureDir, hashPassword, join, linkTarget, listDir, randomBytes, readUnder, removePath, renamePath, sha256Text, statFile, writeBytesSync, type SqliteDb } from "@nouride/runtime";
+import { base64Url, dirname, ensureDir, hashPassword, join, linkTarget, listDir, randomBytes, readFileBytes, readUnder, removePath, renamePath, sha256Text, statFile, writeBytesSync, writeFileAtomic, type SqliteDb } from "@nouride/runtime";
+import { maskSecrets } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { egressValues } from "@/commons/egress.ts";
 import type { ArtifactPlace } from "./artifact-place.ts";
-import { FILE_MAX, PAGE_MAX, servedType } from "./artifact-folder.ts";
+import { FILE_MAX, holdsWords, PAGE_MAX, servedType } from "./artifact-folder.ts";
 import { leftOut } from "./system-files.ts";
 
 type Placed = Extract<ArtifactPlace, { ok: true }>;
@@ -195,6 +198,38 @@ export function holdsSecret(bytes: Uint8Array, known: Record<string, string>): b
   return Object.values(egressValues(known)).some((value) => needles(value).some((needle) => hay.includes(needle)));
 }
 
+/** The name a link is given in a log or the audit: never the link itself. */
+export const linkName = (id: string): string => sha256Text(id).slice(0, 12);
+
+/** Who revoked a link whose copy holds a secret stored after it was made, where the value could not be hidden. */
+export const REVOKED_FOR_SECRET = "a secret stored after the link was made";
+
+/** Every file under `dir`, by its path there. A copy holds regular files only. */
+function filesUnder(dir: string, under = ""): string[] {
+  return listDir(join(dir, under)).flatMap((entry) => {
+    const rel = under ? `${under}/${entry.name}` : entry.name;
+    return entry.isDirectory ? filesUnder(dir, rel) : entry.isFile ? [rel] : [];
+  });
+}
+
+/**
+ * A file of words with each of `known` hidden as the dashboard hides it for a member (`maskSecrets`, by the whole
+ * value); null where the bytes are not the text they would be written back as.
+ */
+function wordsHidden(bytes: Uint8Array, known: Record<string, string>): Buffer | null {
+  try {
+    const words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return Buffer.from(maskSecrets(words, known, { whole: true }));
+  } catch {
+    return null;
+  }
+}
+
+/** The values of `now` that `before` did not hold under that name. */
+function storedSince(before: Record<string, string>, now: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(now).filter(([name, value]) => before[name] !== value));
+}
+
 export interface SharesOptions {
   db: SqliteDb;
   /** The daemon's data folder: the copies are in `shares/` there. */
@@ -209,6 +244,8 @@ export interface SharesOptions {
 export class ArtifactShareStore {
   /** The copies being written now, by their folder's name: a sweep leaves them alone. */
   private readonly making = new Set<string>();
+  /** How often a live copy's files were written again: what was made from a copy and kept is made again after. */
+  rewritten = 0;
 
   constructor(private readonly options: SharesOptions) {}
 
@@ -246,8 +283,9 @@ export class ArtifactShareStore {
    * A link made: the copy written beside the others under a name of its own, then moved into place, then its row. A
    * stored secret in any file, a copy past its size, or one link too many refuses it, with why.
    */
-  async create(input: { place: Placed; title: string; days: number; password?: string; by: string; known: Record<string, string> }): Promise<Made> {
+  async create(input: { place: Placed; title: string; days: number; password?: string; by: string; known: () => Record<string, string> }): Promise<Made> {
     const { place } = input;
+    let known = input.known();
     if (!SHARE_DAYS.includes(input.days as (typeof SHARE_DAYS)[number])) return { ok: false, status: 422, why: "days" };
     const caps = { ...SHARE_CAPS, ...this.options.caps };
     const tooLarge: Made = { ok: false, status: 413, why: "large", most: Math.round(caps.copyBytes / MB) };
@@ -275,13 +313,21 @@ export class ArtifactShareStore {
         // grew since is not read, and nothing is shared.
         const [read] = await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: one.bytes });
         if (!read || !("bytes" in read)) return { ok: false, status: 422, why: "unread", file: one.path };
-        if (holdsSecret(read.bytes, input.known)) return { ok: false, status: 422, why: "secret", file: one.path };
+        if (holdsSecret(read.bytes, known)) return { ok: false, status: 422, why: "secret", file: one.path };
         const to = join(staging, one.path);
         ensureDir(dirname(to), 0o700);
         writeBytesSync(to, read.bytes, 0o600);
         bytes += read.bytes.byteLength;
       }
       const hash = input.password ? await (this.options.hash ?? hashPassword)(input.password) : null;
+      // A secret stored while the copy was written is looked for in it here, until none was stored during a look.
+      // From the last look to the row nothing waits, and the store's own search (`hideStored`) reads the rows after.
+      for (let since = storedSince(known, input.known()); Object.keys(since).length > 0; since = storedSince(known, input.known())) {
+        known = { ...known, ...since };
+        for (const one of goes.files) {
+          if (holdsSecret(await readFileBytes(join(staging, one.path)), since)) return { ok: false, status: 422, why: "secret", file: one.path };
+        }
+      }
       // Another link may have been made while this one was copied: the counts are read again where its row is written.
       const now = this.now();
       const others = this.liveOf();
@@ -306,6 +352,45 @@ export class ArtifactShareStore {
     return done.changes > 0;
   }
 
+  /**
+   * Values the secret store has come to hold (`values`, by name), looked for in every live copy as a link's files are
+   * when it is made. In a file of words the value is replaced by what the dashboard shows a member in its place. A
+   * link whose copy holds it still (encoded another way, or in a file that is no text) or could not be looked
+   * through is revoked: it could not be made as it is now. The links whose copy changed, and the links revoked.
+   */
+  async hideStored(values: Record<string, string>): Promise<{ hidden: ShareRow[]; revoked: ShareRow[] }> {
+    const known = egressValues(values);
+    const found: { hidden: ShareRow[]; revoked: ShareRow[] } = { hidden: [], revoked: [] };
+    if (Object.keys(known).length === 0) return found;
+    for (const row of this.liveOf()) {
+      const copy = await this.hideIn(row, known).catch((err: unknown) => {
+        log.warn("a guest link's copy could not be looked through for a stored secret", { error: String(err) });
+        return "holds" as const;
+      });
+      if (copy === "hidden") found.hidden.push(row);
+      if (copy === "holds" && this.revoke(row.id, REVOKED_FOR_SECRET)) found.revoked.push(row);
+    }
+    if (found.hidden.length > 0) this.rewritten++;
+    return found;
+  }
+
+  /** One live copy looked through for `known`: `clean` with none of them, `hidden` once each is, `holds` where one stays. */
+  private async hideIn(row: ShareRow, known: Record<string, string>): Promise<"clean" | "hidden" | "holds"> {
+    const dir = this.copyDir(row.id);
+    const again: { path: string; bytes: Buffer; grew: number }[] = [];
+    for (const path of filesUnder(dir)) {
+      const bytes = await readFileBytes(join(dir, path));
+      if (!holdsSecret(bytes, known)) continue;
+      const hidden = holdsWords(path) ? wordsHidden(bytes, known) : null;
+      if (!hidden || holdsSecret(hidden, known)) return "holds";
+      again.push({ path, bytes: hidden, grew: hidden.byteLength - bytes.byteLength });
+    }
+    if (again.length === 0) return "clean";
+    for (const one of again) await writeFileAtomic(join(dir, one.path), one.bytes, { mode: 0o600 });
+    this.options.db.prepare("UPDATE artifact_shares SET copy_bytes = copy_bytes + ? WHERE id = ?").run(again.reduce((sum, one) => sum + one.grew, 0), row.id);
+    return "hidden";
+  }
+
   /** One more opening of a link, counted. */
   countOpened(id: string): void {
     this.options.db.prepare("UPDATE artifact_shares SET opened = opened + 1, last_opened_at = ? WHERE id = ?").run(this.now(), id);
@@ -327,23 +412,4 @@ export class ArtifactShareStore {
     }
     return { revoked, removed };
   }
-}
-
-/**
- * The install's guest links, as boot starts them: what an ended link or a removed agent left behind is swept now and
- * each hour after, on a timer the daemon stops with the rest (`timers`).
- */
-export function startShares(options: SharesOptions, agentThere: (agent: string) => boolean, timers: ReturnType<typeof setInterval>[]): ArtifactShareStore {
-  const shares = new ArtifactShareStore(options);
-  const sweep = () => {
-    try {
-      const swept = shares.sweep(agentThere);
-      if (swept.revoked + swept.removed > 0) log.info("guest links swept", swept);
-    } catch (err) {
-      log.warn("guest links could not be swept", { error: String(err) });
-    }
-  };
-  sweep();
-  timers.push(setInterval(sweep, 60 * 60 * 1000));
-  return shares;
 }
