@@ -80,22 +80,26 @@ function Modes({ mode }: { mode: NonNullable<BarActions["mode"]> }) {
   );
 }
 
-/** Sources, then Share: the buttons of the panels beside the page. */
-function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
+/**
+ * Sources, then Share: the buttons of the panels beside the page. `icons`: their words are read, not drawn, as on a
+ * phone's row, where the modes' words and theirs together wrapped Share to a third row at 390 px.
+ */
+function Panels({ sources, share, icons = false }: Pick<BarActions, "sources" | "share"> & { icons?: boolean }) {
   const pill = (open: boolean) => cn(PILL, open && "bg-base-300");
+  const word = icons ? "sr-only" : WORD;
   return (
     <>
       {sources ? (
         <button type="button" className={pill(sources.open)} aria-pressed={sources.open} onClick={sources.onPress} title="Sources" data-sources>
           <Database size={14} aria-hidden="true" />
-          <span className={WORD}>{sources.count > 0 ? "Sources · " : "Sources"}</span>
+          <span className={word}>{sources.count > 0 ? "Sources · " : "Sources"}</span>
           {sources.count > 0 ? sources.count : null}
         </button>
       ) : null}
       {share ? (
         <button type="button" className={pill(share.open)} aria-pressed={share.open} onClick={share.onPress} title={share.live > 0 ? "Shared" : "Share"} data-share>
           <Share2 size={14} aria-hidden="true" />
-          <span className={WORD}>{share.live > 0 ? "Shared · " : "Share"}</span>
+          <span className={word}>{share.live > 0 ? "Shared · " : "Share"}</span>
           {share.live > 0 ? share.live : null}
         </button>
       ) : null}
@@ -184,7 +188,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
       {wide ? null : (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
           {actions.mode ? <Modes mode={actions.mode} /> : null}
-          <Panels sources={actions.sources} share={actions.share} />
+          <Panels sources={actions.sources} share={actions.share} icons />
         </div>
       )}
     </div>

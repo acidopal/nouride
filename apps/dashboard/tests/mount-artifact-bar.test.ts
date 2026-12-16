@@ -4,7 +4,7 @@
  * buttons draw. Each case is a way that would be lost: a bar that asks the window and not itself, a word that is
  * dropped where it should only not be drawn (a button with no name), a count that goes with its word, a button with
  * no title once it is an icon, a reason for a mode that waits replaced by the mode's name, a phone's row of words
- * made icons.
+ * made icons, or a phone's Sources and Share drawn in words that wrap its row.
  *
  * happy-dom lays nothing out and reads no container query: what is held here is what the rules hang on. The widths
  * themselves are measured in a browser, in the walk.
@@ -106,8 +106,8 @@ test("a count stays drawn beside its icon, and a mode that waits keeps its reaso
   expect(seen.preview).toBe("Save or discard your changes first");
 });
 
-test("full screen the row with the buttons asks its own width, and a phone's row under the name keeps its words", async () => {
-  const seen = { wide: [] as boolean[], phone: [] as boolean[] };
+test("full screen the row with the buttons asks its own width; a phone's row under the name keeps the modes' words and draws Sources and Share as icons", async () => {
+  const seen = { wide: [] as boolean[], phone: [] as boolean[], drawn: [] as { word: string; hidden: boolean; stays: string }[] };
   const actions = { mode: { editing: false, onSelect: () => {} }, sources: { count: 1, open: false, onPress: () => {} }, share: { live: 0, open: false, onPress: () => {} } };
   const asks = (host: HTMLElement, selector: string) => [...host.querySelectorAll(selector)].map((button) => button.closest('[class~="@container/bar"]') !== null);
   await fullBar(1440, actions, (host) => {
@@ -115,7 +115,15 @@ test("full screen the row with the buttons asks its own width, and a phone's row
   });
   await fullBar(390, actions, (host) => {
     seen.phone = asks(host, "[data-bar-phone] button");
+    // At 390 px "Preview", "Edit", "Sources · 1" and "Share" wrapped Share to a third row: the panels' words are read.
+    seen.drawn = [...host.querySelectorAll("[data-bar-phone] button")].map((button) => ({ word: button.querySelector("span")?.textContent ?? "", hidden: has(button.querySelector("span"), "sr-only"), stays: drawn(button).stays }));
   });
   expect(seen.wide).toEqual([true, true, true, true, true, true]);
   expect(seen.phone).toEqual([false, false, false, false]);
+  expect(seen.drawn).toEqual([
+    { word: "Preview", hidden: false, stays: "" },
+    { word: "Edit", hidden: false, stays: "" },
+    { word: "Sources · ", hidden: true, stays: "1" },
+    { word: "Share", hidden: true, stays: "" },
+  ]);
 });
