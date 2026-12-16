@@ -10,6 +10,8 @@
 
 /** Where guest links are. */
 export const GUEST_PATH = "/s/artifacts";
+/** The frame's address is the server's own: the link, the visit and the page's name, which a file system holds to 255 bytes, each written as three characters at most. */
+const FRAME_MOST = 1024;
 
 export const text = (words: string, most = 160, lines = false): string =>
   [...words.replace(lines ? /[\u0000-\u0009\u000b-\u001f\u007f]/g : /[\u0000-\u001f\u007f]/g, " ")]
@@ -60,7 +62,7 @@ const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "n
 export function shellPage(input: { nonce: string; title: string; expiresAt: number; frame: string; sources?: { html: string; files: number } }): string {
   const sources = input.sources ? `<details class="src"><summary>Sources${input.sources.files > 0 ? ` · ${input.sources.files}` : ""}</summary><div class="panel">${input.sources.html}</div></details>` : "";
   const band = `<header class="band"><strong>${text(input.title)}</strong><span>A page an AI agent made, shared with Nouride. This link ends ${text(dayOf(input.expiresAt))}.</span>${sources}</header>`;
-  return page(input.nonce, input.title, `${band}<iframe sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" title="${text(input.title)}" src="${text(input.frame, 400)}"></iframe>`);
+  return page(input.nonce, input.title, `${band}<iframe sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" title="${text(input.title)}" src="${text(input.frame, FRAME_MOST)}"></iframe>`);
 }
 
 /** The page that asks for a link's password. It says nothing of the artifact behind it. */

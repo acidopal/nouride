@@ -386,6 +386,19 @@ describe("a guest opens a link", () => {
     expect((await it.open(`${visit}planted.txt`)).status).toBe(404);
   });
 
+  test("a page named at length in another script is framed by its whole address, and opens", async () => {
+    const it = setup();
+    const name = `${"é".repeat(120)}.html`;
+    writeFileSync(join(folder, name), "<!doctype html><title>Long</title><p>a long name</p>");
+    const id = await it.made({ path: `artifacts/shop/${name}` });
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+    expect(frame.length).toBeGreaterThan(700);
+    expect(frame).toEndWith(`/${encodeURIComponent(name)}`);
+    const page = await it.open(frame, { "sec-fetch-dest": "iframe" });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("a long name");
+  });
+
   test("the files being sent to guests hold so much together and no more: past it a file is busy until one is sent or given up", async () => {
     const it = setup({ heldMost: PAGE.length + 20 });
     const id = await it.made();
