@@ -62,12 +62,14 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     const badName = nameRefusal(name) ?? subRefusal(sub);
     if (badName) return c.json({ error: "bad name", reason: "name", plain: badName }, 400);
     const path = [folder.replace(/\/+$/, ""), ...(sub ? [sub] : []), name].join("/");
+    const credential = () => c.json({ error: "a credential's name", reason: "credential", plain: "This looks like a credential. Keep it in the secret store, where an agent's command is handed it by name and nothing shows its value." }, 422);
     // Asked of the name before anything else: nothing of a credential is written anywhere, and no folder made for it.
-    if (leftOut(path.replace(/^\/+/, ""))) {
-      return c.json({ error: "a credential's name", reason: "credential", plain: "This looks like a credential. Keep it in the secret store, where an agent's command is handed it by name and nothing shows its value." }, 422);
-    }
+    if (leftOut(path.replace(/^\/+/, ""))) return credential();
     const place = uploadPlace(rootOf(), folder, new Set(deps.registry.everyId()));
     if (!place.ok) return c.json({ error: "not here", reason: "not-here", plain: place.why }, 403);
+    // And of where the folder really is: written with a `.` in it or reached by a link, `.kube/config` read as no
+    // credential's name and landed as one.
+    if (leftOut(["workspace", place.at, ...(sub ? [sub] : []), name].join("/"))) return credential();
     const size = Number(c.req.header("content-length") ?? "NaN");
     if (!Number.isFinite(size)) return c.json({ error: "content-length required", reason: "size", plain: "The file's size was not sent. Try again." }, 411);
     if (size > UPLOAD_MAX_BYTES) return c.json({ error: "too large", reason: "size", plain: `A file is ${UPLOAD_MAX_BYTES / 1024 / 1024} MB at most.` }, 413);

@@ -132,6 +132,18 @@ describe("what is refused before a byte is written", () => {
     }
   });
 
+  test("a credential's name by where the folder really is: written with a `.` in it, or reached by a link", async () => {
+    mkdirSync(join(root, "workspace/shared/.kube"));
+    symlinkSync(".kube", join(root, "workspace/shared/kube"));
+    for (const folder of ["workspace/shared/.kube/.", "workspace/shared/./.kube", "workspace/shared/kube"]) {
+      const answer = await upload(folder, "config", "token: x");
+      expect([folder, answer.status, answer.body.reason]).toEqual([folder, 422, "credential"]);
+    }
+    expect(readdirSync(join(root, "workspace/shared/.kube"))).toEqual([]);
+    // A file beside it that is no credential's still goes where the link leads.
+    expect((await upload("workspace/shared/kube", "notes.txt", "x")).status).toBe(201);
+  });
+
   test("a name that is no file's, one over the size, and an operator", async () => {
     for (const name of ["a/b", "..", "", "bad\u0001name"]) expect((await upload("workspace/shared", name, "x")).status).toBe(400);
     expect((await upload("workspace/shared", "huge.bin", new Uint8Array(100 * 1024 * 1024 + 1))).status).toBe(413);
