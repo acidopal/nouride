@@ -90,7 +90,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
   afterAll(async () => void (await browser?.close()));
 
   /** The page in a frame (its own script as the engine serves it first in the document), under a parent that records messages. */
-  async function open(touch = false, body = PAGE, root = ""): Promise<Page> {
+  async function open(touch = false, body = PAGE, root = "", head = ""): Promise<Page> {
     const context = await browser.newContext({ hasTouch: touch, isMobile: touch, viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
     await page.setContent('<iframe id="f" style="width:760px;height:560px;border:0"></iframe><iframe id="other" srcdoc=""></iframe>');
@@ -98,7 +98,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
       (window as unknown as { told: unknown[] }).told = [];
       window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
     });
-    const html = `<!doctype html><html ${root}><script>${OPENED};${LAYER}</script><script>${editScript(CHANNEL)}</script><body>${body}</body></html>`;
+    const html = `<!doctype html><html ${root}><script>${OPENED};${LAYER}</script><script>${editScript(CHANNEL)}</script>${head}<body>${body}</body></html>`;
     await page.evaluate((srcdoc) => ((document.getElementById("f") as HTMLIFrameElement).srcdoc = srcdoc), html);
     await page.waitForFunction(() => (window as unknown as { told: { kind: string }[] }).told.some((message) => message.kind === "ready"));
     const frame = (await (await page.$("#f"))!.contentFrame())!;
@@ -250,8 +250,11 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
       "div{background:rgb(255, 255, 0)!important;padding:30px!important;border:5px solid #000!important;position:static!important}",
       "[popover],[data-nr-ui]{opacity:.2!important;transform:translate(300px,300px)!important}",
       "::backdrop{background:rgb(0, 0, 0)!important}",
+      // An important rule in a layer of the page's outranks every important rule of a sheet that is in none.
+      "@layer page{html [data-nr-layer][data-nr-ui]::backdrop{display:block!important;background:rgb(200, 0, 0)!important}}",
     ].join("");
-    const page = await open(false, `<style>${styles}</style><header id="top"><h1 id="brand" data-mid="b1" style="margin:24px;font:20px/30px sans-serif;color:#fff">Kopi Senja</h1></header><p style="margin-top:220px">below</p>`);
+    // The page's sheet in its head, where a page has it: a layer of the script's declared after it would lose to it.
+    const page = await open(false, `<header id="top"><h1 id="brand" data-mid="b1" style="margin:24px;font:20px/30px sans-serif;color:#fff">Kopi Senja</h1></header><p style="margin-top:220px">below</p>`, "", `<style>${styles}</style>`);
     await page.frame.locator("#brand").click();
     const seen = await page.frame.evaluate(() => {
       const host = document.querySelector("[data-nr-layer]")!;
@@ -304,6 +307,44 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     const pin = await page.frame.evaluate(() => layer().querySelector("[data-nr-pin]")!.getBoundingClientRect().toJSON() as { left: number; top: number });
     expect(pin.top).toBeLessThan(160);
     expect(await drawn(page, pin.left + 3, pin.top + 11)).toBe("rgb(91, 72, 208)");
+  });
+
+  test("a page that zooms its body to a twentieth and its content back, written right to left: the bar is its own size, where it belongs, in its own order", async () => {
+    const heading = '<h1 id="brand" data-mid="b1" style="margin:100px 0 0 100px;font:20px/30px sans-serif;width:300px">Kopi Senja</h1><p>below</p>';
+    const read = (page: Page) =>
+      page.frame.evaluate(() => {
+        const box = (one: Element) => {
+          const at = one.getBoundingClientRect();
+          return [at.left, at.top, at.width, at.height].map(Math.round);
+        };
+        const bar = layer().querySelector("[data-nr-bar]")!;
+        return { bar: box(bar), outline: box(layer().querySelector("[data-nr-outline]")!), brand: box(document.getElementById("brand")!), order: [...bar.querySelectorAll("button")].map((one) => [one.textContent, Math.round(one.getBoundingClientRect().left)]) };
+      });
+    const held = async (styles: string, root = "") => {
+      const page = await open(false, `<style id="page">${styles}</style>${heading}`, root);
+      await page.frame.locator("#brand").click();
+      return page;
+    };
+    const measured = async (styles: string, root = "") => read(await held(styles, root));
+    const plain = await measured("");
+    // The page looks as ever: its content is zoomed back. What stands in the body beside it is a twentieth.
+    const zoomed = await measured("body{zoom:.05;margin:160px}body>:not([data-nr-layer]){zoom:20}");
+    expect(zoomed.brand).toEqual(plain.brand);
+    expect(zoomed.outline).toEqual(zoomed.brand);
+    expect(zoomed.bar).toEqual(plain.bar);
+    expect(plain.bar[2]).toBeGreaterThan(150);
+    // A zoom that changes while the bar is held, as a rule on `:hover` changes it by no script: measured again each
+    // time the bar is placed.
+    const page = await held("body{zoom:.05;margin:160px}body>:not([data-nr-layer]){zoom:20}");
+    await page.frame.evaluate(() => {
+      document.getElementById("page")!.textContent = "body{zoom:.25;margin:32px}body>:not([data-nr-layer]){zoom:4}";
+      window.dispatchEvent(new Event("scroll"));
+    });
+    expect((await read(page)).bar).toEqual(plain.bar);
+    // Ask before Edit words, left to right, in a page whose own words run the other way.
+    const rtl = await measured("", 'dir="rtl" style="direction:rtl"');
+    expect(rtl.order.map(([name]) => name)).toEqual(["Ask", "Edit words", "\u00d7"]);
+    expect(rtl.order.map(([, left]) => left)).toEqual([...rtl.order.map(([, left]) => left as number)].sort((a, b) => a - b));
   });
 
   test("on a touch screen a tap picks and the bar's buttons are at least 44px high", async () => {

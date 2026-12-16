@@ -39,21 +39,30 @@
  * shown as a popover: the page's styles do not reach into the root, so a rule on every `button` or `div` restyles
  * nothing of the bar, and a popover is drawn in the browser's top layer, over the whole page whatever `z-index` the
  * page gives an element of its own. The one element left in the page's tree takes every property from its own
- * `style`, each marked important, which no rule of the page's sheets outranks; its backdrop, the one part a sheet
- * could still paint, is taken away by a rule of the script's. To a listener on the document, an event from inside
- * the root is the layer's, which carries the mark too.
+ * `style`, each marked important, which no rule of the page's sheets outranks. Three things reach it another way,
+ * and each is answered there. `all` leaves the writing direction alone, so `style` sets it: a page written right to
+ * left drew the bar's buttons in the other order. A `zoom` on the page's own elements multiplies down into the
+ * layer whatever the layer's own is, and a page that zooms its body to a twentieth and its content back drew the bar
+ * as a dot in a corner of a page that looked as ever: the layer's zoom is set to undo what it stands in (`level`,
+ * by a measure taken each time the bar is placed, since a rule on `:hover` changes it with no script). And the
+ * backdrop a popover has is a sheet's to paint, not a `style`'s: the script's rule takes it away from a cascade
+ * layer named anew at each load and declared before any of the page's (`start`), which an important rule of the
+ * page's cannot outrank, in a layer or not. To a listener on the document, an event from inside the root is the
+ * layer's, which carries the mark too.
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null,layHost=null,layRule=null,layZoom=1;
 var shadow=EP.attachShadow,popUp=HTMLElement.prototype.showPopover;
-var LAYER="all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;";
+var LAYER="all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;direction:ltr!important;unicode-bidi:isolate!important;";
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode,up=g(NP,"parentElement"),prev=g(EP,"previousElementSibling");
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
 var PIN="position:fixed;z-index:2147483645;pointer-events:none;width:22px;height:22px;border-radius:11px;background:#5b48d0;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 0 2px #fff;";
 var BAR="position:fixed;z-index:2147483647;pointer-events:auto;padding-top:6px;font:12px system-ui;max-width:92vw;";
-function layer(){if(!lay){var h=make.call(D,"div");setA.call(h,UI,"");setA.call(h,"data-nr-layer","");setA.call(h,"popover","manual");setA.call(h,"style",LAYER);lay=shadow.call(h,{mode:"closed"});append.call(bodyOf.call(D)||D.documentElement,h);if(popUp)popUp.call(h)}return lay}
+function layer(){if(!lay){var h=make.call(D,"div");setA.call(h,UI,"");setA.call(h,"data-nr-layer","");setA.call(h,"popover","manual");setA.call(h,"style",LAYER);lay=shadow.call(h,{mode:"closed"});layHost=h;
+layRule=mk("position:fixed;left:0;top:0;width:100px;height:0;visibility:hidden;pointer-events:none");append.call(lay,layRule);append.call(bodyOf.call(D)||D.documentElement,h);if(popUp)popUp.call(h);level()}return lay}
+function level(){if(!layHost)return;var w=box.call(layRule).width;if(w>0&&Math.abs(w-100)>.01){layZoom=layZoom*100/w;setA.call(layHost,"style",LAYER+"zoom:"+layZoom+"!important;")}}
 function ui(t){return !!t&&type.call(t)===1&&!!closest.call(t,"["+UI+"]")}
 function mk(css,tag,label){var e=make.call(D,tag||"div");setA.call(e,UI,"");setA.call(e,"style",css);if(label)append.call(e,text.call(D,label));return e}
 function button(label,css,fn){var b=mk("font:600 12px system-ui;border:0;border-radius:8px;color:#fff;cursor:pointer;padding:0 10px;min-height:"+(coarse?44:28)+"px;"+css,"button",label);setA.call(b,"type","button");on.call(b,"click",fn);return b}
@@ -74,7 +83,7 @@ var own=canWords(el);if(own)append.call(row,button("Edit words","background:#3d3
 if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-size:18px;line-height:1;min-width:"+(coarse?44:28)+"px",letGo);setA.call(x,"aria-label","Close");setA.call(x,"title","Close");setA.call(x,"data-nr-close","");append.call(row,x)}
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
 setA.call(b,"data-nr-bar","");append.call(b,row);return b}
-function place(){if(cur&&outline){var r=box.call(cur);setA.call(outline,"style",OUT+(held?HELD:"")+"left:"+r.left+"px;top:"+r.top+"px;width:"+r.width+"px;height:"+r.height+"px");
+function place(){level();if(cur&&outline){var r=box.call(cur);setA.call(outline,"style",OUT+(held?HELD:"")+"left:"+r.left+"px;top:"+r.top+"px;width:"+r.width+"px;height:"+r.height+"px");
 var br=box.call(bar),L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),hit=low&&L<lowR&&L+br.width>lowL,H=W.innerHeight-(hit?low:0),T=r.bottom+br.height>H-4?Math.max(4,r.top-br.height):r.bottom;
 if(hit&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
