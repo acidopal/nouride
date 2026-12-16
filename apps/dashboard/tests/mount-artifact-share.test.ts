@@ -211,10 +211,18 @@ test("the link made is shown with Copy giving the whole address, its end date, a
   const d = daemon();
   const copied: string[] = [];
   const seen = { plainLink: "", withPassword: "", shown: "", copyLabel: "" };
+  /** What was scrolled into view: the form is at the panel's end, and the link made is drawn above what it shows there. */
+  const broughtUp: (string | null)[] = [];
+  const proto = dom.window.HTMLElement.prototype as unknown as { scrollIntoView: (this: HTMLElement) => void };
+  const before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) {
+    broughtUp.push(this.getAttribute("data-share-part"));
+  };
   await panel(d, async () => {
     copiedTo(copied);
     create().click();
     await eventually(() => one('[data-share-part="made"]') !== null, 3_000, "the link");
+    await eventually(() => broughtUp.length === 1, 2_000, "the link brought into view");
     seen.plainLink = words(one('[data-share-part="made"]'));
     seen.shown = words(one("[data-share-made-url]"));
     (one('[data-share-part="made"] button') as HTMLButtonElement).click();
@@ -223,7 +231,11 @@ test("the link made is shown with Copy giving the whole address, its end date, a
     create().click();
     await eventually(() => d.posts.length === 2 && words(one("[data-share-made-url]")).endsWith("made2"), 3_000, "the second link");
     seen.withPassword = words(one('[data-share-part="made"]'));
+    await eventually(() => broughtUp.length === 2, 2_000, "the second link brought into view");
   });
+  proto.scrollIntoView = before;
+  // Each link made comes into view once: not again when the list under it is read anew.
+  expect(broughtUp).toEqual(["made", "made"]);
   expect(copied).toEqual(["https://agents.example.com/s/artifacts/made1"]);
   expect(seen.shown).toBe("https://agents.example.com/s/artifacts/made1");
   expect(seen.plainLink).toContain("Ends Dec 23, 2026.");

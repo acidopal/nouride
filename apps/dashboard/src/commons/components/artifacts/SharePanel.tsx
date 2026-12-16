@@ -6,7 +6,7 @@
  * live links, and no form.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { ArtifactShareLink, ArtifactShares } from "@nouride/wire";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
@@ -30,8 +30,13 @@ const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** The link just made, to copy now: where it ends, and that its password goes by another road than the link. */
 function Made({ link }: { link: ArtifactShareLink }) {
+  const part = useRef<HTMLElement>(null);
+  // Made from the form at the panel's end, which a phone's panel is scrolled to: the link comes into view.
+  useEffect(() => {
+    part.current?.scrollIntoView({ block: "nearest" });
+  }, [link.id]);
   return (
-    <section data-share-part="made" role="status" className="flex flex-col gap-2 rounded-2xl border border-success/30 bg-success/10 p-3">
+    <section ref={part} data-share-part="made" role="status" className="flex flex-col gap-2 rounded-2xl border border-success/30 bg-success/10 p-3">
       <p className="flex items-center gap-2 text-sm font-semibold text-success">
         <Check className="size-4" aria-hidden="true" /> The link is ready
       </p>
