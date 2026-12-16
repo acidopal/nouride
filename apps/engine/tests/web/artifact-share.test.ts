@@ -631,12 +631,24 @@ describe("a link with a password", () => {
     expect((await after).status).toBe(403);
   });
 
-  test("a form from another site's page, a body that is no form and one past a kilobyte are not this link's own", async () => {
+  test("a browser sends the password's own form with no origin it can name, and the right password still opens the page", async () => {
+    // Read in a browser: under the page's `no-referrer` the form's request says `Origin: null`, and a guest with the
+    // right password was shown the page of a link that is not there.
+    const it = setup();
+    const id = await it.made({ password: "bread-and-butter" });
+    for (const origin of ["null", "http://box.example.com", "https://elsewhere.example"]) {
+      const right = await it.give(id, "bread-and-butter", { origin });
+      expect({ origin, status: right.status, to: right.headers.get("location"), visit: (right.headers.get("set-cookie") ?? "").startsWith("nouride_visit=") }).toEqual({ origin, status: 303, to: `${GUEST_PATH}/${id}`, visit: true });
+      const wrong = await it.give(id, "not-it", { origin });
+      expect({ origin, status: wrong.status, cookie: wrong.headers.get("set-cookie") }).toEqual({ origin, status: 403, cookie: null });
+      expect(await wrong.text()).toContain("That password is not right.");
+    }
+  });
+
+  test("a body that is no form and one past a kilobyte are not this link's own", async () => {
     const it = setup();
     const id = await it.made({ password: "bread-and-butter" });
     const gone = await whole(await it.open(`${GUEST_PATH}/${"A".repeat(22)}`));
-    expect(await whole(await it.give(id, "bread-and-butter", { origin: "https://evil.example" }))).toEqual(gone);
-    expect(await whole(await it.give(id, "bread-and-butter", { origin: "null" }))).toEqual(gone);
     const json = await it.guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"password":"bread-and-butter"}' });
     expect(await whole(json)).toEqual(gone);
     expect(await whole(await it.give(id, "x".repeat(1100)))).toEqual(gone);

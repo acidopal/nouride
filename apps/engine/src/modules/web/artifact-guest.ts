@@ -183,10 +183,8 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   });
 
   app.post(`${GUEST_PATH}/:id`, async (c) => {
-    // A form posted from another site's page is not this link's own form.
-    const origin = c.req.header("origin");
-    const hosts = [c.req.header("x-forwarded-host")?.split(",")[0]?.trim(), c.req.header("host"), hostOf(deps.publicUrl())].filter(Boolean);
-    if (origin !== undefined && !hosts.includes(hostOf(origin) ?? "")) return gone();
+    // Where the form came from is not asked: it carries no session, only the password in its body, and a browser sends
+    // this page's own form with `Origin: null` (the page's referrer policy), as it would another site's hidden one.
     if (!(c.req.header("content-type") ?? "").toLowerCase().startsWith("application/x-www-form-urlencoded") || Number(c.req.header("content-length") ?? 0) > 1024) return gone();
     const body = await c.req.text().catch(() => "");
     if (body.length > 1024) return gone();
@@ -219,12 +217,4 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     if (answer.status === 200 && (answer.headers.get("content-type") ?? "").startsWith("text/html")) count(row, visit);
     return answer;
   });
-}
-
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).host;
-  } catch {
-    return null;
-  }
 }
