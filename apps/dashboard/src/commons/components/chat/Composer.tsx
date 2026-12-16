@@ -124,7 +124,7 @@ export function Composer(props: ComposerProps) {
 
         <AttachmentTray files={attachments.files} onRemove={attachments.remove} />
 
-        {asks && asks.rows.length > 0 ? <AskRows asks={asks} who={room ? undefined : agentName} /> : null}
+        {asks && asks.rows.length > 0 ? <AskRows asks={asks} who={room ? undefined : agentName} onPast={() => textareaRef.current?.focus()} /> : null}
 
         <div className="relative flex items-end gap-1 bg-base-200/60 border border-base-content/[0.12] focus-within:border-primary/50 focus-within:bg-base-100 focus-within:ring-4 focus-within:ring-primary/10 rounded-3xl p-2 sm:p-2.5 shadow-sm transition-all">
           <MentionMenu

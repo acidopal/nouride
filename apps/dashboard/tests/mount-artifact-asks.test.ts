@@ -212,6 +212,46 @@ describe("Ask collects", () => {
     expect(refs).toEqual(["", "r0"]);
   });
 
+  test("Tab goes note to note and from the last note to the message box: a row's way out is pressed, never stopped on", async () => {
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    /** What Tab stops on, in the order a browser takes them: the document's, without what is taken out of it. */
+    const stops = (root: Element) => ([...root.querySelectorAll("button, input, textarea")] as unknown as HTMLElement[]).filter((one) => one.tabIndex >= 0 && !(one as HTMLButtonElement).disabled);
+    const named = (one: Element) => one.getAttribute("aria-label") ?? one.textContent?.trim() ?? "";
+    const tab = (on: HTMLElement, shiftKey = false) => {
+      const key = new (dom.window as unknown as { KeyboardEvent: typeof KeyboardEvent }).KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      on.dispatchEvent(key as never);
+      return key.defaultPrevented;
+    };
+    const seen = { stops: [] as string[], outs: [] as string[], first: true, back: true, last: false, at: "", left: -1 };
+    try {
+      await renderPage(FULL, async () => {
+        await chatDrawn();
+        const page = await openEdit(record);
+        await asked(page, ask(page.channel, "r0", "t1", "h1", "Kopi Senja"), ask(page.channel, "r1", null, "div", "Matcha Latte"), ask(page.channel, "r2", "b1", "button", "Bayar"));
+        const list = dom.document.querySelector("[data-ask-rows]") as unknown as HTMLElement;
+        seen.stops = stops(list).map(named);
+        seen.outs = ([...list.querySelectorAll("[data-ask-remove]")] as unknown as HTMLElement[]).map((one) => `${named(one)} ${one.tabIndex}`);
+        const notes = [...list.querySelectorAll("[data-ask-note]")] as unknown as HTMLInputElement[];
+        notes[2]!.focus();
+        // Between notes, and back from the last one, the browser's own order stands; past the last one, the box.
+        seen.first = tab(notes[0]!);
+        seen.back = tab(notes[2]!, true);
+        seen.last = tab(notes[2]!);
+        seen.at = (dom.document.activeElement as unknown as HTMLElement | null)?.hasAttribute("data-composer") ? "the message box" : named(dom.document.activeElement as unknown as Element);
+        // Out of the Tab order, and pressed as before.
+        (rows()[1]!.querySelector("[data-ask-remove]") as unknown as HTMLElement).click();
+        await eventually(() => rows().length === 2, 2_000, "the row taken out");
+        seen.left = rows().length;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen.stops).toEqual(["Remove all", "Note for element 1", "Note for element 2", "Note for element 3"]);
+    expect(seen.outs).toEqual(["Remove element 1 -1", "Remove element 2 -1", "Remove element 3 -1"]);
+    expect(seen).toMatchObject({ first: false, back: false, last: true, at: "the message box", left: 2 });
+  });
+
   test("one Send is one message with the list, once; then no rows and no pins", async () => {
     answer(AT_REST);
     const record = recordPosts({ ...ANSWERS, "/chat/send": ok({ sessionId: "ses_1", chatId: "web-1", messageId: "msg_9", agentId: "nouva", text: "x" }) });
