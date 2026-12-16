@@ -65,6 +65,12 @@ export function isSideAnswer(text: string): boolean {
 }
 
 /**
+ * The question's own mark. Without it the question followed the conversation as one more line of it: a small model read
+ * a long /btw after a conversation as a request with no question, and answered the conversation.
+ */
+const QUESTION = "[The side question, the one to answer:]";
+
+/**
  * What the side turn is asked: who it is answering as and what it may do, the conversation, the work in flight, what
  * was sent with the question, and the question. Its rule is the owner's (2026-11-05): itself and in their language, a
  * question answered, a request to do something sent to the chat in its own words.
@@ -91,6 +97,7 @@ export function sideQuestionMessage(question: string, conversation: string, step
         ]
       : []),
     "",
+    QUESTION,
     question,
   ].join("\n");
 }

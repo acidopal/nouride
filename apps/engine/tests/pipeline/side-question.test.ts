@@ -225,7 +225,8 @@ describe("/btw", () => {
     expect(asked).toContain("If it asks you to do something, or the answer needs something looked up or run, say so in a sentence, in your voice and their language: that it is better said in the chat itself, where you can do it.");
     expect(asked).toContain("[The conversation so far:]\nThey said: hi\nYou said: hello");
     expect(asked).toContain("[Your turn still running, its last steps:]\nAsked: check the release");
-    expect(asked.endsWith("\nwhat do you think of effort?")).toBe(true);
+    // The question is marked as the one to answer, after everything else: never one more line of the conversation.
+    expect(asked.endsWith("\n[The side question, the one to answer:]\nwhat do you think of effort?")).toBe(true);
     // Nothing shown that is not there.
     expect(sideQuestionMessage("q", "", "")).not.toContain("[The conversation so far:]");
     expect(sideQuestionMessage("q", "", "")).not.toContain("[Your turn still running");
