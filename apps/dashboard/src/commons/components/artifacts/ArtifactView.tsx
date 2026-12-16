@@ -93,7 +93,10 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     if (side !== kind && !laptop && chatState === "floating") setChatState("minimized");
   };
   const shares = useShares(agentId, path, version);
-  const chatCovers = useChatCovers({ frame: editing.frame, channel: editing.channel, started: editing.editable !== null, laid: `${chatShown} ${side}` });
+  const chatFoot = useChatCovers({ frame: editing.frame, channel: editing.channel, started: editing.editable !== null, laid: `${chatShown} ${side}` });
+  // On a phone the chat's field lies over the window's foot: the frame ends above it, or a page's last lines could
+  // not be scrolled out from under it. With a panel under the page it is the panel that ends there, and sees to it.
+  const underFrame = chatShown === "minimized" && side === null ? chatFoot.height : 0;
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
@@ -177,7 +180,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
       </div>
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
-        <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")}>
+        <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")} {...(underFrame > 0 ? { style: { paddingBottom: underFrame } } : {})} data-frame-room={underFrame}>
           {ready && src ? (
             <iframe
               ref={editing.frame}
@@ -197,7 +200,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
             <span className="loading loading-spinner loading-sm self-center" />
           )}
         </div>
-        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatCovers} /> : null}
+        {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatFoot.setHeight} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
         {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>

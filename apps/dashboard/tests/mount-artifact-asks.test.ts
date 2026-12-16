@@ -310,16 +310,20 @@ describe("Ask collects", () => {
 
 describe("on a phone the chat tells the page's frame how much of its foot it covers", () => {
   // happy-dom lays nothing out: the chat is as tall as given here, floating 300 and as its field 76, and the frame
-  // ends where the window does, 844 down, or higher by what is under it.
+  // ends where the window does, 844 down, or higher by what is under it: a panel, or the room left for the field.
   const covered = (posted: unknown[]) => (posted as { kind: string; bottom: number }[]).filter((message) => message.kind === "covered").map((message) => message.bottom);
   async function walked(width: number, frameEnds = 844) {
     dom.happyDOM.setViewport({ width, height: 844 });
     const element = (dom.window as unknown as { HTMLElement: { prototype: object }; HTMLIFrameElement: { prototype: { getBoundingClientRect: () => DOMRect } } });
     Object.defineProperty(element.HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return this.getAttribute("data-page-chat") === "floating" ? 300 : this.getAttribute("data-page-chat") === "minimized" ? 76 : 0; } });
     const measures = element.HTMLIFrameElement.prototype.getBoundingClientRect;
-    element.HTMLIFrameElement.prototype.getBoundingClientRect = () => ({ left: 0, right: width, width, top: 120, bottom: frameEnds, height: frameEnds - 120, x: 0, y: 120, toJSON: () => ({}) }) as DOMRect;
+    element.HTMLIFrameElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      const bottom = frameEnds - Number.parseFloat(this.parentElement?.style.paddingBottom || "0");
+      return { left: 0, right: width, width, top: 120, bottom, height: bottom - 120, x: 0, y: 120, toJSON: () => ({}) } as DOMRect;
+    };
     answer(AT_REST);
-    const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true };
+    const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true, room: [] as string[], side: "" };
+    const room = () => `${frame()?.parentElement?.getAttribute("data-frame-room")} ${frame()?.parentElement?.style.paddingBottom || "none"}`;
     const record = recordPosts(ANSWERS);
     try {
       await renderPage(FULL, async () => {
@@ -327,12 +331,24 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
         const page = await openEdit(record);
         await eventually(() => covered(page.posted).length > 0, 2_000, "the frame told");
         seen.floating = covered(page.posted);
+        seen.room.push(room());
         press("[data-page-chat-minimize]");
-        await eventually(() => dom.document.querySelector('[data-page-chat="minimized"]') !== null && covered(page.posted).length > seen.floating.length, 2_000, "told again, minimized");
+        // On a phone the field's height comes a moment after the field: the room left for it is the sign it has.
+        await eventually(() => dom.document.querySelector('[data-page-chat="minimized"]') !== null && covered(page.posted).length > seen.floating.length && (width >= 768 || room().startsWith("76")), 2_000, "told again, minimized");
         seen.minimized = covered(page.posted).slice(seen.floating.length);
+        seen.room.push(room());
+        // A panel under the page takes the foot from the frame: the room is the panel's to leave.
+        press("[data-share]");
+        await eventually(() => dom.document.querySelector("[data-artifact-side]") !== null, 2_000, "the panel");
+        seen.side = room();
+        press("[data-share]");
+        await eventually(() => dom.document.querySelector("[data-artifact-side]") === null, 2_000, "the panel gone");
+        seen.room.push(room());
+        const told = covered(page.posted).length;
         press("[data-page-chat-close]");
-        await eventually(() => dom.document.querySelector("[data-page-chat]") === null && covered(page.posted).at(-1) === 0, 2_000, "told the chat is gone");
-        seen.closed = covered(page.posted).slice(seen.floating.length + seen.minimized.length);
+        await eventually(() => dom.document.querySelector("[data-page-chat]") === null && covered(page.posted).length > told, 2_000, "told the chat is gone");
+        seen.closed = covered(page.posted).slice(told);
+        seen.room.push(room());
         seen.channels = (page.posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "covered").every((message) => message.nrArtifact === page.channel);
       });
     } finally {
@@ -344,12 +360,20 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
     return seen;
   }
 
-  test("floating it covers the frame's last 300px, as its field 76, closed none: each told to the frame's script on its channel", async () => {
+  test("floating it covers the frame's last 300px, closed none: each told to the frame's script on its channel", async () => {
     const seen = await walked(390);
     expect(seen.floating.at(-1)).toBe(300);
-    expect(seen.minimized.at(-1)).toBe(76);
     expect(seen.closed.at(-1)).toBe(0);
     expect(seen.channels).toBe(true);
+  });
+
+  test("as its field the chat covers nothing: the frame ends above it, by the field's height, so the page's end is scrolled into view", async () => {
+    const seen = await walked(390);
+    // Floating, the page stays under the panel; minimized, 76px are left for the field; with a panel under the page
+    // the frame keeps its height; closed, the frame has the window's foot again.
+    expect(seen.room).toEqual(["0 none", "76 76px", "76 76px", "0 none"]);
+    expect(seen.side).toBe("0 none");
+    expect(seen.minimized.at(-1)).toBe(0);
   });
 
   test("a frame that ends above the chat, with a panel under the page, is covered by less or by nothing", async () => {
@@ -362,6 +386,7 @@ describe("on a phone the chat tells the page's frame how much of its foot it cov
   test("from a tablet's width the chat is a card moved along the foot, not the foot itself: the frame is told of none", async () => {
     const seen = await walked(1280);
     expect([...new Set([...seen.floating, ...seen.minimized, ...seen.closed])]).toEqual([0]);
+    expect([...new Set([...seen.room, seen.side])]).toEqual(["0 none"]);
   });
 });
 
