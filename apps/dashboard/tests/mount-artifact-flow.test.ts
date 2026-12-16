@@ -171,7 +171,7 @@ describe("Open, beside the chat", () => {
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
     // An admin's: the folder the page is in, in its agent's Workspace.
-    expect(seen.folder).toBe("/dashboard/agents/nouva/workspace?path=artifacts%2Fpempek");
+    expect(seen.folder).toBe("/dashboard/agents/nouva/workspace?path=workspace%2Fprivate%2Fnouva%2Fartifacts%2Fpempek");
   });
 
   test("Open on a page's card makes it the conversation's page again: one let go of is the one meant once it is opened", async () => {

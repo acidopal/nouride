@@ -6,6 +6,7 @@
  * An admin's, as Files is: what agents keep in their folders is not for everyone who can open the dashboard.
  */
 
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { FilesBrowser } from "@/commons/components/files/FilesBrowser";
@@ -13,7 +14,7 @@ import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui
 import { FILL_PAGE } from "@/commons/components/ui/ScrollCard";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { isAdmin, useMe } from "@/commons/lib/session";
-import { agentFolder, WORKSPACE_FOLDERS } from "./lib/workspace";
+import { agentFolder, WORKSPACE_FOLDERS } from "@/commons/lib/files/workspace";
 import { FoldersCard } from "./components/FoldersCard";
 
 interface Props {
@@ -41,12 +42,19 @@ function WorkspaceFiles({ path, onOpen, agentId }: Props) {
 export default function AgentWorkspacePage({ agentId, path, onOpen }: Required<Props>) {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const name = status.data?.agents.find((agent) => agent.id === agentId)?.displayName;
+  // Arrived at a folder in it (an artifact's bar opens the artifact's), the files are what was asked for: brought into
+  // view at once, under the folders the agent works in, which stood alone in the window. Once, on the way in.
+  const files = useRef<HTMLDivElement>(null);
+  const arrivedAt = useRef(path);
+  useEffect(() => {
+    if (arrivedAt.current) files.current?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <div className="space-y-4">
       <FoldersCard agentId={agentId} {...(name ? { name } : {})} />
       <Card title="Workspace" description="This agent's own folder: what it made and keeps while it works. Other agents do not read it.">
         {/* Held to most of the window from a laptop up, so the list scrolls inside the card under the path that stays. */}
-        <div className="flex min-h-[22rem] flex-col lg:h-[calc(100dvh-22rem)]" data-workspace="agent">
+        <div ref={files} className="flex min-h-[22rem] flex-col lg:h-[calc(100dvh-22rem)]" data-workspace="agent">
           <WorkspaceFiles agentId={agentId} path={path} onOpen={onOpen} />
         </div>
       </Card>

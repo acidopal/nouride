@@ -103,5 +103,5 @@ test("the folder of the page is an admin's to open, as the Workspace is: a membe
     await eventually(() => dom.document.querySelector('[data-mode="edit"]') !== null, 3_000, "an operator's bar");
     seen.operator = dom.document.querySelector("[data-artifact-folder]")?.getAttribute("href") ?? "";
   });
-  expect(seen).toEqual({ admin: "/dashboard/agents/nouva/workspace?path=artifacts%2Fpempek", operator: "" });
+  expect(seen).toEqual({ admin: "/dashboard/agents/nouva/workspace?path=workspace%2Fprivate%2Fnouva%2Fartifacts%2Fpempek", operator: "" });
 });

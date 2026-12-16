@@ -15,9 +15,10 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, FolderOpen, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
+import { ArtifactFolder } from "./ArtifactFolder";
 import { besideValue, type ArtifactAt } from "./beside";
 
 const PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
@@ -48,21 +49,6 @@ export interface BarActions {
   folder?: boolean;
   /** The page loaded again as its file has it now; `off` is why it waits (words not saved). */
   reload: { onPress: () => void; off?: string };
-}
-
-/**
- * The artifact's folder in its agent's Workspace, where its pages, data and pictures are: an admin's, as the
- * Workspace is.
- */
-function Folder({ at, shown }: { at: ArtifactAt; shown?: boolean }) {
-  if (!shown) return null;
-  const folder = at.path.split("/").slice(0, -1).join("/");
-  const words = `Open its folder: ${folder}`;
-  return (
-    <Link to="/agents/$agentId/workspace" params={{ agentId: at.agentId }} search={{ path: folder }} className={ROUND} aria-label={words} title={words} data-artifact-folder>
-      <FolderOpen size={14} aria-hidden="true" />
-    </Link>
-  );
 }
 
 /** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
@@ -149,7 +135,7 @@ export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactA
       {actions.mode ? <Modes mode={actions.mode} /> : null}
       <Widths phone={actions.phone} setPhone={actions.setPhone} />
       <Panels sources={actions.sources} share={actions.share} />
-      <Folder at={at} shown={actions.folder} />
+      {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
       <Reload reload={actions.reload} />
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
@@ -207,7 +193,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
             {actions.mode ? <Modes mode={actions.mode} /> : null}
             <Widths phone={actions.phone} setPhone={actions.setPhone} />
             <Panels sources={actions.sources} share={actions.share} />
-            <Folder at={at} shown={actions.folder} />
+            {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
             <Reload reload={actions.reload} />
             {from ? (
               <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
@@ -222,7 +208,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
           {actions.mode ? <Modes mode={actions.mode} /> : null}
           <Panels sources={actions.sources} share={actions.share} icons />
-          <Folder at={at} shown={actions.folder} />
+          {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
           <Reload reload={actions.reload} />
         </div>
       )}
