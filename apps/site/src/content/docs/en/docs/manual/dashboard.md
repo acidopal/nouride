@@ -417,8 +417,9 @@ An artifact is a folder an agent writes in its own folder: `artifacts/<name>/ind
 other pages, scripts, libraries (`lib/`), pictures and data files (`data/`) sit beside it. Its page on the dashboard,
 `/dashboard/artifacts/<agent>/<path>`, shows it in a sandboxed frame, at a desktop's width or a phone's (390 px) by a
 switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, **Sources**, **Share**,
-reload, full screen and close. Reload loads the page again, its scripts from the start; in Edit it opens the page again
-as Preview draws it, and it waits while words of yours are not saved.
+its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and close. Reload
+loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and it waits
+while words of yours are not saved.
 
 **Preview** and **Edit** are two modes of the same page, and it opens in Preview. Someone who may only read has no
 Edit. Preview runs the page: its scripts run, and its links to other pages of its folder work.
@@ -497,7 +498,9 @@ An admin opens any `.html` in an agent's folder this way. Anyone else signed in 
 The link is `[dashboard] public_url` followed by `/s/artifacts/` and a code, and this same server answers it. No tunnel
 and no second server is started, and the agent is not asked to do anything. A guest sees the page under a thin band with
 its title and the day the link ends, with **Sources** to read where the artifact has them. There is no Edit and no chat
-for a guest. The guest's page still runs its scripts, and still loads only its own files.
+for a guest. The guest's page still runs its scripts, and still loads only its own files. A link with a password first
+shows a page asking for it, and a link that has ended or is not right shows a page saying so; neither says anything of
+the artifact.
 
 A link ends on its date, or at once on **Revoke**, which asks once. Either way the copy is removed (an ended link's
 copy at the next hourly clean-up at the latest). After a wrong password the next try on that link waits longer each

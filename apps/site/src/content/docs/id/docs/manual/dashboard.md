@@ -431,9 +431,10 @@ melihatnya.
 Artifact adalah folder yang ditulis agent di foldernya sendiri: `artifacts/<nama>/index.html` adalah halaman pertamanya,
 dan halaman lain, script, library (`lib/`), gambar, dan file data (`data/`) ada di sebelahnya. Halamannya di dashboard,
 `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame sandbox, selebar desktop atau ponsel (390 px) lewat satu
-tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**, muat
-ulang, layar penuh, dan tutup. Muat ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya
-lagi seperti digambar Preview, dan menunggu selama ada kata-katamu yang belum disimpan.
+tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**,
+folder-nya (untuk admin: Workspace agent itu, terbuka di folder artifact-nya), muat ulang, layar penuh, dan tutup. Muat
+ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya lagi seperti digambar Preview, dan
+menunggu selama ada kata-katamu yang belum disimpan.
 
 **Preview** dan **Edit** adalah dua mode dari halaman yang sama, dan halaman selalu terbuka di Preview. Yang cuma boleh
 membaca gak punya Edit. Preview menjalankan halamannya: script-nya jalan, dan link ke halaman lain di foldernya
@@ -521,7 +522,8 @@ Link-nya adalah `[dashboard] public_url` diikuti `/s/artifacts/` dan sebuah kode
 menjawabnya. Gak ada tunnel dan gak ada server kedua yang dijalankan, dan agent gak diminta melakukan apa pun. Tamu
 melihat halaman di bawah bar tipis dengan judulnya dan hari link itu berakhir, dengan **Sources** untuk dibaca kalau
 artifact-nya punya. Tamu gak punya Edit dan gak punya chat. Halaman tamu tetap menjalankan script-nya, dan tetap cuma
-memuat file miliknya sendiri.
+memuat file miliknya sendiri. Link dengan password lebih dulu menampilkan halaman yang memintanya, dan link yang sudah
+berakhir atau salah alamat menampilkan halaman yang bilang begitu; dua-duanya gak menyebut apa pun tentang artifact-nya.
 
 Link berakhir pada tanggalnya, atau langsung lewat **Revoke**, yang bertanya sekali. Dua-duanya menghapus salinannya
 (salinan link yang sudah berakhir paling lambat di pembersihan per jam berikutnya). Setelah password salah, percobaan
