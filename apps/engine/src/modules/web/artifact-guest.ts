@@ -20,7 +20,7 @@
  */
 
 import type { Context, Hono } from "hono";
-import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readBytesSync, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
+import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readFileBytes, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
 import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
 import { guestSources } from "./artifact-guest-sources.ts";
@@ -37,9 +37,16 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 const VISIT = /^([0-9a-z]{8,11})([A-Za-z0-9_-]{43})$/;
 const VISIT_MS = 12 * 60 * 60 * 1000;
 const VISIT_COOKIE = "nouride_visit";
-/** A password is checked for at most two guests at once, with this many more waiting: past that the answer is "busy". */
+/**
+ * A password is checked for at most two guests at once, with this many more waiting, and for one link two at a time:
+ * past either the answer is "busy". A link's own slow-down is waited out before a place is taken, so the guesses at
+ * one link keep nobody from another.
+ */
 const CHECKS_AT_ONCE = 2;
 const CHECKS_WAITING = 8;
+const CHECKS_A_LINK = 2;
+/** What the files being sent to guests may hold in memory together: past it a file answers "busy" until one is sent. */
+const HELD_MOST = 64 * 1024 * 1024;
 /** After a wrong password a link's next check waits, longer each time, up to this: slowed, never locked. */
 const SLOWEST_MS = 4000;
 const FORGET_MS = 10 * 60 * 1000;
@@ -66,10 +73,21 @@ export interface GuestDeps {
   verify?: (password: string, hash: string) => Promise<boolean>;
   /** How a slowed check waits: a test gives one that does not. */
   wait?: (ms: number) => Promise<void>;
+  /** What guests' files may hold at once, in bytes: a test gives a small one. */
+  heldMost?: number;
 }
 
-/** A link's copy as a folder: regular files only, read from the daemon's own data. */
-function copyFolder(dir: string): Folder {
+/** No room for one more file just now. */
+class Busy extends Error {
+  override name = "Busy";
+}
+const BUSY = () => new Response("Too many people are opening shared pages just now. Try again in a moment.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "5" } });
+
+/**
+ * A link's copy as a folder: regular files only, read from the daemon's own data. `take` is asked for a file's size
+ * before it is read, and throws `Busy` where there is no room for it.
+ */
+function copyFolder(dir: string, take?: (bytes: number) => void): Folder {
   return {
     read: async (parts, maxBytes): Promise<ReadOne> => {
       const path = join(dir, ...parts);
@@ -77,8 +95,86 @@ function copyFolder(dir: string): Folder {
       if (!stat) return { why: "missing" };
       if (stat.isDirectory) return { why: "not-a-file" };
       if (stat.size > maxBytes) return { why: "too-large" };
-      return { bytes: readBytesSync(path) };
+      take?.(stat.size);
+      return { bytes: await readFileBytes(path) };
     },
+  };
+}
+
+/** An answer whose body says when it has been sent or given up: until then its bytes are held. */
+function sentThen(answer: Response, done: () => void): Response {
+  if (!answer.body) {
+    done();
+    return answer;
+  }
+  const reader = answer.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(to) {
+      const { done: over, value } = await reader.read();
+      if (!over) return to.enqueue(value);
+      done();
+      to.close();
+    },
+    cancel(why) {
+      done();
+      return reader.cancel(why);
+    },
+  });
+  return new Response(body, { status: answer.status, headers: answer.headers });
+}
+
+type Checked = "right" | "wrong" | "busy";
+
+/**
+ * How a link's password is checked: after what the link's wrong answers have earned it in waiting, and `busy` where
+ * too many wait. The waiting is the link's own: it is done before a shared place is taken, and a link has few checks
+ * in hand.
+ */
+function passwordChecks(how: { now: () => number; verify: (password: string, hash: string) => Promise<boolean>; wait: (ms: number) => Promise<void> }): (row: ShareRow, password: string) => Promise<Checked> {
+  const { now, verify, wait } = how;
+  const wrongs = new Map<string, { count: number; at: number }>();
+  const inHand = new Map<string, number>();
+  let checking = 0;
+  let waiting = 0;
+  const queue: (() => void)[] = [];
+  /** The check itself, in one of the places all links share. */
+  const verified = async (row: ShareRow, password: string): Promise<Checked> => {
+    if (waiting >= CHECKS_AT_ONCE + CHECKS_WAITING) return "busy";
+    waiting++;
+    try {
+      while (checking >= CHECKS_AT_ONCE) await new Promise<void>((next) => queue.push(next));
+      checking++;
+      try {
+        const right = await verify(password, row.passwordHash ?? "");
+        if (right) wrongs.delete(row.id);
+        else {
+          if (wrongs.size >= 5000) wrongs.clear();
+          wrongs.set(row.id, { count: (wrongs.get(row.id)?.count ?? 0) + 1, at: now() });
+        }
+        return right ? "right" : "wrong";
+      } finally {
+        checking--;
+        queue.shift()?.();
+      }
+    } finally {
+      waiting--;
+    }
+  };
+  return async (row, password) => {
+    const mine = inHand.get(row.id) ?? 0;
+    if (mine >= CHECKS_A_LINK) return "busy";
+    inHand.set(row.id, mine + 1);
+    try {
+      const before = wrongs.get(row.id);
+      if (before && now() - before.at > FORGET_MS) wrongs.delete(row.id);
+      const earned = wrongs.get(row.id)?.count ?? 0;
+      if (earned > 0) await wait(Math.min(SLOWEST_MS, 250 * 2 ** (earned - 1)));
+      return await verified(row, password);
+    } finally {
+      const left = (inHand.get(row.id) ?? 1) - 1;
+      if (left > 0) inHand.set(row.id, left);
+      else inHand.delete(row.id);
+    }
   };
 }
 
@@ -118,37 +214,10 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     deps.shares.countOpened(row.id);
   };
 
-  const wrongs = new Map<string, { count: number; at: number }>();
-  let checking = 0;
-  let waiting = 0;
-  const queue: (() => void)[] = [];
-  /** A password checked, after what its link's wrong answers have earned it in waiting; `busy` where too many wait. */
-  const checked = async (row: ShareRow, password: string): Promise<"right" | "wrong" | "busy"> => {
-    if (waiting >= CHECKS_AT_ONCE + CHECKS_WAITING) return "busy";
-    waiting++;
-    try {
-      const before = wrongs.get(row.id);
-      if (before && now() - before.at > FORGET_MS) wrongs.delete(row.id);
-      const earned = wrongs.get(row.id)?.count ?? 0;
-      if (earned > 0) await wait(Math.min(SLOWEST_MS, 250 * 2 ** (earned - 1)));
-      while (checking >= CHECKS_AT_ONCE) await new Promise<void>((next) => queue.push(next));
-      checking++;
-      try {
-        const right = await verify(password, row.passwordHash ?? "");
-        if (right) wrongs.delete(row.id);
-        else {
-          if (wrongs.size >= 5000) wrongs.clear();
-          wrongs.set(row.id, { count: (wrongs.get(row.id)?.count ?? 0) + 1, at: now() });
-        }
-        return right ? "right" : "wrong";
-      } finally {
-        checking--;
-        queue.shift()?.();
-      }
-    } finally {
-      waiting--;
-    }
-  };
+  const checked = passwordChecks({ now, verify, wait });
+
+  let held = 0;
+  const heldMost = deps.heldMost ?? HELD_MOST;
 
   // A copy never changes, so its Sources are made once: kept for the links opened last, and made again after.
   const sourcesKept = new Map<string, { html: string; files: number } | null>();
@@ -193,7 +262,7 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     const here = `${GUEST_PATH}/${row.id}`;
     if (!row.passwordHash) return new Response(null, { status: 303, headers: { Location: here, "Cache-Control": "no-store" } });
     const answer = await checked(row, new URLSearchParams(body).get("password") ?? "");
-    if (answer === "busy") return new Response("Too many people are opening shared pages just now. Try again in a moment.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "5" } });
+    if (answer === "busy") return BUSY();
     if (answer === "wrong") {
       log.warn("a guest link's password was wrong");
       return asks(row.id, true, 403);
@@ -213,8 +282,30 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
     const dest = c.req.header("sec-fetch-dest");
     // Nothing of a copy is given to a tab: its page is the frame's, and a file opened alone is a download from here.
     if (!row || rest === null || !visitHolds(row, visit) || dest === "document") return gone();
-    const answer = await serveFile({ folder: copyFolder(deps.shares.copyDir(row.id)), how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), dest);
-    if (answer.status === 200 && (answer.headers.get("content-type") ?? "").startsWith("text/html")) count(row, visit);
-    return answer;
+    // A file is read whole and held until it is sent, on a route anybody with the link may ask as often as they like.
+    let took = 0;
+    const take = (bytes: number) => {
+      if (held + bytes > heldMost) throw new Busy();
+      held += bytes;
+      took += bytes;
+    };
+    const give = () => {
+      held -= took;
+      took = 0;
+    };
+    try {
+      const answer = await serveFile({ folder: copyFolder(deps.shares.copyDir(row.id), take), how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), dest);
+      if (answer.status === 200 && (answer.headers.get("content-type") ?? "").startsWith("text/html")) count(row, visit);
+      // What only asks for the headers is sent no body: nothing is held for it.
+      if (c.req.method === "HEAD") {
+        give();
+        return new Response(null, { status: answer.status, headers: answer.headers });
+      }
+      return sentThen(answer, give);
+    } catch (error) {
+      give();
+      if (error instanceof Busy) return BUSY();
+      throw error;
+    }
   });
 }

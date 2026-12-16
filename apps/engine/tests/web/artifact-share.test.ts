@@ -386,6 +386,38 @@ describe("a guest opens a link", () => {
     expect((await it.open(`${visit}planted.txt`)).status).toBe(404);
   });
 
+  test("the files being sent to guests hold so much together and no more: past it a file is busy until one is sent or given up", async () => {
+    const it = setup({ heldMost: PAGE.length + 20 });
+    const id = await it.made();
+    const frame = it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text());
+    const visit = frame.replace(/index\.html$/, "");
+    const ask = (file: string, method = "GET") => it.guest.request(`http://box.example.com${visit}${file}`, { method, headers: { "sec-fetch-dest": file.endsWith(".html") ? "iframe" : "empty" } });
+    // The page and a script are read and not yet sent: there is no room for a third file.
+    const [page, script] = [await ask("index.html"), await ask("lib/app.js")];
+    expect([page.status, script.status]).toEqual([200, 200]);
+    const busy = await ask("lib/site.css");
+    expect(busy.status).toBe(503);
+    expect(busy.headers.get("retry-after")).toBe("5");
+    expect(busy.headers.get("cache-control")).toBe("no-store");
+    expect(await busy.text()).toBe("Too many people are opening shared pages just now. Try again in a moment.");
+    // Sent: its room is free again.
+    expect(await page.text()).toContain("Fresh bread");
+    const styles = await ask("lib/site.css");
+    expect(styles.status).toBe(200);
+    expect((await ask("index.html")).status).toBe(503);
+    // Given up by the guest: free too.
+    await script.body!.cancel();
+    await styles.body!.cancel();
+    const again = await ask("index.html");
+    expect(again.status).toBe(200);
+    await again.body!.cancel();
+    // What asks only for the headers is sent no body and holds nothing, however often it asks.
+    for (let asked = 0; asked < 5; asked++) expect((await ask("index.html", "HEAD")).status).toBe(200);
+    const last = await ask("index.html");
+    expect(last.status).toBe(200);
+    expect(await last.text()).toContain("Fresh bread");
+  });
+
   test("a visit holds only as it was signed, for its own link, until its end", async () => {
     const it = setup();
     const [one, two] = [await it.made(), await it.made()];
@@ -642,43 +674,80 @@ describe("a link with a password", () => {
     expect(it.waited).toHaveLength(before);
   });
 
-  test("checked for two guests at once with eight more waiting: past that the answer is busy, with no check", async () => {
-    const it = setup();
-    const id = await it.made({ password: "bread-and-butter" });
-    const held: (() => void)[] = [];
-    let checks = 0;
+  /** A guest's server whose checks are held until the test lets each go, and whose slowed checks wait the same way. */
+  const heldChecks = (it: ReturnType<typeof setup>) => {
+    const seen = { checks: 0, held: [] as (() => void)[], slowed: [] as (() => void)[] };
     const slow = new Hono();
     mountArtifactGuest(slow, {
       shares: it.shares,
       publicUrl: () => PUBLIC,
       agentThere: () => true,
       now: () => clock,
-      verify: async () => {
-        checks++;
-        await new Promise<void>((done) => held.push(done));
-        return false;
+      verify: async (password) => {
+        seen.checks++;
+        if (password === "at-once") return false;
+        await new Promise<void>((done) => seen.held.push(done));
+        return password === "bread-and-butter";
       },
-      wait: async () => {},
+      wait: () => new Promise<void>((done) => seen.slowed.push(done)),
     });
-    const give = () => slow.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=x" });
-    const first = Array.from({ length: 10 }, give);
-    await eventually(() => held.length === 2, 4_000, "two checks in hand");
-    const eleventh = await give();
+    const give = (id: string, password = "x") => slow.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ password }).toString() });
+    return { seen, give };
+  };
+
+  test("checked for two guests at once with eight more waiting, whatever their links: past that the answer is busy, with no check", async () => {
+    const it = setup();
+    const links: string[] = [];
+    for (let made = 0; made < 6; made++) links.push(await it.made({ password: "bread-and-butter" }));
+    const { seen, give } = heldChecks(it);
+    const first = links.slice(0, 5).flatMap((id) => [give(id), give(id)]);
+    await eventually(() => seen.held.length === 2, 4_000, "two checks in hand");
+    const eleventh = await give(links[5]!);
     expect(eleventh.status).toBe(503);
     expect(eleventh.headers.get("retry-after")).toBe("5");
     expect(eleventh.headers.get("set-cookie")).toBeNull();
-    expect(checks).toBe(2);
+    expect(seen.checks).toBe(2);
     for (let answered = 0; answered < 10; answered++) {
-      await eventually(() => held.length > 0, 4_000, "the next check in hand");
-      held.shift()!();
+      await eventually(() => seen.held.length > 0, 4_000, "the next check in hand");
+      seen.held.shift()!();
     }
     expect((await Promise.all(first)).map((one) => one.status)).toEqual(Array(10).fill(403));
-    expect(checks).toBe(10);
+    expect(seen.checks).toBe(10);
     // With the ten answered there is room again.
-    const after = give();
-    await eventually(() => held.length > 0, 4_000, "a check in hand again");
-    held.shift()!();
+    const after = give(links[5]!);
+    await eventually(() => seen.held.length > 0, 4_000, "a check in hand again");
+    seen.held.shift()!();
     expect((await after).status).toBe(403);
+  });
+
+  test("one link has two checks in hand at most, and its guesses waiting out their slow-down keep nobody from another link", async () => {
+    const it = setup();
+    const [guessed, other] = [await it.made({ password: "bread-and-butter" }), await it.made({ password: "bread-and-butter" })];
+    const { seen, give } = heldChecks(it);
+    // One wrong answer, and the link's next checks wait.
+    expect((await give(guessed, "at-once")).status).toBe(403);
+    const guesses = [give(guessed), give(guessed)];
+    await eventually(() => seen.slowed.length === 2, 4_000, "two guesses waiting out the link's slow-down");
+    const third = await give(guessed, "bread-and-butter");
+    expect(third.status).toBe(503);
+    expect(third.headers.get("retry-after")).toBe("5");
+    expect(seen.checks).toBe(1);
+    // The two that wait hold no place a check is made in: two guests of another link are checked meanwhile.
+    const guests = [give(other, "bread-and-butter"), give(other, "bread-and-butter")];
+    await eventually(() => seen.held.length === 2, 4_000, "another link's two checks in hand");
+    for (const done of seen.held.splice(0)) done();
+    expect((await Promise.all(guests)).map((one) => one.status)).toEqual([303, 303]);
+    // The slow-down over, the guesses are checked in their turn, and the link has room again.
+    for (const done of seen.slowed.splice(0)) done();
+    await eventually(() => seen.held.length === 2, 4_000, "the two guesses in hand");
+    for (const done of seen.held.splice(0)) done();
+    expect((await Promise.all(guesses)).map((one) => one.status)).toEqual([403, 403]);
+    const right = give(guessed, "bread-and-butter");
+    await eventually(() => seen.slowed.length === 1, 4_000, "the next check waiting");
+    seen.slowed.shift()!();
+    await eventually(() => seen.held.length === 1, 4_000, "the next check in hand");
+    seen.held.shift()!();
+    expect((await right).status).toBe(303);
   });
 
   test("a browser sends the password's own form with no origin it can name, and the right password still opens the page", async () => {
