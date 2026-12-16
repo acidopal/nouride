@@ -391,7 +391,8 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
         seen.room.push(room());
         const told = covered(page.posted).length;
         press("[data-page-chat-close]");
-        await eventually(() => dom.document.querySelector("[data-page-chat]") === null && covered(page.posted).length > told, 2_000, "told the chat is gone");
+        // A measure of the panel's going may land after the count: the wait is for the chat's going itself.
+        await eventually(() => dom.document.querySelector("[data-page-chat]") === null && covered(page.posted).slice(told).at(-1) === 0, 2_000, "told the chat is gone");
         seen.closed = covered(page.posted).slice(told);
         seen.room.push(room());
         seen.channels = (page.posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "covered").every((message) => message.nrArtifact === page.channel);
