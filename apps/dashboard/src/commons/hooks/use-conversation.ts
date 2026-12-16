@@ -52,6 +52,19 @@ const HIDDEN_MS = 30_000;
  */
 const START_GRACE_MS = 30_000;
 
+/**
+ * Whether a message sent at `since` has waited its grace out with nothing started on it.
+ *
+ * A side question being answered is something started, though no turn says so: its answer is recorded as a turn only
+ * when it is written, up to a minute after it was asked. While the daemon says one is in flight (`aside`) the wait
+ * starts over, so the page said "no agent started" half a minute into an answer that then came, and kept saying it
+ * beside the answer. Once it is no longer in flight the wait runs again: an answer that never becomes a turn is said.
+ */
+function waitedOut(since: { current: number }, turn: LiveTurn | null, aside: boolean): boolean {
+  if (aside) since.current = Date.now();
+  return turn?.status !== "running" && Date.now() - since.current > START_GRACE_MS;
+}
+
 /** No turns, the same list every time: a new one each draw would be read as a change. */
 const NO_TURNS: ChatTurn[] = [];
 /** Nothing running here or elsewhere: what a conversation holds before its first live read. */
@@ -492,11 +505,7 @@ export function useConversation(input: {
         }
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin.
-        if (
-          pendingRef.current &&
-          turn?.status !== "running" &&
-          Date.now() - pendingSince.current > START_GRACE_MS
-        ) {
+        if (pendingRef.current && waitedOut(pendingSince, turn, here.aside === true)) {
           setPending(null);
           setStartError(
             new Error(

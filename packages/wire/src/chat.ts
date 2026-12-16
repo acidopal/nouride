@@ -355,6 +355,12 @@ export interface RunningHere {
   elsewhere?: number;
   /** While a turn runs: the newest turn that ended after it began (a command's or a side question's answer), read from the transcript. */
   newer?: string;
+  /**
+   * A side question (`/btw`) is being answered in this conversation now. Its answer is a turn only once it is written,
+   * up to a minute later: a page that waits for its message to start a turn waits on while this is said. Absent
+   * otherwise, and in a room's read.
+   */
+  aside?: true;
 }
 
 export type WaitState = "working" | "needs you" | "done" | "failed";
