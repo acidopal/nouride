@@ -497,6 +497,25 @@ describe("an agent's History", () => {
   });
 });
 
+describe("an agent's History, the conversation open now picked", () => {
+  test("puts the list away, as picking another does", async () => {
+    const sessions = [{ id: "ses_1", agentId: "nouva", chatId: "web-1", gatewayId: "web:dashboard", updatedAt: NOW - 1_000, title: "is the disk full?" }];
+    answer({ ...list, "/sessions?agent=nouva": { status: 200, body: { sessions, total: 1 } } });
+    const seen = { open: false, after: true };
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => host.querySelector(`button[aria-label="Nouva's conversations"]`) !== null, 3_000, "History");
+      (host.querySelector(`button[aria-label="Nouva's conversations"]`) as HTMLElement).click();
+      const panel = () => dom.document.body.querySelector(`[data-drawer][aria-label="Nouva's conversations"]`);
+      await eventually(() => (panel()?.textContent ?? "").includes("is the disk full?"), 3_000, "the History");
+      seen.open = panel()!.hasAttribute("data-open");
+      (panel()!.querySelector('a[aria-current="page"]') as unknown as HTMLElement).click();
+      await eventually(() => !panel()?.hasAttribute("data-open"), 2_000, "the list put away");
+      seen.after = panel()?.hasAttribute("data-open") ?? false;
+    });
+    expect(seen).toEqual({ open: true, after: false });
+  });
+});
+
 describe("New room, from the list's +", () => {
   // The agents were a column of ticks with a headline each, read whole to pick two. They are chips now, picked from a
   // dropdown, so the dialog holds only the ones picked; the room is made with them, in the order they were picked.
