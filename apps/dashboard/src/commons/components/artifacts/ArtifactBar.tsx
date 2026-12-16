@@ -1,6 +1,7 @@
 /**
  * An artifact's bar, thin, over the page: its name, and what a person does with it, in one order: Preview and Edit (two
- * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, then Full screen and Close. Full screen:
+ * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then
+ * Full screen and Close. Full screen:
  * "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
  * the button that opens it again (`PageChat`). On a phone the modes, Sources and Share stand in a row of their own under
  * the name, and the width switch is not drawn: the window is the phone's width. Sources and Share are drawn only where
@@ -14,7 +15,7 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, FolderOpen, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { besideValue, type ArtifactAt } from "./beside";
@@ -43,8 +44,25 @@ export interface BarActions {
   sources?: { count: number; open: boolean; onPress: () => void };
   /** Share's panel button, saying how it stands by its links that open: "Share", "Shared · 2". */
   share?: { live: number; open: boolean; onPress: () => void };
+  /** Its folder in the agent's Workspace: an admin's. */
+  folder?: boolean;
   /** The page loaded again as its file has it now; `off` is why it waits (words not saved). */
   reload: { onPress: () => void; off?: string };
+}
+
+/**
+ * The artifact's folder in its agent's Workspace, where its pages, data and pictures are: an admin's, as the
+ * Workspace is.
+ */
+function Folder({ at, shown }: { at: ArtifactAt; shown?: boolean }) {
+  if (!shown) return null;
+  const folder = at.path.split("/").slice(0, -1).join("/");
+  const words = `Open its folder: ${folder}`;
+  return (
+    <Link to="/agents/$agentId/workspace" params={{ agentId: at.agentId }} search={{ path: folder }} className={ROUND} aria-label={words} title={words} data-artifact-folder>
+      <FolderOpen size={14} aria-hidden="true" />
+    </Link>
+  );
 }
 
 /** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
@@ -131,6 +149,7 @@ export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactA
       {actions.mode ? <Modes mode={actions.mode} /> : null}
       <Widths phone={actions.phone} setPhone={actions.setPhone} />
       <Panels sources={actions.sources} share={actions.share} />
+      <Folder at={at} shown={actions.folder} />
       <Reload reload={actions.reload} />
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
@@ -188,6 +207,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
             {actions.mode ? <Modes mode={actions.mode} /> : null}
             <Widths phone={actions.phone} setPhone={actions.setPhone} />
             <Panels sources={actions.sources} share={actions.share} />
+            <Folder at={at} shown={actions.folder} />
             <Reload reload={actions.reload} />
             {from ? (
               <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
@@ -202,6 +222,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
           {actions.mode ? <Modes mode={actions.mode} /> : null}
           <Panels sources={actions.sources} share={actions.share} icons />
+          <Folder at={at} shown={actions.folder} />
           <Reload reload={actions.reload} />
         </div>
       )}

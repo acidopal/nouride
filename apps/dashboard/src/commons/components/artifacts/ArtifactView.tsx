@@ -19,7 +19,7 @@ import { SearchCheck } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
 import { useChatAsks } from "@/commons/lib/chat-draft";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useToast } from "@/commons/components/ui/toast";
 import { cn } from "@/commons/lib/utils";
@@ -106,8 +106,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const waits = working ? `${who} is still working on this page: Edit opens when it is done.` : undefined;
 
   const actions: BarActions = {
-    phone,
-    setPhone,
+    phone, setPhone, folder: isAdmin(me.data ?? null),
     // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
     ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => toSide("sources") } } : {}),
     // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.

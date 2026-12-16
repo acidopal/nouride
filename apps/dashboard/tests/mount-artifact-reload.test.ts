@@ -1,11 +1,11 @@
 /**
  * The bar's Reload (`ArtifactBar.tsx`, `ArtifactView.tsx`). In Preview the page is loaded again from a new address, so
  * its scripts run again from the start; in Edit it is opened again through Preview, as after the agent's change; with
- * words not saved it waits, saying why, since a load would drop them.
+ * words not saved it waits, saying why, since a load would drop them. Beside it, its folder, for an admin.
  */
 
 import { beforeEach, expect, test } from "bun:test";
-import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness, viewsAsked, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -89,3 +89,19 @@ test("in Edit, Reload opens the page again through Preview; with words not saved
   expect(seen.again.channel).not.toBe(seen.first);
   expect(seen.after).toBe("edit");
 }, 20_000);
+
+test("the folder of the page is an admin's to open, as the Workspace is: a member who only works with agents has none", async () => {
+  const me = WIRE["/auth/me"] as { user: Record<string, unknown> } & Record<string, unknown>;
+  const seen = { admin: "", operator: "?" };
+  answer(AT_REST);
+  await renderPage(FULL, async () => {
+    await eventually(() => reload() !== null && dom.document.querySelector("[data-artifact-folder]") !== null, 3_000, "the bar, with the folder");
+    seen.admin = dom.document.querySelector("[data-artifact-folder]")!.getAttribute("href") ?? "";
+  });
+  answer({ ...AT_REST, "/auth/me": ok({ ...me, role: "operator", user: { ...me.user, role: "operator" } }) });
+  await renderPage(FULL, async () => {
+    await eventually(() => dom.document.querySelector('[data-mode="edit"]') !== null, 3_000, "an operator's bar");
+    seen.operator = dom.document.querySelector("[data-artifact-folder]")?.getAttribute("href") ?? "";
+  });
+  expect(seen).toEqual({ admin: "/dashboard/agents/nouva/workspace?path=artifacts%2Fpempek", operator: "" });
+});

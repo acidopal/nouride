@@ -153,7 +153,7 @@ describe("the picture its skill drew of the page", () => {
 describe("Open, beside the chat", () => {
   test("from a laptop's width: beside the conversation, the list of chats put away, with its bar; opened to be looked at", async () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
-    const seen = { at: "", list: true, bar: [] as string[], frame: "", full: "" };
+    const seen = { at: "", list: true, bar: [] as string[], frame: "", full: "", folder: "" };
     await renderPage("/chat/ses_1", async (_host, app) => {
       await eventually(() => card() !== null, 3_000, "the card");
       press(card()!, "[data-artifact-open]");
@@ -164,11 +164,14 @@ describe("Open, beside the chat", () => {
       // Looked at first: the page as it is, running, in Preview.
       seen.frame = frame()!.getAttribute("data-artifact-frame") ?? "";
       seen.full = view()!.querySelector("[data-full-screen]")?.getAttribute("href") ?? "";
+      seen.folder = view()!.querySelector("[data-artifact-folder]")?.getAttribute("href") ?? "";
     });
     expect(seen.at).toBe("/chat/ses_1 nouva/artifacts/pempek/index.html");
-    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Reload the artifact", "Full screen", "Close"]);
+    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Open its folder: artifacts/pempek", "Reload the artifact", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
+    // An admin's: the folder the page is in, in its agent's Workspace.
+    expect(seen.folder).toBe("/dashboard/agents/nouva/workspace?path=artifacts%2Fpempek");
   });
 
   test("Open on a page's card makes it the conversation's page again: one let go of is the one meant once it is opened", async () => {
