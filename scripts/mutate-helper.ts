@@ -70,6 +70,13 @@ const MUTANTS: Mutant[] = [
   { name: "put-under-make-unmakes-any", file: "src/put_under.rs", edits: [["        if new {\n            made.push(Made {", "        if new || !new {\n            made.push(Made {"]] },
   { name: "put-under-make-umask", file: "src/put_under.rs", edits: [["    unsafe { libc::umask(0) };\n", ""]] },
   { name: "put-under-make-mode", file: "src/put_under.rs", edits: [["    let mode = (ask.mode | ((ask.mode & 0o444) >> 2)) & 0o777;", "    let mode = 0o777;"]] },
+  { name: "put-under-make-mode-usable", file: "src/put_under.rs", edits: [off("    if ask.mode & 0o600 != 0o600 {")] },
+  {
+    name: "put-under-make-unmakes-others",
+    file: "src/put_under.rs",
+    edits: [["            .map(|st| st.st_ino == folder.ino && fsafe::is_dir(&st) && st.st_uid == me)", "            .map(|st| st.st_ino == folder.ino && fsafe::is_dir(&st))"]],
+    lives: "only another user's folder put at the name between two calls of one process tells it, which no test can time",
+  },
   { name: "put-under-make-group", file: "src/put_under.rs", edits: [["            fsafe::check(unsafe { libc::fchown(below.as_raw_fd(), u32::MAX, gid) })?;", "            let _ = gid;"]] },
   // `put --under --if-sha256`: a save replaces only the file that was read (`put_under.rs`).
   { name: "put-if-sha256-skipped", file: "src/put_under.rs", edits: [["        .and_then(|()| still(dir.as_raw_fd(), &name, ask.if_sha256))\n", ""]] },

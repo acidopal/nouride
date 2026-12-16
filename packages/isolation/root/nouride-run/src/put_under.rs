@@ -205,11 +205,13 @@ struct Made {
     ino: libc::ino_t,
 }
 
-/// The folders this call made, taken away deepest first: only one still the folder made, and only while it is empty.
+/// The folders this call made, taken away deepest first: only one still the folder made, the writer's own, and only
+/// while it is empty. Another user's folder at the name is never this call's, whatever number the disk gave it.
 fn unmake(made: &[Made]) {
+    let me = unsafe { libc::geteuid() };
     for folder in made.iter().rev() {
         let same = fsafe::stat_at(folder.parent.as_raw_fd(), folder.name.as_bytes())
-            .map(|st| st.st_ino == folder.ino && fsafe::is_dir(&st))
+            .map(|st| st.st_ino == folder.ino && fsafe::is_dir(&st) && st.st_uid == me)
             .unwrap_or(false);
         if same {
             unsafe { libc::unlinkat(folder.parent.as_raw_fd(), folder.name.as_ptr(), libc::AT_REMOVEDIR) };
@@ -231,6 +233,10 @@ fn make_down(dir: OwnedFd, ask: &Under, gid: Option<libc::gid_t>, made: &mut Vec
     }
     if parts.len() > MAKE_DEPTH {
         return Err(invalid("more folders deep than an upload goes"));
+    }
+    // A folder made with a mode its own writer cannot read or write could not be gone into, and would stay behind.
+    if ask.mode & 0o600 != 0o600 {
+        return Err(invalid("with folders to make, a mode its owner reads and writes with"));
     }
     // The mode as asked, whatever the caller's umask: in `shared/` a folder the group cannot write is one no agent can
     // put a file in.
@@ -256,18 +262,20 @@ fn make_down(dir: OwnedFd, ask: &Under, gid: Option<libc::gid_t>, made: &mut Vec
             Err(err) => return Err(err.into()),
         };
         let st = fstat(below.as_raw_fd())?;
+        if !fsafe::is_dir(&st) || st.st_uid != me {
+            return Err(Refused::Blocked);
+        }
+        // Counted as made only once it is seen to be the writer's own: a folder another user put at the name between
+        // the two calls above is theirs, and is not this call's to take away.
         if new {
             made.push(Made {
                 parent: dir,
                 name,
                 ino: st.st_ino,
             });
-        }
-        if !fsafe::is_dir(&st) || st.st_uid != me {
-            return Err(Refused::Blocked);
-        }
-        if let (true, Some(gid)) = (new, gid) {
-            fsafe::check(unsafe { libc::fchown(below.as_raw_fd(), u32::MAX, gid) })?;
+            if let Some(gid) = gid {
+                fsafe::check(unsafe { libc::fchown(below.as_raw_fd(), u32::MAX, gid) })?;
+            }
         }
         dir = below;
     }

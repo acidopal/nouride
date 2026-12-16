@@ -286,6 +286,15 @@ fn a_folder_uploaded_lands_in_folders_made_one_below_the_other() {
     );
     assert_eq!(mode_of(&tree.at("shared/mine")) & 0o777, 0o700);
     assert_eq!(mode_of(&tree.at("shared/mine/d.txt")), 0o600);
+    // A mode its own writer could not go into a folder with makes none: made, it would stay behind with no file in it.
+    for mode in ["0", "200", "400", "044"] {
+        assert_eq!(
+            put(&tree, "shared", "e.txt", &["--make", "shut", "--mode", mode], b"x"),
+            1,
+            "{mode}"
+        );
+        assert!(!tree.at("shared/shut").exists(), "{mode}");
+    }
     // A name there in a folder there is not replaced without asking, as in the folder dropped on.
     assert_eq!(put(&tree, "shared", "a.txt", &["--make", "top/mid/low"], b"new"), 17);
     assert_eq!(fs::read(tree.at("shared/top/mid/low/a.txt")).unwrap(), b"one");
