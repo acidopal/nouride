@@ -135,7 +135,9 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     const ends = await page.frame.locator("[data-nr-bar] button").evaluateAll((list) => list.map((one) => one.getBoundingClientRect().right));
     expect(ends[2]).toBeGreaterThan(ends[1]!);
     await page.frame.locator("[data-nr-close]").click();
-    expect([await page.count("outline"), await page.count("bar")]).toEqual([0, 0]);
+    // Nothing is held any more. The browser may at once say the pointer is over what stood under the button, which
+    // is picked as any element under a pointer is: an outline that follows, never the held one.
+    expect(await page.frame.locator('[data-nr-close], [data-nr-outline="held"]').count()).toBe(0);
     await page.frame.locator("#plain").hover();
     expect(await tag()).toBe("div");
     expect(await page.frame.locator("[data-nr-close]").count()).toBe(0);
