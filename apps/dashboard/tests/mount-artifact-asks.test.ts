@@ -268,6 +268,31 @@ describe("Ask collects", () => {
   });
 });
 
+describe("the chat and the panel under the page share a phone's foot", () => {
+  const shareOpened = async (width: number) => {
+    dom.happyDOM.setViewport({ width, height: 844 });
+    answer(AT_REST);
+    const seen = { before: "", after: "", side: false };
+    await renderPage(FULL, async (host) => {
+      await chatDrawn();
+      seen.before = panel()!.getAttribute("data-page-chat")!;
+      (host.querySelector("[data-share]") as HTMLButtonElement).click();
+      await eventually(() => host.querySelector("[data-artifact-side]") !== null, 3_000, "the panel");
+      seen.side = host.querySelector("[data-artifact-side]") !== null;
+      seen.after = dom.document.querySelector("[data-page-chat]")?.getAttribute("data-page-chat") ?? "gone";
+    });
+    return seen;
+  };
+
+  test("on a phone, Share opened puts the floating chat away to its field: the panel under the page is not behind it", async () => {
+    expect(await shareOpened(390)).toEqual({ before: "floating", after: "minimized", side: true });
+  });
+
+  test("from a laptop's width the panel is beside the page, and the chat stays as it was", async () => {
+    expect(await shareOpened(1280)).toEqual({ before: "floating", after: "floating", side: true });
+  });
+});
+
 describe("Preview and Edit are two loads of the frame", () => {
   test("Edit asks Preview what it shows, and opens the page Preview is on as it shows it; saving goes to that page", async () => {
     answer(AT_REST);

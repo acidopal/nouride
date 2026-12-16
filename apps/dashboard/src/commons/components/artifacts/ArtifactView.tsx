@@ -29,6 +29,7 @@ import { EditBar } from "./EditBar";
 import { PageChat } from "./PageChat";
 import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
+import { useLaptop } from "@/commons/hooks/use-wide";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
@@ -66,6 +67,12 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const sources = useSources(agentId, path, version);
   /** The one panel beside the page: one of its kinds at a time, or none. */
   const [side, setSide] = useState<"sources" | "share" | null>(null);
+  const laptop = useLaptop();
+  // Below a laptop's width the panel stands under the page, where the chat floats: the chat goes to its field for it.
+  const toSide = (kind: "sources" | "share") => {
+    setSide(side === kind ? null : kind);
+    if (side !== kind && !laptop && chatState === "floating") setChatState("minimized");
+  };
   const shares = useShares(agentId, path, version);
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
@@ -94,9 +101,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     phone,
     setPhone,
     // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
-    ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => setSide(side === "sources" ? null : "sources") } } : {}),
+    ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => toSide("sources") } } : {}),
     // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.
-    share: { label: shares.live > 0 ? `Shared · ${shares.live}` : "Share", open: side === "share", onPress: () => setSide(side === "share" ? null : "share") },
+    share: { label: shares.live > 0 ? `Shared · ${shares.live}` : "Share", open: side === "share", onPress: () => toSide("share") },
     ...(writer
       ? {
           mode: {
