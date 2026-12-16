@@ -22,7 +22,9 @@ const FILES = 50;
 const CALCULATIONS = 200;
 
 const size = (bytes: number): string => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(bytes < 10_240 ? 1 : 0)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const count = (n: number, one: string, many: string): string => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+/** Words cut to a length say they were cut: half a figure reads as another figure. */
+const cut = (words: string, most: number): string => ([...words].length > most ? `${text(words, most - 1)}…` : text(words, most));
 
 async function tableOf(folder: Folder, path: string): Promise<string> {
   const read = await folder.read(path.split("/"), Math.min(TABLE_MAX, FILE_MAX));
@@ -30,8 +32,8 @@ async function tableOf(folder: Folder, path: string): Promise<string> {
   const words = new TextDecoder("utf-8", { fatal: false }).decode(read.bytes);
   const table = /\.csv$/i.test(path) ? csvTable(words) : jsonTable(words);
   if ("problem" in table) return `<p class="note">${text(table.problem, 200)}</p>`;
-  const head = table.columns.slice(0, COLUMNS).map((one) => `<th>${text(one, 60)}</th>`).join("");
-  const rows = table.rows.slice(0, ROWS).map((row) => `<tr>${row.slice(0, COLUMNS).map((cell) => `<td>${text(cell, 80)}</td>`).join("")}</tr>`).join("");
+  const head = table.columns.slice(0, COLUMNS).map((one) => `<th>${cut(one, 60)}</th>`).join("");
+  const rows = table.rows.slice(0, ROWS).map((row) => `<tr>${row.slice(0, COLUMNS).map((cell) => `<td>${cut(cell, 80)}</td>`).join("")}</tr>`).join("");
   const shown = Math.min(ROWS, table.rows.length);
   const said = shown < table.rows.length ? `The first ${shown} of ${count(table.rows.length, "row", "rows")}.` : `${count(table.rows.length, "row", "rows")}.`;
   return `<div class="table"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div><p class="note">${said}</p>`;
@@ -49,7 +51,7 @@ export async function guestSources(folder: Folder, sizeOf: (path: string) => num
   }
   const calculations = sources.calculations.slice(0, CALCULATIONS).map((one) => {
     const from = [one.from ? `From ${one.from}` : "", one.uses?.length ? `Uses ${one.uses.join(", ")}` : "", one.rows !== undefined ? count(one.rows, "row", "rows") : ""].filter(Boolean).join(" · ");
-    return `<details><summary><b>${text(one.name, 120)}</b><span>${text(one.result, 80)}</span></summary>${from ? `<p class="note">${text(from, 300)}</p>` : ""}<pre>${text(one.how, 2000, true)}</pre></details>`;
+    return `<details><summary><b>${cut(one.name, 120)}</b><span>${cut(one.result, 400)}</span></summary>${from ? `<p class="note">${text(from, 300)}</p>` : ""}<pre>${text(one.how, 2000, true)}</pre></details>`;
   });
   const more = (shown: number, all: number, what: string) => (all > shown ? `<p class="note">And ${all - shown} more ${what}.</p>` : "");
   const html = [

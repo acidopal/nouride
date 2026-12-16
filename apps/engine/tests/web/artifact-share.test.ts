@@ -456,6 +456,20 @@ describe("a guest reads the sources, and writes nothing", () => {
     expect(answer.headers.get("content-security-policy")).toContain("script-src 'none'");
   });
 
+  test("a figure is shown whole, and words past their length end in a mark that says they were cut", async () => {
+    // Read on a guest's page: "Nov $25,96" where the artifact said "$25,966", cut with nothing to say so.
+    const it = setup();
+    const months = "Jun $18,555 / Jul $20,270 / Aug $22,304 / Sep $21,890 / Oct $24,985 / Nov $25,966";
+    writeFileSync(join(folder, "data/orders.csv"), `item,total\n${"w".repeat(90)},1\n`);
+    writeFileSync(join(folder, "sources.json"), JSON.stringify({ files: [{ path: "data/orders.csv", rows: 6018, columns: ["item", "total"] }], calculations: [{ id: "m", name: "Revenue per month", from: "data/orders.csv", rows: 6018, result: months, how: "x" }, { id: "long", name: "Long", uses: ["m"], result: "9".repeat(500), how: "x" }] }));
+    const shown = panel(await (await it.open(`${GUEST_PATH}/${await it.made()}`)).text());
+    expect(shown).toContain(`<span>${months}</span>`);
+    expect(shown).toContain(`<span>${"9".repeat(399)}…</span>`);
+    expect(shown).toContain(`<td>${"w".repeat(79)}…</td>`);
+    expect(shown).toContain("<span>6,018 rows · 2 columns · ");
+    expect(shown).toContain("From data/orders.csv · 6,018 rows");
+  });
+
   test("an artifact that names no sources has no Sources; one whose file is wrong has it, with what is wrong", async () => {
     const it = setup();
     const none = await it.made();
