@@ -34,15 +34,26 @@
  * Everything it draws carries `data-nr-ui`: a pointer over it, or a press on it, is the script's and never picks
  * another element. The bar's top edge is padding, not a gap, so the pointer reaches it from the element it belongs to
  * without crossing another one.
+ *
+ * None of it is in the page's own tree. It is drawn in a closed shadow root on one element of the script's (`layer`),
+ * shown as a popover: the page's styles do not reach into the root, so a rule on every `button` or `div` restyles
+ * nothing of the bar, and a popover is drawn in the browser's top layer, over the whole page whatever `z-index` the
+ * page gives an element of its own. The one element left in the page's tree takes every property from its own
+ * `style`, each marked important, which no rule of the page's sheets outranks; its backdrop, the one part a sheet
+ * could still paint, is taken away by a rule of the script's. To a listener on the document, an event from inside
+ * the root is the layer's, which carries the mark too.
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null;
+var shadow=EP.attachShadow,popUp=HTMLElement.prototype.showPopover;
+var LAYER="all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;";
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode,up=g(NP,"parentElement"),prev=g(EP,"previousElementSibling");
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
 var HELD="border-width:3px;border-color:#5b48d0;box-shadow:0 0 0 1px #fff,0 0 0 5px rgba(91,72,208,.3);";
 var PIN="position:fixed;z-index:2147483645;pointer-events:none;width:22px;height:22px;border-radius:11px;background:#5b48d0;color:#fff;font:700 12px/22px system-ui;text-align:center;box-shadow:0 0 0 2px #fff;";
-var BAR="position:fixed;z-index:2147483647;padding-top:6px;font:12px system-ui;max-width:92vw;";
+var BAR="position:fixed;z-index:2147483647;pointer-events:auto;padding-top:6px;font:12px system-ui;max-width:92vw;";
+function layer(){if(!lay){var h=make.call(D,"div");setA.call(h,UI,"");setA.call(h,"data-nr-layer","");setA.call(h,"popover","manual");setA.call(h,"style",LAYER);lay=shadow.call(h,{mode:"closed"});append.call(bodyOf.call(D)||D.documentElement,h);if(popUp)popUp.call(h)}return lay}
 function ui(t){return !!t&&type.call(t)===1&&!!closest.call(t,"["+UI+"]")}
 function mk(css,tag,label){var e=make.call(D,tag||"div");setA.call(e,UI,"");setA.call(e,"style",css);if(label)append.call(e,text.call(D,label));return e}
 function button(label,css,fn){var b=mk("font:600 12px system-ui;border:0;border-radius:8px;color:#fff;cursor:pointer;padding:0 10px;min-height:"+(coarse?44:28)+"px;"+css,"button",label);setA.call(b,"type","button");on.call(b,"click",fn);return b}
@@ -68,10 +79,10 @@ var br=box.call(bar),L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),hit=
 if(hit&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
 for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+(p.bottom<0||p.top>W.innerHeight?"display:none;":"")+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
-function show(el){var host=bodyOf.call(D)||D.documentElement;if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
+function show(el){var host=layer();if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
 function letGo(e){held=false;cur=null;still=e&&typeof e.clientX==="number"?[e.clientX,e.clientY]:null;if(bar){remove.call(bar);bar=null}if(outline){remove.call(outline);outline=null}}
 function choose(t,hold){if(!t||type.call(t)!==1||ui(t))return;var n=local.call(t);if(n==="html"||n==="body"){if(hold)letGo();return}if(hold){held=true;show(t)}else if(!held&&t!==cur)show(t)}
-function pins(list){var host=bodyOf.call(D)||D.documentElement,i;for(i=0;i<pinEls.length;i++)remove.call(pinEls[i].el);pinEls=[];
+function pins(list){var host=layer(),i;for(i=0;i<pinEls.length;i++)remove.call(pinEls[i].el);pinEls=[];
 for(i=0;i<list.length;i++){var el=/^r[0-9]+$/.test(list[i])?refs[+list[i].slice(1)]:null;if(!el)continue;var pin=mk(PIN,"div",String(i+1));setA.call(pin,"data-nr-pin","");append.call(host,pin);pinEls.push({el:pin,at:el})}place()}
 function pickStart(){
 on.call(D,"pointerover",function(e){if(coarse||e.pointerType==="touch"||(still&&Math.abs(e.clientX-still[0])<1&&Math.abs(e.clientY-still[1])<1))return;still=null;choose(e.target,false)},true);

@@ -3,13 +3,15 @@
  * frame says, as the dashboard receives it: one outline and one bar however many elements are hovered, a click holding
  * them while the pointer crosses other elements on its way to the bar, Ask's message,
  * Edit words only where the file's words are the element's, pins numbered by the parent's list, a message from another
- * window or channel ignored, and a page's own link and form that go nowhere. Runs only where a browser is given
+ * window or channel ignored, a page's own link and form that go nowhere, and a page whose own styles cover the window
+ * and restyle every button, under what the script draws. Runs only where a browser is given
  * (`NOURIDE_TEST_BROWSER_DIR`: a folder with `node_modules/playwright`, and `NOURIDE_TEST_CHROMIUM`: its executable),
  * as the skills' own page checks do; the script's text and the dashboard's side run everywhere.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { editScript } from "../../engine/src/modules/web/control/artifact-script.ts";
 
 const BROWSER = process.env.NOURIDE_TEST_BROWSER_DIR;
@@ -26,6 +28,16 @@ const PAGE = [
   '<a id="link" href="https://example.invalid/away">go</a>',
   '<form id="form" action="https://example.invalid/post"><button id="send" type="submit">Send</button></form></main>',
 ].join("");
+
+/**
+ * What the script draws is in a closed shadow root, where neither Playwright nor a script of the frame can look. For
+ * the tests the root is attached open, with how the script asked for it kept (`__layerMode`): styles and the top
+ * layer are the same for both, and that it is closed is asserted on what the script asked.
+ */
+const OPENED = '(function(){var attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(how){window.__layerMode=how.mode;return attach.call(this,{mode:"open"})}})()';
+/** The root, from a script run in the frame. */
+declare function layer(): ShadowRoot;
+const LAYER = 'function layer(){return document.querySelector("[data-nr-layer]").shadowRoot}';
 
 /** What the test uses of Playwright, which is not a dependency of this repository: it is lent by the folder named above. */
 interface Locator {
@@ -51,6 +63,7 @@ interface Tab {
   evaluate: <A, R>(run: (arg: A) => R, arg?: A) => Promise<R>;
   waitForFunction: (run: () => boolean) => Promise<unknown>;
   waitForTimeout: (ms: number) => Promise<void>;
+  screenshot: (options: { clip: { x: number; y: number; width: number; height: number } }) => Promise<Buffer>;
   keyboard: { press: (key: string) => Promise<void> };
   $: (selector: string) => Promise<{ contentFrame: () => Promise<Frame | null> } | null>;
 }
@@ -85,7 +98,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
       (window as unknown as { told: unknown[] }).told = [];
       window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
     });
-    const html = `<!doctype html><html ${root}><script>${editScript(CHANNEL)}</script><body>${body}</body></html>`;
+    const html = `<!doctype html><html ${root}><script>${OPENED};${LAYER}</script><script>${editScript(CHANNEL)}</script><body>${body}</body></html>`;
     await page.evaluate((srcdoc) => ((document.getElementById("f") as HTMLIFrameElement).srcdoc = srcdoc), html);
     await page.waitForFunction(() => (window as unknown as { told: { kind: string }[] }).told.some((message) => message.kind === "ready"));
     const frame = (await (await page.$("#f"))!.contentFrame())!;
@@ -213,6 +226,86 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     expect((await asks(page, 1))[0]).toMatchObject({ tag: "button" });
   });
 
+  /**
+   * The colour of one pixel of the tab as it is drawn, by its place in the frame: a screenshot one pixel large, whose
+   * one row is that pixel whatever filter the picture was written with.
+   */
+  async function drawn(page: Page, x: number, y: number): Promise<string> {
+    const frame = await page.tab.evaluate(() => {
+      const box = document.getElementById("f")!.getBoundingClientRect();
+      return { left: box.left, top: box.top };
+    });
+    const png = await page.tab.screenshot({ clip: { x: Math.round(frame.left + x), y: Math.round(frame.top + y), width: 1, height: 1 } });
+    const data: Buffer[] = [];
+    for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+      if (png.toString("latin1", at + 4, at + 8) === "IDAT") data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+    }
+    return `rgb(${[...inflateSync(Buffer.concat(data)).subarray(1, 4)].join(", ")})`;
+  }
+
+  test("a page with a fixed header over everything and a rule on every button and div: what the script draws is over the header, and as it is", async () => {
+    const styles = [
+      "#top{position:fixed;top:0;left:0;right:0;height:160px;z-index:2147483647;background:rgb(10, 120, 10)}",
+      "button{background:rgb(255, 0, 0)!important;color:rgb(0, 255, 0)!important;font-size:40px!important;min-height:90px!important;border-radius:0!important}",
+      "div{background:rgb(255, 255, 0)!important;padding:30px!important;border:5px solid #000!important;position:static!important}",
+      "[popover],[data-nr-ui]{opacity:.2!important;transform:translate(300px,300px)!important}",
+      "::backdrop{background:rgb(0, 0, 0)!important}",
+    ].join("");
+    const page = await open(false, `<style>${styles}</style><header id="top"><h1 id="brand" data-mid="b1" style="margin:24px;font:20px/30px sans-serif;color:#fff">Kopi Senja</h1></header><p style="margin-top:220px">below</p>`);
+    await page.frame.locator("#brand").click();
+    const seen = await page.frame.evaluate(() => {
+      const host = document.querySelector("[data-nr-layer]")!;
+      const [bar, outline] = [layer().querySelector("[data-nr-bar]")!, layer().querySelector("[data-nr-outline]")!];
+      const [ask, row] = [bar.querySelector("button")!, bar.firstElementChild!];
+      const [button, rowStyle, hostStyle] = [getComputedStyle(ask), getComputedStyle(row), getComputedStyle(host)];
+      const box = (one: Element) => one.getBoundingClientRect().toJSON() as { left: number; top: number; right: number; bottom: number; width: number; height: number };
+      const at = box(ask);
+      return {
+        mode: (window as unknown as { __layerMode: string }).__layerMode,
+        inPage: document.querySelectorAll("[data-nr-bar],[data-nr-outline],[data-nr-pin]").length,
+        open: host.matches(":popover-open"),
+        host: { opacity: hostStyle.opacity, transform: hostStyle.transform, display: hostStyle.display, events: hostStyle.pointerEvents },
+        button: { background: button.backgroundColor, color: button.color, size: button.fontSize, least: button.minHeight, radius: button.borderRadius },
+        row: { background: rowStyle.backgroundColor, padding: rowStyle.padding, border: rowStyle.borderTopWidth, display: rowStyle.display },
+        position: getComputedStyle(bar).position,
+        ask: at,
+        outline: box(outline),
+        brand: box(document.getElementById("brand")!),
+        // What a pointer at the middle of Ask meets: the layer, which is all a document is told of its root.
+        under: document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2) === host,
+      };
+    });
+    expect(seen.mode).toBe("closed");
+    expect(seen.inPage).toBe(0);
+    expect(seen.open).toBe(true);
+    // The page's rule on what is a popover and on the script's mark changes nothing of the layer.
+    expect(seen.host).toEqual({ opacity: "1", transform: "none", display: "block", events: "none" });
+    // The bar as the script draws it: none of the page's rules on a button or a div reached it.
+    expect(seen.button).toEqual({ background: "rgb(91, 72, 208)", color: "rgb(255, 255, 255)", size: "12px", least: "28px", radius: "8px" });
+    expect(seen.row).toEqual({ background: "rgb(38, 35, 58)", padding: "6px 8px", border: "0px", display: "flex" });
+    expect(seen.position).toBe("fixed");
+    // Where it stands: the outline on the heading, the bar right under it, both inside the header's 160px.
+    expect(Math.round(seen.outline.top)).toBe(Math.round(seen.brand.top));
+    expect(seen.ask.top).toBeGreaterThanOrEqual(seen.brand.bottom);
+    expect(seen.ask.bottom).toBeLessThan(160);
+    expect(seen.under).toBe(true);
+    // As it is drawn: the outline's own colour on its left edge and the button's on its face, over the header's green,
+    // and no backdrop over the page beside them.
+    expect(await drawn(page, seen.outline.left + 1, seen.outline.top + seen.outline.height / 2)).toBe("rgb(91, 72, 208)");
+    expect(await drawn(page, seen.ask.left + 4, seen.ask.top + seen.ask.height / 2)).toBe("rgb(91, 72, 208)");
+    expect(await drawn(page, 700, 150)).toBe("rgb(10, 120, 10)");
+    expect(await drawn(page, 700, 400)).toBe("rgb(255, 255, 255)");
+    // A pin too, once the element was asked about; and the press reached the button.
+    await page.frame.getByRole("button", { name: "Ask" }).click();
+    const [asked] = await asks(page, 1);
+    expect(asked).toMatchObject({ id: "b1", tag: "h1" });
+    await page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [asked!.ref] });
+    await page.frame.waitForFunction(() => layer().querySelectorAll("[data-nr-pin]").length === 1);
+    const pin = await page.frame.evaluate(() => layer().querySelector("[data-nr-pin]")!.getBoundingClientRect().toJSON() as { left: number; top: number });
+    expect(pin.top).toBeLessThan(160);
+    expect(await drawn(page, pin.left + 3, pin.top + 11)).toBe("rgb(91, 72, 208)");
+  });
+
   test("on a touch screen a tap picks and the bar's buttons are at least 44px high", async () => {
     const page = await open(true);
     await page.frame.locator("h1").tap();
@@ -230,7 +323,7 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     await page.frame.locator("#foot").tap();
     const laid = () =>
       page.frame.evaluate(() => {
-        const bar = document.querySelector("[data-nr-bar]")!.getBoundingClientRect();
+        const bar = layer().querySelector("[data-nr-bar]")!.getBoundingClientRect();
         const element = document.getElementById("foot")!.getBoundingClientRect();
         return { top: bar.top, bottom: bar.bottom, under: bar.top >= element.bottom, over: bar.bottom <= element.top, frame: window.innerHeight };
       });
@@ -239,12 +332,12 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     // The chat over the frame's last 150px: the bar as it stood would reach into it.
     expect(free.bottom).toBeGreaterThan(free.frame - 150);
     await page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 150 });
-    await page.frame.waitForFunction(() => document.querySelector("[data-nr-bar]")!.getBoundingClientRect().bottom <= window.innerHeight - 150);
+    await page.frame.waitForFunction(() => layer().querySelector("[data-nr-bar]")!.getBoundingClientRect().bottom <= window.innerHeight - 150);
     const covered = await laid();
     expect(covered.over).toBe(true);
     expect(covered.top).toBeGreaterThanOrEqual(0);
     await page.say({ nrArtifact: CHANNEL, kind: "covered", bottom: 0 });
-    await page.frame.waitForFunction(() => document.querySelector("[data-nr-bar]")!.getBoundingClientRect().top >= document.getElementById("foot")!.getBoundingClientRect().bottom);
+    await page.frame.waitForFunction(() => layer().querySelector("[data-nr-bar]")!.getBoundingClientRect().top >= document.getElementById("foot")!.getBoundingClientRect().bottom);
     expect((await laid()).top).toBe(free.top);
   });
 });
