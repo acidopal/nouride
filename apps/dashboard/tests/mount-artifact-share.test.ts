@@ -132,6 +132,16 @@ test("a reason many files share is said once: a check's pictures are one line, t
   expect(seen.counted).toBe("5");
 });
 
+test("the files that are not data are the page and what else: the page is never counted as another file of itself", async () => {
+  const seen: string[] = [];
+  for (const files of [[{ path: "index.html", bytes: 5_120 }], [{ path: "index.html", bytes: 5_120 }, { path: "lib/app.js", bytes: 2_048 }, { path: "second.html", bytes: 1_024 }]]) {
+    const it = daemon();
+    it.answer = { ...ANSWER, goes: { files, bytes: files.reduce((sum, file) => sum + file.bytes, 0), left: [] } };
+    await panel(it, async () => void seen.push(words(one("[data-share-rest]"))));
+  }
+  expect(seen).toEqual(["The page, 5 KB.", "The page and 2 other files, 8 KB."]);
+});
+
 const field = () => one("#share-password") as HTMLInputElement;
 const create = () => button("Create link")!;
 const copiedTo = (copied: string[]) => {
@@ -153,7 +163,7 @@ test("the four parts, in order, with the daemon's own numbers: the data files wi
   expect(seen.parts).toEqual(["goes", "days", "password", "address"]);
   expect(seen.total).toBe("4 files, 48 KB in all.");
   expect(seen.data).toBe("These data files go too. Anyone who has the link can read them.data/menu.json300 Bdata/orders.csv41 KB");
-  expect(seen.rest).toBe("And 2 other files of the page, 7 KB.");
+  expect(seen.rest).toBe("Besides them: the page and 1 other file, 7 KB.");
   expect(seen.left).toBe("These stay behindnotes.pdf: not a kind of file a page uses");
   expect(seen.address).toBe("The link will be at https://agents.example.com/s/artifacts/…, with its own code at the end.");
 });

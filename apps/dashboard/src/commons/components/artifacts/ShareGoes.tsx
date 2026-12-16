@@ -19,6 +19,16 @@ function byWhy(left: ArtifactShares["goes"]["left"]): [why: string, paths: strin
   return [...groups];
 }
 
+/**
+ * The files that are not data, said as the page and what else: the page is one of them, so "2 other files" for a page
+ * and its one script counted the page as another file of itself.
+ */
+function restWords(count: number, after: boolean): string {
+  const others = count - 1;
+  const page = after ? "the page" : "The page";
+  return others === 0 ? page : `${page} and ${others} other ${others === 1 ? "file" : "files"}`;
+}
+
 export function ShareGoes({ goes }: { goes: ArtifactShares["goes"] }) {
   const data = goes.files.filter((file) => file.path.startsWith("data/"));
   const rest = goes.files.filter((file) => !file.path.startsWith("data/"));
@@ -47,8 +57,8 @@ export function ShareGoes({ goes }: { goes: ArtifactShares["goes"] }) {
       ) : null}
       {rest.length > 0 ? (
         <p className="text-[13px] text-base-content/65" data-share-rest="">
-          {data.length > 0 ? "And " : "With it: "}
-          {rest.length} other {rest.length === 1 ? "file" : "files"} of the page, {formatBytes(rest.reduce((sum, file) => sum + file.bytes, 0))}.
+          {data.length > 0 ? "Besides them: " : ""}
+          {restWords(rest.length, data.length > 0)}, {formatBytes(rest.reduce((sum, file) => sum + file.bytes, 0))}.
         </p>
       ) : null}
       {goes.left.length > 0 ? (
