@@ -22,8 +22,9 @@
  * dashboard names its columns too, and a bar beside the card is laid by the frame's own height. A pin of an element scrolled out of the frame is not drawn: it stood at
  * the frame's edge, over another element.
  *
- * The pointer gone out of the frame takes the outline that only followed it; a press anywhere on the dashboard, outside
- * the frame, lets go of a held one too (`let-go`, the dashboard's word).
+ * The pointer come over the dashboard, out of the frame, takes the outline that only followed it (`leave`); a press
+ * anywhere on the dashboard lets go of a held one too (`let-go`). Both are the dashboard's words: the frame's document
+ * is not told reliably that the pointer left it.
  *
  * The bar names its element by its `data-label` (the artifacts skill asks a page for one on each element a person may
  * point at), else by its tag, and says what it is in: the nearest label around it, else the heading before it. Ask
@@ -78,7 +79,6 @@ var stop=function(e){if(ui(e.target))return;prevent.call(e);e.stopPropagation()}
 on.call(D,"click",function(e){stop(e);choose(e.target,true)},true);
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
 on.call(D,"keydown",function(e){var t=e.target;if(e.key==="Escape"&&held&&!ui(t)){letGo();return}if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;if(e.key==="Enter"||e.key===" ")prevent.call(e)},true);
-on.call(D,"pointerout",function(e){if(!e.relatedTarget&&!held&&cur)letGo()},true);
 on.call(W,"scroll",place,true);on.call(W,"resize",place);
-on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="let-go"){if(cur)letGo()}else if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){var col=function(v,n){return typeof v==="number"&&v>-1e5&&v<1e5?v:n};low=d.bottom;lowL=col(d.left,-1e9);lowR=col(d.right,1e9);place()}})}
+on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="let-go"||d.kind==="leave"){if(cur&&(d.kind==="let-go"||!held))letGo()}else if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){var col=function(v,n){return typeof v==="number"&&v>-1e5&&v<1e5?v:n};low=d.bottom;lowL=col(d.left,-1e9);lowR=col(d.right,1e9);place()}})}
 `;

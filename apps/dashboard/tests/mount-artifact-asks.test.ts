@@ -107,11 +107,11 @@ test("Sources is drawn only where the page names its sources, Share on every pag
 });
 
 describe("Ask collects", () => {
-  test("a press on the dashboard outside the frame tells the page to let go of what it holds; in Preview nothing is told", async () => {
+  test("a press on the dashboard outside the frame tells the page to let go of what it holds, the pointer over it to leave what followed; in Preview nothing is told", async () => {
     answer(AT_REST);
     const record = recordPosts(ANSWERS);
-    const seen = { edit: [] as unknown[], preview: [] as unknown[] };
-    const letGo = (posted: unknown[]) => (posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === "let-go");
+    const seen = { edit: [] as unknown[], leave: [] as unknown[], preview: [] as unknown[] };
+    const letGo = (posted: unknown[], kind = "let-go") => (posted as { kind: string; nrArtifact: string }[]).filter((message) => message.kind === kind);
     try {
       await renderPage(FULL, async () => {
         await chatDrawn();
@@ -120,11 +120,14 @@ describe("Ask collects", () => {
         dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerdown", { bubbles: true }) as never);
         await eventually(() => letGo(page.posted).length === 1, 2_000, "told to let go");
         seen.edit = letGo(page.posted);
+        dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerover", { bubbles: true }) as never);
+        seen.leave = letGo(page.posted, "leave");
         press('[data-mode="preview"]');
         await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
         const previewPosted = listen(frame()!.contentWindow as unknown as Win);
         dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerdown", { bubbles: true }) as never);
-        seen.preview = letGo(previewPosted);
+        dom.document.querySelector("[data-page-chat]")!.dispatchEvent(new Pointer("pointerover", { bubbles: true }) as never);
+        seen.preview = [...letGo(previewPosted), ...letGo(previewPosted, "leave")];
         seen.edit.push(...letGo(page.posted).slice(1));
       });
     } finally {
@@ -132,6 +135,7 @@ describe("Ask collects", () => {
     }
     expect(seen.edit).toHaveLength(1);
     expect((seen.edit[0] as { nrArtifact: string }).nrArtifact).toHaveLength(24);
+    expect(seen.leave).toHaveLength(1);
     expect(seen.preview).toEqual([]);
   });
 

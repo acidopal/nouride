@@ -254,7 +254,7 @@ describe("a click holds the outline and the bar on one element", () => {
     }
   });
 
-  test("the dashboard's word lets go of a held element, and the pointer gone out of the frame takes the one that only followed it", () => {
+  test("the dashboard's word lets go of a held element, and the pointer come over the dashboard takes the one that only followed it", () => {
     const page = load();
     page.el("h1").click();
     expect(held(page)).toBe(true);
@@ -267,19 +267,13 @@ describe("a click holds the outline and the bar on one element", () => {
     expect([page.ui("outline").length, page.ui("bar").length]).toEqual([0, 0]);
     page.over("#plain");
     expect(tag(page)).toBe("div");
-    // Out of the frame: nothing is under the pointer any more (no element it went to), so what followed it goes.
-    const out = () => void page.el("#plain").dispatchEvent(new page.win.MouseEvent("pointerout", { bubbles: true }) as never);
-    out();
+    // The pointer over the dashboard, out of the frame: what followed it goes.
+    page.say({ nrArtifact: CHANNEL, kind: "leave" });
     expect([page.ui("outline").length, page.ui("bar").length]).toEqual([0, 0]);
     // A held one stays where the pointer only went out: only a press lets go of it.
     page.el("h1").click();
-    out();
+    page.say({ nrArtifact: CHANNEL, kind: "leave" });
     expect(held(page)).toBe(true);
-    // From one element to another inside the frame is no way out.
-    page.say({ nrArtifact: CHANNEL, kind: "let-go" });
-    page.over("#plain");
-    page.el("#plain").dispatchEvent(new page.win.MouseEvent("pointerout", { bubbles: true, relatedTarget: page.el("h1") as never }) as never);
-    expect(tag(page)).toBe("div");
   });
 
   test("a button that lets go leaves nothing picked where the pointer rests: it is followed again once it moves", () => {
