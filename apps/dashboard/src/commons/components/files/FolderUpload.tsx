@@ -158,9 +158,11 @@ async function takeTrees(going: Going, trees: Tree[]): Promise<string[]> {
     }
     const files = tree.leaves.length;
     going.add({ name: row, size: tree.bytes, done: 0, state: "going", said: `0 of ${count(files)}` });
-    const landed = await sendTree(going.folder, tree, as, choice === "merge", (sent) => going.set(row, { done: sent / files, said: `${sent} of ${count(files)}` }), (leaf, path, answer) => refusedRow(going, path, leaf.file, answer));
+    const { landed, stopped } = await sendTree(going.folder, tree, as, choice === "merge", (sent) => going.set(row, { done: sent / files, said: `${sent} of ${count(files)}` }), (leaf, path, answer) => refusedRow(going, path, leaf.file, answer));
     const kept = as === tree.name ? "" : `, kept as ${as}`;
-    going.set(row, { state: landed > 0 ? "done" : "failed", done: 1, said: landed === files ? `uploaded: ${count(files)}${kept}` : `uploaded: ${landed} of ${count(files)}${kept}` });
+    // Stopped by what would stop every file left: said once, on the folder's own row, with how far it got.
+    if (stopped) going.set(row, { state: "failed", done: 1, said: `stopped after ${landed} of ${count(files)}${kept}. ${stopped.plain ?? "The server did not take it."}` });
+    else going.set(row, { state: landed > 0 ? "done" : "failed", done: 1, said: landed === files ? `uploaded: ${count(files)}${kept}` : `uploaded: ${landed} of ${count(files)}${kept}` });
     if (landed > 0) done.push(as);
   }
   return done;

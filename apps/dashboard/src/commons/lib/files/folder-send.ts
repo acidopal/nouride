@@ -62,18 +62,27 @@ export async function freeName(folder: string, name: string): Promise<string | n
 }
 
 /**
+ * The answers that are not one file's but every file's of a folder: no connection, signed out, not allowed here, a
+ * root helper older than the daemon, a disk nearly full.
+ */
+const EVERY_FILES: readonly number[] = [0, 401, 403, 503, 507];
+
+/**
  * A folder's files, one after the other, into `as` in `folder`. `merge`: a file of the same name there is replaced,
  * which each file is sent to do from the first: asked only after a refusal, a file that is there went up twice.
- * Each file that did not land is handed to `refused` with its path and the daemon's answer; how many landed.
+ * Each file that did not land is handed to `refused` with its path and the daemon's answer; how many landed. An
+ * answer that is every file's ends the folder there (`stopped`): sent on, each file left went up whole to be told
+ * the same, a row each.
  */
-export async function sendTree(folder: string, tree: Tree, as: string, merge: boolean, onSent: (sent: number) => void, refused: (leaf: Leaf, path: string, answer: Sent) => void): Promise<number> {
+export async function sendTree(folder: string, tree: Tree, as: string, merge: boolean, onSent: (sent: number) => void, refused: (leaf: Leaf, path: string, answer: Sent) => void): Promise<{ landed: number; stopped: Sent | null }> {
   let landed = 0;
   for (const [at, leaf] of tree.leaves.entries()) {
     const sub = `${as}${leaf.sub.slice(tree.name.length)}`;
     const answer = await send(folder, leaf.file, leaf.file.name, merge, () => {}, sub);
+    if (EVERY_FILES.includes(answer.status)) return { landed, stopped: answer };
     if (answer.status === 201) landed += 1;
     else refused(leaf, `${sub}/${leaf.file.name}`, answer);
     onSent(at + 1);
   }
-  return landed;
+  return { landed, stopped: null };
 }
