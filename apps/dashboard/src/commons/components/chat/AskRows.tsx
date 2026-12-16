@@ -1,7 +1,8 @@
 /**
  * The elements picked on an artifact's page, over the chat's box: each a numbered row (the number is its pin's on the
  * page) with its kind and first words and a note of its own, and a way to take it out. The box's own text is the general
- * note. They scroll inside their own height, so the box and its Send stay in view on a phone.
+ * note. They scroll inside their own height, so the box and its Send stay in view on a phone: a share of the window,
+ * and never more than the chat beside an artifact's page, half a phone's window, leaves over its head and the box.
  */
 
 import { X } from "lucide-react";
@@ -10,7 +11,7 @@ import type { ChatAsks } from "@/commons/lib/chat-draft";
 export function AskRows({ asks, who }: { asks: ChatAsks; who: string | undefined }) {
   const count = asks.rows.length;
   return (
-    <section aria-label="Elements to change" className="flex max-h-[38dvh] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl border border-base-content/[0.08] bg-base-200/60 p-2" data-ask-rows={count}>
+    <section aria-label="Elements to change" className="flex max-h-[min(38dvh,calc(50dvh-10rem))] min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-2xl border border-base-content/[0.08] bg-base-200/60 p-2" data-ask-rows={count}>
       <div className="flex items-center justify-between gap-2 px-1 text-xs font-semibold text-base-content/70">
         <span>{`${count === 1 ? "1 element" : `${count} elements`}${who ? ` for ${who}` : ""}`}</span>
         <button type="button" className="btn btn-ghost btn-xs min-h-11 sm:min-h-6" onClick={asks.clear} data-ask-clear>

@@ -263,7 +263,8 @@ describe("Ask collects", () => {
     }
     expect(seen.disabled).toBe(false);
     expect(seen.classes).toContain("overflow-y-auto");
-    expect(seen.classes).toMatch(/max-h-\[\d+dvh\]/);
+    // Half a phone's window is the chat's beside a page: its head and the box take ten rem of that, the rows the rest.
+    expect(seen.classes).toContain("max-h-[min(38dvh,calc(50dvh-10rem))]");
   });
 });
 
