@@ -5,17 +5,27 @@
  * the button that opens it again (`PageChat`). On a phone the modes, Sources and Share stand in a row of their own under
  * the name, and the width switch is not drawn: the window is the phone's width. Sources and Share are drawn only where
  * the page gives them; no button changes the page by itself.
+ *
+ * The bar is one row: its own width decides what its buttons draw (`@container/bar`), not the window's, since a chat
+ * and a panel beside the page take theirs from it. Under 56rem Desktop, Phone, Sources and Share are their icons (a
+ * count stays), under 42rem Preview and Edit too; each keeps its word as its name and its title. Beside a chat the
+ * page's name gives way first, and under the width all icons need the bar wraps and cuts nothing.
  */
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, MousePointer2, Play, Share2, X } from "lucide-react";
+import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, Share2, Smartphone, X } from "lucide-react";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { besideValue, type ArtifactAt } from "./beside";
 
 const PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 const ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
+/** A button's word in a bar too narrow for it: read, not drawn. The modes keep theirs longest. */
+const WORD = "@max-4xl/bar:sr-only";
+const MODE_WORD = "@max-2xl/bar:sr-only";
+/** An icon that stands for a word the bar has no room for. */
+const FOR_WORD = "hidden @max-4xl/bar:block";
 
 export interface BarActions {
   phone: boolean;
@@ -31,20 +41,22 @@ export interface BarActions {
   };
   /** The data files behind the page: the panel's button, with how many; absent where the page has none to show. */
   sources?: { count: number; open: boolean; onPress: () => void };
-  /** Share's panel button, its label saying how it stands ("Share", "Shared · 2"). */
-  share?: { label: string; open: boolean; onPress: () => void };
+  /** Share's panel button, saying how it stands by its links that open: "Share", "Shared · 2". */
+  share?: { live: number; open: boolean; onPress: () => void };
 }
 
 /** Desktop and Phone, one pressed. */
 function Widths({ phone, setPhone }: Pick<BarActions, "phone" | "setPhone">) {
-  const seg = (on: boolean) => cn("rounded-full px-3 py-1 text-sm font-medium transition-colors", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
+  const seg = (on: boolean) => cn("inline-flex min-h-7 items-center rounded-full px-3 py-1 text-sm font-medium transition-colors", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
   return (
     <div className="flex rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Width">
-      <button type="button" className={seg(!phone)} aria-pressed={!phone} onClick={() => setPhone(false)} data-width="desktop">
-        Desktop
+      <button type="button" className={seg(!phone)} aria-pressed={!phone} onClick={() => setPhone(false)} title="Desktop" data-width="desktop">
+        <Monitor size={16} className={FOR_WORD} aria-hidden="true" />
+        <span className={WORD}>Desktop</span>
       </button>
-      <button type="button" className={seg(phone)} aria-pressed={phone} onClick={() => setPhone(true)} data-width="phone">
-        Phone
+      <button type="button" className={seg(phone)} aria-pressed={phone} onClick={() => setPhone(true)} title="Phone" data-width="phone">
+        <Smartphone size={16} className={FOR_WORD} aria-hidden="true" />
+        <span className={WORD}>Phone</span>
       </button>
     </div>
   );
@@ -56,11 +68,13 @@ function Modes({ mode }: { mode: NonNullable<BarActions["mode"]> }) {
   const editWhy = typeof mode.editOff === "string" ? mode.editOff : undefined;
   return (
     <div className="flex rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Mode" data-modes>
-      <button type="button" className={seg(!mode.editing)} aria-pressed={!mode.editing} disabled={mode.editing && Boolean(mode.previewOff)} {...(mode.editing && mode.previewOff ? { title: mode.previewOff } : {})} onClick={() => mode.editing && mode.onSelect(false)} data-mode="preview">
-        <Play size={14} aria-hidden="true" /> Preview
+      <button type="button" className={seg(!mode.editing)} aria-pressed={!mode.editing} disabled={mode.editing && Boolean(mode.previewOff)} title={(mode.editing && mode.previewOff) || "Preview"} onClick={() => mode.editing && mode.onSelect(false)} data-mode="preview">
+        <Play size={14} aria-hidden="true" />
+        <span className={MODE_WORD}>Preview</span>
       </button>
-      <button type="button" className={seg(mode.editing)} aria-pressed={mode.editing} disabled={!mode.editing && Boolean(mode.editOff)} {...(!mode.editing && editWhy ? { title: editWhy } : {})} onClick={() => !mode.editing && mode.onSelect(true)} data-mode="edit">
-        <MousePointer2 size={14} aria-hidden="true" /> Edit
+      <button type="button" className={seg(mode.editing)} aria-pressed={mode.editing} disabled={!mode.editing && Boolean(mode.editOff)} title={(!mode.editing && editWhy) || "Edit"} onClick={() => !mode.editing && mode.onSelect(true)} data-mode="edit">
+        <MousePointer2 size={14} aria-hidden="true" />
+        <span className={MODE_WORD}>Edit</span>
       </button>
     </div>
   );
@@ -72,13 +86,17 @@ function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
   return (
     <>
       {sources ? (
-        <button type="button" className={pill(sources.open)} aria-pressed={sources.open} onClick={sources.onPress} data-sources>
-          <Database size={14} aria-hidden="true" /> Sources{sources.count > 0 ? ` · ${sources.count}` : ""}
+        <button type="button" className={pill(sources.open)} aria-pressed={sources.open} onClick={sources.onPress} title="Sources" data-sources>
+          <Database size={14} aria-hidden="true" />
+          <span className={WORD}>{sources.count > 0 ? "Sources · " : "Sources"}</span>
+          {sources.count > 0 ? sources.count : null}
         </button>
       ) : null}
       {share ? (
-        <button type="button" className={pill(share.open)} aria-pressed={share.open} onClick={share.onPress} data-share>
-          <Share2 size={14} aria-hidden="true" /> {share.label}
+        <button type="button" className={pill(share.open)} aria-pressed={share.open} onClick={share.onPress} title={share.live > 0 ? "Shared" : "Share"} data-share>
+          <Share2 size={14} aria-hidden="true" />
+          <span className={WORD}>{share.live > 0 ? "Shared · " : "Share"}</span>
+          {share.live > 0 ? share.live : null}
         </button>
       ) : null}
     </>
@@ -88,8 +106,8 @@ function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
 /** The bar beside a chat: the page's name and where it is, and its buttons. */
 export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactAt; title: string; actions: BarActions; from?: string; onClose: () => void }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
-      <div className="mr-auto min-w-0">
+    <div className="@container/bar flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
+      <div className="min-w-0 flex-1 basis-40" data-bar-name>
         <p className="truncate text-sm font-semibold text-base-content">{title}</p>
         <p className="truncate font-mono text-xs text-base-content/65">
           {at.agentId} · {at.path.replace(/\/index\.html$/, "")}
@@ -141,7 +159,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
   );
   return (
     <div className="shrink-0 border-b border-base-content/[0.08] bg-base-200" data-artifact-bar="full">
-      <div className="flex items-center gap-2 px-3 py-2">
+      <div className="@container/bar flex items-center gap-2 px-3 py-2">
         {back}
         <div className="mr-auto min-w-0">
           <p className="truncate text-sm font-semibold text-base-content">{title}</p>

@@ -106,7 +106,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
     // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
     ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => toSide("sources") } } : {}),
     // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.
-    share: { label: shares.live > 0 ? `Shared · ${shares.live}` : "Share", open: side === "share", onPress: () => toSide("share") },
+    share: { live: shares.live, open: side === "share", onPress: () => toSide("share") },
     ...(writer
       ? {
           mode: {
