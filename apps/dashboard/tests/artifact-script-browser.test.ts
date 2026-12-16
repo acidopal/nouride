@@ -341,6 +341,15 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
       window.dispatchEvent(new Event("scroll"));
     });
     expect((await read(page)).bar).toEqual(plain.bar);
+    // And one an animation of the page's brings with no event at all, after the bar is placed: measured at every
+    // frame while the bar is drawn. Before, the bar stayed a dot until the next scroll.
+    const moving = await held("@keyframes z{to{zoom:.05;margin:160px}}@keyframes back{to{zoom:20}}body{animation:z .1s .2s forwards}body>:not([data-nr-layer]){animation:back .1s .2s forwards}");
+    await moving.frame.waitForFunction(() => document.getAnimations().length > 1 && document.getAnimations().every((one) => one.playState === "finished"));
+    await moving.frame.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    const moved = await read(moving);
+    expect(moved.brand).toEqual(plain.brand);
+    expect(moved.bar).toEqual(plain.bar);
+    expect(moved.outline).toEqual(moved.brand);
     // Ask before Edit words, left to right, in a page whose own words run the other way.
     const rtl = await measured("", 'dir="rtl" style="direction:rtl"');
     expect(rtl.order.map(([name]) => name)).toEqual(["Ask", "Edit words", "\u00d7"]);

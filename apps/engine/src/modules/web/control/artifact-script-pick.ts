@@ -44,7 +44,8 @@
  * left drew the bar's buttons in the other order. A `zoom` on the page's own elements multiplies down into the
  * layer whatever the layer's own is, and a page that zooms its body to a twentieth and its content back drew the bar
  * as a dot in a corner of a page that looked as ever: the layer's zoom is set to undo what it stands in (`level`,
- * by a measure taken each time the bar is placed, since a rule on `:hover` changes it with no script). And the
+ * by a measure taken each time the bar is placed, and at every frame while a bar or a pin is drawn: a rule on
+ * `:hover` or an animation of the page's changes it with no script and no event). And the
  * backdrop a popover has is a sheet's to paint, not a `style`'s: the script's rule takes it away from a cascade
  * layer named anew at each load and declared before any of the page's (`start`), which an important rule of the
  * page's cannot outrank, in a layer or not. To a listener on the document, an event from inside the root is the
@@ -52,8 +53,8 @@
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null,layHost=null,layRule=null,layZoom=1;
-var shadow=EP.attachShadow,popUp=HTMLElement.prototype.showPopover;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null,layHost=null,layRule=null,layZoom=1,watching=false;
+var shadow=EP.attachShadow,popUp=HTMLElement.prototype.showPopover,frame=W.requestAnimationFrame;
 var LAYER="all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;direction:ltr!important;unicode-bidi:isolate!important;";
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode,up=g(NP,"parentElement"),prev=g(EP,"previousElementSibling");
 var OUT="position:fixed;z-index:2147483646;pointer-events:none;box-sizing:border-box;border:2px solid #6d5bd0;border-radius:4px;box-shadow:0 0 0 1px #fff;";
@@ -62,7 +63,9 @@ var PIN="position:fixed;z-index:2147483645;pointer-events:none;width:22px;height
 var BAR="position:fixed;z-index:2147483647;pointer-events:auto;padding-top:6px;font:12px system-ui;max-width:92vw;";
 function layer(){if(!lay){var h=make.call(D,"div");setA.call(h,UI,"");setA.call(h,"data-nr-layer","");setA.call(h,"popover","manual");setA.call(h,"style",LAYER);lay=shadow.call(h,{mode:"closed"});layHost=h;
 layRule=mk("position:fixed;left:0;top:0;width:100px;height:0;visibility:hidden;pointer-events:none");append.call(lay,layRule);append.call(bodyOf.call(D)||D.documentElement,h);if(popUp)popUp.call(h);level()}return lay}
-function level(){if(!layHost)return;var w=box.call(layRule).width;if(w>0&&Math.abs(w-100)>.01){layZoom=layZoom*100/w;setA.call(layHost,"style",LAYER+"zoom:"+layZoom+"!important;")}}
+function off(){var w=box.call(layRule).width;return w>0&&Math.abs(w-100)>.01?w:0}
+function level(){if(!layHost)return;var w=off();if(w){layZoom=layZoom*100/w;setA.call(layHost,"style",LAYER+"zoom:"+layZoom+"!important;")}}
+function watch(){if(watching)return;watching=true;frame.call(W,function tick(){if(!bar&&!pinEls.length){watching=false;return}if(off())place();frame.call(W,tick)})}
 function ui(t){return !!t&&type.call(t)===1&&!!closest.call(t,"["+UI+"]")}
 function mk(css,tag,label){var e=make.call(D,tag||"div");setA.call(e,UI,"");setA.call(e,"style",css);if(label)append.call(e,text.call(D,label));return e}
 function button(label,css,fn){var b=mk("font:600 12px system-ui;border:0;border-radius:8px;color:#fff;cursor:pointer;padding:0 10px;min-height:"+(coarse?44:28)+"px;"+css,"button",label);setA.call(b,"type","button");on.call(b,"click",fn);return b}
@@ -88,11 +91,11 @@ var br=box.call(bar),L=Math.max(4,Math.min(r.left,W.innerWidth-br.width-4)),hit=
 if(hit&&r.top<W.innerHeight)T=Math.max(4,Math.min(T,H-br.height-4));
 setA.call(bar,"style",BAR+"left:"+L+"px;top:"+T+"px")}
 for(var i=0;i<pinEls.length;i++){var p=box.call(pinEls[i].at);setA.call(pinEls[i].el,"style",PIN+(p.bottom<0||p.top>W.innerHeight?"display:none;":"")+"left:"+Math.max(2,p.right-11)+"px;top:"+Math.max(2,p.top-11)+"px")}}
-function show(el){var host=layer();if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place()}
+function show(el){var host=layer();if(bar)remove.call(bar);if(!outline){outline=mk(OUT);append.call(host,outline)}setA.call(outline,"data-nr-outline",held?"held":"");cur=el;bar=pickBar(el);append.call(host,bar);place();watch()}
 function letGo(e){held=false;cur=null;still=e&&typeof e.clientX==="number"?[e.clientX,e.clientY]:null;if(bar){remove.call(bar);bar=null}if(outline){remove.call(outline);outline=null}}
 function choose(t,hold){if(!t||type.call(t)!==1||ui(t))return;var n=local.call(t);if(n==="html"||n==="body"){if(hold)letGo();return}if(hold){held=true;show(t)}else if(!held&&t!==cur)show(t)}
 function pins(list){var host=layer(),i;for(i=0;i<pinEls.length;i++)remove.call(pinEls[i].el);pinEls=[];
-for(i=0;i<list.length;i++){var el=/^r[0-9]+$/.test(list[i])?refs[+list[i].slice(1)]:null;if(!el)continue;var pin=mk(PIN,"div",String(i+1));setA.call(pin,"data-nr-pin","");append.call(host,pin);pinEls.push({el:pin,at:el})}place()}
+for(i=0;i<list.length;i++){var el=/^r[0-9]+$/.test(list[i])?refs[+list[i].slice(1)]:null;if(!el)continue;var pin=mk(PIN,"div",String(i+1));setA.call(pin,"data-nr-pin","");append.call(host,pin);pinEls.push({el:pin,at:el})}place();watch()}
 function pickStart(){
 on.call(D,"pointerover",function(e){if(coarse||e.pointerType==="touch"||(still&&Math.abs(e.clientX-still[0])<1&&Math.abs(e.clientY-still[1])<1))return;still=null;choose(e.target,false)},true);
 var stop=function(e){if(ui(e.target))return;prevent.call(e);e.stopPropagation()};
