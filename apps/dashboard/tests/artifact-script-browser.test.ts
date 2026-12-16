@@ -246,7 +246,9 @@ describe.skipIf(!BROWSER || !CHROMIUM)("a page made from what Preview drew, in a
       `<canvas id="c" width="8" height="8" data-nr-drawn="${png}"></canvas>`,
       '<a id="fake" data-nr-ui href="https://example.com/out">out</a>',
       '<div style="height:1500px">tall</div>',
-      '<p id="total" data-source="total">97</p>',
+      // A figure as a page writes one: a small label 3px over it.
+      '<div id="label" style="font:12px/1.2 sans-serif;margin:0 0 3px">Total sales</div>',
+      '<p id="total" data-source="total" style="font:24px/1.2 sans-serif;margin:0">97</p>',
     ].join("");
     await tab.evaluate(() => {
       (window as unknown as { told: unknown[] }).told = [];
@@ -270,7 +272,19 @@ describe.skipIf(!BROWSER || !CHROMIUM)("a page made from what Preview drew, in a
 
     await tab.evaluate((channel) => void (document.getElementById("f") as HTMLIFrameElement).contentWindow!.postMessage({ nrArtifact: channel, kind: "outline", source: "total" }, "*"), CHANNEL);
     await frame.waitForFunction(() => document.getElementById("total")!.hasAttribute("data-nr-lit"));
-    expect(await frame.evaluate(() => getComputedStyle(document.getElementById("total")!).outlineWidth)).toBe("3px");
+    // The ring is drawn, the figure washed, and the ring ends before the words of the label over the figure begin.
+    const ring = await frame.evaluate(() => {
+      const figure = document.getElementById("total")!;
+      const style = getComputedStyle(figure);
+      const words = document.createRange();
+      words.selectNodeContents(document.getElementById("label")!);
+      return { width: style.outlineWidth, wash: style.boxShadow.includes("inset"), reach: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset), room: figure.getBoundingClientRect().top - words.getBoundingClientRect().bottom };
+    });
+    expect(ring.width).toBe("2px");
+    expect(ring.wash).toBe(true);
+    expect(ring.room).toBeGreaterThan(2);
+    expect(ring.room).toBeLessThan(4);
+    expect(ring.reach).toBeLessThan(ring.room);
     // Brought into view: it was below the fold of a frame 400px high.
     const top = await frame.evaluate(() => document.getElementById("total")!.getBoundingClientRect().top);
     expect(top).toBeGreaterThanOrEqual(0);

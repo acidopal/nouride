@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
-import { editScript } from "../../engine/src/modules/web/control/artifact-script.ts";
+import { editScript, previewScript } from "../../engine/src/modules/web/control/artifact-script.ts";
 
 const CHANNEL = "abc123".repeat(4);
 const PAGE = [
@@ -359,6 +359,35 @@ describe("what Sources asks to see", () => {
     page.say({ nrArtifact: CHANNEL, kind: "outline", source: null });
     expect(lit(page)).toEqual([]);
     expect(into(page)).toEqual(["a", "c", "a"]);
+  });
+
+  test("the ring hugs the figure, in Edit and in Preview: 2px past its own box and a wash over it, so a label beside it is not drawn over", () => {
+    // The rule as the page gets it: how far the ring reaches past the figure's box, and whether the figure is washed.
+    const ring = (win: Window) => {
+      const rule = /\[data-nr-lit\]\{([^}]*)\}/.exec([...win.document.querySelectorAll("style")].map((one) => one.textContent).join(""))?.[1] ?? "";
+      const width = /(?:^|;)outline:(\d+)px solid #f97316!important/.exec(rule)?.[1];
+      const offset = /;outline-offset:(-?\d+)(?:px)?!important/.exec(rule)?.[1];
+      return { reach: Number(width ?? NaN) + Number(offset ?? NaN), wash: /;box-shadow:inset 0 0 0 \d+px rgba\(249,115,22,\.\d+\)!important$/.test(rule) };
+    };
+    const edit = load(false, FIGURES);
+    edit.say({ nrArtifact: CHANNEL, kind: "outline", source: "total" });
+    expect(lit(edit)).toEqual(["a", "b"]);
+    expect(ring(edit.win)).toEqual({ reach: 2, wash: true });
+
+    const win = new Window();
+    const parent = { postMessage: () => {} };
+    Object.defineProperty(win, "parent", { value: parent });
+    for (const name of ["head", "documentElement"]) Object.defineProperty(win.Document.prototype, name, { get(this: Document) { return this.querySelector(name === "head" ? "head" : "html"); } });
+    // As for `body` and `head`: a browser has a message's sender and data on the prototype, happy-dom on the message.
+    for (const name of ["source", "data"]) Object.defineProperty(win.MessageEvent.prototype, name, { get(this: object) { return Object.getOwnPropertyDescriptor(this, name)?.value as unknown; } });
+    win.Element.prototype.scrollIntoView = () => {};
+    win.document.body.innerHTML = FIGURES;
+    win.eval(previewScript(CHANNEL, "index.html", 1_000_000));
+    // Nothing of the script's is in the page until Sources asks: a page that is only read is left as it was written.
+    expect(win.document.querySelectorAll("style")).toHaveLength(0);
+    win.dispatchEvent(new win.MessageEvent("message", { data: { nrArtifact: CHANNEL, kind: "outline", source: "total" }, source: parent as never }) as never);
+    expect([...win.document.querySelectorAll("[data-nr-lit]")].map((one) => one.id)).toEqual(["a", "b"]);
+    expect(ring(win)).toEqual({ reach: 2, wash: true });
   });
 
   test("asked by another window, or with another channel, nothing is outlined", () => {

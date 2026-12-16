@@ -24,6 +24,12 @@
 
 import { PICK } from "./artifact-script-pick.ts";
 
+/**
+ * A figure Sources points at, in both scripts: a ring that hugs it and a light wash over it. The ring reaches 2px past
+ * the figure's own box and no further: one set off from the figure lay over the small label a figure stands under.
+ */
+const LIT = "[data-nr-lit]{outline:2px solid #f97316!important;outline-offset:0!important;box-shadow:inset 0 0 0 999px rgba(249,115,22,.14)!important}";
+
 /** A channel id as the dashboard makes one: what goes into the script's text, so nothing else may. */
 export const CHANNEL = /^[a-z0-9]{16,64}$/;
 
@@ -57,7 +63,7 @@ append.call(bodyOf.call(D)||D.documentElement,input);input.focus();
 var done=function(){var list=kids.call(el),k=0,first=true,v=valueGet.call(input);for(var j=0;j<list.length;j++){var t=type.call(list[j]);if(t===1){k++;continue}if(t===3&&k===slot){dataSet.call(list[j],first?v:"");first=false}}remove.call(input);report(el)};
 on.call(input,"keydown",function(e){if(e.key==="Enter"){prevent.call(e);done()}if(e.key==="Escape"){prevent.call(e);remove.call(input)}});on.call(input,"blur",done)}
 `+PICK+String.raw`function start(){var own=qsa.call(D,"[data-nr-ui]"),k;for(k=0;k<own.length;k++)remA.call(own[k],"data-nr-ui");
-var css=make.call(D,"style");css.textContent="[contenteditable]{cursor:text}[contenteditable]:focus{outline:2px solid #f97316}[data-computed]{outline-color:rgba(202,138,4,.9)!important}[data-nr-lit]{outline:3px solid #f97316!important;outline-offset:3px!important}";append.call(headOf.call(D)||D.documentElement,css);
+var css=make.call(D,"style");css.textContent="[contenteditable]{cursor:text}[contenteditable]:focus{outline:2px solid #f97316}[data-computed]{outline-color:rgba(202,138,4,.9)!important}${LIT}";append.call(headOf.call(D)||D.documentElement,css);
 var drawn=qsa.call(D,"canvas[data-nr-drawn]");for(k=0;k<drawn.length;k++)redraw(drawn[k]);rescroll();on.call(W,"load",rescroll);
 on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="outline")lit(typeof d.source==="string"?d.source:null)});
 var list=qsa.call(D,"[data-mid]"),count=0;
@@ -102,7 +108,7 @@ setA.call(c,"data-nr-scroll",Math.round(W.scrollX)+","+Math.round(W.scrollY));
 var h="<!doctype html>"+outer.call(c);return new Blob([h]).size>MAX?null:h}
 function outline(id){var list=qsa.call(D,"[data-nr-lit]"),i,first=null;for(i=0;i<list.length;i++)remA.call(list[i],"data-nr-lit");
 if(id===null)return;list=qsa.call(D,"[data-source]");for(i=0;i<list.length;i++)if(getA.call(list[i],"data-source")===id){setA.call(list[i],"data-nr-lit","");first=first||list[i]}
-if(!first)return;if(!qsa.call(D,"style[data-nr-lit-style]").length){var css=make.call(D,"style");setA.call(css,"data-nr-lit-style","");css.textContent="[data-nr-lit]{outline:3px solid #f97316!important;outline-offset:3px!important}";append.call(headOf.call(D)||rootOf.call(D),css)}
+if(!first)return;if(!qsa.call(D,"style[data-nr-lit-style]").length){var css=make.call(D,"style");setA.call(css,"data-nr-lit-style","");css.textContent="${LIT}";append.call(headOf.call(D)||rootOf.call(D),css)}
 into.call(first,{block:"center",inline:"nearest"})}
 on.call(W,"message",function(e){var d=data.call(e);if(src.call(e)!==P||!d||d.nrArtifact!==CH)return;
 if(d.kind==="snapshot?"){var h=null;try{h=drawn()}catch(x){}tell({kind:"snapshot",page:PG,html:h,scroll:[W.scrollX,W.scrollY]})}
