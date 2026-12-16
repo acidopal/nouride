@@ -96,9 +96,12 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     if ("blocked" in written) return c.json({ error: "blocked", reason: "blocked", plain: `A name in ${sub} is taken there by a file, a link or another user's folder, so ${name} was not put into it.` }, 409);
     if ("exists" in written) return c.json({ error: "exists", reason: "exists", exists: [name], plain: `${name} is already there. Replace it, keep both, or skip it.` }, 409);
     if (!("written" in written)) {
-      // Refused by a root helper older than this daemon: that, and the way out, rather than a try again that cannot work.
-      const behind = helperBehindSaid();
-      return c.json({ error: behind ?? ("refused" in written ? written.refused : "not written"), reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 503 : 400);
+      const why = "refused" in written ? written.refused : "not written";
+      // Refused by a root helper older than this daemon: that, and the way out, rather than a try again that cannot
+      // work. Such a helper answers what it does not know with its usage; a write it knows and could not do is the
+      // write's own failure there too, and is said as on any other server.
+      const behind = why.startsWith("usage:") ? helperBehindSaid() : null;
+      return c.json({ error: behind ?? why, reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 503 : 400);
     }
     deps.audit.record({ action: "system_file_uploaded", actor: principal.actor, details: { path, bytes: written.bytes, replaced: replace } });
     return c.json({ ok: true, path, bytes: written.bytes, replaced: replace } satisfies SystemFileUploaded, 201);
