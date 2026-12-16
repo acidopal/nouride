@@ -524,10 +524,10 @@ The check for stored secrets catches a mistake, not somebody hiding one. A secre
 compressed, in another encoding) is not found. Read what goes before you share.
 
 A secret stored after a link was made is looked for in every live link's copy as it is stored, and once more each time
-the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:<name>]`, as the dashboard shows it to
-you, and the link goes on opening. A link whose copy holds the value where it cannot be replaced (base64, hex, or a
-file that is not text) is revoked, as that link could not be made now; the audit log names the artifact. The artifact's
-own files are not changed.
+the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, the mark the dashboard shows
+you with the secret's name left out of it, and the link goes on opening. A link whose copy holds the value where it
+cannot be replaced (base64, hex, or a file that is not text) is revoked, as that link could not be made now; the audit
+log names the artifact. The artifact's own files are not changed.
 
 Where many guests open pages at the same moment, a file or a password may be answered with "try again in a moment": the
 server holds only so much for guests at once.

@@ -212,14 +212,20 @@ function filesUnder(dir: string, under = ""): string[] {
   });
 }
 
+/** What stands in a stored value's place in a copy, where the dashboard's mark for a member names the secret. */
+const UNNAMED = "secret";
+
 /**
  * A file of words with each of `known` hidden as the dashboard hides it for a member (`maskSecrets`, by the whole
- * value); null where the bytes are not the text they would be written back as.
+ * value), but for the secret's name: a guest is nobody to learn what an install keeps, and a name says it
+ * (`STRIPE_LIVE_KEY`). Null where the bytes are not the text they would be written back as.
  */
 function wordsHidden(bytes: Uint8Array, known: Record<string, string>): Buffer | null {
   try {
-    const words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    return Buffer.from(maskSecrets(words, known, { whole: true }));
+    let words = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    // The longest first: a value that holds another whole is hidden whole, not around the other's mark.
+    for (const value of Object.values(known).sort((a, b) => b.length - a.length)) words = maskSecrets(words, { [UNNAMED]: value }, { whole: true });
+    return Buffer.from(words);
   } catch {
     return null;
   }

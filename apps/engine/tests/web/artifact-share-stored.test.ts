@@ -50,13 +50,15 @@ describe("a secret stored after a link was made", () => {
 
     await secrets.set("TILL_CODE", CODE);
     expect(holds(dir, CODE)).toEqual([]);
-    expect(await (await it.open(frame, { "sec-fetch-dest": "iframe" })).text()).toContain("Fresh bread, till [REDACTED:TILL_CODE]");
-    expect(await (await it.open(frame.replace(/index\.html$/, "lib/app.js"))).text()).toBe('window.till = "[REDACTED:TILL_CODE]"');
-    expect(await (await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).text()).toBe("item,total\n[REDACTED:TILL_CODE],3\n");
+    expect(await (await it.open(frame, { "sec-fetch-dest": "iframe" })).text()).toContain("Fresh bread, till [REDACTED:secret]");
+    expect(await (await it.open(frame.replace(/index\.html$/, "lib/app.js"))).text()).toBe('window.till = "[REDACTED:secret]"');
+    expect(await (await it.open(frame.replace(/index\.html$/, "data/orders.csv"))).text()).toBe("item,total\n[REDACTED:secret],3\n");
     // What was made from the copy and kept is made again: the sources' rows.
     const shell = await (await it.open(page)).text();
-    expect(shell).toContain("<td>[REDACTED:TILL_CODE]</td>");
+    expect(shell).toContain("<td>[REDACTED:secret]</td>");
     expect(shell).not.toContain(CODE);
+    // A guest learns that something was hidden, never what the install calls it.
+    expect(JSON.stringify(copyOf(dir)) + shell).not.toContain("TILL_CODE");
     // The link is the same link, weighed as it is now; the artifact's own files are the agent's, and are as they were.
     const row = it.shares.live(id)!;
     expect(row.copyBytes).toBe(Object.values(copyOf(dir)).reduce((sum, words) => sum + words.length, 0));
@@ -118,7 +120,7 @@ describe("a secret stored after a link was made", () => {
     await eventually(() => held().length === 1, 4_000, "the other process's value hidden");
     await secrets.set("ROOF", values.again);
     expect(held()).toEqual([]);
-    expect(readFileSync(join(dir, "lib/app.js"), "utf8")).toBe('window.all = ["[REDACTED:OVEN]","[REDACTED:DOOR]","[REDACTED:CART]","[REDACTED:ROOF]"]');
+    expect(readFileSync(join(dir, "lib/app.js"), "utf8")).toBe('window.all = ["[REDACTED:secret]","[REDACTED:secret]","[REDACTED:secret]","[REDACTED:secret]"]');
     // A short value and a plain word are hidden nowhere, here as in a chat.
     await secrets.set("MODE", "window");
     expect(readFileSync(join(dir, "lib/app.js"), "utf8")).toStartWith("window.all");
@@ -158,7 +160,7 @@ describe("a secret stored after a link was made", () => {
     // other's value back, and nothing looked again.
     const found = await Promise.all([it.shares.hideStored({ TILL_CODE: CODE }), it.shares.hideStored({ SAFE_CODE: SAFE }), it.shares.hideStored({ TILL_CODE: CODE })]);
     expect([holds(dir, CODE), holds(dir, SAFE)]).toEqual([[], []]);
-    expect(readFileSync(join(dir, "lib/app.js"), "utf8")).toBe('window.till = "[REDACTED:TILL_CODE]"; window.safe = "[REDACTED:SAFE_CODE]"');
+    expect(readFileSync(join(dir, "lib/app.js"), "utf8")).toBe('window.till = "[REDACTED:secret]"; window.safe = "[REDACTED:secret]"');
     // The first hid its value and the second its own; the third found the copy clean.
     expect(found.map((one) => [one.hidden.length, one.revoked.length])).toEqual([[1, 0], [1, 0], [0, 0]]);
     expect(it.shares.live(id)!.copyBytes).toBe(Object.values(copyOf(dir)).reduce((sum, words) => sum + words.length, 0));
@@ -173,6 +175,6 @@ describe("a secret stored after a link was made", () => {
     const second = setup({ secrets: await store() });
     await eventually(() => holds(second.shares.copyDir(id), CODE).length === 0, 4_000, "the copy looked through at the start");
     const frame = second.frameOf(await (await second.open(`${GUEST_PATH}/${id}`)).text());
-    expect(await (await second.open(frame.replace(/index\.html$/, "lib/app.js"))).text()).toBe('window.till = "[REDACTED:TILL_CODE]"');
+    expect(await (await second.open(frame.replace(/index\.html$/, "lib/app.js"))).text()).toBe('window.till = "[REDACTED:secret]"');
   });
 });
