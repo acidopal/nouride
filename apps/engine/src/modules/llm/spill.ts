@@ -231,6 +231,8 @@ export class ToolOutputSpill {
    * retention, one file per picture named by the sha256 of its bytes, so the same picture opened twice is written
    * once. Whole or not at all (a rename), and written again where the file under that name no longer hashes to it.
    * Null for an agent nothing is kept of, and where the write failed: the picture is then not shown, and says so.
+   * An agent nothing is kept of is one open to everyone, which holds no tool that opens a picture this way: neither
+   * `read` nor a server's tool is among the four it has (`OPEN_AGENT_TOOLS`).
    */
   async keepPicture(scope: SpillScope, bytes: Uint8Array, extension: string): Promise<{ path: string; sha256: string } | null> {
     if (this.keepsNothingFor(scope.agentId)) return null;
