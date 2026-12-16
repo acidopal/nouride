@@ -417,14 +417,17 @@ An artifact is a folder an agent writes in its own folder: `artifacts/<name>/ind
 other pages, scripts, libraries (`lib/`), pictures and data files (`data/`) sit beside it. Its page on the dashboard,
 `/dashboard/artifacts/<agent>/<path>`, shows it in a sandboxed frame, at a desktop's width or a phone's (390 px) by a
 switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, **Sources**, **Share**,
-full screen and close.
+reload, full screen and close. Reload loads the page again, its scripts from the start; in Edit it opens the page again
+as Preview draws it, and it waits while words of yours are not saved.
 
 **Preview** and **Edit** are two modes of the same page, and it opens in Preview. Someone who may only read has no
 Edit. Preview runs the page: its scripts run, and its links to other pages of its folder work.
 
 **Edit** shows the same screen Preview was left on, with the page's own scripts off, so nothing moves while you work.
 It waits while the agent is still working on the page in its conversation, and the button says so. Point at an element,
-or press it on a phone, and a small bar offers two things:
+or press it on a phone, and a small bar names it and offers two things. It names the element by the label the agent gave
+it (`data-label`, which the agent puts on each card, chart, table and part of a chart), else by its tag, and says what
+it is in. A press anywhere outside the page puts the bar away.
 
 - **Ask** adds the element to a list over the chat's box, with a note for it ("What should change here?"). Nothing is
   sent yet: the elements stay in the list, numbered like the pins on the page, until you send the message, and then

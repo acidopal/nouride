@@ -431,8 +431,9 @@ melihatnya.
 Artifact adalah folder yang ditulis agent di foldernya sendiri: `artifacts/<nama>/index.html` adalah halaman pertamanya,
 dan halaman lain, script, library (`lib/`), gambar, dan file data (`data/`) ada di sebelahnya. Halamannya di dashboard,
 `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame sandbox, selebar desktop atau ponsel (390 px) lewat satu
-tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**, layar
-penuh, dan tutup.
+tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**, muat
+ulang, layar penuh, dan tutup. Muat ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya
+lagi seperti digambar Preview, dan menunggu selama ada kata-katamu yang belum disimpan.
 
 **Preview** dan **Edit** adalah dua mode dari halaman yang sama, dan halaman selalu terbuka di Preview. Yang cuma boleh
 membaca gak punya Edit. Preview menjalankan halamannya: script-nya jalan, dan link ke halaman lain di foldernya
@@ -440,7 +441,10 @@ berfungsi.
 
 **Edit** menampilkan layar yang sama dengan yang ditinggalkan Preview, dengan script halaman itu sendiri dimatikan, jadi
 gak ada yang bergerak selagi kamu bekerja. Edit menunggu selama agent masih mengerjakan halaman itu di percakapannya,
-dan tombolnya bilang begitu. Arahkan ke sebuah elemen, atau tekan di ponsel, lalu bar kecil menawarkan dua hal:
+dan tombolnya bilang begitu. Arahkan ke sebuah elemen, atau tekan di ponsel, lalu bar kecil menyebut namanya dan
+menawarkan dua hal. Namanya adalah label yang diberikan agent (`data-label`, yang dipasang agent di tiap kartu, grafik,
+tabel, dan bagian grafik), atau tag-nya kalau gak ada, beserta tempat elemen itu berada. Tekan di mana saja di luar
+halaman, dan bar itu hilang.
 
 - **Ask** menambahkan elemen itu ke daftar di atas kotak chat, dengan catatan untuknya ("What should change here?").
   Belum ada yang terkirim: elemennya tinggal di daftar, bernomor seperti pin di halaman, sampai kamu mengirim pesan,
