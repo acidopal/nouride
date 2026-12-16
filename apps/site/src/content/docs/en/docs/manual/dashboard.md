@@ -483,7 +483,8 @@ An admin opens any `.html` in an agent's folder this way. Anyone else signed in 
 - **What goes.** A copy of the artifact's folder as it is now: the files its page uses, with each data file named and
   its size, and a warning that anyone who has the link can read the data files. A change made later, by you or the
   agent, is not in the copy. What stays behind is listed with why: a file of a kind a page does not use, a page larger
-  than 2 MB, any other file larger than 25 MB. A file whose name starts with a dot, a link, and what the Files page
+  than 2 MB, any other file larger than 25 MB, what a check of the page wrote into the folder (its `check.json` and
+  pictures), and the picture on the page's card. A file whose name starts with a dot, a link, and what the Files page
   hides do not go.
 - **How long.** 1, 7 or 14 days.
 - **Password**, optional, 10 to 200 characters. A guest types it before the page opens. Send it apart from the link.

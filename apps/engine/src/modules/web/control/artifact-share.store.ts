@@ -126,6 +126,9 @@ export type Made = { ok: true; row: ShareRow } | NotMade;
 const CHECK_FOUND = "check.json";
 const CHECK_DREW = /(?:-(?:desktop|mobile|tablet)(?:-dark)?(?:-\d+|-check)?|-(?:phone|laptop|devices)|^(?:slide|check)-\d+|^sheet)\.png$|^(?:deck|carousel)\.pdf$|^notes\.md$/;
 const CHECKS = "written by a check of the page, not part of it";
+/** The picture of the page on its card in the dashboard (`routes/artifacts.ts`), beside the pages: the dashboard's, not the page's. */
+const CARD = "preview.png";
+const CARDS = "the picture on the page's card in the dashboard, not part of the page";
 
 /**
  * The files of an artifact's folder, as the daemon lists them: regular files only, no link followed, nothing whose
@@ -143,6 +146,7 @@ export function goesOf(place: Placed): Goes {
     if (!stat || stat.isDirectory) return;
     const isPage = /\.html?$/i.test(rel);
     if (checks) goes.left.push({ path: rel, why: CHECKS });
+    else if (rel === CARD) goes.left.push({ path: rel, why: CARDS });
     else if (!servedType(rel)) goes.left.push({ path: rel, why: "not a kind of file a page uses" });
     else if (stat.size > (isPage ? PAGE_MAX : FILE_MAX)) goes.left.push({ path: rel, why: isPage ? "a page larger than 2 MB" : "larger than 25 MB" });
     else {

@@ -504,8 +504,9 @@ Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang 
 - **What goes.** Salinan folder artifact seperti sekarang: file yang dipakai halamannya, dengan tiap file data disebut
   namanya dan ukurannya, plus peringatan bahwa siapa pun yang punya link bisa membaca file data itu. Perubahan yang
   dibuat kemudian, oleh kamu atau agent, gak ada di salinan. Yang tertinggal didaftar beserta alasannya: file jenis yang
-  gak dipakai halaman, halaman lebih dari 2 MB, file lain lebih dari 25 MB. File yang namanya diawali titik, sebuah
-  link, dan yang disembunyikan halaman Files gak ikut.
+  gak dipakai halaman, halaman lebih dari 2 MB, file lain lebih dari 25 MB, yang ditulis pemeriksaan halaman ke
+  foldernya (`check.json` dan gambarnya), dan gambar kartu halaman. File yang namanya diawali titik, sebuah link, dan
+  yang disembunyikan halaman Files gak ikut.
 - **How long.** 1, 7 atau 14 hari.
 - **Password**, opsional, 10 sampai 200 karakter. Tamu mengetiknya sebelum halamannya terbuka. Kirim terpisah dari
   link-nya.
