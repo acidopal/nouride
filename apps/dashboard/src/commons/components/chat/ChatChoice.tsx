@@ -24,6 +24,7 @@ import { Sparkles } from "lucide-react";
 import type { ChatChoices } from "@nouride/wire";
 import { ModelEffort } from "@/commons/components/models/ModelEffort";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
+import { SheetRow } from "@/commons/components/ui/SheetRow";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { api } from "@/commons/lib/api";
 import { chatModels } from "@/commons/lib/model-kind";
@@ -65,6 +66,7 @@ export function ChatChoice({
   onFirst,
   buttonClassName,
   iconOnly = false,
+  row,
 }: {
   agentId: string;
   name: string;
@@ -74,6 +76,8 @@ export function ChatChoice({
   buttonClassName: string;
   /** The mark alone, with no words beside it at any width: the floating chat's bar. */
   iconOnly?: boolean;
+  /** A row of a conversation's More on a phone, in place of the button: called as it is pressed, before its panel opens. */
+  row?: () => void;
 }) {
   const queryClient = useQueryClient();
   const anchor = useRef<HTMLButtonElement>(null);
@@ -129,6 +133,9 @@ export function ChatChoice({
 
   return (
     <>
+      {row ? (
+        <SheetRow ref={anchor} icon={<Sparkles size={17} />} title="Model" detail={label} opens aria-haspopup="dialog" aria-label={`Model and effort for this conversation: ${label}`} onClick={() => { row(); setOpen(true); }} />
+      ) : (
       <button
         ref={anchor}
         type="button"
@@ -143,6 +150,7 @@ export function ChatChoice({
         <Sparkles size={17} aria-hidden="true" />
         {iconOnly ? null : <span className="max-w-44 truncate font-mono text-xs font-medium max-lg:hidden @max-2xl/head:hidden">{label}</span>}
       </button>
+      )}
 
       <PopoverSheet open={open} onClose={() => { setOpen(false); setTyped(null); }} anchor={anchor} label="Model and effort for this conversation" title="Model and effort" width={360}>
         <ChoicePanel

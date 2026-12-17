@@ -2,23 +2,23 @@
  * The bar over a conversation with one agent: its cat, its name, what it is doing now, the model and effort this
  * conversation is answered with (`ChatChoice`) and the artifacts it made (`ChatArtifacts`), its History, a new chat with
  * it, and a menu with what is done to this conversation as a whole. On a phone a way back to the list comes first, and
- * the buttons keep their icons only, each a finger's size and named for whoever cannot see it.
+ * the bar keeps only the agent, its artifacts, its CLI's use once it is high, and More, whose sheet holds the rest
+ * (`ConversationMore`); each button a finger's size and named for whoever cannot see it.
  *
  * A private chat on a chat app says where it lives and that it is read here, in the words beside the name.
  */
 
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Ellipsis, History, NotebookPen, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, History, Plus } from "lucide-react";
 import type { Look } from "@/commons/cat/look";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { STATUS_TONES } from "@/commons/components/chat/Conversation";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
-import { useConfirm } from "@/commons/components/ui/confirm";
-import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
-import { DELETE_CONVERSATION } from "../lib/history";
+import { useWide } from "@/commons/hooks/use-wide";
 import { ChatArtifacts } from "./ChatArtifacts";
+import { ConversationMore } from "./ConversationMore";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { LimitRing } from "@/commons/components/chat/LimitRing";
 
@@ -75,7 +75,8 @@ export function AgentHeader({
   onDelete: () => void;
   deleting: boolean;
 }) {
-  const { ask, dialog } = useConfirm();
+  // A phone's bar keeps the way back, the agent, its artifacts and More, which holds the rest (`ConversationMore`).
+  const wide = useWide();
 
   return (
     <header className="@container/head z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
@@ -126,59 +127,36 @@ export function AgentHeader({
         </p>
       </div>
 
-      {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
+      {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} onlyHigh={!wide} /> : null}
       {sessionId ? <ChatArtifacts sessionId={sessionId} agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} wordClassName={NARROW_HIDDEN} /> : null}
-      {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
-      <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
-        <History size={17} aria-hidden="true" />
-        <span className={NARROW_HIDDEN}>History</span>
-      </button>
-      {gone ? null : (
-        <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, NARROW_SQUARE)} aria-label={`New chat with ${name}`}>
-          <Plus size={17} aria-hidden="true" />
-          <span className={NARROW_HIDDEN}>New chat</span>
-        </Link>
-      )}
-      {notes || sessionId ? (
-        <DropdownMenu
-          trigger={<Ellipsis size={17} aria-hidden="true" />}
-          triggerClassName={cn(HEADER_BUTTON, "w-11 px-0 sm:w-9")}
-          ariaLabel="More for this conversation"
-          width={240}
-          menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft"
-        >
-          {(close) => (
-            <>
-              {notes ? (
-                <li>
-                  <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); notes.toggle(); }}>
-                    <NotebookPen size={16} aria-hidden="true" />
-                    {notes.open ? "Hide work notes" : notes.count > 0 ? `Work notes · ${notes.count} ${notes.count === 1 ? "task" : "tasks"}` : "Work notes"}
-                  </button>
-                </li>
-              ) : null}
-              {sessionId ? (
-                <li>
-                  <button
-                    type="button"
-                    className="min-h-11 gap-3 rounded-xl text-sm text-error"
-                    disabled={deleting}
-                    onClick={async () => {
-                      close();
-                      const confirmed = await ask(DELETE_CONVERSATION);
-                      if (confirmed) onDelete();
-                    }}
-                  >
-                    <Trash2 size={16} aria-hidden="true" /> Delete conversation
-                  </button>
-                </li>
-              ) : null}
-            </>
+      {wide ? (
+        <>
+          {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
+          <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
+            <History size={17} aria-hidden="true" />
+            <span className={NARROW_HIDDEN}>History</span>
+          </button>
+          {gone ? null : (
+            <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, NARROW_SQUARE)} aria-label={`New chat with ${name}`}>
+              <Plus size={17} aria-hidden="true" />
+              <span className={NARROW_HIDDEN}>New chat</span>
+            </Link>
           )}
-        </DropdownMenu>
+        </>
       ) : null}
-
-      {dialog}
+      <ConversationMore
+        agentId={agentId}
+        name={name}
+        sessionId={sessionId}
+        readOnly={Boolean(readOnly)}
+        gone={gone}
+        history={history}
+        {...(notes ? { notes } : {})}
+        {...(choice ? { choice } : {})}
+        onDelete={onDelete}
+        deleting={deleting}
+        buttonClassName={HEADER_BUTTON}
+      />
     </header>
   );
 }
