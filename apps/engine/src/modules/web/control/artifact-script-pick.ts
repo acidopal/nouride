@@ -22,6 +22,9 @@
  * dashboard names its columns too, and a bar beside the card is laid by the frame's own height. A pin of an element scrolled out of the frame is not drawn: it stood at
  * the frame's edge, over another element.
  *
+ * Ask is drawn until the dashboard says the page has no conversation to collect into (`no-ask`): opened from Files or
+ * by its address, an Ask took the press and collected nothing.
+ *
  * The pointer come over the dashboard, out of the frame, takes the outline that only followed it (`leave`); a press
  * anywhere on the dashboard lets go of a held one too (`let-go`). Both are the dashboard's words: the frame's document
  * is not told reliably that the pointer left it.
@@ -53,7 +56,7 @@
  */
 
 export const PICK = String.raw`
-var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null,layHost=null,layRule=null,layZoom=1,watching=false;
+var UI="data-nr-ui",refs=[],cur=null,held=false,still=null,outline=null,bar=null,pinEls=[],low=0,lowL=-1e9,lowR=1e9,lay=null,layHost=null,layRule=null,layZoom=1,watching=false,asking=true;
 var shadow=EP.attachShadow,popUp=HTMLElement.prototype.showPopover,frame=W.requestAnimationFrame;
 var LAYER="all:initial!important;display:block!important;position:fixed!important;inset:0 auto auto 0!important;width:0!important;height:0!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;direction:ltr!important;unicode-bidi:isolate!important;";
 var coarse=W.matchMedia("(pointer: coarse)").matches,text=DP.createTextNode,up=g(NP,"parentElement"),prev=g(EP,"previousElementSibling");
@@ -81,7 +84,7 @@ function why(el){if(hasA.call(el,"data-nr-masked"))return "Its words are kept se
 function pickBar(el){var b=mk(BAR),row=mk("display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#26233a;color:#fff;border-radius:12px;padding:6px 8px;box-shadow:0 6px 20px rgba(0,0,0,.3)");
 var at=about(el),name=at.label?mk("font-weight:600","div",at.label):mk("opacity:.75;font:11px ui-monospace,monospace","div",local.call(el));setA.call(name,"data-nr-name","");append.call(row,name);
 if(at.within)append.call(row,mk("opacity:.7","div","in "+at.within));
-append.call(row,button("Ask","background:#5b48d0",function(e){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el),label:at.label,within:at.within,withinId:at.withinId});if(held)letGo(e)}));
+if(asking)append.call(row,button("Ask","background:#5b48d0",function(e){tell({kind:"ask",ref:refOf(el),id:getA.call(el,"data-mid"),tag:local.call(el),words:wordsOf(el),label:at.label,within:at.within,withinId:at.withinId});if(held)letGo(e)}));
 var own=canWords(el);if(own)append.call(row,button("Edit words","background:#3d3a52",function(){edit(el)}));
 if(held){var x=button("\u00d7","background:transparent;margin-left:auto;font-size:18px;line-height:1;min-width:"+(coarse?44:28)+"px",letGo);setA.call(x,"aria-label","Close");setA.call(x,"title","Close");setA.call(x,"data-nr-close","");append.call(row,x)}
 if(!own)append.call(row,mk("flex-basis:100%;opacity:.8;padding:2px 2px 0","div",why(el)));
@@ -104,5 +107,5 @@ on.call(D,"mousedown",function(e){var t=e.target;if(ui(t)||(t&&type.call(t)===1&
 on.call(D,"auxclick",stop,true);on.call(D,"dblclick",stop,true);on.call(D,"submit",stop,true);
 on.call(D,"keydown",function(e){var t=e.target;if(e.key==="Escape"&&held&&!ui(t)){letGo();return}if(ui(t)||(t&&type.call(t)===1&&closest.call(t,"[contenteditable]")))return;if(e.key==="Enter"||e.key===" ")prevent.call(e)},true);
 on.call(W,"scroll",place,true);on.call(W,"resize",place);
-on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="let-go"||d.kind==="leave"){if(cur&&(d.kind==="let-go"||!held))letGo()}else if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){var col=function(v,n){return typeof v==="number"&&v>-1e5&&v<1e5?v:n};low=d.bottom;lowL=col(d.left,-1e9);lowR=col(d.right,1e9);place()}})}
+on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="let-go"||d.kind==="leave"){if(cur&&(d.kind==="let-go"||!held))letGo()}else if(d.kind==="pins"&&Array.isArray(d.refs))pins(d.refs);else if(d.kind==="no-ask"){asking=false;if(cur)show(cur)}else if(d.kind==="covered"&&typeof d.bottom==="number"&&d.bottom>=0&&d.bottom<1e5){var col=function(v,n){return typeof v==="number"&&v>-1e5&&v<1e5?v:n};low=d.bottom;lowL=col(d.left,-1e9);lowR=col(d.right,1e9);place()}})}
 `;

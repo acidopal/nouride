@@ -1,7 +1,7 @@
 /**
  * The engine's edit script (`artifact-script.ts`) in a real browser, in a frame under a parent that records what the
  * frame says, as the dashboard receives it: one outline and one bar however many elements are hovered, a click holding
- * them while the pointer crosses other elements on its way to the bar, Ask's message,
+ * them while the pointer crosses other elements on its way to the bar, Ask's message and no Ask where the dashboard says so,
  * Edit words only where the file's words are the element's, pins numbered by the parent's list, a message from another
  * window or channel ignored, a page's own link and form that go nowhere, and a page whose own styles cover the window
  * and restyle every button, under what the script draws. Runs only where a browser is given
@@ -177,6 +177,17 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     await page.frame.locator("#plain").hover();
     await page.frame.getByRole("button", { name: "Ask" }).click();
     expect((await asks(page, 2))[1]).toMatchObject({ id: null, tag: "div", words: "no id here with spaces" });
+  });
+
+  test("told the page has no conversation, the bar draws no Ask, the one already drawn included", async () => {
+    const page = await open();
+    await page.frame.locator("h1").click();
+    await page.say({ nrArtifact: CHANNEL, kind: "no-ask" });
+    await page.frame.waitForFunction(() => !document.querySelector("[data-nr-layer]")!.shadowRoot!.querySelector("[data-nr-bar] button:first-of-type")?.textContent?.startsWith("Ask"));
+    expect(await page.frame.locator("[data-nr-bar] button").allTextContents()).toEqual(["Edit words", "\u00d7"]);
+    await page.frame.locator("#plain").hover();
+    await page.frame.locator("#plain").click();
+    expect(await page.frame.locator("[data-nr-bar] button").allTextContents()).toEqual(["\u00d7"]);
   });
 
   test("Edit words makes the element editable and tells its change", async () => {

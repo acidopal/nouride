@@ -13,7 +13,7 @@
  * id, so an edit names the element it changes.
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -33,6 +33,7 @@ import { useLaptop } from "@/commons/hooks/use-wide";
 import { useChatCovers } from "./use-chat-covers";
 import { useEditFollows } from "./use-edit-follows";
 import { useLetGoOutside } from "./use-let-go-outside";
+import { usePageTold } from "./use-page-told";
 import { useEditing } from "./use-editing";
 import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
@@ -124,14 +125,9 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
       : {}),
   };
 
-  // The pins on the page: one for each row picked on this load of it, numbered by the list's order. A row from another
-  // load (kept across a reload) has no element here, and keeps its number.
+  // A row from another load (kept across a reload) has no element here, and keeps its number.
   const refs = asks.rows.map((row) => (row.channel === editing.channel ? row.ref : ""));
-  const pinned = refs.join(",");
-  useEffect(() => {
-    if (!editing.channel || editing.editable === null) return;
-    editing.frame.current?.contentWindow?.postMessage({ nrArtifact: editing.channel, kind: "pins", refs: pinned ? pinned.split(",") : [] }, "*");
-  }, [editing.channel, editing.editable, editing.frame, pinned]);
+  usePageTold(editing.frame, editing.channel, editing.editable, refs.join(","), from);
 
   return (
     <div className={cn("flex min-h-0 flex-col bg-base-100", mode === "full" ? "h-dvh" : "h-full border-l border-base-content/[0.08]")} data-artifact-view={mode} data-artifact-path={path}>
@@ -149,7 +145,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         />
       )}
       {editing.channel ? (
-        <EditBar who={who} editable={editing.editable} computed={editing.computed} note={editing.note} behind={behind} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
+        <EditBar who={who} asking={Boolean(from)} editable={editing.editable} computed={editing.computed} note={editing.note} behind={behind} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
       ) : null}
       <div className="shrink-0 px-3 empty:hidden">
         <ErrorNote error={error} />

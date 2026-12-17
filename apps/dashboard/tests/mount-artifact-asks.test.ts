@@ -191,6 +191,31 @@ describe("Ask collects", () => {
     expect(count).toBe(1);
   });
 
+  test("opened with no conversation, the page is told to draw no Ask and the line says where one is; from a chat it is not told", async () => {
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    const seen = { alone: [] as unknown[], line: "", chatted: [] as unknown[] };
+    try {
+      await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async () => {
+        const page = await openEdit(record);
+        await eventually(() => page.posted.some((message) => (message as { kind?: string }).kind === "no-ask"), 2_000, "no Ask told");
+        seen.alone = page.posted.filter((message) => (message as { kind?: string }).kind === "no-ask");
+        seen.line = dom.document.querySelector("[data-edit-ready]")?.textContent ?? "";
+      });
+      await renderPage(FULL, async () => {
+        await chatDrawn();
+        const page = await openEdit(record, 2);
+        await asked(page, ask(page.channel, "r0", "t1", "h1", "Kopi Senja"));
+        seen.chatted = page.posted.filter((message) => (message as { kind?: string }).kind === "no-ask");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen.alone).toEqual([{ nrArtifact: expect.any(String), kind: "no-ask" }]);
+    expect(seen.line).toBe("Pick an element: Edit words changes its text yourself. Only words change that way: never a picture, a link or the layout. To ask Nouva about an element, open this page from its chat.");
+    expect(seen.chatted).toEqual([]);
+  });
+
   test("the rows are the conversation's draft: kept across a remount, not shown in another conversation", async () => {
     answer(AT_REST);
     const record = recordPosts(ANSWERS);
