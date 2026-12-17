@@ -93,7 +93,7 @@ const MUTANTS: Mutant[] = [
   { name: "req-total-cap", file: "src/request.rs", edits: [off("if total > MAX_TOTAL {")] },
   { name: "req-writable-absolute", file: "src/request.rs", edits: [off("if payload.first() != Some(&b'/') || payload.contains(&0) {")] },
   { name: "req-version-required", file: "src/request.rs", edits: [off("if !version {")] },
-  { name: "req-protocol-match", file: "src/request.rs", edits: [off("if payload != PROTOCOL.as_bytes() {")] },
+  { name: "req-protocol-match", file: "src/request.rs", edits: [off("if payload != WIRE.as_bytes() {")] },
   // Who is answered, and what the command is started with.
   { name: "serve-caller-uid", file: "src/serve.rs", edits: [off("if cred.uid != service.uid && cred.uid != 0 {")] },
   {
