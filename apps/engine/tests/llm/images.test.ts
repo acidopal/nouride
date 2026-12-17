@@ -563,4 +563,12 @@ describe("the line in front of each picture", () => {
       "[New picture, sent at 06:13 with the message you are answering:]",
     ]);
   });
+
+  test("an attachment the agent opened again is under the line of what it opened, not called the person's earlier one", async () => {
+    const photo = image("quiz.png");
+    const opened: ChatMessage = { role: "user", content: [{ type: "text", text: OPENED_MARK }, photo], timestamp: at("06:15") };
+    const out = await resolveImages([said(at("06:13"), photo), { role: "assistant", content: "Opening it.", timestamp: at("06:14") }, opened], { timeZone: "UTC" });
+    expect(lines(out)).toEqual(["[New picture, sent at 06:13 with the message you are answering:]", OPENED_MARK]);
+    expect(partsOf(out[2]!).map((part) => part.type)).toEqual(["text", "image"]);
+  });
 });

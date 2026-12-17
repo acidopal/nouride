@@ -153,8 +153,9 @@ export async function resolveImages(
 
       images += 1;
       bytes += resolved.bytes;
-      // A person's picture says when it was sent. One the agent opened was sent by nobody, and its message says what it is.
-      if (message.role === "user" && !opened) {
+      // A person's picture says when it was sent. One the agent opened was sent by nobody, and its message says what it is:
+      // an attachment opened again (`attachment_read`) too, which keeps its own ref there and is not the person's again.
+      if (message.role === "user" && !opened && !carriesOpenedPictures(message)) {
         const sentAt = part.sentAt ?? message.timestamp;
         const own = index === answering && (part.sentAt === undefined || message.timestamp === undefined || part.sentAt >= message.timestamp);
         parts.push({ type: "text", text: pictureLine(own, sentAt, out[answering]?.timestamp, zone) });
