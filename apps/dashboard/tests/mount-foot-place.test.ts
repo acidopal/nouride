@@ -108,6 +108,11 @@ describe("the page's chat", () => {
     for (const state of ["minimized", "floating"]) {
       dom.localStorage.setItem("nouride-page-chat", JSON.stringify(state));
       await renderPage(FULL, async () => {
+        // A phone's page opens with the chat minimized: floating is the field opened.
+        if (state === "floating") {
+          await eventually(() => dom.document.querySelector("[data-page-chat-open]") !== null, 3_000, "the field");
+          (dom.document.querySelector("[data-page-chat-open]") as unknown as HTMLElement).click();
+        }
         await eventually(() => pageChat()?.getAttribute("data-page-chat") === state && (state === "minimized" || boxIn(pageChat()) !== null), 3_000, state);
         seen.push(`${state} ${placeOf(pageChat()!)} ${gripIn(pageChat()) !== null} ${pageChat()!.className.includes("inset-x-0")}`);
       });

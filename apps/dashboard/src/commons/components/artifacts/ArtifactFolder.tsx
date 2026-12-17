@@ -5,6 +5,7 @@
  * not drawn until the daemon has said where the workspace is.
  */
 
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FolderOpen } from "lucide-react";
@@ -12,14 +13,16 @@ import { api } from "@/commons/lib/api";
 import { agentFolder } from "@/commons/lib/files/workspace";
 import type { ArtifactAt } from "./beside";
 
-export function ArtifactFolder({ at, className }: { at: ArtifactAt; className: string }) {
+/** `children`: words after its icon, as a line of the phone bar's More. */
+export function ArtifactFolder({ at, className, children, role }: { at: ArtifactAt; className: string; children?: ReactNode; role?: "menuitem" }) {
   const where = useQuery({ queryKey: ["system", "workspace"], queryFn: api.systemWorkspace, staleTime: 5 * 60_000, retry: false });
   if (!where.data?.path) return null;
   const folder = at.path.split("/").slice(0, -1).join("/");
   const words = `Open its folder: ${folder}`;
   return (
-    <Link to="/agents/$agentId/workspace" params={{ agentId: at.agentId }} search={{ path: `${agentFolder(where.data.path, at.agentId)}/${folder}` }} className={className} aria-label={words} title={words} data-artifact-folder>
+    <Link to="/agents/$agentId/workspace" params={{ agentId: at.agentId }} search={{ path: `${agentFolder(where.data.path, at.agentId)}/${folder}` }} className={className} aria-label={words} title={words} role={role} data-artifact-folder>
       <FolderOpen size={14} aria-hidden="true" />
+      {children}
     </Link>
   );
 }

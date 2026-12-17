@@ -34,7 +34,7 @@ function drawn(button: Element): { title: string; word: string; rule: string; st
   return { title: button.getAttribute("title") ?? "", word: word?.textContent ?? "", rule: classes(word).filter((name) => name.includes("/bar:")).join(" "), stays, icons: button.querySelectorAll("svg").length };
 }
 
-async function fullBar(width: number, actions: Record<string, unknown>, read: (host: HTMLElement) => void): Promise<void> {
+async function fullBar(width: number, actions: Record<string, unknown>, read: (host: HTMLElement) => void | Promise<void>): Promise<void> {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { FullBar } = await import("@/commons/components/artifacts/ArtifactBar");
@@ -44,8 +44,8 @@ async function fullBar(width: number, actions: Record<string, unknown>, read: (h
   const root = createRoot(host);
   try {
     root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions: { phone: false, setPhone: () => {}, reload: { onPress: () => {} }, ...actions } as never }));
-    await eventually(() => host.querySelector("[data-artifact-bar]") !== null && host.querySelector("[data-share]") !== null, 2_000, "the bar");
-    read(host);
+    await eventually(() => host.querySelector("[data-artifact-bar]") !== null && host.querySelector("[data-modes]") !== null, 2_000, "the bar");
+    await read(host);
   } finally {
     root.unmount();
     host.remove();
@@ -106,25 +106,42 @@ test("a count stays drawn beside its icon, and a mode that waits keeps its reaso
   expect(seen.preview).toBe("Save or discard your changes first");
 });
 
-test("full screen the row with the buttons asks its own width; a phone's row under the name keeps the modes' words and draws Sources and Share as icons", async () => {
-  const seen = { wide: [] as boolean[], phone: [] as boolean[], drawn: [] as { word: string; hidden: boolean; stays: string }[] };
-  const actions = { mode: { editing: false, onSelect: () => {} }, sources: { count: 1, open: false, onPress: () => {} }, share: { live: 0, open: false, onPress: () => {} } };
+test("full screen the row with the buttons asks its own width; on a phone it is one row, the rest of its buttons lines of More", async () => {
+  // A short phone's window: the bar in two rows and the chat floating left the page its first lines under them.
+  const pressed: string[] = [];
+  const actions = {
+    mode: { editing: false, onSelect: () => {} },
+    sources: { count: 1, open: false, onPress: () => pressed.push("sources") },
+    share: { live: 0, open: false, onPress: () => pressed.push("share") },
+    reload: { onPress: () => pressed.push("reload") },
+  };
+  const seen = { wide: [] as boolean[], rows: 0, row: [] as boolean[], buttons: [] as string[], back: "", more: [] as string[], closed: false };
   const asks = (host: HTMLElement, selector: string) => [...host.querySelectorAll(selector)].map((button) => button.closest('[class~="@container/bar"]') !== null);
   await fullBar(1440, actions, (host) => {
     seen.wide = asks(host, "[data-mode], [data-width], [data-sources], [data-share]");
   });
-  await fullBar(390, actions, (host) => {
-    seen.phone = asks(host, "[data-bar-phone] button");
-    // At 390 px "Preview", "Edit", "Sources · 1" and "Share" wrapped Share to a third row: the panels' words are read.
-    seen.drawn = [...host.querySelectorAll("[data-bar-phone] button")].map((button) => ({ word: button.querySelector("span")?.textContent ?? "", hidden: has(button.querySelector("span"), "sr-only"), stays: drawn(button).stays }));
+  await fullBar(390, actions, async (host) => {
+    const bar = host.querySelector("[data-artifact-bar]")!;
+    seen.rows = bar.children.length;
+    seen.row = asks(host, "[data-artifact-bar] button, [data-artifact-bar] a");
+    seen.buttons = [...bar.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title") ?? "");
+    seen.back = (bar.querySelector("[data-back]")?.textContent ?? "x").trim();
+    const menu = () => page().querySelector('ul[role="menu"]');
+    for (const line of ["[data-sources]", "[data-share]", "[data-artifact-reload]"]) {
+      (bar.querySelector('button[aria-label="More"]') as HTMLButtonElement).click();
+      await eventually(() => menu()?.querySelector(line) != null, 2_000, `${line} in More`);
+      if (!seen.more.length) seen.more = [...menu()!.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim() ?? "");
+      (menu()!.querySelector(line) as HTMLButtonElement).click();
+      await eventually(() => menu() === null, 2_000, "More closed by its line");
+    }
+    seen.closed = menu() === null;
   });
   expect(seen.wide).toEqual([true, true, true, true, true, true]);
-  expect(seen.phone).toEqual([false, false, false, false, false]);
-  expect(seen.drawn).toEqual([
-    { word: "Preview", hidden: false, stays: "" },
-    { word: "Edit", hidden: false, stays: "" },
-    { word: "Sources · ", hidden: true, stays: "1" },
-    { word: "Share", hidden: true, stays: "" },
-    { word: "", hidden: false, stays: "" },
-  ]);
+  expect(seen.rows).toBe(1);
+  expect(seen.row.every(Boolean)).toBe(true);
+  expect(seen.buttons).toEqual(["Back", "Preview", "Edit", "More"]);
+  expect(seen.back).toBe("");
+  expect(seen.more).toEqual(["Sources · 1", "Share", "Reload"]);
+  expect(pressed).toEqual(["sources", "share", "reload"]);
+  expect(seen.closed).toBe(true);
 });

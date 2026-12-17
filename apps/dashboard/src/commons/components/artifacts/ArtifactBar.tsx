@@ -3,9 +3,10 @@
  * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then
  * Full screen and Close. Full screen:
  * "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
- * the button that opens it again (`PageChat`). On a phone the modes, Sources and Share stand in a row of their own under
- * the name, and the width switch is not drawn: the window is the phone's width. Sources and Share are drawn only where
- * the page gives them; no button changes the page by itself.
+ * the button that opens it again (`PageChat`). On a phone the bar is one row, so the page keeps a short phone's height:
+ * the way back is its arrow, the modes their icons, and Sources, Share, the folder and Reload are lines of one More; the
+ * width switch is not drawn, the window is the phone's width. Sources and Share are drawn only where the page gives
+ * them; no button changes the page by itself.
  *
  * The bar is one row: its own width decides what its buttons draw (`@container/bar`), not the window's, since a chat
  * and a panel beside the page take theirs from it. Under 56rem Desktop, Phone, Sources and Share are their icons (a
@@ -15,7 +16,8 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, Ellipsis, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactFolder } from "./ArtifactFolder";
@@ -95,13 +97,10 @@ function Modes({ mode }: { mode: NonNullable<BarActions["mode"]> }) {
   );
 }
 
-/**
- * Sources, then Share: the buttons of the panels beside the page. `icons`: their words are read, not drawn, as on a
- * phone's row, where the modes' words and theirs together wrapped Share to a third row at 390 px.
- */
-function Panels({ sources, share, icons = false }: Pick<BarActions, "sources" | "share"> & { icons?: boolean }) {
+/** Sources, then Share: the buttons of the panels beside the page. */
+function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
   const pill = (open: boolean) => cn(PILL, open && "bg-base-300");
-  const word = icons ? "sr-only" : WORD;
+  const word = WORD;
   return (
     <>
       {sources ? (
@@ -166,16 +165,72 @@ function OpenChat({ who, unseen, onOpen }: ClosedChat) {
   );
 }
 
+const LINE = "min-h-11 gap-3 rounded-xl text-sm";
+
+/** A phone's More: Sources, Share, the folder and Reload, the bar's buttons it has no room for, each a line with its word. */
+function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
+  const { sources, share, reload } = actions;
+  return (
+    <DropdownMenu trigger={<Ellipsis size={16} aria-hidden="true" />} triggerClassName={ROUND} ariaLabel="More" width={224} menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft">
+      {(close) => {
+        const line = (word: ReactNode, Icon: typeof Database, onPress: () => void, data: "data-sources" | "data-share" | "data-artifact-reload", off?: string) => (
+          <li>
+            <button
+              type="button"
+              role="menuitem"
+              className={LINE}
+              disabled={Boolean(off)}
+              title={off}
+              {...{ [data]: "" }}
+              onClick={() => {
+                close();
+                onPress();
+              }}
+            >
+              <Icon size={14} aria-hidden="true" />
+              {word}
+            </button>
+          </li>
+        );
+        return (
+          <>
+            {sources ? line(sources.count > 0 ? `Sources · ${sources.count}` : "Sources", Database, sources.onPress, "data-sources") : null}
+            {share ? line(share.live > 0 ? `Shared · ${share.live}` : "Share", Share2, share.onPress, "data-share") : null}
+            {actions.folder ? (
+              <li>
+                <ArtifactFolder at={at} className={LINE} role="menuitem">
+                  Open its folder
+                </ArtifactFolder>
+              </li>
+            ) : null}
+            {line("Reload", RotateCw, reload.onPress, "data-artifact-reload", reload.off)}
+          </>
+        );
+      }}
+    </DropdownMenu>
+  );
+}
+
 /** The bar full screen: back to the chat it came from, the page's name and when it changed, and its buttons. */
 export function FullBar({ at, title, line, actions, from, chat }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat }) {
   const wide = useWide();
+  const backWord = from ? "Chat" : "Back";
+  const backInside = wide ? (
+    <>
+      <ArrowLeft size={14} aria-hidden="true" /> {backWord}
+    </>
+  ) : (
+    <ArrowLeft size={16} aria-hidden="true" />
+  );
+  const backClass = wide ? PILL : ROUND;
+  const backLabel = wide ? undefined : from ? "Back to the chat" : "Back";
   const back = from ? (
-    <Link to="/chat/$sessionId" params={{ sessionId: from }} className={PILL} data-to-chat>
-      <ArrowLeft size={14} aria-hidden="true" /> Chat
+    <Link to="/chat/$sessionId" params={{ sessionId: from }} className={backClass} aria-label={backLabel} title={backLabel} data-to-chat>
+      {backInside}
     </Link>
   ) : (
-    <button type="button" className={PILL} onClick={() => window.history.back()} data-back>
-      <ArrowLeft size={14} aria-hidden="true" /> Back
+    <button type="button" className={backClass} onClick={() => window.history.back()} aria-label={backLabel} title={backLabel} data-back>
+      {backInside}
     </button>
   );
   return (
@@ -201,17 +256,12 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
               </Link>
             ) : null}
           </div>
+        ) : actions.mode ? (
+          <Modes mode={actions.mode} />
         ) : null}
         {chat ? <OpenChat {...chat} /> : null}
+        {wide ? null : <PhoneMore at={at} actions={actions} />}
       </div>
-      {wide ? null : (
-        <div className="flex flex-wrap items-center gap-2 px-3 pb-2" data-bar-phone>
-          {actions.mode ? <Modes mode={actions.mode} /> : null}
-          <Panels sources={actions.sources} share={actions.share} icons />
-          {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
-          <Reload reload={actions.reload} />
-        </div>
-      )}
     </div>
   );
 }

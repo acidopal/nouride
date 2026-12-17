@@ -27,6 +27,14 @@ type Win = { postMessage: (message: unknown) => void };
 const frame = () => dom.document.querySelector("[data-artifact-frame]") as unknown as HTMLIFrameElement | null;
 const panel = () => dom.document.querySelector("[data-page-chat]") as unknown as HTMLElement | null;
 const press = (selector: string) => (dom.document.querySelector(selector) as unknown as HTMLElement).click();
+/** A button of the page's bar: on a phone Sources, Share and Reload are lines of its More, opened first. */
+async function pressBar(selector: string) {
+  if (!dom.document.querySelector(selector)) {
+    press('[data-artifact-bar] button[aria-label="More"]');
+    await eventually(() => dom.document.querySelector(selector) !== null, 2_000, `${selector} in More`);
+  }
+  press(selector);
+}
 const rows = () => [...dom.document.querySelectorAll("[data-ask-row]")] as unknown as HTMLElement[];
 const edited = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/edit-view").map((post) => post.body as { path: string; channel: string; shown?: string });
 
@@ -45,7 +53,14 @@ function listen(win: Win): unknown[] {
 }
 
 /** The chat floating over the page, its box drawn. */
-const chatDrawn = () => eventually(() => panel()?.getAttribute("data-page-chat") === "floating" && boxIn(panel()) !== null, 3_000, "the chat floating, its box drawn");
+/** The chat floating, its box drawn: on a phone a page opens with it minimized, and it is opened from its field first. */
+async function chatDrawn() {
+  if (dom.window.innerWidth < 768) {
+    await eventually(() => dom.document.querySelector("[data-page-chat-open]") !== null, 3_000, "the chat's field");
+    press("[data-page-chat-open]");
+  }
+  await eventually(() => panel()?.getAttribute("data-page-chat") === "floating" && boxIn(panel()) !== null, 3_000, "the chat floating, its box drawn");
+}
 
 /** Edit opened and its script heard: the Edit frame's window, what is posted into it, and this load's channel. */
 async function openEdit(record: { posts: { path: string; body: unknown }[] }, count = 1) {
@@ -65,7 +80,7 @@ async function asked(page: Awaited<ReturnType<typeof openEdit>>, ...list: Return
 }
 const pinsPosted = (posted: unknown[]) => (posted as { kind: string; refs: string[] }[]).filter((message) => message.kind === "pins").at(-1)?.refs;
 
-test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, and the modes, Sources and Share on a phone", async () => {
+test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, and on a phone the modes and More with Sources, Share and Reload", async () => {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { FullBar } = await import("@/commons/components/artifacts/ArtifactBar");
@@ -79,12 +94,20 @@ test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, 
     root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions }));
     await eventually(() => host.querySelector("[data-modes]") !== null, 2_000, "the bar");
     seen[name] = [...host.querySelectorAll("[data-artifact-bar] button")].map((button) => button.textContent?.trim() ?? "");
+    const more = host.querySelector('button[aria-label="More"]') as unknown as HTMLElement | null;
+    if (more) {
+      more.click();
+      await eventually(() => dom.document.querySelector('ul[role="menu"]') !== null, 2_000, "More");
+      seen.more = [...dom.document.querySelectorAll('ul[role="menu"] [role="menuitem"]')].map((line) => line.textContent?.trim() ?? "");
+    }
     root.unmount();
     host.remove();
   }
   dom.happyDOM.setViewport({ width: 1440, height: 900 });
   expect(seen.desktop).toEqual(["Back", "Preview", "Edit", "Desktop", "Phone", "Sources · 3", "Shared · 2", ""]);
-  expect(seen.phone).toEqual(["Back", "Preview", "Edit", "Sources · 3", "Shared · 2", ""]);
+  // On a phone one row: the way back an arrow, the modes, and More holding the rest with their words.
+  expect(seen.phone).toEqual(["", "Preview", "Edit", ""]);
+  expect(seen.more).toEqual(["Sources · 3", "Shared · 2", "Reload"]);
 });
 
 test("Sources is drawn only where the page names its sources, Share on every page, and Preview is the mode it opens in", async () => {
@@ -365,6 +388,28 @@ describe("Ask collects", () => {
     // Half a phone's window is the chat's beside a page: its head and the box take ten rem of that, the rows the rest.
     expect(seen.classes).toContain("max-h-[min(38dvh,calc(50dvh-10rem))]");
   });
+
+  test("on a phone the chat floats at two fifths of the window, and at half once elements are picked, for their rows", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    const height = () => panel()!.className.split(/\s+/).find((word) => word.startsWith("h-[")) ?? "";
+    const seen = { before: "", picked: "" };
+    try {
+      await renderPage(FULL, async () => {
+        await chatDrawn();
+        seen.before = height();
+        const page = await openEdit(record);
+        await asked(page, ask(page.channel, "r0", null, "p", "words"));
+        await eventually(() => height() !== seen.before, 2_000, "the panel grown");
+        seen.picked = height();
+      });
+    } finally {
+      record.restore();
+      dom.happyDOM.setViewport({ width: 1024, height: 768 });
+    }
+    expect(seen).toEqual({ before: "h-[min(28rem,40dvh)]", picked: "h-[min(28rem,50dvh)]" });
+  });
 });
 
 describe("the chat tells the page's frame how much of its foot it covers", () => {
@@ -408,10 +453,10 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
         seen.minimized = covered(page.posted).slice(seen.floating.length);
         seen.room.push(room());
         // A panel under the page takes the foot from the frame: the room is the panel's to leave.
-        press("[data-share]");
+        await pressBar("[data-share]");
         await eventually(() => dom.document.querySelector("[data-artifact-side]") !== null, 2_000, "the panel");
         seen.side = room();
-        press("[data-share]");
+        await pressBar("[data-share]");
         await eventually(() => dom.document.querySelector("[data-artifact-side]") === null, 2_000, "the panel gone");
         seen.room.push(room());
         const told = covered(page.posted).length;
@@ -477,7 +522,7 @@ describe("Share on a phone is the phone's one sheet, beside the page from a lapt
     await renderPage(FULL, async (host) => {
       await chatDrawn();
       seen.before = panel()!.getAttribute("data-page-chat")!;
-      (host.querySelector("[data-share]") as HTMLButtonElement).click();
+      await pressBar("[data-share]");
       await eventually(() => dom.document.querySelector("[data-artifact-side]") !== null, 3_000, "the panel");
       const side = dom.document.querySelector("[data-artifact-side]")!;
       seen.sheet = side.closest("[data-sheet]") !== null;

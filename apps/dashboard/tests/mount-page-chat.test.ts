@@ -116,11 +116,12 @@ describe("its states", () => {
     const seen = { floating: "", minimized: "", closed: "x" };
     try {
       await renderPage(FULL, async () => {
-        await eventually(() => shownAs() === "floating" && lift() !== "", 3_000, "the floating chat lifting the notices");
-        seen.floating = lift();
-        press("[data-page-chat-minimize]");
-        await eventually(() => shownAs() === "minimized", 2_000, "minimized");
+        // A phone's page opens with the chat minimized.
+        await eventually(() => shownAs() === "minimized" && lift() !== "", 3_000, "the field lifting the notices");
         seen.minimized = lift();
+        press("[data-page-chat-open]");
+        await eventually(() => shownAs() === "floating" && lift() !== "", 2_000, "the floating chat lifting the notices");
+        seen.floating = lift();
         press("[data-page-chat] [data-page-chat-close]");
         await eventually(() => shownAs() === "none", 2_000, "closed");
         seen.closed = lift();
@@ -130,6 +131,50 @@ describe("its states", () => {
     }
     // By the chat's own height, 12 px above it: happy-dom draws no layout, so its height reads 0 here.
     expect(seen).toEqual({ floating: "12px", minimized: "12px", closed: "" });
+  });
+
+  test("on a phone a page opens with the chat minimized, though floating was kept; opened, it floats, at two fifths of the window", async () => {
+    // A short phone's window: the panel floating at half of it left the page its first lines under the bar.
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    keep("nouride-page-chat", "floating");
+    answer(AT_REST);
+    const seen = { first: "", opened: "", height: "", wide: "" };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => shownAs() === "minimized", 3_000, "the field");
+        seen.first = shownAs();
+        press("[data-page-chat-open]");
+        await floating();
+        seen.opened = shownAs();
+        seen.height = panel()!.className.split(/\s+/).find((word) => word.startsWith("h-[")) ?? "";
+      });
+      dom.happyDOM.setViewport({ width: 1440, height: 900 });
+      await renderPage(FULL, async () => {
+        await floating();
+        seen.wide = shownAs();
+      });
+    } finally {
+      dom.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
+    expect(seen).toEqual({ first: "minimized", opened: "floating", height: "h-[min(28rem,40dvh)]", wide: "floating" });
+  });
+
+  test("on a phone, expanded and closed are kept as they were: only floating opens minimized", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer(AT_REST);
+    const seen: string[] = [];
+    try {
+      for (const kept of ["expanded", "closed"]) {
+        keep("nouride-page-chat", kept);
+        await renderPage(FULL, async () => {
+          await eventually(() => dom.document.querySelector("[data-modes]") !== null && (kept === "closed" ? chatButton() !== null : shownAs() !== "none"), 3_000, kept);
+          seen.push(`${kept} ${shownAs()}`);
+        });
+      }
+    } finally {
+      dom.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
+    expect(seen).toEqual(["expanded expanded", "closed none"]);
   });
 
   test("on a phone, expanded, the sheet put away by Escape or a swipe floats the chat again: it does not close it", async () => {
