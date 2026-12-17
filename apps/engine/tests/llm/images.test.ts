@@ -482,33 +482,26 @@ describe("the whole path, ref to wire", () => {
 });
 
 /**
- * One file, sent once.
+ * One attachment in the transcript twice.
  *
- * A picture can be in the transcript twice now: it arrived with a message, and then the agent opened
- * it again with `attachment_read`, which hands the picture back rather than a description of it.
- * Sending the same megabyte twice spends the budget on a duplicate and pushes a *different* picture
- * out of the request — so the second copy is the one that pays.
+ * A picture arrived with a message, and then the agent opened it again with `attachment_read`, which hands the picture
+ * back. Collapsing the older copy into a line here rewrote the person's message between two requests of one turn, and
+ * the provider's cache from that message on: every copy is sent, and the older one leaves at a turn's start.
  */
-describe("the same file twice in one request", () => {
-  test("is resolved once and named once", async () => {
+describe("the same attachment twice in one request", () => {
+  test("both copies are sent, and the request after the opening begins with the bytes of the one before", async () => {
     const shot = image("shot.png");
-    const out = await resolveImages([
+    const before = await resolveImages([userWith(shot)]);
+    const after = await resolveImages([
       userWith(shot),
       { role: "assistant", content: "let me look again", timestamp: 1 },
       // What the executor pushes after `attachment_read` opens it: the same ref, same file.
-      userWith({ ...shot }),
+      { role: "user", content: [{ type: "text", text: OPENED_MARK }, { ...shot }], timestamp: 2 },
     ]);
 
-    const kinds = out.flatMap((message) => partsOf(message).map((part) => part.type));
-    expect(kinds.filter((kind) => kind === "image")).toHaveLength(1);
-
-    // The newest copy wins — it is the one the model just asked for — and the older one collapses to
-    // the line that says where it went.
-    const newest = partsOf(out.at(-1)!);
-    expect(newest.some((part) => part.type === "image")).toBe(true);
-    const oldest = partsOf(out[0]!);
-    expect(oldest.some((part) => part.type === "image")).toBe(false);
-    expect(oldest.map((part) => (part.type === "text" ? part.text : "")).join(" ")).toContain("ref-shot.png");
+    const kinds = after.flatMap((message) => partsOf(message).map((part) => part.type));
+    expect(kinds.filter((kind) => kind === "image")).toHaveLength(2);
+    expect(JSON.stringify(after[0])).toBe(JSON.stringify(before[0]));
   });
 
   test("two different files are both sent", async () => {

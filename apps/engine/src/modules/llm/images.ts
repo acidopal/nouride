@@ -100,20 +100,12 @@ export async function resolveImages(
 
   let images = 0;
   let bytes = 0;
-  const out = [...messages];
   /**
-   * Attachments already sent in this request.
-   *
-   * One file can be in the transcript twice — it arrived with a message, and then the agent opened
-   * it again with `attachment_read`, which now hands the picture back rather than prose. Sending the
-   * same megabyte twice spends the budget on a duplicate and pushes a *different* picture out of the
-   * request. The newest copy wins, which is the one the model just asked for.
-   *
-   * Not a file the agent opened with `read`: every copy the conversation holds of one is sent, and the older ones
-   * leave the conversation at a turn's start (`foldOlderCopies`). Folded here, the second opening of a path rewrote
-   * the message of the first in the middle of a turn, and the provider's cache from there on with it.
+   * Every copy the conversation holds of a picture is sent, an attachment opened again with `attachment_read` as a file
+   * opened again with `read`: the older ones leave the conversation at a turn's start (`foldOlderCopies`). Folded here,
+   * a second opening rewrote the message of the first in the middle of a turn, and the provider's cache from there on.
    */
-  const sent = new Set<string>();
+  const out = [...messages];
 
   // The message being answered: the newest one a person sent. A wrap-up instruction the executor appends carries no
   // time, and is not it; nor is the message that carries what the agent opened, which took its place once written and
@@ -143,9 +135,7 @@ export async function resolveImages(
         ? part.kept === undefined
           ? null
           : await loadImage(part.localPath, part.mimeType, { ...limits, kept: { within: options.keptRoots ?? [], sha256: part.kept } })
-        : sent.has(part.ref)
-          ? null
-          : await loadImage(part.localPath, part.mimeType, limits);
+        : await loadImage(part.localPath, part.mimeType, limits);
 
       if (!resolved || "over" in resolved) {
         const line = opened && resolved ? crowdedOut(part.ref, index >= thisStep, maxBytes) : placeholderFor(part.filename, part.ref);
@@ -163,7 +153,6 @@ export async function resolveImages(
 
       images += 1;
       bytes += resolved.bytes;
-      if (!opened) sent.add(part.ref);
       // A person's picture says when it was sent. One the agent opened was sent by nobody, and its message says what it is.
       if (message.role === "user" && !opened) {
         const sentAt = part.sentAt ?? message.timestamp;

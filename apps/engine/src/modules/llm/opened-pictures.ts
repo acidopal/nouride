@@ -40,8 +40,10 @@ export function carriesOpenedPictures(message: ChatMessage): boolean {
 }
 
 /**
- * The older copies of a file the agent opened again, before message `before`, each as a line: a new array where one
- * was folded, the caller's own where none was. The newest copy of a path is never folded, wherever it is.
+ * The older copies of a picture the conversation holds again, before message `before`, each as a line: a new array
+ * where one was folded, the caller's own where none was. The newest copy of a picture is never folded, wherever it is.
+ * A file the agent opened is one picture by its path, an attachment by its ref: the store keeps an attachment's bytes
+ * as they came, so its older copy is always the same picture as the newest.
  *
  * The line says which it was. The same bytes opened again are shown further down. Other bytes under the same name
  * were another picture, which the model saw and wrote about: "not in this request" alone made an agent take back what
@@ -57,7 +59,7 @@ export function foldOlderCopies(messages: ChatMessage[], before: number): { mess
     if (typeof message.content === "string") continue;
     let changed = false;
     const parts = message.content.map((part): ContentPart => {
-      if (part.type !== "image_ref" || !part.ref.startsWith(FILE_IMAGE_REF)) return part;
+      if (part.type !== "image_ref") return part;
       if (!newest.has(part.ref)) {
         newest.set(part.ref, part.kept);
         return part;
@@ -65,6 +67,7 @@ export function foldOlderCopies(messages: ChatMessage[], before: number): { mess
       if (index >= before) return part;
       changed = true;
       folded += 1;
+      if (!part.ref.startsWith(FILE_IMAGE_REF)) return { type: "text", text: `[image: ${part.filename ?? "attachment"}, shown again further down]` };
       return { type: "text", text: foldedLine(part.ref.slice(FILE_IMAGE_REF.length), part.kept !== undefined && part.kept === newest.get(part.ref)) };
     });
     if (!changed) continue;

@@ -170,6 +170,17 @@ describe("older copies of a file opened again", () => {
     expect(refsOf(history[0]!)).toHaveLength(2);
   });
 
+  test("an attachment opened again is folded the same way, by its ref, and a picture shown once never is", () => {
+    const attachment = (name: string): ImageRefPart => ({ type: "image_ref", ref: `att_${name}`, localPath: `/attachments/${name}`, mimeType: "image/png", filename: name });
+    const said = (...parts: ImageRefPart[]): ChatMessage => ({ role: "user", content: [{ type: "text", text: "look" }, ...parts], timestamp: 1 });
+    const history = [said(attachment("menu.png"), attachment("bill.png")), carried(attachment("menu.png"))];
+    const { messages, folded } = foldOlderCopies(history, 1);
+    expect(folded).toBe(1);
+    expect(textsOf(messages[0]!)).toEqual(["look", "[image: menu.png, shown again further down]"]);
+    expect(refsOf(messages[0]!)).toEqual([attachment("bill.png")]);
+    expect(refsOf(messages[1]!)).toEqual([attachment("menu.png")]);
+  });
+
   test("are left where they are from that message on, and nothing is copied when nothing is folded", () => {
     const history = [carried(opened("/w/shot.png", "A")), carried(opened("/w/shot.png", "B"))];
     const kept = foldOlderCopies(history, 0);
