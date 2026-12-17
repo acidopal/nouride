@@ -37,6 +37,7 @@ interface SessionRow {
   started_at: number;
   updated_at: number;
   opened_by: string | null;
+  title: string | null;
 }
 
 /**
@@ -209,6 +210,11 @@ export class SessionStore {
       .run(id, key.agentId, key.chatId, key.gatewayId, now, now, id);
   }
 
+  /** Name the conversation (107), once: a name it has already is kept. False where it had one, or is not there. */
+  nameOnce(id: string, title: string): boolean {
+    return Number(this.db.prepare("UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL").run(title, id).changes ?? 0) > 0;
+  }
+
   /** The conversation's active artifact (103): a path in its agent's folder, under `artifacts/`; null for none. */
   activeArtifact(id: string): string | null {
     return this.db.prepare<{ active_artifact: string | null }>("SELECT active_artifact FROM sessions WHERE id = ?").get(id)?.active_artifact ?? null;
@@ -286,9 +292,10 @@ export class SessionStore {
              context_token_count = excluded.context_token_count,
              started_at = CASE WHEN ? OR sessions.started_at = 0 THEN excluded.started_at ELSE sessions.started_at END,
              updated_at = excluded.updated_at,
-             opened_by = COALESCE(sessions.opened_by, excluded.opened_by)`,
+             opened_by = COALESCE(sessions.opened_by, excluded.opened_by),
+             title = CASE WHEN ? THEN NULL ELSE sessions.title END`,
         )
-        .run(id, key.agentId, key.chatId, key.gatewayId, tokenCount, now, started, now, id, restart ? 1 : 0);
+        .run(id, key.agentId, key.chatId, key.gatewayId, tokenCount, now, started, now, id, restart ? 1 : 0, restart ? 1 : 0);
 
       const stored = this.db
         .prepare<{ seq: number; hash: string | null }>("SELECT seq, hash FROM session_messages WHERE session_id = ? ORDER BY seq")
@@ -555,6 +562,7 @@ function toSession(row: SessionRow): Session {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     ...(row.opened_by ? { openedBy: row.opened_by } : {}),
+    ...(row.title ? { title: row.title } : {}),
   };
 }
 

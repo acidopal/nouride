@@ -34,6 +34,7 @@ import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import type { InboxStore } from "@/modules/pipeline/inbox.store.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
+import { NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import type { TurnJournalStore } from "@/modules/turns/journal.store.ts";
@@ -58,6 +59,8 @@ export interface BenchOptions {
   turns?: Parameters<typeof scriptedOpenAI>[0];
   /** Wraps the scripted provider — to fail from the n-th request, to hold one open — or stands in for it. */
   fetch?: (scripted: typeof fetch) => typeof fetch;
+  /** What the model answers when the daemon asks it to name a conversation (`scriptedOpenAI`'s `names`). */
+  names?: { text?: string; refuse?: number }[];
   /** What the provider's `/models` lists — none when unsaid. Answered before `fetch`, which sees only the turns' requests. */
   models?: Record<string, unknown>[];
   /** Provider attempts before a turn gives up; 1 when the provider fails on purpose. */
@@ -112,6 +115,8 @@ export interface Bench extends Made {
   gateway: FakeGateway;
   /** Every request the scripted provider was sent, in order. */
   requests: ReturnType<typeof scriptedOpenAI>["requests"];
+  /** Every request to name a conversation, kept apart from `requests`. */
+  namings: ReturnType<typeof scriptedOpenAI>["namings"];
   /** Removes what it made; call it from `afterEach`. A rebooted bench's removes nothing — the first one owns the install. */
   dispose: () => void;
   /** The next process over this install, as a restart brings it up: the same database, data and packs, the rest made again. */
@@ -179,9 +184,9 @@ function everyoneIn(store: AccessStore): AccessStore {
 async function boot(install: Install, options: RebootOptions): Promise<Bench> {
   const { config, db, dataDir, agentsDir } = install;
   const secrets = await SecretStore.open(dataDir, { TESTKEY: "sk-test" });
-  const { fetchImpl, requests } = scriptedOpenAI(options.turns ?? [], options.models ? { models: options.models } : {});
+  const { fetchImpl, requests, namings } = scriptedOpenAI(options.turns ?? [], { ...(options.models ? { models: options.models } : {}), ...(options.names ? { names: options.names } : {}) });
   const providers = new ProviderRegistry(config.providers, secrets, {
-    fetchImpl: listing(options.fetch ? options.fetch(fetchImpl) : fetchImpl, options.models ?? []),
+    fetchImpl: listing(options.fetch ? options.fetch(fetchImpl) : fetchImpl, options.models ?? [], fetchImpl),
     sleep: noSleep,
     ...(options.maxAttempts ? { maxAttempts: options.maxAttempts } : {}),
   });
@@ -228,17 +233,19 @@ async function boot(install: Install, options: RebootOptions): Promise<Bench> {
     version: "test",
     ...given,
   });
-  return { ...made, pipeline, gateway, requests, dispose: () => {}, reboot: (next = {}) => boot(install, next) };
+  return { ...made, pipeline, gateway, requests, namings, dispose: () => {}, reboot: (next = {}) => boot(install, next) };
 }
 
 /**
  * The endpoint's listing, answered before a test's own `fetch` sees anything: the daemon asks for it by itself
  * (`llm/catalog.ts`), and a test counting the provider's requests counts the turns' requests.
  */
-function listing(fetchImpl: typeof fetch, models: Record<string, unknown>[]): typeof fetch {
+function listing(fetchImpl: typeof fetch, models: Record<string, unknown>[], scripted: typeof fetch): typeof fetch {
   return (async (url: string | URL | Request, init?: RequestInit) => {
     const asked = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
     if ((init?.method ?? "GET") === "GET" && /\/models$/.test(asked)) return Response.json({ data: models });
+    // The call that names a conversation is the daemon's own, as the listing is: a test's `fetch` sees the turns'.
+    if (String(init?.body ?? "").includes(NAMING_ASK)) return await scripted(url, init);
     return await fetchImpl(url, init);
   }) as typeof fetch;
 }

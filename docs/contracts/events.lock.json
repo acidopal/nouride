@@ -565,7 +565,8 @@
           "vision",
           "transcription",
           "second_look",
-          "side_question"
+          "side_question",
+          "title"
         ]
       },
       "stopReason": {
@@ -624,5 +625,5 @@
       }
     }
   },
-  "version": "1.11"
+  "version": "1.12"
 }

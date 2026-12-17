@@ -62,6 +62,8 @@ describe("one message", () => {
       // writes those, not the whole conversation again. Still the one settle.
       "INSERT sessions + INSERT session_messages + INSERT session_messages + DELETE turn_journal + UPDATE turn_records + INSERT events:reply + UPDATE turn_records + INSERT events:turn + UPDATE turn_records + UPDATE inbox",
       "UPDATE turn_records",
+      // A first message of a private chat: its name, after the answer (`conversation-name.ts`); a later one has none.
+      "UPDATE sessions",
     ]);
     // Handled, and only once: nothing after the settle writes the inbox again.
     expect(inboxStatus(d.db)).toEqual(["done"]);

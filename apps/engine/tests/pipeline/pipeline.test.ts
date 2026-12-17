@@ -5201,7 +5201,8 @@ describe("a turn's id", () => {
 
     const turnId = h.db.prepare<{ id: string }>("SELECT id FROM turn_records").get()!.id;
     const calls = h.db.prepare<{ turn_id: string | null; attempts: number | null }>("SELECT turn_id, attempts FROM llm_usage").all();
-    expect(calls).toHaveLength(2);
+    // The turn's two, and the one that named its conversation after the answer: the turn's too.
+    expect(calls).toHaveLength(3);
     expect(calls.every((call) => call.turn_id === turnId)).toBe(true);
     expect(calls.every((call) => call.attempts === 1)).toBe(true);
     expect(handed).toEqual([turnId]);
@@ -5223,9 +5224,9 @@ describe("a turn's id", () => {
 
     const turnId = h.db.prepare<{ id: string }>("SELECT id FROM turn_records").get()!.id;
     const calls = h.db.prepare<{ turn_id: string | null }>("SELECT turn_id FROM llm_usage ORDER BY timestamp").all();
-    // The lead's two calls and the helper's one, all of them this turn's cost.
-    expect(calls).toHaveLength(3);
-    expect(calls.map((call) => call.turn_id)).toEqual([turnId, turnId, turnId]);
+    // The lead's two calls, the helper's one and the conversation's name, all of them this turn's cost.
+    expect(calls).toHaveLength(4);
+    expect(calls.map((call) => call.turn_id)).toEqual([turnId, turnId, turnId, turnId]);
   });
 
   test("and a peer's, asked with ask_agent — under the asking turn's id, with the peer's own name on them", async () => {
@@ -5254,7 +5255,8 @@ describe("a turn's id", () => {
 
     const turnId = h.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE agent_id = 'nouva'").get()!.id;
     const calls = h.db.prepare<{ agent_id: string; turn_id: string | null }>("SELECT agent_id, turn_id FROM llm_usage ORDER BY timestamp").all();
-    expect(calls.map((call) => call.agent_id)).toEqual(["nouva", "nox", "nouva"]);
+    // The last, Nouva's: the name of the conversation it answered in.
+    expect(calls.map((call) => call.agent_id)).toEqual(["nouva", "nox", "nouva", "nouva"]);
     expect(calls.every((call) => call.turn_id === turnId)).toBe(true);
   });
 

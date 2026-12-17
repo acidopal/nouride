@@ -31,6 +31,7 @@ import type { RoomMemory } from "./room-memory.ts";
 import { STOPPED_BY_PERSON, TurnContext } from "./turn-context.ts";
 import { causeOf, endEarly } from "./turn-endings.ts";
 import { compactAfterReply } from "./session-lifecycle.ts";
+import { nameConversation, namesAfter } from "./conversation-name.ts";
 import { hasWords, saysSomething, writtenBesideCalls } from "@/commons/silence.ts";
 import { Preamble } from "./preamble.ts";
 import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudges.ts";
@@ -503,6 +504,10 @@ export class TurnRunner {
       steps: result.toolSteps,
       iterations: result.iterations,
     });
+
+    // Named after its first answer, in the turn's own slot as the compaction below: the answer is out, and the
+    // conversation's row is written by one thing at a time (`conversation-name.ts`).
+    if (namesAfter(agent, envelope, result, shape !== undefined)) await nameConversation(this.ctx, { agent, sessionId: session.id, ...(record ? { turnId: record.id } : {}), asked: text, answer: result.text });
 
     // Compacted now, while nobody is waiting — the reply has already gone out. See `compactAfterReply`. A mission's turn
     // keeps only itself, so it has nothing to compact.

@@ -637,4 +637,6 @@ export interface Session {
    * A private chat is theirs; in a group it is only who spoke first. Absent until somebody has.
    */
   openedBy?: string;
+  /** Its name, a few words a model gave it after its first answer (`conversation-name.ts`). Absent until then. */
+  title?: string;
 }
