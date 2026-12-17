@@ -107,6 +107,44 @@ describe("an agent a coding CLI answers, with no model provider", () => {
     await eventually(() => named(bench!) === "Disk di box", 4_000, "the name");
     expect(asked.map((params) => params.model)).toEqual(["haiku"]);
   });
+
+  /** A CLI that never answers the name and never reads the signal it was handed, as a stuck one does. */
+  function stuck(b: Bench, asked: ChatParams[]) {
+    b.providers.throughCli = () => ({ kind: "cli", chat: (params: ChatParams) => (asked.push(params), new Promise<ChatResponse>(() => {})) }) as unknown as LLMProvider;
+  }
+
+  test("a CLI stuck on the name does not hold the turn past a /stop, and leaves no name", async () => {
+    const asked: ChatParams[] = [];
+    bench = await pipelineBench({ config: { providers: {}, llm: { defaults: { provider: "", model: "" } } }, agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }], deps: { externalAgents: cli } });
+    stuck(bench, asked);
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ id: "m1", text: "cek disk dong", timestamp: Date.now() }));
+    await eventually(() => asked.length === 1, 4_000, "the naming call");
+    expect(asked[0]!.signal).toBeDefined();
+    bench.gateway.receive(envelope({ id: "m2", text: "/stop", timestamp: Date.now() }));
+    // The slot itself is let go, not only the turn's record: the pipeline goes idle while the CLI still says nothing.
+    let idle = false;
+    void bench.pipeline.idle().then(() => (idle = true));
+    await eventually(() => idle, 4_000, "the turn's slot let go");
+    expect(named(bench)).toBeUndefined();
+  });
+
+  test("a name that comes after /new started the conversation again is not given to the new one", async () => {
+    let answer: (response: ChatResponse) => void = () => {};
+    bench = await pipelineBench({ config: { providers: {}, llm: { defaults: { provider: "", model: "" } } }, agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }], deps: { externalAgents: cli } });
+    bench.providers.throughCli = () => ({ kind: "cli", chat: () => new Promise<ChatResponse>((resolve) => (answer = resolve)) }) as unknown as LLMProvider;
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ id: "m1", text: "cek disk dong", timestamp: Date.now() }));
+    await eventually(() => answers(bench!).length === 1, 4_000, "the answer");
+    const key = { agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" };
+    const before = bench.sessions.list({}).find((session) => session.chatId === "chat-1")!.startedAt;
+    // Started again while the name was being asked for, a moment later than the conversation it named.
+    await eventually(() => Date.now() > before, 1_000, "a later millisecond");
+    bench.sessions.clear(key);
+    answer({ text: "Cek disk", toolCalls: [], stopReason: "stop", usage: { inputTokens: 1, outputTokens: 1 }, model: "x" });
+    await bench.pipeline.idle();
+    expect(named(bench)).toBeUndefined();
+  });
 });
 
 describe("the model's answer, as a name", () => {
@@ -115,6 +153,8 @@ describe("the model's answer, as a name", () => {
     expect(asName("\n\n**Title: Resep pempek**")).toBe("Resep pempek");
     expect(asName("# Judul: Cek disk di box!")).toBe("Cek disk di box");
     expect(asName("   ")).toBe("");
+    // Characters that draw nothing or turn the line around: a name that reads backwards is not one.
+    expect(asName("Cek\u202e disk\u200b di box")).toBe("Cek disk di box");
   });
 
   test(`at most ${NAME_CHARS} characters, cut at a word`, () => {

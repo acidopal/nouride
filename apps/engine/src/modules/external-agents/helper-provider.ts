@@ -45,16 +45,16 @@ export function helperCliModel(external: CliTiers, asked: string | undefined): s
  */
 export const askThroughCli =
   (clis: { connection(agent: LoadedAgent): Promise<CliConnection>; promptRuns?(agentId: string, key: string, at: number, ended: boolean): void }) =>
-  async (agent: LoadedAgent, text: string, model?: string): Promise<HelperAnswer> =>
-    promptOnce(await clis.connection(agent), text, helperCliModel(agent.config.external ?? {}, model), (key, at, ended) => clis.promptRuns?.(agent.config.id, key, at, ended));
+  async (agent: LoadedAgent, text: string, model?: string, signal?: AbortSignal): Promise<HelperAnswer> =>
+    promptOnce(await clis.connection(agent), text, helperCliModel(agent.config.external ?? {}, model), (key, at, ended) => clis.promptRuns?.(agent.config.id, key, at, ended), signal);
 
 /** `named`: what answered, for the usage's record: the CLI as it is called. */
-export function providerThroughCli(ask: (text: string, model?: string) => Promise<HelperAnswer>, named: string): LLMProvider {
+export function providerThroughCli(ask: (text: string, model?: string, signal?: AbortSignal) => Promise<HelperAnswer>, named: string): LLMProvider {
   const chat = async (params: ChatParams): Promise<ChatResponse> => {
     const text = helperText(params);
     // The request's model is the one its job resolved for the agent: its CLI's own for a tier (`tiersOf`), or a name
     // that is not the CLI's at all, which `helperCliModel` leaves unasked.
-    const answer = await ask(text, params.model || undefined);
+    const answer = await ask(text, params.model || undefined, params.signal);
     const usage = answer.tokens !== null ? { inputTokens: answer.tokens, outputTokens: 0 } : { inputTokens: estimateTokens(text), outputTokens: estimateTokens(answer.text), estimated: true as const };
     return { text: answer.text, toolCalls: [], stopReason: "stop", usage, model: named };
   };
@@ -83,10 +83,10 @@ export function cliProviderOf(
   return (agent) => {
     const cli = agent.config.external?.cli;
     if (!cli) return undefined;
-    return providerThroughCli(async (text, model) => {
+    return providerThroughCli(async (text, model, signal) => {
       const now = loaded(agent.config.id);
       if (!now?.config.external) throw new Error(`${agent.config.id} is no longer an agent a coding CLI answers`);
-      return ask(now, text, model);
+      return ask(now, text, model, signal);
     }, clis.row(cli)?.name ?? cli);
   };
 }

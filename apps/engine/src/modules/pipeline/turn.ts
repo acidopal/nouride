@@ -507,7 +507,9 @@ export class TurnRunner {
 
     // Named after its first answer, in the turn's own slot as the compaction below: the answer is out, and the
     // conversation's row is written by one thing at a time (`conversation-name.ts`).
-    if (namesAfter(agent, envelope, result, shape !== undefined)) await nameConversation(this.ctx, { agent, sessionId: session.id, ...(record ? { turnId: record.id } : {}), asked: text, answer: result.text });
+    if (!controller.signal.aborted && namesAfter(agent, envelope, result, shape !== undefined)) {
+      await nameConversation(this.ctx, { agent, sessionId: session.id, ...(record ? { turnId: record.id } : {}), asked: text, answer: result.text, signal: controller.signal });
+    }
 
     // Compacted now, while nobody is waiting — the reply has already gone out. See `compactAfterReply`. A mission's turn
     // keeps only itself, so it has nothing to compact.

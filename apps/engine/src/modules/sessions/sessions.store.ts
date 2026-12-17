@@ -210,9 +210,13 @@ export class SessionStore {
       .run(id, key.agentId, key.chatId, key.gatewayId, now, now, id);
   }
 
-  /** Name the conversation (107), once: a name it has already is kept. False where it had one, or is not there. */
-  nameOnce(id: string, title: string): boolean {
-    return Number(this.db.prepare("UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL").run(title, id).changes ?? 0) > 0;
+  /**
+   * Name the conversation (107), once: a name it has already is kept. `startedAt`: the conversation named, as it was
+   * when its turn began; one started again since (`/new` while the name was asked for) is another, and is not named.
+   * False where it had a name, was started again, or is not there.
+   */
+  nameOnce(id: string, title: string, startedAt: number): boolean {
+    return Number(this.db.prepare("UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL AND started_at = ?").run(title, id, startedAt).changes ?? 0) > 0;
   }
 
   /** The conversation's active artifact (103): a path in its agent's folder, under `artifacts/`; null for none. */
@@ -454,9 +458,10 @@ export class SessionStore {
       clauses.push(
         `((SELECT t.prompt FROM turn_records t WHERE t.session_id = s.id ORDER BY t.rowid LIMIT 1)
             LIKE ? ESCAPE '\\'
+          OR s.title LIKE ? ESCAPE '\\'
           OR ${chat} LIKE ? ESCAPE '\\'${people})`,
       );
-      params.push(like, like, ...(openers ? [like, ...openers] : []));
+      params.push(like, like, like, ...(openers ? [like, ...openers] : []));
     }
 
     return { where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };

@@ -16,7 +16,7 @@
  */
 
 import { modesOf } from "@nouride/acp";
-import { createLogger } from "@nouride/shared";
+import { contained, createLogger } from "@nouride/shared";
 import type { CliConnection } from "./connection.ts";
 import { chosen } from "./permission.ts";
 
@@ -34,13 +34,17 @@ export interface HelperAnswer {
   tokens: number | null;
 }
 
-export async function promptOnce(cli: CliConnection, text: string, model?: string, runs?: (key: string, at: number, ended: boolean) => void): Promise<HelperAnswer> {
+/** `signal`: its asker gave up (a time limit, a turn stopped): the CLI's prompt is cancelled, and the answer refused. */
+export async function promptOnce(cli: CliConnection, text: string, model?: string, runs?: (key: string, at: number, ended: boolean) => void, signal?: AbortSignal): Promise<HelperAnswer> {
+  signal?.throwIfAborted();
   const key = `helper|${(asked += 1)}`;
   const mode = modesOf(cli.row, cli.row.modes?.all ? "all" : "risky");
   const note = (line: string) => log.info("a helper prompt's session kept what its CLI had", { agent_id: cli.agentId, said: line });
   const sessionId = await cli.session(key, cli.launch.cwd, undefined, [], async (id) => cli.settle(id, { mode, ...(model ? { model } : {}), note }));
   const done = cli.use(sessionId);
   let said = "";
+  const cancel = contained(log, "could not cancel a helper prompt its asker gave up on", () => cli.cancel(sessionId));
+  signal?.addEventListener("abort", cancel, { once: true });
   // When it ran, as a chat's prompt is kept: a command begun meanwhile is no chat's to show (`left-running.ts`).
   runs?.(key, Date.now(), false);
   try {
@@ -52,8 +56,10 @@ export async function promptOnce(cli: CliConnection, text: string, model?: strin
       },
       async (request) => chosen({ status: "denied", by: "nouride" }, request.options),
     );
+    signal?.throwIfAborted();
     return { text: said.trim(), tokens: answered.usage?.totalTokens ?? null };
   } finally {
+    signal?.removeEventListener("abort", cancel);
     runs?.(key, Date.now(), true);
     done();
     cli.forget(key);

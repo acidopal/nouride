@@ -9,8 +9,9 @@
  * - Short to ask: the first message and the start of the answer, each cut; short to answer: its first line, at most
  *   `NAME_CHARS` characters, cut at a word.
  * - In the turn's own slot once its answer is out, as the compaction after a reply: nobody waits on it but a message
- *   sent in those seconds, and never past `NAMING_MS`. Metered as `title` under the turn. Groups and rooms keep the
- *   names their platform or a person gave them.
+ *   sent in those seconds, and never past `NAMING_MS` or the turn's own stop (a shutdown, `/stop`), whatever the
+ *   provider does with the signal: a coding CLI's prompt is let go while it ends. Metered as `title` under the turn.
+ *   Groups and rooms keep the names their platform or a person gave them.
  */
 
 import { createLogger, isOpenAgent, tierModel, tiersOf, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
@@ -29,6 +30,8 @@ export const NAME_CHARS = 60;
 const NAMING_MS = 30_000;
 /** How much of the first message and of the answer the model reads: enough to say what it is about, never a paste. */
 const READ_CHARS = 1_200;
+/** What it may write: a model that reasons first spends its thinking from the same allowance, and a name is cut anyway. */
+const NAMING_TOKENS = 512;
 
 /** What the model is asked, as its system prompt: also how a test's provider tells this call from a turn's. */
 export const NAMING_ASK = [
@@ -40,7 +43,7 @@ export const NAMING_ASK = [
 export function asName(text: string): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one.length > 0) ?? "";
   const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|[*_`"'“”‘’\s.!。]+$/g, "");
-  const bare = marks(marks(line).replace(/^(?:name|title|judul|nama)\s*:\s*/i, "")).replace(/\s+/g, " ");
+  const bare = marks(marks(line.replace(/[\p{Cc}\p{Cf}]/gu, "")).replace(/^(?:name|title|judul|nama)\s*:\s*/i, "")).replace(/\s+/g, " ");
   if (bare.length <= NAME_CHARS) return bare;
   const cut = bare.slice(0, NAME_CHARS + 1);
   const space = cut.lastIndexOf(" ");
@@ -56,9 +59,13 @@ export function namesAfter(agent: LoadedAgent, envelope: MessageEnvelope, result
 /** Ask the agent's small model for the name, and keep it if the conversation has none yet. Never throws. */
 export async function nameConversation(
   ctx: Pick<TurnContext, "deps">,
-  at: { agent: LoadedAgent; sessionId: string; turnId?: string; asked: string; answer: string },
+  at: { agent: LoadedAgent; sessionId: string; turnId?: string; asked: string; answer: string; signal: AbortSignal },
 ): Promise<void> {
   const { agent, sessionId } = at;
+  const signal = AbortSignal.any([at.signal, AbortSignal.timeout(NAMING_MS)]);
+  // The conversation as its answer left it: one `/new` starts while the name is asked for is another, and keeps none.
+  const startedAt = ctx.deps.sessions.find(sessionId)?.startedAt;
+  if (startedAt === undefined) return;
   const tiers = tiersOf(agent.config);
   const model = tierModel(tiers, ctx.deps.config.llm.defaults, "small");
   const profile = agent.config.llm.provider;
@@ -68,12 +75,22 @@ export async function nameConversation(
       meter(ctx.deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(at.turnId ? { turnId: at.turnId } : {}) }),
     );
     const said = `The person:\n${at.asked.slice(0, READ_CHARS)}\n\nThe answer:\n${at.answer.slice(0, READ_CHARS)}`;
-    const reply = await provider.chat({ model, system: NAMING_ASK, messages: [{ role: "user", content: said }], maxTokens: 40, signal: AbortSignal.timeout(NAMING_MS) });
+    const asking = provider.chat({ model, system: NAMING_ASK, messages: [{ role: "user", content: said }], maxTokens: NAMING_TOKENS, signal });
+    asking.catch(() => {});
+    const reply = await Promise.race([asking, stopped(signal)]);
     const name = asName(reply.text);
     if (!name) return void log.warn("conversation name came back empty", { agent_id: agent.config.id, session_id: sessionId });
-    const kept = ctx.deps.sessions.nameOnce(sessionId, name);
+    const kept = ctx.deps.sessions.nameOnce(sessionId, name, startedAt);
     log.info("conversation named", { agent_id: agent.config.id, session_id: sessionId, model, kept });
   } catch (err) {
     log.warn("conversation not named", { agent_id: agent.config.id, session_id: sessionId, model, error: err instanceof Error ? err.message : String(err) });
   }
+}
+
+/** Rejects when `signal` ends: what a provider that never reads its signal is raced against. */
+function stopped(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
 }
