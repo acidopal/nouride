@@ -445,10 +445,10 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
 
   test("as its field the chat covers nothing: the frame ends above it, by the field's height, so the page's end is scrolled into view", async () => {
     const seen = await walked(390);
-    // Floating, the page stays under the panel; minimized, 76px are left for the field; with a panel under the page
-    // the frame keeps its height; closed, the frame has the window's foot again.
+    // Floating, the page stays under the panel; minimized, 76px are left for the field, and kept while Share's sheet
+    // lies over the page, so nothing under the shade moves; closed, the frame has the window's foot again.
     expect(seen.room).toEqual(["0 none", "76 76px", "76 76px", "0 none"]);
-    expect(seen.side).toBe("0 none");
+    expect(seen.side).toBe("76 76px");
     expect(seen.minimized.at(-1)).toBe(0);
   });
 
@@ -469,30 +469,31 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
   });
 });
 
-describe("the chat and the panel under the page share a phone's foot", () => {
+describe("Share on a phone is the phone's one sheet, beside the page from a laptop's width", () => {
   const shareOpened = async (width: number) => {
     dom.happyDOM.setViewport({ width, height: 844 });
     answer(AT_REST);
-    const seen = { before: "", after: "", side: false, clear: false };
+    const seen = { before: "", after: "", sheet: false, beside: false };
     await renderPage(FULL, async (host) => {
       await chatDrawn();
       seen.before = panel()!.getAttribute("data-page-chat")!;
       (host.querySelector("[data-share]") as HTMLButtonElement).click();
-      await eventually(() => host.querySelector("[data-artifact-side]") !== null, 3_000, "the panel");
-      seen.side = host.querySelector("[data-artifact-side]") !== null;
-      // Under the page the panel's end is where the chat's field stands: what scrolls ends above the field's height.
-      seen.clear = host.querySelector("[data-artifact-side-body]")?.classList.contains("max-lg:pb-[var(--toast-lift,0px)]") ?? false;
+      await eventually(() => dom.document.querySelector("[data-artifact-side]") !== null, 3_000, "the panel");
+      const side = dom.document.querySelector("[data-artifact-side]")!;
+      seen.sheet = side.closest("[data-sheet]") !== null;
+      seen.beside = side.parentElement === host.querySelector("[data-side-row]");
       seen.after = dom.document.querySelector("[data-page-chat]")?.getAttribute("data-page-chat") ?? "gone";
     });
+    dom.happyDOM.setViewport({ width: 1024, height: 768 });
     return seen;
   };
 
-  test("on a phone, Share opened puts the floating chat away to its field, and what the panel scrolls ends above the field", async () => {
-    expect(await shareOpened(390)).toEqual({ before: "floating", after: "minimized", side: true, clear: true });
+  test("on a phone Share rises as the sheet, over the page and its chat, which stays as it was", async () => {
+    expect(await shareOpened(390)).toEqual({ before: "floating", after: "floating", sheet: true, beside: false });
   });
 
   test("from a laptop's width the panel is beside the page, and the chat stays as it was", async () => {
-    expect(await shareOpened(1280)).toEqual({ before: "floating", after: "floating", side: true, clear: true });
+    expect(await shareOpened(1280)).toEqual({ before: "floating", after: "floating", sheet: false, beside: true });
   });
 });
 
