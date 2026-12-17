@@ -224,7 +224,7 @@ export function SidebarNav({ pathname, where, compact = false }: { pathname: str
   const settingsPages = settings.flatMap((group) => group.items).flatMap((item) => [item.to, ...(item.holds ?? [])]);
   if (compact) {
     return (
-      <nav ref={nav} aria-label="Menu" className="relative isolate flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto px-2 py-3">
+      <nav ref={nav} aria-label="Menu" className="relative isolate flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <NavHighlight nav={nav} />
         {[...DAILY, ...visible(OCCASIONAL, where), { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge }].map((item) => (
           <NavLink key={item.to} item={item} pathname={pathname} compact />
