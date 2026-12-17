@@ -78,6 +78,15 @@ describe("what the skill tells an agent", () => {
    * wrote the page in a work folder and sent pictures and the file, and the page reached the dashboard only when the
    * person asked where the preview was.
    */
+  test("what is pressed works, Alpine only as its CSP build, its words in the HTML, steps sharing a choice on one page", () => {
+    expect(flat).toContain("**What is pressed works, as the real thing would.** A screen that shows a product or a flow demonstrates it");
+    expect(flat).toContain("A button that does nothing is a picture of a button.");
+    expect(flat).toContain("**Its CSP build only**: `curl -sSLo artifacts/<name>/lib/alpine-csp.min.js https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.6/dist/cdn.min.js`");
+    expect(flat).toContain("The plain build evaluates its expressions in a way the page's policy refuses, and a CSP build before 3.17.6 (3.14.1 was tried) takes no call such as `pick(item)` or `next()`: the screen draws, and nothing pressed does anything.");
+    expect(flat).toContain("`x-text` only for what is computed (a total, a count), with the value it starts at written inside");
+    expect(flat).toContain("**Steps that share what was chosen are one page** (a page keeps no storage, so a second file starts empty)");
+  });
+
   test("nothing is asked before the first one, and it is a page on the dashboard from its first line", () => {
     expect(flat).toContain("**Ask nothing before the first one**: not the form, not the screens, not the look.");
     expect(flat).toContain("Say what you chose in a line of your answer; they change it by asking, on the page or in the chat.");

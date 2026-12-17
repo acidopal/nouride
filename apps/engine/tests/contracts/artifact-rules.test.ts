@@ -57,11 +57,21 @@ describe("the `artifacts` skill is the one home of the rules", () => {
       "**Only what the pages use is in the folder.**",
       "What a script draws to check a page goes to an `--out` outside `artifacts/`: the folder is what a share copies.",
     ],
+    "it works, not a picture of it": [
+      // 60 of 71 artifacts in the dev sandbox had no script, flows among them (a login, a refund, an order): pictures.
+      "**It works: a product or a flow is used, not looked at.** What a person presses does what the real thing would",
+      "A page keeps no storage, so steps that share what was chosen are one page.",
+      // Told only the package's name, an agent fetched 3.14.1, whose CSP build refused `next()`: every button was dead.
+      "Alpine is its CSP build, 3.17.6: `curl -sSLo lib/alpine-csp.min.js https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.6/dist/cdn.min.js`.",
+      "Older or plain builds leave what is pressed dead.",
+    ],
     "what a script may change": [
       // Said outright: "a mini app" and two examples left an agent to guess that a page may be interactive at all.
       "**A page may run JavaScript freely for what a person does on it**: buttons, forms, filters, state that changes as it is used (a cashier's total, a tab), a small game.",
       "**A script may change what a page shows while it runs; the words a person edits are in the file as it loads.**",
       "what a script or a library draws cannot be corrected by hand on the page",
+      // A cashier made under the rule above drew its menu from an array in its script: no name of it could be edited.
+      "A list a person reads (a menu, products) is written out in the HTML, each item with its data (`data-price=\"18000\"`), and the script reads it from there.",
     ],
     "its sources": [
       "says where they come from, in **`sources.json`** beside `index.html`",
@@ -104,8 +114,9 @@ describe("the `artifacts` skill is the one home of the rules", () => {
     const words = parseFrontmatter(source).body.replace(/`[^`]*`/g, "");
     expect(words).not.toMatch(/\bmockups?\b/i);
     expect(words).not.toMatch(/\bscreens?\b/i);
-    // Raised from 9,000 for the rule that labels what a person may point at: Edit names an element by it.
-    expect(source.length).toBeLessThan(9_400);
+    // Raised from 9,000 for the rule that labels what a person may point at: Edit names an element by it; from 9,400
+    // for the rule that an artifact works, which most of them did not.
+    expect(source.length).toBeLessThan(10_000);
   });
 });
 
