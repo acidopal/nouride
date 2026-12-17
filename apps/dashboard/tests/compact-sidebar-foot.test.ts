@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { dom, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -53,6 +53,16 @@ describe("the folded menu's foot", () => {
     await renderPage("/chat", async (host) => {
       await eventually(() => tiles(host).length > 0, 4_000, "the folded menu");
       expect(tiles(host)).toEqual(["Expand the menu", "Switch to the night look", "Reload the dashboard", "Sign out"]);
+    });
+  });
+
+  test("a page's count starts at its icon's middle and grows to the right, off the icon", async () => {
+    answer({ "/skills/drafts": { status: 200, body: { enabled: true, pending: Array.from({ length: 120 }, (_, n) => ({ id: `d${n}`, name: `draft-${n}`, description: "", agent: "nouva", createdAt: 0 })), recent: [] } } });
+    await renderPage("/chat", async (host) => {
+      await eventually(() => host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/skills"] [data-tile-count] .badge') !== null, 4_000, "Skills' count");
+      const count = host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/skills"] [data-tile-count]')!;
+      expect(count.textContent).toBe("99+");
+      expect((count.getAttribute("class") ?? "").split(/\s+/)).toEqual(expect.arrayContaining(["left-1/2", "ml-1.5"]));
     });
   });
 

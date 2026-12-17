@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavHighlight } from "@/commons/components/layout/NavHighlight";
-import { useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
+import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
 
 export interface NavItem {
@@ -69,7 +69,7 @@ function NeedsBadge({ n, label }: { n: number; label: string }) {
   if (n === 0) return null;
   return (
     <span className="badge badge-sm ml-auto border-0 bg-accent/15 px-1.5 font-mono font-semibold text-accent" title={label}>
-      {n}
+      {shownCount(n)}
     </span>
   );
 }
@@ -191,7 +191,8 @@ function NavLink({ item, pathname, small = false, compact = false, className }: 
         <Icon size={18} className="shrink-0" aria-hidden="true" />
         <span aria-hidden="true" className="max-w-full truncate px-1">{label}</span>
         {Badge ? (
-          <span className="absolute -top-0.5 right-1 [&_.badge]:ml-0">
+          // From the icon's middle out to the right, as the tab bar's: a wider count ("99+") grew left over the icon.
+          <span className="absolute -top-0.5 left-1/2 ml-1.5 [&_.badge]:ml-0" data-tile-count>
             <Badge />
           </span>
         ) : null}

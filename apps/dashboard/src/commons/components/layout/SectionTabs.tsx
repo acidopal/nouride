@@ -10,7 +10,7 @@
 
 import { Link } from "@tanstack/react-router";
 import type { ComponentType } from "react";
-import { useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
+import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
 import { SEGMENTED_BAR } from "@/commons/components/ui/SegmentedTabs";
 import { cn } from "@/commons/lib/utils";
 
@@ -29,7 +29,7 @@ function WaitingCount() {
   if (waiting === 0) return null;
   return (
     <span data-tab-badge className="badge badge-sm ml-2 border-0 bg-accent/15 px-1.5 font-mono font-semibold text-accent" title={`${waiting} waiting for your answer`}>
-      {waiting}
+      {shownCount(waiting)}
     </span>
   );
 }

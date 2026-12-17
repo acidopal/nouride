@@ -33,14 +33,14 @@ import { useViewFull } from "@/commons/lib/view-full";
 import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
-import { useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { shownCount, useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { useMissionNotices } from "@/commons/hooks/use-mission-notices";
 import { cn } from "@/commons/lib/utils";
 
 /** The browser tab says how many things wait for you, so a tab in the background still tells you. */
 function useTitle(total: number) {
   useEffect(() => {
-    document.title = total > 0 ? `(${total}) Nouride` : "Nouride";
+    document.title = total > 0 ? `(${shownCount(total)}) Nouride` : "Nouride";
   }, [total]);
 }
 
