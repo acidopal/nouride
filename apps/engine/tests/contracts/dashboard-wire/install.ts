@@ -223,6 +223,8 @@ function conversation(bench: Bench, account: string): { session: string; done: s
   done.step("tool", "exec df -h", { callId: "c1", name: "exec" });
   done.step("tool_done", "exec ok · 12ms", { callId: "c1", name: "exec", error: false, outcome: "ok" });
   done.finish({ status: "done", reply: "No — 40% used.", model: "test-model", toolCalls: 1, inputTokens: 120, outputTokens: 8 });
+  // A second earlier than the turn at work, as it was: begun in the same millisecond, it reads as a newer finished one.
+  bench.db.prepare("UPDATE turn_records SET started_at = started_at - 1000 WHERE id = ?").run(done.id);
   const working = TurnRecorder.begin(bench.turns, { ...where, senderId: account, prompt: "clean the build" })!;
   working.step("reasoning", "The build directory is large; a helper can check the cache.");
   working.step("tool", "delegate 1 task", { callId: "c2", name: "delegate" });
