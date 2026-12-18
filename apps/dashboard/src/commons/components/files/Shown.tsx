@@ -46,7 +46,9 @@ export function MediaShown({ kind, src, name, keep }: { kind: "picture" | "video
     // Drawn here where the browser has a reader of its own; where it has none (a phone's, an app's own window), the
     // address is handed to the device, which opens it with what it has or keeps it.
     if (readsPdfHere()) {
-      return <iframe src={src} title={name} data-pdf className="h-[75dvh] w-full rounded-xl border border-base-content/10 bg-white lg:h-full" />;
+      // White under a page with no ground of its own, and kept inside the border: under it, the border's faint line
+      // was drawn on white, a bright edge round the reader in the dark theme.
+      return <iframe src={src} title={name} data-pdf className="h-[75dvh] w-full rounded-xl border border-base-content/10 bg-white bg-clip-padding lg:h-full" />;
     }
     return offered(
       FileText,

@@ -175,10 +175,11 @@ describe("a PDF, a picture, a video and a sound", () => {
     pdfReader(true);
     answer({ ...REST, "/artifacts/about": about("pdf") });
     const record = recordPosts();
-    const seen = { src: "", title: "", bar: [] as string[], href: "", name: "", pager: "", sandbox: true };
+    const seen = { src: "", title: "", bar: [] as string[], href: "", name: "", pager: "", sandbox: true, frame: "" };
     await renderPage(beside(PAPER), async () => {
       await eventually(() => one('[data-artifact-shown="pdf"] iframe[data-pdf]') !== null, 3_000, "the PDF's reader");
       seen.src = one("iframe[data-pdf]")!.getAttribute("src") ?? "";
+      seen.frame = one("iframe[data-pdf]")!.className;
       seen.sandbox = one("iframe[data-pdf]")!.hasAttribute("sandbox");
       seen.title = text("[data-pane-title]");
       seen.bar = inBar("[data-pane-bar]");
@@ -190,6 +191,8 @@ describe("a PDF, a picture, a video and a sound", () => {
     expect(seen.src).toMatch(/^\/artifact\/[0-9a-f]{64}\/paper\.pdf$/);
     // A sandboxed frame is given no reader by the browser: the file's own policy is what holds it.
     expect(seen.sandbox).toBe(false);
+    // Its white ground stops at its border: under the border it was a bright line round the reader in the dark theme.
+    expect(seen.frame.split(/\s+/)).toEqual(expect.arrayContaining(["bg-white", "bg-clip-padding"]));
     expect(seen).toMatchObject({ title: "paper.pdf", bar: ["data-share", "data-artifact-download", "data-full-screen"], href: seen.src, name: "paper.pdf", pager: "3 / 3" });
     // The file's own address, asked with no channel: nothing in it speaks to the dashboard's page.
     expect(record.posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body)).toEqual([{ agent: "nouva", path: PAPER }]);
