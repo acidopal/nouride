@@ -279,6 +279,11 @@ export interface TurnAttachment {
   bytes?: number;
   direction: "in" | "out";
   url?: string;
+  /**
+   * For a file an agent sent from one of its artifact's pages: that page, as a step's `page` names one
+   * (`/artifacts/<agent>/<path>`). Where the same reply carries the artifact's card, the file is drawn there.
+   */
+  page?: string;
 }
 
 /**

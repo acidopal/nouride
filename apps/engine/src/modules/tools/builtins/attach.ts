@@ -479,7 +479,7 @@ async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx
   });
   if ("error" in checked) return { error: checked.error };
 
-  return { file: { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: checked.mimeType, filename, size: stat.size }, at: resolved };
+  return { file: { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: checked.mimeType, filename, size: stat.size, readFrom: resolved }, at: resolved };
 }
 
 /** A set through the port for one file, in order, stopping at the first that does not arrive. */

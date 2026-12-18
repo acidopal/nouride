@@ -43,6 +43,11 @@ export interface Attachment {
    * Absent on a message nothing was folded into — its own id and position are the file's.
    */
   from?: { message: string; position: number };
+  /**
+   * The file an agent's send was read from, whole, where it was one on disk (`send_file` with a path). The daemon's
+   * own, for what it records of the send: which page of the agent's artifact a sent file is. No adapter reads it.
+   */
+  readFrom?: string;
 }
 
 /**

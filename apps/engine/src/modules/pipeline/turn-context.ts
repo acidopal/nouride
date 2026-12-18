@@ -57,6 +57,8 @@ import { FallbackOutages } from "./fallback-alert.ts";
 import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
 import { PagesOwed } from "./pages-owed.ts";
 import type { AskUpdate } from "./ask-update.ts";
+import { artifactIn } from "./active-artifact.ts";
+import { pagePath } from "@/modules/web/links.ts";
 
 export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
 
@@ -381,7 +383,8 @@ export class TurnContext extends ActiveTurns {
         // Empty: the caption rides on the attachment, so the adapter decides whether that is a separate
         // message or a caption field. A text here would be a second message nobody asked for.
         text: "",
-        attachments: files,
+        // Without where each was read from: that is for the turn's record below, and a path of this machine is no platform's.
+        attachments: files.map(({ readFrom: _from, ...file }) => file),
         ...(files.length > 1 ? { together: true as const } : {}),
       });
     } catch (err) {
@@ -412,6 +415,12 @@ export class TurnContext extends ActiveTurns {
       // prove it with, and its `send` throws when it fails — so reaching here is the proof.
       delivered: gateway.addressableMessages === false || ids.length > 0,
     };
+  }
+
+  /** The page of the agent's own artifact a sent file was read from, as the turn's record of the file keeps it; none for any other file. */
+  private pageSentFrom(agentId: string, attachment: Attachment): { page: string } | Record<string, never> {
+    const artifact = attachment.readFrom ? artifactIn(this.deps.config.daemon.workspaceDir, agentId, attachment.readFrom) : null;
+    return artifact ? { page: pagePath({ kind: "artifact", agentId, path: artifact }) } : {};
   }
 
   /**
@@ -447,6 +456,7 @@ export class TurnContext extends ActiveTurns {
         ...(attachment.size === undefined ? {} : { bytes: attachment.size }),
         direction: "out",
         ...(isStored(outcome) ? { path: outcome.localPath } : {}),
+        ...this.pageSentFrom(ctx.agentId, attachment),
       });
 
       /**

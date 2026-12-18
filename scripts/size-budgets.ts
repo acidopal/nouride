@@ -80,8 +80,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 517,
-    why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on, marks, a running call's line",
+    lines: 518,
+    why: "the turn record, its question, causes, files (+1: a sent file's artifact page), the clause leaving a delegate's turns out of a chat, queries, asks and answers handed on, marks, a running call's line",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 636,
