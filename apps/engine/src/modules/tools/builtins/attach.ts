@@ -281,6 +281,8 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   ".tgz": "application/gzip",
   ".json": "application/json",
   ".csv": "text/csv",
+  // Named, as a CSV is: sent as an unknown blob, a table of tabs was a file of no kind in the chat that drew it.
+  ".tsv": "text/tab-separated-values",
   ".txt": "text/plain",
   ".md": "text/markdown",
   ".log": "text/plain",

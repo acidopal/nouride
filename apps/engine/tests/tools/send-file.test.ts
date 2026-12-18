@@ -158,6 +158,14 @@ describe("sending", () => {
     }
   });
 
+  test("a table goes as the text it is, separated by commas or by tabs", async () => {
+    for (const [filename, mimeType] of [["sales.csv", "text/csv"], ["stock.tsv", "text/tab-separated-values"]] as const) {
+      writeFileSync(join(DIR, filename), "no\tname\n1\ta\n");
+      await tool().execute({ path: filename }, context());
+      expect(sent[0]).toMatchObject({ type: "file", mimeType, filename });
+    }
+  });
+
   test("an unknown extension is a plain file rather than a guess", async () => {
     writeFileSync(join(DIR, "thing.xyzzy"), "data");
     await tool().execute({ path: "thing.xyzzy" }, context());
