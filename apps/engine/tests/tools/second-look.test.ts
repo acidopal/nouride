@@ -104,7 +104,7 @@ describe("a job's run sends as any turn does", () => {
     { gatewayId: "telegram:main", chatId: "-100team", platform: "telegram", kind: "group", title: "Team", people: [], lastActive: 2 },
     { gatewayId: "telegram:main", chatId: "555", platform: "telegram", kind: "dm", people: [{ key: "mira", name: "Mira" }], lastActive: 1 },
   ];
-  const tool = createSendMessageTool({ targets: () => ({ chats, othersGateways: [] }), post: async () => ({ ok: true }) });
+  const tool = createSendMessageTool({ targets: () => ({ chats, othersGateways: [] }), post: async () => ({ ok: true }), readFiles: async () => ({ files: [] }) });
   const ctx = (sendsTo?: { gatewayId: string; chatId: string }, allowed?: string[]) =>
     ({ agentId: "nouva", gatewayId: "telegram:main", chatId: "cron:cron_1", ...(sendsTo ? { sendsTo } : {}), ...(allowed ? { allowed } : {}) }) as ToolContext;
   const team = { gatewayId: "telegram:main", chatId: "-100team" };

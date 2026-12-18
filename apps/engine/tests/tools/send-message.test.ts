@@ -8,8 +8,12 @@
  * words.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Tool, ToolContext } from "@nouride/shared";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { fakeAgent } from "../helpers.ts";
@@ -21,6 +25,8 @@ const miraWhatsapp: ReachableChat = { gatewayId: "whatsapp:main", chatId: "62811
 const family: ReachableChat = { gatewayId: "whatsapp:main", chatId: "1203@g.us", platform: "whatsapp", kind: "group", title: "Keluarga Besar", people: [{ key: "mira", name: "Mira Wati" }, { name: "Budi" }], lastActive: 250 };
 
 const targets: SendTargets = { chats: [gadingDm, family, miraTelegram, miraWhatsapp], othersGateways: ["telegram:nox"] };
+/** A call with no file reads none. */
+const NO_FILES = async () => ({ files: [] });
 /** Asked from `gadingDm`, a Telegram one-to-one. */
 const here = { gatewayId: "telegram:main", chatId: "814", gateway: "telegram" };
 
@@ -106,6 +112,7 @@ describe("the tool", () => {
         posted.push({ chat: `${chat.gatewayId}:${chat.chatId}`, text });
         return post(chat, text);
       },
+      readFiles: NO_FILES,
     });
     return { made, posted };
   }
@@ -174,6 +181,141 @@ describe("the tool", () => {
   });
 });
 
+/**
+ * A file goes where a message goes: `path` and `paths`, read by `send_file`'s own reader (`filesToSend`) against real
+ * files, so its checks are the ones that hold here: the agent's folders, the size cap, a credential's file or value.
+ * One that cannot go is refused before a person is asked.
+ */
+describe("a file goes where a message goes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "nouride-sendmessage-"));
+  const outside = mkdtempSync(join(tmpdir(), "nouride-sendmessage-outside-"));
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  });
+  writeFileSync(join(dir, "laporan.pdf"), "%PDF-1.4 laporan");
+  writeFileSync(join(dir, "satu.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
+  writeFileSync(join(dir, "dua.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
+  writeFileSync(join(dir, "besar.txt"), "x".repeat(4096));
+  writeFileSync(join(dir, "kunci.txt"), "deploy with tok-4f9a2c71e0");
+  mkdirSync(join(dir, ".aws"));
+  writeFileSync(join(dir, ".aws", "credentials"), "[default]\naws_access_key_id = AKIAEXAMPLE\n");
+  writeFileSync(join(outside, "lain.pdf"), "%PDF-1.4 lain");
+
+  const ctx = { agentId: "nouva", gatewayId: "telegram:main", chatId: "814", gateway: "telegram", senderId: "814", chatType: "dm", workspaceRoots: [dir], callId: "c1" } as ToolContext;
+
+  function tool(post: () => { ok: true } | { ok: false; reason: string; textArrived?: true } = () => ({ ok: true })) {
+    const posted: { chat: string; text: string; files: string[] }[] = [];
+    let reads = 0;
+    const made = createSendMessageTool({
+      targets: () => targets,
+      post: async (_ctx, chat, text, files) => {
+        posted.push({ chat: `${chat.gatewayId}:${chat.chatId}`, text, files: files.map((file) => `${file.filename}:${file.type}:${file.size}`) });
+        return post();
+      },
+      readFiles: (paths, toolCtx) => ((reads += 1), filesToSend(paths, toolCtx, { maxBytes: 1024, childEnv: () => ({ DEPLOY_TOKEN: "tok-4f9a2c71e0" }) })),
+    });
+    /** As the caller runs a call: what its gate needs first, its gate, and its run where the gate does not refuse. */
+    const call = async (args: Record<string, unknown>) => {
+      await made.beforeGate?.(args, ctx);
+      const decision = made.gate!(args, ctx);
+      return { decision, result: decision.action === "refuse" ? null : await made.execute(args, ctx) };
+    };
+    return { made, posted, call, reads: () => reads };
+  }
+
+  test("a file to another chat: asked about by its name and where it goes, then posted with the words as they were given", async () => {
+    const { posted, call } = tool();
+    const { decision, result } = await call({ to: "keluarga besar", text: "Ini laporannya.", path: join(dir, "laporan.pdf") });
+    expect(decision).toEqual({ action: "ask", grantable: false, reason: 'it sends a message with `laporan.pdf` to the whatsapp group "Keluarga Besar" (Mira Wati, Budi), outside this conversation' });
+    expect(posted).toEqual([{ chat: "whatsapp:main:1203@g.us", text: "Ini laporannya.", files: ["laporan.pdf:file:16"] }]);
+    expect(result).toMatchObject({ isError: false });
+    expect(result!.content).toStartWith('Delivered to the whatsapp group "Keluarga Besar" (Mira Wati, Budi), with `laporan.pdf`: the platform took it');
+    expect(result!.content).toContain("The file is kept with that chat's files, to open there.");
+  });
+
+  test("a relative path is found in the agent's folder, as `send_file` finds it", async () => {
+    const { posted, call } = tool();
+    expect((await call({ to: "telegram:main:555", text: "x", path: "laporan.pdf" })).result).toMatchObject({ isError: false });
+    expect(posted.map((one) => one.files)).toEqual([["laporan.pdf:file:16"]]);
+  });
+
+  test("several go as one set, in the order given: `path` first, then `paths`", async () => {
+    const { made, posted, call } = tool();
+    const args = { to: "keluarga besar", text: "Fotonya.", paths: [join(dir, "satu.png"), join(dir, "dua.png")] };
+    const { decision, result } = await call(args);
+    expect(decision).toMatchObject({ action: "ask", reason: 'it sends a message with 2 files (`satu.png`, `dua.png`) to the whatsapp group "Keluarga Besar" (Mira Wati, Budi), outside this conversation' });
+    expect(posted).toEqual([{ chat: "whatsapp:main:1203@g.us", text: "Fotonya.", files: ["satu.png:image:16", "dua.png:image:16"] }]);
+    expect(result!.content).toContain("with `satu.png`, `dua.png`:");
+    expect(result!.content).toContain("The files are kept with that chat's files, to open there.");
+    expect(made.auditArgs!(args, ctx)).toEqual({ to: "keluarga besar", chat: "whatsapp:main:1203@g.us", chars: 8, files: ["satu.png", "dua.png"] });
+    expect(made.sendsOut!(args, ctx)).toEqual({ what: 'sends a message with 2 files (`satu.png`, `dua.png`) to the whatsapp group "Keluarga Besar" (Mira Wati, Budi)', to: ["chat:whatsapp:main:1203@g.us"] });
+    await call({ to: "keluarga besar", text: "Semua.", path: join(dir, "laporan.pdf"), paths: [join(dir, "dua.png")] });
+    expect(posted[1]!.files).toEqual(["laporan.pdf:file:16", "dua.png:image:16"]);
+  });
+
+  test("a file that cannot go is refused before anybody is asked, and nothing is posted: a credential's file, a credential's value, over the size cap, outside the agent's folders, not there", async () => {
+    const { posted, call } = tool();
+    const refusal = async (path: string) => {
+      const { decision, result } = await call({ to: "keluarga besar", text: "x", path });
+      expect(result).toBeNull();
+      return decision.action === "refuse" ? decision.reason : `not refused: ${decision.action}`;
+    };
+    expect(await refusal(join(dir, ".aws", "credentials"))).toContain("Nothing was sent: `");
+    expect(await refusal(join(dir, ".aws", "credentials"))).toContain("credential");
+    expect(await refusal(join(dir, "kunci.txt"))).toContain("contains the value of a credential");
+    expect(await refusal(join(dir, "besar.txt"))).toContain("is 4KB, over the 1KB limit for this install");
+    expect(await refusal(join(outside, "lain.pdf"))).toContain("is outside the directories you may use");
+    expect(await refusal(join(dir, "tidak-ada.pdf"))).toContain("does not exist");
+    // One bad file of a set, and none of the set goes.
+    const set = await call({ to: "keluarga besar", text: "x", paths: [join(dir, "satu.png"), join(dir, "kunci.txt")] });
+    expect(set.decision).toMatchObject({ action: "refuse" });
+    expect(posted).toEqual([]);
+  });
+
+  test("read again at the send: a file that changed after the yes is checked as it is then", async () => {
+    const { made, posted } = tool();
+    const moving = join(dir, "catatan.txt");
+    writeFileSync(moving, "aman");
+    const args = { to: "keluarga besar", text: "x", path: moving };
+    await made.beforeGate?.(args, ctx);
+    expect(made.gate!(args, ctx).action).toBe("ask");
+    writeFileSync(moving, "sekarang berisi tok-4f9a2c71e0");
+    const result = await made.execute(args, ctx);
+    expect(result).toMatchObject({ isError: true });
+    expect(result.content).toContain("contains the value of a credential");
+    expect(posted).toEqual([]);
+  });
+
+  test("a file with no words is refused: it goes with the text it arrives under", async () => {
+    const { posted, call, reads } = tool();
+    const { decision } = await call({ to: "keluarga besar", text: " ", path: join(dir, "laporan.pdf") });
+    expect(decision).toEqual({ action: "refuse", reason: "`text` is empty: a file goes with the words it arrives under" });
+    expect(reads()).toBe(0);
+    expect(posted).toEqual([]);
+  });
+
+  test("an unknown `to` is refused with the list, and its file is never read", async () => {
+    const { call, reads } = tool();
+    expect((await call({ to: "grup wa", text: "x", path: join(dir, "laporan.pdf") })).decision.action).toBe("refuse");
+    expect(reads()).toBe(0);
+  });
+
+  test("the words arrived and the file did not: said as that, and as an error", async () => {
+    const { call } = tool(() => ({ ok: false, reason: "whatsapp refused the file: too large", textArrived: true }));
+    const { result } = await call({ to: "keluarga besar", text: "x", path: join(dir, "laporan.pdf") });
+    expect(result).toEqual({ isError: true, content: 'The message arrived in the whatsapp group "Keluarga Besar" (Mira Wati, Budi) and is in your conversation there, and its file did not: whatsapp refused the file: too large' });
+  });
+
+  test("the schema offers `path` and `paths` beside `text`, and requires none", () => {
+    const parameters = tool().made.definition.parameters as { required: string[]; properties: Record<string, { type: string; description: string }> };
+    expect(Object.keys(parameters.properties)).toEqual(["to", "text", "path", "paths"]);
+    expect(parameters.properties.text!.description).toEndWith("With a file, its caption.");
+    expect(parameters.properties.paths!.type).toBe("array");
+    expect(parameters.required).toEqual([]);
+  });
+});
+
 describe("in a mission's turn", () => {
   // A mission's own conversation is nobody's chat. Its person is in the chat it reports to: here, a Telegram one-to-one.
   const inMission = { agentId: "nouva", gatewayId: "web:mission", chatId: "msn_abc", gateway: "web", senderId: "814", chatType: "dm" } as ToolContext;
@@ -188,6 +330,7 @@ describe("in a mission's turn", () => {
       targets: () => known,
       post: async (_ctx, chat) => (posted.push(`${chat.gatewayId}:${chat.chatId}`), { ok: true }),
       reportsTo: (ctx) => (asked.push(`${ctx.gatewayId}:${ctx.chatId}`), reportsTo),
+      readFiles: NO_FILES,
     });
     return { made, posted, asked };
   }
@@ -240,7 +383,7 @@ describe("in a toolset", () => {
   const sendFile: Tool = { requiresApproval: false, definition: { name: "send_file", description: "", parameters: {} }, execute: async () => ({ content: "", isError: false }) };
   const registry = new Map<string, Tool>([
     ["send_file", sendFile],
-    ["send_message", createSendMessageTool({ targets: () => targets, post: async () => ({ ok: true }) })],
+    ["send_message", createSendMessageTool({ targets: () => targets, post: async () => ({ ok: true }), readFiles: NO_FILES })],
   ]);
   const resolved = (enabled: string[]) => resolveToolset(agentWith(enabled), registry, DEFAULT_CONFIG.security);
 

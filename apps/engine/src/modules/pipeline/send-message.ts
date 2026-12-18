@@ -19,12 +19,15 @@
  * something nobody in that chat asked for. The line carries no timestamp: the overheard block counts from when the
  * agent was last spoken to (`lastAddressedAt`), and a note is not someone speaking.
  *
+ * A file the message carried (`send_message`'s `path`, `paths`) is named in that line, and a copy of it is kept with
+ * that chat's files: the agent there knows what was sent, and can open it.
+ *
  * A turn of this agent running in that chat would save its own copy of the history over the append, so the append
  * waits for it to end (`waitUntilFree`), and is written in the same step as the read, with nothing awaited between.
  */
 
 import { estimateMessagesTokens } from "@nouride/llm";
-import { contained, createLogger, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
+import { contained, createLogger, type Attachment, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
 import { capStoredTurns } from "@/modules/llm/context.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -36,6 +39,7 @@ import type { TurnContext } from "./turn-context.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";import { keepAgentWords } from "./archive-said.ts";
 import { sentSource } from "@/modules/memory/index.ts";
+import { keepSentCopy, wireFiles, type SendAttachmentResult, type SentCopy } from "./sent-files.ts";
 
 
 const log = createLogger("pipeline.send-message");
@@ -144,41 +148,95 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
   return true;
 }
 
-/** `send_message`'s `post`: out through the agent's voice in that chat, then into its conversation there. */
-export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: ReachableChat, text: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+/**
+ * The longest text that rides on a file as its caption. Telegram and WhatsApp end a caption at 1,024 characters and a
+ * longer one arrives cut: it goes as a message of its own, ahead of the file.
+ */
+const CAPTION_MAX = 1000;
+
+/** How a send into another chat ended. `textArrived`: its words are there and its file is not. */
+export type Posted = { ok: true } | { ok: false; reason: string; textArrived?: true };
+
+/**
+ * Files into a chat in the agent's own voice there, as its words go (`Voice.voiceFor`). Its own bot may not be in that
+ * room, and nothing in config says which rooms a bot was invited to: refused there, they go through the chat's own
+ * connection, which is the agent's to use too.
+ */
+async function wireInVoice(turns: TurnContext, agentId: string, chat: ReachableChat, files: readonly Attachment[]): Promise<SendAttachmentResult> {
+  const own = turns.voice.voiceGatewayId(agentId, chat.gatewayId, chat.chatId);
+  const sent = await wireFiles(turns.deps, { gatewayId: own, chatId: chat.chatId }, files);
+  if (sent.refused === undefined || own === chat.gatewayId) return sent;
+  return await wireFiles(turns.deps, chat, files);
+}
+
+/**
+ * The line in front of a sent message in the chat it went to. A file it carried is named with the ref
+ * `attachment_read` opens it by there, and no path of this machine: asked about "the file you sent", the agent in that
+ * chat knows which, and can open it.
+ */
+function sentNote(from: string, files: readonly Attachment[], kept: readonly (SentCopy | null)[]): string {
+  const named = files.map((file, at) => `\`${file.filename ?? "file"}\`${kept[at]?.ref ? ` (ref \`${kept[at].ref}\`)` : ""}`);
+  const carried = files.length === 0 ? "" : files.length === 1 ? `, with the file ${named[0]}` : `, with ${files.length} files: ${named.join(", ")}`;
+  const opened = files.length === 0 ? "" : " `attachment_read` opens a file by its ref.";
+  return `You sent the message below into this chat with send_message, from ${from}${carried}. It is part of this conversation now: anyone here may answer it.${opened}`;
+}
+
+/**
+ * `send_message`'s `post`: out through the agent's voice in that chat, then into its conversation there.
+ *
+ * A file goes with the words as its caption (the first file's, for several), in one message, so the two arrive as one
+ * thing or not at all. A copy of each file is kept with that chat's files and listed there (`keepSentCopy`), and the
+ * line in front of the words names it.
+ */
+export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<Posted> {
   const gateway = turns.deps.gateways.get(chat.gatewayId);
   if (!gateway) return { ok: false, reason: `${chat.gatewayId} is not connected` };
   // Again here, where the send is: whatever chose the chat, another agent's bot never speaks for this one.
   const owner = turns.deps.config.gateways.find((configured) => configured.id === chat.gatewayId)?.agent;
   if (owner && owner !== ctx.agentId) return { ok: false, reason: `${chat.gatewayId} is another agent's connection` };
   const id = `sent:${ctx.callId ?? Date.now()}`;
-  const delivered = await turns.voice.reply(
-    {
-      id,
-      timestamp: Date.now(),
-      gateway: gateway.platform as GatewayName,
-      gatewayId: chat.gatewayId,
-      chatId: chat.chatId,
-      chatType: chat.kind,
-      // The daemon's, so nothing is quoted: the message it would quote was never in that chat.
-      senderId: SYSTEM_SENDER,
-      senderName: "",
-      text: "",
-      raw: {},
-    },
-    text,
-    ctx.agentId,
-  );
-  if (!delivered) return { ok: false, reason: `${chat.platform} did not take it: the connection is down, or it cannot reach that chat` };
-  // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
-  keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
-  recordSaid(turns, {
-    agentId: ctx.agentId,
-    gatewayId: chat.gatewayId,
-    chatId: chat.chatId,
-    text,
-    note: `You sent the message below into this chat with send_message, from ${origin(turns.deps, ctx)}. It is part of this conversation now: anyone here may answer it.`,
-  });
-  log.info("sent a message into another chat", { agent_id: ctx.agentId, from: `${ctx.gatewayId}:${ctx.chatId}`, to: `${chat.gatewayId}:${chat.chatId}`, chars: text.length });
+  const down = `${chat.platform} did not take it: the connection is down, or it cannot reach that chat`;
+  const captioned = files.length > 0 && text.length <= CAPTION_MAX;
+  if (!captioned) {
+    const delivered = await turns.voice.reply(
+      {
+        id,
+        timestamp: Date.now(),
+        gateway: gateway.platform as GatewayName,
+        gatewayId: chat.gatewayId,
+        chatId: chat.chatId,
+        chatType: chat.kind,
+        // The daemon's, so nothing is quoted: the message it would quote was never in that chat.
+        senderId: SYSTEM_SENDER,
+        senderName: "",
+        text: "",
+        raw: {},
+      },
+      text,
+      ctx.agentId,
+    );
+    if (!delivered) return { ok: false, reason: down };
+  }
+  /** Into that chat's conversation and memory's archive: what arrived there, with the files that did. */
+  const record = (arrived: readonly Attachment[], kept: readonly (SentCopy | null)[]) => {
+    // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
+    keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
+    recordSaid(turns, { agentId: ctx.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note: sentNote(origin(turns.deps, ctx), arrived, kept) });
+    log.info("sent a message into another chat", { agent_id: ctx.agentId, from: `${ctx.gatewayId}:${ctx.chatId}`, to: `${chat.gatewayId}:${chat.chatId}`, chars: text.length, files: arrived.length });
+  };
+  if (files.length === 0) {
+    record([], []);
+    return { ok: true };
+  }
+  const sent = await wireInVoice(turns, ctx.agentId, chat, captioned ? files.map((file, at) => (at === 0 ? { ...file, caption: text } : file)) : files);
+  if (!sent.delivered) {
+    const reason = sent.refused ? `${chat.platform} refused ${files.length === 1 ? "the file" : "the files"}: ${sent.refused}` : down;
+    if (captioned) return { ok: false, reason };
+    // The words went ahead of the file and are there: recorded as said, and the call says which half arrived.
+    record([], []);
+    return { ok: false, reason, textArrived: true };
+  }
+  const to = { agentId: ctx.agentId, platform: chat.platform, gatewayId: chat.gatewayId, chatId: chat.chatId };
+  record(files, await Promise.all(files.map((file) => keepSentCopy(turns.deps, to, file))));
   return { ok: true };
 }

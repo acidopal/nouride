@@ -23,7 +23,7 @@ import { closeTurn, type ClosedTurn, type InterruptCause } from "@/modules/turns
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
 import { startJobFor } from "@/modules/jobs/jobs.store.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
-import { agentCommandsHaveOwnUsers, ensureDir, readFileBytes } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, ensureDir } from "@nouride/runtime";
 import { backgroundInForce, type InForce } from "@/commons/machine.ts";
 import { machineFacts } from "@/modules/missions/slots.ts";
 import { createLogger, type Attachment, type ChatMessage, type LoadedAgent, type MessageEnvelope, type SessionKey, type ToolContext, type Tool } from "@nouride/shared";
@@ -38,7 +38,6 @@ import { findPerson } from "@/modules/people/match.ts";
 import { roomName as nameOfRoom } from "@/modules/rooms/room-names.store.ts";
 import { recallSaysAnything, type Recall } from "@/modules/memory/index.ts";
 import { ImageShrinker } from "@/modules/attachments/shrink-image.ts";
-import { isStored } from "@/modules/attachments/store.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { LoadNow } from "./messages.ts";
 import type { Voice } from "./voice.ts";
@@ -58,28 +57,12 @@ import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
 import { PagesOwed } from "./pages-owed.ts";
 import type { AskUpdate } from "./ask-update.ts";
 import { artifactIn } from "./active-artifact.ts";
+import { keepSentCopy, wireFiles, type SendAttachmentResult } from "./sent-files.ts";
 import { pagePath } from "@/modules/web/links.ts";
 
 export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
 
 const log = createLogger("pipeline.turn-context");
-
-/**
- * The index an outbound file is stored under.
- *
- * The store's file names carry the index of the attachment *within its message*, and a `send_file` is
- * always one file in one message — so it is always the first. A shared constant rather than a bare `0`
- * because the number means "position in the message", not "the only one".
- */
-const OUTBOUND_INDEX = 0;
-
-/** What `send_file` needs to know: the ids, if any, whether it actually arrived, and when it will not, why. */
-export interface SendAttachmentResult {
-  ids: string[];
-  delivered: boolean;
-  /** The platform's refusal, in its words — a chat the bot cannot write to will not take the file later either. */
-  refused?: string;
-}
 
 export class TurnContext extends ActiveTurns {
   /** Replaced via `Pipeline.setTools` once built — see the note there. */
@@ -360,7 +343,6 @@ export class TurnContext extends ActiveTurns {
    * anywhere, to any conversation, and the whole point of this one is that it can only reach the chat
    * it was called from.
    *
-   *
    * `delivered` rather than leaving the caller to read it off `ids.length`. An empty id list means two
    * different things — "the platform refused it" and "this transport has no message ids" — and the
    * second is the normal case for the dashboard. Reading them as one reported `could not be delivered`
@@ -368,37 +350,12 @@ export class TurnContext extends ActiveTurns {
    * broken gateway. Only the thing holding the gateway can tell the difference, and this is it.
    */
   async sendAttachment(ctx: ToolContext, attachment: Attachment | readonly Attachment[]): Promise<SendAttachmentResult> {
-    // Several are one set (`OutboundMessage.together`): an album where the platform has albums, in this order.
     const files = "type" in attachment ? [attachment] : [...attachment];
-    const gateway = this.deps.gateways.get(ctx.gatewayId);
-    if (!gateway) {
-      log.warn("send_file has no gateway", { gateway_id: ctx.gatewayId });
-      return { ids: [], delivered: false };
-    }
-    let ids: string[];
-    try {
-      ids = await gateway.send({
-        gatewayId: ctx.gatewayId,
-        chatId: ctx.chatId,
-        // Empty: the caption rides on the attachment, so the adapter decides whether that is a separate
-        // message or a caption field. A text here would be a second message nobody asked for.
-        text: "",
-        // Without where each was read from: that is for the turn's record below, and a path of this machine is no platform's.
-        attachments: files.map(({ readFrom: _from, ...file }) => file),
-        ...(files.length > 1 ? { together: true as const } : {}),
-      });
-    } catch (err) {
-      log.warn("send_file was refused", { gateway_id: ctx.gatewayId, error: String(err) });
-      return { ids: [], delivered: false, refused: err instanceof Error ? err.message : String(err) };
-    }
-
+    const sent = await wireFiles(this.deps, { gatewayId: ctx.gatewayId, chatId: ctx.chatId }, files);
+    // Not one the platform refused, or with no connection to go out on: one held for a connection that is down is kept.
+    if (sent.refused !== undefined || !this.deps.gateways.get(ctx.gatewayId)) return sent;
     /**
-     * Kept a copy, and written onto the turn that sent it.
-     *
-     * `send_file` hands the bytes over as a buffer and no path — for a local file because the platform
-     * wants bytes, for a URL because it was fetched here. So there is nothing on disk to point a
-     * reader at unless one is made, and the right place is the same directory this conversation's
-     * inbound files live in: the retention sweep already governs it, and `read` already reaches it.
+     * Kept a copy, and written onto the turn that sent it (`keepSentCopy`).
      *
      * Done in this funnel rather than in a gateway because every `send_file` passes through here — and
      * because the local gateway has nowhere to put a file at all. Its `send` keeps only text, so
@@ -408,13 +365,7 @@ export class TurnContext extends ActiveTurns {
      * A side effect worth having: a file sent to Telegram is now readable from the dashboard too.
      */
     for (const file of files) void this.keepOutboundCopy(ctx, file);
-
-    return {
-      ids,
-      // A transport with ids proves delivery by producing one. A transport without them has nothing to
-      // prove it with, and its `send` throws when it fails — so reaching here is the proof.
-      delivered: gateway.addressableMessages === false || ids.length > 0,
-    };
+    return sent;
   }
 
   /** The page of the agent's own artifact a sent file was read from, as the turn's record of the file keeps it; none for any other file. */
@@ -424,72 +375,24 @@ export class TurnContext extends ActiveTurns {
   }
 
   /**
-   * Save what the agent just sent, beside what the person sent, and note it on the turn.
-   *
-   * Failures are swallowed: the file has already been delivered by the time this runs, and losing the
-   * dashboard's copy of it must never turn a successful `send_file` into an error.
+   * Save what the agent just sent, beside what the person sent, and note it on the turn: the sender's own account of
+   * what it did, where the chat's list of files (`keepSentCopy`) is what the room can see.
    */
   private async keepOutboundCopy(ctx: ToolContext, attachment: Attachment): Promise<void> {
     const turns = this.deps.turns;
-    const store = this.deps.attachments;
-    if (!turns || !store) return;
-
+    if (!turns || !this.deps.attachments) return;
     const turnId = turns.runningFor(ctx.agentId, ctx.gatewayId, ctx.chatId);
     if (!turnId) return;
-
-    try {
-      const outcome = await store.store(
-        { agentId: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId },
-        attachment,
-        // The bytes are already in hand — this "fetch" is the identity. A file with neither buffer nor
-        // a readable path is recorded as metadata only, which is still better than silence.
-        async (candidate) =>
-          candidate.buffer ??
-          (candidate.url && !candidate.url.startsWith("http") ? await readFileBytes(candidate.url) : null),
-        OUTBOUND_INDEX,
-      );
-
-      turns.addAttachment(turnId, {
-        name: attachment.filename ?? "file",
-        mimeType: attachment.mimeType,
-        kind: attachment.type,
-        ...(attachment.size === undefined ? {} : { bytes: attachment.size }),
-        direction: "out",
-        ...(isStored(outcome) ? { path: outcome.localPath } : {}),
-        ...this.pageSentFrom(ctx.agentId, attachment),
-      });
-
-      /**
-       * And into the conversation's list of files, so the *other* agents in the room can open it.
-       *
-       * This is the case that started the whole feature: one agent sent a photo, everybody else
-       * overheard the sentence and not the attachment, and asked about it they correctly said they
-       * only receive text. A turn record is the sender's own account of what it did; the index is
-       * what the room can see.
-       *
-       * The ref is keyed on the stored path rather than a message id, because an outbound file has
-       * no message id worth keying on: the local gateway returns none at all, and a platform's id
-       * arrives after the send. The path carries the date, the conversation and the position, and
-       * one send writes one file.
-       */
-      if (isStored(outcome)) {
-        this.deps.attachmentIndex?.register({
-          key: `out:${outcome.localPath}`,
-          gateway: ctx.gateway,
-          chatId: ctx.chatId,
-          gatewayId: ctx.gatewayId,
-          name: attachment.filename ?? "file",
-          mimeType: attachment.mimeType,
-          kind: attachment.type,
-          ...(outcome.size === undefined ? {} : { size: outcome.size }),
-          localPath: outcome.localPath,
-          fromAgent: ctx.agentId,
-          at: Date.now(),
-        });
-      }
-    } catch (err) {
-      log.debug("outbound file not kept", { agent_id: ctx.agentId, error: String(err) });
-    }
+    const copy = await keepSentCopy(this.deps, { agentId: ctx.agentId, platform: ctx.gateway, gatewayId: ctx.gatewayId, chatId: ctx.chatId }, attachment);
+    turns.addAttachment(turnId, {
+      name: attachment.filename ?? "file",
+      mimeType: attachment.mimeType,
+      kind: attachment.type,
+      ...(attachment.size === undefined ? {} : { bytes: attachment.size }),
+      direction: "out",
+      ...(copy ? { path: copy.path } : {}),
+      ...this.pageSentFrom(ctx.agentId, attachment),
+    });
   }
 
   /**

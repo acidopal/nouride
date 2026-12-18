@@ -14,6 +14,7 @@ import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { entriesOf } from "@/modules/memory/cut.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
 import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -63,7 +64,7 @@ async function daemon(turns: Parameters<typeof pipelineBench>[0] extends infer O
   });
   benches.push(bench);
   let began = false;
-  bench.pipeline.setTools(new Map<string, Tool>([["slow", slow(() => void (began = true))], ["send_message", createSendMessageTool(bench.pipeline.messageSender())]]));
+  bench.pipeline.setTools(new Map<string, Tool>([["slow", slow(() => void (began = true))], ["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   const archive = new MemoryMessagesStore(bench.db);
   /** Every row of a chat, as `who: text`. */

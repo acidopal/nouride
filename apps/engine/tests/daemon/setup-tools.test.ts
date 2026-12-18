@@ -43,7 +43,7 @@ function everyBuiltin(): string[] {
       skillHub: {} as never,
       mcpCatalog: { catalog: {} as never, linkFor: () => null },
       sendFile: { send: stub } as never,
-      sendMessage: { targets: stub, post: stub },
+      sendMessage: { targets: stub, post: stub, readFiles: stub },
       askChoice: { ask: stub } as never,
       attachmentRead: { find: stub, list: stub, open: stub, describe: stub } as never,
       memory: {} as never,

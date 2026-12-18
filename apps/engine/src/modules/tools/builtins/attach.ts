@@ -298,7 +298,7 @@ function captionOf(args: Record<string, unknown>): string | undefined {
  * directories the agent may read, there, not empty, under the install's limit, no credential file, none of the
  * agent's credentials in its text, and what its name says it is.
  */
-async function localFile(raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
+async function localFile(raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
   // The same sandbox and the same root list `read` uses — reached through `rootsFor` rather than
   // rebuilt here, so a change to what an agent may open cannot apply to reading and miss sending.
   // Read mode: putting a file on the wire is a read, and it must reach read-only roots such as
@@ -349,7 +349,7 @@ async function checkedFile(
   resolved: string,
   raw: string,
   ctx: ToolContext,
-  options: SendFileOptions,
+  options: FileChecks,
   roots: readonly string[] = [resolved],
 ): Promise<{ file: Attachment; at: string } | { error: string }> {
   // Opened once and read through what was opened, beneath `roots` (the file itself where the daemon named it): a link
@@ -364,7 +364,7 @@ async function checkedFile(
   }
 }
 
-async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
+async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
   const stat = { size: opened.size };
   if (opened.isDirectory) return { error: `\`${raw}\` is a directory.` };
   if (stat.size === 0) {
@@ -417,19 +417,34 @@ async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options:
 /** How many files one call sends together: two albums' worth where a platform shows ten as one. A choice, to keep a call from emptying a folder into a chat. */
 const TOGETHER_MAX = 20;
 
+/** What a file of the agent's folders is checked with before it leaves: the size cap, and the credentials looked for in it. */
+export type FileChecks = Pick<SendFileOptions, "maxBytes" | "childEnv" | "daemonValues">;
+
+/**
+ * Files of the agent's folders, each read through this tool's own checks (its folders, the size cap, a credential's
+ * file or value refused), in the order given, all of them or none. What a set is read with here, and what
+ * `send_message` reads the files it carries to another chat with: one reader, so no check can hold here and miss there.
+ */
+export async function filesToSend(paths: readonly string[], ctx: ToolContext, options: FileChecks): Promise<{ files: Attachment[] } | { error: string }> {
+  if (paths.length > TOGETHER_MAX) return { error: `\`paths\` holds ${paths.length} files, and one call sends ${TOGETHER_MAX} at most. Send them in two calls, or as one archive.` };
+  const files: Attachment[] = [];
+  for (const raw of paths) {
+    const read = await localFile(raw, ctx, options);
+    if ("error" in read) return { error: `Nothing was sent: ${read.error}` };
+    files.push(read.file);
+  }
+  return { files };
+}
+
 /**
  * Several files of the workspace, sent as one set in the order given: one album where the platform has albums, one
  * after another where it has none. Every file is read and checked before any is sent, so a set arrives whole or
  * not at all: half a carousel is not something to have in a chat.
  */
 async function sendSeveral(paths: readonly string[], args: Record<string, unknown>, ctx: ToolContext, options: SendFileOptions): Promise<ToolResult> {
-  if (paths.length > TOGETHER_MAX) return { content: `\`paths\` holds ${paths.length} files, and one call sends ${TOGETHER_MAX} at most. Send them in two calls, or as one archive.`, isError: true };
-  const files: Attachment[] = [];
-  for (const raw of paths) {
-    const read = await localFile(raw, ctx, options);
-    if ("error" in read) return { content: `Nothing was sent: ${read.error}`, isError: true };
-    files.push(read.file);
-  }
+  const read = await filesToSend(paths, ctx, options);
+  if ("error" in read) return { content: read.error, isError: true };
+  const files = read.files;
   const caption = captionOf(args);
   if (caption) files[0]!.caption = caption;
   // A caption for each, in order: not in the schema, and given by a mission's own delivery (`boot/missions.ts`), whose

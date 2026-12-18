@@ -19,7 +19,8 @@ import { isStored } from "@/modules/attachments/store.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { ChatTypes } from "./chat-types.ts";
-import type { TurnContext, SendAttachmentResult } from "./turn-context.ts";
+import type { TurnContext } from "./turn-context.ts";
+import type { SendAttachmentResult } from "./sent-files.ts";
 import { attachmentReadOptions } from "./attachment-reader.ts";
 import type { RoomSources } from "./known-rooms.ts";
 import { postMessage, sendTargets, tellChat } from "./send-message.ts";
@@ -54,10 +55,10 @@ export class ToolPorts {
    * `send_message`'s two closures, each scoped inside to the agent the call is from: the chats it can reach, and the
    * send — never the gateway map, for the reason `sendAttachment` is a closure.
    */
-  messageSender(): SendMessageOptions {
+  messageSender(): Pick<SendMessageOptions, "targets" | "post"> {
     return {
       targets: (ctx) => sendTargets(this.o.deps, ctx.agentId, this.o.chatTypes),
-      post: (ctx, chat, text) => postMessage(this.o.turnContext, ctx, chat, text),
+      post: (ctx, chat, text, files) => postMessage(this.o.turnContext, ctx, chat, text, files),
     };
   }
 
