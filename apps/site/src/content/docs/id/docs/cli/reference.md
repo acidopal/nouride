@@ -295,14 +295,16 @@ ganti password gak menyentuhnya.
 ## Artifact
 
 ```bash
-nouride artifact link <path>     # halaman HTML agent di foldernya sendiri: link halamannya di dashboard
+nouride artifact link <path>     # halaman agent di foldernya sendiri: link halamannya di dashboard
 nouride artifact check <path>    # pemeriksaan engine: yang dimuat halamannya ada di foldernya sendiri
 ```
 
 Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
-kebiasaan skill-nya (0.8.64). `link` mencetak link halamannya di dashboard, tempat orang melihatnya selebar desktop
-dan ponsel dan mengubah kata-katanya; ia memberi id ke kata-kata halaman itu dulu, jadi pembukaan pertama gak menulis
-apa pun, dan menyebut apa yang ditemukan pemeriksaan. Tanpa `[dashboard] public_url` gak ada link untuk dikirim: ia
+kebiasaan skill-nya (0.8.64). Halamannya juga boleh berupa file markdown, PDF, gambar, video, suara, CSV atau TSV
+(0.8.69): `link` dan `check` menjawab untuk halaman seperti itu juga, dan gak menulis apa pun di dalamnya. `link`
+mencetak link halamannya di dashboard, tempat orang melihatnya selebar desktop dan ponsel dan mengubah kata-katanya;
+ia memberi id ke kata-kata halaman HTML dulu, jadi pembukaan pertama gak menulis apa pun, dan menyebut apa yang
+ditemukan pemeriksaan. Tanpa `[dashboard] public_url` gak ada link untuk dikirim: ia
 bilang begitu dan mencetak path halamannya. `check` menyebut apa yang gak jalan di halaman artifact (script yang
 fetch, konten dari host lain, `<canvas>`, elemen yang dibiarkan kosong untuk diisi script, script `data-computed` yang
 gak ada): temuan, bukan penolakan. Kalau dijalankan agent lewat tool `nouride`-nya, agent-nya adalah yang disebut tool

@@ -448,6 +448,25 @@ folder-nya (untuk admin: Workspace agent itu, terbuka di folder artifact-nya), m
 ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya lagi seperti digambar Preview, dan
 menunggu selama ada kata-katamu yang belum disimpan.
 
+**Halaman gak harus HTML** (0.8.69). File markdown, PDF, CSV atau TSV yang ada langsung di folder artifact itu juga
+halamannya, begitu juga gambar, video atau suara kalau foldernya gak punya halaman HTML (di sebelah halaman HTML,
+itu bahan yang ditampilkan halaman tersebut). Halaman pertama artifact adalah `index.html`, kalau gak ada `index.md`,
+kalau gak ada juga file pertama yang ditulis di sana, dan **‹ 1 / n ›** di bar berpindah antar halamannya. Tombolnya
+mengikuti halaman yang sedang terbuka:
+
+| Halaman | Digambar sebagai | Tombolnya |
+|---|---|---|
+| HTML | frame sandbox | Preview dan Edit, tombol lebar, Share |
+| Markdown | halaman, seperti chat membaca markdown | Preview dan Edit, Ask, Share |
+| PDF | pembaca PDF browser kamu sendiri | Share, Download |
+| Gambar, video, suara | gambarnya, atau pemutar | Share, Download |
+| CSV, TSV | tabel, seperti di Files | Share, Download |
+
+Semua jenis punya **Sources** kalau folder artifact-nya menyebutnya, dan layar penuh. **Edit** di halaman markdown
+adalah teks filenya sendiri di satu kolom isian, dengan **Save** dan **Discard**; **Ask** di sana mengambil halamannya
+secara utuh. Kalau browsernya gak punya pembaca PDF, seperti di kebanyakan HP, halamannya menawarkan **Open it** dan
+**Download**, sama seperti Files. File Word, Excel dan PowerPoint gak digambar: agent menjadikan PDF-nya halaman.
+
 **Preview** dan **Edit** adalah dua mode dari halaman yang sama, dan halaman selalu terbuka di Preview. Yang cuma boleh
 membaca gak punya Edit. Preview menjalankan halamannya: script-nya jalan, dan link ke halaman lain di foldernya
 berfungsi.
@@ -498,6 +517,11 @@ dengan `nouride artifact link`, atau yang kamu buka) ditandai "The page it is wo
 yang boleh menulis di chat. Agent diberi tahu halaman itu di setiap pesan, jadi "ganti judulnya" gak perlu menyebut
 file. Aplikasi chat lain gak punya header: `/status` yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari
 percakapan dengan sendirinya.
+
+Selama ada yang terbuka di samping chat (0.8.69), yang diberi tahu ke agent di setiap pesan yang kamu tulis di sana
+adalah itu: halaman artifact-nya, atau filenya, dan untuk video atau suara detik tempat ia berhenti. Jadi "ini apa?"
+atau "potong dari sini" gak perlu menyebut apa pun. Begitu kamu tutup, agent diberi tahu lagi halaman yang ditunjuk
+percakapan itu.
 
 Semua yang visual yang dibuat agent buat kamu (mockup, desain, diagram, chart, slide) jadi halaman seperti ini, dengan
 kartu di bawah jawabannya di chat dashboard. Kalau skill halaman itu menggambar gambarnya, `preview.png` di samping
@@ -658,7 +682,15 @@ halaman itu oleh pembaca PDF browser kamu sendiri (0.8.64; sebelumnya terbuka di
 punya pembaca PDF, seperti di kebanyakan HP, **Open it** menyerahkan PDF-nya ke perangkat. Yang lain bilang apa
 jenisnya, dengan **Download** di tengahnya.
 
-**File terbuka di satu halaman dashboard, gak pernah di tab baru** (0.8.64). File di chat, **open** pada gambar, dan
+**CSV atau TSV adalah tabel** (0.8.69), di sini, di samping chat dan sebagai halaman artifact: baris pertamanya jadi
+header yang tetap terlihat, tiap baris punya nomornya, dan tabel yang lebar digulir ke samping, di HP juga. Satu kolom
+isian menyaring barisnya, dan **Table | Text** menampilkan filenya seperti ditulis. Pemisahnya dibaca dari baris
+pertama: koma, titik koma atau tab. Yang digambar 1.000 baris pertama, dengan "1,000 of 2,400 rows" dan **Download**
+untuk sisanya. File yang gak terbaca sebagai tabel (ada baris yang lebih panjang dari baris pertamanya, atau tanda
+kutip yang gak ditutup) ditampilkan sebagai teks, dan bilang begitu.
+
+**File terbuka di satu halaman dashboard, gak pernah di tab baru** (0.8.64). File di chat (di halaman Chats ia terbuka
+di samping chat dulu, dan **Open in a tab** di sana membawanya ke sini), **open** pada gambar, dan
 halaman HTML semuanya terbuka di satu halaman: **Back**, nama file, ukurannya dan **Download** di atas, lalu filenya di
 bawah, seperti Files menampilkannya. **Back** kembali ke tempat kamu tadi, atau ke Home kalau alamatnya kamu buka
 langsung. Di aplikasi desktop Nouride Home, yang cuma punya satu jendela, file dulu mengambil alih jendelanya tanpa
@@ -898,9 +930,22 @@ jendela atau mengirim form. Halaman yang mengambil gambar, font atau script dari
 ditampilkan adalah yang tertulis di halamannya. Halaman di atas 2 MB gak digambar, dan laporan misi tetap menampilkan
 bloknya sebagai kode.
 
-**File dari satu balasan adalah satu set** (0.8.39). Gambar yang dikirim dalam satu balasan terbuka bersama: tombol
-panah di keyboard, tombol di tiap sisi dan geseran pindah ke gambar berikutnya, dan "4 / 8" bilang kamu di mana. Di
-bawah balasan dengan dua file atau lebih, **Download all** menyimpannya sebagai satu `.zip`.
+**File terbuka di samping chat** (0.8.69). Di halaman Chats, setiap file percakapan yang bisa digambar dashboard
+(gambar, video, suara, PDF, file markdown atau teks, CSV atau TSV), yang dikirim agent maupun yang kamu lampirkan,
+punya **Open**. Ia terbuka di panel di samping percakapan, tempat halaman artifact juga terbuka: garis di antara
+keduanya mengatur selebar apa chat-nya. Bar panel itu menyebut nama filenya, jenisnya, ukurannya, siapa yang mengirim
+dan kapan, dan berisi **‹ 1 / n ›** untuk file-file di pesan itu, **Download**, **Open in a tab** (halaman dashboard
+untuk file itu) dan tutup. File yang gak bisa digambar dashboard tetap berupa baris yang mengunduhnya. Kalau agent
+mengirim lagi file dengan nama yang sama selagi ia terbuka, panel menampilkan yang baru dan bilang "Changed by <agent>
+just now". Alamatnya menyebut apa yang terbuka (`?pane=file:…` atau `?pane=artifact:…`), jadi muat ulang
+mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di bar-nya dan kolom chat di bawahnya. Chat yang
+mengambang di halaman lain dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti
+sebelumnya.
+
+**File dari satu balasan adalah satu set** (0.8.39). Di halaman Chats, file-file itu jadi halaman-halaman panel di
+samping chat. Kalau gak ada panel, gambar yang dikirim dalam satu balasan terbuka bersama: tombol panah di keyboard,
+tombol di tiap sisi dan geseran pindah ke gambar berikutnya, dan "4 / 8" bilang kamu di mana. Di bawah balasan dengan
+dua file atau lebih, **Download all** menyimpannya sebagai satu `.zip`.
 
 **Dua gambar dan video atau lebih dalam satu pesan jadi satu album** (0.8.50): kotak-kotak persegi, paling banyak
 empat, dan kotak terakhir bilang berapa lagi sisanya ("+4"). Menekan satu kotak membuka set itu di gambar tersebut,

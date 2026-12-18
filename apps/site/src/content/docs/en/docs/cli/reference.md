@@ -288,14 +288,15 @@ leaves them.
 ## Artifacts
 
 ```bash
-nouride artifact link <path>     # an agent's HTML page in its own folder: its dashboard page's link
+nouride artifact link <path>     # an agent's page in its own folder: its dashboard page's link
 nouride artifact check <path>    # the engine's check of it: what the page loads is in its own folder
 ```
 
 An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'
-convention (0.8.64). `link` prints its page's link on the dashboard, where a person sees it at a desktop's and a
-phone's width and changes its words; it gives the page's words their ids first, so the first open writes nothing, and
-says what the check found. Without `[dashboard] public_url` there is no link to send: it says so and prints the page's
+convention (0.8.64). A page of it may also be a markdown file, a PDF, a picture, a video, a sound, a CSV or a TSV
+(0.8.69): `link` and `check` answer for such a page too, and write nothing in it. `link` prints its page's link on the
+dashboard, where a person sees it at a desktop's and a phone's width and changes its words; it gives an HTML page's
+words their ids first, so the first open writes nothing, and says what the check found. Without `[dashboard] public_url` there is no link to send: it says so and prints the page's
 path. `check` says what does not work on an artifact's page (a script that fetches, content from another host, a
 `<canvas>`, an element left for a script to fill, a `data-computed` script that is not there): findings, never a
 refusal. Run by an agent through its `nouride` tool, the agent is the one the tool names and the path is in its own
