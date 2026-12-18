@@ -19,6 +19,7 @@ import { useChatAgents } from "@/commons/hooks/use-chat-agents";
 import { api } from "@/commons/lib/api";
 import { FILE_KIND, fileIn, sentAgain, shownAs, type FoundFile } from "@/commons/lib/chat-file";
 import { isMarkdown } from "@/commons/lib/files/paths";
+import { isTableFile } from "@/commons/lib/files/table";
 import { ago, formatBytes } from "@/commons/lib/format";
 import { openFile, viewPage } from "@/commons/lib/view";
 import { CutNote, OpenedFile } from "./Opened";
@@ -44,7 +45,7 @@ function Opened({ id, found, src }: { id: string; found: FoundFile; src: string 
   const read = useQuery({ queryKey: ["view", src, file.name], queryFn: () => openFile(src, file.name), retry: false });
   const agent = agents.nameOf(turn.agentId);
   const sent = file.direction === "out";
-  const what = isMarkdown(file.name) ? "Markdown" : WORDS[read.data?.kind === "page" ? "text" : (read.data?.kind ?? shownAs(file))];
+  const what = isMarkdown(file.name) ? "Markdown" : isTableFile(file.name) ? "Table" : WORDS[read.data?.kind === "page" ? "text" : (read.data?.kind ?? shownAs(file))];
   const size = read.data?.bytes ?? file.bytes;
   const line = [what, size === undefined || size === null ? null : formatBytes(size), sent ? agent : (turn.senderName ?? "You"), ago(sent ? (turn.endedAt ?? turn.startedAt) : turn.startedAt)].filter(Boolean).join(" · ");
   const keep = (primary: boolean): ReactNode => (
@@ -64,13 +65,15 @@ function Opened({ id, found, src }: { id: string; found: FoundFile; src: string 
     </>
   );
   const words = read.data?.kind === "text";
+  // A table scrolls in a box of its own, which takes the pane's height: its header stays where it is.
+  const table = words && isTableFile(file.name);
   return (
     <PaneFrame title={file.name} line={line} pages={pages} buttons={buttons} changed={changed.get(id) ?? null} chat={{ agentId: turn.agentId, who: agent }} tag={{ "data-file-pane": id }}>
-      <div className={words ? "min-h-0 min-w-0 flex-1 space-y-3 overflow-auto overscroll-contain p-3" : "flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-3"} data-file-shown={read.data?.kind ?? ""}>
+      <div className={table ? "flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3" : words ? "min-h-0 min-w-0 flex-1 space-y-3 overflow-auto overscroll-contain p-3" : "flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-3"} data-file-shown={read.data?.kind ?? ""}>
         {read.error ? <ErrorNote error={read.error} /> : !read.data ? <TextLoading lines={6} /> : (
           <>
             {read.data.cut ? <CutNote /> : null}
-            <OpenedFile src={src} name={file.name} read={read.data} keep={keep} />
+            <OpenedFile src={src} name={file.name} read={read.data} keep={keep} fill />
           </>
         )}
       </div>

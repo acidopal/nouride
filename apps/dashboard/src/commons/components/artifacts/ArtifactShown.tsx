@@ -2,7 +2,7 @@
  * An artifact's page that is not HTML, open to be looked at in the artifact's shell (`ArtifactShell`), drawn by what
  * the dashboard draws a file of its kind with everywhere: a markdown page by the chat's own reader (`Markdown`), and a
  * PDF, a picture, a video and a sound as the Files page shows one (`Shown.tsx`), which also says what a browser with no
- * PDF reader of its own is offered instead. A table is its text.
+ * PDF reader of its own is offered instead. A CSV or a TSV is a table (`TableShown`).
  *
  * Its buttons are its kind's. Every kind is shared and has its sources where its artifact names them. A markdown page
  * is edited as its file's own text (Preview and Edit, as an HTML page has them: Edit is the text in a field, saved over
@@ -19,6 +19,7 @@ import { api } from "@/commons/lib/api";
 import { useChatAsks } from "@/commons/lib/chat-draft";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { MediaShown } from "@/commons/components/files/Shown";
+import { TableShown } from "@/commons/components/files/TableShown";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { PageChat, type ChatFoot } from "@/commons/components/pane/PageChat";
 import { usePageChatState, useTurnRunning, useUnseen } from "@/commons/components/pane/use-page-chat";
@@ -62,30 +63,33 @@ function TextEditBar({ who, draft }: { who: string; draft: NonNullable<Page["dra
 
 /** The page itself, by its kind. */
 function Drawn({ kind, name, title, page }: { kind: ShownKind; name: string; title: string; page: Page }): ReactNode {
+  const src = page.src;
+  const keep = (primary: boolean) => (
+    <a href={src ?? ""} download={name} className={primary ? "btn btn-primary btn-sm gap-1.5 rounded-lg" : "btn btn-ghost btn-sm gap-1.5 rounded-lg"} data-shown-keep>
+      <Download size={14} aria-hidden="true" /> Download
+    </a>
+  );
   if (kind === "markdown" || kind === "table") {
     if (!page.text) return page.failed ? null : <span className={WAITS} />;
     if (page.draft) {
       return <textarea className="textarea h-full min-h-0 w-full flex-1 resize-none rounded-none border-0 bg-base-100 p-4 font-mono text-base leading-relaxed focus:outline-none sm:text-sm" value={page.draft.text} onChange={(event) => page.draft?.type(event.target.value)} disabled={page.draft.saving} spellCheck={false} aria-label={`The text of ${title}`} data-artifact-text />;
     }
+    if (kind === "table") {
+      return (
+        <div className="flex min-h-0 w-full flex-1 flex-col p-3" data-artifact-words={kind} data-version={page.version}>
+          <TableShown text={page.text.text} keep={src ? keep : undefined} fill />
+        </div>
+      );
+    }
     return (
       <div className="min-h-0 w-full flex-1 overflow-auto overscroll-contain" data-artifact-words={kind} data-version={page.version}>
-        {kind === "markdown" ? (
-          <article className="mx-auto max-w-3xl px-5 py-6">
-            <Markdown source={page.text.text} />
-          </article>
-        ) : (
-          <pre className="p-4 font-mono text-xs leading-relaxed whitespace-pre">{page.text.text}</pre>
-        )}
+        <article className="mx-auto max-w-3xl px-5 py-6">
+          <Markdown source={page.text.text} />
+        </article>
       </div>
     );
   }
-  if (!page.src) return page.failed ? null : <span className={WAITS} />;
-  const src = page.src;
-  const keep = (primary: boolean) => (
-    <a href={src} download={name} className={primary ? "btn btn-primary btn-sm gap-1.5 rounded-lg" : "btn btn-ghost btn-sm gap-1.5 rounded-lg"} data-shown-keep>
-      <Download size={14} aria-hidden="true" /> Download
-    </a>
-  );
+  if (!src) return page.failed ? null : <span className={WAITS} />;
   return (
     // A new address is a new file: its player starts over on it.
     <div key={src} className="flex min-h-0 w-full flex-1 items-center justify-center overflow-auto p-3" data-artifact-shown={kind} data-version={page.version}>
