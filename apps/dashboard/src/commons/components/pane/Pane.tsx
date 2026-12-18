@@ -58,8 +58,9 @@ function useJustNow(at: number | null | undefined): boolean {
   return left > 0;
 }
 
-const PANE_ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
-const PANE_PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
+/** A button of the pane's bar, the pane's own and a kind's alike: an icon alone, or a word. */
+export const PANE_ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
+export const PANE_PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 
 /** ‹ 1 / n ›: a step to the page before and the one after, where what is open has more than one. */
 export function PanePager({ pages, at, onAt }: { pages: readonly string[]; at: string; onAt: (page: string) => void }) {

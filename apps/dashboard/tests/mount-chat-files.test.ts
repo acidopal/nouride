@@ -1,0 +1,268 @@
+/**
+ * A conversation's files open beside the chat as the pane's `file` kind (`files/FilePane.tsx`, `chat-file.ts`): every
+ * file the dashboard can draw, sent by the agent or attached by the person, has Open on the Chats page and is shown
+ * there as what it is, under a bar with its name, what it is, its size, who sent it and when, Download and Open in a
+ * tab. The files of one message page together, a file sent again under its name is followed, and a file the dashboard
+ * cannot draw is a row that downloads it. Where there is no pane, each opens as it did.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ChatChoices, ChatTurn, TurnAttachment } from "@nouride/wire";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { eventually } from "./wait.ts";
+
+useMountHarness();
+
+const ok = (body: unknown) => ({ status: 200, body });
+const page = () => dom.document as unknown as Document;
+const one = (selector: string) => page().querySelector(selector) as HTMLElement | null;
+const all = (selector: string) => [...page().querySelectorAll(selector)] as HTMLElement[];
+const text = (selector: string) => (one(selector)?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+const OWN: ChatChoices = { model: { own: "gemini-3.8-flash" }, effort: { own: "low" }, efforts: ["low", "medium", "high"] };
+const transcript = WIRE["/sessions/ses_1/turns"] as { turns: ChatTurn[] } & Record<string, unknown>;
+const live = WIRE["/sessions/ses_1/live"] as Record<string, unknown>;
+const NOW = Date.now();
+
+/** A file of a turn, at its place among the turn's files. */
+const file = (turn: string, index: number, name: string, mimeType: string, kind: string, direction: "in" | "out" = "out", bytes = 2048): TurnAttachment => ({ name, mimeType, kind, bytes, direction, url: `turns/${turn}/files/${index}` });
+const turnOf = (id: string, at: number, attachments: TurnAttachment[]): ChatTurn => ({ ...transcript.turns[0]!, id, startedAt: at, endedAt: at, steps: [], attachments });
+const bytesOf = (turn: string, index: number, body: string, type: string) => ({ [`/sessions/ses_1/turns/${turn}/files/${index}`]: { status: 200, body, type } });
+
+/** One answer of every kind of file, and what the person attached to the question. */
+const SENT = (turn: string) => [
+  file(turn, 0, "brief.txt", "text/plain", "document", "in"),
+  file(turn, 1, "chart.png", "image/png", "image"),
+  file(turn, 2, "paper.pdf", "application/pdf", "document"),
+  file(turn, 3, "note.md", "text/markdown", "document"),
+  file(turn, 4, "voice.mp3", "audio/mpeg", "audio"),
+  file(turn, 5, "data.zip", "application/zip", "document"),
+  file(turn, 6, "clip.mp4", "video/mp4", "video", "in"),
+];
+const served = (turns: ChatTurn[], more: Record<string, { status: number; body: unknown; type?: string }> = {}) => ({
+  "/chat/choices?session=ses_1": ok(OWN),
+  "/chat/models": ok({ models: [] }),
+  "/sessions/ses_1/turns": ok({ ...transcript, turns }),
+  "/sessions/ses_1/live": ok({ ...live, turn: null }),
+  ...more,
+});
+
+let reader: PropertyDescriptor | undefined;
+function pdfReader(has: boolean): void {
+  reader = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled");
+  Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: has });
+}
+afterEach(() => {
+  dom.happyDOM.setViewport({ width: 1440, height: 900 });
+  if (reader) Object.defineProperty(navigator, "pdfViewerEnabled", reader);
+  else delete (navigator as unknown as Record<string, unknown>).pdfViewerEnabled;
+  reader = undefined;
+});
+
+describe("a conversation's file, by what its turn says of it", () => {
+  test("its id is its turn and its place there; it opens where its bytes are kept and it is something the dashboard draws", async () => {
+    const { fileIdOf, opensInPane, shownAs } = await import("@/commons/lib/chat-file");
+    expect(fileIdOf(file("turn_a", 3, "a.pdf", "application/pdf", "document"))).toBe("turn_a/3");
+    expect(fileIdOf({ name: "gone.pdf", mimeType: "application/pdf", kind: "document", direction: "out" })).toBeNull();
+    expect(fileIdOf({ name: "odd", mimeType: "x", kind: "document", direction: "out", url: "files/odd" })).toBeNull();
+    const drawn = (name: string, mimeType: string, kind = "document") => shownAs(file("t", 0, name, mimeType, kind));
+    expect([drawn("a.png", "image/png", "image"), drawn("clip.bin", "application/octet-stream", "video"), drawn("note.bin", "application/octet-stream", "voice"), drawn("a.pdf", "application/pdf"), drawn("a.md", "text/markdown"), drawn("a.csv", "text/csv"), drawn("page.html", "text/html"), drawn("main.ts", "application/octet-stream"), drawn("a.zip", "application/zip"), drawn("a.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]).toEqual(["picture", "video", "audio", "pdf", "text", "text", "text", "text", "other", "other"]);
+    expect(opensInPane(file("t", 0, "a.pdf", "application/pdf", "document"))).toBe(true);
+    expect(opensInPane(file("t", 0, "a.zip", "application/zip", "document"))).toBe(false);
+    expect(opensInPane({ name: "gone.pdf", mimeType: "application/pdf", kind: "document", direction: "out" })).toBe(false);
+  });
+
+  test("the files of one message page together: one side of a turn, without what does not open", async () => {
+    const { fileIn } = await import("@/commons/lib/chat-file");
+    const turns = [turnOf("turn_a", NOW, SENT("turn_a")), turnOf("turn_b", NOW + 5_000, [file("turn_b", 0, "later.pdf", "application/pdf", "document")])];
+    expect(fileIn(turns, "turn_a/2")).toMatchObject({ file: { name: "paper.pdf" }, turn: { id: "turn_a" }, pages: ["turn_a/1", "turn_a/2", "turn_a/3", "turn_a/4"] });
+    expect(fileIn(turns, "turn_a/0")?.pages).toEqual(["turn_a/0", "turn_a/6"]);
+    expect(fileIn(turns, "turn_a/9")).toBeNull();
+    expect(fileIn(turns, "turn_z/0")).toBeNull();
+  });
+
+  test("a file sent again is the newest one an agent sent under its name in a later turn, never an earlier or an attached one", async () => {
+    const { sentAgain } = await import("@/commons/lib/chat-file");
+    const paper = (turn: string, direction: "in" | "out" = "out") => file(turn, 0, "paper.pdf", "application/pdf", "document", direction);
+    const turns = [turnOf("turn_a", NOW, [paper("turn_a")]), turnOf("turn_b", NOW + 1, [paper("turn_b")]), turnOf("turn_c", NOW + 2, [paper("turn_c", "in")]), turnOf("turn_d", NOW + 3, [paper("turn_d")]), turnOf("turn_e", NOW + 4, [file("turn_e", 0, "other.pdf", "application/pdf", "document")])];
+    expect(sentAgain(turns, "turn_a/0")).toMatchObject({ id: "turn_d/0", turn: { id: "turn_d" } });
+    expect(sentAgain(turns, "turn_b/0")?.id).toBe("turn_d/0");
+    // What the person attached under that name is theirs, not the agent's file written again.
+    expect(sentAgain(turns.slice(0, 3), "turn_a/0")?.id).toBe("turn_b/0");
+    expect(sentAgain(turns.slice(0, 3), "turn_b/0")).toBeNull();
+    expect(sentAgain(turns, "turn_d/0")).toBeNull();
+    expect(sentAgain(turns, "turn_e/0")).toBeNull();
+    expect(sentAgain(turns, "turn_x/0")).toBeNull();
+  });
+});
+
+describe("on the Chats page", () => {
+  test("every file the dashboard draws has Open, sent and attached alike; one it cannot draw is a row that downloads it", async () => {
+    answer(served([turnOf("turn_f1", NOW - 60_000, SENT("turn_f1"))]));
+    const seen = { opens: [] as string[], keeps: [] as string[], views: 0, pressed: "" };
+    await renderPage("/chat/ses_1", async (_host, app) => {
+      await eventually(() => all("[data-file-open]").length >= 6, 4_000, "the files of the conversation");
+      seen.opens = all("[data-file-open]").map((open) => open.getAttribute("title") ?? "");
+      seen.keeps = all("a[data-file-download]").map((row) => `${row.getAttribute("download")} ${row.getAttribute("href")}`);
+      // Nothing here leads to the preview page: what opens, opens beside the chat.
+      seen.views = all("[data-view]").length;
+      all("[data-file-open]").find((open) => open.getAttribute("title") === "Open paper.pdf")!.click();
+      await eventually(() => app.search().pane !== undefined, 2_000, "the pane asked for");
+      seen.pressed = String(app.search().pane);
+    });
+    expect(seen.opens.sort()).toEqual(["Open brief.txt", "Open chart.png", "Open clip.mp4", "Open note.md", "Open paper.pdf", "Open voice.mp3"]);
+    expect(seen.keeps).toEqual(["data.zip /api/control/sessions/ses_1/turns/turn_f1/files/5"]);
+    expect(seen.views).toBe(0);
+    expect(seen.pressed).toBe("file:turn_f1/2");
+  });
+
+  test("a PDF opens beside the chat under its bar: its name, what it is, its size, who sent it and when, Download, Open in a tab, its message's pages", async () => {
+    pdfReader(true);
+    answer(served([turnOf("turn_f2", NOW - 5 * 60_000, SENT("turn_f2"))], bytesOf("turn_f2", 2, "%PDF-1.4 paper", "application/pdf")));
+    const seen = { kind: "", title: "", line: "", frame: "", download: "", name: "", tab: "", target: "", at: "", bar: [] as string[], next: "" };
+    await renderPage("/chat/ses_1?pane=file:turn_f2/2", async (_host, app) => {
+      await eventually(() => one("[data-file-pane] iframe[data-pdf]") !== null, 4_000, "the PDF beside the chat");
+      seen.kind = one("[data-pane]")!.getAttribute("data-pane-kind") ?? "";
+      seen.title = text("[data-pane-title]");
+      seen.line = text("[data-pane-line]");
+      seen.frame = one("iframe[data-pdf]")!.getAttribute("src") ?? "";
+      seen.download = one("[data-pane-bar] [data-file-download]")!.getAttribute("href") ?? "";
+      seen.name = one("[data-pane-bar] [data-file-download]")!.getAttribute("download") ?? "";
+      seen.tab = one("[data-pane-bar] [data-file-tab]")!.getAttribute("href") ?? "";
+      seen.target = one("[data-pane-bar] [data-file-tab]")!.getAttribute("target") ?? "";
+      seen.at = text("[data-pane-at]");
+      // Only what shows a file: nothing of an artifact's bar.
+      seen.bar = ["data-modes", "data-share", "data-sources", "data-ask-page", "data-full-screen"].filter((mark) => one(`[data-pane-bar] [${mark}]`) !== null);
+      one("[data-pane-next]")!.click();
+      await eventually(() => app.search().pane !== "file:turn_f2/2", 2_000, "the next file asked for");
+      seen.next = String(app.search().pane);
+    });
+    const src = "/api/control/sessions/ses_1/turns/turn_f2/files/2";
+    expect(seen).toEqual({ kind: "file", title: "paper.pdf", line: "PDF · 14 B · Nouva · 5 min ago", frame: src, download: src, name: "paper.pdf", tab: `/dashboard/view?${new URLSearchParams({ src, name: "paper.pdf" })}`, target: "_blank", at: "2 / 4", bar: [], next: "file:turn_f2/3" });
+  });
+
+  test("each kind is drawn as what it is: a picture, a sound, markdown as a page, text as its words; what the person attached is theirs", async () => {
+    const turn = turnOf("turn_f3", NOW - 60_000, SENT("turn_f3"));
+    const bytes = { ...bytesOf("turn_f3", 0, "ringkas dulu\n", "text/plain"), ...bytesOf("turn_f3", 1, "png", "image/png"), ...bytesOf("turn_f3", 3, "# Catatan\n\nisi catatan\n", "text/markdown"), ...bytesOf("turn_f3", 4, "mp3", "audio/mpeg"), ...bytesOf("turn_f3", 6, "mp4!", "video/mp4") };
+    answer(served([turn], bytes));
+    const seen: Record<string, string> = {};
+    const open = async (index: number, drawn: string) => {
+      await renderPage(`/chat/ses_1?pane=file:turn_f3/${index}`, async () => {
+        await eventually(() => one(`[data-file-pane] ${drawn}`) !== null, 4_000, `file ${index} drawn`);
+        seen[index] = `${one("[data-file-shown]")!.getAttribute("data-file-shown")} | ${text("[data-pane-line]")} | ${text(`[data-file-pane] ${drawn}`)}`;
+      });
+    };
+    await open(1, "img");
+    await open(4, "audio");
+    await open(6, "video");
+    await open(3, "h1");
+    await open(0, "pre");
+    expect(seen[1]).toBe("picture | Picture · 3 B · Nouva · 1 min ago | ");
+    expect(seen[4]).toBe("audio | Sound · 3 B · Nouva · 1 min ago | ");
+    expect(seen[6]).toBe("video | Video · 4 B · You · 1 min ago | ");
+    expect(seen[3]).toBe("text | Markdown · 23 B · Nouva · 1 min ago | Catatan");
+    expect(seen[0]).toContain("text | Text · 13 B · You · 1 min ago | ");
+    expect(seen[0]).toContain("ringkas dulu");
+  });
+
+  test("an album's tile opens its file beside the chat, a page among the message's files, and no gallery", async () => {
+    const turn = turnOf("turn_f4", NOW - 60_000, [file("turn_f4", 0, "a.png", "image/png", "image"), file("turn_f4", 1, "b.png", "image/png", "image"), file("turn_f4", 2, "c.pdf", "application/pdf", "document")]);
+    answer(served([turn], bytesOf("turn_f4", 1, "png", "image/png")));
+    const seen = { pane: "", gallery: true, at: "" };
+    await renderPage("/chat/ses_1", async (_host, app) => {
+      await eventually(() => all("[data-album] button").length === 2, 4_000, "the album");
+      all("[data-album] button")[1]!.click();
+      await eventually(() => one("[data-file-pane] img") !== null, 3_000, "the picture beside the chat");
+      seen.pane = String(app.search().pane);
+      seen.gallery = one('[role="dialog"]') !== null;
+      seen.at = text("[data-pane-at]");
+    });
+    expect(seen).toEqual({ pane: "file:turn_f4/1", gallery: false, at: "2 / 3" });
+  });
+
+  test("the agent sends the open file again: the pane shows the new one and says who changed it; an older one opened on purpose stays", async () => {
+    pdfReader(true);
+    const first = turnOf("turn_g1", NOW - 120_000, [file("turn_g1", 0, "laporan.pdf", "application/pdf", "document")]);
+    const second = turnOf("turn_g2", NOW - 1_000, [file("turn_g2", 0, "laporan.pdf", "application/pdf", "document", "out", 4096)]);
+    const bytes = { ...bytesOf("turn_g1", 0, "%PDF old", "application/pdf"), ...bytesOf("turn_g2", 0, "%PDF newer one", "application/pdf") };
+    answer(served([first], bytes));
+    const seen = { before: "", pane: "", line: "", mark: "", frame: "", older: "", olderLine: "" };
+    await renderPage("/chat/ses_1?pane=file:turn_g1/0", async (_host, app) => {
+      await eventually(() => one("[data-file-pane] iframe[data-pdf]") !== null, 4_000, "the report beside the chat");
+      seen.before = text("[data-pane-line]");
+      answer(served([first, second], bytes));
+      await app.queryClient.invalidateQueries({ queryKey: ["transcript", "ses_1"] });
+      await eventually(() => app.search().pane === "file:turn_g2/0" && one("[data-pane-line]")?.getAttribute("data-pane-line") === "changed" && one("iframe[data-pdf]") !== null, 4_000, "the new report");
+      seen.pane = String(app.search().pane);
+      seen.line = text("[data-pane-line]");
+      seen.mark = one("[data-pane-line]")!.getAttribute("data-pane-line") ?? "";
+      seen.frame = one("iframe[data-pdf]")!.getAttribute("src") ?? "";
+    });
+    // Opened from an old message with a newer one there already: the one asked for.
+    answer(served([turnOf("turn_h1", NOW - 120_000, [file("turn_h1", 0, "laporan.pdf", "application/pdf", "document")]), turnOf("turn_h2", NOW - 1_000, [file("turn_h2", 0, "laporan.pdf", "application/pdf", "document")])], bytesOf("turn_h1", 0, "%PDF old", "application/pdf")));
+    await renderPage("/chat/ses_1?pane=file:turn_h1/0", async (_host, app) => {
+      await eventually(() => one("[data-file-pane] iframe[data-pdf]") !== null, 4_000, "the older report");
+      seen.older = String(app.search().pane);
+      seen.olderLine = one("[data-pane-line]")!.getAttribute("data-pane-line") ?? "";
+    });
+    expect(seen.before).toBe("PDF · 8 B · Nouva · 2 min ago");
+    expect(seen).toMatchObject({ pane: "file:turn_g2/0", line: "Changed by Nouva just now", mark: "changed", frame: "/api/control/sessions/ses_1/turns/turn_g2/files/0", older: "file:turn_h1/0", olderLine: "" });
+  });
+
+  test("an address that names no file of the conversation says so, with the way out", async () => {
+    answer(served([turnOf("turn_f5", NOW, SENT("turn_f5"))]));
+    const seen = { title: "", close: false };
+    await renderPage("/chat/ses_1?pane=file:turn_nope/0", async () => {
+      await eventually(() => text("[data-pane-title]") === "Not a file of this conversation", 4_000, "the pane saying so");
+      seen.title = text("[data-pane-title]");
+      seen.close = one("[data-pane-bar] [data-close]") !== null;
+    });
+    expect(seen.title).toBe("Not a file of this conversation");
+    expect(seen.close).toBe(true);
+  });
+});
+
+describe("on a phone", () => {
+  test("the file is the whole screen with the way back to the chat; a PDF with no reader is offered to open and to download", async () => {
+    pdfReader(false);
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer(served([turnOf("turn_p1", NOW - 60_000, SENT("turn_p1"))], bytesOf("turn_p1", 2, "%PDF-1.4 paper", "application/pdf")));
+    const seen = { pane: "", back: false, conversation: true, frame: true, open: "", keep: "", at: "", closed: "" };
+    await renderPage("/chat/ses_1?pane=file:turn_p1/2", async (_host, app) => {
+      await eventually(() => one("[data-file-pane] [data-pdf-open]") !== null, 4_000, "the PDF offered");
+      seen.pane = one("[data-pane]")!.getAttribute("data-pane") ?? "";
+      seen.back = one("[data-pane-bar] [data-to-chat]") !== null;
+      seen.conversation = one('[role="region"][aria-label="Conversation"]') !== null;
+      seen.frame = one("[data-file-pane] iframe") !== null;
+      seen.open = one("[data-pdf-open]")!.getAttribute("href") ?? "";
+      seen.keep = one("[data-file-pane] [data-shown-keep]")!.getAttribute("download") ?? "";
+      seen.at = text("[data-pane-at]");
+      one("[data-pane-bar] [data-to-chat]")!.click();
+      await eventually(() => app.search().pane === undefined, 2_000, "back at the chat");
+      seen.closed = app.location();
+    });
+    expect(seen).toEqual({ pane: "full", back: true, conversation: false, frame: false, open: "/api/control/sessions/ses_1/turns/turn_p1/files/2", keep: "paper.pdf", at: "2 / 4", closed: "/chat/ses_1" });
+  });
+});
+
+describe("where there is no pane", () => {
+  test("a message's files open as they did: the preview page by a link, no Open", async () => {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { AttachmentList } = await import("@/commons/components/chat/Attachments");
+    const host = page().createElement("div");
+    page().body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      root.render(React.createElement(AttachmentList, { sessionId: "ses_1", files: SENT("turn_n1").filter((one) => one.kind !== "video") }));
+      await eventually(() => host.querySelector("img") !== null, 2_000, "the files");
+      expect(host.querySelectorAll("[data-file-open]").length).toBe(0);
+      expect(host.querySelectorAll("a[data-file-download]").length).toBe(0);
+      // The picture, the PDF, the text and the archive lead to the preview page; markdown is read in place.
+      expect(host.querySelectorAll("a[data-view]").length).toBe(4);
+    } finally {
+      root.unmount();
+      host.remove();
+    }
+  });
+});

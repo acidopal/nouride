@@ -9,6 +9,10 @@
  * A new tab is for an address outside Nouride: a provider's console, the manual, a link an agent wrote. Each place
  * that opens one is listed here with what it opens; a new one fails until it is listed as outside, which is the
  * moment to ask whether it is.
+ *
+ * One press is a new tab by its own name: **Open in a tab**, on the bar of a conversation's file open beside the chat.
+ * What it opens is the dashboard's preview page of the file, never the file itself, so where there is one window it
+ * is that page, with the dashboard and its way back.
  */
 
 import { expect, test } from "bun:test";
@@ -20,10 +24,11 @@ import { ToView } from "@/commons/components/ui/ToView";
 
 const SRC = join(import.meta.dir, "..", "src");
 
-/** Each file that opens a new tab, how many times, and what is opened: always an address that is not Nouride's file. */
+/** Each file that opens a new tab, how many times, and what is opened: never one of Nouride's files itself. */
 const OUTSIDE: Record<string, [count: number, what: string]> = {
   "commons/components/agents/CliSignIn.tsx": [1, "a coding CLI's sign-in page, on its maker's site"],
   "commons/components/artifacts/SharePanel.tsx": [1, "the manual, on how a guest link gets an address"],
+  "commons/components/files/FilePane.tsx": [1, "Open in a tab: the dashboard's preview page of a conversation's file, not the file"],
   "commons/components/mcp/McpExplore.tsx": [1, "an MCP server's own page"],
   "commons/components/mcp/McpServerLogin.tsx": [2, "an MCP server's sign-in, on its own site: the tab opened for it, and its link"],
   "commons/components/providers/KeyHints.tsx": [1, "where a provider hands out its keys"],
