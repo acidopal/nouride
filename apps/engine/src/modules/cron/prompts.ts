@@ -155,12 +155,16 @@ export function withDeliveredBody(text: string, trigger?: TriggerContext): strin
  * in a conversation and uselessly on a schedule — there is no next message, and that sentence is
  * the entire output of the run. Short on purpose: it is prepended to every scheduled turn and
  * every token of it is paid for on each one.
+ *
+ * Where a file goes is said for the same reason: a run is in no chat a person reads, and `send_file` is the tool it
+ * knows as "into this chat". Not told, a run sent the file with `send_message` to the chat its reply was going to
+ * anyway, as its job's own words had told it to.
  */
 export function unattendedPreamble(job: Job, message: string): string {
   return [
     `[Scheduled job "${job.name}". Nobody is watching this run: your reply is the whole output, and it`,
-    "is delivered as-is and recorded. Do not acknowledge, plan out loud, or ask questions. If there",
-    "is nothing worth reporting, say nothing.]",
+    "is delivered as-is and recorded. `send_file` sends a file to the chat this job reports to. Do not",
+    "acknowledge, plan out loud, or ask questions. If there is nothing worth reporting, say nothing.]",
     "",
     message,
   ].join("\n");

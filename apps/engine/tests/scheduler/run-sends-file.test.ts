@@ -82,6 +82,8 @@ describe("a file a scheduled job's run sends", () => {
     expect(files(telegram)).toEqual([]);
     expect(result.text).toBe("Sent.");
     expect(JSON.stringify(made.requests.at(-1))).toContain("Sent `harga.png` (16B) to the chat this job reports to.");
+    // Told before its own instructions, since `send_file` is the tool it knows as "into this chat" and it is in none.
+    expect(JSON.stringify(made.requests.at(-1))).toContain("is delivered as-is and recorded. `send_file` sends a file to the chat this job reports to. Do not");
 
     // The group's file now, for whoever is asked about it there; and the run's turn keeps the record of what it sent.
     const inGroup = () => index.recent({ gateway: "whatsapp", ...GROUP, chatType: "group" }, 10);

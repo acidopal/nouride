@@ -92,7 +92,7 @@ const DESCRIPTION =
   " " +
   TOLD_WHEN +
   " Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send_message` for " +
-  "its own result. To change a job, or its steps, propose it again with `replaces`.";
+  "its result or a file. To change a job, or its steps, propose it again with `replaces`.";
 
 /**
  * A run's `prompt`, or its mission's goal and review, as written in English (0.8.8): each run of a proposed job starts
