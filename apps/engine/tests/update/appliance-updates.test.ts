@@ -18,6 +18,9 @@ import {
   type UpdateTickDeps,
 } from "@/boot/appliance-updates.ts";
 import type { DaemonContext } from "@/commons/context.ts";
+import { markPendingUpdate } from "@/modules/update/confirm.ts";
+import { rootSetAskedBy } from "@/service/root-set.ts";
+import { eventually } from "../wait.ts";
 
 const at = (hour: number) => ({ automatic: true, busy: false, hour, date: "2026-09-25", lastTried: null as string | null });
 
@@ -273,6 +276,32 @@ describe("starting the looks", () => {
       startApplianceUpdates(ctx, runner, "0.7.10", { busy: () => false, requestRestart: () => {} });
       expect(ctx.backgroundTimers).toHaveLength(1);
     } finally {
+      for (const timer of ctx.backgroundTimers) clearInterval(timer);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("after an update has confirmed itself", () => {
+  test("the root helper is asked to bring what root installed to it, on a box as off one", async () => {
+    // A box confirmed its update and asked nothing more: the helper and its unit stayed the release before, and the line
+    // saying they would be brought up "within ten minutes" stood until a restart.
+    const root = mkdtempSync(join(tmpdir(), "nouride-appliance-confirm-"));
+    const dataDir = join(root, ".nouride", "data");
+    mkdirSync(dataDir, { recursive: true });
+    markPendingUpdate(root, { from: "0.7.9", to: "v0.7.10" });
+    const ctx = { config: { daemon: { dataDir, timezone: "UTC" } }, backgroundTimers: [] } as unknown as DaemonContext;
+    const runner = { reportUpdate: async () => {}, updatePolicy: () => ({ automatic: true }), isCritical: () => false, syncedSinceBoot: () => true };
+    let asked = 0;
+    rootSetAskedBy(async () => {
+      asked += 1;
+      return { how: "current", brought: [] };
+    });
+    try {
+      startApplianceUpdates(ctx, runner, "0.7.10", { busy: () => false, requestRestart: () => {}, confirmPollMs: 5 });
+      await eventually(() => asked === 1, 2_000, "the root helper asked");
+    } finally {
+      rootSetAskedBy(null);
       for (const timer of ctx.backgroundTimers) clearInterval(timer);
       rmSync(root, { recursive: true, force: true });
     }

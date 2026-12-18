@@ -27,6 +27,7 @@ import type { DaemonContext } from "@/commons/context.ts";
 import { rolledBackFrom, watchPendingUpdate } from "@/modules/update/confirm.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { refreshInstalledUnit } from "@/service/drift.ts";
+import { bringRootSet } from "@/service/root-set.ts";
 import { applyUpdate, checkForUpdate, type UpdateCheck } from "@/modules/update/index.ts";
 
 const log = createLogger("appliance.updates");
@@ -56,6 +57,8 @@ export interface ApplianceUpdateDeps {
   /** Whether someone is using the box right now: a turn in flight, or an approval waiting. */
   busy(): boolean;
   requestRestart(reason: string): void;
+  /** How often the new version looks for its proof of life before it confirms itself; a test's own. */
+  confirmPollMs?: number;
 }
 
 /** The local hour and date of `at` in `timeZone`, or UTC when the zone is not one the runtime knows. */
@@ -257,8 +260,10 @@ export function startApplianceUpdates(ctx: DaemonContext, runner: UpdatingRunner
     report,
     requestRestart: deps.requestRestart,
     // The unit this version writes, on a privileged install running as root: what an update alone never changed.
-    onConfirmed: () => refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }),
+    // And what root installed beside it, which the helper brings to this version where the daemon is not root.
+    onConfirmed: () => Promise.all([refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }), bringRootSet()]),
     timers: ctx.backgroundTimers,
+    ...(deps.confirmPollMs !== undefined ? { pollMs: deps.confirmPollMs } : {}),
   });
 
   const tick = updateTick({
