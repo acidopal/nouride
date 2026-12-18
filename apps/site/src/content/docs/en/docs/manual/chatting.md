@@ -581,8 +581,9 @@ A file for another chat goes with `send_message` (0.8.69): "send this PDF to Kel
 there under the agent's words as its caption, several files as one set, and you are asked first, as for
 any message to another chat; the question names the files. The file is checked as `send_file` checks
 one, before you are asked. The chat it went to keeps a copy with its own files, so the agent there, asked
-about "the file you sent", knows which one and can open it. `send_file` itself reaches only the chat it
-is asked in, which is why it asks nobody.
+about "the file you sent", knows which one and can open it. Sent into a chat of the dashboard, the
+message is drawn there as the agent's, under a note that it was sent from another chat, with its file to
+open. `send_file` itself reaches only the chat it is asked in, which is why it asks nobody.
 
 A Markdown file sent by itself to a chat app comes with one more line, **Open it as a page**, and a link
 (0.8.39). A chat app shows such a file as its source; the link opens it in the dashboard's Workspace,

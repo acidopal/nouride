@@ -27,7 +27,7 @@
  */
 
 import { estimateMessagesTokens } from "@nouride/llm";
-import { contained, createLogger, type Attachment, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
+import { contained, createLogger, SENT_MESSAGE, sessionId, type Attachment, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
 import { capStoredTurns } from "@/modules/llm/context.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -40,6 +40,7 @@ import type { ChatTypes } from "./chat-types.ts";
 import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";import { keepAgentWords } from "./archive-said.ts";
 import { sentSource } from "@/modules/memory/index.ts";
 import { keepSentCopy, wireFiles, type SendAttachmentResult, type SentCopy } from "./sent-files.ts";
+import { TurnRecorder } from "@/modules/turns/recorder.ts";
 
 
 const log = createLogger("pipeline.send-message");
@@ -182,6 +183,34 @@ function sentNote(from: string, files: readonly Attachment[], kept: readonly (Se
 }
 
 /**
+ * A message sent into a chat of the dashboard, kept as the agent's turn there. The dashboard draws a chat from its
+ * turns, so for it sending is the turn's record (`Voice.reply`): without one the message was in the agent's
+ * conversation and on nobody's screen, while the call said it was delivered. What the agent was told is the turn's
+ * question, what it sent the reply, and its files the turn's, each from the copy that chat keeps. No turn of a model:
+ * memory's cut reads it as a note, and keeps the words from the archive (`keepAgentWords`).
+ */
+function keepSentTurn(turns: TurnContext, ctx: ToolContext, chat: ReachableChat, said: { text: string; note: string }, files: readonly Attachment[], kept: readonly (SentCopy | null)[]): void {
+  const record = TurnRecorder.begin(turns.deps.turns, {
+    sessionId: sessionId(ctx.agentId, chat.gatewayId, chat.chatId),
+    agentId: ctx.agentId,
+    gatewayId: chat.gatewayId,
+    chatId: chat.chatId,
+    senderId: SYSTEM_SENDER,
+    prompt: `[system] ${said.note}`,
+    cause: { via: SENT_MESSAGE },
+    attachments: files.map((file, at) => ({
+      name: file.filename ?? "file",
+      mimeType: file.mimeType,
+      kind: file.type,
+      ...(file.size === undefined ? {} : { bytes: file.size }),
+      direction: "out" as const,
+      ...(kept[at] ? { path: kept[at].path } : {}),
+    })),
+  });
+  record?.finish({ status: "done", reply: said.text });
+}
+
+/**
  * `send_message`'s `post`: out through the agent's voice in that chat, then into its conversation there.
  *
  * A file goes with the words as its caption (the first file's, for several), in one message, so the two arrive as one
@@ -221,7 +250,9 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
   const record = (arrived: readonly Attachment[], kept: readonly (SentCopy | null)[]) => {
     // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
     keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
-    recordSaid(turns, { agentId: ctx.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note: sentNote(origin(turns.deps, ctx), arrived, kept) });
+    const note = sentNote(origin(turns.deps, ctx), arrived, kept);
+    recordSaid(turns, { agentId: ctx.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
+    if (chat.platform === "web") keepSentTurn(turns, ctx, chat, { text, note }, arrived, kept);
     log.info("sent a message into another chat", { agent_id: ctx.agentId, from: `${ctx.gatewayId}:${ctx.chatId}`, to: `${chat.gatewayId}:${chat.chatId}`, chars: text.length, files: arrived.length });
   };
   if (files.length === 0) {

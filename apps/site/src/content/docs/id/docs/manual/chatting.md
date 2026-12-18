@@ -608,8 +608,9 @@ sampai di sana di bawah kata-kata agent sebagai caption-nya, beberapa file sebag
 kamu ditanya dulu, seperti pesan apa pun ke chat lain; pertanyaannya menyebut nama file-nya. File-nya
 diperiksa seperti `send_file` memeriksanya, sebelum kamu ditanya. Chat tujuannya menyimpan satu salinan
 bersama file-filenya sendiri, jadi agent di sana, kalau ditanya soal "file yang kamu kirim", tahu file
-yang mana dan bisa membukanya. `send_file` sendiri cuma menjangkau chat tempat ia diminta, dan karena
-itu ia gak bertanya ke siapa pun.
+yang mana dan bisa membukanya. Kalau tujuannya chat di dashboard, pesan itu tampil di sana sebagai
+pesan agent, di bawah catatan bahwa ia dikirim dari chat lain, dengan file-nya yang bisa dibuka.
+`send_file` sendiri cuma menjangkau chat tempat ia diminta, dan karena itu ia gak bertanya ke siapa pun.
 
 File Markdown yang dikirim sendirian ke aplikasi chat datang dengan satu baris tambahan, **Open it as a
 page**, dan sebuah link (0.8.39). Aplikasi chat menampilkan file seperti itu sebagai teks mentahnya;

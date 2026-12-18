@@ -187,13 +187,14 @@ describe("send_message with a file, end to end", () => {
   async function setUpWithFiles(turns: Parameters<typeof setUp>[0]) {
     const telegram = new FakeGateway("telegram:main", "telegram");
     const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
+    const dashboard = new FakeGateway("web:dashboard", "web");
     let index: ChatAttachmentIndex | undefined;
     let store: AttachmentStore | undefined;
     bench = await pipelineBench({
       turns,
       agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send_message"]\n',
       config: { agents: { groups_require_mention: false } },
-      gateways: [telegram, whatsapp],
+      gateways: [telegram, whatsapp, dashboard],
       deps: ({ db, dataDir }) => ({
         roomMessages: new RoomMessageStore(db),
         attachments: (store = new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 })),
@@ -217,7 +218,7 @@ describe("send_message with a file, end to end", () => {
     };
     /** The group's own files, as `attachment_read` lists them there. */
     const inGroupFiles = () => index!.recent({ gateway: "whatsapp", gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group" }, 10);
-    return { telegram, whatsapp, made, ask, inGroupFiles, index: index!, store: store! };
+    return { telegram, whatsapp, dashboard, made, ask, inGroupFiles, index: index!, store: store! };
   }
 
   test("the file arrives under the words as its caption, in one message; the group keeps a copy and its conversation names it", async () => {
@@ -255,6 +256,41 @@ describe("send_message with a file, end to end", () => {
       `user: [system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file \`laporan.pdf\` (ref \`${kept!.ref}\`). It is part of this conversation now: anyone here may answer it. \`attachment_read\` opens a file by its ref.`,
     );
     expect(whatsapp.sent.at(-1)?.text).toBe("Laporan bulanan, Mira.");
+  });
+
+  test("into a chat of the dashboard it is kept as the agent's turn there, which is what that chat draws; a chat app's chat gets none", async () => {
+    const WEB = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "web-1" };
+    const { dashboard, made, ask, store } = await setUpWithFiles([
+      { text: "Halo semua!" },
+      { text: "Halo di dashboard." },
+      send({ to: "web:dashboard:web-1", text: "Ini laporannya.", path: "laporan/laporan.pdf" }),
+      { text: "Sudah." },
+      send({ text: "Ke grup juga.", path: "laporan/laporan.pdf" }),
+      { text: "Sudah juga." },
+    ]);
+    // Nouva has a conversation in the dashboard: a chat she knows.
+    dashboard.receive(envelope({ id: "web-m1", timestamp: Date.now(), gateway: "web", gatewayId: "web:dashboard", chatId: "web-1", chatType: "dm", senderId: "gading", senderName: "Gading", text: "halo" }));
+    await made.pipeline.idle();
+    await ask("kirim laporan ke chat dashboard");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("with `laporan.pdf`: the platform took it");
+
+    await eventually(() => made.turns.forChat("web:dashboard", "web-1").length === 2, 4_000, "the turn kept in the dashboard's chat");
+    const [asked, kept] = made.turns.forChat("web:dashboard", "web-1");
+    expect(asked).toMatchObject({ prompt: "halo", reply: "Halo di dashboard." });
+    expect(kept).toMatchObject({ agentId: "nouva", sessionId: "ses_nouva:web:dashboard:web-1", status: "done", reply: "Ini laporannya.", cause: { via: "sent message" } });
+    expect(kept!.prompt).toStartWith("[system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file `laporan.pdf` (ref `");
+    // Its file is the turn's, read from the copy that chat keeps.
+    expect(kept!.attachments).toHaveLength(1);
+    expect(kept!.attachments![0]).toMatchObject({ name: "laporan.pdf", mimeType: "application/pdf", direction: "out" });
+    expect(kept!.attachments![0]!.path).toStartWith(`${store.rootFor(WEB)}/`);
+    expect(readFileSync(kept!.attachments![0]!.path!, "utf8")).toBe(PDF);
+    // No turn of a model: memory's cut reads the person's exchange there and not this one, whose words the archive has.
+    expect(made.turns.exchangesBetween("web:dashboard", "web-1", 0, Date.now() + 1_000).map((exchange) => exchange.reply)).toEqual(["Halo di dashboard."]);
+
+    // A chat app shows what arrives in it: its chat gets the message, and no turn nobody ran.
+    await ask("ke grup wa juga");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Delivered to the whatsapp group (Mira), with `laporan.pdf`");
+    expect(made.turns.forChat("whatsapp:main", "1203@g.us").map((turn) => turn.reply)).toEqual(["Halo semua!"]);
   });
 
   test("several are one set, in order, the words on the first", async () => {
