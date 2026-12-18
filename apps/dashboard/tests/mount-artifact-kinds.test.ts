@@ -196,6 +196,20 @@ describe("a PDF, a picture, a video and a sound", () => {
     expect(record.posts.filter((post) => post.path === "/artifacts/ids")).toEqual([]);
   });
 
+  test("Share on a PDF says a copy of the page goes, and nothing of a page that runs", async () => {
+    pdfReader(true);
+    const goes = { files: [{ path: "paper.pdf", bytes: 2048 }], bytes: 2048, left: [] };
+    answer({ ...REST, "/artifacts/about": about("pdf"), [`/artifacts/shares?agent=nouva&path=${encodeURIComponent(PAPER)}`]: ok({ publicUrl: "https://agents.example.com", days: [1, 7], goes, links: [] }) });
+    let copy = "";
+    await renderPage(beside(PAPER), async () => {
+      await eventually(() => one("[data-pane-bar] [data-share]") !== null, 3_000, "the bar's Share");
+      one("[data-pane-bar] [data-share]")!.click();
+      await eventually(() => one("[data-share-copy]") !== null, 3_000, "what goes");
+      copy = text("[data-share-copy]");
+    });
+    expect(copy).toBe("A copy of this page as it is now. What you change after this is not in it.");
+  });
+
   test("on a phone whose browser has no PDF reader: the file to open and to download, and Share and Download in More, before an admin's folder", async () => {
     pdfReader(false);
     dom.happyDOM.setViewport({ width: 390, height: 844 });

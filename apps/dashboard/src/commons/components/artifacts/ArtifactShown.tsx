@@ -153,7 +153,7 @@ export function ArtifactShown({ at, kind, mode, from, agentName, pages }: { at: 
         </div>
         {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={setFoot} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={page.version} onOutline={() => {}} onClose={() => setSide(null)} /> : null}
-        {side === "share" ? <SharePanel agentId={agentId} path={path} version={page.version} canWrite={writer} onClose={() => setSide(null)} /> : null}
+        {side === "share" ? <SharePanel agentId={agentId} path={path} version={page.version} runs={false} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>
     </ArtifactShell>
   );

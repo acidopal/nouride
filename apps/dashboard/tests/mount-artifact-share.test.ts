@@ -102,7 +102,7 @@ async function panel(d: Daemon, during: () => Promise<void>, props: { canWrite?:
   const { RouterProvider, createRootRoute, createRoute, createRouter, createMemoryHistory, Outlet } = await import("@tanstack/react-router");
   const { SharePanel } = await import("@/commons/components/artifacts/SharePanel");
   const root = createRootRoute({ component: () => createElement(Outlet) });
-  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => createElement(SharePanel, { agentId: "nova", path: PAGE, canWrite: props.canWrite ?? true, onClose: () => {} }) });
+  const home = createRoute({ getParentRoute: () => root, path: "/", component: () => createElement(SharePanel, { agentId: "nova", path: PAGE, runs: true, canWrite: props.canWrite ?? true, onClose: () => {} }) });
   const router = createRouter({ routeTree: root.addChildren([home]), history: createMemoryHistory({ initialEntries: ["/"] }) });
   const host = dom.document.createElement("div");
   dom.document.body.appendChild(host);
@@ -423,7 +423,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 test("on the artifact's page: the bar's Share counts the live links and opens the panel beside the page, one panel at a time", async () => {
   answer({ [SHARES]: ok({ ...ANSWER, links: [link("aaa"), link("bbb", { password: true })] }), [SOURCES]: ok(NAMED) });
   const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }) });
-  const seen = { label: "", pressed: [] as (string | null)[], titles: [] as string[], panels: [] as number[], form: false, links: 0 };
+  const seen = { label: "", pressed: [] as (string | null)[], titles: [] as string[], panels: [] as number[], form: false, links: 0, copy: "" };
   await renderPage(`/artifacts/nova/${PAGE}`, async (host) => {
     const share = () => host.querySelector("[data-share]") as HTMLButtonElement;
     const title = () => words(host.querySelector("[data-artifact-side] h2") as HTMLElement | null);
@@ -436,6 +436,7 @@ test("on the artifact's page: the bar's Share counts the live links and opens th
     seen.titles.push(title());
     seen.form = button("Create link") !== undefined;
     seen.links = host.querySelectorAll("[data-share-link]").length;
+    seen.copy = words(host.querySelector("[data-share-copy]") as HTMLElement | null);
     expect((host.querySelector("[data-artifact-side]") as HTMLElement).parentElement).toBe(host.querySelector("[data-side-row]") as HTMLElement);
     // Sources takes its place: one panel, never two.
     (host.querySelector("[data-sources]") as HTMLButtonElement).click();
@@ -456,6 +457,8 @@ test("on the artifact's page: the bar's Share counts the live links and opens th
   expect(seen.panels).toEqual([1, 1]);
   expect(seen.form).toBe(true);
   expect(seen.links).toBe(2);
+  // A page of HTML: its copy is said to run still.
+  expect(seen.copy).toBe("A copy of this page as it is now. What you change after this is not in it. It still runs, and it fetches nothing from outside its own files.");
 });
 
 test("on the artifact's page: a link made in the panel is counted in the bar at once", async () => {

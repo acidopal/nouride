@@ -150,7 +150,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
         </div>
         {chatted && from ? <PageChat from={from} agentId={agentId} who={who} title={title} shown={chatShown} onState={setChatState} onCovers={chatFoot.setFoot} /> : null}
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
-        {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
+        {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} runs canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>
     </>
   );
