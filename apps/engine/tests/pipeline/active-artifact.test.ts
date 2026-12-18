@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { sessionId } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
@@ -193,9 +193,41 @@ describe("a step that names no file it wrote", () => {
     put("artifacts/menu/index.html", 2);
     put("artifacts/menu/menu.pdf", 3);
     expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/index.html");
-    // Two pages of words: the newest, as before.
+    // Notes written after the index: the artifact's first page, as the way to it in a chat app gives, not the last written.
     put("artifacts/menu/catatan.md", 4);
-    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/catatan.md");
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/index.html");
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
+    // The notes alone, changed later: the page that was written.
+    expect(pageMadeSince(sessions, workspace, at, began + 3_500)).toBe("/artifacts/nova/artifacts/menu/catatan.md");
+  });
+
+  test("a command that wrote several pages and no index made the first it wrote, of the newest artifact", async () => {
+    const { sessions } = await store();
+    const own = join(workspace, "private/nova");
+    const at = { agentId: "nova", sessionId: idOf(A) };
+    const long = new Date(Date.now() - 600_000);
+    for (const path of ["artifacts/menu/index.html", "artifacts/deck/slides.html"]) utimesSync(join(own, path), long, long);
+    const began = Date.now();
+    const put = (path: string, seconds: number) => {
+      mkdirSync(join(own, dirname(path)), { recursive: true });
+      writeFileSync(join(own, path), "x");
+      utimesSync(join(own, path), new Date(began + seconds * 1_000), new Date(began + seconds * 1_000));
+    };
+    // No page of words: a video, then a sound, then a table. The first written, whatever its name sorts as.
+    put("artifacts/media/z-demo.mp4", 1);
+    put("artifacts/media/nada.mp3", 2);
+    put("artifacts/media/data.csv", 3);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/media/z-demo.mp4");
+    // Words with no index: the first written of them, before the table that came earlier still.
+    put("artifacts/media/b.md", 4);
+    put("artifacts/media/a.md", 5);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/media/b.md");
+    // Another artifact written later is the one made: its own first page, and nothing of the one before.
+    put("artifacts/kedai/harga.md", 6);
+    put("artifacts/kedai/catatan.md", 7);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/kedai/harga.md");
+    put("artifacts/kedai/index.md", 8);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/kedai/index.md");
   });
 });
 

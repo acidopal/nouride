@@ -18,7 +18,7 @@
 import { clipTrimmed, oneLine, type MessageEnvelope, type OpenInPane } from "@nouride/shared";
 import { basename, dirname, isAbsolute, join, realPathStrict, statFile } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
-import { artifactOf, pageIn, pageKind, pagesUnder, type PageKind } from "@/modules/web/artifact-pages.ts";
+import { artifactOf, firstPage, pageIn, pageKind, pagesUnder, type PageKind } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
@@ -79,16 +79,21 @@ export function artifactsOf(workspaceDir: string, agentId: string): string[] {
  * write's does. Without it the reply had no card, and the page was opened only by typing its address. A second's
  * slack under the step's start, for a file system that keeps whole seconds. A page of words (HTML, markdown) before
  * any other kind changed with it: a command that wrote a page and the picture it shows made the page.
+ *
+ * Of the pages it wrote in that artifact, the step carries the first (`firstPage`, as the way to it in a chat app
+ * gives): a command that wrote an index, its notes and a table left the card at whichever it wrote last.
  */
 export function pageMadeSince(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, since: number, within: { until?: number; besides?: (page: string) => boolean } = {}): string | null {
-  let newest: { path: string; at: number; words: boolean } | null = null;
+  const wrote: { path: string; at: number; words: boolean }[] = [];
   for (const { path, kind, changedAt } of pagesUnder(privateWorkspace(workspaceDir, at.agentId), "artifacts", LISTED)) {
     if (changedAt < since - 1_000 || (within.until !== undefined && changedAt > within.until)) continue;
     if (within.besides?.(pagePath({ kind: "artifact", agentId: at.agentId, path }))) continue;
-    const words = kind === "html" || kind === "markdown";
-    if (!newest || (words !== newest.words ? words : changedAt > newest.at)) newest = { path, at: changedAt, words };
+    wrote.push({ path, at: changedAt, words: kind === "html" || kind === "markdown" });
   }
-  return newest ? stepAtArtifact(sessions, workspaceDir, at, newest.path) : null;
+  const newest = wrote.reduce<(typeof wrote)[number] | null>((best, one) => (!best || (one.words !== best.words ? one.words : one.at > best.at) ? one : best), null);
+  if (!newest) return null;
+  const beside = wrote.filter((one) => artifactOf(one.path) === artifactOf(newest.path) && one.words === newest.words).sort((a, b) => a.at - b.at);
+  return stepAtArtifact(sessions, workspaceDir, at, firstPage(beside.map((one) => one.path))!);
 }
 
 /**
