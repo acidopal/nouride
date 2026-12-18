@@ -38,7 +38,7 @@ function setup() {
     const req = { toolset, agent, sessionId: "s", chatId: "c", gateway: "telegram", gatewayId: "telegram:nouva", senderId: "u", chatType: "dm", workspaceDir: shared, privateDir: own, ...(extra.workdir ? { workdir: extra.workdir } : {}) };
     return caller.run(req as never, { id: "c1", name: "send_file", arguments: { path } }, 4_000, undefined, extra.lent === false ? undefined : { lent: true });
   };
-  return { run, sent, mission };
+  return { run, sent, mission, shared };
 }
 
 describe("a coding CLI's relative path, in a lent tool", () => {
@@ -56,10 +56,17 @@ describe("a coding CLI's relative path, in a lent tool", () => {
     expect(sent.map((file) => file.filename)).toEqual(["chart.jpg"]);
   });
 
-  test("a model of ours still reads a relative path from the shared folder, as its prompt says", async () => {
-    const { run, sent } = setup();
+  test("a model of ours: the shared folder first, as its prompt says, then its own, where the file is", async () => {
+    // Read against the shared folder alone, a page the daemon's own notes name from the agent's folder
+    // (`artifacts/<name>/<page>`) was "does not exist", and the send cost a second call with the full path.
+    const { run, sent, shared } = setup();
     const result = await run("personal/car/brv-pertalite-qr.jpg", { lent: false });
-    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("does not exist") });
-    expect(sent).toEqual([]);
+    expect(result.isError).toBe(false);
+    expect(sent.map((file) => file.size)).toEqual([JPEG.byteLength]);
+    // The same name in both: the shared folder's, the one its prompt gives a relative path to.
+    mkdirSync(join(shared, "personal", "car"), { recursive: true });
+    writeFileSync(join(shared, "personal", "car", "brv-pertalite-qr.jpg"), new Uint8Array([...JPEG, 0, 0]));
+    expect((await run("personal/car/brv-pertalite-qr.jpg", { lent: false })).isError).toBe(false);
+    expect(sent.map((file) => file.size)).toEqual([JPEG.byteLength, JPEG.byteLength + 2]);
   });
 });
