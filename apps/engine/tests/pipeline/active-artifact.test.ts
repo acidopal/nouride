@@ -48,7 +48,7 @@ async function store() {
 const config = (publicUrl = "https://agents.example.com") => ({ daemon: { workspaceDir: workspace, dataDir: join(root, "data") }, dashboard: { publicUrl }, people: [] });
 
 describe("the pointer's rule", () => {
-  test("the agent's own .html under artifacts/, on the real path; nothing else", () => {
+  test("a page of the agent's own under artifacts/, on the real path; nothing else", () => {
     expect(artifactIn(workspace, "nova", "artifacts/menu/index.html")).toBe("artifacts/menu/index.html");
     expect(artifactIn(workspace, "nova", join(workspace, "private/nova/artifacts/menu/index.html"))).toBe("artifacts/menu/index.html");
     expect(artifactIn(workspace, "nova", join(workspace, "private/rex/artifacts/x/index.html"))).toBeNull();
@@ -172,6 +172,30 @@ describe("a step that names no file it wrote", () => {
     expect(pageOfJob(sessions, workspace, at, ended, nobody)).toBe("/artifacts/nova/artifacts/kopi/index.html");
     const kopiTheirs = { givenElsewhere: (page: string) => page.endsWith("kopi/index.html") };
     expect(pageOfJob(sessions, workspace, at, ended, kopiTheirs)).toBe("/artifacts/nova/artifacts/deck/slides.html");
+  });
+
+  test("a command that wrote a page and a PDF beside it made the page; one that wrote only the PDF made the PDF", async () => {
+    const { sessions } = await store();
+    const own = join(workspace, "private/nova");
+    const at = { agentId: "nova", sessionId: idOf(A) };
+    const long = new Date(Date.now() - 600_000);
+    for (const path of ["artifacts/menu/index.html", "artifacts/deck/slides.html"]) utimesSync(join(own, path), long, long);
+    const began = Date.now();
+    const put = (path: string, seconds: number) => {
+      writeFileSync(join(own, path), "x");
+      utimesSync(join(own, path), new Date(began + seconds * 1_000), new Date(began + seconds * 1_000));
+    };
+    // The PDF alone, printed from a page written long before.
+    put("artifacts/menu/menu.pdf", 1);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/menu.pdf");
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/menu.pdf");
+    // The page written, then its PDF printed after it: the newest file is the PDF, and the page is what was made.
+    put("artifacts/menu/index.html", 2);
+    put("artifacts/menu/menu.pdf", 3);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/index.html");
+    // Two pages of words: the newest, as before.
+    put("artifacts/menu/catatan.md", 4);
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/menu/catatan.md");
   });
 });
 

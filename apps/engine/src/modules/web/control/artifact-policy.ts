@@ -52,6 +52,14 @@ export function pagePolicy(how: Served, folder: readonly string[] = [], nonce?: 
  */
 export const FILE_POLICY = "sandbox; default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
+/**
+ * A PDF of a folder, which may be a page of its artifact: drawn by the browser's own reader in a frame of this
+ * origin's pages (the dashboard's, a guest link's), and of nothing else. No `sandbox`: a browser's reader does not
+ * start in one. It runs nothing of the file against the page around it, and `nosniff` holds the answer to the type
+ * it is sent as, so nothing but a PDF is ever framed under this.
+ */
+export const PDF_POLICY = "default-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+
 /** A host as a policy takes one: a name or an IPv4 address, with a port or without. Nothing else is written into one. */
 const HOST = /^[a-z0-9](?:[a-z0-9.-]{0,252}[a-z0-9])?(?::\d{1,5})?$/;
 

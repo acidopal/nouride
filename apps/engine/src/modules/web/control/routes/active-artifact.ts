@@ -5,7 +5,7 @@
  *   PUT /sessions/:id/artifact  { path | null }     switch to another, or clear
  *
  * For whoever may open the conversation; a change for whoever may write in it. The rules are the pointer's
- * (`pipeline/active-artifact.ts`): the agent's own folder, the real path under `artifacts/`, an `.html` file there.
+ * (`pipeline/active-artifact.ts`): the agent's own folder, the real path under `artifacts/`, a page there.
  * Someone who is not an admin sees and picks only an agent's that is on, as its artifacts' pages let them open.
  */
 

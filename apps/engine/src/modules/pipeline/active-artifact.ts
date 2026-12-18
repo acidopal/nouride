@@ -2,15 +2,17 @@
  * The active artifact of a conversation: one pointer, kept on its row, to one artifact of its agent's, or none. Not a
  * lock: the agent and the person may still change any file, and another conversation may point at the same one.
  *
- * Set by `nouride artifact link` in the conversation, by a step of the agent's that writes an `.html` under its own
+ * Set by `nouride artifact link` in the conversation, by a step of the agent's that writes a page under its own
  * `artifacts/` (the last one written wins), and by the person from the chat. Every way holds the same rule
- * (`artifactIn`): the agent's own folder, the real path under `artifacts/`, an `.html` file there. Each turn of the
+ * (`artifactIn`): the agent's own folder, the real path under `artifacts/`, a page there (`web/artifact-pages.ts`
+ * says which files are one). Each turn of the
  * conversation is told it in one line beside the message, never in the system prompt; a file deleted or moved drops
  * the pointer at the next turn, and the turn says nothing of it.
  */
 
-import { basename, dirname, isAbsolute, join, listDir, realPathStrict, statFile } from "@nouride/runtime";
+import { basename, dirname, isAbsolute, join, realPathStrict, statFile } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
+import { pageIn, pagesUnder } from "@/modules/web/artifact-pages.ts";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 
@@ -26,8 +28,9 @@ export function artifactIn(workspaceDir: string, agentId: string, path: string, 
   if (!own) return null;
   const asked = join(isAbsolute(path) ? path : join(own, path));
   const real = realPathStrict(asked) ?? (coming ? comingAt(asked) : null);
-  if (!real || !real.startsWith(`${own}/artifacts/`) || !/\.html?$/i.test(real)) return null;
-  return real.slice(own.length + 1);
+  if (!real || !real.startsWith(`${own}/`)) return null;
+  const artifact = real.slice(own.length + 1);
+  return pageIn(own, artifact) ? artifact : null;
 }
 
 /** A path not made yet, where it will be: the real path of its nearest folder that is there, and the rest of it. */
@@ -57,35 +60,25 @@ export function stepAtArtifact(sessions: Pick<SessionsPort, "setArtifact">, work
 /** The most pages listed: a menu's choice, and what a step that names no file is looked for among. */
 const LISTED = 100;
 
-/** The agent's `.html` files under `artifacts/`, three folders deep at most, no link followed. */
+/** The pages of the agent's artifacts, by path. */
 export function artifactsOf(workspaceDir: string, agentId: string): string[] {
-  const found: string[] = [];
-  const walk = (dir: string, rel: string, depth: number) => {
-    for (const entry of listDir(`${dir}/${rel}`)) {
-      if (found.length >= LISTED) return;
-      const path = `${rel}/${entry.name}`;
-      if (entry.isDirectory && depth < 3 && !entry.name.startsWith(".")) walk(dir, path, depth + 1);
-      else if (entry.isFile && /\.html?$/i.test(entry.name)) found.push(path);
-    }
-  };
-  walk(privateWorkspace(workspaceDir, agentId), "artifacts", 1);
-  return found.sort();
+  return pagesUnder(privateWorkspace(workspaceDir, agentId), "artifacts", LISTED).map((page) => page.path).sort();
 }
 
 /**
  * A step that names no file it wrote (a command: Claude Code made a landing page with `mkdir` and `cat > …`) made the
  * artifact changed while it ran, the newest of them: the conversation points at it and the step carries its page, as a
  * write's does. Without it the reply had no card, and the page was opened only by typing its address. A second's
- * slack under the step's start, for a file system that keeps whole seconds.
+ * slack under the step's start, for a file system that keeps whole seconds. A page of words (HTML, markdown) before
+ * any other kind changed with it: a command that wrote a page and the picture it shows made the page.
  */
 export function pageMadeSince(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, since: number, within: { until?: number; besides?: (page: string) => boolean } = {}): string | null {
-  const own = privateWorkspace(workspaceDir, at.agentId);
-  let newest: { path: string; at: number } | null = null;
-  for (const path of artifactsOf(workspaceDir, at.agentId)) {
-    const changed = statFile(join(own, path))?.mtimeMs ?? 0;
-    if (changed < since - 1_000 || (within.until !== undefined && changed > within.until)) continue;
+  let newest: { path: string; at: number; words: boolean } | null = null;
+  for (const { path, kind, changedAt } of pagesUnder(privateWorkspace(workspaceDir, at.agentId), "artifacts", LISTED)) {
+    if (changedAt < since - 1_000 || (within.until !== undefined && changedAt > within.until)) continue;
     if (within.besides?.(pagePath({ kind: "artifact", agentId: at.agentId, path }))) continue;
-    if (!newest || changed > newest.at) newest = { path, at: changed };
+    const words = kind === "html" || kind === "markdown";
+    if (!newest || (words !== newest.words ? words : changedAt > newest.at)) newest = { path, at: changedAt, words };
   }
   return newest ? stepAtArtifact(sessions, workspaceDir, at, newest.path) : null;
 }

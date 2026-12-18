@@ -2,7 +2,8 @@
  * An artifact's page on the dashboard, and editing its words there:
  *
  *   POST /artifacts/view      { agent, path, channel? }        its folder opened to run the page: the address its
- *                                                             frame loads
+ *                                                             frame loads, or its picture, player or reader where
+ *                                                             the page is not HTML
  *   POST /artifacts/edit-view { agent, path, channel, shown? } the same for editing (only the engine's script runs)
  *   POST /artifacts/ids     { agent, path }                   ids given to text elements without one
  *   POST /artifacts/edit    { agent, path, edits: [{ id, before, after }] }   words saved into the file
@@ -31,6 +32,9 @@ import { CHANNEL } from "../artifact-script.ts";
 import { hidden } from "./system-files.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
 import { HELPER_BEHIND } from "../plain.ts";
+
+/** Giving ids, editing words in place and saving them are an HTML page's: any other page is drawn from its file as it is. */
+const NOT_HTML = { error: "not an HTML page", plain: "Only an HTML page's words are edited on the page. Ask in the chat for a change to this one." } as const;
 
 /** An artifact is read whole: at most this, a choice, as a preview is. */
 const ARTIFACT_MAX = 2 * 1024 * 1024;
@@ -98,7 +102,7 @@ export async function readPage(place: Placed, withPicture = false): Promise<{ by
 }
 
 /** The page's picture alone, as the agent reads it; or null. */
-async function pictureOf(place: Placed): Promise<Uint8Array | null> {
+export async function pictureOf(place: Placed): Promise<Uint8Array | null> {
   const path = picturePath(place);
   return path ? pictureIn((await readUnder(place.agent, { under: place.under, paths: [path], maxBytes: PICTURE_MAX }))[0]) : null;
 }
@@ -177,6 +181,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     if (typeof body.shown === "string" && Buffer.byteLength(body.shown) > PAGE_MAX) return c.json({ error: "shown", plain: "This page is too large to open here." }, 413);
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    if (place.kind !== "html") return c.json(NOT_HTML, 400);
     return c.json({ src: opened(c, place, "edit", channel, body.shown as string | undefined) } satisfies ArtifactFrame);
   });
 
@@ -194,6 +199,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    if (place.kind !== "html") return c.json(NOT_HTML, 400);
     const ids = await idsFor(place);
     if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The agent changed the page just now. Open it again." : ids.status === 413 ? "This page is too large to open here." : ids.status === 503 ? HELPER_BEHIND : "That artifact is not there." }, ids.status);
     return c.json({ ok: true, given: ids.given, note: ids.given === 0 ? "every element had its id" : `${ids.given} ids given`, plain: "Ready to edit." } satisfies ArtifactIds);
@@ -206,6 +212,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     if (!edits) return c.json({ error: "edits: [{ id, before, after }]", plain: "Nothing to save." }, 400);
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    if (place.kind !== "html") return c.json(NOT_HTML, 400);
     return await oneAtATime(`${place.under}/${place.path}`, async () => {
       const read = await readPage(place);
       if ("status" in read) return c.json({ error: read.plain, plain: read.plain }, read.status);

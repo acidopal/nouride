@@ -20,8 +20,7 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { artifactPlace } from "../artifact-place.ts";
 import { goesOf, linkName as named, SHARE_DAYS, type NotMade, type ShareRow } from "../artifact-share.store.ts";
-import { titleOf } from "./artifact-agent.ts";
-import { readPage } from "./artifacts.ts";
+import { pageNow } from "./artifact-agent.ts";
 
 const refused = (plain: string) => ({ error: plain, plain });
 
@@ -91,9 +90,9 @@ export function registerArtifactShareRoutes(control: ControlApp, deps: ControlDe
     if (!base()) return c.json(refused("This server has no public address yet, so a link would lead nowhere. Whoever runs the server can set one."), 409);
     const password = body.password === undefined || body.password === "" ? undefined : body.password;
     if (password !== undefined && (typeof password !== "string" || password.length < PASSWORD_LEAST || password.length > 200)) return c.json(refused("A password is 8 to 200 characters."), 422);
-    const read = await readPage(place);
-    if ("status" in read) return c.json(refused(read.plain), read.status);
-    const title = titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)) ?? place.name;
+    const now = await pageNow(place);
+    if ("status" in now) return c.json(refused(now.plain), now.status);
+    const title = now.title ?? place.name;
     const by = principal.user?.username ?? principal.actor;
     const days = typeof body.days === "number" ? body.days : Number.NaN;
     const made = await shares.create({ place, title, days, by, known: () => deps.secrets.knownValues(), ...(password ? { password } : {}) });

@@ -33,7 +33,8 @@ import { egressValues } from "@/commons/egress.ts";
 import { helperBehindSaid } from "@/service/helper-drift.ts";
 import { forEdit, withScript } from "./artifact-edit.ts";
 import type { ArtifactPlace } from "./artifact-place.ts";
-import { FILE_POLICY, folderSources, pagePolicy, type Served } from "./artifact-policy.ts";
+import { FILE_POLICY, folderSources, pagePolicy, PDF_POLICY, type Served } from "./artifact-policy.ts";
+import { parseRange } from "./file-response.ts";
 import { editScript, previewScript } from "./artifact-script.ts";
 import { HELPER_BEHIND } from "./plain.ts";
 import { asPage, PAGE, said } from "./routes/preview.ts";
@@ -87,6 +88,8 @@ const TYPES: Record<string, string> = {
   tsv: "text/tab-separated-values; charset=utf-8",
   txt: "text/plain; charset=utf-8",
   md: "text/plain; charset=utf-8",
+  markdown: "text/plain; charset=utf-8",
+  pdf: "application/pdf",
   svg: "image/svg+xml",
   png: "image/png",
   jpg: "image/jpeg",
@@ -102,7 +105,12 @@ const TYPES: Record<string, string> = {
   mp3: "audio/mpeg",
   wav: "audio/wav",
   ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  m4a: "audio/mp4",
   mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
   webm: "video/webm",
 };
 
@@ -235,8 +243,12 @@ function page(opened: Opened, name: string, html: string, sources: readonly stri
  * read, after decoding: decided on the address as sent, `index.%68tml` was a page to the reader and not to the check.
  * A browser says what a request is for only to an address it trusts (https, or this machine's own), so on a plain-http
  * address a request that says nothing is served.
+ *
+ * A file that is not words answers a part of itself where one is asked for (`range`), and says it does: a player
+ * moves in a video by asking for the part it needs, and a phone's plays nothing from an address that gives no parts.
  */
-export async function serveFile(opened: Opened, rest: string, sources: readonly string[], dest?: string): Promise<Response> {
+export async function serveFile(opened: Opened, rest: string, sources: readonly string[], asked: { dest?: string | undefined; range?: string | undefined } = {}): Promise<Response> {
+  const { dest } = asked;
   const parts = partsOf(rest);
   const type = parts ? typeOf(parts.at(-1)!) : undefined;
   if (!parts || !type) return refused(404, NOT_THERE);
@@ -246,8 +258,13 @@ export async function serveFile(opened: Opened, rest: string, sources: readonly 
   if ("why" in read) return notRead(read.why, isPage);
   if (isPage) return page(opened, parts.join("/"), text(read.bytes), sources);
   // A stored secret by its value alone: a rule that knows a credential's shape would rewrite a library's own code.
-  const body = holdsWords(parts.at(-1)!) ? maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }) : new Uint8Array(read.bytes);
-  return new Response(body, { headers: { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Security-Policy": FILE_POLICY, "Access-Control-Allow-Origin": "*" } });
+  const headers = { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Security-Policy": type === "application/pdf" ? PDF_POLICY : FILE_POLICY, "Access-Control-Allow-Origin": "*" };
+  if (holdsWords(parts.at(-1)!)) return new Response(maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }), { headers });
+  const bytes = new Uint8Array(read.bytes);
+  const part = parseRange(asked.range, bytes.length);
+  if (part === "unsatisfiable") return new Response(null, { status: 416, headers: { ...headers, "Accept-Ranges": "bytes", "Content-Range": `bytes */${bytes.length}` } });
+  if (!part) return new Response(bytes, { headers: { ...headers, "Accept-Ranges": "bytes" } });
+  return new Response(bytes.subarray(part.start, part.end + 1), { status: 206, headers: { ...headers, "Accept-Ranges": "bytes", "Content-Range": `bytes ${part.start}-${part.end}/${bytes.length}` } });
 }
 
 /** What an address says after `prefix`, as it was sent: a URL read as one would have folded its `..` away first. */
@@ -263,6 +280,6 @@ export function mountArtifactFiles(app: Hono, publicUrl: () => string): void {
     const prefix = `${FOLDER_PATH}/${ticket}/`;
     const rest = restOf(c.req.url, prefix);
     if (!opened || rest === null) return refused(404, NOT_THERE);
-    return await serveFile(opened, rest, folderSources(c.req.raw, publicUrl(), prefix), c.req.header("sec-fetch-dest"));
+    return await serveFile(opened, rest, folderSources(c.req.raw, publicUrl(), prefix), { dest: c.req.header("sec-fetch-dest"), range: c.req.header("range") });
   });
 }

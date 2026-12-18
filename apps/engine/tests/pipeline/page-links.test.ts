@@ -337,6 +337,19 @@ describe("the links themselves", () => {
     expect(pageLinks([page("artifacts/a/index.html"), page("artifacts/a/index.html", "nouva")], linkFor, reader, "ses_1")).toHaveLength(2);
   });
 
+  test("an artifact with no index.html: its way in is its index.md, else the first page the turn wrote", () => {
+    const page = (path: string) => pagePath({ kind: "artifact", agentId: "nouva", path });
+    const note = pageLinks([page("artifacts/ujian/soal.pdf"), page("artifacts/ujian/index.md")], linkFor, reader, "ses_1");
+    expect(note).toHaveLength(1);
+    expect(note[0]!.url).toContain("/artifacts/ujian/index.md?");
+    const paper = pageLinks([page("artifacts/ujian/soal.pdf"), page("artifacts/ujian/kunci.pdf")], linkFor, reader, "ses_1");
+    expect(paper).toHaveLength(1);
+    expect(paper[0]!.url).toContain("/artifacts/ujian/soal.pdf?");
+    // Its index.html wins over both, wherever in the turn it was written.
+    const all = pageLinks([page("artifacts/ujian/soal.pdf"), page("artifacts/ujian/index.md"), page("artifacts/ujian/index.html")], linkFor, reader, "ses_1");
+    expect(all[0]!.url).toContain("/artifacts/ujian/index.html?");
+  });
+
   test("an artifact's page read back from the path a step carries, its names decoded; any other page is none", () => {
     const odd = pagePath({ kind: "artifact", agentId: "nouva", path: "artifacts/kopi senja/index.html" });
     expect(artifactOfPage(odd)).toEqual({ agentId: "nouva", path: "artifacts/kopi senja/index.html" });

@@ -9,6 +9,7 @@
  */
 
 import type { MessageLink } from "@nouride/shared";
+import { firstPage } from "@/modules/web/artifact-pages.ts";
 import { artifactOfPage, type LinkFor, type LinkReader } from "@/modules/web/links.ts";
 
 /** The most pages a reply carries a way to: past them the card on the dashboard lists every one. */
@@ -35,16 +36,17 @@ export function pageNames(pages: readonly string[]): string {
 /**
  * One artifact per folder, in the order its first file was made: a mockup's second screen (`order.html` beside
  * `index.html`) is the same page to the person, and two buttons named by one folder read as the same button twice.
- * Its way in is its `index.html` where the turn wrote one, the first file it wrote otherwise.
+ * Its way in is the first page of those the turn wrote (`firstPage`).
  */
 function oneEach(artifacts: readonly { agentId: string; path: string }[]): { agentId: string; path: string }[] {
-  const byFolder = new Map<string, { agentId: string; path: string }>();
+  const byFolder = new Map<string, { agentId: string; pages: string[] }>();
   for (const artifact of artifacts) {
     const key = `${artifact.agentId}/${nameOf(artifact.path)}`;
-    const kept = byFolder.get(key);
-    if (!kept || (!kept.path.endsWith("/index.html") && artifact.path === `artifacts/${nameOf(artifact.path)}/index.html`)) byFolder.set(key, artifact);
+    const kept = byFolder.get(key) ?? { agentId: artifact.agentId, pages: [] };
+    kept.pages.push(artifact.path);
+    byFolder.set(key, kept);
   }
-  return [...byFolder.values()];
+  return [...byFolder.values()].map((one) => ({ agentId: one.agentId, path: firstPage(one.pages)! }));
 }
 
 export function pageLinks(pages: readonly string[], linkFor: LinkFor | undefined, reader: LinkReader, conversation: string): MessageLink[] {
