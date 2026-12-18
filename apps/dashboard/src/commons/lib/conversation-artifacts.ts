@@ -7,7 +7,7 @@
  * one. It stands at the first page of those its newest turn wrote (`firstOf`), and says when that turn was.
  */
 
-import type { ChatTurn } from "@nouride/wire";
+import type { ChatTurn, TurnAttachment } from "@nouride/wire";
 import { artifactOfPage, type ArtifactAt } from "@/commons/components/artifacts/beside";
 
 /** How its steps wrote it: whole by a write, in place by an edit, or by a command, which says neither. */
@@ -47,6 +47,27 @@ function written(tools: readonly string[]): PageWritten {
 function firstOf(pages: readonly ArtifactAt[]): ArtifactAt {
   const named = (name: string) => pages.find((page) => page.path === `${folderOf(page.path)}/${name}`);
   return named("index.html") ?? named("index.md") ?? pages[0]!;
+}
+
+/** A file a turn sent that is a page of an artifact the same turn has a card for. */
+export interface SentPage {
+  file: TurnAttachment;
+  /** The page of the artifact it was sent from. */
+  at: ArtifactAt;
+  /** The card's artifact. */
+  key: string;
+}
+
+/**
+ * Of the files a turn's agent sent, the ones read from a page of an artifact that turn's own steps wrote, by what the
+ * daemon recorded of each (`TurnAttachment.page`): the card of that artifact names them. A file sent from an artifact
+ * no step of the turn wrote has no card under this reply to be named in, and stays the row it is.
+ */
+export function sentFromCards(turn: Pick<ChatTurn, "attachments">, cards: readonly MadeArtifact[]): SentPage[] {
+  return (turn.attachments ?? []).flatMap((file) => {
+    const at = file.direction === "out" && file.page ? artifactOfPage(file.page) : null;
+    return at && cards.some((card) => card.key === keyOf(at)) ? [{ file, at, key: keyOf(at) }] : [];
+  });
 }
 
 /** Newest first. */

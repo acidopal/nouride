@@ -9,16 +9,20 @@
  *
  * Open shows it beside the chat on the Chats page from a laptop's width up (`OpenPaneContext`), else full screen
  * on its own address with the conversation it came from.
+ *
+ * A file the same reply sent that is one of the artifact's pages is named under its line, with how many pages the
+ * artifact has, and is no row of its own in the chat (`use-sent-in-cards.ts`): a press on its name opens that page.
  */
 
 import { useContext, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
-import type { PageWritten } from "@/commons/lib/conversation-artifacts";
+import type { PageWritten, SentPage } from "@/commons/lib/conversation-artifacts";
+import { cardAbout } from "@/commons/hooks/use-sent-in-cards";
+import { fileIconFor } from "@/commons/components/ui/FileDrop";
 import { OpenPaneContext } from "@/commons/components/pane/open";
 import { ARTIFACT_KIND, artifactId, folderName, type ArtifactAt } from "./beside";
 
@@ -66,8 +70,31 @@ export function OpenArtifact({ at, sessionId, onOpen }: { at: ArtifactAt; sessio
   );
 }
 
-export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string }) {
-  const about = useQuery({ queryKey: ["artifact-about", at.agentId, at.path], queryFn: () => api.artifactAbout(at.agentId, at.path), retry: false, staleTime: 30_000 });
+/** A file the reply sent, by its name: a press opens the artifact at the page it is, as the card's Open opens its first. */
+function SentFile({ one, sessionId }: { one: SentPage; sessionId?: string | undefined }) {
+  const openBeside = useContext(OpenPaneContext);
+  const Icon = fileIconFor(one.file.mimeType);
+  const drawn = (
+    <>
+      <Icon size={12} className="shrink-0" aria-hidden="true" />
+      <span className="truncate">{one.file.name}</span>
+    </>
+  );
+  const look = "btn btn-ghost btn-xs max-sm:btn-sm min-w-0 max-w-full gap-1.5 rounded-lg px-1.5 font-sans font-medium text-secondary";
+  return openBeside ? (
+    <button type="button" className={look} title={`Open ${one.file.name}`} onClick={() => openBeside({ kind: ARTIFACT_KIND, id: artifactId(one.at) })} data-artifact-sent={one.at.path}>
+      {drawn}
+    </button>
+  ) : (
+    <Link to="/artifacts/$agentId/$" params={{ agentId: one.at.agentId, _splat: one.at.path }} search={sessionId ? { from: sessionId } : {}} className={look} title={`Open ${one.file.name}`} data-artifact-sent={one.at.path}>
+      {drawn}
+    </Link>
+  );
+}
+
+export function ArtifactCard({ at, how, when, sessionId, sent = [] }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string; /** The files its reply sent that are pages of it. */ sent?: readonly SentPage[] }) {
+  const about = useQuery(cardAbout(at));
+  const pages = about.data?.pages.length;
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const title = about.data?.title ?? folderName(at.path);
   const line = `${how} ${ago(when)}`;
@@ -87,6 +114,14 @@ export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how
         </span>
         <OpenArtifact at={at} sessionId={sessionId} />
       </div>
+      {sent.length > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-t border-base-content/[0.08] px-3 py-1.5 text-xs text-base-content/65" data-artifact-sent-line>
+          {pages === undefined ? null : <span className="shrink-0" data-artifact-pages>{`${pages} ${pages === 1 ? "page" : "pages"} ·`}</span>}
+          {sent.map((one) => (
+            <SentFile key={one.at.path} one={one} sessionId={sessionId} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
