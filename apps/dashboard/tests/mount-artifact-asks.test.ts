@@ -543,35 +543,45 @@ describe("Share on a phone is the phone's one sheet, beside the page from a lapt
 });
 
 describe("Preview and Edit are two loads of the frame", () => {
+  /**
+   * Preview's frame says it is on the folder's second page; Edit is pressed and opens that page, and a word of it is
+   * changed, ready to save. Gives Preview's first address and what the dashboard posted into Preview's frame.
+   */
+  async function changedOnSecond(host: HTMLElement, record: ReturnType<typeof recordPosts>): Promise<{ preview: string; posted: unknown[] }> {
+    await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
+    const preview = frame()!.getAttribute("src")!;
+    const channel = viewsAsked(record.posts)[0]!.channel;
+    const win = frame()!.contentWindow as unknown as Win;
+    const posted = listen(win);
+    // The frame's script says it is on the folder's second page; asked, it says that page's markup.
+    tell(win, { kind: "shown", page: "second.html", nrArtifact: channel });
+    const answering = setInterval(() => {
+      if ((posted as { kind: string }[]).some((message) => message.kind === "snapshot?")) tell(win, { kind: "snapshot", page: "second.html", html: "<p data-mid=\"t1\">Second screen</p>", scroll: [0, 12], nrArtifact: channel });
+    }, 20);
+    try {
+      await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
+      press('[data-mode="edit"]');
+      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "Edit's frame");
+    } finally {
+      clearInterval(answering);
+    }
+    const page = { channel: edited(record.posts)[0]!.channel, win: () => frame()!.contentWindow as unknown as Win };
+    await toldUntil(page.win, { kind: "ready", count: 1, nrArtifact: page.channel }, () => host.querySelector("[data-edit-ready]")?.getAttribute("data-edit-ready") === "1", "ready");
+    await toldUntil(page.win, { kind: "edit", id: "t1", before: ["Second screen"], after: ["Second, edited"], computed: null, nrArtifact: page.channel }, () => host.querySelector("[data-save]") !== null, "a change");
+    return { preview, posted };
+  }
+
   test("Edit asks Preview what it shows, and opens the page Preview is on as it shows it; saving goes to that page", async () => {
     answer(AT_REST);
     const record = recordPosts(ANSWERS);
     const seen = { preview: "", asked: [] as unknown[], opened: undefined as unknown, ids: [] as unknown[], back: "" };
     try {
       await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
-        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
-        seen.preview = frame()!.getAttribute("src")!;
-        const channel = viewsAsked(record.posts)[0]!.channel;
-        const win = frame()!.contentWindow as unknown as Win;
-        const posted = listen(win);
-        // The frame's script says it is on the folder's second page; asked, it says that page's markup.
-        tell(win, { kind: "shown", page: "second.html", nrArtifact: channel });
-        const answering = setInterval(() => {
-          if ((posted as { kind: string }[]).some((message) => message.kind === "snapshot?")) tell(win, { kind: "snapshot", page: "second.html", html: "<p data-mid=\"t1\">Second screen</p>", scroll: [0, 12], nrArtifact: channel });
-        }, 20);
-        try {
-          await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
-          press('[data-mode="edit"]');
-          await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "Edit's frame");
-        } finally {
-          clearInterval(answering);
-        }
+        const { preview, posted } = await changedOnSecond(host, record);
+        seen.preview = preview;
         seen.asked = posted;
         seen.opened = edited(record.posts)[0];
         seen.ids = record.posts.filter((post) => post.path === "/artifacts/ids").map((post) => post.body);
-        const page = { channel: edited(record.posts)[0]!.channel, win: () => frame()!.contentWindow as unknown as Win };
-        await toldUntil(page.win, { kind: "ready", count: 1, nrArtifact: page.channel }, () => host.querySelector("[data-edit-ready]")?.getAttribute("data-edit-ready") === "1", "ready");
-        await toldUntil(page.win, { kind: "edit", id: "t1", before: ["Second screen"], after: ["Second, edited"], computed: null, nrArtifact: page.channel }, () => host.querySelector("[data-save]") !== null, "a change");
         (host.querySelector("[data-save]") as HTMLElement).click();
         await eventually(() => record.posts.some((post) => post.path === "/artifacts/edit"), 2_000, "the save");
         // Saved: back in Preview, on the page Edit was on.
@@ -593,6 +603,27 @@ describe("Preview and Edit are two loads of the frame", () => {
     expect(seen.preview).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
     expect(seen.back).toMatch(/^\/artifact\/[0-9a-f]{64}\/second\.html$/);
     expect(seen.back).not.toBe(seen.preview);
+  });
+
+  test("back from Edit on another page, Preview waits for that page's address: the page it was loaded from is not loaded again meanwhile", async () => {
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    const seen = { meanwhile: "" as string | null, waits: false };
+    try {
+      await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
+        await changedOnSecond(host, record);
+        // The address of the page Edit was on is asked for, and does not come yet.
+        answer({ ...AT_REST, "/artifacts/view": { status: 200, body: null, hold: true } });
+        (host.querySelector("[data-save]") as HTMLElement).click();
+        await eventually(() => viewsAsked(record.posts).length === 2 && frame()?.getAttribute("data-artifact-frame") !== "edit", 3_000, "Edit left, the page's address asked for");
+        seen.meanwhile = frame()?.getAttribute("src") ?? null;
+        seen.waits = host.querySelector("[data-frame-room] .loading") !== null;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(viewsAsked(record.posts).map((view) => view.path)).toEqual(["artifacts/pempek/index.html", "artifacts/pempek/second.html"]);
+    expect(seen).toEqual({ meanwhile: null, waits: true });
   });
 
   test("with no answer from Preview in time, Edit opens the page without `shown`, on the page last told", async () => {
