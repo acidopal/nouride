@@ -896,8 +896,9 @@ holds **‹ 1 / n ›** through the files of that message, **Download**, **Open 
 the file) and close. A file the dashboard cannot draw stays a row that downloads it. When the agent sends a file of the
 same name again while it is open, the panel shows the new one and says "Changed by <agent> just now". The address names
 what is open (`?pane=file:…` or `?pane=artifact:…`), so a reload brings it back. On a phone the panel is the whole
-screen, with an arrow back to the chat in its bar and the chat's field at its foot. The chat that floats over other pages and a room
-have no panel: what they open opens on a page of its own, as before.
+screen, with an arrow back to the chat in its bar and the chat's field at its foot; its bar has no **Open in a tab**
+there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
+they open opens on a page of its own, as before.
 
 **The files of one reply are one set** (0.8.39). On the Chats page they are the pages of the panel beside the chat.
 Where there is no panel, pictures sent in one reply open together: the arrow keys, a button on each side and a swipe go

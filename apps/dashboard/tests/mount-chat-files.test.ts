@@ -224,14 +224,16 @@ describe("on the Chats page", () => {
 });
 
 describe("on a phone", () => {
-  test("the file is the whole screen with the way back to the chat; a PDF with no reader is offered to open and to download", async () => {
+  test("the file is the whole screen with the way back to the chat, its bar without Open in a tab; a PDF with no reader is offered to open and to download", async () => {
     pdfReader(false);
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     answer(served([turnOf("turn_p1", NOW - 60_000, SENT("turn_p1"))], bytesOf("turn_p1", 2, "%PDF-1.4 paper", "application/pdf")));
-    const seen = { pane: "", back: false, conversation: true, frame: true, open: "", keep: "", at: "", closed: "" };
+    const seen = { pane: "", back: false, conversation: true, frame: true, open: "", keep: "", at: "", closed: "", bar: [] as string[] };
     await renderPage("/chat/ses_1?pane=file:turn_p1/2", async (_host, app) => {
       await eventually(() => one("[data-file-pane] [data-pdf-open]") !== null, 4_000, "the PDF offered");
       seen.pane = one("[data-pane]")!.getAttribute("data-pane") ?? "";
+      // The bar a phone can hold in one row: Download stays, the tab of its own does not.
+      seen.bar = ["data-file-download", "data-file-tab"].filter((mark) => one(`[data-pane-bar] [${mark}]`) !== null);
       seen.back = one("[data-pane-bar] [data-to-chat]") !== null;
       seen.conversation = one('[role="region"][aria-label="Conversation"]') !== null;
       seen.frame = one("[data-file-pane] iframe") !== null;
@@ -242,7 +244,7 @@ describe("on a phone", () => {
       await eventually(() => app.search().pane === undefined, 2_000, "back at the chat");
       seen.closed = app.location();
     });
-    expect(seen).toEqual({ pane: "full", back: true, conversation: false, frame: false, open: "/api/control/sessions/ses_1/turns/turn_p1/files/2", keep: "paper.pdf", at: "2 / 4", closed: "/chat/ses_1" });
+    expect(seen).toEqual({ pane: "full", back: true, conversation: false, frame: false, open: "/api/control/sessions/ses_1/turns/turn_p1/files/2", keep: "paper.pdf", at: "2 / 4", closed: "/chat/ses_1", bar: ["data-file-download"] });
   });
 });
 

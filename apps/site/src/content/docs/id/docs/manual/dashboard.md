@@ -938,9 +938,9 @@ dan kapan, dan berisi **‹ 1 / n ›** untuk file-file di pesan itu, **Download
 untuk file itu) dan tutup. File yang gak bisa digambar dashboard tetap berupa baris yang mengunduhnya. Kalau agent
 mengirim lagi file dengan nama yang sama selagi ia terbuka, panel menampilkan yang baru dan bilang "Changed by <agent>
 just now". Alamatnya menyebut apa yang terbuka (`?pane=file:…` atau `?pane=artifact:…`), jadi muat ulang
-mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di bar-nya dan kolom chat di bawahnya. Chat yang
-mengambang di halaman lain dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti
-sebelumnya.
+mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di bar-nya dan kolom chat di bawahnya;
+bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
+dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
 
 **File dari satu balasan adalah satu set** (0.8.39). Di halaman Chats, file-file itu jadi halaman-halaman panel di
 samping chat. Kalau gak ada panel, gambar yang dikirim dalam satu balasan terbuka bersama: tombol panah di keyboard,

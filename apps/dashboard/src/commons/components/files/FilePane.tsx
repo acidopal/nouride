@@ -2,7 +2,8 @@
  * A conversation's file as a kind of the pane (`pane/Pane.tsx`): one a person attached or an agent sent, by its turn
  * and its place among the turn's files (`chat-file.ts`). It only shows: the file as what it is (`OpenedFile`, the
  * preview page's own drawing), under a bar with its name, what it is, its size, who sent it and when, Download, and
- * Open in a tab, which is the dashboard's preview page of it. Nothing of it is edited, shared or sourced.
+ * Open in a tab, which is the dashboard's preview page of it. As the whole screen (a phone) it has no Open in a tab:
+ * the file has the screen already, and the bar there is one row. Nothing of it is edited, shared or sourced.
  *
  * The files of one message page together. When the agent sends a file of the same name again while this one is open,
  * the pane shows the new one and says who changed it.
@@ -40,6 +41,7 @@ function Missing({ title, description }: { title: string; description: string })
 
 function Opened({ id, found, src }: { id: string; found: FoundFile; src: string }) {
   const router = useRouter();
+  const pane = usePane();
   const agents = useChatAgents();
   const { file, turn, pages } = found;
   const read = useQuery({ queryKey: ["view", src, file.name], queryFn: () => openFile(src, file.name), retry: false });
@@ -59,9 +61,11 @@ function Opened({ id, found, src }: { id: string; found: FoundFile; src: string 
         <Download size={14} aria-hidden="true" />
         <span className="@max-md/bar:sr-only">Download</span>
       </a>
-      <a href={`${router.basepath.replace(/\/+$/, "")}${viewPage(src, file.name)}`} target="_blank" rel="noopener" className={PANE_ROUND} aria-label="Open in a tab" title="Open in a tab" data-file-tab>
-        <ExternalLink size={14} aria-hidden="true" />
-      </a>
+      {pane.mode === "beside" ? (
+        <a href={`${router.basepath.replace(/\/+$/, "")}${viewPage(src, file.name)}`} target="_blank" rel="noopener" className={PANE_ROUND} aria-label="Open in a tab" title="Open in a tab" data-file-tab>
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>
+      ) : null}
     </>
   );
   const words = read.data?.kind === "text";
