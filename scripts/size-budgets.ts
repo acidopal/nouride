@@ -27,8 +27,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
-    lines: 503,
-    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the tiers' two efforts, now), and splitting it would hide the list it is",
+    lines: 508,
+    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
     lines: 448,

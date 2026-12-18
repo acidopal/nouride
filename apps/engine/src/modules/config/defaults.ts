@@ -256,6 +256,8 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     port: 18254,
     // Empty rather than a guess. See `DashboardSection.publicUrl`.
     publicUrl: "",
+    // None: the socket's address, which nobody sending a request can choose. See `DashboardSection.trustedProxies`.
+    trustedProxies: [],
     /**
      * Off. An empty issuer is the switch, so a fresh install has password login and nothing else —
      * which is the only thing it *can* have: a client id is issued by a provider, per install, and

@@ -1759,7 +1759,9 @@ The stored conversation is capped by `[security] max_conversation_turns` (200), 
 - Session tokens: opaque, carried in an `HttpOnly` cookie; SQLite (`user_sessions`) keeps only their SHA-256 (since
   0.8.17, whose upgrade cleared the sessions kept before, so everyone signed in once); expired ones are swept
 - The cookie is `SameSite=Lax`, so a cross-site form cannot carry a session into a state-changing request
-- Rate limiting: 30 sign-in attempts per address and 10 per account in 15 minutes; a successful sign-in is refunded
+- Rate limiting: 30 sign-in attempts per address and 10 per account in 15 minutes; a successful sign-in is refunded.
+  The address is the socket's, or behind a proxy named in `[dashboard] trusted_proxies` the one its
+  `X-Forwarded-For` ends with past the trusted proxies. Every brake on a caller is `@nouride/rate-limit`'s
 - First boot: generate random admin password, print to stdout once
 - All dashboard API routes behind auth middleware; the CLI's control token (`data/.control-token`) counts as an admin
 

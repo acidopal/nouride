@@ -211,6 +211,19 @@ Bound to `0.0.0.0`, the first-login banner in the log lists this machine's LAN a
 Put a reverse proxy with TLS in front of it if it is reachable from anywhere you do not control. The
 dashboard is a login, and a login over plain HTTP is a password on the wire.
 
+Sign-ins are limited to 30 attempts per address and 10 per account in 15 minutes. Behind a proxy every
+request comes from the proxy's address, so the limit per address is one allowance for everybody, and a
+stranger's wrong guesses make you wait too. Name the proxy so the address it was asked by is counted
+instead:
+
+```toml
+[dashboard]
+trusted_proxies = ["10.0.0.5"]    # the address the proxy connects to Nouride from
+```
+
+The proxy has to add the client's address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`;
+Caddy and Traefik do it themselves). Only the address the proxy wrote is read, never what the client sent.
+
 ## Re-running the installer after updates
 
 `nouride update` replaces the binary, the dashboard and the skills. It never touches the unit, the

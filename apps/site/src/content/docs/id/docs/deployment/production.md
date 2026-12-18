@@ -217,6 +217,18 @@ Kalau di-bind ke `0.0.0.0`, banner login pertama di log mencantumkan alamat LAN 
 Taruh reverse proxy dengan TLS di depannya kalau ia bisa dijangkau dari tempat yang gak kamu
 kendalikan. Dashboard adalah sebuah login, dan login lewat HTTP polos adalah password di kabel.
 
+Login dibatasi 30 percobaan per alamat dan 10 per akun dalam 15 menit. Di belakang proxy, semua request
+datang dari alamat proxy itu, jadi batas per alamat jadi satu jatah buat semua orang, dan tebakan salah
+orang lain bikin kamu ikut nunggu. Sebut proxy-nya supaya yang dihitung alamat yang minta ke proxy itu:
+
+```toml
+[dashboard]
+trusted_proxies = ["10.0.0.5"]    # alamat yang dipakai proxy untuk konek ke Nouride
+```
+
+Proxy-nya harus menambahkan alamat client ke `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`;
+Caddy dan Traefik melakukannya sendiri). Yang dibaca cuma alamat yang ditulis proxy, bukan yang dikirim client.
+
 ## Menjalankan ulang installer setelah update
 
 `nouride update` mengganti binary, dashboard, dan skill. Ia gak pernah menyentuh unit, launcher, atau

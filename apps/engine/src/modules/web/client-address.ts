@@ -1,0 +1,38 @@
+/**
+ * Who sent a request, for what is counted per address (the sign-in's limit): the socket's peer, or, where the peer is
+ * a proxy this install trusts (`[dashboard] trusted_proxies`), the address that proxy says it was asked by.
+ *
+ * `X-Forwarded-For` is a list each proxy appends its own peer to, so its right end was written by the proxy nearest
+ * this daemon and its left end by whoever sent the request. Read from the right, past the proxies trusted: the first
+ * address that is not one is the client. What lies left of it the client wrote itself, and is never read. A peer that is
+ * not a trusted proxy is the client whatever the header says, so an empty list is the socket alone, as before there
+ * was a list.
+ *
+ * Behind a proxy that is not trusted, every request comes from the proxy's address: everybody shares one allowance,
+ * and a stranger's wrong guesses make the owner wait.
+ */
+
+import { isIP } from "@nouride/runtime";
+
+export function clientAddress(peer: string | null, forwardedFor: string | null | undefined, trusted: ReadonlySet<string>): string | null {
+  if (peer === null || trusted.size === 0 || !trusted.has(plain(peer)) || !forwardedFor) return peer;
+  const hops = forwardedFor.split(",").map((hop) => plain(hop.trim()));
+  for (let at = hops.length - 1; at >= 0; at -= 1) {
+    const hop = hops[at]!;
+    // Not an address: the proxy did not write it, so nothing past it can be read either.
+    if (!isIP(hop)) return peer;
+    if (!trusted.has(hop)) return hop;
+  }
+  // Every hop a trusted proxy: the request began at one of them.
+  return hops[0] ?? peer;
+}
+
+/** The addresses a list names, as `clientAddress` compares them. */
+export function trustedSet(addresses: readonly string[]): ReadonlySet<string> {
+  return new Set(addresses.map((address) => plain(address.trim())));
+}
+
+/** An IPv4 address a dual-stack socket reports as `::ffff:10.0.0.1` is `10.0.0.1`. */
+function plain(address: string): string {
+  return address.toLowerCase().startsWith("::ffff:") && isIP(address.slice(7)) === 4 ? address.slice(7) : address;
+}

@@ -282,6 +282,7 @@ enabled = true
 host = "127.0.0.1"                  # $HOST menimpanya. Image container menyetelnya ke 0.0.0.0
 port = @@PORT@@                     # $PORT menimpanya
 public_url = ""                     # dikosongkan, bukan ditebak. Link di chat dan link tamu artifact dibangun darinya
+trusted_proxies = []                # alamat reverse proxy kamu: login lewat proxy itu dihitung per alamat yang ditulisnya
 password_login = true               # boleh mati hanya kalau [dashboard.oauth] dikonfigurasi
 
 # [dashboard.oauth]                 # login Nouverse. Hanya dibaca edisi Pro

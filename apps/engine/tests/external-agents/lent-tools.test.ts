@@ -54,7 +54,7 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
   cleanups.push(() => service.stopAll());
   const app = new Hono();
   mountAgentMcp(app, { lent: service.lent, version: "test" });
-  server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { clientAddress: info.address }) });
+  server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { peerAddress: info.address }) });
   cleanups.push(() => server!.stop(true));
 
   const ran: { name: string; agentId: string; chatId: string }[] = [];
@@ -203,7 +203,7 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(late.result).toEqual({ content: [{ type: "text", text: "notes: no turn of this conversation is running, and Nouride's tools answer inside one" }], isError: true });
     expect((await call({ authorization: "Bearer nagt_made_up" })).status).toBe(401);
     expect((await call({})).status).toBe(401);
-    const away = await app.request("/mcp/agent", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" }, { clientAddress: "10.0.0.7" });
+    const away = await app.request("/mcp/agent", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" }, { peerAddress: "10.0.0.7", clientAddress: "127.0.0.1" });
     expect(away.status).toBe(404);
     expect(ran).toEqual([]);
   });
