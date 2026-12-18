@@ -23,7 +23,7 @@
  * because "how big a file this install moves" is one question and two numbers would drift.
  */
 
-import { basename, closeBeneath, extname, movedWhileRead, openBeneath, readBeneath, resolveWithin, type Beneath } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, extname, isAbsolute, join, movedWhileRead, openBeneath, readBeneath, resolveWithin, statFile, type Beneath } from "@nouride/runtime";
 import {
   createLogger,
   looksLikeHtml,
@@ -304,17 +304,41 @@ async function localFile(raw: string, ctx: ToolContext, options: SendFileOptions
   // Read mode: putting a file on the wire is a read, and it must reach read-only roots such as
   // the background-job log directory, which is exactly where a long build log lives.
   const roots = rootsFor(ctx, "read");
-  let resolved: string | null = null;
-  for (const root of roots) {
+  const within = roots.flatMap((root) => {
     try {
-      resolved = resolveWithin(root, raw);
-      break;
+      return [resolveWithin(root, raw)];
     } catch {
-      // Not under this root — try the next.
+      return []; // Not under this root.
+    }
+  });
+  if (within.length === 0) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
+  // A relative path names the file in the first of the agent's folders that holds it. Read against the first folder
+  // alone, the path the daemon itself gives for a page of the agent's (`artifacts/menu/menu.pdf`, in its own folder)
+  // was a file that "does not exist" to an agent whose first folder is the one it shares.
+  const resolved = within.find((path) => statFile(path) !== null);
+  if (!resolved) return { error: `\`${raw}\` does not exist.${elsewhere(raw, roots)}` };
+  return await checkedFile(resolved, raw, ctx, options, roots);
+}
+
+/**
+ * For a relative path in none of the agent's folders: where the file is when the path was written from a folder above
+ * one of them (`private/<agent>/report.pdf`, as seen from the folder that holds every agent's), said with the path to
+ * give. An agent that named its PDF so was told only that it did not exist, and found the full path by trying.
+ */
+function elsewhere(raw: string, roots: readonly string[]): string {
+  if (isAbsolute(raw)) return "";
+  for (const above of roots.flatMap((root) => [dirname(root), dirname(dirname(root))])) {
+    const at = join(above, raw);
+    if (!statFile(at)) continue;
+    for (const root of roots) {
+      try {
+        return ` A relative path is looked for in each folder you work in, and that one is written from above them: the file is at \`${resolveWithin(root, at)}\`. Give that path.`;
+      } catch {
+        // Not in this folder: the next.
+      }
     }
   }
-  if (!resolved) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
-  return await checkedFile(resolved, raw, ctx, options, roots);
+  return "";
 }
 
 /**
@@ -455,7 +479,9 @@ export function createSendFileTool(options: SendFileOptions): Tool {
         properties: {
           path: {
             type: "string",
-            description: "A file in your workspace, relative to it. Give this or `url`, never both.",
+            // Which folder a relative path is read against was said as "your workspace, relative to it", and an agent
+            // with a folder it shares and one of its own wrote the path from the folder above both.
+            description: "A file in your folders: its full path, or relative to one of them.",
           },
           url: {
             type: "string",

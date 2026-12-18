@@ -243,6 +243,64 @@ describe("refusing", () => {
   });
 });
 
+describe("the path an agent gives", () => {
+  /** An agent's two folders as the daemon lays them out: the one it shares, where it works, then its own. */
+  const layout = () => {
+    const workspace = join(realpathSync(mkdtempSync(join(tmpdir(), "nouride-sendfile-ws-"))), "workspace");
+    const [shared, own, other] = [join(workspace, "shared"), join(workspace, "private/nouva"), join(workspace, "private/rex")];
+    for (const dir of [shared, join(own, "artifacts/tes-pdf"), other]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(own, "artifacts/tes-pdf/tes.pdf"), "%PDF-1.4 own");
+    writeFileSync(join(other, "rahasia.txt"), "another agent's");
+    return { shared, own, ctx: context({ workspaceDir: shared, workspaceRoots: [shared, own] }) };
+  };
+
+  test("relative to its own folder, as the daemon names a page of its artifact, is the file there; so is its full path", async () => {
+    const { own, ctx } = layout();
+    const send = tool();
+    const relative = await send.execute({ path: "artifacts/tes-pdf/tes.pdf" }, ctx);
+    expect(relative.isError).toBe(false);
+    const full = await send.execute({ path: join(own, "artifacts/tes-pdf/tes.pdf") }, ctx);
+    expect(full.isError).toBe(false);
+    expect(sent.map((file) => new TextDecoder().decode(file.buffer))).toEqual(["%PDF-1.4 own", "%PDF-1.4 own"]);
+    // Several, each found in its folder: one from the folder it shares, one from its own.
+    writeFileSync(join(ctx.workspaceDir, "catatan.txt"), "shared notes");
+    let together: Attachment[] = [];
+    const set = createSendFileTool({ send: async () => ({ ids: [], delivered: true }), sendTogether: async (_ctx, files) => ((together = [...files]), { ids: ["1"], delivered: true }), maxBytes: 1024 * 1024 });
+    expect((await set.execute({ paths: ["catatan.txt", "artifacts/tes-pdf/tes.pdf"] }, ctx)).isError).toBe(false);
+    expect(together.map((file) => file.filename)).toEqual(["catatan.txt", "tes.pdf"]);
+  });
+
+  test("a name both folders hold is the one where the agent works, as a relative path always was", async () => {
+    const { shared, ctx } = layout();
+    mkdirSync(join(shared, "artifacts/tes-pdf"), { recursive: true });
+    writeFileSync(join(shared, "artifacts/tes-pdf/tes.pdf"), "%PDF-1.4 shared");
+    expect((await tool().execute({ path: "artifacts/tes-pdf/tes.pdf" }, ctx)).isError).toBe(false);
+    expect(new TextDecoder().decode(sent[0]!.buffer)).toBe("%PDF-1.4 shared");
+  });
+
+  test("written from the folder above its own, it is refused with the path to give, and that path sends", async () => {
+    const { own, ctx } = layout();
+    const send = tool();
+    const refused = await send.execute({ path: "private/nouva/artifacts/tes-pdf/tes.pdf" }, ctx);
+    expect(refused.isError).toBe(true);
+    expect(sent).toHaveLength(0);
+    const at = join(own, "artifacts/tes-pdf/tes.pdf");
+    expect(refused.content).toBe(`\`private/nouva/artifacts/tes-pdf/tes.pdf\` does not exist. A relative path is looked for in each folder you work in, and that one is written from above them: the file is at \`${at}\`. Give that path.`);
+    expect((await send.execute({ path: /the file is at `([^`]+)`/.exec(refused.content)![1]! }, ctx)).isError).toBe(false);
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a file in no folder of its own is not there, wherever else it is: another agent's is never named", async () => {
+    const { ctx } = layout();
+    for (const path of ["private/rex/rahasia.txt", "rex/rahasia.txt", "tidak-ada.pdf", "private/nouva/tidak-ada.pdf"]) {
+      const result = await tool().execute({ path }, ctx);
+      expect(result.isError).toBe(true);
+      expect(result.content).toBe(`\`${path}\` does not exist.`);
+      expect(sent).toHaveLength(0);
+    }
+  });
+});
+
 test("a gateway that accepted nothing is reported as a failure, not a success", async () => {
   writeFileSync(join(DIR, "build.log"), "output");
   // Buffered by a disconnected gateway, or the gateway is gone.
