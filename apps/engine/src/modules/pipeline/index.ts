@@ -330,7 +330,6 @@ export class Pipeline {
     return this.queue.stats();
   }
 
-  rateLimitEntries(): number { return this.admission.rateLimitEntries(); }
   groupContextRooms(): number { return this.rooms.groupContextRooms(); }
   claimEntries(): number { return this.admission.claimEntries(); }
 

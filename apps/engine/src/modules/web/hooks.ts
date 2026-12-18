@@ -28,7 +28,8 @@
  */
 
 import type { Hono } from "hono";
-import { createLogger, rateLimit } from "@nouride/shared";
+import { createLogger } from "@nouride/shared";
+import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import type { CronScheduler } from "@/modules/cron/scheduler.ts";
 import { TEST_HEADER, type HookTests } from "./hook-reach.ts";
@@ -97,7 +98,7 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
   // Per mount, not per module: one daemon mounts once, and a module-level bucket map would be
   // shared between every test in a file — where one test firing sixty requests would silently
   // start refusing the next test's first one.
-  const limiter = rateLimit({ name: "webhook", by: "token", limit: CALLS_PER_MINUTE, window: "1m" });
+  const limiter = rateLimiter([{ by: "token", limit: CALLS_PER_MINUTE, window: "1m" }]);
 
   app.post("/hooks/:token", async (c) => {
     if (!deps.cron) return c.json({ error: "the scheduler is not enabled" }, 501);
@@ -120,10 +121,10 @@ export function mountHooks(app: Hono, deps: HooksDeps): void {
      * guesses, and a 429 where a 404 belongs tells it that *something* about the request was
      * interesting. An unknown token still costs one indexed lookup and nothing else.
      */
-    const verdict = limiter.check(token);
+    const verdict = limiter.check({ token });
     if (!verdict.ok) {
       log.warn("webhook rate limited", { job: job.id, name: job.name, retry_after_ms: verdict.retryAfterMs });
-      c.header("retry-after", String(Math.ceil(verdict.retryAfterMs / 1000)));
+      c.header("retry-after", String(retryAfterSeconds(verdict)));
       return c.json(
         {
           error: `too many calls to this webhook: it accepts ${CALLS_PER_MINUTE} a minute`,

@@ -71,6 +71,7 @@
         "@nouride/persona": "workspace:*",
         "@nouride/policy": "workspace:*",
         "@nouride/queue": "workspace:*",
+        "@nouride/rate-limit": "workspace:*",
         "@nouride/runtime": "workspace:*",
         "@nouride/secrets": "workspace:*",
         "@nouride/shared": "workspace:*",
@@ -162,6 +163,10 @@
       "dependencies": {
         "@nouride/shared": "workspace:*",
       },
+    },
+    "packages/rate-limit": {
+      "name": "@nouride/rate-limit",
+      "version": "0.1.0",
     },
     "packages/runtime": {
       "name": "@nouride/runtime",
@@ -563,6 +568,8 @@
     "@nouride/policy": ["@nouride/policy@workspace:packages/policy"],
 
     "@nouride/queue": ["@nouride/queue@workspace:packages/queue"],
+
+    "@nouride/rate-limit": ["@nouride/rate-limit@workspace:packages/rate-limit"],
 
     "@nouride/runtime": ["@nouride/runtime@workspace:packages/runtime"],
 

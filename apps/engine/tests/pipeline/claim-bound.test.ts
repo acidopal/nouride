@@ -26,31 +26,21 @@ describe("the claim table", () => {
 });
 
 /**
- * The rate-limit table keeps a row only for a sender heard from in the last minute.
- *
- * It replaced a pipeline test that sent thirty senders and asserted at most thirty rows — true with the pruning
- * deleted. What prunes is age, so the clock has to move.
+ * The per-sender limit counts a sender on one connection: the same id on another connection is somebody else, and
+ * one sender over the limit holds back nobody but themselves.
  */
-describe("the rate-limit table", () => {
+describe("the per-sender limit", () => {
   afterEach(() => setSystemTime());
 
-  const from = (senderId: string) => ({ ...message("m"), senderId }) as MessageEnvelope;
-
-  test("a sender silent for a minute is dropped the next time anyone speaks", () => {
-    const admission = new Admission({ config: { people: [], security: { rateLimit: { messagesPerMinute: 5 } } } } as unknown as PipelineDeps);
+  test("refuses a sender past it, not another sender, not the same id on another connection, and lets them back", () => {
+    const admission = new Admission({ config: { people: [], security: { rateLimit: { messagesPerMinute: 2 } } } } as unknown as PipelineDeps);
+    const from = (senderId: string, gatewayId = "telegram:nova") => ({ ...message("m"), senderId, gatewayId }) as MessageEnvelope;
     setSystemTime(new Date("2026-10-17T10:00:00Z"));
-    for (let i = 0; i < 30; i += 1) expect(admission.withinRateLimit(from(`sender-${i}`))).toBe(true);
-    expect(admission.rateLimitEntries()).toBe(30);
-
-    // Still inside the minute: every row is live.
-    setSystemTime(new Date("2026-10-17T10:00:59Z"));
-    admission.withinRateLimit(from("sender-0"));
-    expect(admission.rateLimitEntries()).toBe(30);
-
-    setSystemTime(new Date("2026-10-17T10:01:00.500Z"));
-    admission.withinRateLimit(from("latecomer"));
-    // sender-0 spoke at :59, so it is the only one of the thirty still inside the window.
-    expect(admission.rateLimitEntries()).toBe(2);
+    expect([admission.withinRateLimit(from("555")), admission.withinRateLimit(from("555")), admission.withinRateLimit(from("555"))]).toEqual([true, true, false]);
+    expect(admission.withinRateLimit(from("777"))).toBe(true);
+    expect(admission.withinRateLimit(from("555", "discord:nova"))).toBe(true);
+    setSystemTime(new Date("2026-10-17T10:00:30Z"));
+    expect(admission.withinRateLimit(from("555"))).toBe(true);
   });
 });
 

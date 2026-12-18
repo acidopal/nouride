@@ -27,6 +27,7 @@
     "@nouride/persona": "workspace:*",
     "@nouride/policy": "workspace:*",
     "@nouride/queue": "workspace:*",
+    "@nouride/rate-limit": "workspace:*",
     "@nouride/runtime": "workspace:*",
     "@nouride/secrets": "workspace:*",
     "@nouride/shared": "workspace:*",

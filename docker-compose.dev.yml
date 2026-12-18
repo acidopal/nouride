@@ -83,6 +83,7 @@ services:
       - persona_node_modules:/app/packages/persona/node_modules
       - policy_node_modules:/app/packages/policy/node_modules
       - queue_node_modules:/app/packages/queue/node_modules
+      - rate_limit_node_modules:/app/packages/rate-limit/node_modules
       - runtime_node_modules:/app/packages/runtime/node_modules
       - secrets_node_modules:/app/packages/secrets/node_modules
       - shared_node_modules:/app/packages/shared/node_modules
@@ -111,6 +112,7 @@ volumes:
   persona_node_modules:
   policy_node_modules:
   queue_node_modules:
+  rate_limit_node_modules:
   runtime_node_modules:
   secrets_node_modules:
   shared_node_modules:

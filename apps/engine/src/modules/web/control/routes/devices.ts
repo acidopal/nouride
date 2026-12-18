@@ -9,21 +9,20 @@
  */
 
 import type { DeviceTokenView, User } from "@nouride/wire";
-import { createLogger, type RateLimiter } from "@nouride/shared";
+import { createLogger } from "@nouride/shared";
 import { atLeast, sessionCookie } from "@/modules/users/auth.ts";
 import { secureCookies } from "../guard.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { NOT_RUNNING } from "../plain.ts";
+import { signInAddress, tooManySignIns, type signInLimits } from "./auth.ts";
 
 const log = createLogger("control.devices");
 
 /** A label the list can show: the app and the machine, as a person would name them. */
 const LABEL = /^[\p{L}\p{N} ._'()-]{1,60}$/u;
-/** Addressless requests share one bucket rather than bypassing the rule, as the password's do. */
-const NO_ADDRESS = "unknown";
 
-export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, limits: { byAddress: RateLimiter }): void {
+export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, limits: ReturnType<typeof signInLimits>): void {
   control.post("/auth/devices", async (c) => {
     if (!deps.users || !deps.devices) return c.json({ error: "accounts are not enabled on this daemon", plain: NOT_RUNNING }, 501);
     const principal = c.get("principal");
@@ -62,12 +61,11 @@ export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, lim
    */
   control.post("/auth/device", async (c) => {
     if (!deps.users || !deps.devices) return c.json({ error: "accounts are not enabled on this daemon", plain: NOT_RUNNING }, 501);
-    const address = c.env.clientAddress ?? NO_ADDRESS;
-    const verdict = limits.byAddress.check(address);
+    const address = signInAddress(c);
+    const verdict = limits.check({ ip: address });
     if (!verdict.ok) {
       log.warn("device sign-in rate limited", { retry_after_ms: verdict.retryAfterMs });
-      c.header("retry-after", String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))));
-      return c.json({ error: "too many sign-in attempts. Wait a few minutes and try again" }, 429);
+      return tooManySignIns(c, verdict);
     }
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const device = typeof body.token === "string" ? deps.devices.use(body.token, Date.now()) : null;
@@ -77,7 +75,7 @@ export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, lim
       return c.json({ error: "this device's sign-in is not valid any more" }, 401);
     }
 
-    limits.byAddress.refund(address);
+    limits.refund({ ip: address });
     const session = deps.users.startSession(user.id, device.id);
     c.header("set-cookie", sessionCookie(session.token, session.expiresAt, secureCookies(c)));
     deps.audit.record({ action: "login", actor: user.username, details: { device: device.id } });

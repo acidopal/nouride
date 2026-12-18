@@ -22,6 +22,7 @@
 import type { Context, Hono } from "hono";
 import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readFileBytes, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
+import { backoff } from "@nouride/rate-limit";
 import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
 import { guestSources } from "./artifact-guest-sources.ts";
 import { folderSources } from "./control/artifact-policy.ts";
@@ -47,9 +48,8 @@ const CHECKS_WAITING = 8;
 const CHECKS_A_LINK = 2;
 /** What the files being sent to guests may hold in memory together: past it a file answers "busy" until one is sent. */
 const HELD_MOST = 64 * 1024 * 1024;
-/** After a wrong password a link's next check waits, longer each time, up to this: slowed, never locked. */
+/** After a wrong password a link's next check waits, from a quarter second doubling up to this: slowed, never locked. */
 const SLOWEST_MS = 4000;
-const FORGET_MS = 10 * 60 * 1000;
 
 /** What every page here carries, whatever it is. The policy is each answer's own. */
 const PAGE_HEADERS: Record<string, string> = {
@@ -132,7 +132,7 @@ type Checked = "right" | "wrong" | "busy";
  */
 function passwordChecks(how: { now: () => number; verify: (password: string, hash: string) => Promise<boolean>; wait: (ms: number) => Promise<void> }): (row: ShareRow, password: string) => Promise<Checked> {
   const { now, verify, wait } = how;
-  const wrongs = new Map<string, { count: number; at: number }>();
+  const wrongs = backoff({ first: 250, most: SLOWEST_MS, forget: "10m", now });
   const inHand = new Map<string, number>();
   let checking = 0;
   let waiting = 0;
@@ -146,11 +146,8 @@ function passwordChecks(how: { now: () => number; verify: (password: string, has
       checking++;
       try {
         const right = await verify(password, row.passwordHash ?? "");
-        if (right) wrongs.delete(row.id);
-        else {
-          if (wrongs.size >= 5000) wrongs.clear();
-          wrongs.set(row.id, { count: (wrongs.get(row.id)?.count ?? 0) + 1, at: now() });
-        }
+        if (right) wrongs.cleared(row.id);
+        else wrongs.failed(row.id);
         return right ? "right" : "wrong";
       } finally {
         checking--;
@@ -165,10 +162,8 @@ function passwordChecks(how: { now: () => number; verify: (password: string, has
     if (mine >= CHECKS_A_LINK) return "busy";
     inHand.set(row.id, mine + 1);
     try {
-      const before = wrongs.get(row.id);
-      if (before && now() - before.at > FORGET_MS) wrongs.delete(row.id);
-      const earned = wrongs.get(row.id)?.count ?? 0;
-      if (earned > 0) await wait(Math.min(SLOWEST_MS, 250 * 2 ** (earned - 1)));
+      const earned = wrongs.delay(row.id);
+      if (earned > 0) await wait(earned);
       return await verified(row, password);
     } finally {
       const left = (inHand.get(row.id) ?? 1) - 1;
