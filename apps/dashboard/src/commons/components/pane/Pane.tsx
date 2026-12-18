@@ -6,7 +6,8 @@
  * It knows nothing of what it shows. The page that holds it gives it **kinds**, each a component that draws one thing
  * of that kind by its id and hands the pane four things (`PaneFrame`): its title, its pages, the body for the page
  * that is open, and its own buttons. The pane draws the bar they stand in (the title, ‹ 1 / n › through the pages, the
- * kind's buttons, close), and says "Changed by … just now" when what is open was written again.
+ * kind's buttons, close), and says "Changed by … just now" when what is open was written again. And it says what it
+ * has open to its conversation, for the agent to be told with the next message written there (`open.ts`).
  */
 
 import { createContext, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
@@ -16,6 +17,7 @@ import { useWide } from "@/commons/hooks/use-wide";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import { paneValue, type PaneOpen } from "./address";
+import { PlayedAtContext, usePaneReport } from "./open";
 import { PageChat, type ChatFoot } from "./PageChat";
 import { usePageChatState, useUnseen } from "./use-page-chat";
 
@@ -175,10 +177,14 @@ function Full({ pane, title, name, pager, buttons, chat, tag, children }: { pane
  */
 export function Pane({ open, kinds, mode, from, onOpen, onClose }: { open: PaneOpen; kinds: Readonly<Record<string, PaneKind>>; mode: PaneMode; from: string; onOpen: (open: PaneOpen) => void; onClose: () => void }) {
   const Kind = Object.hasOwn(kinds, open.kind) ? kinds[open.kind] : undefined;
+  // Only what it draws: of a kind it does not know, it has nothing open to tell of.
+  const playedAt = usePaneReport(from, Kind ? open : null);
   return (
     <PaneContext.Provider value={{ open, mode, from, onOpen, onClose }}>
       {Kind ? (
-        <Kind key={paneValue(open)} id={open.id} />
+        <PlayedAtContext.Provider value={playedAt}>
+          <Kind key={paneValue(open)} id={open.id} />
+        </PlayedAtContext.Provider>
       ) : (
         <PaneFrame title="Not something this page opens">
           <EmptyState icon={FileQuestion} title="Nothing to show here" description="This address names a kind of thing this dashboard does not open beside a chat." className="py-8" />

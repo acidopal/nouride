@@ -168,6 +168,8 @@ export const chatApi = {
     attachments?: { path: string; mimeType: string; filename: string }[];
     /** The page it is written from, which the agent is then told: the floating chat's, and nothing else sends one. */
     page?: OpenPage;
+    /** What the pane beside the conversation has open as it is written, which the agent is then told (`pane/open.ts`). */
+    open?: { kind: string; id: string; at?: number };
     /** A model and an effort picked for a conversation before its first message, which they come with. */
     model?: string;
     effort?: string;

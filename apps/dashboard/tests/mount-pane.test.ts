@@ -1,8 +1,8 @@
 /**
  * The pane beside a chat (`commons/components/pane`), as a module that knows nothing of what it shows: it draws a kind
  * the page gave it by its id, with the kind's title, pages and buttons in a bar of its own, steps through the pages,
- * closes, says when what is open was written again, and is the whole screen with
- * the way back to the chat below a laptop's width. Its address is `?pane=<kind>:<id>`; the address it replaced opens
+ * closes, says when what is open was written again, says what it has open to its conversation, and is the whole
+ * screen with the way back to the chat below a laptop's width. Its address is `?pane=<kind>:<id>`; the address it replaced opens
  * nothing. And nothing under it imports from the artifact's components: 0.9's kinds join this module, not that one.
  */
 
@@ -24,6 +24,8 @@ interface Held {
   opened: { kind: string; id: string }[];
   closed: number;
   show: (open: { kind: string; id: string }, mode?: "beside" | "full") => void;
+  /** The pane's way to say the second what plays in it is at, as the kind drawn now was handed it. */
+  playedAt: ((second: number | undefined) => void) | null;
 }
 
 /** The pane alone, with one kind of the test's own: three pages, a button, and a change where the test says one. */
@@ -32,7 +34,9 @@ async function withPane(first: { kind: string; id: string }, during: (held: Held
   const { createRoot } = await import("react-dom/client");
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { Pane, PaneFrame } = await import("@/commons/components/pane/Pane");
+  const { PlayedAtContext } = await import("@/commons/components/pane/open");
   const Note = ({ id }: { id: string }) => {
+    held.playedAt = React.useContext(PlayedAtContext);
     return React.createElement(PaneFrame, { title: `Note ${id}`, line: "a note", pages: ["a", "b", "c"], buttons: React.createElement("button", { type: "button", "data-note-button": "" }, "Its own"), changed: changed?.() ?? null, children: React.createElement("p", { "data-note-body": id }, `body of ${id}`) });
   };
   const host = page().createElement("div");
@@ -42,6 +46,7 @@ async function withPane(first: { kind: string; id: string }, during: (held: Held
   const held: Held = {
     opened: [],
     closed: 0,
+    playedAt: null,
     show: (open, mode = "beside") =>
       root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Pane, { open, kinds: { note: Note }, mode, from: "ses_1", onOpen: (next) => held.opened.push(next), onClose: () => (held.closed += 1) }))),
   };
@@ -137,6 +142,81 @@ describe("the pane draws what a kind gives it", () => {
     });
     expect(seen.pane.split(" ")).toContain("h-dvh");
     expect(seen).toMatchObject({ back: "Back to the chat", close: false, closed: 1 });
+  });
+});
+
+describe("what the pane has open is told to its conversation", () => {
+  test("the kind and the id while it is drawn, the page stepped to after it, nothing of a kind it does not draw, and nothing once it is closed", async () => {
+    const { paneOpenIn } = await import("@/commons/components/pane/open");
+    const seen: unknown[] = [paneOpenIn("ses_1")];
+    await withPane({ kind: "note", id: "a" }, async (held) => {
+      await eventually(() => paneOpenIn("ses_1") !== null, 2_000, "what is open told");
+      seen.push({ ...paneOpenIn("ses_1") });
+      held.show({ kind: "note", id: "b" });
+      await eventually(() => paneOpenIn("ses_1")?.id === "b", 2_000, "the page stepped to told");
+      seen.push({ ...paneOpenIn("ses_1") });
+      // Another conversation's pane is not this one's.
+      seen.push(paneOpenIn("ses_9"));
+      held.show({ kind: "browser", id: "x" });
+      await eventually(() => paneOpenIn("ses_1") === null, 2_000, "nothing told of a kind it does not draw");
+      held.show({ kind: "note", id: "c" });
+      await eventually(() => paneOpenIn("ses_1")?.id === "c", 2_000, "told again");
+    });
+    await eventually(() => paneOpenIn("ses_1") === null, 2_000, "taken back as the pane closes");
+    expect(seen).toEqual([null, { kind: "note", id: "a" }, { kind: "note", id: "b" }, null]);
+  });
+
+  test("the second what plays in it is at: a whole one, none where it says none, forgotten on another page, and never said by the page before", async () => {
+    const { paneOpenIn } = await import("@/commons/components/pane/open");
+    const seen: unknown[] = [];
+    await withPane({ kind: "note", id: "a" }, async (held) => {
+      await eventually(() => paneOpenIn("ses_1") !== null && held.playedAt !== null, 2_000, "what is open told");
+      const ofA = held.playedAt!;
+      for (const second of [83.7, undefined, 0, Number.NaN, 12.2, -1]) {
+        ofA(second);
+        seen.push(paneOpenIn("ses_1")?.at ?? null);
+      }
+      ofA(41);
+      held.show({ kind: "note", id: "b" });
+      await eventually(() => paneOpenIn("ses_1")?.id === "b", 2_000, "the next page told");
+      seen.push({ ...paneOpenIn("ses_1") });
+      // What played on the page before says nothing of this one.
+      ofA(99);
+      seen.push({ ...paneOpenIn("ses_1") });
+      await eventually(() => held.playedAt !== ofA, 2_000, "the next page's own way to say it");
+      held.playedAt!(7);
+      seen.push({ ...paneOpenIn("ses_1") });
+    });
+    expect(seen).toEqual([83, null, 0, null, 12, null, { kind: "note", id: "b" }, { kind: "note", id: "b" }, { kind: "note", id: "b", at: 7 }]);
+  });
+
+  test("a pane that closes takes back its own report alone: not the one drawn over it since, and not another conversation's", async () => {
+    const { paneOpenIn, usePaneReport } = await import("@/commons/components/pane/open");
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const Told = ({ from, id }: { from: string; id: string }) => (usePaneReport(from, { kind: "note", id }), null);
+    const drawn = (from: string, id: string) => {
+      const root = createRoot(page().createElement("div"));
+      root.render(React.createElement(Told, { from, id }));
+      return root;
+    };
+    const first = drawn("ses_1", "a");
+    await eventually(() => paneOpenIn("ses_1")?.id === "a", 2_000, "the first told");
+    const over = drawn("ses_1", "b");
+    const other = drawn("ses_9", "z");
+    await eventually(() => paneOpenIn("ses_1")?.id === "b" && paneOpenIn("ses_9") !== null, 2_000, "the one over it, and another conversation's");
+    const seen: unknown[] = [];
+    try {
+      first.unmount();
+      // The second root's effects have run by now; the first one's are taken back in the same pass as its unmount.
+      await eventually(() => paneOpenIn("ses_1")?.id !== "a", 2_000, "the first gone");
+      seen.push({ ...paneOpenIn("ses_1") }, { ...paneOpenIn("ses_9") });
+    } finally {
+      over.unmount();
+      other.unmount();
+    }
+    await eventually(() => paneOpenIn("ses_1") === null && paneOpenIn("ses_9") === null, 2_000, "each taken back");
+    expect(seen).toEqual([{ kind: "note", id: "b" }, { kind: "note", id: "z" }]);
   });
 });
 

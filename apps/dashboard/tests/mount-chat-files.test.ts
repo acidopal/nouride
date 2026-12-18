@@ -3,12 +3,13 @@
  * file the dashboard can draw, sent by the agent or attached by the person, has Open on the Chats page and is shown
  * there as what it is, under a bar with its name, what it is, its size, who sent it and when, Download and Open in a
  * tab. The files of one message page together, a file sent again under its name is followed, and a file the dashboard
- * cannot draw is a row that downloads it. Where there is no pane, each opens as it did.
+ * cannot draw is a row that downloads it. Where there is no pane, each opens as it did. And a message written while
+ * one is open says which, with the second a video or a sound is at, for the agent to be told.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatChoices, ChatTurn, TurnAttachment } from "@nouride/wire";
-import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, type as typeIn, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -242,6 +243,86 @@ describe("on a phone", () => {
       seen.closed = app.location();
     });
     expect(seen).toEqual({ pane: "full", back: true, conversation: false, frame: false, open: "/api/control/sessions/ses_1/turns/turn_p1/files/2", keep: "paper.pdf", at: "2 / 4", closed: "/chat/ses_1" });
+  });
+});
+
+describe("a message written with a file open says which", () => {
+  const SENT_OK = { "/chat/send": ok({ sessionId: "ses_1", chatId: "web-1", messageId: "msg_9", agentId: "nouva", text: "x" }) };
+  const sends = (record: { posts: { path: string; body: unknown }[] }) => record.posts.filter((post) => post.path === "/chat/send").map((post) => post.body as Record<string, unknown>);
+  /** What plays says where it is, as a browser's player does: by one of its own events. */
+  const playedTo = (player: HTMLMediaElement, second: number, event: string) => {
+    Object.defineProperty(player, "currentTime", { configurable: true, value: second });
+    player.dispatchEvent(new (dom.window as unknown as { Event: typeof Event }).Event(event) as never);
+  };
+
+  test("the file, and the second a video stands at whichever way it got there; with the pane closed, nothing", async () => {
+    answer(served([turnOf("turn_o1", NOW - 60_000, SENT("turn_o1"))], bytesOf("turn_o1", 6, "mp4!", "video/mp4")));
+    const { paneOpenIn } = await import("@/commons/components/pane/open");
+    const record = recordPosts(SENT_OK);
+    const seconds: unknown[] = [];
+    try {
+      await renderPage("/chat/ses_1?pane=file:turn_o1/6", async (host, app) => {
+        await eventually(() => one("[data-file-pane] video") !== null && paneOpenIn("ses_1") !== null, 4_000, "the video beside the chat");
+        const say = async (words: string) => {
+          const before = sends(record).length;
+          typeIn(host.querySelector("textarea") as HTMLTextAreaElement, words);
+          await eventually(() => (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement | null)?.disabled === false, 2_000, "send enabled");
+          (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement).click();
+          await eventually(() => sends(record).length === before + 1, 3_000, "sent");
+        };
+        const player = one("[data-file-pane] video") as unknown as HTMLMediaElement;
+        seconds.push(paneOpenIn("ses_1")!.at ?? null);
+        for (const [event, second] of [["loadedmetadata", 0], ["timeupdate", 12.9], ["seeked", 65.2], ["pause", 83.7]] as const) {
+          playedTo(player, second, event);
+          seconds.push(paneOpenIn("ses_1")!.at ?? null);
+        }
+        await say("yang lagi gw buka ini apa?");
+        one("[data-pane-bar] [data-close]")!.click();
+        await eventually(() => app.search().pane === undefined && one("[data-pane]") === null, 2_000, "the pane closed");
+        await say("dan sekarang?");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seconds).toEqual([null, 0, 12, 65, 83]);
+    expect(sends(record)).toEqual([
+      { text: "yang lagi gw buka ini apa?", sessionId: "ses_1", open: { kind: "file", id: "turn_o1/6", at: 83 } },
+      { text: "dan sekarang?", sessionId: "ses_1" },
+    ]);
+  });
+
+  test("a sound says its second too; the file stepped to from it starts with none", async () => {
+    answer(served([turnOf("turn_o2", NOW - 60_000, SENT("turn_o2"))], { ...bytesOf("turn_o2", 4, "mp3", "audio/mpeg"), ...bytesOf("turn_o2", 3, "# Catatan\n", "text/markdown") }));
+    const { paneOpenIn } = await import("@/commons/components/pane/open");
+    const seen: unknown[] = [];
+    await renderPage("/chat/ses_1?pane=file:turn_o2/4", async () => {
+      await eventually(() => one("[data-file-pane] audio") !== null && paneOpenIn("ses_1") !== null, 4_000, "the sound beside the chat");
+      playedTo(one("[data-file-pane] audio") as unknown as HTMLMediaElement, 7.4, "timeupdate");
+      seen.push({ ...paneOpenIn("ses_1") });
+      one("[data-pane-prev]")!.click();
+      await eventually(() => one("[data-file-pane] h1") !== null && paneOpenIn("ses_1")?.id === "turn_o2/3", 4_000, "the note before it");
+      seen.push({ ...paneOpenIn("ses_1") });
+    });
+    expect(seen).toEqual([{ kind: "file", id: "turn_o2/4", at: 7 }, { kind: "file", id: "turn_o2/3" }]);
+  });
+
+  test("on a phone, the chat over the file sends it with the message", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer(served([turnOf("turn_o3", NOW - 60_000, SENT("turn_o3"))], bytesOf("turn_o3", 6, "mp4!", "video/mp4")));
+    const record = recordPosts(SENT_OK);
+    try {
+      await renderPage("/chat/ses_1?pane=file:turn_o3/6", async () => {
+        await eventually(() => one('[data-pane="full"] video') !== null && one("[data-page-chat-field] input") !== null, 4_000, "the video, and the chat's field over it");
+        playedTo(one('[data-pane="full"] video') as unknown as HTMLMediaElement, 42, "pause");
+        typeIn(one("[data-page-chat-field] input") as HTMLInputElement, "ini apa?");
+        await eventually(() => (one('[data-page-chat-field] button[aria-label="Send"]') as HTMLButtonElement).disabled === false, 2_000, "send enabled");
+        one('[data-page-chat-field] button[aria-label="Send"]')!.click();
+        await eventually(() => sends(record).length === 1, 3_000, "sent");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(sends(record)[0]).toMatchObject({ text: "ini apa?", sessionId: "ses_1", open: { kind: "file", id: "turn_o3/6", at: 42 } });
   });
 });
 

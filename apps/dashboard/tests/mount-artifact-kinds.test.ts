@@ -2,7 +2,8 @@
  * An artifact's page that is not HTML (`ArtifactShown`): a markdown note, a PDF, a picture, a video and a sound each
  * open beside the chat and full screen as what the daemon says they are, with that kind's buttons and no other's, the
  * bar stepping through the pages of their artifact. A markdown page's own text is edited and saved, and asked about as
- * a whole; a browser with no PDF reader of its own is offered the file to open and to keep.
+ * a whole; a browser with no PDF reader of its own is offered the file to open and to keep. A message written beside
+ * a page says which page is open, and the second a video or a sound is at.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -256,6 +257,43 @@ describe("a PDF, a picture, a video and a sound", () => {
     expect(seen.second).not.toBe(seen.first);
     expect(seen.second).toMatch(/^\/artifact\/[0-9a-f]{64}\/chart\.png$/);
     expect(seen).toMatchObject({ line: "Changed by Nouva just now", mark: "changed" });
+  });
+});
+
+describe("a message written with a page open beside the chat says which", () => {
+  const SENT_OK = { "/chat/send": ok({ sessionId: "ses_1", chatId: "web-1", messageId: "msg_9", agentId: "nouva", text: "x" }) };
+  const sends = (record: { posts: { path: string; body: unknown }[] }) => record.posts.filter((post) => post.path === "/chat/send").map((post) => post.body as Record<string, unknown>);
+  const say = async (host: HTMLElement, record: { posts: { path: string; body: unknown }[] }, words: string) => {
+    const before = sends(record).length;
+    type(host.querySelector('[role="region"][aria-label="Conversation"] textarea') as HTMLTextAreaElement, words);
+    await eventually(() => (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement | null)?.disabled === false, 2_000, "send enabled");
+    (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement).click();
+    await eventually(() => sends(record).length === before + 1, 3_000, "sent");
+  };
+
+  test("the page by its agent and its path; a video with the second it stands at", async () => {
+    const record = recordPosts(SENT_OK);
+    try {
+      answer(NOTE_OPEN);
+      await renderPage(beside(NOTE), async (host) => {
+        await eventually(() => one('[data-artifact-words="markdown"] h1') !== null, 3_000, "the note");
+        await say(host, record, "rapikan ini");
+      });
+      answer({ ...REST, "/artifacts/about": about("video") });
+      await renderPage(beside("artifacts/exam/clip.mp4"), async (host) => {
+        await eventually(() => one('[data-artifact-shown="video"] video') !== null, 3_000, "the video");
+        const player = one('[data-artifact-shown="video"] video') as unknown as HTMLMediaElement;
+        Object.defineProperty(player, "currentTime", { configurable: true, value: 42.5 });
+        player.dispatchEvent(new (dom.window as unknown as { Event: typeof Event }).Event("pause") as never);
+        await say(host, record, "yang lagi gw buka ini apa?");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(sends(record)).toEqual([
+      { text: "rapikan ini", sessionId: "ses_1", open: { kind: "artifact", id: `nouva/${NOTE}` } },
+      { text: "yang lagi gw buka ini apa?", sessionId: "ses_1", open: { kind: "artifact", id: "nouva/artifacts/exam/clip.mp4", at: 42 } },
+    ]);
   });
 });
 
