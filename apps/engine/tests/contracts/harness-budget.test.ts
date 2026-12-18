@@ -82,7 +82,10 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * (30,605, 69 more than the register): a rule of the harness's spoke over every agent's own voice. 30,712 with a
  * document and a report named among what is a page for a person, a related ask continuing the artifact there is, and
  * the `artifacts` skill named beside its kind's (30,614 on this bench, 92 more): asked for an invoice an agent typeset
- * a PDF, and one subject ended as three artifacts.
+ * a PDF, and one subject ended as three artifacts. Still 30,712 with what a page of an artifact may be beside HTML
+ * (30,686 on this bench, 72 more, inside the ceiling): told only of `index.html`, an agent sent a paper's PDF as a loose
+ * file beside its summary page. Where a file sent on the dashboard opens is said on the dashboard alone, whose line is
+ * shorter than the chat app's this bench measures.
  */
 const HARNESS = 30_712;
 /**
@@ -97,9 +100,10 @@ const HARNESS = 30_712;
  * 7,590 with SOUL.md and the person's notes in its place (7,575, 69 more). 7,610 with which pictures go to a chat app
  * named as the page's skill's to say, as the whole harness says it (7,598, 23 more): a diagram one, a mockup two.
  * 7,711 with a document and a report, a related ask and the `artifacts` skill in that line, as the whole harness has
- * them (7,693 on this bench, 101 more).
+ * them (7,693 on this bench, 101 more). 7,770 with what a page of an artifact may be beside HTML, in the whole
+ * harness's words (7,765, 72 more).
  */
-const HARNESS_COMPACT = 7_711;
+const HARNESS_COMPACT = 7_770;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry

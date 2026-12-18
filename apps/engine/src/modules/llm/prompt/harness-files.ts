@@ -8,7 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
-import { FOLDER_ASK, pageShown, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
+import { FOLDER_ASK, PAGE_OF_ANY_KIND, pageShown, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -56,11 +56,13 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             // A document and a report too: asked for an invoice, an agent typeset a PDF, with nothing on the dashboard
             // to open and no word of it a person could correct. A related ask continues the artifact there is: one
             // subject ended as three artifacts where one with three pages was meant. The rules are the `artifacts`
-            // skill's, named here so they are read whichever skill its kind has, or has switched off.
+            // skill's, named here so they are read whichever skill its kind has, or has switched off. What a page may be
+            // beside HTML, and where a file sent on the dashboard opens, are said in the words a coding CLI is given
+            // (`PAGE_OF_ANY_KIND`, `SENT_FILE_OPENS`).
             `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a`,
             `  report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\``,
-            `  skill and its kind's where you have them. A related ask continues that artifact. Ask`,
-            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"))}`,
+            `  skill and its kind's where you have them. ${PAGE_OF_ANY_KIND} A related ask continues that artifact. Ask`,
+            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send_file"))}`,
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",

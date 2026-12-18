@@ -17,7 +17,7 @@ import { variableOf } from "@/modules/tools/exec-secrets.ts";
 import { asCalled } from "@/modules/tools/fold.ts";
 import { approvalLines } from "./harness-tools.ts";
 import { NO_DECOMPILING } from "./harness-reach.ts";
-import { FOLDER_ASK, pageShown, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "./harness-limits.ts";
+import { FOLDER_ASK, PAGE_OF_ANY_KIND, pageShown, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 
 /** Where an agent's files are, and what is outside them. */
@@ -34,7 +34,7 @@ function files({ ctx, toolNames }: HarnessView): string[] {
     // A relative `artifacts/...` lands in the shared folder, which is no agent's: the page had no card and no page. In
     // a chat app no card is drawn: its pictures and link go with it, the link the daemon's where the agent can make none.
     // A document and a report are artifacts too, and a related ask continues the one there is (`harness-files.ts` says why).
-    ...(privateDir ? [`- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\` skill and its kind's where you have them. A related ask continues that artifact. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"))}`] : []),
+    ...(privateDir ? [`- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\` skill and its kind's where you have them. ${PAGE_OF_ANY_KIND} A related ask continues that artifact. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send_file"))}`] : []),
     ...(extra.length > 0 ? [`- You may also read and write under: ${extra.join(", ")}. Use an absolute path for those.`] : []),
     ...(workspace.readOnly?.length ? [`- You may read, and never write, under: ${workspace.readOnly.join(", ")}.`] : []),
     "- Anything outside those directories is refused, however the path is spelled. Look for a file here before you reach for another machine.",
