@@ -149,7 +149,7 @@ describe("its address", () => {
   });
 
   test("opens the kind it names beside the conversation; the address it replaced opens nothing", async () => {
-    answer({ "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa" }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+    answer({ "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
     const seen = { pane: "", region: false, old: true };
     await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {
       await eventually(() => one('[data-pane="beside"] iframe') !== null, 3_000, "the pane beside the chat");
@@ -164,7 +164,7 @@ describe("its address", () => {
   });
 
   test("on a phone the pane is the whole screen: an artifact named there is its own full screen, back to the chat", async () => {
-    answer({ "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa" }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+    answer({ "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     const seen = { view: "", back: "", conversation: true };
     await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {

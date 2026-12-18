@@ -25,6 +25,18 @@ describe("the `artifacts` skill is the one home of the rules", () => {
       "`lib/` for libraries and `data/` for data files",
       "**A page is a whole HTML file**, written with your `write` tool.",
     ],
+    "a page of another kind": [
+      "**HTML is first**: a design, a report, slides, a small app are HTML pages.",
+      "**a PDF** to hand in, print or send on, **a markdown file** for a long note, **a picture, a video or a sound** you made, **a CSV or TSV**, shown as a table.",
+      "**It is a page where it lies directly in `artifacts/<name>/`**",
+      // A logo beside the page it is drawn on would be a page of its own, and a card of its own.
+      "What an HTML page loads stays in `assets/`, `lib/` and `data/`, and a picture, a video or a sound directly beside an HTML page is that page's own: neither is a page.",
+      "**The first page** is `index.html`, else `index.md`, else the file written first.",
+      "an exam paper is its outline `index.html`, its summary `ringkas.html` and the paper `soal.pdf`, never three",
+      "**Word, Excel and PowerPoint files are not drawn**: make the PDF the page.",
+      "**A markdown page is edited by hand as text**: its line in `changes.jsonl` holds the lines before and after.",
+      "A PDF meant to be sent on is also sent there with `send_file`.",
+    ],
     "a related ask continues the artifact": [
       "**A request on the subject of the conversation's active artifact, or of one this conversation made, continues that artifact**: it changes a page of it, or adds a page to it (`share.html` beside `index.html`, each linked from the other).",
       "**A new artifact is for another subject.** In doubt, continue the active one.",
@@ -115,8 +127,9 @@ describe("the `artifacts` skill is the one home of the rules", () => {
     expect(words).not.toMatch(/\bmockups?\b/i);
     expect(words).not.toMatch(/\bscreens?\b/i);
     // Raised from 9,000 for the rule that labels what a person may point at: Edit names an element by it; from 9,400
-    // for the rule that an artifact works, which most of them did not.
-    expect(source.length).toBeLessThan(10_000);
+    // for the rule that an artifact works, which most of them did not; from 10,000 for the kinds a page may be besides
+    // HTML, each with where it lies to be one.
+    expect(source.length).toBeLessThan(11_200);
   });
 });
 

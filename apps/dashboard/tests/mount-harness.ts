@@ -295,6 +295,14 @@ function viewAddress(init: RequestInit): { src: string } {
   views += 1;
   return { src: `/artifact/${views.toString(16).padStart(64, "0")}/${path.slice(path.lastIndexOf("/") + 1)}` };
 }
+/**
+ * Hand-written: what the daemon tells of a page no test answered for (`GET /artifacts/about`): an HTML page with no
+ * title, alone in its artifact. What the page is drawn as is the daemon's to say, so a page is not drawn without it.
+ */
+function aboutPage(query: URLSearchParams): unknown {
+  const path = query.get("path") ?? "";
+  return { ok: true, title: null, kind: "html", bytes: 0, pages: [{ path, kind: "html" }], sha256: "", picture: null };
+}
 /** What a page asked Preview's frame address with, oldest first, from the POSTs a test recorded. */
 export const viewsAsked = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body as { agent: string; path: string; channel: string });
 
@@ -432,6 +440,7 @@ function install(): void {
       );
     }
     if (bare === "/artifacts/view") return Promise.resolve(new Response(JSON.stringify(viewAddress(init as RequestInit)), { status: 200, headers: { "content-type": "application/json" } }));
+    if (bare === "/artifacts/about") return Promise.resolve(new Response(JSON.stringify(aboutPage(query)), { status: 200, headers: { "content-type": "application/json" } }));
     const absent = NOT_THERE[bare];
     if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
     const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);

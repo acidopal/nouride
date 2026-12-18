@@ -1,6 +1,6 @@
 /**
  * The bytes of a page open in `ArtifactView`: its title and hash (`/artifacts/about`, read every few seconds, in Edit
- * too), the ids given first for whoever may edit, and which version of the page the frame shows, counted up when the
+ * too), the ids given first for whoever may edit an HTML page's elements, and which version of the page is shown, counted up when the
  * file changes, with when, so a change asked for in the chat or from the page is seen without a reload. The person's
  * own Save changes the file too: its hash is told here (`took`) and is no change of the agent's.
  */
@@ -12,7 +12,7 @@ import { api } from "@/commons/lib/api";
 /** How often an open page asks whether its file changed. */
 export const CHANGED_MS = 3_000;
 
-export function usePageVersion({ agentId, path, writer, signingIn, saving, onError }: { agentId: string; path: string; writer: boolean; signingIn: boolean; saving: boolean; onError: (err: unknown) => void }) {
+export function usePageVersion({ agentId, path, giveIds, signingIn, saving, onError }: { agentId: string; path: string; /** An HTML page open to someone who may edit it. */ giveIds: boolean; signingIn: boolean; saving: boolean; onError: (err: unknown) => void }) {
   const [ready, setReady] = useState(false);
   const about = useQuery({ queryKey: ["artifact-about", agentId, path], queryFn: () => api.artifactAbout(agentId, path), retry: false, refetchInterval: CHANGED_MS });
   const seen = useRef<string | null>(null);
@@ -46,7 +46,7 @@ export function usePageVersion({ agentId, path, writer, signingIn, saving, onErr
     if (signingIn) return;
     let gone = false;
     const begin = async () => {
-      if (writer) await api.artifactIds({ agent: agentId, path }).catch(onError);
+      if (giveIds) await api.artifactIds({ agent: agentId, path }).catch(onError);
       const now = await about.refetch();
       if (gone) return;
       seen.current = now.data?.sha256 ?? null;
@@ -57,7 +57,7 @@ export function usePageVersion({ agentId, path, writer, signingIn, saving, onErr
       gone = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `about` and `onError` are new each render, the same query and setter
-  }, [agentId, path, writer, signingIn]);
+  }, [agentId, path, giveIds, signingIn]);
 
   return { about: about.data, ready, version, changedAt, took };
 }

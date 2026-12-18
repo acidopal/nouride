@@ -16,7 +16,7 @@ useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
-const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] };
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
 /** The page, its conversation at rest: no turn at work. */

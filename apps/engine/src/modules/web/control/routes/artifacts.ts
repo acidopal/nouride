@@ -55,7 +55,7 @@ type Placed = Extract<ArtifactPlace, { ok: true }>;
 
 /** One save at a time per file: the read, the splice and the write of one are not mixed with another's. */
 const saving = new Map<string, Promise<unknown>>();
-async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
+export async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
   const before = saving.get(key) ?? Promise.resolve();
   const mine = before.then(work, work);
   saving.set(key, mine);
@@ -108,7 +108,7 @@ export async function pictureOf(place: Placed): Promise<Uint8Array | null> {
 }
 
 /** A file of the agent's, replaced as the agent if it is still the one read (`ifSha256`), or made where there was none. */
-async function writeAsAgent(place: Placed, path: string, bytes: Uint8Array, readSha: string | null): Promise<"written" | "changed" | "failed"> {
+export async function writeAsAgent(place: Placed, path: string, bytes: Uint8Array, readSha: string | null): Promise<"written" | "changed" | "failed"> {
   const parts = path.split("/");
   const mode = (statFile(`${place.under}/${path}`)?.mode ?? 0o644) & 0o777;
   const written = await writeUnder(

@@ -26,8 +26,8 @@ export function artifactOfId(id: string): ArtifactAt | null {
   return at > 0 && at < id.length - 1 ? { agentId: id.slice(0, at), path: id.slice(at + 1) } : null;
 }
 
-/** A page's name where it has no title of its own: its folder under `artifacts/`, or its file. */
+/** A page's name where it has no title of its own: its folder for a folder's index, of whatever kind, or its file. */
 export function folderName(path: string): string {
   const parts = path.split("/");
-  return parts.at(-1) === "index.html" && parts.length > 1 ? parts.at(-2)! : parts.at(-1)!;
+  return /^index\.[^.]+$/.test(parts.at(-1)!) && parts.length > 1 ? parts.at(-2)! : parts.at(-1)!;
 }

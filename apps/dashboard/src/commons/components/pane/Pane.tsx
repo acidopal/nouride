@@ -62,7 +62,7 @@ const PANE_ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border bo
 const PANE_PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 
 /** ‹ 1 / n ›: a step to the page before and the one after, where what is open has more than one. */
-function PanePager({ pages, at, onAt }: { pages: readonly string[]; at: string; onAt: (page: string) => void }) {
+export function PanePager({ pages, at, onAt }: { pages: readonly string[]; at: string; onAt: (page: string) => void }) {
   const index = pages.indexOf(at);
   if (pages.length < 2 || index < 0) return null;
   const step = (to: number, label: string, Icon: typeof ChevronLeft, data: "data-pane-prev" | "data-pane-next") => (

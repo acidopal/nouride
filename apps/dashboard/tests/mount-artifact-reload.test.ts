@@ -13,7 +13,7 @@ beforeEach(() => dom.localStorage.clear());
 
 const ok = (body: unknown) => ({ status: 200, body });
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
-const AT_REST = { "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa" }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
+const AT_REST = { "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
 const ANSWERS = { "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: "/api/control/preview/artifact/edit?agent=nouva&n=1" }) };
 
 const frame = () => dom.document.querySelector("[data-artifact-frame]") as unknown as HTMLIFrameElement | null;

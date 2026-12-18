@@ -52,7 +52,7 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
 
 test("while the ids are being given, no address is asked and nothing is framed: the page loads with its ids", async () => {
   // Preview's markup is what Edit opens on, so a page framed before its ids were written would be edited without them.
-  answer({ "/artifacts/ids": { status: 200, body: {}, hold: true }, "/artifacts/about": ok({ title: "Shop front", sha256: "aaa", agent: "nova", path: "artifacts/shop/index.html" }) });
+  answer({ "/artifacts/ids": { status: 200, body: {}, hold: true }, "/artifacts/about": ok({ title: "Shop front", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/shop/index.html", kind: "html" }], agent: "nova", path: "artifacts/shop/index.html" }) });
   const record = recordPosts();
   const seen = { asked: [] as string[], framed: true };
   await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {

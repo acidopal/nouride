@@ -167,6 +167,26 @@ export interface ArtifactSaved {
   plain: string;
 }
 
+/**
+ * `GET /artifacts/text`: a markdown page's or a table's own text, stored credentials hidden (`masked` where one was),
+ * and the hash of its bytes, which a save names as what its person read.
+ */
+export interface ArtifactText {
+  ok: true;
+  text: string;
+  sha256: string;
+  masked: boolean;
+}
+
+/** `POST /artifacts/text`: a markdown page's text saved, and whether the changed lines reached `changes.jsonl`. */
+export interface ArtifactTextSaved {
+  ok: true;
+  sha256: string;
+  logged: boolean;
+  note: string;
+  plain: string;
+}
+
 /** `GET /artifacts/check`: what the engine's check found in an artifact. Findings, never a refusal. */
 export interface ArtifactChecked {
   ok: true;

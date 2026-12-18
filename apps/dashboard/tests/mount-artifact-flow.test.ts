@@ -23,7 +23,7 @@ const wrote = (name: string, page = PAGE): TurnStep[] => [
   { seq: 2, at: 1_100, kind: "tool_done", text: `${name} ok`, ms: 100, callId: "c1", name, error: false, outcome: "ok", page },
 ];
 const made = (steps: TurnStep[]): ChatTurn => ({ ...transcript.turns[0]!, id: "turn_made", prompt: "bikin landing page pempek", reply: "Udah jadi.", steps, endedAt: Date.now() - 60_000 });
-const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] };
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 
 // The harness's window is happy-dom's: its elements are the page's, under the DOM's own types.

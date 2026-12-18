@@ -46,6 +46,20 @@ the dashboard, uses it there (its buttons, its links, its flow), corrects it the
 - **Only what the pages use is in the folder.** What a script draws to check a page goes to an `--out` outside
   `artifacts/`: the folder is what a share copies.
 
+## A page of another kind
+
+**HTML is first**: a design, a report, slides, a small app are HTML pages. A file of another kind is a page of the
+artifact too, where that is what the person needs: **a PDF** to hand in, print or send on, **a markdown file** for a
+long note, **a picture, a video or a sound** you made, **a CSV or TSV**, shown as a table.
+
+- **It is a page where it lies directly in `artifacts/<name>/`**: `artifacts/ujian/soal.pdf`. The person steps to it
+  from the first page, shares it and downloads it. What an HTML page loads stays in `assets/`, `lib/` and `data/`, and
+  a picture, a video or a sound directly beside an HTML page is that page's own: neither is a page.
+- **The first page** is `index.html`, else `index.md`, else the file written first. One subject is one artifact: an
+  exam paper is its outline `index.html`, its summary `ringkas.html` and the paper `soal.pdf`, never three.
+- **Word, Excel and PowerPoint files are not drawn**: make the PDF the page.
+- **A markdown page is edited by hand as text**: its line in `changes.jsonl` holds the lines before and after.
+
 ## A related ask continues the artifact
 
 **A request on the subject of the conversation's active artifact, or of one this conversation made, continues that
@@ -115,7 +129,8 @@ with none keeps the card's mark.
 **In a chat app**, where no card is drawn and none is to be named, send its pictures as the skill for its kind says,
 and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints it. Never
 write a dashboard address yourself. Where the dashboard has no public address it says so and prints the page's path:
-tell the person where it is. Without the `nouride` tool, say the page is on the dashboard, in your chat there.
+tell the person where it is. Without the `nouride` tool, say the page is on the dashboard, in your chat there. A PDF
+meant to be sent on is also sent there with `send_file`.
 
 **Shared with someone outside** is the person's own press of **Share** on the artifact's page: a link at Nouride's
 own address, with an end date and an optional password. You make no link and start no server for it. Only when they

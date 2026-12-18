@@ -20,7 +20,7 @@ afterEach(() => dom.happyDOM.setViewport({ width: 1024, height: 768 }));
 const ok = (body: unknown) => ({ status: 200, body });
 const PLACE_KEY = "nouride-floating-chat-place";
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
-const PAGE = { ...AT_REST, "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa" }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }) };
+const PAGE = { ...AT_REST, "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }) };
 const WIDE = 1440;
 
 const pageChat = () => dom.document.querySelector("[data-page-chat]") as unknown as HTMLElement | null;

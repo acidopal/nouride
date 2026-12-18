@@ -19,7 +19,7 @@ const MENU_OTHER = "artifacts/menu/about.html";
 const DECK_PAGE = "artifacts/deck/slides.html";
 const choices = [{ path: DECK_PAGE, name: "deck" }, { path: MENU_PAGE, name: "menu" }];
 const pointed = (path: string | null): ActiveArtifact => ({ path, name: path ? path.split("/")[1]! : null, page: path ? `/dashboard/artifacts/nouva/${path}` : null, choices });
-const ABOUT = { ok: true, title: "Menu Mie Ayam Pak Kumis", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Menu Mie Ayam Pak Kumis", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/menu/index.html", kind: "html" }] };
 
 const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
 const live = WIRE["/sessions/ses_1/live"] as Record<string, unknown>;
