@@ -118,9 +118,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const roomQuery = useQuery({ queryKey: ["rooms", roomChatId], queryFn: () => api.room(roomChatId!), enabled: Boolean(roomChatId) });
   const room = roomQuery.data?.room ?? null;
 
-  const orchestrator = chat.orchestrator;
   /** The orchestrator first, as every list of agents has it: the one a new chat opens with when none is named. */
-  const agents = orchestratorFirst(chat.agents, orchestrator);
+  const agents = orchestratorFirst(chat.agents, chat.orchestrator);
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
@@ -148,11 +147,14 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    * the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
    */
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  const selectedAgent = sessionAgent || chosenAgent || orchestrator || agents[0]?.id || "";
+  // Named by its address and still on its way: whose it is, is not known yet, and no agent stands in for it. The
+  // first agent did, so another agent's conversation was headed by the wrong name and asked for the wrong limits.
+  const unknown = Boolean(sessionId) && !sessionAgent && conversation.loading;
+  const selectedAgent = unknown ? "" : sessionAgent || chosenAgent || chat.orchestrator || agents[0]?.id || "";
   // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
   // its id and not as the first agent of the list, which it never was with.
   const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
-  const currentAgent = gone ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
+  const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
   const looks = chat.looks;
 
   const writable = conversation.session?.writable ?? true;
@@ -258,7 +260,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const doing = currentAgent ? doingNow(currentAgent) : undefined;
   const now: ConversationNow = {
     agentId: selectedAgent,
-    agentName: currentAgent?.displayName || selectedAgent || "Agent",
+    agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
     look: looks.get(selectedAgent),
     status: gone ? { words: "Deleted", tone: "muted" } : working ? { words: working, ...(helpers > 0 ? { more: " in the background" } : {}), tone: "working" } : { words: doing?.words ?? "", tone: doing?.tone ?? "muted" },
     room,
