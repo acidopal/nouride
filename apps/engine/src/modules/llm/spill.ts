@@ -31,7 +31,7 @@
  * this one caps what enters, that one moves out what is still there later.
  */
 
-import { agentReadableMode, ensureDir, fileExistsSync, join, listDir, removePath, setFileMode, sha256Text, statFile, writeBytesSync, writeTextFileAtomic } from "@nouride/runtime";
+import { agentReadableMode, createHash, ensureDir, fileExistsSync, join, listDir, realPath, removePath, setFileMode, sha256File, sha256Text, statFile, writeBytesSync, writeFileAtomic, writeTextFileAtomic } from "@nouride/runtime";
 import { createLogger, rootSessionOf, type ChatMessage, type SpooledOutput } from "@nouride/shared";
 import type { KeepCleared, KeptToolOutput } from "./context.ts";
 
@@ -216,6 +216,35 @@ export class ToolOutputSpill {
       log.warn("could not keep a cleared tool result, so it is dropped from the context with nothing kept", {
         session_id: scope.sessionId,
         call_id: scope.callId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * Keep the bytes of a picture the agent opened, as they were when it was shown them.
+   *
+   * A conversation held the picture's path and every request read that path again, so a file written again under the
+   * same name (a script's one screenshot) put a picture the model never saw where it had reasoned about another, and
+   * changed the bytes of every request from that message on. A cleared result's sibling: the same folder, mode and
+   * retention, one file per picture named by the sha256 of its bytes, so the same picture opened twice is written
+   * once. Whole or not at all (a rename), and written again where the file under that name no longer hashes to it.
+   * Null for an agent nothing is kept of, and where the write failed: the picture is then not shown, and says so.
+   * An agent nothing is kept of is one open to everyone, which holds no tool that opens a picture this way: neither
+   * `read` nor a server's tool is among the four it has (`OPEN_AGENT_TOOLS`).
+   */
+  async keepPicture(scope: SpillScope, bytes: Uint8Array, extension: string): Promise<{ path: string; sha256: string } | null> {
+    if (this.keepsNothingFor(scope.agentId)) return null;
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    try {
+      const path = join(this.rootFor(scope), `picture-${sha256}.${safeSegment(extension)}`);
+      if (sha256File(path) !== sha256) await writeFileAtomic(path, bytes, { mode: agentReadableMode() });
+      // As the kernel has it: a request opens the copy as exactly this file (`openExactly`).
+      return { path: realPath(path), sha256 };
+    } catch (error) {
+      log.warn("could not keep a picture an agent opened, so it is not shown", {
+        session_id: scope.sessionId,
         error: error instanceof Error ? error.message : String(error),
       });
       return null;

@@ -249,14 +249,17 @@ test("the close button closes the panel it heads", async () => {
   expect(outlined).toEqual(["closed"]);
 });
 
-test("a phone: the panel is a block under the page that scrolls inside itself, every target a finger's size, nothing to scroll the page sideways", async () => {
+test("a phone: the panel is the phone's one sheet, every target a finger's size, nothing to scroll the page sideways", async () => {
   dom.happyDOM.setViewport({ width: 390, height: 844 });
   answer({ [SOURCES]: ok(GOOD), [ROWS]: ok(FIRST_ROWS) });
-  const seen = { side: "", close: "", tabs: "", rows: [] as string[], table: "", opened: false };
+  const seen = { sheet: false, title: "", close: "", body: "", tabs: "", rows: [] as string[], table: "" };
   await panel([], async () => {
     await eventually(() => one("[data-source-calculation]") !== null, 3_000, "the panel");
-    seen.side = one("[data-artifact-side]")!.className;
-    seen.close = one("[data-artifact-side-close]")!.className;
+    const sheet = one("[data-artifact-side]")!.closest("[data-sheet]");
+    seen.sheet = sheet !== null;
+    seen.title = sheet?.querySelector("h2")?.textContent ?? "";
+    seen.close = sheet?.querySelector('[aria-label="Close Sources"]:not([data-sheet-shade])')?.className ?? "";
+    seen.body = one("[data-artifact-side]")!.className;
     seen.tabs = all('[role="tab"]').map((element) => element.className).join(" ");
     seen.rows = all("[data-source-calculation] button").map((element) => element.className);
     tab("Files").click();
@@ -265,12 +268,12 @@ test("a phone: the panel is a block under the page that scrolls inside itself, e
     await eventually(() => one("table") !== null, 3_000, "the table");
     seen.table = one("table")!.parentElement!.className;
   });
-  // Under the page below a laptop's width (the column's width and left edge are `lg:` only), held to 60% of the screen.
-  expect(seen.side).toContain("max-lg:max-h-[60dvh]");
-  expect(seen.side).toContain("lg:w-[26rem]");
-  expect(seen.side).toContain("lg:border-l");
-  expect(seen.side).not.toMatch(/(^| )w-\[/);
-  expect(seen.close).toContain("max-sm:size-11");
+  expect(seen.sheet).toBe(true);
+  expect(seen.title).toBe("Sources");
+  expect(seen.close).toContain("size-11");
+  // What it holds scrolls inside the sheet, which stops short of the window's top.
+  expect(seen.body).toContain("overflow-y-auto");
+  expect(seen.body).not.toMatch(/(^| )w-\[/);
   expect(seen.tabs).toContain("min-h-11");
   for (const row of seen.rows) expect(row).toContain("min-h-14");
   // A wide table scrolls in its own box, never the page.

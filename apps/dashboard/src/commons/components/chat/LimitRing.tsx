@@ -15,13 +15,16 @@ import { Link } from "@tanstack/react-router";
 import type { AgentCliLimits } from "@nouride/wire";
 import { UseLines } from "@/commons/components/models/UseLines";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
+import { SheetRow } from "@/commons/components/ui/SheetRow";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
 
 const AROUND = 2 * Math.PI * 7.5;
 
-/** The ring's colour by how full: the page's own lavender, amber from 80 %, red when full. */
-const toneOf = (used: number) => (used >= 100 ? "text-error" : used >= 80 ? "text-warning" : "text-secondary");
+/** Amber from here: also where the ring earns a place in a phone's header, since lavender below it asks nothing. */
+const HIGH = 80;
+/** The ring's colour by how full: the page's own lavender, amber from `HIGH`, red when full. */
+const toneOf = (used: number) => (used >= 100 ? "text-error" : used >= HIGH ? "text-warning" : "text-secondary");
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** A ring as full as `used`; `big`, the header's, with the share written inside it, the same on a phone and a desk. */
@@ -49,7 +52,21 @@ function ringWords(shown: NonNullable<AgentCliLimits["shown"]>): string {
   return `${Math.round(shown.usedPercent)}%`;
 }
 
-export function LimitRing({ agentId, name, buttonClassName }: { agentId: string; name: string; buttonClassName: string }) {
+export function LimitRing({
+  agentId,
+  name,
+  buttonClassName,
+  onlyHigh = false,
+  row,
+}: {
+  agentId: string;
+  name: string;
+  buttonClassName: string;
+  /** Drawn only from `HIGH`: a phone's header, where its share is in More below it. */
+  onlyHigh?: boolean;
+  /** A row of a conversation's More on a phone, in place of the ring: called as it is pressed, before its panel opens. */
+  row?: () => void;
+}) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const limits = useQuery({
@@ -64,16 +81,22 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
   // Drawn only once a share is known: a ring that says "not known", or that is still loading, says nothing.
   if (!data?.shown) return null;
   const used = data.shown.usedPercent;
+  if (onlyHigh && used < HIGH) return null;
   const words = ringWords(data.shown);
   const others = data.accounts.filter((one) => one.name !== data.account);
   const on = data.accounts.find((one) => one.name === data.account);
 
+  const until = data.shown.resetsAt ? ` · starts again at ${clock(data.shown.resetsAt)}` : "";
+
   return (
     <>
+      {row ? (
+        <SheetRow ref={anchor} icon={<Ring used={used} />} title={`${data.cliName} use`} detail={used >= 100 ? words : `${words} used${until}`} opens aria-haspopup="dialog" onClick={() => { row(); setOpen(true); }} data-limit-ring={Math.round(used)} />
+      ) : (
       <button
         ref={anchor}
         type="button"
-        className={cn(buttonClassName, "px-1.5", open && "bg-secondary/10 text-secondary", !open && used >= 100 && "bg-error/10 text-error", !open && used >= 80 && used < 100 && "text-warning")}
+        className={cn(buttonClassName, "px-1.5", open && "bg-secondary/10 text-secondary", !open && used >= 100 && "bg-error/10 text-error", !open && used >= HIGH && used < 100 && "text-warning")}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`${data.cliName} use: ${words}, on the account ${data.account}`}
@@ -88,6 +111,7 @@ export function LimitRing({ agentId, name, buttonClassName }: { agentId: string;
           </span>
         ) : null}
       </button>
+      )}
 
       <PopoverSheet open={open} onClose={() => setOpen(false)} anchor={anchor} label={`${data.cliName} use`} title={`${data.cliName} use`} width={360}>
         <div className="space-y-4 p-4" data-limit-details>

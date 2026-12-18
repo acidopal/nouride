@@ -86,6 +86,11 @@ export function useNeedsYou(): NeedsYou {
   return { ...counts, documents: waitingDocuments, total };
 }
 
+/** A count as a badge and the browser's tab draw it: past 99 it is "99+", where three digits and more widened the badge over its icon. */
+export function shownCount(n: number): string {
+  return n > 99 ? "99+" : String(n);
+}
+
 /** What waits on Work: the count its menu item, its first tab and that tab's greeting all say, so they never disagree. */
 export function workWaiting(needs: Pick<NeedsYou, "approvals" | "missions" | "steps">): number {
   return needs.approvals + needs.missions + needs.steps;

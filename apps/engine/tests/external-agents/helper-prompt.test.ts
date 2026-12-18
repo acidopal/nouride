@@ -59,6 +59,20 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
     expect(steps).toEqual(["t1:completed", "t2:failed"]);
   });
 
+  test("its asker giving up (a time limit, a turn stopped) cancels the CLI's prompt, and no answer is taken", async () => {
+    const { service, agent } = setup({ env: { FAKE_MODE: "slow" } });
+    const cli = await service.connection(agent);
+    let working = false;
+    const prompt = cli.prompt.bind(cli);
+    cli.prompt = (id, blocks, onUpdate, onPermission, held) => prompt(id, blocks, (update) => ((working = true), onUpdate(update)), onPermission, held);
+    const giveUp = new AbortController();
+    const asking = promptOnce(cli, "Name this conversation.", undefined, undefined, giveUp.signal);
+    await eventually(() => working, 4_000, "the prompt at work");
+    giveUp.abort(new Error("gave up"));
+    await expect(asking).rejects.toThrow("gave up");
+    expect(cli.stderrTail.some((line) => line.startsWith("cancel:"))).toBe(true);
+  });
+
   test("its time is kept as a chat's prompt's is, so a command begun meanwhile is no chat's", async () => {
     const { service, agent } = setup();
     const runs: [string, string, boolean][] = [];

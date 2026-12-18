@@ -385,6 +385,27 @@ describe("what waits in Memory", () => {
     expect(seen).toEqual({ answers: "2 answers", badge: "2", title: "(2) Nouride", href: "/dashboard/memories?tab=knowledge" });
   });
 
+  test("past 99 the menu's count and the tab's title say 99+, and the badge's own title keeps the whole count", async () => {
+    // At 95 and up a third digit widened the badge over the Memory icon in the folded menu.
+    answer({
+      ...NO_STEPS,
+      "/approvals": ok({ pending: [] }),
+      "/missions": ok({ missions: [] }),
+      "/access": ok({ senders: [] }),
+      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
+      "/memory/proposals": ok({ proposals: [] }),
+      "/knowledge": ok({ collections: [collection("house", "House")] }),
+      "/knowledge/house/pending": ok({ pending: Array.from({ length: 120 }, (_, n) => doc(`note-${n}.md`)) }),
+    });
+    let seen = { badge: "", label: "", title: "" };
+    await renderPage("/", async (host) => {
+      const badge = () => host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/memories"] .badge');
+      await eventually(() => badge() !== null, 3_000, "Memory's count");
+      seen = { badge: badge()!.textContent ?? "", label: badge()!.getAttribute("title") ?? "", title: host.ownerDocument.title };
+    });
+    expect(seen).toEqual({ badge: "99+", label: "120 waiting for your review", title: "(99+) Nouride" });
+  });
+
   test("the Memory page opens on the tab its address names", async () => {
     let selected = "";
     await renderPage("/memories?tab=proposals", async (host) => {

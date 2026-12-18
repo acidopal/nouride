@@ -31,7 +31,8 @@ import type { RoomMemory } from "./room-memory.ts";
 import { STOPPED_BY_PERSON, TurnContext } from "./turn-context.ts";
 import { causeOf, endEarly } from "./turn-endings.ts";
 import { compactAfterReply } from "./session-lifecycle.ts";
-import { hasWords, writtenBesideCalls } from "@/commons/silence.ts";
+import { nameConversation, namesAfter } from "./conversation-name.ts";
+import { hasWords, saysSomething, writtenBesideCalls } from "@/commons/silence.ts";
 import { Preamble } from "./preamble.ts";
 import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudges.ts";
 import { outcomeOf, type TurnShape } from "./turn-shape.ts";
@@ -284,8 +285,13 @@ export class TurnRunner {
     // Unless the turn wrote words beside a tool call that reached nobody, and ended on no word at all: to the model
     // they were said, so they are the answer (`writtenBesideCalls`). A person's turn too: its answer was then a dot.
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
-    const said = owed || (isSystemEvent(envelope) && !hasWords(result.text) ? "" : result.text);
-    const asked = !said.trim() && this.ctx.choices.hasAsked(record?.id);
+    // The same silence after the answers of the agents it asked were said in the room: told to add what is its own or
+    // nothing, a coding CLI that cannot end a turn on no words says nothing as a full stop, and the room read a dot.
+    // An emoji there is its own answer to the room, and is sent.
+    const answered = this.ctx.roomAnswers.allSaid(record?.id);
+    const silent = isSystemEvent(envelope) ? !hasWords(result.text) : answered && !saysSomething(result.text);
+    const said = owed || (silent ? "" : result.text);
+    const asked = !said.trim() && (this.ctx.choices.hasAsked(record?.id) || answered);
     const notice = said.trim()
       ? null
       : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
@@ -399,7 +405,7 @@ export class TurnRunner {
       }
       return true;
     } else if (asked) {
-      // Its answer was the question a tool sent: delivered then, and owed no more.
+      // Its answer is in the chat already, a question a tool sent or what the agents it asked said in the room: owed no more.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
       delivered();
     } else {
@@ -498,6 +504,12 @@ export class TurnRunner {
       steps: result.toolSteps,
       iterations: result.iterations,
     });
+
+    // Named after its first answer, in the turn's own slot as the compaction below: the answer is out, and the
+    // conversation's row is written by one thing at a time (`conversation-name.ts`).
+    if (!controller.signal.aborted && namesAfter(agent, envelope, result, shape !== undefined)) {
+      await nameConversation(this.ctx, { agent, sessionId: session.id, ...(record ? { turnId: record.id } : {}), asked: text, answer: result.text, signal: controller.signal });
+    }
 
     // Compacted now, while nobody is waiting — the reply has already gone out. See `compactAfterReply`. A mission's turn
     // keeps only itself, so it has nothing to compact.

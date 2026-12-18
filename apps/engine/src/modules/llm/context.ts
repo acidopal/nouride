@@ -427,6 +427,12 @@ export function sendsShortenedArgument(args: Record<string, unknown>, bulk: read
   return bulk.some((key) => holds(args[key]));
 }
 
+/** Where the newest `turns` turns begin: the user message that opens the oldest of them, or the start. */
+export function newestTurnsFrom(messages: ChatMessage[], turns: number): number {
+  const userAt = messages.flatMap((message, index) => (message.role === "user" ? [index] : []));
+  return userAt[userAt.length - turns] ?? 0;
+}
+
 export interface PruneToolOutputsOptions {
   /** The newest tool output, in tokens, that is never touched. */
   protectTokens: number;
@@ -463,9 +469,7 @@ export function pruneToolOutputs(
   let seen = 0;
   let saved = 0;
   const candidates: number[] = [];
-  // Where the protected turns begin: the person's message that opens the oldest of them.
-  const userAt = messages.flatMap((message, index) => (message.role === "user" ? [index] : []));
-  const turnsFrom = options.protectTurns === undefined ? messages.length : (userAt[userAt.length - options.protectTurns] ?? 0);
+  const turnsFrom = options.protectTurns === undefined ? messages.length : newestTurnsFrom(messages, options.protectTurns);
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
     if (!message || message.role !== "tool" || isTrimmedToolResult(message)) continue;

@@ -44,6 +44,8 @@ describe("whether the root helper is behind this Nouride", () => {
   test("what boot found is said with both levels and the way out, and nothing once it is current", () => {
     const behind = { serves: 1, asks: 2 };
     expect(helperBehindSentence(behind)).toContain("it serves protocol level 1, and this Nouride asks for 2");
+    // What a level added is named, the newest with the rest: a helper one level behind refuses a folder's upload alone.
+    expect(helperBehindSentence(behind)).toContain("an agent's files opened or saved from the dashboard, or a folder uploaded into the workspace");
     noteHelperBehind(behind);
     expect(helperBehindSaid()).toContain(helperBehindSentence(behind));
     expect(helperBehindSaid()).toContain(HELPER_BEHIND_HINT);

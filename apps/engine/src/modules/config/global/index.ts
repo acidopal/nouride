@@ -246,7 +246,7 @@ export function parseConfig(raw: Record<string, unknown>): GlobalConfig {
   if (typeof merged.daemon.timezone === "string" && !merged.daemon.timezone.trim()) merged.daemon.timezone = hostTimeZone();
   // Today's shape whatever the file's: a key for everyone, every account in `ids` — see `readPeople`.
   merged.people = readPeople(merged.people as unknown[]);
-  merged.providers = parseProviders(providers);
+  merged.providers = parseProviders(providers, merged.nougate.port);
   merged.gateways = parseGateways(gateways);
   merged.externalClis = parseExternalClis(externalClis);
 

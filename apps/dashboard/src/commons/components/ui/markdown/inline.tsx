@@ -45,7 +45,7 @@ const LINK = "text-primary hover:underline font-medium";
  *
  * Drawn outside the app's router (a test, a preview), a path is no page of anything, and stays its label.
  */
-function Linked({ href, children }: { href: string; children: ReactNode }) {
+export function Linked({ href, children }: { href: string; children: ReactNode }) {
   const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
   // A link an agent wrote to a file of the data folder, by its path: the file in Files.
   const file = underDataFolder(href, useDataFolder());

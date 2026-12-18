@@ -4,6 +4,12 @@ Every change to [events.lock.json](./events.lock.json) is a line here, under the
 in [../EVENTS.md](../EVENTS.md); `apps/engine/tests/contracts/events-contract.test.ts` refuses a version with no
 heading here.
 
+## 1.12 — Nouride 0.8.68
+
+- `usage.purpose` may be `title`: the call that names a person's private conversation after its first answer, a few
+  words in place of the first thing asked, on the agent's small model or its coding CLI's. Metered under the turn whose
+  answer it named. A reader that knows no such purpose counts it as a call.
+
 ## 1.11 — Nouride 0.8.64
 
 - A frame `output`, with `turnId`, `callId` and `line`: the last line a running call has printed so far, for a call

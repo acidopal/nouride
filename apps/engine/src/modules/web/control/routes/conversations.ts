@@ -194,9 +194,8 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
           ...session,
           ...described(session),
           running: running.has(session.id),
-          ...(titles.has(session.id)
-            ? { title: titles.get(session.id)!.slice(0, 120) }
-            : {}),
+          // Its name once its first answer gave it one (`conversation-name.ts`), else the first thing asked in it.
+          ...(session.title ? {} : titles.has(session.id) ? { title: titles.get(session.id)!.slice(0, 120) } : {}),
         })),
         // Nobody known for is a private chat's: a group, a room and a scheduled job's own are nobody's anyway.
       ].filter((session) => whose.kind !== "unknown" || session.kind === "private"),

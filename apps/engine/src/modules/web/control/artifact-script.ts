@@ -15,7 +15,8 @@
  * replaces nothing it calls. An element marked `data-nr-masked` (it holds a stored secret) is left alone. Nothing of the
  * page is pressed or followed here: its clicks, links, forms and activation keys are stopped, and the mark of the
  * script's own elements, `data-nr-ui`, is taken off any element of the page that carries it before anything is
- * drawn, so none passes for the script's.
+ * drawn, so none passes for the script's. What the script draws over the page (the outline, the bar, the pins, the
+ * field over an SVG's text) is in a closed shadow root in the top layer, out of reach of the page's styles.
  *
  * A page made from what Preview drew is shown as it was left: a canvas gets its picture back from `data-nr-drawn` (a PNG
  * in the attribute, nothing loaded), the window its scroll from `data-nr-scroll`. Sources' outline of a figure
@@ -40,7 +41,7 @@ var g=function(o,k){return Object.getOwnPropertyDescriptor(o,k).get};
 var qsa=DP.querySelectorAll,closest=EP.closest,getA=EP.getAttribute,setA=EP.setAttribute,hasA=EP.hasAttribute,box=EP.getBoundingClientRect;
 var kids=g(NP,"childNodes"),type=g(NP,"nodeType"),ns=g(EP,"namespaceURI"),local=g(EP,"localName");
 var dataGet=g(CharacterData.prototype,"data"),dataSet=Object.getOwnPropertyDescriptor(CharacterData.prototype,"data").set;
-var contains=NP.contains,on=EventTarget.prototype.addEventListener,prevent=Event.prototype.preventDefault,make=DP.createElement,append=NP.appendChild,remove=EP.remove;
+var contains=NP.contains,on=EventTarget.prototype.addEventListener,prevent=Event.prototype.preventDefault,make=DP.createElement,append=NP.appendChild,before=NP.insertBefore,remove=EP.remove;
 var bodyOf=g(DP,"body"),headOf=g(DP,"head"),valueGet=g(HTMLInputElement.prototype,"value"),valueSet=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
 var SVG="http://www.w3.org/2000/svg",said={},focusEl=HTMLElement.prototype.focus,remA=EP.removeAttribute,into=EP.scrollIntoView;
 function lit(id){var l=qsa.call(D,"[data-nr-lit]"),i,first=null;for(i=0;i<l.length;i++)remA.call(l[i],"data-nr-lit");if(id===null)return;
@@ -58,11 +59,12 @@ if(JSON.stringify(now)===JSON.stringify(was.last))return;was.last=now;tell({kind
 function within(host){var list=qsa.call(D,"[data-mid]");for(var i=0;i<list.length;i++){var el=list[i];if(el===host||contains.call(host,el))report(el)}}
 function overlay(el){var id=getA.call(el,"data-mid"),r=box.call(el),w=words(el),slot=-1;
 for(var i=0;i<w.length;i++)if(w[i].trim()){if(slot>=0)return;slot=i}if(slot<0)return;
-var input=make.call(D,"input");valueSet.call(input,w[slot]);setA.call(input,"data-nr-ui","");setA.call(input,"style","position:fixed;z-index:2147483647;left:"+r.left+"px;top:"+r.top+"px;width:"+Math.max(80,r.width+24)+"px;height:"+Math.max(22,r.height+6)+"px;font:14px system-ui;padding:2px 4px;border:2px solid #f97316;border-radius:6px;background:#fff;color:#111");
-append.call(bodyOf.call(D)||D.documentElement,input);input.focus();
+var input=make.call(D,"input");valueSet.call(input,w[slot]);setA.call(input,"data-nr-ui","");setA.call(input,"style","position:fixed;z-index:2147483647;pointer-events:auto;left:"+r.left+"px;top:"+r.top+"px;width:"+Math.max(80,r.width+24)+"px;height:"+Math.max(22,r.height+6)+"px;font:14px system-ui;padding:2px 4px;border:2px solid #f97316;border-radius:6px;background:#fff;color:#111");
+append.call(layer(),input);input.focus();
 var done=function(){var list=kids.call(el),k=0,first=true,v=valueGet.call(input);for(var j=0;j<list.length;j++){var t=type.call(list[j]);if(t===1){k++;continue}if(t===3&&k===slot){dataSet.call(list[j],first?v:"");first=false}}remove.call(input);report(el)};
 on.call(input,"keydown",function(e){if(e.key==="Enter"){prevent.call(e);done()}if(e.key==="Escape"){prevent.call(e);remove.call(input)}});on.call(input,"blur",done)}
 `+PICK+String.raw`function start(){var own=qsa.call(D,"[data-nr-ui]"),k;for(k=0;k<own.length;k++)remA.call(own[k],"data-nr-ui");
+var first=make.call(D,"style"),head=headOf.call(D)||D.documentElement;first.textContent="@layer nr"+Math.random().toString(36).slice(2)+"{[data-nr-layer]::backdrop{display:none!important}}";before.call(head,first,kids.call(head)[0]||null);
 var css=make.call(D,"style");css.textContent="[contenteditable]{cursor:text}[contenteditable]:focus{outline:2px solid #f97316}[data-computed]{outline-color:rgba(202,138,4,.9)!important}${LIT}";append.call(headOf.call(D)||D.documentElement,css);
 var drawn=qsa.call(D,"canvas[data-nr-drawn]");for(k=0;k<drawn.length;k++)redraw(drawn[k]);rescroll();on.call(W,"load",rescroll);
 on.call(W,"message",function(e){var d=e.data;if(e.source!==P||!d||d.nrArtifact!==CH)return;if(d.kind==="outline")lit(typeof d.source==="string"?d.source:null)});

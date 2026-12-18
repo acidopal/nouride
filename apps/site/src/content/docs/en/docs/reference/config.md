@@ -113,11 +113,12 @@ api_key = "nougate"                 # a secret NAME
 OpenAI's own API needs for its newer models. Setup writes it for a profile on `https://api.openai.com/v1`, and the first
 start after an update adds it to one made before. Leave it out for any other server.
 
-`cache_minutes` is how long the endpoint keeps a conversation's cached prompt after its last request, in whole
-minutes. A conversation that has been idle for longer has lost its cache, so that is when old tool output is cleared
-from its history: the rewrite costs nothing then. Left out, a profile on `https://api.anthropic.com/v1` is read as `5`,
-the lifetime Anthropic documents, and any other as `60`. Set it where you know your endpoint's; `0` is for one that
-caches nothing. `nouride config check` shows the figure in force for each profile that has one.
+`cache_minutes` is how long the endpoint keeps a conversation's cached prompt after its last request, in whole minutes.
+A conversation that has been idle for longer has lost its cache, so that is when old tool output is cleared from its
+history: the rewrite costs nothing then. Left out, a profile on `https://api.anthropic.com/v1` is read as `5`, the
+lifetime Anthropic documents, and so is one on the Anthropic route of the Nougate that runs inside Nouride
+(`http://127.0.0.1:<[nougate] port>/anthropic/v1`); any other is read as `60`. Set it where you know your endpoint's;
+`0` is for one that caches nothing. `nouride config check` shows the figure in force for each profile that has one.
 
 No profiles exist by default. The setup wizard, the dashboard or this file creates the first one.
 `[llm.defaults]` stays empty until the first agent is made from the dashboard: its provider and its model are

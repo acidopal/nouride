@@ -411,6 +411,17 @@ each, and a replaced file is gone. A file whose name looks like a credential (`.
 it on the **Secrets** page instead. Up to ten files at a time, each up to 100 MB. The agent is not told: tell it, or
 ask it to look.
 
+A folder goes in the same two ways (0.8.68): dropped onto the listing, or picked with **Upload folder**, which is
+shown where the browser can pick one. It lands whole, each file in the folders it was in, with one row for the folder
+and one for each file that did not land. A file in it whose name looks like a credential is refused as one beside it
+is, and the rest of the folder still lands. A folder of that name already there is asked about once, before anything
+is sent: **Keep both** puts it beside the one there under the next free name, **Merge** puts its files into the one
+there and replaces a file of the same name in it, **Skip** sends nothing. A folder goes up with at most 500 files and
+500 MB together, each file up to 100 MB, at most 32 folders deep; one over that is said so and none of it is sent. A
+folder with no file in it is not made. On a server where each agent runs as its own user, this needs the root helper
+of this release: where an update left an older one, the page says to
+[run the installer once as root](/en/docs/deployment/updating/#run-the-installer-once-as-root).
+
 ### An artifact's page
 
 An artifact is a folder an agent writes in its own folder: `artifacts/<name>/index.html` is its first page, and its
@@ -510,9 +521,16 @@ sentence: a copy of more than 2,000 files or 100 MB, 20 live links for one artif
 1 GB in all the live links' copies together. Revoke one first where one of the last three applies.
 
 The check for stored secrets catches a mistake, not somebody hiding one. A secret written another way (split in two,
-compressed, in another encoding) is not found, and neither is one stored after the link was made. Read what goes before
-you share. Where many guests open pages at the same moment, a file or a password may be answered with "try again in a
-moment": the server holds only so much for guests at once.
+compressed, in another encoding) is not found. Read what goes before you share.
+
+A secret stored after a link was made is looked for in every live link's copy as it is stored, and once more each time
+the daemon starts. In a text file of the copy its value is replaced by `[REDACTED:secret]`, the mark the dashboard shows
+you with the secret's name left out of it, and the link goes on opening. A link whose copy holds the value where it
+cannot be replaced (base64, hex, or a file that is not text) is revoked, as that link could not be made now; the audit
+log names the artifact. The artifact's own files are not changed.
+
+Where many guests open pages at the same moment, a file or a password may be answered with "try again in a moment": the
+server holds only so much for guests at once.
 
 Where the public address is plain `http`, a guest's browser can also open the page inside the band in a tab of its
 own. It is sandboxed there as well, but use `https` for an address guests reach.

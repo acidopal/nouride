@@ -30,6 +30,26 @@ interface Loaded {
   over: (selector: string) => void;
   say: (data: unknown, from?: object) => void;
   ui: (what: "outline" | "bar" | "pin") => HTMLElement[];
+  /** The script's one element in the page's tree, how its root was attached, and how often it was shown as a popover. */
+  layer: () => { host: HTMLElement | null; mode: string | undefined; shown: number };
+}
+
+/**
+ * What the script draws is in a closed shadow root, which nothing outside it can ask for. The root is kept as it is
+ * attached (the script takes `attachShadow` from the prototype as it starts), and happy-dom, which has no top layer,
+ * is given a `showPopover` that counts.
+ */
+function layerOf(win: Window) {
+  const kept: { root: ShadowRoot | null; mode: string | undefined; shown: number } = { root: null, mode: undefined, shown: 0 };
+  const attach = win.Element.prototype.attachShadow;
+  (win.Element.prototype as unknown as { attachShadow: unknown }).attachShadow = function (this: Element, init: { mode: string }) {
+    kept.mode = init.mode;
+    return (kept.root = attach.call(this as never, init as never) as unknown as ShadowRoot);
+  };
+  (win.HTMLElement.prototype as unknown as { showPopover: unknown }).showPopover = function (this: Element) {
+    if (this.hasAttribute("data-nr-layer")) kept.shown++;
+  };
+  return kept;
 }
 
 function load(coarse = false, html = PAGE, root: Record<string, string> = {}, before?: (win: Window) => void): Loaded {
@@ -48,6 +68,7 @@ function load(coarse = false, html = PAGE, root: Record<string, string> = {}, be
   win.Element.prototype.scrollIntoView = function (this: unknown) {
     (win as unknown as { into: unknown[] }).into.push(this);
   };
+  const layer = layerOf(win);
   win.eval(editScript(CHANNEL));
   const el = (selector: string) => win.document.querySelector(selector) as unknown as HTMLElement;
   return {
@@ -57,12 +78,61 @@ function load(coarse = false, html = PAGE, root: Record<string, string> = {}, be
     el,
     over: (selector) => void el(selector).dispatchEvent(new win.Event("pointerover", { bubbles: true }) as never),
     say: (data, from = parent) => void win.dispatchEvent(new win.MessageEvent("message", { data, source: from as never }) as never),
-    ui: (what) => [...win.document.querySelectorAll(`[data-nr-${what}]`)] as unknown as HTMLElement[],
+    ui: (what) => [...(layer.root?.querySelectorAll(`[data-nr-${what}]`) ?? [])] as unknown as HTMLElement[],
+    layer: () => ({ host: win.document.querySelector("[data-nr-layer]") as unknown as HTMLElement | null, mode: layer.mode, shown: layer.shown }),
   };
 }
 
 const buttons = (bar: HTMLElement) => [...bar.querySelectorAll("button")].map((button) => button.textContent);
 const press = (page: Loaded, label: string) => ([...page.ui("bar")[0]!.querySelectorAll("button")].find((button) => button.textContent === label) as unknown as HTMLElement).click();
+
+describe("what the script draws is out of the page's reach", () => {
+  const SVG = '<svg><text id="axis" data-mid="s1">March</text></svg>';
+
+  test("the outline, the bar, the pins and the field over an SVG's words are in a closed shadow root, on one element shown as a popover: none of them is in the page's tree", () => {
+    const page = load(false, PAGE + SVG);
+    expect(page.layer()).toEqual({ host: null, mode: undefined, shown: 0 });
+    page.over("h1");
+    press(page, "Ask");
+    page.say({ nrArtifact: CHANNEL, kind: "pins", refs: [page.told.find((message) => message.kind === "ask")!.ref] });
+    page.over("#axis");
+    press(page, "Edit words");
+    page.over("#plain");
+    // Each of them is drawn, and in the root.
+    expect([page.ui("outline").length, page.ui("bar").length, page.ui("pin").length]).toEqual([1, 1, 1]);
+    const { host, mode, shown } = page.layer();
+    const root = page.ui("bar")[0]!.getRootNode() as ShadowRoot;
+    expect(root.querySelectorAll("input")).toHaveLength(1);
+    expect(root.host).toBe(host as never);
+    // Closed: the page's tree gives no way in, and holds one element of the script's, with nothing in it.
+    expect(mode).toBe("closed");
+    expect(host!.shadowRoot).toBeNull();
+    expect(page.win.document.querySelectorAll("[data-nr-layer]")).toHaveLength(1);
+    expect(host!.childNodes).toHaveLength(0);
+    expect(page.win.document.querySelectorAll("[data-nr-outline],[data-nr-bar],[data-nr-pin],input")).toHaveLength(0);
+    expect([...page.win.document.querySelectorAll("button")].map((button) => button.id)).toEqual(["send"]);
+    // Shown once as a popover that only the script puts away, so it is drawn in the top layer, over any `z-index`.
+    expect(host!.getAttribute("popover")).toBe("manual");
+    expect(shown).toBe(1);
+    // It carries the script's mark: an event from inside the root reaches the document as the layer's.
+    expect(host!.hasAttribute("data-nr-ui")).toBe(true);
+  });
+
+  test("the one element in the page's tree takes every property from its own style, each marked important, and has no backdrop", () => {
+    const page = load();
+    page.over("h1");
+    const declared = page.layer().host!.getAttribute("style")!.split(";").filter(Boolean);
+    // Everything a rule of the page could have set is put back first, then what the layer is.
+    expect(declared[0]).toBe("all:initial!important");
+    for (const one of declared) expect(one).toEndWith("!important");
+    expect(declared).toContain("pointer-events:none!important");
+    expect(declared).toContain("position:fixed!important");
+    const rules = [...page.win.document.querySelectorAll("style")].map((one) => one.textContent).join("");
+    expect(rules).toContain("[data-nr-layer]::backdrop{display:none!important}");
+    // The bar and a field take the pointer the layer lets through.
+    expect(page.ui("bar")[0]!.getAttribute("style")).toContain("pointer-events:auto");
+  });
+});
 
 describe("picking an element", () => {
   test("nothing is outlined until the pointer is over an element, then one outline and one bar, however many are picked", () => {
@@ -455,9 +525,10 @@ describe("the bar keeps out from under the dashboard's chat", () => {
     };
     (win.Element.prototype as unknown as { getBoundingClientRect: unknown }).getBoundingClientRect = boxed;
     win.document.body.innerHTML = FRAME;
+    const layer = layerOf(win);
     win.eval(editScript(CHANNEL));
     const say = (data: unknown, from: object = parent) => void win.dispatchEvent(new win.MessageEvent("message", { data, source: from as never }) as never);
-    const top = () => Number(/;top:(-?[\d.]+)px$/.exec(win.document.querySelector("[data-nr-bar]")?.getAttribute("style") ?? "")?.[1] ?? NaN);
+    const top = () => Number(/;top:(-?[\d.]+)px$/.exec(layer.root?.querySelector("[data-nr-bar]")?.getAttribute("style") ?? "")?.[1] ?? NaN);
     const hold = (id: string) => (win.document.querySelector(`#${id}`)!.dispatchEvent(new win.MouseEvent("click", { bubbles: true, cancelable: true }) as never), top());
     return { say, top, hold, covered: (bottom: unknown, from?: object) => say({ nrArtifact: CHANNEL, kind: "covered", bottom }, from) };
   }

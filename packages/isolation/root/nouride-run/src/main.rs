@@ -9,6 +9,7 @@
 //!   nouride-run put --to <path>                      stdin into a file, as whoever runs it — through `exec`
 //!   nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace]
 //!                   [--max-bytes <n>]                 a new file in a tree, no link followed (`put_under.rs`)
+//!                   [--make <folders>]                … in folders below it, made where missing
 //!                   [--if-sha256 <hex>]               … replacing only the file that hash names
 //!   nouride-run get --under <dir> [--max-bytes <n>] -- <path>…
 //!                                                    files in a tree, no link followed (`get_under.rs`)
@@ -61,7 +62,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run root [--socket <path>] -- check|install\n       nouride-run grant|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>\n       nouride-run revoke [--socket <path> | --local ...] --agent <id> [--now-at <path> | --gone | --drive-gone] -- <path>\n       nouride-run list [--socket <path> | --local ...] --agent <id>"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>] [--make <folders>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]\n       nouride-run root [--socket <path>] -- check|install\n       nouride-run grant|look [--socket <path> | --local ...] --agent <id> [--read-only] -- <path>\n       nouride-run revoke [--socket <path> | --local ...] --agent <id> [--now-at <path> | --gone | --drive-gone] -- <path>\n       nouride-run list [--socket <path> | --local ...] --agent <id>"
     );
     2
 }
@@ -82,6 +83,7 @@ struct Args {
     to: Option<PathBuf>,
     under: Option<PathBuf>,
     at: Option<String>,
+    make: Option<String>,
     name: Option<String>,
     mode: Option<u32>,
     replace: bool,
@@ -111,6 +113,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
         to: None,
         under: None,
         at: None,
+        make: None,
         name: None,
         mode: None,
         replace: false,
@@ -141,6 +144,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
             "--to" => args.to = Some(PathBuf::from(value()?)),
             "--under" => args.under = Some(PathBuf::from(value()?)),
             "--at" => args.at = Some(value()?),
+            "--make" => args.make = Some(value()?),
             "--name" => args.name = Some(value()?),
             "--mode" => args.mode = Some(u32::from_str_radix(&value()?, 8).ok()?),
             "--replace" => args.replace = true,
@@ -224,6 +228,7 @@ fn main() {
                 put_under::put_under(&put_under::Under {
                     under: under.clone(),
                     at: args.at.clone().unwrap_or_default().into_bytes(),
+                    make: args.make.clone().unwrap_or_default().into_bytes(),
                     name: name.clone().into_bytes(),
                     mode: args.mode.unwrap_or(0o664),
                     group: args.groups.first().cloned(),

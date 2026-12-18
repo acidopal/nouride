@@ -25,9 +25,10 @@
  */
 
 import { isSupportedImageType } from "@nouride/llm";
-import { closeBeneath, openExactly, readBeneath, readFileBytes, statFile } from "@nouride/runtime";
+import { closeBeneath, createHash, openExactly, readBeneath, readFileBytes, statFile } from "@nouride/runtime";
 import { createLogger, FILE_IMAGE_REF, imageSize, sniffImageMime, type ChatMessage, type ContentPart } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
+import { carriesOpenedPictures } from "./opened-pictures.ts";
 
 const log = createLogger("llm.images");
 
@@ -69,10 +70,11 @@ export interface ResolveImagesOptions {
   /** The zone a picture's line gives its time in: the daemon's, as every other time the agent reads. */
   timeZone?: string;
   /**
-   * The folders the agent reads now: a picture `read` opened is loaded only where it is still beneath one of them, as
-   * exactly the file it was. Without them none is loaded: a path kept in a conversation is never trusted alone.
+   * Where the conversation's kept files are (`ToolOutputSpill.rootsFor`): a picture the agent opened is loaded only as
+   * the copy kept there when it was opened, as exactly that file and only while its bytes are the ones kept. Without
+   * them none is loaded: a path kept in a conversation is never trusted alone.
    */
-  readRoots?: readonly string[];
+  keptRoots?: readonly string[];
 }
 
 /**
@@ -98,20 +100,17 @@ export async function resolveImages(
 
   let images = 0;
   let bytes = 0;
-  const out = [...messages];
   /**
-   * Refs already sent in this request.
-   *
-   * One file can be in the transcript twice — it arrived with a message, and then the agent opened
-   * it again with `attachment_read`, which now hands the picture back rather than prose. Sending the
-   * same megabyte twice spends the budget on a duplicate and pushes a *different* picture out of the
-   * request. The newest copy wins, which is the one the model just asked for.
+   * Every copy the conversation holds of a picture is sent, an attachment opened again with `attachment_read` as a file
+   * opened again with `read`: the older ones leave the conversation at a turn's start (`foldOlderCopies`). Folded here,
+   * a second opening rewrote the message of the first in the middle of a turn, and the provider's cache from there on.
    */
-  const sent = new Set<string>();
+  const out = [...messages];
 
   // The message being answered: the newest one a person sent. A wrap-up instruction the executor appends carries no
-  // time, and is not it.
-  const answering = out.findLastIndex((message) => message.role === "user" && message.timestamp !== undefined);
+  // time, and is not it; nor is the message that carries what the agent opened, which took its place once written and
+  // turned the person's own picture into an "earlier" one between two requests of a turn.
+  const answering = out.findLastIndex((message) => message.role === "user" && message.timestamp !== undefined && !carriesOpenedPictures(message));
   const zone = safeTimeZone(options.timeZone ?? "UTC");
   // What comes after the model's last reply is what this step opened: a picture there that does not fit was never seen.
   const thisStep = out.findLastIndex((message) => message.role === "assistant") + 1;
@@ -129,22 +128,17 @@ export async function resolveImages(
       }
 
       const opened = part.ref.startsWith(FILE_IMAGE_REF);
-      const resolved = sent.has(part.ref)
-        ? null
-        : await loadImage(part.localPath, part.mimeType, {
-            remainingBytes: maxBytes - bytes,
-            maxBytesEach: options.maxBytesEach,
-            fit: options.fit,
-            ...(opened ? { within: options.readRoots ?? [] } : {}),
-          });
+      const limits = { remainingBytes: maxBytes - bytes, maxBytesEach: options.maxBytesEach, fit: options.fit };
+      // An opened picture is the copy kept of it, or a line. One a conversation holds by its path alone is a line: the
+      // path is never read again.
+      const resolved = opened
+        ? part.kept === undefined
+          ? null
+          : await loadImage(part.localPath, part.mimeType, { ...limits, kept: { within: options.keptRoots ?? [], sha256: part.kept } })
+        : await loadImage(part.localPath, part.mimeType, limits);
 
       if (!resolved || "over" in resolved) {
-        const line =
-          opened && sent.has(part.ref)
-            ? `[image: ${part.ref.slice(FILE_IMAGE_REF.length)}, opened again further down, and shown there]`
-            : opened && resolved
-              ? crowdedOut(part.ref, index >= thisStep, maxBytes)
-              : placeholderFor(part.filename, part.ref);
+        const line = opened && resolved ? crowdedOut(part.ref, index >= thisStep, maxBytes) : placeholderFor(part.filename, part.ref);
         parts.push({ type: "text", text: line });
         continue;
       }
@@ -159,8 +153,9 @@ export async function resolveImages(
 
       images += 1;
       bytes += resolved.bytes;
-      sent.add(part.ref);
-      if (message.role === "user") {
+      // A person's picture says when it was sent. One the agent opened was sent by nobody, and its message says what it is:
+      // an attachment opened again (`attachment_read`) too, which keeps its own ref there and is not the person's again.
+      if (message.role === "user" && !opened && !carriesOpenedPictures(message)) {
         const sentAt = part.sentAt ?? message.timestamp;
         const own = index === answering && (part.sentAt === undefined || message.timestamp === undefined || part.sentAt >= message.timestamp);
         parts.push({ type: "text", text: pictureLine(own, sentAt, out[answering]?.timestamp, zone) });
@@ -242,19 +237,27 @@ function tooLargeLine(name: string | undefined, size: { width: number; height: n
   return `[image: ${name ?? "attachment"}: ${size.width}x${size.height} pixels, more than the ${maxSide} a side a model is sent, and no smaller copy could be made here. Make one with your tools and read that, or ask for a smaller picture]`;
 }
 
+interface LoadLimits {
+  remainingBytes: number;
+  maxBytesEach?: number;
+  fit?: ImageFit;
+  /** For a picture the agent opened: where its kept copy may be, and the sha256 its bytes must still have. */
+  kept?: { within: readonly string[]; sha256: string };
+}
+
 async function loadImage(
   path: string,
   mimeType: string,
-  limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit; within?: readonly string[] },
+  limits: LoadLimits,
 ): Promise<{ data: string; mimeType: string; bytes: number } | { unsendable: string } | { tooLarge: { width: number; height: number } } | { over: true } | null> {
   /**
-   * A picture an agent opened with `read` is read later, here, by the path `read` checked: opened as exactly that path,
-   * only where it is still in the folders the agent reads (`within`), and read through what was opened, so a link put
-   * there since is never followed to another file.
+   * A picture an agent opened is read here from the copy kept of it: opened as exactly that file, only inside the
+   * conversation's kept files (`kept.within`), and read through what was opened, so a link put there since is never
+   * followed to another file.
    */
   let opened: ReturnType<typeof openExactly> | null = null;
-  if (limits.within) {
-    opened = openExactly(limits.within, path);
+  if (limits.kept) {
+    opened = openExactly(limits.kept.within, path);
     if (typeof opened === "string") return null;
   }
   try {
@@ -267,7 +270,7 @@ async function loadImage(
 async function loadOpened(
   path: string,
   mimeType: string,
-  limits: { remainingBytes: number; maxBytesEach?: number; fit?: ImageFit },
+  limits: LoadLimits,
   opened: Exclude<ReturnType<typeof openExactly>, string> | null,
 ): Promise<{ data: string; mimeType: string; bytes: number } | { unsendable: string } | { tooLarge: { width: number; height: number } } | { over: true } | null> {
   /**
@@ -287,6 +290,8 @@ async function loadOpened(
 
   try {
     const raw = opened ? readBeneath(opened) : await readFileBytes(path);
+    // A copy that is no longer the bytes the model was shown is not sent in their place.
+    if (limits.kept && createHash("sha256").update(raw).digest("hex") !== limits.kept.sha256) return null;
     // The bytes decide what is sent and as what — a label is somebody's claim (`sniffImageMime`).
     const actual = sniffImageMime(raw);
     if (!actual || !isSupportedImageType(actual)) return { unsendable: actual ?? `this file (labelled ${mimeType})` };

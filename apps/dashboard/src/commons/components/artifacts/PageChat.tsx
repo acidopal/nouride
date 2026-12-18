@@ -147,7 +147,8 @@ export function PageChat({ from, agentId, who, title, shown, onState, onCovers }
       className={cn(
         "flex min-h-0 flex-col overflow-hidden bg-base-100 outline-none",
         floating && wide && `${FOOT} h-[min(34rem,calc(100dvh-6rem))] rounded-[22px] border border-base-content/[0.08] shadow-soft animate-enter`,
-        floating && !wide && `${PHONE_FOOT} h-[min(28rem,50dvh)] border-t border-base-content/[0.08] shadow-soft animate-enter`,
+        // On a phone two fifths of the window, so the page above stays in sight; half while elements are picked, whose rows need the room (`AskRows`).
+        floating && !wide && `${PHONE_FOOT} ${asks.rows.length > 0 ? "h-[min(28rem,50dvh)]" : "h-[min(28rem,40dvh)]"} border-t border-base-content/[0.08] shadow-soft animate-enter`,
         docked && cn("shrink-0 border-base-content/[0.08]", left ? "order-first border-r" : "border-l"),
       )}
     >

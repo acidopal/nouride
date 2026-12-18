@@ -236,7 +236,8 @@ describe("a conversation's compaction, through the pipeline", () => {
 
     expect(b.gateway.lastText()).toContain("Compacted");
     expect(models(b)).toEqual(["test-model", "test-model", "cheap-model"]);
-    expect(charged(b)).toEqual(["test:turn", "test:turn", "cheap:compaction"]);
+    // The first answer is followed by the call that names the conversation, on the agent's small tier (none set: its own).
+    expect(charged(b)).toEqual(["test:turn", "test:title", "test:turn", "cheap:compaction"]);
   });
 });
 

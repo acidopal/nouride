@@ -39,7 +39,7 @@
  *   `replyChars` are the authority on what was sent.
  */
 
-export const EVENT_PROTOCOL_VERSION = "1.11";
+export const EVENT_PROTOCOL_VERSION = "1.12";
 
 type FieldType = "string" | "number" | "boolean" | "object" | "array";
 
@@ -58,7 +58,7 @@ export interface EventField {
  * What a model call was for: the turn's own, a helper's, a peer's, a steering reply's — and the work nobody waits
  * on, metered under the turn that set it off when there is one. `llm_usage.purpose` holds the same words.
  */
-const USAGE_PURPOSES = ["turn", "helper", "peer", "steer_reply", "compaction", "reflection", "memory", "embedding", "vision", "transcription", "second_look", "side_question"] as const;
+const USAGE_PURPOSES = ["turn", "helper", "peer", "steer_reply", "compaction", "reflection", "memory", "embedding", "vision", "transcription", "second_look", "side_question", "title"] as const;
 export type UsagePurpose = (typeof USAGE_PURPOSES)[number];
 
 /**

@@ -2,15 +2,20 @@
  * The chat over an artifact's page full screen (`PageChat`): which of its four states it is in, kept by this browser,
  * and, while it is closed, whether something came in it the person has not seen.
  *
- * - floating: a panel at the foot of the window over the page, the default;
+ * - floating: a panel at the foot of the window over the page, the default from a tablet's width;
  * - minimized: the field alone where the panel stood, the agent's answer in a line over it;
  * - expanded: a column docked on the side of the window the panel stood nearer, a sheet the height of a phone's screen;
  * - closed: nothing over the page, and a chat button on the page's bar.
+ *
+ * On a phone a page never opens with the chat floating: kept floating, it opens minimized, as a floating panel took
+ * half a short phone's window and the page under the bar showed its first lines only. Expanded and closed are kept as
+ * they are, and the panel floats again once the person opens it.
  */
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useKept } from "@/commons/hooks/use-kept";
+import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
 
 export type PageChatState = "floating" | "minimized" | "expanded" | "closed";
@@ -21,7 +26,17 @@ const STATES: readonly PageChatState[] = ["floating", "minimized", "expanded", "
 const isState = (value: unknown): value is PageChatState => STATES.includes(value as PageChatState);
 
 export function usePageChatState(): [PageChatState, (next: PageChatState) => void] {
-  return useKept<PageChatState>(PAGE_CHAT_KEY, "floating", isState);
+  const wide = useWide();
+  const [kept, keep] = useKept<PageChatState>(PAGE_CHAT_KEY, "floating", isState);
+  const [chosen, setChosen] = useState(false);
+  const shown = !wide && !chosen && kept === "floating" ? "minimized" : kept;
+  return [
+    shown,
+    (next) => {
+      setChosen(true);
+      keep(next);
+    },
+  ];
 }
 
 /** How often a closed chat asks whether its conversation moved: often enough to say so while the person looks. */

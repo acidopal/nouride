@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavHighlight } from "@/commons/components/layout/NavHighlight";
-import { useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
+import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
 
 export interface NavItem {
@@ -69,7 +69,7 @@ function NeedsBadge({ n, label }: { n: number; label: string }) {
   if (n === 0) return null;
   return (
     <span className="badge badge-sm ml-auto border-0 bg-accent/15 px-1.5 font-mono font-semibold text-accent" title={label}>
-      {n}
+      {shownCount(n)}
     </span>
   );
 }
@@ -191,7 +191,8 @@ function NavLink({ item, pathname, small = false, compact = false, className }: 
         <Icon size={18} className="shrink-0" aria-hidden="true" />
         <span aria-hidden="true" className="max-w-full truncate px-1">{label}</span>
         {Badge ? (
-          <span className="absolute -top-0.5 right-1 [&_.badge]:ml-0">
+          // From the icon's middle out to the right, as the tab bar's: a wider count ("99+") grew left over the icon.
+          <span className="absolute -top-0.5 left-1/2 ml-1.5 [&_.badge]:ml-0" data-tile-count>
             <Badge />
           </span>
         ) : null}
@@ -224,7 +225,7 @@ export function SidebarNav({ pathname, where, compact = false }: { pathname: str
   const settingsPages = settings.flatMap((group) => group.items).flatMap((item) => [item.to, ...(item.holds ?? [])]);
   if (compact) {
     return (
-      <nav ref={nav} aria-label="Menu" className="relative isolate flex w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto px-2 py-3">
+      <nav ref={nav} aria-label="Menu" className="relative isolate flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <NavHighlight nav={nav} />
         {[...DAILY, ...visible(OCCASIONAL, where), { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge }].map((item) => (
           <NavLink key={item.to} item={item} pathname={pathname} compact />

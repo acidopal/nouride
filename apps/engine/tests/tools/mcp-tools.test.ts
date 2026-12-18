@@ -219,9 +219,14 @@ describe("running one", () => {
       const client: McpToolCaller = { callTool: async () => ({ text: "the page\n[image 1]", isError: false, images: [{ data: png, mimeType: "image/png" }] }) };
       const looking = { mode: () => "native" as const, describe: async () => ({ description: "" }), maxBytes: () => 8 * 1024 * 1024 };
       const tools = buildMcpTools({ server: "browser", client, tools: [{ name: "screenshot" }], images: () => looking });
-      const result = await tools.get("browser__screenshot")!.execute({}, { ...ctx(), workspaceDir: dir, scratchpadDir: dir } as ToolContext);
+      // The conversation keeps a copy of it, as the executor arranges for every call (`ToolContext.keepPicture`).
+      const kept: string[] = [];
+      const keepPicture = async (bytes: Uint8Array, extension: string) => (kept.push(`${bytes.byteLength} bytes, ${extension}`), { path: `${dir}/kept.png`, sha256: "abc" });
+      const result = await tools.get("browser__screenshot")!.execute({}, { ...ctx(), workspaceDir: dir, scratchpadDir: dir, keepPicture } as ToolContext);
 
       expect(result.media).toHaveLength(1);
+      expect(kept).toEqual([`${atob(png).length} bytes, png`]);
+      expect(result.media![0]).toMatchObject({ localPath: `${dir}/kept.png`, kept: "abc" });
       expect(String(result.content)).toContain("[image 1]");
       expect(String(result.content)).toContain("the picture follows these results");
 

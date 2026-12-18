@@ -115,12 +115,13 @@ dibutuhkan API OpenAI sendiri untuk model-model barunya. Setup menuliskannya unt
 `https://api.openai.com/v1`, dan start pertama setelah update menambahkannya ke profil yang dibuat sebelumnya. Untuk
 server lain, gak usah ditulis.
 
-`cache_minutes` adalah berapa lama endpoint menyimpan cache prompt sebuah percakapan setelah request terakhirnya,
-dalam menit bulat. Percakapan yang diam lebih lama dari itu sudah kehilangan cache-nya, jadi saat itulah output tool
-lama dibersihkan dari riwayatnya: menulis ulang riwayat gak makan biaya apa-apa lagi. Kalau gak ditulis, profil di
-`https://api.anthropic.com/v1` dibaca `5`, umur cache yang didokumentasikan Anthropic, dan profil lain `60`. Isi kalau
-kamu tahu umur cache endpoint-mu; `0` untuk yang gak menyimpan cache sama sekali. `nouride config check` menampilkan
-angka yang berlaku untuk tiap profil yang punya.
+`cache_minutes` adalah berapa lama endpoint menyimpan cache prompt sebuah percakapan setelah request terakhirnya, dalam
+menit bulat. Percakapan yang diam lebih lama dari itu sudah kehilangan cache-nya, jadi saat itulah output tool lama
+dibersihkan dari riwayatnya: menulis ulang riwayat gak makan biaya apa-apa lagi. Kalau gak ditulis, profil di
+`https://api.anthropic.com/v1` dibaca `5`, umur cache yang didokumentasikan Anthropic, begitu juga profil di route
+Anthropic milik Nougate yang jalan di dalam Nouride (`http://127.0.0.1:<[nougate] port>/anthropic/v1`); profil lain
+`60`. Isi kalau kamu tahu umur cache endpoint-mu; `0` untuk yang gak menyimpan cache sama sekali. `nouride config check`
+menampilkan angka yang berlaku untuk tiap profil yang punya.
 
 Gak ada profil secara default. Setup wizard, dashboard, atau file ini yang membuat profil pertama.
 `[llm.defaults]` tetap kosong sampai agent pertama dibuat dari dashboard: provider dan model-nya dicatat di sana, dan

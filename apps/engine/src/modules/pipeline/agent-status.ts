@@ -60,7 +60,7 @@ export function presenceFor(activity: AgentActivity): GatewayPresence {
 /** What an agent is doing now, read from what the pipeline holds: `/status`'s line, and how a peer stands for another. */
 export function statusOf(
   deps: Pick<PipelineDeps, "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals">,
-  running: readonly { agentId: string; gatewayId: string; chatId: string }[],
+  running: readonly { agentId: string; gatewayId: string; chatId: string; answered?: boolean }[],
   agentId: string,
 ): AgentStatus {
   const agent = deps.registry.get(agentId);
@@ -68,7 +68,8 @@ export function statusOf(
   return agentStatus({
     state: deps.registry.status(agentId),
     enabled: agent?.config.enabled ?? false,
-    turns: running.filter((turn) => turn.agentId === agentId),
+    // A turn past its answer only tidies up (its name, a compaction): the bar read at its end said "Working" under it.
+    turns: running.filter((turn) => turn.agentId === agentId && !turn.answered),
     // A command its coding CLI left running is work too: Nix's `sleep 30` showed it idle on the sofa.
     jobs: (deps.jobs?.running(agentId).length ?? 0) + (deps.externalAgents?.working?.().filter((cli) => cli.id === `cli:${agentId}`).length ?? 0),
     missions: deps.missionCommands?.forStatus(agentId) ?? { atWork: 0, waiting: 0 },

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { ChatEvent } from "@nouride/wire";
 import { Markdown } from "@/commons/components/ui/Markdown";
+import { Linked } from "@/commons/components/ui/markdown/inline";
 
 const ICONS: Record<ChatEvent["kind"], typeof Hash> = {
   joined: LogIn,
@@ -76,17 +77,41 @@ export function EventPill({ event, words, motion = "" }: { event: ChatEvent; wor
 
   return (
     <div className={`flex justify-center w-full ${motion}`}>
+      {/* Corners a step short of round: a pill of two lines read as a dented capsule. Never wider than the chat: an
+          address in it ran 90px past a phone's screen and the whole conversation scrolled sideways. */}
       <div
-        className="inline-flex max-w-xl items-start gap-1.5 rounded-full border border-base-content/[0.08] bg-base-200/60 px-3 py-1 text-[11px] leading-snug text-base-content/65"
+        className="inline-flex min-w-0 max-w-full sm:max-w-xl items-start gap-2 rounded-2xl border border-base-content/[0.08] bg-base-200/60 px-3 py-1.5 text-xs leading-normal text-base-content/65"
         // The kind is on the element rather than only in the icon, so the reason a pill looks the way
         // it does is inspectable without cross-referencing this file.
         data-event-kind={event.kind}
       >
-        <Icon size={12} className="mt-0.5 shrink-0 opacity-70" />
+        <Icon size={13} className="mt-0.5 shrink-0 opacity-70" />
         {/* No mark that the agents were told it too: a small "AGENTS" beside the line read as internals to the person
             reading, and whether an agent knew is the agent's own transcript's question. */}
-        <span className="break-words">{text}</span>
+        <PillWords text={text} />
       </div>
     </div>
+  );
+}
+
+/**
+ * A pill's words. An address in them is a link that says Open, and the address itself a line under the words, cut at
+ * the pill's edge: read whole, it was most of the pill, and it broke mid-word over two lines.
+ */
+function PillWords({ text }: { text: string }) {
+  const found = /https?:\/\/\S+/.exec(text);
+  if (!found) return <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>;
+  const address = found[0];
+  const before = text.slice(0, found.index).replace(/[\s:]+$/, "");
+  const after = text.slice(found.index + address.length).trim();
+  return (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      {before ? `${before} · ` : null}
+      <Linked href={address}>Open</Linked>
+      {after ? ` ${after}` : null}
+      <span className="block truncate font-mono text-base-content/65" title={address} data-address="">
+        {address.replace(/^https?:\/\//i, "")}
+      </span>
+    </span>
   );
 }

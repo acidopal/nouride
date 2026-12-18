@@ -52,6 +52,7 @@ import { Waited } from "./waited.ts";
 import { Asleep } from "./asleep.ts";
 import { WaysOn } from "./way-on.ts";
 import { OpenChoices } from "./choices.ts";
+import { RoomAnswers } from "./peer-shown.ts";
 import { FallbackOutages } from "./fallback-alert.ts";
 import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
 import { PagesOwed } from "./pages-owed.ts";
@@ -118,6 +119,8 @@ export class TurnContext extends ActiveTurns {
   readonly waysOn = new WaysOn();
   /** The questions agents asked with choices, open to a press, and the turns that asked one (`choices.ts`). */
   readonly choices = new OpenChoices();
+  /** The agents each turn asked, and the answers said for it in the room (`peer-shown.ts`). */
+  readonly roomAnswers = new RoomAnswers();
   /** Which models are falling back now, so the operator hears of each outage once (`fallback-alert.ts`). */
   readonly outages = new FallbackOutages();
   /** The pages a conversation's work made that no answer there has carried a way to yet (`pages-owed.ts`). */

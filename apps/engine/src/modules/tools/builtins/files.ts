@@ -299,7 +299,7 @@ async function readOpened(opened: Beneath, path: string, rawPath: string, args: 
     if (opened.isDirectory) return fail(`${rawPath} is a directory, not a file.`);
     // A picture is looked at, not decoded — before the text ceiling, which a screenshot is usually over.
     const picture = images ? viewableImage(at) : null;
-    if (images && picture) return await lookAt(images, ctx, { path, at, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
+    if (images && picture) return await lookAt(images, ctx, { path, shown: rawPath, size: stat.size, mimeType: picture, bytes: () => readBeneath(opened) });
 
     const offset = typeof args.offset === "number" ? Math.max(1, Math.trunc(args.offset)) : 1;
     const limit = typeof args.limit === "number" ? Math.max(1, Math.trunc(args.limit)) : undefined;

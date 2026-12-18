@@ -92,6 +92,21 @@ describe("a conversation whose first turn is running", () => {
     expect(await ids(`/sessions?before=${Date.now() + 60_000}`)).toEqual([sessionIdFor(OLD)]);
   });
 
+  test("once named after its first answer, it is listed by its name, and searched by what was asked and by its name", async () => {
+    sessions.save(FIRST, [{ role: "user", content: "audit the release branch" }], 10);
+    const startedAt = sessions.list({}).find((session) => session.id === FIRST_ID)!.startedAt;
+    // A conversation started again since its turn began is another one, and is not named.
+    expect(sessions.nameOnce(FIRST_ID, "Release branch audit", startedAt - 1)).toBe(false);
+    expect(sessions.nameOnce(FIRST_ID, "Release branch audit", startedAt)).toBe(true);
+    // Named once: a second name is not taken.
+    expect(sessions.nameOnce(FIRST_ID, "Another name", startedAt)).toBe(false);
+    const titles = Object.fromEntries((await list("/sessions")).sessions.map((session) => [session.id, session.title]));
+    expect(titles[FIRST_ID]).toBe("Release branch audit");
+    expect(await ids("/sessions?q=release")).toEqual([FIRST_ID]);
+    // A word of the name alone, not of what was asked.
+    expect(await ids("/sessions?q=Release%20branch%20audit")).toEqual([FIRST_ID]);
+  });
+
   test("once its row is written, it is listed once", async () => {
     sessions.save(FIRST, [{ role: "user", content: "audit the release branch" }], 10);
     expect((await ids("/sessions")).filter((id) => id === FIRST_ID)).toHaveLength(1);

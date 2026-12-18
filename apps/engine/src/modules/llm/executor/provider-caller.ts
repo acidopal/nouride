@@ -20,7 +20,6 @@ import { createReasoningStream } from "@/modules/llm/reasoning.ts";
 import { failedBecause, fallbackNote } from "./fallback-holds.ts";
 import { createGenerationProgress } from "@/modules/llm/progress.ts";
 import type { ExecutorDeps, TurnRequest } from "./types.ts";
-import { workspaceView } from "./workspace-view.ts";
 
 const log = createLogger("llm.executor");
 
@@ -171,6 +170,11 @@ export class ProviderCaller {
       const minutes = Math.max(1, Math.ceil((held.until - Date.now()) / 60_000));
       this.deps.onActivity?.("note", `${from.model} failed a moment ago: ${held.model} answers, and ${from.model} is asked again in ${minutes} min`);
     }
+  }
+
+  /** Where the conversation's kept files are: a picture its agent opened is loaded from its copy there, and nowhere else. */
+  private keptRootsOf(req: TurnRequest): string[] {
+    return this.deps.spill?.rootsFor({ agentId: req.agent.config.id, sessionId: req.sessionId }) ?? [];
   }
 
   /** The messages with the note for a model taking over (`fallbackNote`), once: after the last, as a nudge goes. */
@@ -365,7 +369,7 @@ export class ProviderCaller {
     // Audio after images, in the same place and for the same reason: nothing between here and the
     // wire re-derives the list, so what is read from disk is exactly what is sent.
     const resolved = await resolveAudio(
-      await resolveImages(this.noted(req, withoutForgedSections(messages)), { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, readRoots: readRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) }),
+      await resolveImages(this.noted(req, withoutForgedSections(messages)), { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, keptRoots: this.keptRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) }),
     );
 
     const params = {
@@ -549,7 +553,7 @@ export class ProviderCaller {
                 content: instruction,
               },
             ])),
-            { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, readRoots: readRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) },
+            { maxBytesEach: this.deps.maxImageBytes ?? undefined, timeZone: this.deps.timezone, keptRoots: this.keptRootsOf(req), ...(this.deps.fitImages ? { fit: this.deps.fitImages } : {}) },
           ),
         ),
         /**
@@ -607,8 +611,3 @@ function tailOf(prompt: { situation?: string }, req: TurnRequest): { tail?: stri
   return tail ? { tail } : {};
 }
 
-/** The folders the turn's agent reads now, as `read` takes them (`rootsFor`): a picture it opened is loaded only there. */
-function readRootsOf(req: TurnRequest): string[] {
-  const view = workspaceView(req);
-  return [...(view.roots.length > 0 ? view.roots : [view.dir]), ...(req.readOnlyRoots ?? [])];
-}

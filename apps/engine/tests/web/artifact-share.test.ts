@@ -7,103 +7,20 @@
  * Run with no helper, where the daemon reads an agent's files as `get --under` would (`readUnder`).
  */
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { afterEach, describe, expect, test } from "bun:test";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { eventually } from "../wait.ts";
-import { hashPassword, openDatabase, type SqliteDb } from "@nouride/runtime";
-import { migrate } from "@/db/index.ts";
 import { GONE_PAGE, GUEST_PATH, shellPage } from "@/modules/web/artifact-guest-page.ts";
 import { mountArtifactGuest } from "@/modules/web/artifact-guest.ts";
-import { ArtifactShareStore, holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
-import { registerArtifactShareRoutes } from "@/modules/web/control/routes/artifact-shares.ts";
+import { holdsSecret, SHARE_CAPS } from "@/modules/web/control/artifact-share.store.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
 import { bindWebServer, headersFor, SECURITY_HEADERS, type WebServer } from "@/modules/web/server.ts";
+import { audited, clock, DAY, folder, KEY, PAGE, PUBLIC, root, setup, shop, tick } from "./artifact-share.harness.ts";
 
-const KEY = "sk-live-0123456789abcdef";
-const PAGE = '<!doctype html>\n<html><head><meta charset="utf-8"><title>Shop &amp; "till"</title><link rel="stylesheet" href="lib/site.css"></head>\n<body><h1>Fresh bread</h1><script src="lib/app.js"></script></body></html>';
-const DAY = 24 * 60 * 60 * 1000;
-const PUBLIC = "https://box.example.com";
-
-let root: string;
-let folder: string;
-let db: SqliteDb;
-let clock: number;
-let audited: { action: string; details?: Record<string, unknown> }[];
-
-beforeEach(async () => {
-  root = mkdtempSync(join(tmpdir(), "shares-"));
-  folder = join(root, "workspace/private/nova/artifacts/shop");
-  mkdirSync(join(folder, "lib"), { recursive: true });
-  mkdirSync(join(folder, "data"));
-  mkdirSync(join(folder, ".git"));
-  mkdirSync(join(root, "data"));
-  writeFileSync(join(folder, "index.html"), PAGE);
-  writeFileSync(join(folder, "second.html"), "<!doctype html><title>Second</title><p>the second page</p>");
-  writeFileSync(join(folder, "lib/app.js"), "window.ran = 1");
-  writeFileSync(join(folder, "lib/site.css"), "h1{color:red}");
-  writeFileSync(join(folder, "data/orders.csv"), "item,total\nbread,3\n");
-  writeFileSync(join(folder, "changes.jsonl"), '{"who":"Mira"}\n');
-  writeFileSync(join(folder, ".git/config"), "[core]");
-  writeFileSync(join(folder, ".draft.html"), "<p>hidden</p>");
-  writeFileSync(join(folder, "tool.exe"), "MZ");
-  writeFileSync(join(root, "data/secret.txt"), "the daemon's own");
-  symlinkSync(join(root, "data/secret.txt"), join(folder, "linked.txt"));
-  db = openDatabase(join(root, "data/test.db"));
-  await migrate(db);
-  clock = Date.UTC(2026, 11, 16, 9, 0, 0);
-  audited = [];
-});
-afterEach(() => {
-  db.close();
-  rmSync(root, { recursive: true, force: true });
-});
-
-type Role = "admin" | "operator" | "viewer";
-
-function setup(options: { publicUrl?: string; known?: Record<string, string>; caps?: Partial<typeof SHARE_CAPS>; hash?: (password: string) => Promise<string>; heldMost?: number } = {}) {
-  const agents: Record<string, { config: { enabled: boolean } }> = { nova: { config: { enabled: true } } };
-  const shares = new ArtifactShareStore({ db, dataDir: join(root, "data"), now: () => clock, hash: options.hash ?? ((password) => hashPassword(password, { memoryCost: 1024, timeCost: 1 })), ...(options.caps ? { caps: options.caps } : {}) });
-  const waited: number[] = [];
-  const person: { role: Role } = { role: "admin" };
-  const control = new Hono<{ Variables: { principal: unknown } }>();
-  control.use("*", async (c, next) => {
-    c.set("principal", { kind: "user", actor: person.role, role: person.role, user: { id: "u-1", username: person.role === "admin" ? "gading" : "mira", displayName: "x" } });
-    await next();
-  });
-  const config = { people: [], daemon: { dataDir: join(root, "data") }, dashboard: { publicUrl: options.publicUrl ?? PUBLIC } };
-  const deps = {
-    registry: { get: (id: string) => agents[id] },
-    secrets: { knownValues: () => options.known ?? {} },
-    audit: { record: (row: { action: string; details?: Record<string, unknown> }) => void audited.push(row) },
-    ctx: { configSource: join(root, "config.toml"), config },
-    shares,
-  };
-  registerArtifactShareRoutes(control as never, deps as never);
-  const guest = new Hono();
-  mountArtifactGuest(guest, { shares, publicUrl: () => config.dashboard.publicUrl, agentThere: (id) => agents[id] !== undefined, now: () => clock, wait: async (ms) => void waited.push(ms), ...(options.heldMost === undefined ? {} : { heldMost: options.heldMost }) });
-
-  const at = { agent: "nova", path: "artifacts/shop/index.html" };
-  const post = async (path: string, body: unknown) => {
-    const res = await control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return { status: res.status, body: (await res.json()) as Record<string, any> };
-  };
-  const listed = async (query = "agent=nova&path=artifacts/shop/index.html") => {
-    const res = await control.request(`/artifacts/shares?${query}`);
-    return { status: res.status, body: (await res.json()) as Record<string, any> };
-  };
-  /** A link made, by its id. */
-  const made = async (more: Record<string, unknown> = {}) => (await post("/artifacts/shares", { ...at, days: 7, ...more })).body.link.id as string;
-  const open = (path: string, headers: Record<string, string> = {}) => guest.request(`http://box.example.com${path}`, { headers });
-  const give = (id: string, password: string, headers: Record<string, string> = {}) =>
-    guest.request(`http://box.example.com${GUEST_PATH}/${id}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ password }).toString() });
-  /** The address of the artifact's page in the visit a guest's page frames. */
-  const frameOf = (html: string) => /<iframe[^>]* src="([^"]+)"/.exec(html)?.[1] ?? "";
-  return { agents, shares, control, guest, person, waited, config, at, post, listed, made, open, give, frameOf };
-}
+shop();
 
 /** What makes two answers one answer: the status, the words, and every header. */
 const whole = async (res: Response) => ({ status: res.status, body: await res.text(), headers: [...res.headers.entries()].sort() });
@@ -237,7 +154,7 @@ describe("what goes into a link's copy", () => {
     // A link that ended or was revoked is not counted.
     expect((await it.post("/artifacts/shares/revoke", { id: (await it.listed()).body.links[0].id })).status).toBe(200);
     expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
-    clock += DAY + 1;
+    tick(DAY + 1);
     expect((await it.post("/artifacts/shares", { ...it.at, days: 1 })).status).toBe(200);
     expect((await it.post("/artifacts/shares", { agent: "nova", path: "artifacts/shop/missing.html", days: 1 })).status).toBe(404);
     expect((await it.post("/artifacts/shares", { agent: "ghost", path: "artifacts/shop/index.html", days: 1 })).status).toBe(404);
@@ -271,7 +188,7 @@ describe("how much a link may hold", () => {
     const third = await it.post("/artifacts/shares", { ...it.at, days: 7 });
     expect(third.status).toBe(409);
     expect(third.body.plain).toBe("There are 2 live links already. Revoke one first.");
-    clock += DAY + 1;
+    tick(DAY + 1);
     expect((await it.post("/artifacts/shares", { ...it.at, days: 7 })).status).toBe(200);
   });
 
@@ -300,13 +217,13 @@ describe("how much a link may hold", () => {
     const place = { ok: true as const, agent: "nova", under: realpathSync(join(root, "workspace/private/nova")), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html" };
     // The files are weighed, and the first of them read, before this call gives its promise back: the last one grows
     // while the others are copied.
-    const making = it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: {} });
+    const making = it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: () => ({}) });
     appendFileSync(join(folder, "second.html"), "x".repeat(64 * 1024));
     expect(await making).toEqual({ ok: false, status: 422, why: "unread", file: "second.html" });
     expect(readdirSync(join(root, "data/shares"))).toEqual([]);
     expect(it.shares.liveOf()).toEqual([]);
     // Weighed again as it is now, it goes.
-    const again = await it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: {} });
+    const again = await it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: () => ({}) });
     expect(again.ok && again.row.copyBytes).toBe(sizes().all + 64 * 1024);
   });
 
@@ -489,7 +406,7 @@ describe("a guest opens a link", () => {
     // Another link's visit is not this one's.
     expect(await whole(await file(two, visit))).toEqual(gone);
     // It ends twelve hours on, though the link has days left; the link then gives another.
-    clock += 12 * 60 * 60 * 1000 + 1;
+    tick(12 * 60 * 60 * 1000 + 1);
     expect(await whole(await file(one, visit))).toEqual(gone);
     const again = it.frameOf(await (await it.open(`${GUEST_PATH}/${one}`)).text());
     expect(again).not.toBe(frame);
@@ -516,7 +433,7 @@ describe("a guest opens a link", () => {
     expect(link.opened).toBe(1);
     expect(link.lastOpenedAt).toBe(clock);
     // The page around it opened again a minute on is another visit.
-    clock += 60_000;
+    tick(60_000);
     await it.open(it.frameOf(await (await it.open(`${GUEST_PATH}/${id}`)).text()), { "sec-fetch-dest": "iframe" });
     expect((await it.listed()).body.links[0].opened).toBe(2);
   });
@@ -628,7 +545,7 @@ describe("a link that is not there", () => {
     expect((await it.open(`${GUEST_PATH}/${live}`)).status).toBe(200);
     for (const id of [`${live}x`, live.slice(0, 21), "short", "a".repeat(23), `${"a".repeat(21)}.`, encodeURIComponent(`${"a".repeat(21)}/`), `${"a".repeat(21)}%00`]) expect(await whole(await it.open(`${GUEST_PATH}/${id}`)), id).toEqual(unknown);
 
-    clock += DAY + 1;
+    tick(DAY + 1);
     expect((await it.post("/artifacts/shares/revoke", { id: revoked })).status).toBe(200);
     // The copy goes with the revoke, at once.
     expect(existsSync(it.shares.copyDir(revoked))).toBe(false);
@@ -652,7 +569,7 @@ describe("a link that is not there", () => {
     // A copy cut off while it was made, and a folder nobody's row names.
     mkdirSync(join(root, "data/shares/half.making"));
     mkdirSync(join(root, "data/shares/stray"));
-    clock += DAY + 1;
+    tick(DAY + 1);
     expect(it.shares.sweep(() => true)).toEqual({ revoked: 0, removed: 3 });
     expect(existsSync(it.shares.copyDir(ended))).toBe(false);
     expect(existsSync(it.shares.copyDir(kept))).toBe(true);
@@ -717,7 +634,7 @@ describe("a link with a password", () => {
     expect(it.waited).toHaveLength(8);
     // What it earned is forgotten ten minutes after the last wrong one.
     await it.give(id, "wrong");
-    clock += 10 * 60 * 1000 + 1;
+    tick(10 * 60 * 1000 + 1);
     const before = it.waited.length;
     await it.give(id, "wrong");
     expect(it.waited).toHaveLength(before);
@@ -960,7 +877,7 @@ describe("a guest link on the daemon's own server", () => {
     expect(tab).toEqual(unknownFile);
     expect(tab.body).toBe(GONE_PAGE);
     const endedFrame = it.frameOf(await (await answer(`${GUEST_PATH}/${ended}`)).text());
-    clock += DAY + 1;
+    tick(DAY + 1);
     expect(await wire(await answer(`${GUEST_PATH}/${ended}`))).toEqual(unknown);
     expect(await wire(await answer(endedFrame, { "sec-fetch-dest": "iframe" }))).toEqual(unknownFile);
     expect((await answer(`${GUEST_PATH}/`)).status).toBe(404);

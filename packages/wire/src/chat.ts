@@ -54,7 +54,7 @@ export interface SessionSummary {
   updatedAt: number;
   /** A turn is running in it right now — what draws the spinner in the list. */
   running?: boolean;
-  /** The first thing asked in it. `web-1757003921` names nothing; the question does. */
+  /** Its name, a few words a model gave it after its first answer; until then the first thing asked in it. `web-1757003921` names nothing. */
   title?: string;
   /** What it is, which decides who reads it: a person's private chat, a group's or a room's, or a scheduled job's own. */
   kind?: "private" | "group" | "room" | "job";

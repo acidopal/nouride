@@ -74,6 +74,12 @@ export interface ImageRefPart {
   /** Where the agent's own tools open it, where that is not `localPath`: a coding CLI's copy inside its folder. */
   openAt?: string;
   mimeType: string;
+  /**
+   * On a picture the agent opened (`FILE_IMAGE_REF`): the sha256 of the bytes it was shown, which `localPath` holds as
+   * a file of the conversation. A request sends those bytes or a line in their place, never the file at the path as it
+   * is by then: a script writes its screenshot under one name again and again.
+   */
+  kept?: string;
   /** What the sender called it, for the line shown when this is not resolved. */
   filename?: string;
   /**
@@ -86,8 +92,9 @@ export interface ImageRefPart {
 
 /**
  * The `ref` of a picture the agent opened with `read`, or a tool handed back, rather than one sent in the
- * conversation: `file:<absolute path>`. When a request leaves it out, the line in its place says to `read`
- * it again where an attachment's says `attachment_read`.
+ * conversation: `file:<absolute path>`, the name the agent knows it by. What a request sends is the copy kept when it
+ * was opened (`ImageRefPart.kept`). When a request leaves it out, the line in its place says to `read` it again where
+ * an attachment's says `attachment_read`.
  */
 export const FILE_IMAGE_REF = "file:";
 

@@ -25,10 +25,12 @@ async function seen(me: Record<string, unknown>) {
     await eventually(() => host.querySelector('button[aria-label^="Switch to the"]') !== null, 3_000, "the menu's foot");
     count.menu = signOuts();
   });
+  dom.happyDOM.setViewport({ width: 1024, height: 900 });
   await renderPage("/chat", async (host) => {
     await eventually(() => host.querySelector('button[aria-label="Expand the menu"]') !== null, 3_000, "the folded menu");
     count.folded = signOuts();
   });
+  dom.happyDOM.setViewport({ width: 1024, height: 768 });
   await renderPage("/account", async (host) => {
     await eventually(() => (host.textContent ?? "").includes("My Account"), 3_000, "the account's page");
     count.account = named(host, "Sign Out");

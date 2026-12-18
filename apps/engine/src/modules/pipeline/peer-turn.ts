@@ -101,6 +101,8 @@ export async function runPeerTurn(ctx: TurnContext, request: PeerTurnRequest): P
  */
 export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean } = {}): MovableTurn {
   const startedAt = Date.now();
+  // Counted however it ends: an answer the room does not read still owes the room the asking agent's words.
+  ctx.roomAnswers.asked(request.ctx.turnId);
   /** A refusal that never reached a model: no metrics to report, and a reason that is the whole answer. */
   const refuse = (reason: string): MovableTurn => endedAlready(startedAt, buildHandoff({ agentId: request.to, startedAt, error: reason }));
 

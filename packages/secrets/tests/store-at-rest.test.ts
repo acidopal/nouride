@@ -330,4 +330,45 @@ describe("after each write", () => {
     await store.delete("a");
     expect(told).toBe(3);
   });
+
+  test("what listens for values is told each value the store comes to hold, by name, and the write waits for it", async () => {
+    const store = await SecretStore.open(dataDir, {}, { layout });
+    await store.set("before", "held-before-anything-listened");
+    const told: Record<string, string>[] = [];
+    let finished = 0;
+    store.onValues(async (values) => {
+      told.push(values);
+      // Longer than a write takes to answer once its file is written, were it not waiting.
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+      finished++;
+    });
+    await store.set("a", "first-value");
+    // The write answered after the listener did, not beside it.
+    expect(finished).toBe(1);
+    await store.set("a", "first-value");
+    await store.changeFields("a", { set: { what: "x" } });
+    await store.set("a", "second-value");
+    await store.setMany({ b: "third-value", c: "fourth-value" });
+    await store.importMany([{ name: "d", value: "fifth-value", fields: {} }]);
+    await store.delete("d");
+    // Deleted and stored again, a value is new again: what was made while it was no secret was not looked through for it.
+    await store.set("d", "fifth-value");
+    expect(told).toEqual([{ a: "first-value" }, { a: "second-value" }, { b: "third-value", c: "fourth-value" }, { d: "fifth-value" }, { d: "fifth-value" }]);
+    expect(finished).toBe(told.length);
+  });
+
+  test("a value another process stored is told when this store reads the file again; a listener that fails does not fail a write", async () => {
+    const store = await SecretStore.open(dataDir, {}, { layout });
+    const told: Record<string, string>[] = [];
+    store.onValues(() => {
+      throw new Error("no");
+    });
+    store.onValues((values) => void told.push(values));
+    const other = await SecretStore.open(dataDir, {}, { layout });
+    await other.set("theirs", "stored-by-another");
+    expect(store.resolve("theirs")).toBe("stored-by-another");
+    expect(told).toEqual([{ theirs: "stored-by-another" }]);
+    await store.set("mine", "stored-here");
+    expect(told).toEqual([{ theirs: "stored-by-another" }, { mine: "stored-here" }]);
+  });
 });

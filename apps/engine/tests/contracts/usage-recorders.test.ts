@@ -91,7 +91,7 @@ const NO_STOP_REASON: Partial<Record<UsagePurpose, string>> = {
   embedding: "vectors, not a reply — `metered()` writes the embedding's input count, the one number it has",
   transcription: "a clip billed by its length (`attachments/transcribe.ts`) — no tokens, no reply",
 };
-const GENERATIONS: readonly UsagePurpose[] = ["turn", "helper", "peer", "steer_reply", "compaction", "reflection", "memory", "vision", "second_look", "side_question"];
+const GENERATIONS: readonly UsagePurpose[] = ["turn", "helper", "peer", "steer_reply", "compaction", "reflection", "memory", "vision", "second_look", "side_question", "title"];
 
 /** Where a usage is written by hand, and the purpose that makes that honest. Anywhere else, a hand-written one drops the reason. */
 const HAND_WRITTEN: Record<string, UsagePurpose> = {

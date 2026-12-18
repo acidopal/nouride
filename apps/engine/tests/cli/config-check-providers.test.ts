@@ -77,12 +77,15 @@ describe("nouride config check, on provider profiles", () => {
       configPath,
       readFileSync(configPath, "utf8") +
         '\n[providers.anthropic]\nkind = "anthropic"\nbase_url = "https://api.anthropic.com/v1"\napi_key = "anthropic_api_key"\n' +
-        '\n[providers.local]\nkind = "openai"\nbase_url = "http://127.0.0.1:11434/v1"\napi_key = "local_api_key"\ncache_minutes = 0\n',
+        '\n[providers.local]\nkind = "openai"\nbase_url = "http://127.0.0.1:11434/v1"\napi_key = "local_api_key"\ncache_minutes = 0\n' +
+        // The gateway a build carries, on its Anthropic route: no `cache_minutes` written.
+        '\n[providers.nougate-anthropic]\nkind = "anthropic"\nbase_url = "http://127.0.0.1:18256/anthropic/v1"\napi_key = "nougate_local_key"\n',
     );
     const run = await check();
     expect(run.code).toBe(0);
-    // Anthropic's own API by its address, the local one by its key; the others do not say, and nothing is claimed for them.
-    expect(run.out).toContain("providers openai, gate (output limit as max_completion_tokens), nougate, anthropic (prompt cache kept 5 min), local (prompt cache kept 0 min)");
+    // Anthropic's own API and the carried gateway's Anthropic route by their address, the local one by its key; the
+    // others do not say, and nothing is claimed for them.
+    expect(run.out).toContain("providers openai, gate (output limit as max_completion_tokens), nougate, anthropic (prompt cache kept 5 min), local (prompt cache kept 0 min), nougate-anthropic (prompt cache kept 5 min)");
 
     const envelope = JSON.parse((await check("--json")).out) as { data: { providers: { name: string; cacheMinutes?: number }[] } };
     expect(envelope.data.providers.map((profile) => [profile.name, profile.cacheMinutes])).toEqual([
@@ -91,6 +94,7 @@ describe("nouride config check, on provider profiles", () => {
       ["nougate", undefined],
       ["anthropic", 5],
       ["local", 0],
+      ["nougate-anthropic", 5],
     ]);
   });
 

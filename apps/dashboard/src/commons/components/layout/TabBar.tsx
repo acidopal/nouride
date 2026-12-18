@@ -9,7 +9,7 @@
 import { Link } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { DAILY, isCurrent } from "@/commons/components/layout/nav";
-import { useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { shownCount, useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
 
 /** How far the bar reaches up from the screen's foot: what a page or a composer stays above. */
@@ -52,7 +52,7 @@ export function TabBar({ pathname, more, onMore, onTab, phoneChat = false }: { p
             <span>{item.label}</span>
             {item.to === "/work" && waiting > 0 && (
               <span className="badge badge-xs absolute top-0.5 left-1/2 ml-1.5 border-0 bg-accent px-1.5 font-mono font-semibold text-accent-content" title={`${waiting} waiting for your answer`}>
-                {waiting}
+                {shownCount(waiting)}
               </span>
             )}
           </Link>

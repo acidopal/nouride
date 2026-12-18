@@ -12,7 +12,7 @@ pub const WIRE: &str = "1";
 /// What this helper can be asked, as one number: raised by one with every request, flag or unit need it gains. Nothing
 /// it serves is ever changed or taken away, so it serves every daemon older than itself (the record the contract test
 /// `helper-protocol` keeps holds both). `info` says it as `level=`; a daemon needs at least the one it was built with.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {

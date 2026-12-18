@@ -311,6 +311,11 @@ export interface TurnRequest {
    */
   steerReplying?: () => boolean;
   /**
+   * Whether the agents this turn asked have each said their answer in the room it answers in (`pipeline/peer-shown.ts`).
+   * Such a turn was told to add what is its own or nothing: ended with no words, it is not asked once more for some.
+   */
+  answeredInRoom?: () => boolean;
+  /**
    * Asked where `steer` is: a note the harness has for this turn, or null — the nudge of a run gone long
    * (`pipeline/budget-nudges.ts`). Taken when read, and put on the last tool result as the owed report is.
    */

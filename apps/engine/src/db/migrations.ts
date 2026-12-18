@@ -86,6 +86,7 @@ import activeArtifact from "./migrations/103_active_artifact.sql" with { type: "
 import usageEffort from "./migrations/104_usage_effort.sql" with { type: "text" };
 import forwarded from "./migrations/105_forwarded.sql" with { type: "text" };
 import artifactShares from "./migrations/106_artifact_shares.sql" with { type: "text" };
+import sessionTitle from "./migrations/107_session_title.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -144,6 +145,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 104, name: "104_usage_effort.sql", sql: usageEffort },
   { version: 105, name: "105_forwarded.sql", sql: forwarded },
   { version: 106, name: "106_artifact_shares.sql", sql: artifactShares },
+  { version: 107, name: "107_session_title.sql", sql: sessionTitle },
 ];
 
 /**

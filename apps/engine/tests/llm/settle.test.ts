@@ -81,6 +81,13 @@ describe("before a turn is over", () => {
     expect(fired({ iterations: 25, stopReason: "tool_calls", finalText: "", endedByTool: true })).toEqual(["iteration cap"]);
   });
 
+  test("silence after every asked agent's answer was said in the room is a choice: the room has read the answer", () => {
+    expect(fired({ finalText: "", answeredInRoom: true })).toEqual([]);
+    expect(fired({ finalText: "", answeredInRoom: false })).toEqual(["empty reply after tool calls"]);
+    // It quiets nothing else: a turn out of rounds is still wrapped up.
+    expect(fired({ iterations: 25, stopReason: "tool_calls", finalText: "", answeredInRoom: true })).toEqual(["iteration cap"]);
+  });
+
   test("the cap is checked before the empty reply, in that order", () => {
     expect(fired({ iterations: 25, stopReason: "tool_calls", finalText: "" })).toEqual([
       "iteration cap",

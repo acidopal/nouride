@@ -59,7 +59,8 @@ function requireMinutes(value: unknown, where: string): number | undefined {
   return value;
 }
 
-export function parseProviders(raw: unknown): Record<string, ProviderProfile> {
+/** `carriedPort`: `[nougate] port`, by which a profile on the gateway a build carries is known (`knownCacheMinutes`). */
+export function parseProviders(raw: unknown, carriedPort?: number): Record<string, ProviderProfile> {
   const profiles: Record<string, ProviderProfile> = {};
   if (raw === undefined) return profiles;
 
@@ -98,7 +99,7 @@ export function parseProviders(raw: unknown): Record<string, ProviderProfile> {
       throw new ConfigError(`${where} max_tokens_field = "max_completion_tokens" is for kind = "openai": Anthropic's API takes max_tokens only`);
     }
     // The profile's own answer first; without one, what its endpoint is known to keep; else not known.
-    const cacheMinutes = requireMinutes(value.cache_minutes, `${where} cache_minutes`) ?? base?.cacheMinutes ?? knownCacheMinutes(kind, baseUrl);
+    const cacheMinutes = requireMinutes(value.cache_minutes, `${where} cache_minutes`) ?? base?.cacheMinutes ?? knownCacheMinutes(kind, baseUrl, carriedPort);
     profiles[name] = {
       kind,
       baseUrl,

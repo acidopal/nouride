@@ -25,7 +25,8 @@ const SENT = { "/chat/send": ok({ sessionId: "ses_new", chatId: "web-9", message
 const NEW_CHAT = "/chat?agent=nouva";
 
 /** The picker's button in the conversation's bar, by what it is named for. */
-const button = (host: HTMLElement) => [...host.querySelectorAll("header button")].find((one) => one.getAttribute("aria-label")?.startsWith("Model and effort for this conversation")) as HTMLButtonElement | undefined;
+// On a phone the picker is a row of the conversation's More (`ConversationMore`), a sheet drawn at the body.
+const button = (host: HTMLElement) => [...host.ownerDocument.querySelectorAll("header button, [data-conversation-more-rows] button")].find((one) => one.getAttribute("aria-label")?.startsWith("Model and effort for this conversation")) as HTMLButtonElement | undefined;
 const says = (host: HTMLElement) => button(host)?.getAttribute("aria-label")?.replace("Model and effort for this conversation: ", "") ?? null;
 /** The panel, drawn at the body. */
 const panel = () => dom.document.querySelector('[role="dialog"][aria-label="Model and effort for this conversation"]') as HTMLElement | null;
@@ -61,6 +62,7 @@ function watch(...paths: string[]) {
 
 async function opened(host: HTMLElement) {
   await eventually(() => button(host) !== undefined, 4_000, "the picker's button");
+  (host.querySelector("[data-conversation-more]") as HTMLButtonElement | null)?.click();
   button(host)!.click();
   await eventually(() => panel() !== null && field() !== null, 3_000, "the panel");
 }

@@ -55,6 +55,8 @@ describe("Reload, in the menu", () => {
 
   test("folded to icons on Chats, it is a tile with its name under it, and loads the dashboard again too", async () => {
     const reload = watched();
+    // Tall enough for the folded menu's whole foot: on a shorter window it is in More (`compact-sidebar-foot.test.ts`).
+    dom.happyDOM.setViewport({ width: 1024, height: 900 });
     try {
       await renderPage("/chat", async (host) => {
         await eventually(() => host.querySelector('button[aria-label="Expand the menu"]') !== null && reloads(host).length === 1, 4_000, "the folded menu's tile");

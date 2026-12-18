@@ -42,4 +42,4 @@ StateDirectoryMode=0700
 ReadWritePaths=-/usr/local/lib/nouride-run -/usr/local/lib/nouride-pkg -/usr/local/bin
 # The protocol level this unit was written for. The helper answers the lower of this and its own: a newer binary under
 # an older unit must not claim what that unit does not give it.
-Environment=NOURIDE_RUN_LEVEL=2
+Environment=NOURIDE_RUN_LEVEL=3

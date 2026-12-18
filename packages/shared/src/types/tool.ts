@@ -185,6 +185,12 @@ export interface ToolContext {
    */
   spoolPath?: string;
   /**
+   * Keeps the bytes of a picture this call puts in front of the model, as a file of the conversation, and answers
+   * where and under which sha256; null where it could not be written. Set by the executor where it keeps files for the
+   * conversation. Every later request sends that copy: the file at its own path may be written again within the turn.
+   */
+  keepPicture?: (bytes: Uint8Array, extension: string) => Promise<{ path: string; sha256: string } | null>;
+  /**
    * How many characters of this call's result the model will see before the rest is spilled.
    *
    * For a tool whose result is several things — five pages, ten files. The spill keeps a result's

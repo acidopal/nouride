@@ -20,6 +20,7 @@ import type {
 import { hashPassword, openDatabase, passwordNeedsRehash, verifyPassword, writeTextFile, type SqliteDb } from "@nouride/runtime";
 import type { PasswordHasher } from "@/modules/users/users.store.ts";
 import { migrate } from "@/db/index.ts";
+import { NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
@@ -289,6 +290,10 @@ export class FakeGateway implements Gateway {
  *
  * `GET …/models` is the endpoint's listing, which the daemon asks for on its own (`llm/catalog.ts`): answered with
  * `models` — none, unless a test says — and neither recorded in `requests` nor counted as a turn.
+ *
+ * The call that names a conversation after its first answer (`conversation-name.ts`) is the daemon's own too: answered
+ * from `names` (a name, "A conversation" when unsaid), kept in `namings`, and neither in `requests` nor counted, so a
+ * test's turns are answered in the order it wrote them.
  */
 export function scriptedOpenAI(
   /**
@@ -297,9 +302,10 @@ export function scriptedOpenAI(
    * `refuse`: the provider answers with this HTTP status and an error body, as one whose key or plan ran out does.
    */
   turns: { text?: string; toolCalls?: { id: string; name: string; args: unknown }[]; hang?: boolean; promptTokens?: number; refuse?: number }[],
-  options: { models?: Record<string, unknown>[] } = {},
-): { fetchImpl: typeof fetch; requests: any[] } {
+  options: { models?: Record<string, unknown>[]; names?: { text?: string; refuse?: number }[] } = {},
+): { fetchImpl: typeof fetch; requests: any[]; namings: { model?: string; messages?: unknown[] }[] } {
   const requests: any[] = [];
+  const namings: { model?: string; messages?: unknown[] }[] = [];
   let index = 0;
 
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -308,9 +314,12 @@ export function scriptedOpenAI(
       return new Response(JSON.stringify({ data: options.models ?? [] }), { headers: { "content-type": "application/json" } });
     }
     const body = JSON.parse(String(init?.body ?? "{}"));
-    requests.push(body);
-    const turn = turns[Math.min(index, turns.length - 1)];
-    index += 1;
+    const naming = JSON.stringify(body.messages ?? []).includes(NAMING_ASK);
+    const names = options.names ?? [{ text: "A conversation" }];
+    if (naming) namings.push(body);
+    else requests.push(body);
+    const turn: (typeof turns)[number] | undefined = naming ? names[Math.min(namings.length - 1, names.length - 1)] : turns[Math.min(index, turns.length - 1)];
+    if (!naming) index += 1;
 
     if (turn?.hang) {
       return await new Promise<Response>((_, reject) => {
@@ -382,7 +391,7 @@ export function scriptedOpenAI(
     return new Response(stream, { headers: { "content-type": "text/event-stream" } });
   }) as unknown as typeof fetch;
 
-  return { fetchImpl, requests };
+  return { fetchImpl, requests, namings };
 }
 
 export const noSleep = async (): Promise<void> => {};

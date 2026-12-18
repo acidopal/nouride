@@ -111,6 +111,8 @@ const NOT_THERE = "That file is not there.";
 const typeOf = (name: string): string | undefined => TYPES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? ""];
 /** Whether a file of that name is served to a page at all (`nouride artifact check` says where one is not). */
 export const servedType = (name: string): boolean => typeOf(name) !== undefined;
+/** Whether a file of that name is served as words, where a stored secret is hidden by its value. */
+export const holdsWords = (name: string): boolean => /^text\/|json|svg/.test(typeOf(name) ?? "");
 const text = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 
 /** One part of a path: not empty, not `.` or `..`, no slash, backslash or control character. */
@@ -244,8 +246,7 @@ export async function serveFile(opened: Opened, rest: string, sources: readonly 
   if ("why" in read) return notRead(read.why, isPage);
   if (isPage) return page(opened, parts.join("/"), text(read.bytes), sources);
   // A stored secret by its value alone: a rule that knows a credential's shape would rewrite a library's own code.
-  const words = /^text\/|json|svg/.test(type);
-  const body = words ? maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }) : new Uint8Array(read.bytes);
+  const body = holdsWords(parts.at(-1)!) ? maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }) : new Uint8Array(read.bytes);
   return new Response(body, { headers: { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Security-Policy": FILE_POLICY, "Access-Control-Allow-Origin": "*" } });
 }
 

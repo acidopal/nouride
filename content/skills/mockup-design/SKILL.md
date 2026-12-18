@@ -134,7 +134,23 @@ earlier versions. Each rule here prevents a failure that has happened:
   `render.mjs` says when.
 - **Screens that lead to each other link to each other** (`<a href="order.html">`), so the page can be clicked
   through.
-- **The layout is CSS.** A script is for what is pressed (a menu that opens, a tab), never for where things sit.
+- **The layout is CSS.** A script is for what is pressed, never for where things sit.
+- **What is pressed works, as the real thing would.** A screen that shows a product or a flow demonstrates it: a form
+  checks its fields and goes to its next step, a cart adds up and its total changes, a filter filters, a login asks
+  for its code and takes it, a step goes back. A button that does nothing is a picture of a button. Plain JS for a
+  screen with a few controls; where what is chosen reaches several places of the page (a cart and its total, a
+  booking's steps), Alpine:
+  - **Its CSP build only**: `curl -sSLo artifacts/<name>/lib/alpine-csp.min.js
+    https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.6/dist/cdn.min.js`, with `lib/alpine.LICENSE.txt` (MIT) beside it, and
+    `<script defer src="lib/alpine-csp.min.js">` after your own script. The plain build evaluates its expressions in a
+    way the page's policy refuses, and a CSP build before 3.17.6 (3.14.1 was tried) takes no call such as `pick(item)`
+    or `next()`: the screen draws, and nothing pressed does anything.
+  - **The words stay in the HTML.** `x-text` only for what is computed (a total, a count), with the value it starts
+    at written inside (`<span x-text="total">Rp0</span>`); a list a person reads is written out, not drawn by
+    `x-for`.
+  - **Steps that share what was chosen are one page** (a page keeps no storage, so a second file starts empty): each
+    step a section shown in turn (`x-show="step === 2"`), with Back. Screens that share nothing stay files that link
+    to each other.
 - **Light and dark**, when they asked for both: under `prefers-color-scheme`, so `--dark` draws the second one.
 - **What a page may load, and where its words are**: an artifact's rules. The person sees both widths there and
   changes the words.

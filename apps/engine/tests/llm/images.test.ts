@@ -7,17 +7,19 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILE_IMAGE_REF, type ChatMessage, type ContentPart, type ImageRefPart } from "@nouride/shared";
 import { createProvider } from "@nouride/llm";
 import { resolveImages } from "@/modules/llm/images.ts";
+import { OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
 
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "nouride-images-"));
+  dir = realpathSync(mkdtempSync(join(tmpdir(), "nouride-images-")));
 });
 
 afterEach(() => {
@@ -35,6 +37,15 @@ function image(name: string, size = 16): ImageRefPart {
   const path = join(dir, name);
   writeFileSync(path, pngBytes(size));
   return { type: "image_ref", ref: `ref-${name}`, localPath: path, mimeType: "image/png", filename: name };
+}
+
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+
+/** A picture the agent opened at `path`, as `read` leaves it: the copy kept of its bytes in `dir`, named by their hash. */
+function keptCopy(path: string, bytes: Uint8Array = pngBytes(16)): ImageRefPart {
+  const copy = join(dir, `picture-${sha256(bytes)}.png`);
+  writeFileSync(copy, bytes);
+  return { type: "image_ref", ref: `${FILE_IMAGE_REF}${path}`, localPath: copy, kept: sha256(bytes), mimeType: "image/png", filename: path.split("/").pop()! };
 }
 
 function userWith(...parts: ContentPart[]): ChatMessage {
@@ -56,50 +67,54 @@ describe("resolving", () => {
     expect(parts[2].data).toBe(pngBytes(16).toString("base64"));
   });
 
-  test("a picture `read` opened is sent from where it was opened, never through a link put there since", async () => {
-    // `read` hands over the path it resolved (`openBeneath`); the picture itself is read here, at the next request.
-    const real = realpathSync(dir);
-    const opened = (name: string): ImageRefPart => ({ type: "image_ref", ref: `${FILE_IMAGE_REF}${join(real, name)}`, localPath: join(real, name), mimeType: "image/png", filename: name });
-    writeFileSync(join(real, "shot.png"), pngBytes(16));
-    const roots = { readRoots: [real] };
-    const [first] = await resolveImages([userWith(opened("shot.png"))], roots);
-    expect(partsOf(first!)[2]?.type).toBe("image");
-    // Another folder's picture, linked in where the opened one was: not sent.
-    mkdirSync(join(real, "other"));
-    writeFileSync(join(real, "other", "theirs.png"), pngBytes(24));
-    rmSync(join(real, "shot.png"));
-    symlinkSync(join(real, "other", "theirs.png"), join(real, "shot.png"));
-    const [second] = await resolveImages([userWith(opened("shot.png"))], roots);
-    expect(partsOf(second!).some((part) => part.type === "image")).toBe(false);
-    // A folder on the way made a link out: not sent either.
-    mkdirSync(join(real, "sub"));
-    writeFileSync(join(real, "sub", "a.png"), pngBytes(16));
-    const [inSub] = await resolveImages([userWith(opened("sub/a.png"))], roots);
-    expect(partsOf(inSub!)[2]?.type).toBe("image");
-    rmSync(join(real, "sub"), { recursive: true });
-    mkdirSync(join(real, "elsewhere"));
-    writeFileSync(join(real, "elsewhere", "a.png"), pngBytes(32));
-    symlinkSync(join(real, "elsewhere"), join(real, "sub"));
-    const [linked] = await resolveImages([userWith(opened("sub/a.png"))], roots);
-    expect(partsOf(linked!).some((part) => part.type === "image")).toBe(false);
+  test("a picture `read` opened is sent as the copy kept of it, whatever its path holds by then", async () => {
+    // The quiz failure `pictureLine` records, for a file: a script writes its screenshot under one name again, and the
+    // history showed the newest picture where the model had reasoned about the first.
+    mkdirSync(join(dir, "work"));
+    const path = join(dir, "work", "shot.png");
+    writeFileSync(path, pngBytes(16));
+    const first = keptCopy(path);
+    writeFileSync(path, pngBytes(48));
+    const [message] = await resolveImages([userWith(first)], { keptRoots: [dir] });
+    const sent = partsOf(message!).find((part) => part.type === "image");
+    expect(sent?.type === "image" ? sent.data : "").toBe(pngBytes(16).toString("base64"));
+    // And with the file gone: the copy is the picture.
+    rmSync(path);
+    expect(partsOf((await resolveImages([userWith(first)], { keptRoots: [dir] }))[0]!).some((part) => part.type === "image")).toBe(true);
   });
 
-  test("a picture `read` opened is loaded only from the folders the agent reads now, and never with none said", async () => {
-    // A path kept in the conversation is never trusted alone: it was checked when `read` opened it, and is checked again.
-    const real = realpathSync(dir);
-    mkdirSync(join(real, "mine"));
-    mkdirSync(join(real, "theirs"));
-    writeFileSync(join(real, "mine", "a.png"), pngBytes(16));
-    writeFileSync(join(real, "theirs", "b.png"), pngBytes(16));
-    const kept = (path: string): ImageRefPart => ({ type: "image_ref", ref: `${FILE_IMAGE_REF}${path}`, localPath: path, mimeType: "image/png", filename: "x.png" });
-    const shown = async (path: string, readRoots?: string[]) =>
-      partsOf((await resolveImages([userWith(kept(path))], readRoots ? { readRoots } : {}))[0]!).some((part) => part.type === "image");
-    expect(await shown(join(real, "mine", "a.png"), [join(real, "mine")])).toBe(true);
-    // Another folder the daemon reads, but the agent does not: not loaded, whatever the conversation kept.
-    expect(await shown(join(real, "theirs", "b.png"), [join(real, "mine")])).toBe(false);
-    // A folder the agent no longer reads, and a request that says none.
-    expect(await shown(join(real, "mine", "a.png"), [join(real, "theirs")])).toBe(false);
-    expect(await shown(join(real, "mine", "a.png"))).toBe(false);
+  test("a kept copy is sent only while it is the bytes that were shown, and never through a link put there since", async () => {
+    const shown = async (part: ImageRefPart) => partsOf((await resolveImages([userWith(part)], { keptRoots: [dir] }))[0]!).some((one) => one.type === "image");
+    const said = async (part: ImageRefPart) => partsOf((await resolveImages([userWith(part)], { keptRoots: [dir] }))[0]!).map((one) => (one.type === "text" ? one.text : "")).join("\n");
+    const shot = keptCopy("/work/shot.png");
+    expect(await shown(shot)).toBe(true);
+    // Other bytes under the copy's name: not the picture the model saw, so not sent as it.
+    writeFileSync(shot.localPath, pngBytes(24));
+    expect(await shown(shot)).toBe(false);
+    expect(await said(shot)).toContain("[image: /work/shot.png, not in this request; `read` it to look at it again]");
+    // Another folder's picture, linked in where the copy was: not sent.
+    mkdirSync(join(dir, "other"));
+    writeFileSync(join(dir, "other", "theirs.png"), pngBytes(16));
+    rmSync(shot.localPath);
+    symlinkSync(join(dir, "other", "theirs.png"), shot.localPath);
+    expect(await shown(shot)).toBe(false);
+  });
+
+  test("a picture `read` opened is loaded only from the conversation's kept files, and never with none said", async () => {
+    // A path kept in the conversation is never trusted alone.
+    mkdirSync(join(dir, "mine"));
+    mkdirSync(join(dir, "theirs"));
+    const shot = keptCopy("/work/a.png");
+    const shown = async (part: ImageRefPart, keptRoots?: string[]) =>
+      partsOf((await resolveImages([userWith(part)], keptRoots ? { keptRoots } : {}))[0]!).some((one) => one.type === "image");
+    expect(await shown(shot, [dir])).toBe(true);
+    // Another conversation's folder, and a request that says none.
+    expect(await shown(shot, [join(dir, "theirs")])).toBe(false);
+    expect(await shown(shot)).toBe(false);
+    // One a conversation holds by its path alone, as `read` once left it: the path is not read, wherever it is.
+    writeFileSync(join(dir, "mine", "old.png"), pngBytes(16));
+    const byPath: ImageRefPart = { type: "image_ref", ref: `${FILE_IMAGE_REF}${join(dir, "mine", "old.png")}`, localPath: join(dir, "mine", "old.png"), mimeType: "image/png", filename: "old.png" };
+    expect(await shown(byPath, [dir, join(dir, "mine")])).toBe(false);
   });
 
   test("messages with no images are returned untouched", async () => {
@@ -126,17 +141,15 @@ describe("resolving", () => {
 
 describe("the budget", () => {
   /** Room in a request for exactly `n` of the 16-byte test pictures: each travels as 24 bytes of base64. */
-  const roomFor = (n: number) => ({ maxBytes: n * 24, readRoots: [dir] });
-  const opened = (name: string): ImageRefPart => {
-    const part = image(name);
-    return { ...part, ref: `file:${part.localPath}` };
-  };
+  const roomFor = (n: number) => ({ maxBytes: n * 24, keptRoots: [dir] });
+  /** A picture opened at `/work/<name>`: 16 bytes of its own, so each is a copy of its own. */
+  const opened = (name: string): ImageRefPart => keptCopy(`/work/${name}`, Buffer.concat([PNG, createHash("sha256").update(name).digest().subarray(0, 8)]));
 
   test("there is no count: every picture goes while they fit (0.8.12)", async () => {
     // Four was the most a request carried. Live, an agent reviewing a video lost each set of stills as it opened the next
     // and re-read them, or decided they had never reached it. So there is no limit on pictures.
     const twelve = Array.from({ length: 12 }, (_, i) => opened(`still-${i}.png`));
-    const out = await resolveImages([userWith(...twelve)], { readRoots: [dir] });
+    const out = await resolveImages([userWith(...twelve)], { keptRoots: [dir] });
     expect(partsOf(out[0]!).filter((part) => part.type === "image")).toHaveLength(12);
   });
 
@@ -176,24 +189,42 @@ describe("the budget", () => {
     expect(step.filter((part) => part.type === "image")).toHaveLength(4);
     const notShown = step.at(-1);
     if (notShown?.type !== "text") throw new Error("expected the fifth to be left out");
-    expect(notShown.text).toContain(now.at(-1)!.localPath);
+    expect(notShown.text).toContain("[image: /work/new-4.png, not shown");
     expect(notShown.text).toContain("not shown: the pictures opened in this step weigh more than");
     expect(notShown.text).toContain("Read it again with fewer at once, or make a smaller copy");
     expect(notShown.text).not.toContain("attachment_read");
 
     const older = partsOf(out[0]!)[1];
     if (older?.type !== "text") throw new Error("expected the older one to be left out");
-    expect(older.text).toContain(earlier.localPath);
+    expect(older.text).toContain("[image: /work/old.png, left out of this request");
     expect(older.text).toContain("You saw it when it was opened: what you wrote about it then stands");
   });
 
-  test("a picture opened again later points there, rather than saying to read it again", async () => {
+  test("a picture opened again is sent where it was opened each time: a request folds none into a line", async () => {
+    // Folded here, the second opening rewrote the message of the first between two requests of one turn, and the
+    // provider's cache from there on. The older copy leaves the conversation at a turn's start (`foldOlderCopies`).
     const shot = opened("shot.png");
+    const again = keptCopy("/work/shot.png", pngBytes(32));
     const reply: ChatMessage = { role: "assistant", content: "once more" };
-    const out = await resolveImages([userWith(shot), reply, userWith(shot)], { readRoots: [dir] });
-    const older = partsOf(out[0]!)[1];
-    expect(older?.type === "text" ? older.text : "").toContain("opened again further down, and shown there");
-    expect(partsOf(out[2]!).some((part) => part.type === "image")).toBe(true);
+    const out = await resolveImages([userWith(shot), reply, userWith(shot), reply, userWith(again)], { keptRoots: [dir] });
+    const sentIn = (message: ChatMessage) => partsOf(message).flatMap((part) => (part.type === "image" ? [part.data] : []));
+    expect(sentIn(out[0]!)).toEqual([readFileSync(shot.localPath).toString("base64")]);
+    expect(sentIn(out[2]!)).toEqual([readFileSync(shot.localPath).toString("base64")]);
+    expect(sentIn(out[4]!)).toEqual([pngBytes(32).toString("base64")]);
+    expect(JSON.stringify(out)).not.toContain("opened again further down");
+  });
+
+  test("a picture the agent opened carries no line of when it was sent, and is not the message being answered", async () => {
+    // The message that carries opened pictures took the place of the person's own as "the message you are answering":
+    // their picture read as new in one request and as an earlier one in the next, which also rewrote it mid-turn.
+    const theirs: ChatMessage = { role: "user", content: [{ type: "text", text: "what is this?" }, image("theirs.png")], timestamp: 1_000 };
+    const call: ChatMessage = { role: "assistant", content: "looking" };
+    const carried: ChatMessage = { role: "user", content: [{ type: "text", text: OPENED_MARK }, opened("shot.png")], timestamp: 2_000 };
+    const before = await resolveImages([theirs, call], { keptRoots: [dir] });
+    const after = await resolveImages([theirs, call, carried], { keptRoots: [dir] });
+    expect(JSON.stringify(after[0])).toBe(JSON.stringify(before[0]));
+    expect(JSON.stringify(after[0])).toContain("[New picture, sent at 00:00 with the message you are answering:]");
+    expect(partsOf(after[2]!).map((part) => part.type)).toEqual(["text", "image"]);
   });
 
   test("a file over the per-image ceiling is left out rather than sent", async () => {
@@ -290,8 +321,9 @@ describe("a picture too large on a side", () => {
   });
 
   test("a file the agent opened is named by its path, which is what it would read again", async () => {
-    const opened: ImageRefPart = { ...sized("shot.png", 9000, 400), ref: "file:/work/shot.png" };
-    const [message] = await resolveImages([userWith(opened)], { fit: { maxSide: 2576 }, readRoots: [dir] });
+    const at = sized("shot.png", 9000, 400);
+    const opened: ImageRefPart = { ...at, ref: "file:/work/shot.png", kept: sha256(readFileSync(at.localPath)) };
+    const [message] = await resolveImages([userWith(opened)], { fit: { maxSide: 2576 }, keptRoots: [dir] });
     expect(textOf(message!)).toContain("[image: /work/shot.png: 9000x400 pixels");
   });
 
@@ -450,33 +482,26 @@ describe("the whole path, ref to wire", () => {
 });
 
 /**
- * One file, sent once.
+ * One attachment in the transcript twice.
  *
- * A picture can be in the transcript twice now: it arrived with a message, and then the agent opened
- * it again with `attachment_read`, which hands the picture back rather than a description of it.
- * Sending the same megabyte twice spends the budget on a duplicate and pushes a *different* picture
- * out of the request — so the second copy is the one that pays.
+ * A picture arrived with a message, and then the agent opened it again with `attachment_read`, which hands the picture
+ * back. Collapsing the older copy into a line here rewrote the person's message between two requests of one turn, and
+ * the provider's cache from that message on: every copy is sent, and the older one leaves at a turn's start.
  */
-describe("the same file twice in one request", () => {
-  test("is resolved once and named once", async () => {
+describe("the same attachment twice in one request", () => {
+  test("both copies are sent, and the request after the opening begins with the bytes of the one before", async () => {
     const shot = image("shot.png");
-    const out = await resolveImages([
+    const before = await resolveImages([userWith(shot)]);
+    const after = await resolveImages([
       userWith(shot),
       { role: "assistant", content: "let me look again", timestamp: 1 },
       // What the executor pushes after `attachment_read` opens it: the same ref, same file.
-      userWith({ ...shot }),
+      { role: "user", content: [{ type: "text", text: OPENED_MARK }, { ...shot }], timestamp: 2 },
     ]);
 
-    const kinds = out.flatMap((message) => partsOf(message).map((part) => part.type));
-    expect(kinds.filter((kind) => kind === "image")).toHaveLength(1);
-
-    // The newest copy wins — it is the one the model just asked for — and the older one collapses to
-    // the line that says where it went.
-    const newest = partsOf(out.at(-1)!);
-    expect(newest.some((part) => part.type === "image")).toBe(true);
-    const oldest = partsOf(out[0]!);
-    expect(oldest.some((part) => part.type === "image")).toBe(false);
-    expect(oldest.map((part) => (part.type === "text" ? part.text : "")).join(" ")).toContain("ref-shot.png");
+    const kinds = after.flatMap((message) => partsOf(message).map((part) => part.type));
+    expect(kinds.filter((kind) => kind === "image")).toHaveLength(2);
+    expect(JSON.stringify(after[0])).toBe(JSON.stringify(before[0]));
   });
 
   test("two different files are both sent", async () => {
@@ -537,5 +562,13 @@ describe("the line in front of each picture", () => {
       "[Earlier picture, sent on 2026-10-23 at 22:00, not part of the message you are answering:]",
       "[New picture, sent at 06:13 with the message you are answering:]",
     ]);
+  });
+
+  test("an attachment the agent opened again is under the line of what it opened, not called the person's earlier one", async () => {
+    const photo = image("quiz.png");
+    const opened: ChatMessage = { role: "user", content: [{ type: "text", text: OPENED_MARK }, photo], timestamp: at("06:15") };
+    const out = await resolveImages([said(at("06:13"), photo), { role: "assistant", content: "Opening it.", timestamp: at("06:14") }, opened], { timeZone: "UTC" });
+    expect(lines(out)).toEqual(["[New picture, sent at 06:13 with the message you are answering:]", OPENED_MARK]);
+    expect(partsOf(out[2]!).map((part) => part.type)).toEqual(["text", "image"]);
   });
 });
