@@ -214,6 +214,39 @@ describe("Open, beside the chat", () => {
     expect(seen.words).toEqual(["History true", "New chat true"]);
   });
 
+  test("a header too narrow for all its buttons keeps the agent's name: History and a new chat are rows of More", async () => {
+    // Six buttons in a chat 28rem wide left the agent's name one letter. happy-dom lays nothing out, so the header is
+    // told how wide it is: the chat's own width beside what is open.
+    const proto = (dom as unknown as { HTMLElement: { prototype: object } }).HTMLElement.prototype;
+    const before = Object.getOwnPropertyDescriptor(proto, "clientWidth");
+    Object.defineProperty(proto, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.tagName === "HEADER" ? 448 : 0; } });
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
+    const labels = (root: ParentNode) => [...root.querySelectorAll("button, a")].map((one) => one.getAttribute("aria-label") ?? "");
+    const seen = { bar: [] as string[], name: "", rows: [] as string[], history: "" };
+    try {
+      await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {
+        await eventually(() => frame() !== null && dom.document.querySelector("header[data-head-packed]") !== null, 3_000, "the packed header beside the page");
+        const header = dom.document.querySelector("header[data-head-packed]") as unknown as HTMLElement;
+        seen.bar = labels(header).filter((label) => /conversations$|^New chat with/.test(label));
+        seen.name = header.querySelector("h2")?.textContent ?? "";
+        (header.querySelector('button[aria-label="More for this conversation"]') as HTMLButtonElement).click();
+        await eventually(() => dom.document.querySelector('ul a[aria-label^="New chat with"]') !== null, 2_000, "More's rows");
+        const menu = dom.document.querySelector('ul a[aria-label^="New chat with"]')!.closest("ul") as unknown as HTMLElement;
+        seen.rows = [...menu.querySelectorAll("li")].map((row) => (row.textContent ?? "").trim());
+        (menu.querySelector('button[aria-label$="conversations"]') as HTMLButtonElement).click();
+        await eventually(() => dom.document.querySelector('button[aria-label="Close History"]') !== null, 2_000, "History opened from More");
+        seen.history = "open";
+      });
+    } finally {
+      if (before) Object.defineProperty(proto, "clientWidth", before);
+      else delete (proto as { clientWidth?: number }).clientWidth;
+    }
+    expect(seen.bar).toEqual([]);
+    expect(seen.name).toBe("Nouva");
+    expect(seen.rows.slice(0, 2)).toEqual(["History", "New chat"]);
+    expect(seen.history).toBe("open");
+  });
+
   test("loads the page again when its file changes, and Close puts it away", async () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
     const seen = { before: "", after: "", closed: "" };

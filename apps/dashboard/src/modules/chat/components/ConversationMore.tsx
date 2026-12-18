@@ -1,6 +1,7 @@
 /**
  * A conversation's More, the last button of its bar. From a tablet's width a menu under it: its work notes and its
- * deletion, the bar holding the rest. On a phone the phone's one sheet (`Sheet`), "This conversation", holding all that
+ * deletion, the bar holding the rest, and History and a new chat too where the bar has no room for them (`packed`: the
+ * chat beside what is open). On a phone the phone's one sheet (`Sheet`), "This conversation", holding all that
  * is done to the conversation as a whole: its model and effort, its CLI's use, History, a new chat, its work notes,
  * and its deletion. Seven buttons and a cat in a phone's bar left the agent's name no room and pushed More past the
  * screen's edge; the bar keeps the way back, the agent, its artifacts and this.
@@ -30,6 +31,8 @@ export interface MoreProps {
   readOnly: boolean;
   gone: boolean | undefined;
   history: { open: boolean; toggle: () => void };
+  /** A wide window's bar too narrow for History and a new chat: they are rows of the menu. */
+  packed?: boolean;
   notes?: { open: boolean; count: number; toggle: () => void };
   choice?: { first: FirstChoice; onFirst: (next: FirstChoice) => void };
   onDelete: () => void;
@@ -55,8 +58,8 @@ export function ConversationMore(props: MoreProps) {
   );
 }
 
-function MoreMenu({ notes, sessionId, deleting, buttonClassName, onRemove }: MoreProps & { onRemove: () => void }) {
-  if (!notes && !sessionId) return null;
+function MoreMenu({ agentId, name, gone, history, packed, notes, sessionId, deleting, buttonClassName, onRemove }: MoreProps & { onRemove: () => void }) {
+  if (!notes && !sessionId && !packed) return null;
   return (
     <DropdownMenu
       trigger={<Ellipsis size={17} aria-hidden="true" />}
@@ -67,6 +70,20 @@ function MoreMenu({ notes, sessionId, deleting, buttonClassName, onRemove }: Mor
     >
       {(close) => (
         <>
+          {packed ? (
+            <li>
+              <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={() => { close(); history.toggle(); }}>
+                <History size={16} aria-hidden="true" /> History
+              </button>
+            </li>
+          ) : null}
+          {packed && !gone ? (
+            <li>
+              <Link to="/chat" search={{ agent: agentId }} className="min-h-11 gap-3 rounded-xl text-sm" onClick={close} aria-label={`New chat with ${name}`}>
+                <Plus size={16} aria-hidden="true" /> New chat
+              </Link>
+            </li>
+          ) : null}
           {notes ? (
             <li>
               <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); notes.toggle(); }}>
