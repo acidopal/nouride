@@ -133,4 +133,25 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     expect(shown).toBeNull();
     expect(asked).toHaveLength(1);
   });
+
+  test("a conversation opened by its address asks nothing until it knows its agent, then that agent's", async () => {
+    // The list of agents still on its way: until the conversation has loaded, nothing on the page names an agent.
+    answer({ "/agents/nouva/cli-limits": ok(limits(62)), "/status": { status: 200, body: null, hold: true } });
+    const asked: string[] = [];
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const url = String(typeof input === "string" ? input : (input as Request).url);
+      if (url.includes("/cli-limits")) asked.push(url.slice(url.indexOf("/agents/")));
+      return (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => ring(host) !== null, 3_000, "the ring");
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(asked).toEqual(["/agents/nouva/cli-limits"]);
+  });
+
 });
