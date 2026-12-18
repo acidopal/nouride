@@ -247,8 +247,25 @@ export interface MessageEnvelope {
    * never in the prompt (`pageNote` in the engine's `pipeline/messages.ts`). The engine's to set, from the control API.
    */
   page?: OpenPage;
+  /**
+   * What its sender had open in the panel beside the chat as they wrote it: an artifact's page or a file of the
+   * conversation, so the agent knows what "this" is. The sender's browser's own claim: the engine looks the thing up
+   * before a word of it is said, as one line on this message in the place of the conversation's active artifact
+   * (`openNote` in `pipeline/active-artifact.ts`). The engine's to set, from the control API.
+   */
+  open?: OpenInPane;
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
   raw: unknown;
+}
+
+/** What the panel beside a conversation has open, as a message written there says (`MessageEnvelope.open`). */
+export interface OpenInPane {
+  /** An artifact's page, or a file of the conversation. */
+  kind: "artifact" | "file";
+  /** Which: `<agent>/<the page's path in its folder>`, or `<turn>/<the file's place among the turn's files>`. */
+  id: string;
+  /** The second a video or a sound is at, where what is open is one. */
+  at?: number;
 }
 
 /** A dashboard page as a message says it was written from (`MessageEnvelope.page`). */

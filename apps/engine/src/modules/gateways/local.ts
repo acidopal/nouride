@@ -21,6 +21,7 @@ import {
   type GatewayName,
   type GatewayStatus,
   type MessageEnvelope,
+  type OpenInPane,
   type OpenPage,
   type OutboundMessage,
 } from "@nouride/shared";
@@ -52,6 +53,8 @@ export interface LocalTurnRequest {
   attachments?: Attachment[];
   /** The dashboard page it was written from: see `MessageEnvelope.page`. */
   page?: OpenPage;
+  /** What the panel beside the chat had open as it was written: see `MessageEnvelope.open`. */
+  open?: OpenInPane;
 }
 
 export interface LocalTurnResult {
@@ -220,6 +223,7 @@ export class LocalGateway implements Gateway {
         ? { attachments: request.attachments }
         : {}),
       ...(request.page ? { page: request.page } : {}),
+      ...(request.open ? { open: request.open } : {}),
       raw: { via: "dev endpoint" },
     };
   }

@@ -6,7 +6,7 @@
  * model is cut and made safe where it is said (`pageNote` in `pipeline/messages.ts`).
  */
 
-import type { OpenPage } from "@nouride/shared";
+import type { OpenInPane, OpenPage } from "@nouride/shared";
 import { liveEditOf } from "@/modules/live-edit/index.ts";
 
 /**
@@ -17,4 +17,32 @@ export function pageOf(raw: unknown, knows: (kind: string) => boolean = () => fa
   const page = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   if (typeof page.path !== "string" || !page.path.trim() || typeof page.title !== "string") return {};
   return { page: { path: page.path, title: page.title, ...(typeof page.subject === "string" && page.subject.trim() ? { subject: page.subject } : {}), ...liveEditOf(page.liveEdit, knows) } };
+}
+
+/** The longest id taken: a page's path in an agent's folder is the long one. */
+const OPEN_ID_MAX = 512;
+
+/**
+ * What a body says the panel beside the chat has open (`open`), to hand on with its message, and nothing where it
+ * says none or says it in another shape: a kind the panel has, an id of one line, a second that is a whole number.
+ * Whether there is such a thing is looked up where the line is written.
+ */
+export function openOf(raw: unknown): { open?: OpenInPane } {
+  const open = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if ((open.kind !== "artifact" && open.kind !== "file") || typeof open.id !== "string") return {};
+  // Nothing a path or a turn's id does not hold: no line break or other control character, and not without end.
+  if (!open.id || open.id.length > OPEN_ID_MAX || /[\u0000-\u001f\u007f]/.test(open.id)) return {};
+  const at = typeof open.at === "number" && Number.isFinite(open.at) && open.at >= 0 ? { at: Math.floor(open.at) } : {};
+  return { open: { kind: open.kind, id: open.id, ...at } };
+}
+
+/** Where a message was written, as its body says where the client knows: the dashboard page, and what the panel beside the chat had open. */
+export interface WrittenFrom {
+  page?: unknown;
+  open?: unknown;
+}
+
+/** Both, read from a body as `pageOf` and `openOf` read each. */
+export function writtenFrom(body: WrittenFrom, knows: (kind: string) => boolean): { page?: OpenPage; open?: OpenInPane } {
+  return { ...pageOf(body.page, knows), ...openOf(body.open) };
 }

@@ -258,11 +258,13 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
   const mentions = Array.from(new Set([...(base.mentions ?? []), ...(next.mentions ?? [])]));
 
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
-  // now, which is the newest message's: an earlier one's would name a page they have left.
-  const { edit: _edit, page: _page, ...rest } = base;
+  // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
+  // the chat has open: closed since, it is not said.
+  const { edit: _edit, page: _page, open: _open, ...rest } = base;
   return {
     ...rest,
     ...(next.page ? { page: next.page } : {}),
+    ...(next.open ? { open: next.open } : {}),
     id: next.id,
     mergedIds: [...(base.mergedIds ?? []), base.id],
     timestamp: next.timestamp,

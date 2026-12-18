@@ -65,6 +65,20 @@ describe("the page a message was written from", () => {
   });
 });
 
+describe("what the panel beside the chat has open", () => {
+  test("goes on with the message beside its page; a report in another shape is left behind and the message is sent", async () => {
+    const h = await mount();
+    const page = { path: "/dashboard/chat/ses_1", title: "Chats" };
+    expect(await h.send({ page, open: { kind: "file", id: "turn_1/0", at: 42.5 } })).toBe(200);
+    expect(h.dispatched.at(-1)).toMatchObject({ page, open: { kind: "file", id: "turn_1/0", at: 42 } });
+    for (const open of [undefined, "file:turn_1/0", { kind: "preview", id: "x" }, { kind: "file", id: "a\nb" }]) {
+      expect(await h.send(open === undefined ? {} : { open })).toBe(200);
+      expect("open" in h.dispatched.at(-1)!).toBe(false);
+    }
+    expect(h.dispatched).toHaveLength(5);
+  });
+});
+
 describe("what the page holds open, beside it", () => {
   const page = { path: "/dashboard/automations/cron_1", title: "Automations", subject: "Morning mail" };
   const liveEdit = { kind: "automation", id: "cron_1", value: { name: "Morning mail", payload: { kind: "steps", steps: [] } } };

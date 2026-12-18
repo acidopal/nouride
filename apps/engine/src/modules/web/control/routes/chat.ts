@@ -32,7 +32,7 @@ import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
 import { chatOfNoticesAlone, conversationNamed } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
-import { pageOf } from "../page.ts";
+import { writtenFrom, type WrittenFrom } from "../page.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Room } from "@/modules/rooms/rooms.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
@@ -43,7 +43,7 @@ import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { askedBy, groupLog } from "../senders.ts";
 
 /** What a client sends. `sessionId` is what it has; everything else is optional. */
-interface SendBody {
+interface SendBody extends WrittenFrom {
   text?: string;
   /** The conversation to continue, as it appears in the URL. */
   sessionId?: string;
@@ -53,8 +53,7 @@ interface SendBody {
   senderId?: string;
   senderName?: string;
   attachments?: unknown;
-  /** The dashboard page it was written from, where the client says one (`page.ts`). */
-  page?: unknown;
+
   /** A model and an effort chosen on the page for this conversation, before its first message (`chat-choices.ts`). */
   model?: unknown;
   effort?: unknown;
@@ -375,7 +374,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       agent: agent.config.id,
       ...sender,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...pageOf(body.page, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true),
+      ...writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true),
     });
 
     deps.audit.record({
