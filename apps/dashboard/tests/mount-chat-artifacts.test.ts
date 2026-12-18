@@ -224,7 +224,31 @@ test("the cards under the replies read the same artifacts: two pages of one fold
     cards = all("[data-artifact-card]").map((card) => card.getAttribute("data-artifact-card") ?? "");
   });
   // Turn a wrote two pages of the menu: one card. Turn b changed one, and turn c made the deck.
-  expect(cards).toEqual([MENU_OTHER, MENU_PAGE, DECK_PAGE]);
+  expect(cards).toEqual([MENU_PAGE, MENU_PAGE, DECK_PAGE]);
+});
+
+test("a reply's card stands at the first page of those its turn wrote: the index, else the first written", async () => {
+  const page = (folder: string, name: string) => `artifacts/${folder}/${name}`;
+  answer(served([
+    // The index written between its notes and its table: the index, whichever the turn wrote last.
+    turn("turn_a", NOW - 4_000_000, [wrote(page("kedai", "catatan.md"), "write"), wrote(page("kedai", "index.html"), "write"), wrote(page("kedai", "data.csv"), "write")]),
+    // No HTML index: the markdown one.
+    turn("turn_b", NOW - 3_000_000, [wrote(page("nota", "harga.md"), "write"), wrote(page("nota", "index.md"), "write")]),
+    // No index at all: the first the turn wrote, not the last and not the first by name.
+    turn("turn_c", NOW - 2_000_000, [wrote(page("media", "klip.mp4"), "write"), wrote(page("media", "bunyi.mp3"), "write")]),
+    // A later turn that changed only the notes of the first: its card is at the notes.
+    turn("turn_d", NOW - 1_000_000, [wrote(page("kedai", "catatan.md"), "edit")]),
+  ], pointed(null)));
+  const seen = { cards: [] as string[], listed: [] as string[] };
+  await renderPage("/chat/ses_1", async () => {
+    await eventually(() => all("[data-artifact-card]").length >= 4, 4_000, "the cards");
+    seen.cards = all("[data-artifact-card]").map((card) => card.getAttribute("data-artifact-card") ?? "");
+    await openList();
+    seen.listed = rows().map((row) => row.getAttribute("data-chat-artifact") ?? "");
+  });
+  expect(seen.cards).toEqual([page("kedai", "index.html"), page("nota", "index.md"), page("media", "klip.mp4"), page("kedai", "catatan.md")]);
+  // The header's list reads the same: each at its newest turn's first page.
+  expect(seen.listed).toEqual([page("kedai", "catatan.md"), page("media", "klip.mp4"), page("nota", "index.md")]);
 });
 
 test("the ⋯ menu holds no active page: the artifacts are in the header", async () => {
