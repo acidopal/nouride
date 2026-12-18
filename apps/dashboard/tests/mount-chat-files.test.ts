@@ -179,6 +179,19 @@ describe("on the Chats page", () => {
     expect(seen.player.split(/\s+/)).toContain("w-full");
   });
 
+  test("a file's row beside a picture is as tall as itself, not stretched to the picture's height", async () => {
+    answer(served([turnOf("turn_r1", NOW - 60_000, [file("turn_r1", 0, "note.txt", "text/plain", "document", "in"), file("turn_r1", 1, "tall.png", "image/png", "image", "in")])]));
+    const seen = { rows: "", held: 0 };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => all("[data-file-open]").length >= 2, 4_000, "the two files");
+      seen.rows = one("[data-file-rows]")!.className;
+      seen.held = all("[data-file-rows] > [data-file-open]").length;
+    });
+    // The row and the picture stand in one line of files, each at its own height.
+    expect(seen.held).toBe(2);
+    expect(seen.rows.split(/\s+/)).toContain("items-start");
+  });
+
   test("an album's tile opens its file beside the chat, a page among the message's files, and no gallery", async () => {
     const turn = turnOf("turn_f4", NOW - 60_000, [file("turn_f4", 0, "a.png", "image/png", "image"), file("turn_f4", 1, "b.png", "image/png", "image"), file("turn_f4", 2, "c.pdf", "application/pdf", "document")]);
     answer(served([turn], bytesOf("turn_f4", 1, "png", "image/png")));

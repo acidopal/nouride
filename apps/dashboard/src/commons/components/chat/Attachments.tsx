@@ -302,8 +302,10 @@ export function AttachmentList({
         />
       )}
       {below.length > 0 && (
+        // Each as tall as itself: stretched to the row's height, a file's row beside a tall picture was a tall empty box.
         <div
-          className={`flex flex-wrap gap-2 ${align === "end" ? "justify-end" : "justify-start"} max-w-[85%] sm:max-w-[75%]`}
+          className={`flex flex-wrap items-start gap-2 ${align === "end" ? "justify-end" : "justify-start"} max-w-[85%] sm:max-w-[75%]`}
+          data-file-rows
         >
           {below.map(({ file, index, src }) => {
             if (isImage(file) && src) {
