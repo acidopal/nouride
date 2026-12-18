@@ -15,6 +15,19 @@ describe("Markdown list rendering", () => {
     expect(html).toContain("<ol class=\"list-decimal space-y-1.5 pl-6 text-base-content/85\"><li>Step one</li><li>Step two</li><li>Step three</li></ol>");
   });
 
+  it("ends a list at a heading or a quote written at the margin, with another list right under it", () => {
+    // A note an agent wrote with no blank lines: each heading was drawn inside the bullet over it, and the three lists as one.
+    const html = renderToString(Markdown({ source: "## Summary\n- first\n- second\n## Next\n- third\n> said\n- fourth" }));
+    expect(html.match(/<ul/g)).toHaveLength(3);
+    expect(html).toContain("<li>second</li></ul><h2");
+    expect(html).toContain("<li>third</li></ul><blockquote");
+    expect(html).toMatch(/<\/blockquote><ul[^>]*><li>fourth<\/li><\/ul>/);
+    // A plain line under an item, the next item right below, is still the item's: a link under each numbered step.
+    const steps = renderToString(Markdown({ source: "1. one\nhttps://example.com/a\n2. two" }));
+    expect(steps.match(/<ol/g)).toHaveLength(1);
+    expect(steps).toMatch(/<li>[^]*?example\.com\/a[^]*?<\/li><li/);
+  });
+
   it("preserves start and value for lists interrupted by paragraphs and code blocks", () => {
     const md = [
       "1. **MCP Server**",

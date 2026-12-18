@@ -279,6 +279,9 @@ const dataPicture: TokenizerAndRendererExtension = {
 // with no fence, which would take either for a page, and a formula before a footnote's bracket.
 const reader = new Marked({ gfm: true, breaks: true }).use({ extensions: [defList, htmlRun, svgBlock, details, footnoteDef, mathBlock, emojiName, mark, footnoteRef, dataPicture, mathInline] });
 
+/** A line at the margin that Markdown reads as a block of its own, whatever stands over it: a heading, a quote. */
+const OWN_BLOCK = /^ {0,3}(?:#{1,6}(?:\s|$)|>)/;
+
 /** Whether the margin lines from `at` on run straight into another item of a list, with no blank line or block between. */
 function nextItemBelow(lines: string[], at: number): boolean {
   for (const line of lines.slice(at + 1)) {
@@ -292,7 +295,9 @@ function nextItemBelow(lines: string[], at: number): boolean {
  * A text with a blank line put before each line that Markdown would add to the list item or the quote over it though
  * it is written at the margin (a "lazy" line). In a chat such a line is the next thing said: a notice's "Accept: .."
  * under its list of helpers was drawn inside the last bullet. A line indented under an item stays the item's, and so
- * do margin lines with the next item of the list right under them: a link written under each numbered step.
+ * do margin lines with the next item of the list right under them: a link written under each numbered step. A heading
+ * or a quote at the margin is neither: it ends the list, where a note's "## Next" between two lists was drawn as part
+ * of the bullet over it, and the list under it as more of the first.
  */
 function apart(source: string): string {
   const out: string[] = [];
@@ -313,7 +318,7 @@ function apart(source: string): string {
     const quoted = /^ {0,3}>/.test(line);
     const under = /^(?: {2,}|\t)/.test(line);
     if (entry) item = " ".repeat(marker.length);
-    if (!blank && fenced === null && over === "list" && !entry && !under && nextItemBelow(lines, index)) {
+    if (!blank && fenced === null && over === "list" && !entry && !under && !OWN_BLOCK.test(line) && nextItemBelow(lines, index)) {
       out.push(item + line);
       continue;
     }
