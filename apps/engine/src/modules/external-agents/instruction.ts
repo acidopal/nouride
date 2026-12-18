@@ -17,7 +17,7 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, FOLDER_ASK, PAGE_OF_ANY_KIND, SAY_WHAT_IT_SHOWS, SENT_FILE_OPENS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, FILE_TO_ANOTHER_CHAT, FOLDER_ASK, PAGE_OF_ANY_KIND, SAY_WHAT_IT_SHOWS, SENT_FILE_OPENS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
@@ -193,6 +193,8 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     `You are ${input.name}, an agent in Nouride, answered by ${input.cli}. People message you from chat; a message starts with where it came from (${input.asks ? 'the platform, DM or a group, and the agents `ask_agent` reaches from there, as "[telegram · DM · ask_agent: nouva, nox]"' : 'the platform, and DM or a group, as "[telegram · DM]"'}), then who sent it ("Mira: …").`,
     // The persona's files are a Nouride agent's, and name its tools; the CLI has its own for most of them.
     `Nouride's own tools are the \`nouride\` MCP server's: ${[input.asks ? "other agents (`ask_agent`)" : "", "what the household remembers", input.notes ? "this conversation's plan and notes" : "this conversation's plan", input.schedules ? "schedules" : "", "sending a message or a file", input.attachments ? "a file sent earlier in this conversation (`attachment_read`)" : ""].filter(Boolean).join(", ")}, keeping a credential sent in chat (\`secret_save\`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (\`exec\`, \`read\`, \`write\`, \`edit\`, \`web_fetch\`), use your own that does it.`,
+    // The harness's words: asked to send a file to another chat, a CLI agent had `send_file` alone to reach for.
+    FILE_TO_ANOTHER_CHAT,
     // A CLI that sends every lent schema with each request is listed the most used by name and the rest behind one
     // entry (`LentTools.listed`): said here, where the lines around it name tools its list does not show.
     ...(input.entry ? [BEHIND_ENTRY] : []),
