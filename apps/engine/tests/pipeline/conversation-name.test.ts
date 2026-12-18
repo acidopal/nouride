@@ -129,6 +129,19 @@ describe("an agent a coding CLI answers, with no model provider", () => {
     expect(named(bench)).toBeUndefined();
   });
 
+  test("the agent is idle while its name is asked for: the answer is out, and the bar read at the turn's end says so", async () => {
+    const asked: ChatParams[] = [];
+    bench = await pipelineBench({ config: { providers: {}, llm: { defaults: { provider: "", model: "" } } }, agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }], deps: { externalAgents: cli } });
+    stuck(bench, asked);
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ id: "m1", text: "cek disk dong", timestamp: Date.now() }));
+    await eventually(() => asked.length === 1, 4_000, "the naming call");
+    expect(answers(bench)).toHaveLength(1);
+    expect(bench.pipeline.agentStatus("nouva")).toMatchObject({ activity: "idle", working: [] });
+    bench.gateway.receive(envelope({ id: "m2", text: "/stop", timestamp: Date.now() }));
+    await bench.pipeline.idle();
+  });
+
   test("a name that comes after /new started the conversation again is not given to the new one", async () => {
     let answer: (response: ChatResponse) => void = () => {};
     bench = await pipelineBench({ config: { providers: {}, llm: { defaults: { provider: "", model: "" } } }, agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }], deps: { externalAgents: cli } });
