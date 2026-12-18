@@ -900,6 +900,12 @@ screen, with an arrow back to the chat in its bar and the chat's field at its fo
 there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
 they open opens on a page of its own, as before.
 
+**A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
+the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the
+file has no row of its own then. The card names it under its title, with how many pages the artifact holds
+("2 pages · report.pdf"), and its name opens the panel at that page. A file sent from anywhere else keeps its row, and
+so does one whose artifact has no card in that reply. In a chat app nothing changes: the file is an attachment there.
+
 **The files of one reply are one set** (0.8.39). On the Chats page they are the pages of the panel beside the chat.
 Where there is no panel, pictures sent in one reply open together: the arrow keys, a button on each side and a swipe go
 to the next, and "4 / 8" says where you are. Under a reply with two files or more, **Download all** saves them as one

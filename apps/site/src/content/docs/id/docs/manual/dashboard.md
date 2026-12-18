@@ -942,6 +942,13 @@ mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di 
 bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
 dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
 
+**File yang dikirim dari artifact di balasan yang sama ditampilkan sekali.** Agent yang membuat dokumen lalu mengirim
+PDF-nya menaruh file yang sama dua kali di balasan itu: sebagai file kiriman, dan sebagai halaman artifact yang dibuka
+kartunya. Di halaman Chats file itu lalu gak punya baris sendiri. Kartunya menyebut file itu di bawah judulnya, beserta
+jumlah halaman artifact-nya ("2 pages · report.pdf"), dan namanya membuka panel di halaman itu. File yang dikirim dari
+tempat lain tetap punya barisnya, begitu juga file yang artifact-nya gak punya kartu di balasan itu. Di aplikasi chat
+gak ada yang berubah: di sana file itu lampiran biasa.
+
 **File dari satu balasan adalah satu set** (0.8.39). Di halaman Chats, file-file itu jadi halaman-halaman panel di
 samping chat. Kalau gak ada panel, gambar yang dikirim dalam satu balasan terbuka bersama: tombol panah di keyboard,
 tombol di tiap sisi dan geseran pindah ke gambar berikutnya, dan "4 / 8" bilang kamu di mana. Di bawah balasan dengan

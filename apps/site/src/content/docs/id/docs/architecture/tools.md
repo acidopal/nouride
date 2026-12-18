@@ -20,7 +20,7 @@ yang dipinjamkan selama satu giliran jalan adalah tool di sini, ditahan dan diau
 | **Web** | `web_search`, `web_fetch` |
 | **Ingatan** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write` |
 | **Lampiran** | `attachment_read`, `send_file` |
-| **Chat lain** | `send_message` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
+| **Chat lain** | `send_message` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup, bersama file kalau ada. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
 | **Orang** | `person_record`, `person_notes` |
 | **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `plan`, `notes` (catatan kerjanya untuk percakapan itu) |
 | **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission), `work` (mission, job, dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
