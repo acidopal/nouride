@@ -258,6 +258,8 @@ function triggerOf(when: string, tz: string | undefined, now: number, timezone: 
  * Without it a job could only report to the chat it was made in. Asked from the dashboard for a digest on a person's
  * WhatsApp every morning, an agent wrote "send it with `send_message`" into the job's prompt instead: each run then
  * looked the chat up again, sent the digest as a message of its own, and reported a second time where it was made.
+ * The field's own words name `send_file` for the same reason: a run's file goes where its result does (`fileGoesTo`),
+ * and an agent not told so wrote "send it with `send_message`, `path` set to that file" into a job for a picture.
  *
  * A change that says no `to` keeps where the job it replaces sends: a change of its hour does not move its results.
  */
@@ -434,7 +436,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           once: { type: "boolean", description: "Turns itself off after the first run that tells somebody. On a schedule it needs `for`." },
           for: { type: "string", description: 'How long it runs before it turns itself off and says so: "6h", "30d".' },
           agent: { type: "string", description: "Another agent runs it." },
-          to: { type: "string", description: "Where each run's result is sent when not here: as `send_message`'s `to`." },
+          to: { type: "string", description: "A run's result and `send_file` go there: as `send_message`'s `to`." },
           replaces: { type: "string", description: "The id of the job this changes." },
         },
         required: ["name", "when"],

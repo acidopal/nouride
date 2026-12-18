@@ -145,6 +145,6 @@ describe("a job's results", () => {
   test("the tool says it, in the words a model reads: where results go, and that a run needs no send_message for them", () => {
     expect(tool.definition.description).toContain("Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send_message` for its own result.");
     const fields = tool.definition.parameters.properties as Record<string, { description?: string }>;
-    expect(fields.to?.description).toBe("Where each run's result is sent when not here: as `send_message`'s `to`.");
+    expect(fields.to?.description).toBe("A run's result and `send_file` go there: as `send_message`'s `to`.");
   });
 });
