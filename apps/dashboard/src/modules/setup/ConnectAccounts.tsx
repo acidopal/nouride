@@ -17,6 +17,7 @@ import { copyText } from "@/commons/lib/clipboard";
 import { gatewayApi, parsePastedCode, signInHref, type GatewayProvider, type SignInStart } from "./gateway-api";
 import { accountProviders, providerCopy } from "./gateway-providers";
 import { ListLoading } from "@/commons/components/ui/Spinner";
+import { Words } from "@/commons/components/ui/Words";
 
 export function ConnectAccounts({ mount }: { mount: string }) {
   const gateway = gatewayApi(mount);
@@ -155,20 +156,6 @@ function Failure({ message }: { message: string }) {
     <div className="border-t border-base-content/10 px-4 py-3 flex items-center gap-2 text-xs text-error">
       <AlertTriangle size={14} className="shrink-0" /> {message}
     </div>
-  );
-}
-
-/**
- * Text with `code` in backticks, as the gateway's copy writes addresses — drawn as code, not as
- * stray backticks.
- */
-function Words({ text }: { text: string }) {
-  return (
-    <>
-      {text.split("`").map((part, i) =>
-        i % 2 === 1 ? <span key={i} className="font-mono text-base-content/70">{part}</span> : <span key={i}>{part}</span>,
-      )}
-    </>
   );
 }
 

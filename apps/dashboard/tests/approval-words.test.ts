@@ -1,0 +1,36 @@
+/**
+ * What an agent asks to do is written by the daemon with a file's name between backticks ("it sends a message with
+ * `laporan.pdf` to the group"). The card a person decides from draws that name as code, with no backtick left in the
+ * sentence; a backtick with no partner stays as it was written.
+ */
+
+import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ApprovalRequest } from "@nouride/wire";
+import { ApprovalCard } from "@/commons/components/approvals/ApprovalCard";
+import { Words } from "@/commons/components/ui/Words";
+
+const REASON = 'it sends a message with `laporan.pdf` to the telegram group "Keluarga", outside this conversation';
+const request: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "web-1", tool: "send_message", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
+const text = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"');
+
+describe("the words of what an agent asks to do", () => {
+  test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
+    const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));
+    const reason = /<p class="text-sm text-base-content\/70">(.*?)<\/p>/.exec(card)?.[1] ?? "";
+    expect(text(reason)).toBe('it sends a message with laporan.pdf to the telegram group "Keluarga", outside this conversation');
+    expect(reason).toContain('<code class="font-mono text-base-content/70">laporan.pdf</code>');
+  });
+
+  test("several names are each code, and a backtick with no partner is left as written", () => {
+    const two = renderToStaticMarkup(createElement(Words, { text: "it sends `a.pdf` and `b.csv` off this machine" }));
+    expect([...two.matchAll(/<code[^>]*>(.*?)<\/code>/g)].map((found) => found[1])).toEqual(["a.pdf", "b.csv"]);
+    expect(text(two)).toBe("it sends a.pdf and b.csv off this machine");
+
+    const lone = renderToStaticMarkup(createElement(Words, { text: "it reads `x.txt`, a 5` turn" }));
+    expect(text(lone)).toBe("it reads x.txt, a 5` turn");
+    expect([...lone.matchAll(/<code[^>]*>(.*?)<\/code>/g)].map((found) => found[1])).toEqual(["x.txt"]);
+  });
+});

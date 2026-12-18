@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { Tag } from "@/commons/components/ui/Tag";
+import { Words } from "@/commons/components/ui/Words";
 import type { ApprovalDecision, ApprovalPreview, ApprovalRequest } from "@nouride/wire";
 import { formatBytes } from "@/commons/lib/format";
 import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
@@ -124,7 +125,7 @@ export function ApprovalCard({
               </>
             )}
           </p>
-          {request.reason && !question && <p className="text-sm text-base-content/70">{request.reason}</p>}
+          {request.reason && !question && <p className="text-sm text-base-content/70"><Words text={request.reason} /></p>}
           {/* A chat is asked one question at a time, and every pending one is listed here: without this, the ones
               still waiting their turn there read as prompts lost on the way. */}
           {request.queued && (
