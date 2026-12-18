@@ -210,8 +210,9 @@ export interface ToolContext {
   /**
    * Where a run of a scheduled job sends what it has to say — its job's chat (0.8.0). Set only for such a run: a
    * message there is the run's own report, not something sent off the machine for the second look to weigh.
+   * `quiet`: the install's quiet hours hold what the run says there, so nothing of the run's goes to it now.
    */
-  sendsTo?: { gatewayId: string; chatId: string };
+  sendsTo?: { gatewayId: string; chatId: string; quiet?: true };
   /** What a person allowed this job's runs to send without asking again — `Job.allowed`'s keys (0.8.0). */
   allowed?: readonly string[];
   /**

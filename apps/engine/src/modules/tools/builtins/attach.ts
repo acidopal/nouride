@@ -33,6 +33,7 @@ import {
   type Tool,
   type ToolContext,
   type ToolResult, formatBytes} from "@nouride/shared";
+import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { rootsFor } from "@/modules/tools/builtins/files.ts";
 import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
 import { EXTENSION_BY_MIME, MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
@@ -41,6 +42,36 @@ import { credentialKind, credentialSendRefusal, holdsCredential } from "@/module
 import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 const log = createLogger("tools.attach");
+
+/**
+ * The chat a sent file goes to: the one its call came from, and for a run of a scheduled job the chat its job reports
+ * to (`ToolContext.sendsTo`), where the run's own words go. A run's own chat is one nobody reads, and for a job kept
+ * apart from its chat one no platform delivers to: asked to send a PDF to a group, a job made for that group sent it
+ * to the run's chat and said the group had it. The person who turned the job on named that chat, so this reaches no
+ * chat a person did not choose, and asks nobody as before. A mission's own conversation keeps what its turns send, a
+ * job's mission too: its files reach its person with its report.
+ */
+export function fileGoesTo(ctx: Pick<ToolContext, "gatewayId" | "chatId" | "sendsTo">): { gatewayId: string; chatId: string } {
+  return ctx.sendsTo && !isMissionChat(ctx) ? ctx.sendsTo : { gatewayId: ctx.gatewayId, chatId: ctx.chatId };
+}
+
+/**
+ * What a run inside the quiet hours is told of a file for its job's chat: the hours hold what an automation says
+ * there, and a file is no way past them. Its words are kept and said when the hours end, so they can name the file.
+ */
+const QUIET_NOW =
+  "Not sent: it is the quiet hours of the chat this job reports to, and nothing of a run goes there until they end. Say in your reply what the file is and where it lies: your reply is kept and said then.";
+
+/** Whether a file would go, now, into a chat whose quiet hours hold what the run says (`ToolContext.sendsTo`). */
+function heldByQuiet(ctx: ToolContext): boolean {
+  return ctx.sendsTo?.quiet === true && fileGoesTo(ctx) === ctx.sendsTo;
+}
+
+/** Where a file went, in the words of the call's result: a run is told its file is in its job's chat, not in "this" one. */
+function wentTo(ctx: ToolContext): string {
+  const to = fileGoesTo(ctx);
+  return to.gatewayId === ctx.gatewayId && to.chatId === ctx.chatId ? "to this conversation" : "to the chat this job reports to";
+}
 
 export interface SendFileOptions {
   /**
@@ -283,7 +314,7 @@ async function sendRemote(
     bytes: fetched.bytes.byteLength,
   });
   return {
-    content: `Sent \`${named.filename}\` (${formatBytes(fetched.bytes.byteLength)}) to this conversation.`,
+    content: `Sent \`${named.filename}\` (${formatBytes(fetched.bytes.byteLength)}) ${wentTo(ctx)}.`,
     isError: false,
   };
 }
@@ -465,7 +496,7 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   }
   const bytes = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   log.info("files sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, files: files.length, bytes });
-  return { content: `Sent ${files.length} files (${formatBytes(bytes)}) to this conversation, together and in this order: ${names}.`, isError: false };
+  return { content: `Sent ${files.length} files (${formatBytes(bytes)}) ${wentTo(ctx)}, together and in this order: ${names}.`, isError: false };
 }
 
 export function createSendFileTool(options: SendFileOptions): Tool {
@@ -522,6 +553,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
     },
 
     async execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+      if (heldByQuiet(ctx)) return { content: QUIET_NOW, isError: true };
       const raw = typeof args.path === "string" ? args.path.trim() : "";
       const remote = typeof args.url === "string" ? args.url.trim() : "";
       const several = Array.isArray(args.paths) ? args.paths.map((one) => (typeof one === "string" ? one.trim() : "")).filter(Boolean) : [];
@@ -561,7 +593,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
       });
       return {
         // Said so the agent does not write an address of its own under it.
-        content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} to this conversation${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
+        content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} ${wentTo(ctx)}${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
         isError: false,
       };
     },

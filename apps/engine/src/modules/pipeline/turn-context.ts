@@ -57,7 +57,8 @@ import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
 import { PagesOwed } from "./pages-owed.ts";
 import type { AskUpdate } from "./ask-update.ts";
 import { artifactIn } from "./active-artifact.ts";
-import { keepSentCopy, wireFiles, type SendAttachmentResult } from "./sent-files.ts";
+import { keepSentCopy, wireFiles, type FilesTo, type SendAttachmentResult } from "./sent-files.ts";
+import { fileGoesTo } from "@/modules/tools/builtins/attach.ts";
 import { pagePath } from "@/modules/web/links.ts";
 
 export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
@@ -341,7 +342,7 @@ export class TurnContext extends ActiveTurns {
    *
    * The target comes from `ctx` and not from an argument: a tool holding the gateway map could send
    * anywhere, to any conversation, and the whole point of this one is that it can only reach the chat
-   * it was called from.
+   * it was called from, or for a scheduled job's run the chat a person gave its job.
    *
    * `delivered` rather than leaving the caller to read it off `ids.length`. An empty id list means two
    * different things — "the platform refused it" and "this transport has no message ids" — and the
@@ -351,9 +352,11 @@ export class TurnContext extends ActiveTurns {
    */
   async sendAttachment(ctx: ToolContext, attachment: Attachment | readonly Attachment[]): Promise<SendAttachmentResult> {
     const files = "type" in attachment ? [attachment] : [...attachment];
-    const sent = await wireFiles(this.deps, { gatewayId: ctx.gatewayId, chatId: ctx.chatId }, files);
+    // The chat of the call, and for a scheduled job's run the chat its job reports to (`fileGoesTo`).
+    const to = fileGoesTo(ctx);
+    const sent = await wireFiles(this.deps, to, files);
     // Not one the platform refused, or with no connection to go out on: one held for a connection that is down is kept.
-    if (sent.refused !== undefined || !this.deps.gateways.get(ctx.gatewayId)) return sent;
+    if (sent.refused !== undefined || !this.deps.gateways.get(to.gatewayId)) return sent;
     /**
      * Kept a copy, and written onto the turn that sent it (`keepSentCopy`).
      *
@@ -364,7 +367,7 @@ export class TurnContext extends ActiveTurns {
      *
      * A side effect worth having: a file sent to Telegram is now readable from the dashboard too.
      */
-    for (const file of files) void this.keepOutboundCopy(ctx, file);
+    for (const file of files) void this.keepOutboundCopy(ctx, to, file);
     return sent;
   }
 
@@ -376,14 +379,15 @@ export class TurnContext extends ActiveTurns {
 
   /**
    * Save what the agent just sent, beside what the person sent, and note it on the turn: the sender's own account of
-   * what it did, where the chat's list of files (`keepSentCopy`) is what the room can see.
+   * what it did, where the chat's list of files (`keepSentCopy`) is what the room can see. The copy lies with the
+   * files of the chat it went to (`to`), and the turn that sent it is the call's: a job's run keeps its own record.
    */
-  private async keepOutboundCopy(ctx: ToolContext, attachment: Attachment): Promise<void> {
+  private async keepOutboundCopy(ctx: ToolContext, to: FilesTo, attachment: Attachment): Promise<void> {
     const turns = this.deps.turns;
     if (!turns || !this.deps.attachments) return;
     const turnId = turns.runningFor(ctx.agentId, ctx.gatewayId, ctx.chatId);
     if (!turnId) return;
-    const copy = await keepSentCopy(this.deps, { agentId: ctx.agentId, platform: ctx.gateway, gatewayId: ctx.gatewayId, chatId: ctx.chatId }, attachment);
+    const copy = await keepSentCopy(this.deps, { ...to, agentId: ctx.agentId, platform: this.deps.gateways.get(to.gatewayId)?.platform ?? ctx.gateway }, attachment);
     turns.addAttachment(turnId, {
       name: attachment.filename ?? "file",
       mimeType: attachment.mimeType,

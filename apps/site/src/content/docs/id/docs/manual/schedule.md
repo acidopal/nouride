@@ -475,6 +475,11 @@ yang tidak bisa menunggu pagi (kamera di pintu); jalan yang kamu mulai sendiri, 
 apa yang dikirim automation ke sebuah URL, bukan ke chat. Misi mengabari chat-nya sendiri soal hasilnya, dan tidak
 ditahan.
 
+File yang dikirim sebuah jalan dengan `send_file` masuk ke chat tempat automation-nya melapor, sama seperti apa yang
+ia katakan (0.8.69); sebelumnya file itu masuk ke chat milik jalan itu sendiri, yang tidak dibaca siapa pun. Di dalam
+jam tenang file itu tidak dikirim: jalan itu diberi tahu, lalu menyebut file-nya di apa yang ia katakan, yang disimpan
+bersama yang lain.
+
 Admin yang mengatur jamnya. Kosongkan kedua jam untuk tidak ada, dan begitulah awalnya. Di `config.toml`:
 `[cron] quiet_hours = "22:00-07:00"`.
 

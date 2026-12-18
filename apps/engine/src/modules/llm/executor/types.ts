@@ -22,7 +22,7 @@ import type {
   TokenUsage,
   UsagePurpose,
 } from "@nouride/shared";
-import type { ApprovalLevel, LiveEdit } from "@nouride/shared";
+import type { ApprovalLevel, LiveEdit, ToolContext } from "@nouride/shared";
 import type { SharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
@@ -86,7 +86,7 @@ export const MAX_TOOL_RESULT_TOKENS = 12_000;
 /** Work nobody watches, as a turn is told it (`TurnRequest.unattended`). */
 export interface Unattended {
   goal: string;
-  sendsTo?: { gatewayId: string; chatId: string };
+  sendsTo?: NonNullable<ToolContext["sendsTo"]>;
   jobId?: string;
   allowed?: readonly string[];
 }
