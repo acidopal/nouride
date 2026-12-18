@@ -312,7 +312,8 @@ describe("minimized", () => {
         type(dom.document.querySelector("[data-page-chat-field] input") as unknown as HTMLInputElement, "merahin");
         answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running", { messageId: "msg_12", prompt: "merahin" }) });
         (dom.document.querySelector("[data-page-chat-field]") as unknown as HTMLFormElement).requestSubmit();
-        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        // The line is "working" from the send on: it says "Sending to" until the turn is seen, and only then the agent at work.
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working" && (line()!.textContent ?? "").includes("is at work"), 3_000, "at work");
         seen.working = line()!.textContent ?? "";
         answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("done", { messageId: "msg_12", prompt: "merahin", reply: "Tombolnya sekarang merah cabai (`#e3170a`).", endedAt: Date.now() + 1_000 }) });
         await eventually(() => dom.document.querySelector("[data-page-chat-reply] code") !== null, 3_000, "the answer");
