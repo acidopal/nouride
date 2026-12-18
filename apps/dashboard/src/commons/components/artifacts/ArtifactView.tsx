@@ -1,7 +1,7 @@
 /**
- * An artifact open to be looked at: beside its chat (`mode: "beside"`, on the Chats page from a laptop's width up), or
- * full screen on its own address (`"full"`), edge to edge, with the chat of the conversation it came from over it
- * (`PageChat`), for whoever may write. Its page sat in a framed card with no way back and no chat (the first walk of
+ * An artifact open to be looked at: beside its chat (`mode: "beside"`, in the Chats page's pane from a laptop's width
+ * up, whose bar holds its buttons), or full screen on its own address (`"full"`), edge to edge, with the chat of the
+ * conversation it came from over it (`PageChat`), for whoever may write. Its page sat in a framed card with no way back and no chat (the first walk of
  * this flow).
  *
  * It opens in Preview: the page as the agent wrote it, running, with no edit marks. Edit is the same page stopped (its
@@ -23,10 +23,12 @@ import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useToast } from "@/commons/components/ui/toast";
 import { cn } from "@/commons/lib/utils";
-import { BesideBar, FullBar, type BarActions } from "./ArtifactBar";
+import { PaneFrame } from "@/commons/components/pane/Pane";
+import { PageChat } from "@/commons/components/pane/PageChat";
+import { usePageChatState, useTurnRunning, useUnseen } from "@/commons/components/pane/use-page-chat";
+import { BesideButtons, FullBar, type BarActions } from "./ArtifactBar";
 import { folderName, type ArtifactAt } from "./beside";
 import { EditBar } from "./EditBar";
-import { PageChat } from "./PageChat";
 import { SharePanel } from "./SharePanel";
 import { SourcesPanel } from "./SourcesPanel";
 import { useChatCovers } from "./use-chat-covers";
@@ -34,13 +36,45 @@ import { useEditFollows } from "./use-edit-follows";
 import { useLetGoOutside } from "./use-let-go-outside";
 import { usePageTold } from "./use-page-told";
 import { useEditing } from "./use-editing";
-import { usePageChatState, useTurnRunning, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 import { usePreviewFrame } from "./use-preview-frame";
 import { useShares } from "./use-shares";
 import { useSources } from "./use-sources";
 
-export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
+/** What is said over the page: an error, what its check found, and a person's words a save refused. */
+function PageNotes({ error, findings, lost }: { error: unknown; findings: readonly string[]; lost: readonly string[] }) {
+  return (
+    <div className="shrink-0 px-3 empty:hidden">
+      <ErrorNote error={error} />
+      {findings.length > 0 ? (
+        <details className="my-2 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-check-findings={findings.length}>
+          <summary className="flex cursor-pointer items-center gap-2 text-base-content/80">
+            <SearchCheck size={14} aria-hidden="true" /> {findings.length === 1 ? "1 thing the check found" : `${findings.length} things the check found`}
+          </summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-base-content/75">
+            {findings.map((finding) => (
+              <li key={finding}>{finding}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {lost.length > 0 ? (
+        <div className="my-2 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-lost>
+          <p className="text-base-content/75">Not saved. The page is shown as it is now; your words were:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {lost.map((words, i) => (
+              <li key={i} className="break-words">
+                {words}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function ArtifactView({ at, mode, from, agentName }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string }) {
   const { agentId, path } = at;
   const me = useMe();
   const toast = useToast();
@@ -123,51 +157,12 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const refs = asks.rows.map((row) => (row.channel === editing.channel ? row.ref : ""));
   usePageTold(editing.frame, editing.channel, editing.editable, refs.join(","), from);
 
-  return (
-    <div className={cn("flex min-h-0 flex-col bg-base-100", mode === "full" ? "h-dvh" : "h-full border-l border-base-content/[0.08]")} data-artifact-view={mode} data-artifact-path={path}>
-      {mode === "beside" ? (
-        <BesideBar at={at} title={title} actions={actions} {...(from ? { from } : {})} onClose={onClose ?? (() => {})} />
-      ) : (
-        <FullBar
-          at={at}
-          title={title}
-          // Whose page, and when it changed: never the folder it is in, a path in a person's bar.
-          line={working ? `${who} · still working on it` : changedAt ? `${who} · changed just now` : who}
-          actions={actions}
-          {...(from ? { from } : {})}
-          {...(chatted && chatState === "closed" ? { chat: { who, unseen, onOpen: () => setChatState("floating") } } : {})}
-        />
-      )}
+  const body = (
+    <>
       {editing.channel ? (
         <EditBar who={who} asking={Boolean(from)} editable={editing.editable} computed={editing.computed} note={editing.note} behind={behind} changes={changes} saving={save.isPending} onSave={() => save.mutate(changes.map(({ id, before, after }) => ({ id, before, after })))} onDiscard={editing.end} />
       ) : null}
-      <div className="shrink-0 px-3 empty:hidden">
-        <ErrorNote error={error} />
-        {(check.data?.findings?.length ?? 0) > 0 && check.data ? (
-          <details className="my-2 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-check-findings={check.data.findings.length}>
-            <summary className="flex cursor-pointer items-center gap-2 text-base-content/80">
-              <SearchCheck size={14} aria-hidden="true" /> {check.data.findings.length === 1 ? "1 thing the check found" : `${check.data.findings.length} things the check found`}
-            </summary>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-base-content/75">
-              {check.data.findings.map((finding) => (
-                <li key={finding}>{finding}</li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-        {lost.length > 0 ? (
-          <div className="my-2 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-lost>
-            <p className="text-base-content/75">Not saved. The page is shown as it is now; your words were:</p>
-            <ul className="mt-1 list-disc pl-5">
-              {lost.map((words, i) => (
-                <li key={i} className="break-words">
-                  {words}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </div>
+      <PageNotes error={error} findings={check.data?.findings ?? []} lost={lost} />
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")} {...(underFrame > 0 ? { style: { paddingBottom: underFrame } } : {})} data-frame-room={underFrame}>
@@ -194,6 +189,33 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         {side === "sources" ? <SourcesPanel agentId={agentId} path={path} version={version} onOutline={editing.outline} onClose={() => setSide(null)} /> : null}
         {side === "share" ? <SharePanel agentId={agentId} path={path} version={version} canWrite={writer} onClose={() => setSide(null)} /> : null}
       </div>
+    </>
+  );
+
+  if (mode === "beside") {
+    const where = (
+      <span className="font-mono">
+        {at.agentId} · {at.path.replace(/\/index\.html$/, "")}
+      </span>
+    );
+    return (
+      <PaneFrame title={title} line={where} buttons={<BesideButtons at={at} actions={actions} {...(from ? { from } : {})} />} changed={changedAt ? { by: who, at: changedAt } : null} tag={{ "data-artifact-view": mode, "data-artifact-path": path }}>
+        {body}
+      </PaneFrame>
+    );
+  }
+  return (
+    <div className="flex h-dvh min-h-0 flex-col bg-base-100" data-artifact-view={mode} data-artifact-path={path}>
+      <FullBar
+        at={at}
+        title={title}
+        // Whose page, and when it changed: never the folder it is in, a path in a person's bar.
+        line={working ? `${who} · still working on it` : changedAt ? `${who} · changed just now` : who}
+        actions={actions}
+        {...(from ? { from } : {})}
+        {...(chatted && chatState === "closed" ? { chat: { who, unseen, onOpen: () => setChatState("floating") } } : {})}
+      />
+      {body}
     </div>
   );
 }

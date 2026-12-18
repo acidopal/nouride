@@ -191,12 +191,12 @@ test("Open shows the page beside the chat, as a card's Open does, and puts the l
     await openList();
     (rows().find((row) => row.getAttribute("data-chat-artifact") === DECK_PAGE)!.querySelector("[data-artifact-open]") as unknown as HTMLElement).click();
     await eventually(() => one("[data-artifact-view]") !== null, 2_000, "the page beside the chat");
-    seen.at = `${app.location()}?artifact=${String(app.search().artifact)}`;
+    seen.at = `${app.location()}?pane=${String(app.search().pane)}`;
     seen.panel = `${one("[data-artifact-view]")!.getAttribute("data-artifact-view")} ${one("[data-artifact-view]")!.getAttribute("data-artifact-path")}`;
     await eventually(() => rows().length === 0, 2_000, "the list put away");
     seen.listOpen = rows().length > 0;
   });
-  expect(seen).toEqual({ at: `/chat/ses_1?artifact=nouva/${DECK_PAGE}`, panel: `beside ${DECK_PAGE}`, listOpen: false });
+  expect(seen).toEqual({ at: `/chat/ses_1?pane=artifact:nouva/${DECK_PAGE}`, panel: `beside ${DECK_PAGE}`, listOpen: false });
 });
 
 test("a turn that writes a page is counted with no reload", async () => {

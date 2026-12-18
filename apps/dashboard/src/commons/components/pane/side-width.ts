@@ -1,6 +1,6 @@
 /**
- * How wide a chat stands beside a page: on the Chats page, a conversation with an artifact open beside it, and over an
- * artifact full screen, its chat expanded and docked (`PageChat`). One width for both, kept by this browser: to the
+ * How wide a chat stands beside a page: on the Chats page, a conversation with the pane open beside it, and over what
+ * is open full screen, its chat expanded and docked (`PageChat`). One width for both, kept by this browser: to the
  * person they are one chat beside one page, so the width set in one is the other's. Set by the line between the two
  * (`SideDivider`): dragged, or moved by the arrow keys once it has the focus; a double press gives each chat its own
  * width again. Until the person sets one, each stands as wide as it always did.

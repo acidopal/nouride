@@ -7,7 +7,7 @@
  * a box of one shape whatever the picture's, so the chat does not move when it loads; a press on it opens the page as
  * Open does. A picture that does not load leaves the card as it is without one.
  *
- * Open shows it beside the chat on the Chats page from a laptop's width up (`OpenArtifactContext`), else full screen
+ * Open shows it beside the chat on the Chats page from a laptop's width up (`OpenPaneContext`), else full screen
  * on its own address with the conversation it came from.
  */
 
@@ -19,7 +19,8 @@ import { ApiError } from "@/commons/lib/api.client";
 import { artifactPicture } from "@/commons/lib/api.artifacts";
 import { ago } from "@/commons/lib/format";
 import type { PageWritten } from "@/commons/lib/conversation-artifacts";
-import { folderName, OpenArtifactContext, type ArtifactAt } from "./beside";
+import { OpenPaneContext } from "@/commons/components/pane/open";
+import { ARTIFACT_KIND, artifactId, folderName, type ArtifactAt } from "./beside";
 
 const OPEN = "btn btn-sm min-h-11 shrink-0 rounded-full border-0 bg-secondary/10 px-4 text-secondary hover:bg-secondary/20 sm:min-h-9";
 
@@ -39,9 +40,9 @@ export function PageMark() {
 
 /** The picture as a way to the page for a pointer: Open is the one for the keyboard and a screen reader. */
 function Opens({ at, sessionId, className, children }: { at: ArtifactAt; sessionId?: string; className: string; children: ReactNode }) {
-  const openBeside = useContext(OpenArtifactContext);
+  const openBeside = useContext(OpenPaneContext);
   return openBeside ? (
-    <button type="button" tabIndex={-1} aria-hidden="true" className={className} onClick={() => openBeside(at)} data-artifact-picture>
+    <button type="button" tabIndex={-1} aria-hidden="true" className={className} onClick={() => openBeside({ kind: ARTIFACT_KIND, id: artifactId(at) })} data-artifact-picture>
       {children}
     </button>
   ) : (
@@ -53,9 +54,9 @@ function Opens({ at, sessionId, className, children }: { at: ArtifactAt; session
 
 /** Open: the page beside the chat where the page has room for it, else full screen on its own address. */
 export function OpenArtifact({ at, sessionId, onOpen }: { at: ArtifactAt; sessionId?: string | undefined; /** Called as it is pressed: a list closes. */ onOpen?: () => void }) {
-  const openBeside = useContext(OpenArtifactContext);
+  const openBeside = useContext(OpenPaneContext);
   return openBeside ? (
-    <button type="button" className={OPEN} onClick={() => { onOpen?.(); openBeside(at); }} data-artifact-open>
+    <button type="button" className={OPEN} onClick={() => { onOpen?.(); openBeside({ kind: ARTIFACT_KIND, id: artifactId(at) }); }} data-artifact-open>
       Open
     </button>
   ) : (

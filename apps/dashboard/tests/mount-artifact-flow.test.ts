@@ -158,15 +158,15 @@ describe("Open, beside the chat", () => {
       await eventually(() => card() !== null, 3_000, "the card");
       press(card()!, "[data-artifact-open]");
       await eventually(() => frame() !== null, 3_000, "the page beside the chat");
-      seen.at = `${app.location()} ${String(app.search().artifact)}`;
+      seen.at = `${app.location()} ${String(app.search().pane)}`;
       seen.list = dom.document.querySelector('[role="region"][aria-label="Conversation"]') !== null && (dom.document.querySelector("aside, [data-chat-list]")?.className ?? "").split(" ").includes("hidden");
-      seen.bar = [...view()!.querySelectorAll("[data-artifact-bar] button, [data-artifact-bar] a")].map((one) => one.getAttribute("aria-label") ?? one.textContent?.trim() ?? "");
+      seen.bar = [...view()!.querySelectorAll("[data-pane-bar] button, [data-pane-bar] a")].map((one) => one.getAttribute("aria-label") ?? one.textContent?.trim() ?? "");
       // Looked at first: the page as it is, running, in Preview.
       seen.frame = frame()!.getAttribute("data-artifact-frame") ?? "";
       seen.full = view()!.querySelector("[data-full-screen]")?.getAttribute("href") ?? "";
       seen.folder = view()!.querySelector("[data-artifact-folder]")?.getAttribute("href") ?? "";
     });
-    expect(seen.at).toBe("/chat/ses_1 nouva/artifacts/pempek/index.html");
+    expect(seen.at).toBe("/chat/ses_1 artifact:nouva/artifacts/pempek/index.html");
     expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Open its folder: artifacts/pempek", "Reload the artifact", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
@@ -204,7 +204,7 @@ describe("Open, beside the chat", () => {
     // is read is the rule each word goes by.
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
     const seen = { container: false, words: [] as string[] };
-    await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async () => {
+    await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {
       await eventually(() => frame() !== null, 3_000, "the page beside the chat");
       const header = [...dom.document.querySelectorAll("header")].find((one) => one.textContent?.includes("History")) as unknown as HTMLElement;
       seen.container = header.className.split(" ").includes("@container/head");
@@ -218,7 +218,7 @@ describe("Open, beside the chat", () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
     const seen = { before: "", after: "", closed: "" };
     const src = { before: "", after: "" };
-    await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async (_host, app) => {
+    await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async (_host, app) => {
       await eventually(() => frame() !== null, 3_000, "the page beside the chat");
       seen.before = frame()!.getAttribute("data-version") ?? "";
       src.before = frame()!.getAttribute("src")!;
@@ -264,7 +264,7 @@ describe("full screen", () => {
       seen.chat = view()!.querySelector("[data-to-chat]")?.getAttribute("href") ?? "";
       seen.leave = view()!.querySelector("[data-leave-full]")?.getAttribute("href") ?? "";
     });
-    expect(seen).toEqual({ menu: false, chat: "/dashboard/chat/ses_1", leave: "/dashboard/chat/ses_1?artifact=nouva%2Fartifacts%2Fpempek%2Findex.html" });
+    expect(seen).toEqual({ menu: false, chat: "/dashboard/chat/ses_1", leave: "/dashboard/chat/ses_1?pane=artifact%3Anouva%2Fartifacts%2Fpempek%2Findex.html" });
   });
   test("opened as it is: the ids written on open are no change the agent made, and one it makes is seen once", async () => {
     // The walk: full screen said "changed just now" and loaded once more before anyone asked for a change. The ids POST

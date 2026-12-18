@@ -11,17 +11,7 @@
  */
 
 import { useEffect, useState, type RefObject } from "react";
-
-/**
- * Where the chat stands at the window's foot: how tall from the window's end, and its left and right edges. A card
- * (from a tablet's width) covers only what is under it; on a phone the chat is the foot, edge to edge.
- */
-export interface ChatFoot {
-  height: number;
-  left: number;
-  right: number;
-  card: boolean;
-}
+import type { ChatFoot } from "@/commons/components/pane/PageChat";
 
 /** What the frame is told: how many of its last pixels the chat covers and, for a card, between which of its columns. */
 function coveredOf(frame: HTMLElement | null, foot: ChatFoot | null): { bottom: number; left?: number; right?: number } {

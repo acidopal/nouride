@@ -1,8 +1,8 @@
 /**
- * An artifact's bar, thin, over the page: its name, and what a person does with it, in one order: Preview and Edit (two
- * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then
- * Full screen and Close. Full screen:
- * "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
+ * An artifact's buttons, in one order: Preview and Edit (two modes of the page, Preview the one it opens in),
+ * Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then Full screen. Beside a chat they stand in the
+ * pane's bar (`BesideButtons`, the pane's own title and Close around them); full screen they are the artifact's own
+ * bar: "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
  * the button that opens it again (`PageChat`). On a phone the bar is one row, so the page keeps a short phone's height:
  * the way back is its arrow, the modes their icons, and Sources, Share, the folder and Reload are lines of one More; the
  * width switch is not drawn, the window is the phone's width. Sources and Share are drawn only where the page gives
@@ -16,12 +16,13 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Ellipsis, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, Ellipsis, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone } from "lucide-react";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactFolder } from "./ArtifactFolder";
-import { besideValue, type ArtifactAt } from "./beside";
+import { paneValue } from "@/commons/components/pane/address";
+import { artifactId, type ArtifactAt } from "./beside";
 
 const PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 const ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
@@ -121,16 +122,10 @@ function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
   );
 }
 
-/** The bar beside a chat: the page's name and where it is, and its buttons. */
-export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactAt; title: string; actions: BarActions; from?: string; onClose: () => void }) {
+/** The artifact's buttons in the pane's bar, beside a chat: the pane draws the page's name before them and Close after. */
+export function BesideButtons({ at, actions, from }: { at: ArtifactAt; actions: BarActions; from?: string }) {
   return (
-    <div className="@container/bar flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
-      <div className="min-w-0 flex-1 basis-40" data-bar-name>
-        <p className="truncate text-sm font-semibold text-base-content">{title}</p>
-        <p className="truncate font-mono text-xs text-base-content/65">
-          {at.agentId} · {at.path.replace(/\/index\.html$/, "")}
-        </p>
-      </div>
+    <>
       {actions.mode ? <Modes mode={actions.mode} /> : null}
       <Widths phone={actions.phone} setPhone={actions.setPhone} />
       <Panels sources={actions.sources} share={actions.share} />
@@ -139,10 +134,7 @@ export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactA
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
       </Link>
-      <button type="button" className={ROUND} onClick={onClose} aria-label="Close" title="Close" data-close>
-        <X size={14} aria-hidden="true" />
-      </button>
-    </div>
+    </>
   );
 }
 
@@ -251,7 +243,7 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
             {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
             <Reload reload={actions.reload} />
             {from ? (
-              <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
+              <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ pane: paneValue({ kind: "artifact", id: artifactId(at) }) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
                 <Minimize2 size={14} aria-hidden="true" />
               </Link>
             ) : null}
