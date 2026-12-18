@@ -113,10 +113,14 @@ function OpenBeside({ name, onOpen }: { name: string; onOpen: () => void }) {
   );
 }
 
+/**
+ * A width of its own, up to the reply's: with none the row was as wide as the file's name, and the browser's player in
+ * it had room for its play button alone, with no time and no line to move along.
+ */
 function AudioRow({ src, file, onOpen }: { src: string; file: TurnAttachment; onOpen?: (() => void) | undefined }) {
   const Icon = fileIconFor(file.mimeType);
   return (
-    <div className="flex flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80 max-w-[300px]">
+    <div className="flex w-[300px] max-w-full flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80" data-audio-row>
       <span className="flex items-center gap-1.5 text-[10px] font-mono text-base-content/65">
         <Icon size={11} className="shrink-0 text-base-content/40" />
         <span className="truncate">{file.name}</span>

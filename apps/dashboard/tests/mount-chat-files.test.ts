@@ -166,6 +166,19 @@ describe("on the Chats page", () => {
     expect(seen[0]).toContain("ringkas dulu");
   });
 
+  test("a sound's row has a width of its own, up to the reply's: its player is not as narrow as the file's name", async () => {
+    answer(served([turnOf("turn_s1", NOW - 60_000, [file("turn_s1", 0, "a.mp3", "audio/mpeg", "audio")])]));
+    const seen = { row: "", player: "" };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => one("[data-audio-row] audio") !== null, 4_000, "the sound's row");
+      seen.row = one("[data-audio-row]")!.className;
+      seen.player = one("[data-audio-row] audio")!.className;
+    });
+    // The player fills its row, so the row's width is the player's: one of its own, never wider than the reply.
+    expect(seen.row.split(/\s+/)).toEqual(expect.arrayContaining(["w-[300px]", "max-w-full"]));
+    expect(seen.player.split(/\s+/)).toContain("w-full");
+  });
+
   test("an album's tile opens its file beside the chat, a page among the message's files, and no gallery", async () => {
     const turn = turnOf("turn_f4", NOW - 60_000, [file("turn_f4", 0, "a.png", "image/png", "image"), file("turn_f4", 1, "b.png", "image/png", "image"), file("turn_f4", 2, "c.pdf", "application/pdf", "document")]);
     answer(served([turn], bytesOf("turn_f4", 1, "png", "image/png")));
