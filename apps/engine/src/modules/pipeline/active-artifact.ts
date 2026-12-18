@@ -150,6 +150,13 @@ function fileWords(mimeType: string): { what: string; plays: boolean } {
 /** Where a video or a sound is, as a clock and as the second itself; nothing for what does not play, or says no second. */
 const secondSaid = (plays: boolean, at: number | undefined): string => (plays && at !== undefined ? `, at ${Math.floor(at / 60)}:${String(at % 60).padStart(2, "0")} of it (second ${at})` : "");
 
+/**
+ * Said at the end of either line: what the panel reports is what the person is looking at, whatever picture rides in
+ * the same message. A picture an agent had just sent was in its context beside "what do I have open?", and a model
+ * named the picture, with the line for the video the person had paused under it.
+ */
+const AS_THEY_WRITE = " The dashboard reports it as they write: it is what they are looking at, whatever picture is in your context.";
+
 /** The longest name of a file said in the line. */
 const FILE_NAME_MAX = 120;
 
@@ -169,7 +176,7 @@ export function openNote(deps: { turns?: Pick<TurnsPort, "get"> | undefined; con
     const kind = pageKind(path) ?? "html";
     const what = PAGE_WORDS[kind] ? ` (${PAGE_WORDS[kind]})` : "";
     const second = secondSaid(kind === "video" || kind === "audio", open.at);
-    return `The person has \`${path}\`${what} open beside the chat${second}: a page of your artifact \`${artifactOf(path)}\`, ${linkTo(deps.config, at.agentId, path)}. A request about a page, a slide or a mockup with no file named means this one.${editedNote(deps.config.daemon.workspaceDir, at.agentId, path)}`;
+    return `The person has \`${path}\`${what} open beside the chat${second}: a page of your artifact \`${artifactOf(path)}\`, ${linkTo(deps.config, at.agentId, path)}. A request about a page, a slide or a mockup with no file named means this one.${AS_THEY_WRITE}${editedNote(deps.config.daemon.workspaceDir, at.agentId, path)}`;
   }
   const named = /^([^/]+)\/(\d+)$/.exec(open.id);
   const turn = named ? deps.turns?.get(named[1]!) : null;
@@ -177,7 +184,7 @@ export function openNote(deps: { turns?: Pick<TurnsPort, "get"> | undefined; con
   if (!file) return null;
   const name = clipTrimmed(oneLine(inert(file.name)), FILE_NAME_MAX).replace(/`/g, "'");
   const { what, plays } = fileWords(file.mimeType);
-  return `The person has the file \`${name}\` open beside the chat (${what} ${file.direction === "out" ? "you sent" : "they attached"} in this conversation)${secondSaid(plays, open.at)}. "This" or "this file" with no file named means it.`;
+  return `The person has the file \`${name}\` open beside the chat (${what} ${file.direction === "out" ? "you sent" : "they attached"} in this conversation)${secondSaid(plays, open.at)}. "This" or "this file" with no file named means it.${AS_THEY_WRITE}`;
 }
 
 /**

@@ -27,7 +27,10 @@ const SESSION = "ses_nova:web:dashboard:a";
 const at = { agentId: "nova", sessionId: SESSION };
 const config = (publicUrl = "https://agents.example.com") => ({ daemon: { workspaceDir: workspace }, dashboard: { publicUrl } });
 const LINK = "https://agents.example.com/dashboard/artifacts/nova/";
-const MEANS = "A request about a page, a slide or a mockup with no file named means this one.";
+// What the panel reports wins over a picture in the model's context: asked what was open with a video paused, a model
+// named a picture it had just sent, which rode in the same message, though the video's line was under it.
+const NOW = "The dashboard reports it as they write: it is what they are looking at, whatever picture is in your context.";
+const MEANS = `A request about a page, a slide or a mockup with no file named means this one. ${NOW}`;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "open-in-pane-"));
@@ -121,15 +124,15 @@ describe("a file of the conversation open beside the chat", () => {
 
   test("is named with what it is and who sent it; where it is kept on disk is not said", () => {
     const files = turns([file({}), file({ name: "foto.png", mimeType: "image/png", kind: "image", direction: "in" }), file({ name: "data.csv", mimeType: "text/csv" })]);
-    expect(said(open(0), files)).toBe('The person has the file `laporan.pdf` open beside the chat (a PDF you sent in this conversation). "This" or "this file" with no file named means it.');
-    expect(said(open(1), files)).toBe('The person has the file `foto.png` open beside the chat (a picture they attached in this conversation). "This" or "this file" with no file named means it.');
+    expect(said(open(0), files)).toBe('The person has the file `laporan.pdf` open beside the chat (a PDF you sent in this conversation). "This" or "this file" with no file named means it. ' + NOW);
+    expect(said(open(1), files)).toBe('The person has the file `foto.png` open beside the chat (a picture they attached in this conversation). "This" or "this file" with no file named means it. ' + NOW);
     expect(said(open(2), files)).toContain("(a file you sent in this conversation).");
     expect(said(open(0), files)).not.toContain("/data/attachments");
   });
 
   test("a video or a sound with the second it is at; a second said of a PDF is not repeated", () => {
     const files = turns([file({ name: "demo.mp4", mimeType: "video/mp4", kind: "video" }), file({ name: "catatan.ogg", mimeType: "audio/ogg", kind: "voice", direction: "in" }), file({})]);
-    expect(said(open(0, 42), files)).toBe('The person has the file `demo.mp4` open beside the chat (a video you sent in this conversation), at 0:42 of it (second 42). "This" or "this file" with no file named means it.');
+    expect(said(open(0, 42), files)).toBe('The person has the file `demo.mp4` open beside the chat (a video you sent in this conversation), at 0:42 of it (second 42). "This" or "this file" with no file named means it. ' + NOW);
     expect(said(open(1, 3723), files)).toContain("(a sound file they attached in this conversation), at 62:03 of it (second 3723).");
     expect(said(open(0), files)).toContain("(a video you sent in this conversation). ");
     expect(said(open(2, 42), files)).toContain("(a PDF you sent in this conversation). ");
