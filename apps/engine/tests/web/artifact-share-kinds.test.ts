@@ -183,6 +183,15 @@ describe("a guest link to a markdown note or a table", () => {
     expect(markdownPage("0".repeat(32), "t", "~~lama~~ *baru*\n\n> kutipan\n\n```js\nlet a = '<x>';\n```")).toContain("<s>lama</s> <i>baru</i>");
   });
 
+  test("a heading written right under a list's last line has room over it, and the page's first has none", () => {
+    const html = markdownPage("0".repeat(32), "t", "# Catatan\n- satu\n- dua\n## Lanjut\n- tiga");
+    // No blank line in the file, so nothing but the heading's own margin stands between it and the line over it.
+    expect(html).toContain("- dua\n<h2>Lanjut</h2>");
+    const style = /<style[^>]*>([^<]*)<\/style>/.exec(html)![1]!;
+    expect(/h1,h2,h3,h4\{margin:([^;}]+)/.exec(style)![1]).toBe(".7em 0 0");
+    expect(style).toContain("main>:first-child{margin-top:0}");
+  });
+
   test("a note too large to draw says so in the frame, and Download still gives it", async () => {
     const it = setup();
     const page = await shared(it, other("besar", "index.md", `# Besar\n\n${"kata ".repeat(500_000)}`));

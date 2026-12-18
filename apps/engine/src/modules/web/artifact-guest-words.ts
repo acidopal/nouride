@@ -21,7 +21,8 @@ const ALL = Number.MAX_SAFE_INTEGER;
 const STYLE = [
   "*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#1f1b16}",
   "main{max-width:46rem;margin:0 auto;padding:24px 20px 48px;white-space:pre-wrap;overflow-wrap:anywhere}",
-  "h1,h2,h3,h4{margin:0;line-height:1.3}h1{font-size:1.6em}h2{font-size:1.3em}h3,h4{font-size:1.1em}",
+  // Room over a heading, but for the page's first: written right under a list's last line, it stood against that line.
+  "h1,h2,h3,h4{margin:.7em 0 0;line-height:1.3}main>:first-child{margin-top:0}h1{font-size:1.6em}h2{font-size:1.3em}h3,h4{font-size:1.1em}",
   "pre,code{font:0.875em/1.5 ui-monospace,monospace;background:#f6f4f1;border-radius:6px}code{padding:1px 4px}pre{margin:0;padding:12px;overflow:auto}",
   "blockquote{margin:0;padding-left:12px;border-left:3px solid #e6e1da;color:#6b645c}a{color:#1d4ed8}",
   ".table{overflow:auto;white-space:normal}table{border-collapse:collapse;font-size:14px}th,td{border-bottom:1px solid #e6e1da;padding:6px 10px;text-align:left;white-space:nowrap;vertical-align:top}",
