@@ -147,10 +147,11 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    * the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
    */
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  // Named by its address and still on its way: whose it is, is not known yet, and no agent stands in for it. The
-  // first agent did, so another agent's conversation was headed by the wrong name and asked for the wrong limits.
-  const unknown = Boolean(sessionId) && !sessionAgent && conversation.loading;
-  const selectedAgent = unknown ? "" : sessionAgent || chosenAgent || chat.orchestrator || agents[0]?.id || "";
+  // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
+  // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
+  // conversation was headed by the wrong name and asked for the wrong limits.
+  const unknown = Boolean(sessionId) && !sessionAgent && conversation.loading && !startWith(agent, undefined, agents);
+  const selectedAgent = unknown ? "" : sessionAgent || startWith(agent, undefined, agents) || chat.orchestrator || agents[0]?.id || "";
   // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
   // its id and not as the first agent of the list, which it never was with.
   const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);

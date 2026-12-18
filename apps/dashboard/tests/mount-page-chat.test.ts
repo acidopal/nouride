@@ -57,6 +57,21 @@ describe("its states", () => {
     expect(seen).toEqual(["floating", "minimized", "floating", "expanded-right", "floating", "none +button", "floating", "minimized", "none +button"]);
   });
 
+  test("over another agent's page, its conversation still on its way, the chat is that agent's and not the first agent's", async () => {
+    // The page names whose conversation it opens. While it loaded, the first agent of the list stood in: the box said
+    // to message the orchestrator over a page of another agent.
+    const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+    const two = { ...status, orchestrator: "nouva", agents: [status.agents[0]!, { ...status.agents[0]!, id: "rina", displayName: "Rina" }] };
+    answer({ ...AT_REST, "/status": ok(two), "/sessions/ses_1/turns": { status: 200, body: null, hold: true } });
+    let box = "";
+    await renderPage("/artifacts/rina/artifacts/pempek/index.html?from=ses_1", async () => {
+      await floating();
+      await eventually(() => boxIn(panel())?.getAttribute("placeholder") !== "Message agent…", 3_000, "the agents");
+      box = boxIn(panel())!.getAttribute("placeholder") ?? "";
+    });
+    expect(box).toBe("Message Rina…");
+  });
+
   test("read in the page's chat, the conversation is read: its row on the Chats list is marked up to its newest answer", async () => {
     // An answer read here stood under "1 new message" once the reader went back to the conversation: only the Chats
     // page marked what it had open.
