@@ -141,7 +141,7 @@ max_turn_seconds = 900
 
 # Tanpa `enabled`: membaca file dan web, memori, perencanaan, dan `nouride` lewat approval.
 [tools]
-enabled = ["read", "web_search", "web_fetch", "memory_read", "memory_write", "person_record", "person_notes", "send_file"]
+enabled = ["read", "web_search", "web_fetch", "memory", "memory_write", "person", "send"]
 # atau ["*"]: semua tool, termasuk yang ditambahkan rilis berikutnya (yang ditulis setup untuk agent pertama)
 approval_required = ["exec", "write", "edit"]
 blocked = ["rm", "shutdown", "reboot"]   # perintah yang langsung ditolak exec
@@ -314,13 +314,13 @@ ke registry: `com.notion/mcp` milik notion.com), bagaimana ia jalan di sini (end
 usable") dan cara memasangnya. **Add** membuka form biasa yang sudah terisi, versinya
 dikunci; yang cuma bisa kamu isi (token, `{slug}` di URL-nya) ditandai, dan form-nya gak bisa disimpan sebelum diisi.
 `nouride mcp search [kata]` dan `nouride mcp add --from <nama> [--agent <id>]` melakukan hal yang sama dari shell. Agent
-bisa mencari lewat `mcp_search`, dan menjawab dengan link yang membuka Explore di server itu: menambahkannya tetap
+bisa mencari lewat `nouride mcp search` di tool `nouride`, dan menjawab dengan link yang membuka Explore di server itu: menambahkannya tetap
 keputusanmu.
 
 Tidak ada isi registry yang disimpan di mesinmu: pencarian dikirim ke `service.nouverse.tech/mcp-catalog` (kata-katanya
 saja, tidak ada yang lain), dan cara sebuah server akan jalan di sini dihitung di sini. `NOURIDE_MCP_CATALOG_URL`
 mengarahkan daemon ke salinan katalog lain, termasuk yang ada di jaringanmu sendiri, atau, kalau dikosongkan, mematikan
-Explore, `nouride mcp search`, dan `mcp_search`. Menambah server secara manual tidak pernah membutuhkannya.
+Explore dan `nouride mcp search`. Menambah server secara manual tidak pernah membutuhkannya.
 
 Server stdio yang butuh token di environment-nya mendapatkannya lewat `env_secrets`: tiap variabel menyebut nama sebuah
 secret, nilainya dibaca dari secret store saat server dijalankan, dan secret yang belum diisi menghentikan start-nya

@@ -125,7 +125,7 @@ bertanya.
 
 **Agent lupa sesuatu setelah `/new`.**
 `/new` memulai percakapan baru, dan yang lama disimpan ke memori dulu. Agent bisa menemukannya lagi
-dengan `memory_search`; setelah nightly pass mengarsipkannya, ringkasannya ikut di antara ringkasan
+dengan `memory`; setelah nightly pass mengarsipkannya, ringkasannya ikut di antara ringkasan
 terbaru di setiap prompt. Pass itu mati sampai kamu menyalakannya: `nouride memory set pass on`. Fakta
 yang harus selalu ada tempatnya di `MEMORY.md` atau notes seseorang di People.
 [Akses & orang →](/id/docs/manual/access/#nama-bukan-id)

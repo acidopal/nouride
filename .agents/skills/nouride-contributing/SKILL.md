@@ -19,7 +19,7 @@ style preferences.
 
 > **Two unrelated things are called "skills" here.** `agents/*/skills/**/SKILL.md` are
 > *agent* skills — instructions loaded into an agent's prompt at runtime, and writable by an
-> agent through `skill_create`. This file is a *Claude Code* skill about the codebase. They
+> agent through `skill_write`. This file is a *Claude Code* skill about the codebase. They
 > never interact.
 
 > **The CLI is the operator's interface; tools are the agent's.** An agent learns what it can

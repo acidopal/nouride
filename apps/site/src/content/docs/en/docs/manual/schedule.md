@@ -446,7 +446,7 @@ Three things are said whatever the hour: an automation with **Tell me at once, e
 what cannot wait for the morning (a camera at the door); a run you start by hand, since you are there; and what an
 automation sends to a URL instead of a chat. A mission tells its chat how it went by itself, and is not held.
 
-A file a run sends with `send_file` goes to the chat its automation reports to, as what it says does (0.8.69); before,
+A file a run sends with `send` goes to the chat its automation reports to, as what it says does (0.8.69); before,
 it went to the run's own chat, which nobody reads. Inside the quiet hours it is not sent: the run is told so and names
 the file in what it says, which is kept with the rest.
 

@@ -17,12 +17,12 @@ bun run cli -- <command>  # or drive it from source
 
 **The CLI is the operator's — and, through one tool, the agents'.**
 
-An agent learns what it can do from the **harness block** in its system prompt, generated each turn from live state, and acts through typed tools — `agent_create`, `skill_create`, `memory_write` — each gated and audited by name.
+An agent learns what it can do from the **harness block** in its system prompt, generated each turn from live state, and acts through typed tools — `agent_create`, `skill_write`, `memory_write` — each gated and audited by name.
 For operating the daemon itself — gateways, approvals, jobs, cron, people, memory, config — it has the `nouride` tool: this CLI, with `argv[0]` fixed to the install's own binary, so it reaches the control API and nothing else on the machine.
 The harness tells it to run `help` before a command it does not know, which is why every command the CLI dispatches must be in `nouride help`: `lint:cli` fails otherwise.
 
 The tool is gated like `exec`: it is on the default `approval_required` list, it meets the exec policy, and the commands that change the daemon are on the fixed list (`SPEC.md` §17.4) — `nouride update --start` and `nouride cron add … --command` ask under `careful`; a `config.toml` changed, someone given access or the daemon stopped ask under `balanced` too; and `nouride tools run`, an install for every agent, asks at every level, `trusted` included.
-Some commands notice where they run: `memory episodes` and `memory show` refuse inside an agent's turn and point at `memory_search`, which answers only what that chat may see; `update --start` and `restart` from an agent take `--then`.
+Some commands notice where they run: `memory episodes` and `memory show` refuse inside an agent's turn and point at `memory`, which answers only what that chat may see; `update --start` and `restart` from an agent take `--then`.
 No CLI verb writes the `trusted` approval level — that is the dashboard's, or `config.toml`'s.
 
 ---
@@ -1199,7 +1199,7 @@ read like any other. `backfill`, which filed the transcripts a 0.5 or 0.6 instal
 updating if those transcripts are still to be imported.
 
 `episodes` and `show` print every chat's conversations, the operator's view. They refuse when run
-from inside an agent's turn and point at the `memory_search` tool, which answers only what that chat
+from inside an agent's turn and point at the `memory` tool, which answers only what that chat
 may see. `forget` needs an admin; `tags tidy --apply`, `tags merge` and `tags undo` an operator,
 and they wait their turn: a tidy is refused while the nightly pass, a reindex or a forget is running.
 
@@ -1678,7 +1678,7 @@ builds one.
 
 **`nouride update --start` is on the fixed list (`replace`); the bare command and `--check` are not.** So an agent
 reaching this through `exec` or the `nouride` tool is asked every time under `careful` and can never hold a
-standing grant for it — while staying free to answer "are we current?" unprompted. The `update` tool draws the same line for the agent's own path.
+standing grant for it — while staying free to answer "are we current?" unprompted. The `nouride` tool, the agent's own path, draws the same line.
 
 ### `nouride version` · `nouride help`
 
@@ -1769,4 +1769,4 @@ To give a family member or new person access to your agents and ensure the agent
 
 3. **Durable Context & Memory**:
    - Their notes in People: markdown, read by every agent whenever they are the one speaking — what to call them, who they are to whom. (`USER.md` did this until 0.7.0, for everyone at once; it is no longer read.)
-   - Their memory profile, `people/sam.md` in the vault: with `[memory] facts = "auto"` (or `facts = "auto"` on their entry) the nightly pass keeps what they tell the agents there, and an agent keeps a fact at once with `memory_write` (`about = "person"`). Both survive `/new` and restarts, and are read only where they were said (`SPEC.md` §12).
+   - Their memory profile, `people/sam.md` in the vault: with `[memory] facts = "auto"` (or `facts = "auto"` on their entry) the nightly pass keeps what they tell the agents there, and an agent keeps a fact at once with `person` and `fact`. Both survive `/new` and restarts, and are read only where they were said (`SPEC.md` §12).

@@ -223,7 +223,7 @@ model = "antigravity:claude-sonnet-4-6"
 "telegram:nouva" = ["-1001234567"]     # keyed by gateway INSTANCE id
 
 [tools]
-enabled = ["read", "memory_read", "memory_write"]
+enabled = ["read", "memory", "memory_write"]
 approval_required = ["exec", "write", "edit"]
 blocked = ["rm", "shutdown"]
 ```

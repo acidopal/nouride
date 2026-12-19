@@ -15,25 +15,24 @@ yang dipinjamkan selama satu giliran jalan adalah tool di sini, ditahan dan diau
 
 | | |
 |---|---|
-| **File** | `read` (teks, dan PNG, JPEG, GIF atau WebP sebagai gambar), `write`, `edit`, `multi_edit`, `glob`, `grep` |
+| **File** | `read` (teks, dan PNG, JPEG, GIF atau WebP sebagai gambar), `write`, `edit`, `glob`, `grep` |
 | **Perintah** | `exec` (sekali jalan), `session` (proses persisten yang bisa diketiknya), `secret_save` (simpan kredensial yang dikirim di chat dengan sebuah nama, beserta untuk apa kredensial itu, tanpa melihatnya) |
 | **Web** | `web_search`, `web_fetch` |
-| **Ingatan** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write` |
-| **Lampiran** | `attachment_read`, `send_file` |
-| **Chat lain** | `send_message` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup, bersama file kalau ada. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
-| **Orang** | `person_record`, `person_notes` |
-| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `plan`, `notes` (catatan kerjanya untuk percakapan itu) |
-| **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission), `work` (mission, job, dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
-| **Skill** | `skill_create`, `skill_improve`, `skill_toggle`, `skill_search`, `skill_install` |
-| **MCP** | `mcp_search` (cari server di registry MCP resmi, lalu beri orangnya link untuk menambahkannya; ia sendiri gak bisa menambahkan) |
-| **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status`, `persona` (usulkan perubahan pada persona-nya sendiri), `skill_root` (minta skill sebuah project) |
+| **Ingatan** | `memory` (cari, dan buka percakapan atau dokumen), `memory_analyze`, `memory_write` |
+| **Lampiran** | `attachment_read`, `send` (file ke chat tempat ia berada) |
+| **Pertanyaan** | `ask_choice` (ajukan pertanyaan dengan dua sampai lima tombol ke orang di chat) |
+| **Chat lain** | `send` dengan `to` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup, bersama file kalau ada. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
+| **Orang** | `person` (nama, notes, dan fakta pembicara) |
+| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `notes` (catatan kerjanya untuk percakapan itu, dengan daftar langkah) |
+| **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission, lalu lihat daftarnya, tampilkan, jalankan atau hentikan), `work` (job dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
+| **Skill** | `skill_write` (skill baru, atau koreksi untuk satu skill sebagai draft), `skill_search`, `skill_install` |
+| **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride` (CLI-nya: memperbarui daemon, mencari server MCP dan menyalakan atau mematikan skill lewat tool ini), `persona` (usulkan perubahan pada persona-nya sendiri), `skill_root` (minta skill sebuah project) |
 
 Mana yang didapat satu agent diatur `[tools] enabled` di pack-nya. Yang gak terdaftar gak ada di
 skema sama sekali, model gak tahu ia ada, dan itu disengaja: tool di dalam skema adalah janji yang
 akan dicoba dipenuhi model. Setiap tool yang bisa dipegang agent adalah satu nama di daftar itu dan
 satu switch di tab **Tools**-nya; cuma tool MCP-nya yang ikut server yang diberikan kepadanya.
-`skill_create` membawa `skill_search` dan `skill_install` bersamanya, `send_file` membawa
-`send_message`, dan `exec` membawa `secret_save`. Agent di coding CLI memegang `secret_save` apa pun
+`skill_write` membawa `skill_search` dan `skill_install` bersamanya, `send` membawa `ask_choice`, dan `exec` membawa `secret_save`. Agent di coding CLI memegang `secret_save` apa pun
 isi daftarnya (0.8.63): shell-nya sendiri gak diberi kredensial yang dikirim di chat sebelum
 kredensial itu disimpan.
 
@@ -143,7 +142,7 @@ menyebut secret store, salinannya, atau control token ditolak di semua tingkat, 
 token, serta file di direktori kredensial disamarkan dari setiap hasil tool, bagaimanapun sebuah
 perintah sampai mencetaknya.
 
-`send_file` gak mau mengirim file kredensial, atau file teks apa pun yang memuat nilai salah satu
+`send` gak mau mengirim file kredensial, atau file teks apa pun yang memuat nilai salah satu
 secret milik agent. File yang dikirim ke platform chat berangkat apa adanya, dan gak ada yang bisa
 menyamarkannya di sana.
 
@@ -306,7 +305,7 @@ berhubungan alih-alih menolak (Bing melakukannya) dikenali karena gak satu pun h
 kata dari query, dan ditinggalkan.
 
 Pencarian gambar menumpang tool yang sama (`kind = "image"`) dan mengembalikan URL gambar langsung yang
-bisa diambil `send_file`, dan itulah seluruh alur "cari gambar lalu kirim" tanpa browser di mana pun.
+bisa diambil `send`, dan itulah seluruh alur "cari gambar lalu kirim" tanpa browser di mana pun.
 Cuma Brave dan SearXNG yang bisa melakukannya: Exa mengembalikan halaman, bukan gambar. Fallback tanpa key men-scrape *halaman* hasil
 dan gak punya mode gambar, jadi ia menolak dan menyebut kedua pengaturannya alih-alih menyerahkan URL
 halaman yang bukan gambar.

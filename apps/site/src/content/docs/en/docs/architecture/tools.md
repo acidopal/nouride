@@ -15,24 +15,24 @@ these, gated and audited as below.
 
 | | |
 |---|---|
-| **Files** | `read` (text, and a PNG, JPEG, GIF or WebP as a picture), `write`, `edit`, `multi_edit`, `glob`, `grep` |
+| **Files** | `read` (text, and a PNG, JPEG, GIF or WebP as a picture), `write`, `edit`, `glob`, `grep` |
 | **Commands** | `exec` (one shot), `session` (a persistent process it can type into), `secret_save` (keep a credential sent in chat under a name, with what it is for, without seeing it) |
 | **Web** | `web_search`, `web_fetch` |
-| **Memory** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write` |
-| **Attachments** | `attachment_read`, `send_file` |
-| **Other chats** | `send_message` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
-| **People** | `person_record`, `person_notes` |
-| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `plan`, `notes` (its work notes for the conversation) |
-| **Long work** | `mission` (hand long work to a mission), `work` (its own missions, jobs and approvals), `schedule` (propose work that runs later) |
-| **Skills** | `skill_create`, `skill_improve`, `skill_toggle`, `skill_search`, `skill_install` |
-| **MCP** | `mcp_search` (find a server in the official MCP registry, and give the person the link to add it; it cannot add one) |
-| **Itself** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status`, `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |
+| **Memory** | `memory` (search, and open a conversation or a document), `memory_analyze`, `memory_write` |
+| **Attachments** | `attachment_read`, `send` (a file into the chat it is in) |
+| **Questions** | `ask_choice` (put a question with two to five buttons to the person in the chat) |
+| **Other chats** | `send` with `to` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
+| **People** | `person` (the speaker's name, notes and facts) |
+| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `notes` (its work notes for the conversation, with a checklist of steps) |
+| **Long work** | `mission` (hand long work to a mission, and list, show, run or stop its missions), `work` (its own jobs and approvals), `schedule` (propose work that runs later) |
+| **Skills** | `skill_write` (a new skill, or a correction to one as a draft), `skill_search`, `skill_install` |
+| **Itself** | `agent_create`, `agent_configure`, `nouride` (the CLI: updating the daemon, finding an MCP server and switching a skill go through it), `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |
 
 Which of them one agent gets is `[tools] enabled` in its pack. Anything not listed is not in the
 schema at all, the model does not know it exists, which is deliberate: a tool in the schema is a
 promise the model will try to keep. Every tool an agent can hold is a name on that list and a switch
-on its **Tools** tab; only its MCP tools follow the servers it is given instead. `skill_create` brings
-`skill_search` and `skill_install` with it, `send_file` brings `send_message`, and `exec` brings
+on its **Tools** tab; only its MCP tools follow the servers it is given instead. `skill_write` brings
+`skill_search` and `skill_install` with it, `send` brings `ask_choice`, and `exec` brings
 `secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
 shell is not handed a credential sent in chat until it is kept.
 
@@ -138,7 +138,7 @@ tighter: a command, or a line typed into a session, that names the secret store,
 control token is refused at every level, and what the store, the control token and the credentials
 directory's files hold is masked out of every tool's result, however a command came to print it.
 
-`send_file` will not send a credential file, or any text file holding the value of one of the
+`send` will not send a credential file, or any text file holding the value of one of the
 agent's own secrets. A file on a chat platform goes as it is, and nothing can mask it there.
 
 ## The approval gate
@@ -296,7 +296,7 @@ Without `sources` it asks `web`, `news`, `wiki` and `forum`. `lang` takes any la
 engines first. An engine that answers a bot with unrelated results instead of refusing (Bing does)
 is recognised by none of them mentioning the query, and left out.
 
-Image search rides on the same tool (`kind = "image"`) and returns direct image URLs that `send_file`
+Image search rides on the same tool (`kind = "image"`) and returns direct image URLs that `send`
 can take, which is the whole "find a picture and send it" path with no browser anywhere in it. Only
 Brave and SearXNG can do it: Exa returns pages, not pictures. The keyless fallback the keyless fallback scrapes result *pages* and has no image
 mode, so it refuses and names both settings rather than handing back page URLs that are not images.

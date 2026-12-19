@@ -32,7 +32,7 @@ each new skill, naming the agent that learned it, so one agent's lesson does not
 agent's prompt unasked. `nouride skills on <skill> <agent>` gives it to another.
 
 Four ways to flip that switch, all writing the same file: the Skills Workshop, the agent's own
-**Skills** tab, the CLI, and the agent itself with `skill_toggle`.
+**Skills** tab, the CLI, and the agent itself with `nouride skills on` / `off` through the `nouride` tool.
 
 ```bash
 nouride skills                  # what each agent is offered, and when each skill was last read
@@ -213,7 +213,7 @@ skill keeps a `source:` line saying where it came from. Set the secret `github_t
 limit of 60 requests an hour gets in the way.
 
 **You write one.** Add a directory holding a `SKILL.md` to `agents/skills/`, or ask an agent to save a
-procedure: it writes what you dictate with `skill_create`, straight into the pool, on for that agent.
+procedure: it writes what you dictate with `skill_write`, straight into the pool, on for that agent.
 It gets the checks a draft gets, so a procedure that names an address, an account or a past session
 is sent back to be rewritten. That tool is approval-gated like `write`, so whether you are asked first
 follows your [approval level](/en/docs/manual/approvals/).
@@ -224,7 +224,7 @@ for it. The first sentence has to make sense alone, because a prompt that must b
 only that.
 
 **An agent fixes one it is using.** An agent that finds a skill wrong or incomplete mid-task proposes
-the fix with `skill_improve`. Nothing changes until you approve it: the fix arrives as a draft.
+the fix with `skill_write`. Nothing changes until you approve it: the fix arrives as a draft.
 
 **The agent learns it on its own.** That is **skill learning**, and it is the rest of this page.
 
@@ -323,7 +323,7 @@ every matching turn by every agent that has it on, so a bad one is wrong repeate
 than once and visibly. A new skill starts on only for the agent that learned it, which keeps a bad one
 to one agent until somebody turns it on elsewhere. What you have afterwards is the audit log, the row
 records the daemon as the approver, and `nouride skills off <skill> <agent>` to take one back out. It
-covers the loop's own drafts only: a hub install, a `skill_improve` fix and every proposal from the
+covers the loop's own drafts only: a hub install, a `skill_write` fix and every proposal from the
 weekly review still wait for you.
 
 Anything unrecognised in that setting is read as `ask`, never as `auto`: a bad value should cost an

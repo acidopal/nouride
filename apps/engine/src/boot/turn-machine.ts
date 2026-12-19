@@ -340,7 +340,7 @@ export async function buildTurnMachine(
 
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
-  // The pipeline is constructed before the tools that reference it: `session_status` needs
+  // The pipeline is constructed before the tools that reference it: `work` (its `status`) needs
   // live session facts, and the pipeline needs the tool map. The cycle is broken by passing
   // a closure rather than the object.
   const pipeline: Pipeline = new Pipeline({

@@ -6,7 +6,7 @@
  * could kill anything. What each one gets is the narrowest call it needs — send to *this* chat,
  * start a job for *this* agent, save *one* person.
  *
- * Built after the pipeline and handed back to it (`pipeline.setTools`), because `session_status`
+ * Built after the pipeline and handed back to it (`pipeline.setTools`), because `work` (its `status`)
  * needs live session facts while the pipeline needs the tool map. The cycle is broken by passing a
  * closure rather than the object.
  */

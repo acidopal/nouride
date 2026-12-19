@@ -1,6 +1,6 @@
 # Memory's exam
 
-What `memory_search` finds, as a score that asks no model: `apps/engine/tests/memory/exam.test.ts`, in the suite.
+What `memory` finds, as a score that asks no model: `apps/engine/tests/memory/exam.test.ts`, in the suite.
 
 ```bash
 bun test ./apps/engine/tests/memory/exam.test.ts     # about three seconds

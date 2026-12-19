@@ -88,7 +88,7 @@ Inggris, agent menemukannya dari bahasa apa pun. Tanpa judul, judul dokumen adal
 
 - Agent diberi tahu nama koleksi yang boleh ia cari di chat itu, dan tentang siapa masing-masing, tidak pernah isinya,
   jadi satu koleksi hanya memakan satu baris di prompt, bukan dokumennya.
-- `memory_search` menemukan bagian dokumen di samping percakapan dan fakta lama, dan `memory_read` membuka satu bagian
+- `memory` dengan `query` menemukan bagian dokumen di samping percakapan dan fakta lama, dan dengan `id` membuka satu bagian
   atau seluruh dokumen. Jawaban dari dokumen menyebut dokumen dan bagiannya.
 - Dokumen selalu bisa ditemukan lewat kata-katanya, dan lewat makna kalau pencarian makna sudah diatur: model yang sama
   dengan memory, diatur sekali di Knowledge & Memory.

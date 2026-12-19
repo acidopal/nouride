@@ -118,7 +118,7 @@ new for you. A new install is `balanced` too; one set up before 0.8.34 was writt
 
 **The agent forgot something after `/new`.**
 `/new` starts a new conversation, and the old one is saved to memory first. The agent finds it again
-with `memory_search`; once the nightly pass has filed it, its summary is among the recent ones in
+with `memory`; once the nightly pass has filed it, its summary is among the recent ones in
 every prompt. That pass is off until you turn it on: `nouride memory set pass on`. Facts that must be
 there every time belong in `MEMORY.md` or a person's notes in People.
 [Access & people →](/en/docs/manual/access/#names-not-ids)

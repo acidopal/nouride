@@ -2,7 +2,7 @@
  * What the built-in tools are handed of the pipeline — the part `boot/tools.ts` and the missions reach: each a closure
  * scoped inside to the turn that calls it, never the gateway map, the attachment store or the turn context itself, so
  * a tool cannot widen what it reaches. `send`, a line into the chat, `attachment_read`,
- * `session_status`, `delegate` and `ask_agent`.
+ * `work` (its `status`), `delegate` and `ask_agent`.
  */
 
 import { readFileBytes } from "@nouride/runtime";

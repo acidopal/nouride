@@ -183,7 +183,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `secret`: a stored secret replaced or deleted | ✔ | `nouride secret set` / `rm`, `secret_save` over a name already kept |
 | `credential-out`: a credential leaving | ✔ | `scp .env host:`, a command an `exec_secrets` entry hands a secret to, the [secret guard](#the-secret-guard) |
 | `shared-delete`: a recursive delete outside the workspace, where agents share the daemon's user | ✔ | `rm -rf /srv/data`, `rm -r ~/old`, `sudo rm -rf /opt/x` on Docker, macOS or an install without the helper. Where each agent runs as its own user it is a `delete`, and the file permissions stand below it; over `ssh` it is a `delete` everywhere |
-| `replace`: this daemon replaced | | `nouride update --start`, the `update` tool's apply |
+| `replace`: this daemon replaced | | `nouride update --start`, also when an agent runs it through the `nouride` tool |
 | `database`: the daemon's database | | `sqlite3 …/nouride.db`, `nouride db restore` |
 | `delete`: deleted for good outside the workspace | | `rm` by absolute path, `~`, a glob or `..`, anything `rm`'d over ssh; `mkfs`, `dd`, `shred`; `docker volume rm`, `dropdb`, `redis-cli FLUSHALL`; `find … -delete`, `crontab -r`, `apt purge` |
 | `teardown`: infrastructure torn down | | `terraform destroy`, `kubectl delete`, `helm uninstall`, `pct destroy`, `lxc delete` |
@@ -267,13 +267,13 @@ that contains it as text, so keep patterns specific: `rm` alone would also refus
 
 ```toml
 [tools]
-enabled = ["read", "write", "edit", "exec", "web_search", "web_fetch", "send_file"]
+enabled = ["read", "write", "edit", "exec", "web_search", "web_fetch", "send"]
 approval_required = ["exec", "write", "edit"]
 blocked = ["git push --force", "curl"]
 ```
 
 Without an `approval_required` line, the tools that change something ask: `exec`, `nouride`,
-`session`, `write`, `edit`, `multi_edit`, and the ones that create or change agents and skills.
+`session`, `write`, `edit`, and the ones that create or change agents and skills.
 Writing the line **replaces** that list rather than adding to it, and the daemon logs a warning naming
 what a shorter list stopped gating. Anything not on it runs without asking. That includes MCP tools,
 to gate one, name it by its qualified name, `"nouva-mcp__memory_query"`, the same name the model calls
@@ -335,7 +335,7 @@ to commands as `$NOURIDE_CREDENTIALS_DIR`, and refused to `read`.
 
 Credential files an agent meets in its work are read with the values hidden. `read` and `grep` show
 an `.env`, an `.npmrc`, a `.netrc`, a cloud CLI login or a private key with which keys are set and how
-it is laid out, never the values; a command can still use them without printing them. `send_file`
+it is laid out, never the values; a command can still use them without printing them. `send`
 will not send one at all, nor any file holding the value of one of the agent's secrets, because a
 file on a chat platform cannot be masked. Neither asks anything, so both hold at every approval level,
 `trusted` included.

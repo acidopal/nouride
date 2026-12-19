@@ -256,7 +256,7 @@ per model. `context_window` di `[llm]` milik agent itu obatnya, dan mengalahkan 
 
 **Model dengan jendela kecil.** Instruksi dan tool sebuah agent ikut utuh di setiap request, sekitar
 17.000 token untuk agent yang memegang semua tool bawaan. Kalau itu menyisakan kurang dari 4.000 token
-jendela model untuk percakapan, agent itu bekerja dengan instruksi pendek: aturan yang pokok, sepuluh tool
+jendela model untuk percakapan, agent itu bekerja dengan instruksi pendek: aturan yang pokok, sembilan tool
 yang dipakainya di setiap langkah, dan satu entri (`use_tool`) untuk membuka tool lain yang dipegangnya
 saat perlu. Itu sekitar 6.000 token, jadi model 32k tetap menjawab dan percakapannya gak hilang. Ia
 mengerjakan lebih sedikit per langkah dibanding dengan instruksi utuh, dan tab Brain-nya serta
@@ -362,7 +362,7 @@ itu, dan langkah-langkah berikutnya gak membersihkan apa-apa sampai gilirannya t
 satu hasil tiap langkah mengubah awal percakapan di setiap langkah, dan cache prompt provider gak
 terbaca lagi.
 
-Kalau membersihkan hasil lama belum cukup, teks yang dibawa panggilan `write`, `edit` dan `multi_edit`
+Kalau membersihkan hasil lama belum cukup, teks yang dibawa panggilan `write` dan `edit`
 lama yang menyusul, dari yang paling lama: panggilannya tetap ada bersama path dan hasilnya, dan
 teksnya jadi satu baris yang bilang seberapa besar teks itu, bahwa panggilannya sudah jalan, dan
 untuk membaca file-nya kalau perlu isinya sekarang. Panggilan di langkah terakhir gak pernah dipendekkan. Tanpa ini, giliran coding yang

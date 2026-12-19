@@ -1,6 +1,6 @@
 # Memory at scale
 
-What a household's vault costs once it is not a household's any more: one `memory_search` with meaning, and a migration
+What a household's vault costs once it is not a household's any more: one `memory` search with meaning, and a migration
 over the memory tables, at 1k, 10k and 50k items. Run it when search, the vector store or a memory migration changes,
 before and after the change, on the same machine, and put both tables in the change.
 

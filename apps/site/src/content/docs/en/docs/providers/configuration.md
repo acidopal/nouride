@@ -252,7 +252,7 @@ and wins over both.
 
 **A model with a small window.** An agent's instructions and tools go whole with every request, about
 17,000 tokens for one that holds every built-in tool. Where that leaves a model's window under 4,000
-tokens for the conversation, the agent works on short instructions instead: the essential rules, the ten
+tokens for the conversation, the agent works on short instructions instead: the essential rules, the nine
 tools it works with at every step, and one entry (`use_tool`) through which it opens any other tool it
 holds when it needs it. That is about 6,000 tokens, so a 32k model answers and keeps its conversation.
 It does less at a step than on the whole instructions, and its Brain tab and `nouride doctor` say it is
@@ -353,7 +353,7 @@ Once a turn is over the line, old results are cleared in one go, down to well un
 after that clear nothing until the turn has grown back. Clearing one result a step would change the
 start of the conversation at every step, and a provider's prompt cache would read nothing back.
 
-When clearing old results is not enough, the text old `write`, `edit` and `multi_edit` calls carried
+When clearing old results is not enough, the text old `write` and `edit` calls carried
 goes next, oldest first: the call stays with its path and its result, and the text becomes a line
 saying how big it was, that the call ran, and to read the file for what it holds now. The calls of
 the latest step are never shortened. Without this a long coding turn carried every file it wrote until the window was full.

@@ -199,7 +199,7 @@ Ketika konteks memanjang, daemon **memadatkan** alih-alih memotong: bagian lama 
 ringkasannya disimpan, dan giliran paling baru tetap apa adanya. Sebuah percakapan boleh memakai
 `max_context_ratio` (0,8) dari jendela model, dan pemadatan dimulai di `compact_at_ratio` (0,8) dari
 itu, atau di `compact_at_tokens` (160k untuk kebanyakan model) kalau itu lebih dulu tercapai. Isi
-persis yang sudah dipadatkan tetap bisa dibaca ulang lewat `memory_read`.
+persis yang sudah dipadatkan tetap bisa dibaca ulang lewat `memory`.
 
 `/new` memulai percakapan baru. Yang selamat: `MEMORY.md`, entri People, dan vault memori
 (percakapan yang barusan ditinggalkan dipotong menjadi episode, dan fakta yang dipelajari tetap ada di

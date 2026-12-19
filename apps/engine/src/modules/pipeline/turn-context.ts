@@ -9,7 +9,7 @@
  * The table of turns running now — what is busy, what to stop, what waits — is `ActiveTurns` (`active-turns.ts`), which
  * this extends: its callers ask one object, and the table's state and rules are in a file of their own.
  *
- * Holds the live tool map because it is replaced after construction: `session_status` needs facts
+ * Holds the live tool map because it is replaced after construction: `work` (its `status`) needs facts
  * from the pipeline while the pipeline needs the tool map, so the map arrives second — see
  * `Pipeline.setTools`.
  */

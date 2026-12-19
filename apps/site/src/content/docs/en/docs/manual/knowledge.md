@@ -87,7 +87,7 @@ it whatever language they search in. Without one, a document's title is its firs
 
 - An agent is told the names of the collections it may search in that chat, and whom each is about, never what is in
   them, so a collection costs a line in its prompt, not its documents.
-- `memory_search` finds parts of documents beside past conversations and facts, and `memory_read` opens one, or a whole
+- `memory` with `query` finds parts of documents beside past conversations and facts, and with `id` opens one, or a whole
   document. An answer from a document names the document and the part.
 - Documents are found by their words always, and by meaning when search by meaning is set up: the same model memory
   uses, set once under Knowledge & Memory.

@@ -110,7 +110,7 @@ everywhere. `docs/ARCHITECTURE.md` §13 is the model; this is the checklist.
       people up.
 
 What comes free once those hold: a conversation per room per agent, its background chatter, `/mention`, its memory
-file, its row on the Groups page with its name and a rename, `send_message` by that name, and the room's name in the
+file, its row on the Groups page with its name and a rename, `send` by that name, and the room's name in the
 agent's prompt.
 
 ---

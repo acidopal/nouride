@@ -77,13 +77,13 @@ jalan.
 
 | | |
 |---|---|
-| **Baca dan tulis** | `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`: di dalam direktori yang kamu izinkan |
+| **Baca dan tulis** | `read`, `write`, `edit`, `glob`, `grep`: di dalam direktori yang kamu izinkan |
 | **Menjalankan sesuatu** | `exec` untuk perintah sekali jalan, `session` untuk yang interaktif, background job untuk yang lama. Program yang dipasang agent masuk ke direktori bin miliknya sendiri, tanpa root |
 | **Kode** | Menyerahkan fitur, refactor, atau test suite yang gagal ke CLI coding agent (Claude Code, Codex, OpenCode, dan lainnya) lewat skill bawaan `coding-agents`, lalu memeriksa hasilnya, atau jadi salah satunya: [agent eksternal](/id/docs/manual/external-agents/) adalah CLI coding dengan channel, misi, dan approval sendiri |
 | **Web** | `web_search`, `web_fetch` |
-| **Mengingat** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write`: dengan memori menyala, setiap percakapan diarsipkan tiap malam jadi ringkasan dan fakta tentang orang di dalamnya, plus `MEMORY.md` yang dikelola agent sendiri |
-| **Kerja bareng** | `delegate` ke subagent, `ask_agent` ke persona lain, `plan` untuk pekerjaan bertahap |
-| **Belajar** | `skill_create` untuk skill baru; `skill_improve` dan `skill_install` meninggalkan draft yang kamu setujui |
+| **Mengingat** | `memory`, `memory_analyze`, `memory_write`: dengan memori menyala, setiap percakapan diarsipkan tiap malam jadi ringkasan dan fakta tentang orang di dalamnya, plus `MEMORY.md` yang dikelola agent sendiri |
+| **Kerja bareng** | `delegate` ke subagent, `ask_agent` ke persona lain, `notes` dengan `steps` untuk pekerjaan bertahap |
+| **Belajar** | `skill_write` untuk skill baru; koreksi untuk satu skill dan `skill_install` meninggalkan draft yang kamu setujui |
 | **Lainnya** | Server Model Context Protocol, dideklarasikan per agent |
 
 ## Biaya menjalankannya

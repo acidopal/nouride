@@ -240,7 +240,7 @@ export class Pipeline {
   /**
    * Install the tool registry.
    *
-   * A two-step construction, because `session_status` needs live session facts from the
+   * A two-step construction, because `work` (its `status`) needs live session facts from the
    * pipeline while the pipeline needs the tool map. Passing a closure into the tool factory
    * and the finished map back in here breaks the cycle without a lazy getter that could be
    * read before it is set.

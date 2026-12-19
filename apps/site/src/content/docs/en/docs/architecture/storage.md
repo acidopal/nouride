@@ -193,7 +193,7 @@ When the context gets long the daemon **compacts** rather than truncating: the o
 summarised once, the summary is kept, and the most recent turns stay verbatim. A conversation may use
 `max_context_ratio` (0.8) of the model's window, and compaction starts at `compact_at_ratio` (0.8) of
 that, or at `compact_at_tokens` (160k for most models) if that comes first. The exact exchanges that
-were compacted away can still be read back with `memory_read`.
+were compacted away can still be read back with `memory`.
 
 `/new` starts a fresh conversation. What survives it: `MEMORY.md`, the People entries,
 and the memory vault (the conversation just left is cut into an episode, and learned facts stay in
