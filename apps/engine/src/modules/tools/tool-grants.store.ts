@@ -168,6 +168,27 @@ export class ToolGrantStore {
     return rows.map(toRecord);
   }
 
+  /** Every live grant, as the columns that make its key: for the start that brings a renamed tool's grants forward. */
+  liveRows(): ToolGrantRecord[] {
+    return this.options.db
+      .prepare<ToolGrantRow>(`SELECT * FROM tool_grants WHERE revoked_at IS NULL`)
+      .all()
+      .map(toRecord);
+  }
+
+  /** Write a live grant over to another tool and key: the same grant, as the tool that took the work over names it. */
+  moveTo(id: string, tool: string, grantKey: string): void {
+    this.options.db.prepare(`UPDATE tool_grants SET tool = ?, grant_key = ? WHERE id = ?`).run(tool, grantKey, id);
+  }
+
+  /**
+   * Delete a live grant outright. Not a revoke: the tool it names is gone, so the row is no record of anything a person
+   * could revoke, and a tombstone under a tool nothing has would be listed for good.
+   */
+  drop(id: string): void {
+    this.options.db.prepare(`DELETE FROM tool_grants WHERE id = ?`).run(id);
+  }
+
   /** Tombstone, never a delete. False when there was no live grant to revoke. */
   revoke(grantKey: string, by: string): boolean {
     const existing = this.find(grantKey);

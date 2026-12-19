@@ -33,3 +33,13 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   mcp_search: { now: "nouride", command: "nouride mcp search", how: '`nouride` with args ["mcp", "search", "<words>"]' },
   skill_toggle: { now: "nouride", command: "nouride skills", how: '`nouride` with args ["skills", "--all"] (the list; ["skills", "on", "<skill>", "<your agent id>"], or "off", switches one)' },
 };
+
+/**
+ * The tool a name stands for now: itself, or the tool that took its work over.
+ *
+ * For a document somebody else writes (a skill's `needs_tools`), which no start rewrites and which would otherwise ask
+ * for a tool nobody holds. A list in an agent's own config is never read through this: it is rewritten once, at start.
+ */
+export function toolNow(name: string): string {
+  return RETIRED_TOOLS[name]?.now ?? name;
+}
