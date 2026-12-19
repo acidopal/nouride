@@ -10,7 +10,7 @@
  * of its own). Until it arrives, and whenever it does not, the block is the plain text it always was: the same words
  * in the same place, so nothing moves when the colours come.
  *
- * A block in a language that names a viewer (`viewers/index.ts`: a picture, a formula, a diagram) is drawn as what it
+ * A block in a language that names a viewer (`viewers/index.ts`: a picture, a formula) is drawn as what it
  * is, the viewer a chunk of its own asked for when such a block is drawn. A switch beside the copy button goes between
  * the drawing and the code. Until the viewer is here, while the block is still being written, and when the viewer does
  * not load or cannot draw it, the block is its code as above, with no error box: the code is what was written, and an
@@ -101,7 +101,7 @@ function useHighlighter(wanted: boolean): Highlighter | null {
 
 type Drawn = ComponentType<ViewerProps>;
 
-/** Each viewer's module once it is here, and the one load in flight for each: a page of ten diagrams asks once. */
+/** Each viewer's module once it is here, and the one load in flight for each: a page of ten formulas asks once. */
 const viewersHere = new Map<Viewer, Drawn>();
 const viewersArriving = new Map<Viewer, Promise<Drawn>>();
 

@@ -1,5 +1,5 @@
 /**
- * What a fenced block can be drawn as, by the language its fence names: a picture, a formula, a diagram.
+ * What a fenced block can be drawn as, by the language its fence names: a picture, a formula.
  *
  * Each viewer is a module of its own, so a chunk of its own, asked for only when a block in its language is drawn: a
  * page with no such block never loads it, and the main bundle carries this list and nothing of what it names.
@@ -27,7 +27,6 @@ export const VIEWERS: Record<string, Viewer> = {
   svg: { label: "Picture", load: () => import("@/commons/components/ui/viewers/svg") },
   math: { label: "Formula", load: () => import("@/commons/components/ui/viewers/math") },
   latex: { label: "Formula", load: () => import("@/commons/components/ui/viewers/math") },
-  mermaid: { label: "Diagram", load: () => import("@/commons/components/ui/viewers/mermaid") },
 };
 
 /** The viewer a fence's language names, or none: a fence may say more than its language ("svg title=…"). */

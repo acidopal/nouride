@@ -1,6 +1,6 @@
 /**
- * A fenced block drawn by the viewer its language names (`commons/components/ui/viewers`): a picture, a formula, a
- * diagram, with the code a press away and the copy button kept.
+ * A fenced block drawn by the viewer its language names (`commons/components/ui/viewers`): a picture, a formula, with
+ * the code a press away and the copy button kept.
  *
  * What it must never do is lose the block. A language with no viewer, a viewer that does not load, one that throws while
  * drawing and one that says it cannot draw the block all leave the code it was, with no error box; a block still being
@@ -78,6 +78,30 @@ describe("a fenced block and its viewer", () => {
       expect(switches(host)).toEqual([]);
     } finally {
       unmount();
+    }
+  });
+
+  test("a `mermaid` block, an older reply's too, is code like any other language's: nothing draws it", async () => {
+    const { VIEWERS, viewerFor } = await import("@/commons/components/ui/viewers");
+    // What is drawn is this list and no more: a diagram is a picture an agent makes, never a text the dashboard lays out.
+    expect(Object.keys(VIEWERS).sort()).toEqual(["latex", "math", "svg"]);
+    for (const lang of ["mermaid", "Mermaid", "mermaid title=flow"]) expect(viewerFor(lang)).toBeNull();
+    const diagram = "flowchart LR\n  A[Person] --> B[Gateway]";
+    const { host, unmount } = await mount({ lang: "mermaid", text: diagram });
+    // A block mounted after it and drawn: by then the first has had its turn to ask for a viewer, and asked for none.
+    await viewer("t-after", () => "drawn");
+    const after = await mount({ lang: "t-after", text: "x" });
+    try {
+      await eventually(() => shown(after.host) === "picture", 2_000, "the later block drawn");
+      expect(shown(host)).toBe("code");
+      expect(code(host)).toBe(diagram);
+      expect(switches(host)).toEqual([]);
+      expect(host.querySelector("img, svg:not(.lucide)")).toBeNull();
+      expect(loads).toEqual(["t-after"]);
+      expect([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Copy")).toBe(true);
+    } finally {
+      unmount();
+      after.unmount();
     }
   });
 

@@ -1,6 +1,6 @@
 /**
  * An SVG's root tag given what a picture needs (`commons/components/ui/viewers/svg-root.ts`). A size: one that names
- * only its `viewBox`, or a width in percent as Mermaid writes, was drawn zero wide inside the button that opens it.
+ * only its `viewBox`, or a width in percent, was drawn zero wide inside the button that opens it.
  * Its namespace: one written as it is inside a page of HTML was no picture to the browser, and stayed its code.
  * That it is then drawn is seen in a real browser; what is written into the SVG is held here.
  */
@@ -15,10 +15,10 @@ describe("an svg's size, before it is drawn", () => {
     expect(withSize("<?xml version='1.0'?>\n<svg viewBox='10,20,64.5,32'/>")).toBe("<?xml version='1.0'?>\n<svg width=\"64.5\" height=\"32\" viewBox='10,20,64.5,32'/>");
   });
 
-  test("Mermaid's own, a width of 100%: the percent goes and the viewBox's size is written, its style kept", () => {
-    const made = '<svg id="nr-mermaid-1" width="100%" xmlns="http://www.w3.org/2000/svg" style="max-width: 512.3px;" viewBox="0 0 512.3 162" role="graphics-document document"><g/></svg>';
+  test("a width of 100%: the percent goes and the viewBox's size is written, its style kept", () => {
+    const made = '<svg id="drawing-1" width="100%" xmlns="http://www.w3.org/2000/svg" style="max-width: 512.3px;" viewBox="0 0 512.3 162" role="graphics-document document"><g/></svg>';
     const sized = withSize(made);
-    expect(sized.startsWith('<svg width="512.3" height="162" id="nr-mermaid-1" xmlns=')).toBe(true);
+    expect(sized.startsWith('<svg width="512.3" height="162" id="drawing-1" xmlns=')).toBe(true);
     expect(sized).not.toContain('width="100%"');
     expect(sized).toContain('style="max-width: 512.3px;"');
     expect(sized.endsWith("<g/></svg>")).toBe(true);
