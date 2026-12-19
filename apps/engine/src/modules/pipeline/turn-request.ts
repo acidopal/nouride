@@ -343,7 +343,7 @@ export function turnRequest(
     ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(shape?.outsideContent ?? [])] }),
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
     // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call.
-    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id), steer: () => ctx.takeSteers(turnKey),
+    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id), restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),
     steerListen: (poke) => {
       const active = ctx.activeTurns.get(turnKey);
       if (!active) return () => {};

@@ -294,6 +294,8 @@ export interface TurnRequest {
    * stops here returns with `paused` set; its caller closes it from the journal.
    */
   pause?: () => boolean;
+  /** Whether the daemon is stopping: what `pause` then says is a restart, not the agent put to sleep. */
+  restarting?: () => boolean;
   /**
    * Asked at the end of a round that will be followed by another: what the person sent while it ran, as one
    * user message, or null — `pipeline/steering.ts`. Read there and not mid-step, so nothing running is cut.

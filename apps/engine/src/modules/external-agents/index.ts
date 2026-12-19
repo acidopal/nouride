@@ -65,6 +65,7 @@ import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
 import { KeptMasked } from "./kept-masked.ts";
 import { LeftRunning, type CommandLeft, type LeftRunningFile } from "./left-running.ts";
+import { RestartCuts, type RestartCutsFile } from "./restart-cuts.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
 import { CliSkills } from "./skills.ts";
 import { answeringOf, CliContexts, CliSpending } from "./usage.ts";
@@ -173,6 +174,8 @@ export interface ExternalAgentsDeps {
   commandsListed?: (pid: number) => readonly CommandUnder[];
   /** The chats whose CLI was left running a command, by session (`left-running.ts`). */
   leftRunning?: LeftRunningFile;
+  /** The sessions a restart stopped at work (`restart-cuts.ts`). Absent: held for the process alone. */
+  restartCuts?: RestartCutsFile;
   /**
    * The name of the work a conversation's session is, where what that session's commands leave running is somebody's
    * to end when the work does (a mission's); null for a chat, which ends nothing (`session-groups.ts`).
@@ -222,6 +225,8 @@ export class ExternalAgents implements RunnerHost {
   readonly told = new Map<string, Situation>();
   /** What the CLIs say between turns, by themselves, and the chat each wakes for it. */
   readonly ownWords: OwnWords;
+  /** The sessions a restart stopped at work, each told at its next prompt (`restart-cuts.ts`). */
+  readonly cuts: RestartCuts;
   /** Wakes an agent's chat for what its CLI said by itself: a turn there reads it. Set once the pipeline is up. */
   onOwnWords?: (chat: OwnChat) => void;
   /** The scan of what is installed, kept and read again behind the answer before (`scan.ts`). */
@@ -295,6 +300,7 @@ export class ExternalAgents implements RunnerHost {
     });
     this.ownWords = new OwnWords((chat) => this.onOwnWords?.(chat), deps.quietMs);
     this.left = new LeftRunning(deps.leftRunning, deps.commandsUnder ?? commandsRunningUnder, deps.commandsListed ?? commandsListedUnder);
+    this.cuts = new RestartCuts(deps.restartCuts);
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
       runningEntries: () => [...this.running],
@@ -551,7 +557,10 @@ export class ExternalAgents implements RunnerHost {
 
   /** A conversation ended — `/new`, `/reset`, a rollover, a delete — and its CLI sessions with it, kept or open: the asks' too. */
   forgetSession(agentId: string, gatewayId: string, chatId: string): void {
-    for (const key of [cliSessionKey, askedSessionKey]) this.forgetKey(agentId, key(gatewayId, chatId));
+    for (const key of [cliSessionKey, askedSessionKey].map((of) => of(gatewayId, chatId))) {
+      this.forgetKey(agentId, key);
+      this.cuts.told(agentId, key);
+    }
   }
 
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */

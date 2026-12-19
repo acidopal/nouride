@@ -119,6 +119,15 @@ export function cliLeftRunningState(rows: StateRows): { load(): Record<string, {
   return { load: () => row.load() ?? {}, save: (left) => row.save(left) };
 }
 
+/**
+ * The CLI sessions a restart stopped at work, by session key, each with the steps it was cut off in
+ * (`external-agents/restart-cuts.ts`): written as the daemon stops, read by the next one, which tells the session.
+ */
+export function cliRestartCutsState(rows: StateRows): { load(): Record<string, string>; save(cuts: Record<string, string>): void } {
+  const row = new StateRow<Record<string, string>>(rows, "cli-restart-cuts", "the CLI sessions a restart stopped at work", stringsOf);
+  return { load: () => row.load() ?? {}, save: (cuts) => row.save(cuts) };
+}
+
 /** The version of each external agent's CLI that last passed its check (0.8.1): a new one is checked before work. */
 export function externalVersionsState(rows: StateRows): { load(): Record<string, string>; save(versions: Record<string, string>): void } {
   const row = new StateRow<Record<string, string>>(rows, "external-versions", "the external CLIs' checked versions", stringsOf);

@@ -8,7 +8,7 @@ import type { ProjectSkills } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import { dirname, join, type CommandIsolation, type MachineSpec } from "@nouride/runtime";
 import type { SecretStore } from "@nouride/secrets";
-import { cliAccountsState, cliLeftRunningState, cliLimitsState, cliNewestState, cliSignInChecksState, externalEffortsState, externalInstructionsState, externalModelsState, externalSessionsState, externalVersionsState } from "@/commons/daemon-state.ts";
+import { cliAccountsState, cliLeftRunningState, cliLimitsState, cliRestartCutsState, cliNewestState, cliSignInChecksState, externalEffortsState, externalInstructionsState, externalModelsState, externalSessionsState, externalVersionsState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
@@ -46,6 +46,7 @@ export function startExternalAgents(params: { config: GlobalConfig; state: State
     models: externalModelsState(params.state),
     efforts: externalEffortsState(params.state),
     leftRunning: cliLeftRunningState(params.state),
+    restartCuts: cliRestartCutsState(params.state),
     // A mission's session: what its commands leave running ends with the mission (`session-groups.ts`). A chat's is not followed.
     followed: (gatewayId, chatId) => (gatewayId === MISSION_GATEWAY_ID ? `m-${chatId.replace(/[^A-Za-z0-9_-]/g, "")}` : null),
     limits: cliLimitsState(params.state),

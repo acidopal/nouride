@@ -18,6 +18,7 @@ import { credentialsSaid } from "./credentials.ts";
 import { KeptMasked } from "./kept-masked.ts";
 import { instructionPath, writeInstruction } from "./instruction.ts";
 import { instructionsSince, linesChangedNote } from "./instructed.ts";
+import { restartCutNote, StepsAtWork, type RestartCuts } from "./restart-cuts.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
 import { levelOf, offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
@@ -29,6 +30,7 @@ import { UpdateReader } from "./updates.ts";
 import { situationOf, untold, type Situation } from "./situation.ts";
 import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
 import { promptOf, promptTakes } from "./prompt.ts";
@@ -79,6 +81,8 @@ export interface RunnerHost {
   forgetKey(agentId: string, key: string): void;
   /** The agent's steps in a conversation that wrote a file, as its turn records name them, newest first (`earlier-talk.ts`). */
   wrote?(agentId: string, gatewayId: string, chatId: string): string[];
+  /** The sessions a restart stopped at work: marked as it stops one, told at that session's next prompt (`restart-cuts.ts`). */
+  readonly cuts?: Pick<RestartCuts, "mark" | "of" | "told">;
   /** Told the processes the CLI started for a session opened here, where the conversation's work is followed. */
   born?(agentId: string, gatewayId: string, chatId: string): ((pids: number[] | null) => void) | undefined;
   /** Whether an open session still owes its chat words it said by itself, or a command it left running. */
@@ -169,8 +173,15 @@ export class ExternalTurnRunner {
   private readonly kept: KeptMasked;
   /** The reply's pieces as the turn's deps take them, for what the mask held back to a prompt's end. */
   private readonly sayRaw: ExecutorDeps["onText"];
-  /** Nouride's own lines changed under the session this turn kept (`open`): what its first prompt opens with, and what is kept once that is answered. */
-  private reread: { text: string; answered: () => void } | null = null;
+  /**
+   * What the session this turn works in is owed of what happened to it (`open`): Nouride's own lines changed under it,
+   * a restart stopped it at work. What its first prompt opens with, and what is done once the CLI answered that prompt.
+   */
+  private owed: { text: string; answered: () => void } | null = null;
+  /** The agent's own steps at work: what a restart that stops the turn cuts off (`run`). */
+  private readonly atWork = new StepsAtWork();
+  /** How the turn's last prompt ended, as its CLI said, and the steps that ended with it. */
+  private ended: { how: AcpStopReason; cut: string[] } = { how: "end_turn", cut: [] };
 
   constructor(
     private readonly agent: LoadedAgent,
@@ -180,6 +191,9 @@ export class ExternalTurnRunner {
     const kept = new KeptMasked(() => host.known?.(agent.config.id) ?? {});
     const said: NonNullable<ExecutorDeps["onActivity"]> = (kind, text, detail) => {
       if (kind === "tool") this.worked = true;
+      const callId = typeof detail?.callId === "string" ? detail.callId : undefined;
+      if (kind === "tool" && callId) this.atWork.began(callId, kept.whole(text));
+      if (kind === "tool_done" && callId) this.atWork.ended(callId, detail?.error === true);
       return deps.onActivity?.(kind, kept.whole(text), detail);
     };
     const { onText, onPreamble } = deps;
@@ -200,9 +214,24 @@ export class ExternalTurnRunner {
    * account. As many times as it has accounts to move to: the last one's refusal is thrown as every account spent.
    */
   async run(req: TurnRequest): Promise<TurnResult> {
+    // A restart stops it at work: written down as the stop comes, before the CLI is asked to end its prompt and closes
+    // its steps in its own words, and its session is told at its next prompt (`restart-cuts.ts`). Not a helper's
+    // session, which ends with its turn.
+    const cutOff = contained(log, "could not write down what a restart cut off", (at: Event | "prompt") => {
+      if (req.cliSession || (at !== "prompt" && req.signal?.reason !== RESTARTING)) return;
+      const steps = at === "prompt" ? this.ended.cut : this.atWork.open();
+      this.host.cuts?.mark(this.agent.config.id, keyOf(req), steps);
+      log.info("a restart stopped a session at work: its next prompt says so", { agent_id: this.agent.config.id, steps: steps.length });
+    });
+    req.signal?.addEventListener("abort", cutOff, { once: true });
     try {
-      return await this.onAccounts(req);
+      const result = await this.onAccounts(req);
+      // A stop that reaches the CLI with the daemon (one sent to every process of the service) ends its prompt before
+      // the turn's own stop comes: the same cut, read from how the prompt ended.
+      if (req.restarting?.() && !req.signal?.aborted && this.ended.how === "cancelled") cutOff("prompt");
+      return result;
     } finally {
+      req.signal?.removeEventListener("abort", cutOff);
       // A refreshed token is the account's newest whatever came of the turn; failing to keep it fails nothing here.
       await this.host.keepSignIn?.(this.agent.config.id).catch((err: unknown) => log.warn("could not keep what an agent's CLI changed of its account's sign-in", { agent_id: this.agent.config.id, error: String(err) }));
     }
@@ -339,9 +368,7 @@ export class ExternalTurnRunner {
     const external = this.agent.config.external;
     if (!external) throw new NourideError("external_agent", `${this.agent.config.id} is not an external agent`);
     const agentId = this.agent.config.id;
-    // A helper's turn has a conversation of its own in the CLI: its parent's prompt is waiting in the chat's. So has an
-    // asked turn, whose tools are not the ones the chat's session was opened with (`askedSessionKey`).
-    const key = req.cliSession ?? (req.asked ? askedSessionKey : cliSessionKey)(req.gatewayId, req.chatId);
+    const key = keyOf(req);
     const turnMessages: ChatMessage[] = [req.userMessage];
     const empty = (paused: boolean): TurnResult => this.result(req, "", turnMessages, [], 0, 0, "stop", paused);
     if (req.pause?.()) return empty(true);
@@ -518,8 +545,8 @@ export class ExternalTurnRunner {
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
-          const reread = first && !earlier ? this.reread : null;
-          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (reread?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          const owed = first ? this.owed : null;
+          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (owed?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;
@@ -550,7 +577,7 @@ export class ExternalTurnRunner {
           try {
             answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read), lookout?.ended);
             earlier?.answered(agentId, (line) => void inOrder(() => this.deps.onActivity?.("note", line)));
-            reread?.answered();
+            owed?.answered();
           } finally {
             this.host.promptRuns?.(agentId, ownKey(agentId, sessionId), Date.now(), true);
             lookout?.stop();
@@ -558,7 +585,7 @@ export class ExternalTurnRunner {
             left = (await mid?.end()) ?? null;
           }
           if (answered.held) log.info("a turn ended where its agent's own work did: helpers its CLI started work on", { agent_id: agentId, cli: cli.row.id });
-          reason = answered.stopReason;
+          reason = (this.ended = { how: answered.stopReason, cut: this.atWork.cutWithItsCli() }).how;
           // What the CLI says the prompt spent, where it says (ACP's unstable `usage`): a mission counts it (0.8.7), and
           // the conversation's usage records it as the CLI's, outside the daily caps (0.8.8) — `/status` said 0 after
           // hours of work. Recorded here and counted from the turn's result, so no prompt is either twice.
@@ -678,7 +705,12 @@ export class ExternalTurnRunner {
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId));
     hold(sessionId);
-    this.reread = since === "lines" && instructions !== null ? { text: linesChangedNote(instructionPath(cli, own)), answered: () => this.toldLines(agentId, key, sessionId, instructions) } : null;
+    // One that began new read the lines as it opened; what a restart cut off it is told all the same.
+    const held = !cli.beganNew(sessionId);
+    const lines = since === "lines" && instructions !== null && held ? { text: linesChangedNote(instructionPath(cli, own)), answered: () => this.toldLines(agentId, key, sessionId, instructions) } : null;
+    const cut = this.host.cuts?.of(agentId, key);
+    const stopped = cut !== undefined ? { text: restartCutNote(cut, held), answered: () => this.host.cuts?.told(agentId, key) } : null;
+    this.owed = lines || stopped ? { text: (stopped?.text ?? "") + (lines?.text ?? ""), answered: () => (stopped?.answered(), lines?.answered()) } : null;
     // Set each turn (`settleSession`), and the conversation marked where its session kept the agent's own model.
     const keptOwn = await settleSession(cli, sessionId, {
       // Not a mode whose commands run in its own sandbox where this host refuses it: each would fail once (`ownSandboxModes`).
@@ -781,6 +813,14 @@ function notYetNote(names: readonly string[]): string {
     `[Kept since your CLI started, and not in your shell this turn: ${listed}. They are kept, so do not ask the person for ` +
     "them again; your shell has them from your next turn. Do now what does not need them, and say what waits for them.]"
   );
+}
+
+/**
+ * The session a turn works in, by its key. A helper's turn has a conversation of its own in the CLI: its parent's prompt
+ * is waiting in the chat's. So has an asked turn, whose tools are not the ones the chat's session was opened with.
+ */
+function keyOf(req: TurnRequest): string {
+  return req.cliSession ?? (req.asked ? askedSessionKey : cliSessionKey)(req.gatewayId, req.chatId);
 }
 
 /** An ACP plan entry as a step of the plan beside the chat. */

@@ -345,6 +345,10 @@ apa yang sudah ada sebelum mengulang langkah. Update Nouride yang hanya mengubah
 instruksi juga gak memulai sesi baru: sesinya dipertahankan, dan pesan berikutnya memberi tahu bahwa barisnya berubah
 dan di mana membacanya. Perubahan pada file persona agent tetap membuka sesi baru, begitu juga `nouride agent reload`.
 
+Restart yang memutus CLI di tengah perintah juga diberi tahu ke sesinya (0.8.70). CLI menutup perintah itu dengan
+kata-katanya sendiri, dan kata-kata Claude Code terbaca seperti penolakan dari orang, jadi pesan berikutnya di sesi itu
+diawali catatan dari Nouride: daemon restart, langkah mana yang terputus, dan gak ada yang menolaknya.
+
 Yang dibilang CLI sendiri di antara giliran sampai ke chat. Claude Code lanjut tanpa pesan saat perintah yang ia
 tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu datang sebagai pesan agent sendiri,
 seperti hasil job background. Selama perintah itu jalan, chat menampilkannya di atas kotak ketik, dengan nama CLI-nya,

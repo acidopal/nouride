@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 743,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +4: the steps that wrote a file), sign-ins, models, lent tools, versions, installs, use, masked words, commands",
+    lines: 750,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +7: those a restart stopped, let go with their chat), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 532,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+10: one kept under changed lines of Nouride's), steering, usage, calls, masking",
+    lines: 557,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+25: what a restart cut off, by its stop or the CLI's own, told), steering, usage",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,

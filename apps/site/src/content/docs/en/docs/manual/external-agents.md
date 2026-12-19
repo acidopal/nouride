@@ -328,6 +328,10 @@ an update of Nouride that changes only Nouride's own lines in the instruction fi
 is kept, and its next message says the lines changed and where to read them. A change to the agent's own persona files
 still opens a new one, as does `nouride agent reload`.
 
+A restart that stops a CLI in the middle of a command is said to it as well (0.8.70). The CLI ends the command in its
+own words, and Claude Code's read as a person's refusal, so the session's next message opens with a note from Nouride:
+the daemon restarted, which step was cut off, and that nobody refused it.
+
 What the CLI says by itself between turns reaches the chat. Claude Code goes on with no message when a command it
 left running in the background ends: it reads the output and says what came of it. That arrives as the agent's own
 message, as a background job's result does. While such a command runs, the chat lists it above the box you type in,

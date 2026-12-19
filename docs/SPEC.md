@@ -332,7 +332,12 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   leaves a new command running in the background is written down by chat (`daemon_state`, `cli-left-running` row), and let go once
   the command ends or the CLI says what came of it; what is still there at a start — the last process was stopped at
   once, or crashed — wakes the chat with a prompt to the CLI to check and say so, as a job a restart killed wakes its
-  agent (`external-agents/left-running.ts`).
+  agent (`external-agents/left-running.ts`). A prompt that a restart stops at work is ended by its CLI in the CLI's own
+  words, which for Claude Code are a person's refusal ("The user doesn't want to proceed with this tool use"). So the
+  session is written down as the daemon stops (`daemon_state`, `cli-restart-cuts` row), with the steps of the agent's
+  own that were running, and its next prompt, the turn taken up after the restart or the person's next message, opens
+  with a note that the daemon restarted, which step was cut off, and that nobody refused it
+  (`external-agents/restart-cuts.ts`).
 - **In a mission** the CLI keeps one session the mission long, works in the mission's folder — in a repository, a
   worktree of its own where the box has room for one (§13.5) — and finishes with the mission's own tool over MCP; its
   plan is the mission's checklist.
