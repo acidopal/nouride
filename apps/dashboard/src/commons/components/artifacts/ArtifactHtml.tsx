@@ -120,7 +120,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
 
   // A row from another load (kept across a reload) has no element here, and keeps its number.
   const refs = asks.rows.map((row) => (row.channel === editing.channel ? row.ref : ""));
-  usePageTold(editing.frame, editing.channel, editing.editable, refs.join(","), from);
+  usePageTold(editing.frame, editing.channel, editing.editable, refs.join(","), from, zoom.level);
 
   const body = (
     <>

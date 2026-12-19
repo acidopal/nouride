@@ -534,6 +534,32 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
   });
 });
 
+test("Edit's frame is told the scale it is drawn at, once its script runs and again when the zoom changes", async () => {
+  // What the script draws over the page keeps its size on the screen by it: untold, the bar shrank with the page.
+  dom.happyDOM.setViewport({ width: 1440, height: 900 });
+  dom.localStorage.setItem("nouride-artifact-zoom", JSON.stringify({ "nouva/artifacts/pempek/index.html": 50 }));
+  answer(AT_REST);
+  const record = recordPosts(ANSWERS);
+  const scales = (posted: unknown[]) => (posted as { kind: string; scale: number; nrArtifact: string }[]).filter((message) => message.kind === "drawn");
+  const seen = { first: [] as number[], next: [] as number[], channels: true };
+  try {
+    await renderPage(FULL, async () => {
+      const page = await openEdit(record);
+      await eventually(() => scales(page.posted).length > 0, 2_000, "the frame told its scale");
+      seen.first = scales(page.posted).map((message) => message.scale);
+      press("[data-zoom-in]");
+      await eventually(() => scales(page.posted).length > seen.first.length, 2_000, "told again");
+      seen.next = scales(page.posted).slice(seen.first.length).map((message) => message.scale);
+      seen.channels = scales(page.posted).every((message) => message.nrArtifact === page.channel);
+    });
+  } finally {
+    record.restore();
+  }
+  expect(seen.first).toEqual([0.5]);
+  expect(seen.next).toEqual([0.67]);
+  expect(seen.channels).toBe(true);
+});
+
 describe("Share on a phone is the phone's one sheet, beside the page from a laptop's width", () => {
   const shareOpened = async (width: number) => {
     dom.happyDOM.setViewport({ width, height: 844 });

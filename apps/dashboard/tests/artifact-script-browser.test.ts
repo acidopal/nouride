@@ -4,7 +4,9 @@
  * them while the pointer crosses other elements on its way to the bar, Ask's message and no Ask where the dashboard says so,
  * Edit words only where the file's words are the element's, pins numbered by the parent's list, a message from another
  * window or channel ignored, a page's own link and form that go nowhere, and a page whose own styles cover the window
- * and restyle every button, under what the script draws. Runs only where a browser is given
+ * and restyle every button, under what the script draws; and the frame drawn at half its size by the dashboard's zoom
+ * (`use-frame-zoom.ts`), where the element under the pointer is the one picked and the bar keeps its size on the
+ * screen. Runs only where a browser is given
  * (`NOURIDE_TEST_BROWSER_DIR`: a folder with `node_modules/playwright`, and `NOURIDE_TEST_CHROMIUM`: its executable),
  * as the skills' own page checks do; the script's text and the dashboard's side run everywhere.
  */
@@ -13,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { editScript } from "../../engine/src/modules/web/control/artifact-script.ts";
+import { frameZoomStyle } from "@/commons/components/artifacts/use-frame-zoom";
 
 const BROWSER = process.env.NOURIDE_TEST_BROWSER_DIR;
 const CHROMIUM = process.env.NOURIDE_TEST_CHROMIUM;
@@ -55,7 +58,7 @@ interface Frame {
   locator: (selector: string) => Locator;
   getByRole: (role: string, options: { name: string }) => Locator;
   url: () => string;
-  evaluate: <R>(run: () => R) => Promise<R>;
+  evaluate: <A, R>(run: (arg: A) => R, arg?: A) => Promise<R>;
   waitForFunction: (run: () => boolean) => Promise<unknown>;
 }
 interface Tab {
@@ -65,6 +68,7 @@ interface Tab {
   waitForTimeout: (ms: number) => Promise<void>;
   screenshot: (options: { clip: { x: number; y: number; width: number; height: number } }) => Promise<Buffer>;
   keyboard: { press: (key: string) => Promise<void> };
+  mouse: { move: (x: number, y: number) => Promise<void>; click: (x: number, y: number) => Promise<void> };
   $: (selector: string) => Promise<{ contentFrame: () => Promise<Frame | null> } | null>;
 }
 interface Browser {
@@ -90,10 +94,13 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
   afterAll(async () => void (await browser?.close()));
 
   /** The page in a frame (its own script as the engine serves it first in the document), under a parent that records messages. */
-  async function open(touch = false, body = PAGE, root = "", head = ""): Promise<Page> {
+  async function open(touch = false, body = PAGE, root = "", head = "", level = 100): Promise<Page> {
     const context = await browser.newContext({ hasTouch: touch, isMobile: touch, viewport: { width: 800, height: 600 } });
     const page = await context.newPage();
-    await page.setContent('<iframe id="f" style="width:760px;height:560px;border:0"></iframe><iframe id="other" srcdoc=""></iframe>');
+    // The frame in its box as the dashboard draws it at a zoom level: laid out at the box divided by the level.
+    const zoom = frameZoomStyle(level);
+    const drawnAt = `width:${zoom.width};height:${zoom.height};${zoom.transform ? `transform:${zoom.transform};transform-origin:${zoom.transformOrigin};` : ""}`;
+    await page.setContent(`<div id="box" style="width:760px;height:560px;overflow:hidden"><iframe id="f" style="display:block;border:0;${drawnAt}"></iframe></div><iframe id="other" srcdoc=""></iframe>`);
     await page.evaluate(() => {
       (window as unknown as { told: unknown[] }).told = [];
       window.addEventListener("message", (event) => (window as unknown as { told: unknown[] }).told.push(event.data));
@@ -365,6 +372,73 @@ describe.skipIf(!BROWSER || !CHROMIUM)("in a real browser (NOURIDE_TEST_BROWSER_
     const rtl = await measured("", 'dir="rtl" style="direction:rtl"');
     expect(rtl.order.map(([name]) => name)).toEqual(["Ask", "Edit words", "\u00d7"]);
     expect(rtl.order.map(([, left]) => left)).toEqual([...rtl.order.map(([, left]) => left as number)].sort((a, b) => a - b));
+  });
+
+  test("drawn at half its size by the dashboard's zoom: the element under the pointer is picked and asked about, the outline lies on it, the bar and a pin keep their size on the screen", async () => {
+    type Box = { left: number; top: number; width: number; height: number };
+    const inFrame = (page: Page, what: "plain" | "outline" | "bar" | "ask" | "pin") =>
+      page.frame.evaluate((which: string) => {
+        const one = which === "plain" ? document.getElementById("plain")! : which === "ask" ? layer().querySelector("[data-nr-bar] button")! : layer().querySelector(`[data-nr-${which}]`)!;
+        const at = one.getBoundingClientRect();
+        return { left: at.left, top: at.top, width: at.width, height: at.height };
+      }, what) as Promise<Box>;
+    const whole = await open();
+    await whole.frame.locator("#plain").click();
+    const usualBar = await inFrame(whole, "bar");
+    // A pin is of an element asked about: Ask gives it its handle.
+    await whole.frame.getByRole("button", { name: "Ask" }).click();
+    await whole.say({ nrArtifact: CHANNEL, kind: "pins", refs: ["r0"] });
+    await whole.frame.waitForFunction(() => layer().querySelector("[data-nr-pin]") !== null);
+    const usual = { bar: usualBar, pin: await inFrame(whole, "pin") };
+
+    const page = await open(false, PAGE, "", "", 50);
+    await page.say({ nrArtifact: CHANNEL, kind: "drawn", scale: 0.5 });
+    // Laid out twice as wide as its box, and drawn in it at half.
+    expect(await page.frame.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([1520, 1120]);
+    const box = await page.tab.evaluate(() => document.getElementById("box")!.getBoundingClientRect().toJSON() as Box);
+    /** A place of the frame's own, as the window's: where a person's pointer is. */
+    const onScreen = (at: Box) => [box.left + (at.left + at.width / 2) / 2, box.top + (at.top + at.height / 2) / 2] as const;
+    const plain = await inFrame(page, "plain");
+    await page.tab.mouse.move(...onScreen(plain));
+    await page.frame.waitForFunction(() => layer().querySelector("[data-nr-outline]") !== null);
+    expect(await page.frame.locator("[data-nr-bar] > div > div").evaluateAll((list) => list[0]?.textContent ?? null)).toBe("div");
+    const outline = await inFrame(page, "outline");
+    for (const side of ["left", "top", "width", "height"] as const) expect(outline[side]).toBeCloseTo(plain[side], 0);
+    // Held by a press at the same place, then asked about by a press on the bar's own button where it is drawn.
+    await page.tab.mouse.click(...onScreen(plain));
+    expect(await page.frame.locator("[data-nr-close]").count()).toBe(1);
+    const bar = await inFrame(page, "bar");
+    // The bar is twice its size in the frame's pixels, which is its usual size on the screen; so is a pin.
+    expect(bar.height / 2).toBeCloseTo(usual.bar.height, 0);
+    // It stands where it does at the usual size: under its element, from its left edge.
+    expect([bar.left, bar.top].map(Math.round)).toEqual([plain.left, plain.top + plain.height].map(Math.round));
+    expect(Math.abs(bar.width / 2 - usual.bar.width)).toBeLessThan(3);
+    await page.tab.mouse.click(...onScreen(await inFrame(page, "ask")));
+    expect(await asks(page)).toEqual([{ nrArtifact: CHANNEL, kind: "ask", ref: "r0", id: null, tag: "div", words: "no id here with spaces", label: "", within: "Kopi Senja", withinId: "m1" }]);
+    await page.say({ nrArtifact: CHANNEL, kind: "pins", refs: ["r0"] });
+    await page.frame.waitForFunction(() => layer().querySelector("[data-nr-pin]") !== null);
+    const pin = await inFrame(page, "pin");
+    expect([pin.width / 2, pin.height / 2]).toEqual([usual.pin.width, usual.pin.height]);
+    // The pin sits on its element's corner, as it does at the usual size.
+    expect(pin.left + pin.width / 2).toBeCloseTo(plain.left + plain.width, 0);
+    // Back at the usual size, what is drawn is too.
+    await page.frame.locator("#plain").click();
+    await page.say({ nrArtifact: CHANNEL, kind: "drawn", scale: 1 });
+    await page.frame.waitForFunction(() => layer().querySelector("[data-nr-bar]")!.getBoundingClientRect().height < 80);
+    expect((await inFrame(page, "bar")).height).toBeCloseTo(usual.bar.height * 1, 0);
+  });
+
+  test("drawn at half its size, the field for an SVG's words lies over those words", async () => {
+    const page = await open(false, '<svg width="600" height="300" style="display:block;margin:120px 0 0 200px"><text id="label" data-mid="s1" x="40" y="80" font-size="40">Omzet</text></svg>', "", "", 50);
+    await page.say({ nrArtifact: CHANNEL, kind: "drawn", scale: 0.5 });
+    await page.frame.locator("#label").click();
+    await page.frame.getByRole("button", { name: "Edit words" }).click();
+    const at = await page.frame.evaluate(() => {
+      const field = layer().querySelector("input")!.getBoundingClientRect();
+      const words = document.getElementById("label")!.getBoundingClientRect();
+      return { field: [field.left, field.top].map(Math.round), words: [words.left, words.top].map(Math.round) };
+    });
+    expect(at.field).toEqual(at.words);
   });
 
   test("on a touch screen a tap picks and the bar's buttons are at least 44px high", async () => {
