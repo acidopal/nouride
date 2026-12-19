@@ -164,7 +164,7 @@ describe("a session opened on other instructions is let go at its conversation's
     await eventually(() => cli.stderrTail.includes("closed:s2"), 4_000, "222's old session closed after its turn");
   });
 
-  test("after a restart a kept session is reopened on the same instructions, and let go on others — an upgrade's harness text — or on none known", async () => {
+  test("after a restart a kept session is reopened on the same instructions, and let go on another agent's or on none known", async () => {
     const dir = workspace();
     const first = start(dir);
     await turn(first, agent(dir), "555", "before the restart");
@@ -177,18 +177,99 @@ describe("a session opened on other instructions is let go at its conversation's
     expect(await sessionsSaid(same, dir, 1)).toEqual(["loaded:s1"]);
     await same.stopAll();
 
-    // What the session opened on is not what this version writes: a new one, the kept one not reopened.
-    stateOf(dir).set("external-instructions", JSON.stringify({ "coder|telegram:coder|555": "an older harness" }));
-    const upgraded = start(dir);
-    await turn(upgraded, agent(dir), "555", "after the upgrade");
-    expect(await sessionsSaid(upgraded, dir, 1)).toEqual(["opened"]);
-    await upgraded.stopAll();
+    // The agent's own files changed while the daemon was down: a new one, the kept one not reopened.
+    const edited = start(dir);
+    await turn(edited, agent(dir, { soul: "Be thorough." }), "555", "after the edit");
+    expect(await sessionsSaid(edited, dir, 1)).toEqual(["opened"]);
+    await edited.stopAll();
 
     // A session kept by a version that wrote none down.
     stateOf(dir).set("external-instructions", "{}");
     const unknown = start(dir);
     await turn(unknown, agent(dir), "555", "from 0.8.7");
     expect(await sessionsSaid(unknown, dir, 1)).toEqual(["opened"]);
+  });
+});
+
+describe("an update that changes only Nouride's own lines keeps the session, and says so in it", () => {
+  // An update reworded a line of Nouride's own in every agent's instruction file. Every conversation of every agent on
+  // a coding CLI lost its session at its next turn, and with it what the CLI held of the work.
+  const KEY = "coder|telegram:coder|555";
+  const ECHO = { FAKE_SCRIPT: JSON.stringify([{ echo: true }]) };
+  const openedOn = (dir: string) => (JSON.parse(stateOf(dir).get("external-instructions")!) as Record<string, string>)[KEY]!;
+  const NOTE = "its own instructions to you changed since this session opened (Nouride was updated)";
+
+  /** A conversation with one turn, its daemon stopped: what its session opened on is in the database. */
+  async function conversation(): Promise<string> {
+    const dir = workspace();
+    const first = start(dir, 0, { env: ECHO });
+    await turn(first, agent(dir), "555", "before the update");
+    await first.stopAll();
+    return dir;
+  }
+
+  test("the lines changed and the agent did not: the session is reopened, its next prompt names the file to read again, and the one after says nothing", async () => {
+    const dir = await conversation();
+    const [own, lines] = openedOn(dir).split(":");
+    expect(own).toMatch(/^[0-9a-f]{64}$/);
+    expect(lines).toMatch(/^[0-9a-f]{64}$/);
+    // The update: the same agent, other lines of Nouride's than the ones this build writes.
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: `${own}:the-lines-of-the-build-before` }));
+
+    const updated = start(dir, 0, { env: ECHO });
+    const notes: string[] = [];
+    const next = await turn(updated, agent(dir), "555", "go on", undefined, {}, { onActivity: (kind: string, said: string) => void (kind === "note" && notes.push(said)) } as never);
+    expect(await sessionsSaid(updated, dir, 1)).toEqual(["loaded:s1"]);
+    expect(next.text).toStartWith(`[Nouride: ${NOTE}. They are in ${join(privateWorkspace(dir, "coder"), "AGENTS.md")}, between the lines that start \`<!-- nouride:begin\` and \`<!-- nouride:end\`: read that part again before you go on, and go by it from here. Who you are did not change, and this conversation and your work in it are as you left them.]\n\n`);
+    expect(next.text).toContain("] Mira: go on");
+    expect(notes).toEqual(["Nouride's own instructions changed since its session opened: the session was kept, and told where to read them"]);
+    // Told and answered: what it opened on is this build's now, and it is not told again.
+    expect(openedOn(dir)).toBe(`${own}:${lines}`);
+    const after = await turn(updated, agent(dir), "555", "and then?");
+    expect(after.text).not.toContain(NOTE);
+    expect((await updated.connection(agent(dir))).stderrTail.filter((line) => line.startsWith("closed:"))).toEqual([]);
+  });
+
+  test("a session kept by a build that compared one fingerprint for both is kept too, and told", async () => {
+    const dir = await conversation();
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: "9f".repeat(32) }));
+    const updated = start(dir, 0, { env: ECHO });
+    const next = await turn(updated, agent(dir), "555", "go on");
+    expect(await sessionsSaid(updated, dir, 1)).toEqual(["loaded:s1"]);
+    expect(next.text).toContain(NOTE);
+    expect(openedOn(dir)).toContain(":");
+  });
+
+  test("the agent's own files changed with the update: the session is let go as before, and the new one is not told to read again what it opened on", async () => {
+    const dir = await conversation();
+    const [own] = openedOn(dir).split(":");
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: `${own}:the-lines-of-the-build-before` }));
+    const updated = start(dir, 0, { env: ECHO });
+    const next = await turn(updated, agent(dir, { soul: "Be thorough." }), "555", "go on");
+    expect(await sessionsSaid(updated, dir, 1)).toEqual(["opened"]);
+    expect(next.text).not.toContain(NOTE);
+  });
+
+  test("the kept session is gone from the CLI: the new one read the lines as it opened, and is not told to", async () => {
+    const dir = await conversation();
+    const [own] = openedOn(dir).split(":");
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: `${own}:the-lines-of-the-build-before` }));
+    const updated = start(dir, 0, { env: { ...ECHO, FAKE_LOAD: "gone" } });
+    const next = await turn(updated, agent(dir), "555", "go on");
+    expect(next.text).not.toContain(NOTE);
+    expect(openedOn(dir)).not.toContain("the-lines-of-the-build-before");
+  });
+
+  test("a prompt the CLI refused told nothing: what the session opened on stays, and its next turn is told", async () => {
+    const dir = await conversation();
+    const [own] = openedOn(dir).split(":");
+    const before = `${own}:the-lines-of-the-build-before`;
+    stateOf(dir).set("external-instructions", JSON.stringify({ [KEY]: before }));
+    const updated = start(dir, 0, { env: { ...ECHO, FAKE_FAIL_FIRST: "1" } });
+    await expect(turn(updated, agent(dir), "555", "go on")).rejects.toThrow();
+    expect(openedOn(dir)).toBe(before);
+    expect((await turn(updated, agent(dir), "555", "go on")).text).toContain(NOTE);
+    expect(openedOn(dir)).not.toBe(before);
   });
 });
 

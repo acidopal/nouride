@@ -8,8 +8,9 @@
  * persona). The person's own lines in that file, above or below, are kept as they are.
  *
  * Written before a session opens, which is when a CLI reads the file, and only when the block changed. What it says is
- * fingerprinted too (0.8.8): a session opened on other instructions is let go at its conversation's next turn
- * (`runner.ts`), so a persona change reaches a CLI already going.
+ * fingerprinted too (0.8.8): a session opened on another persona is let go at its conversation's next turn
+ * (`runner.ts`), so a persona change reaches a CLI already going, and one opened on other lines of Nouride's own is
+ * told to read them again.
  */
 
 import { agentCommandsHaveOwnUsers, join, readPlainTextFile, sha256Text, writeFileAsAgent, writeTextFileAtomic } from "@nouride/runtime";
@@ -22,6 +23,7 @@ import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
 import type { CliConnection } from "./connection.ts";
+import { fingerprintOf } from "./instructed.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
 const CLI_MEMORY =
@@ -282,7 +284,11 @@ async function rewrite(agent: LoadedAgent, path: string, change: (current: strin
  * agent's folder — where 0.8.1–0.8.3 wrote it, and where it would be read a second time in every chat.
  *
  * Returns the block's fingerprint less MEMORY.md and the lines that follow the turn's tools, which a session is compared
- * by (0.8.8). MEMORY.md is the agent's own, written as it works and known to the session that wrote it; compared too,
+ * by (0.8.8), in two parts (`instructed.ts`): who the agent is (its name, its CLI, IDENTITY.md, SOUL.md, AGENTS.md), and
+ * Nouride's own lines around them. A session opened on another agent is let go; one opened on other lines of Nouride's
+ * is kept and told to read them again: an update that reworded one cost every conversation of every agent on a coding
+ * CLI its session, and what the CLI held of the work with it. MEMORY.md is the agent's own, written as it works and
+ * known to the session that wrote it; compared too,
  * every reload after a note would cost each conversation its CLI's context. A person's edit of it on the Files tab lets
  * the sessions go by itself (`renew`). The `mission` and `work` lines are there for a chat turn and not for a scheduled
  * job's in the same chat: compared, a daily job dropped that chat's session twice a day. Another agent's asks go on in a
@@ -303,10 +309,20 @@ export async function writeInstruction(
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
   const folders = can.folder ? foldersLine(own, agent.config.workspaceRoots, agent.config.workspaceReadOnlyRoots) : undefined;
   const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}), ...(folders ? { folders } : {}) });
-  const { row, launch } = connection;
-  const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
-  await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
-  if (profile) await rewrite(agent, join(own, row.instructionFile), withoutBlock);
+  const profile = profileFile(connection);
+  await rewrite(agent, profile ?? join(own, connection.row.instructionFile), (current) => withBlock(current, block));
+  if (profile) await rewrite(agent, join(own, connection.row.instructionFile), withoutBlock);
   const { identity, soul, agents } = agent.persona;
-  return sha256Text(instructionBlock({ ...input, asks: true, notes: true, schedules: true, attachments: true, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
+  const lines = instructionBlock({ ...input, asks: true, notes: true, schedules: true, attachments: true, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity: "" } });
+  return fingerprintOf(sha256Text(JSON.stringify([input.name, input.cli, identity, soul ?? "", agents ?? ""])), sha256Text(lines));
+}
+
+/** The CLI's instruction file in its profile folder, where it reads one there in any folder; null where it reads the agent's folder's. */
+function profileFile({ row, launch }: CliConnection): string | null {
+  return row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
+}
+
+/** Where the agent's CLI reads Nouride's block (`writeInstruction`): said to a session told to read it again. */
+export function instructionPath(connection: CliConnection, own: string): string {
+  return profileFile(connection) ?? join(own, connection.row.instructionFile);
 }

@@ -93,8 +93,8 @@ export function externalSessionsState(rows: StateRows): { load(): Record<string,
 
 /**
  * The fingerprint of the instructions each external agent's kept session opened on, by the same key (0.8.8,
- * `external-agents/instruction.ts`): a session whose instructions changed while the daemon was down — an upgrade's
- * harness text — is let go at its next turn rather than reopened.
+ * `external-agents/instruction.ts`): what changed while the daemon was down is seen at the session's next turn, a
+ * person's edit of the agent's files and an update's own lines each for what it is (`external-agents/instructed.ts`).
  */
 export function externalInstructionsState(rows: StateRows): { load(): Record<string, string>; save(instructions: Record<string, string>): void } {
   const row = new StateRow<Record<string, string>>(rows, "external-instructions", "what the external agents' sessions opened on", stringsOf);

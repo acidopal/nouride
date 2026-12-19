@@ -16,7 +16,8 @@ import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
 import { credentialsSaid } from "./credentials.ts";
 import { KeptMasked } from "./kept-masked.ts";
-import { writeInstruction } from "./instruction.ts";
+import { instructionPath, writeInstruction } from "./instruction.ts";
+import { instructionsSince, linesChangedNote } from "./instructed.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
 import { levelOf, offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
@@ -76,6 +77,8 @@ export interface RunnerHost {
   instructedWith(agentId: string, key: string): string | undefined;
   /** A conversation's session let go, open or kept, so its next one is new: by its key (`cliSessionKey`, or a helper's own). */
   forgetKey(agentId: string, key: string): void;
+  /** The agent's steps in a conversation that wrote a file, as its turn records name them, newest first (`earlier-talk.ts`). */
+  wrote?(agentId: string, gatewayId: string, chatId: string): string[];
   /** Told the processes the CLI started for a session opened here, where the conversation's work is followed. */
   born?(agentId: string, gatewayId: string, chatId: string): ((pids: number[] | null) => void) | undefined;
   /** Whether an open session still owes its chat words it said by itself, or a command it left running. */
@@ -166,6 +169,8 @@ export class ExternalTurnRunner {
   private readonly kept: KeptMasked;
   /** The reply's pieces as the turn's deps take them, for what the mask held back to a prompt's end. */
   private readonly sayRaw: ExecutorDeps["onText"];
+  /** Nouride's own lines changed under the session this turn kept (`open`): what its first prompt opens with, and what is kept once that is answered. */
+  private reread: { text: string; answered: () => void } | null = null;
 
   constructor(
     private readonly agent: LoadedAgent,
@@ -512,8 +517,9 @@ export class ExternalTurnRunner {
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
-          const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"));
-          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
+          const reread = first && !earlier ? this.reread : null;
+          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (reread?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;
@@ -544,6 +550,7 @@ export class ExternalTurnRunner {
           try {
             answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read), lookout?.ended);
             earlier?.answered(agentId, (line) => void inOrder(() => this.deps.onActivity?.("note", line)));
+            reread?.answered();
           } finally {
             this.host.promptRuns?.(agentId, ownKey(agentId, sessionId), Date.now(), true);
             lookout?.stop();
@@ -644,7 +651,7 @@ export class ExternalTurnRunner {
       return null;
     });
     /**
-     * A session opened on other instructions is let go, and this turn opens a new one, which reads them (0.8.8). A session
+     * A session opened as another agent is let go, and this turn opens a new one, which reads who it is now (0.8.8). A session
      * keeps what it read when it opened: a SOUL.md saved on the Files tab never reached a chat already going, and
      * `agent reload` set the model in it and nothing else. Reopening is not relied on — claude-agent-acp answers a load of
      * a session still live with that session as it was — so what the CLI held of the conversation goes; Nouride keeps the
@@ -652,21 +659,26 @@ export class ExternalTurnRunner {
      * prompting in it; another conversation's turn, in a session of its own, goes on until its own next turn. One that
      * still owes its chat what it said by itself, or a command it left running, is kept for this turn: closing it lost
      * the words and ended the command. Its fingerprint stays the old one, so a later turn lets it go.
+     *
+     * Nouride's own lines alone, changed by an update, cost no session (`instructed.ts`): the one kept is told in this
+     * turn's first prompt that they changed and where they are, and what it opened on is kept as the new once the CLI
+     * answered that prompt. One that began new instead read them as it opened.
      */
     const open = cli.sessionOf(key);
-    if (instructions !== null && (open ?? this.host.keptSession(agentId, key)) && this.host.instructedWith(agentId, key) !== instructions && !(open && this.host.owes(agentId, cli, open))) {
-      this.host.forgetKey(agentId, key);
-    }
+    const since = instructions !== null && (open ?? this.host.keptSession(agentId, key)) ? instructionsSince(this.host.instructedWith(agentId, key), instructions) : "same";
+    if (since === "own" && !(open && this.host.owes(agentId, cli, open))) this.host.forgetKey(agentId, key);
     // Its Nouride skills, where its CLI reads its own — in any folder, a mission's too.
     await this.host.syncSkills(this.agent, cli.row)
       .then((skipped) => skipped.length > 0 && this.deps.onActivity?.("note", `could not read the skills ${skipped.join(", ")} to give ${cli.row.name}`))
       .catch((err: unknown) => this.deps.onActivity?.("note", String(err)));
     const sessionId = await cli.session(key, folder, this.host.keptSession(agentId, key), this.host.mcpServers?.(agentId, key, cli) ?? [], async (id, opened) => {
-      this.host.keepSession(agentId, key, id, instructions);
+      // One reopened under other lines of Nouride's has not read them: what it opened on stays until it is told (`toldLines`).
+      this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
       const offered = offeredModels(opened);
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId));
     hold(sessionId);
+    this.reread = since === "lines" && instructions !== null ? { text: linesChangedNote(instructionPath(cli, own)), answered: () => this.toldLines(agentId, key, sessionId, instructions) } : null;
     // Set each turn (`settleSession`), and the conversation marked where its session kept the agent's own model.
     const keptOwn = await settleSession(cli, sessionId, {
       // Not a mode whose commands run in its own sandbox where this host refuses it: each would fail once (`ownSandboxModes`).
@@ -684,6 +696,13 @@ export class ExternalTurnRunner {
     this.host.keptOwn?.set(agentId, key, keptOwn);
     this.host.efforts?.keep(agentId, offeredEfforts(cli.optionsOf(sessionId)));
     return sessionId;
+  }
+
+  /** A kept session answered the prompt that said Nouride's own lines changed: they are what it goes by now. */
+  private toldLines(agentId: string, key: string, sessionId: string, instructions: string): void {
+    this.host.keepSession(agentId, key, sessionId, instructions);
+    log.info("a kept session was told that Nouride's own instructions changed", { agent_id: agentId, session: sessionId });
+    this.deps.onActivity?.("note", "Nouride's own instructions changed since its session opened: the session was kept, and told where to read them");
   }
 
   /**

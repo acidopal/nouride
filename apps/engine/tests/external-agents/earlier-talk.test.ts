@@ -17,9 +17,14 @@ import type { ChatMessage, LoadedAgent } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { externalInstructionsState, externalSessionsState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
-import { EARLIER_CHARS, earlierTalk, newSessionOpens } from "@/modules/external-agents/earlier-talk.ts";
+import { EARLIER_CHARS, earlierTalk, newSessionOpens, stepsThatWrote, wroteIn } from "@/modules/external-agents/earlier-talk.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
+import { openDatabase } from "@nouride/runtime";
+import { migrate } from "@/db/index.ts";
+import { EventStore } from "@/modules/events/events.store.ts";
+import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
+import { TurnRecorder } from "@/modules/turns/recorder.ts";
 import { stateRows } from "../helpers.ts";
 
 const OPENS = "[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.";
@@ -101,6 +106,45 @@ describe("the newest turns, picked with no model asked", () => {
   });
 });
 
+describe("where the work is: the folder, and the steps that wrote a file as the turn records name them", () => {
+  const step = (agentId: string, text: string, like?: string) => ({ agentId, data: { text, name: "Write", ...(like ? { like } : {}) } });
+
+  test("the agent's own steps that changed a file, newest first, a line once; not a command, a read, or another agent's", () => {
+    const rows = [step("coder", "Write notes/plan.md", "edit"), step("coder", "bun test", "exec"), step("coder", "Read notes/plan.md", "read"), step("nox", "Write audit.md", "edit"), step("coder", "Edit src/a.ts", "edit"), step("coder", "Write notes/plan.md", "edit"), step("coder", "Terminal")];
+    expect(stepsThatWrote(rows, "coder")).toEqual(["Write notes/plan.md", "Edit src/a.ts"]);
+    expect(stepsThatWrote(rows, "nox")).toEqual(["Write audit.md"]);
+    expect(stepsThatWrote([], "coder")).toEqual([]);
+  });
+
+  test("said after the turns, before the line that ends them: the folder, the steps, and to look there before doing a step again", () => {
+    const told = earlierTalk(talk(1), true, EARLIER_CHARS, { folder: "/home/coder", wrote: ["Write notes/plan.md", "Edit /srv/app/a.ts"] })!;
+    expect(told.text).toBe(
+      `${OPENS}]\n\nTo you: question 1\nYou said: answer 1\n\n` +
+        "[What you did then is not in these words: the commands you ran and the files you made. Your work is on disk as you left it, in the folder you worked in: /home/coder. " +
+        "Your steps in this conversation that wrote a file, as the turn records name them, newest first (a path that does not start with / is from that folder): Write notes/plan.md; Edit /srv/app/a.ts. " +
+        `Look at what is there before you do a step again.]\n\n${ENDS}\n\n`,
+    );
+    expect(told.wrote).toBe(2);
+    // No step that wrote a file is known: the folder alone, and no empty list.
+    const none = earlierTalk(talk(1), true, EARLIER_CHARS, { folder: "/home/coder", wrote: [] })!;
+    expect(none.text).toContain("in the folder you worked in: /home/coder. Look at what is there before you do a step again.]");
+    expect(none.wrote).toBe(0);
+    // Nothing said before: nothing is told, the work neither.
+    expect(earlierTalk([], true, EARLIER_CHARS, { folder: "/home/coder", wrote: ["Write a.md"] })).toBeNull();
+  });
+
+  test("the newest twenty are named and the rest counted; a step's line is one line, cut where it is long", () => {
+    const wrote = Array.from({ length: 23 }, (_, at) => `Write file-${at + 1}.md`);
+    const told = earlierTalk(talk(1), true, EARLIER_CHARS, { folder: "/w", wrote })!;
+    expect(told.text).toContain("Write file-20.md; and 3 before these. Look at");
+    expect(told.text).not.toContain("file-21.md");
+    expect(told.wrote).toBe(20);
+    const long = earlierTalk(talk(1), true, EARLIER_CHARS, { folder: "/w", wrote: [`Write a\nb${"x".repeat(400)}`] })!;
+    expect(long.text).toContain("Write a b");
+    expect(long.text.split("newest first")[1]!.split(". Look at")[0]!.length).toBeLessThan(330);
+  });
+});
+
 describe("a session's first prompt", () => {
   const cli = (began: boolean) => {
     const state = { began, told: 0 };
@@ -118,6 +162,19 @@ describe("a session's first prompt", () => {
     opens.answered("coder", (line) => notes.push(line));
     expect(fresh.state).toEqual({ began: false, told: 1 });
     expect(notes).toEqual(["its session began new here, so it was told what was said before: the newest 3 of 3 turns"]);
+  });
+
+  test("where its work is is asked only for a session that began new, and the turn's note says it was told", () => {
+    let asked = 0;
+    const work = () => ((asked += 1), { folder: "/home/coder", wrote: ["Write notes/plan.md"] });
+    expect(newSessionOpens(cli(false), "s1", talk(3), true, work)).toBeNull();
+    expect(asked).toBe(0);
+    const opens = newSessionOpens(cli(true), "s1", talk(3), true, work)!;
+    expect(asked).toBe(1);
+    expect(opens.text).toContain("in the folder you worked in: /home/coder. Your steps in this conversation that wrote a file");
+    const notes: string[] = [];
+    opens.answered("coder", (line) => notes.push(line));
+    expect(notes).toEqual(["its session began new here, so it was told what was said before: the newest 3 of 3 turns, and where its work is: its folder and 1 step that wrote a file"]);
   });
 
   test("a new session in a conversation with nothing said opens with nothing, says nothing, and is marked all the same", () => {
@@ -164,8 +221,8 @@ const states = new Map<string, StateRows>();
 const stateOf = (dir: string): StateRows => states.get(dir) ?? states.set(dir, stateRows()).get(dir)!;
 
 /** The service as boot makes it, its sessions kept in the database: a second one over the same folder is a restart. */
-function start(dir: string, env: Record<string, string> = {}) {
-  const service = new ExternalAgents({ rows: () => [row(env)], workspaceDir: () => dir, secretsFor: () => ({}), sessions: externalSessionsState(stateOf(dir)), instructions: externalInstructionsState(stateOf(dir)) });
+function start(dir: string, env: Record<string, string> = {}, wrote?: (agentId: string, gatewayId: string, chatId: string) => string[]) {
+  const service = new ExternalAgents({ rows: () => [row(env)], workspaceDir: () => dir, secretsFor: () => ({}), sessions: externalSessionsState(stateOf(dir)), instructions: externalInstructionsState(stateOf(dir)), ...(wrote ? { wrote } : {}) });
   services.push(service);
   return service;
 }
@@ -174,7 +231,7 @@ const agent = (dir: string, persona: Record<string, string> = {}) =>
   ({ config: { id: "coder", displayName: "Coder", external: { cli: "fake" } }, persona: { identity: "# IDENTITY\nCoder", soul: "Be brief.", ...persona }, dir }) as unknown as LoadedAgent;
 
 /** One turn in chat 555, with the conversation as Nouride kept it so far; what the CLI was prompted with, and the turn's notes. */
-async function turn(service: ExternalAgents, pack: LoadedAgent, text: string, history: ChatMessage[], over: Record<string, unknown> = {}) {
+async function turn(service: ExternalAgents, pack: LoadedAgent, text: string, history: ChatMessage[], over: Record<string, unknown> = {}, record?: TurnRecorder) {
   const notes: string[] = [];
   const req = {
     agent: pack,
@@ -188,23 +245,27 @@ async function turn(service: ExternalAgents, pack: LoadedAgent, text: string, hi
     senderName: "Mira",
     ...over,
   } as unknown as TurnRequest;
-  const deps = { onActivity: (kind: string, said: string) => void (kind === "note" && notes.push(said)) } as unknown as ExecutorDeps;
+  // With a record, each step is kept as the pipeline keeps it (`turn.ts`): through the turn's recorder.
+  const deps = { onActivity: (kind: string, said: string, detail?: Record<string, unknown>) => void (kind === "note" ? notes.push(said) : record?.step(kind as never, said, detail)) } as unknown as ExecutorDeps;
   const result = await service.runnerFor(pack, deps)!.run(req);
   return { prompt: result.text, notes: notes.filter((note) => note.includes("began new")), kept: result.messages };
 }
 
 const HISTORY = talk(2);
-const TOLD = `${OPENS}]\n\nTo you: question 1\nYou said: answer 1\n\nTo you: question 2\nYou said: answer 2\n\n${ENDS}\n\n`;
-const NOTE = "its session began new here, so it was told what was said before: the newest 2 of 2 turns";
+/** Where the work is, as a session in the agent's own folder is told with no step that wrote a file known. */
+const onDisk = (dir: string, wrote = "") =>
+  `[What you did then is not in these words: the commands you ran and the files you made. Your work is on disk as you left it, in the folder you worked in: ${privateWorkspace(dir, "coder")}.${wrote} Look at what is there before you do a step again.]`;
+const told = (dir: string, wrote = "") => `${OPENS}]\n\nTo you: question 1\nYou said: answer 1\n\nTo you: question 2\nYou said: answer 2\n\n${onDisk(dir, wrote)}\n\n${ENDS}\n\n`;
+const NOTE = "its session began new here, so it was told what was said before: the newest 2 of 2 turns, and where its work is: its folder";
 
 describe("each way a session begins new in a conversation that has turns", () => {
   test("the agent came to a coding CLI from a model: its first prompt opens with what was said, before who is here and the message; told once", async () => {
     const dir = workspace();
     const service = start(dir);
     const first = await turn(service, agent(dir), "and the third?", HISTORY);
-    expect(first.prompt.startsWith(TOLD)).toBe(true);
+    expect(first.prompt.startsWith(told(dir))).toBe(true);
     // Then who is here, as a new session is told, then the message itself.
-    expect(first.prompt.slice(TOLD.length).startsWith("[Nouride: who is here")).toBe(true);
+    expect(first.prompt.slice(told(dir).length).startsWith("[Nouride: who is here")).toBe(true);
     expect(first.prompt).toContain("] Mira: and the third?");
     expect(first.notes).toEqual([NOTE]);
     // What Nouride keeps of the person's message is the message as it came: what was said before is not kept a second
@@ -225,7 +286,7 @@ describe("each way a session begins new in a conversation that has turns", () =>
     expect((await turn(service, agent(dir), "question 1", [])).prompt).not.toContain("What was said");
     const changed = await turn(service, agent(dir, { soul: "Be thorough." }), "and the third?", HISTORY);
     expect((await service.connection(agent(dir))).sessionOf("telegram:coder|555")).toBe("s2");
-    expect(changed.prompt.startsWith(TOLD)).toBe(true);
+    expect(changed.prompt.startsWith(told(dir))).toBe(true);
     expect(changed.notes).toEqual([NOTE]);
   });
 
@@ -235,9 +296,9 @@ describe("each way a session begins new in a conversation that has turns", () =>
     await turn(before, agent(dir), "question 1", []);
     await before.stopAll();
     const after = start(dir, { FAKE_LOAD: "gone" });
-    const told = await turn(after, agent(dir), "and the third?", HISTORY);
-    expect(told.prompt.startsWith(TOLD)).toBe(true);
-    expect(told.notes).toEqual([NOTE]);
+    const again = await turn(after, agent(dir), "and the third?", HISTORY);
+    expect(again.prompt.startsWith(told(dir))).toBe(true);
+    expect(again.notes).toEqual([NOTE]);
   });
 
   test("a conversation longer than what is told: the rest is counted, and named with the tool that finds it only where the turn holds that tool", async () => {
@@ -249,7 +310,7 @@ describe("each way a session begins new in a conversation that has turns", () =>
     expect(opening(withSearch.prompt)).toMatch(/ The \d+ turns before these are not shown: `memory_search` finds what was said in them\.\]$/);
     const without = await turn(service, agent(dir), "and next?", long, { chatId: "556", toolset: { definitions: [], get: () => undefined } });
     expect(opening(without.prompt)).toMatch(/ The \d+ turns before these are not shown\.\]$/);
-    expect(without.notes[0]).toMatch(/^its session began new here, so it was told what was said before: the newest \d+ of 40 turns$/);
+    expect(without.notes[0]).toMatch(/^its session began new here, so it was told what was said before: the newest \d+ of 40 turns, and where its work is: its folder$/);
   });
 
   test("a first prompt the CLI refused: the turn fails and its session is let go; reopened at the next turn, it is told still", async () => {
@@ -261,7 +322,7 @@ describe("each way a session begins new in a conversation that has turns", () =>
     const cli = await service.connection(agent(dir));
     expect(cli.sessionOf("telegram:coder|555")).toBe("s1");
     expect(cli.stderrTail).toContain("loaded:s1");
-    expect(again.prompt.startsWith(TOLD)).toBe(true);
+    expect(again.prompt.startsWith(told(dir))).toBe(true);
     expect(again.notes).toEqual([NOTE]);
     // Answered now: its next prompt is the message alone.
     expect((await turn(service, agent(dir), "and next?", [...HISTORY, user("and the third?"), reply("answer 3")])).prompt).not.toContain("What was said");
@@ -273,8 +334,44 @@ describe("each way a session begins new in a conversation that has turns", () =>
     await turn(before, agent(dir), "question 1", []);
     await before.stopAll();
     const after = start(dir, { FAKE_LOAD: "none" });
-    const told = await turn(after, agent(dir), "and the third?", HISTORY);
-    expect(told.prompt.startsWith(TOLD)).toBe(true);
+    const again = await turn(after, agent(dir), "and the third?", HISTORY);
+    expect(again.prompt.startsWith(told(dir))).toBe(true);
+  });
+});
+
+describe("a session that begins new in the middle of a task is told where its work is", () => {
+  // An update restarted the daemon while an agent was at a task: its session began new, was told the chat's last turns
+  // and nothing of what it had done, and it did a finished step again.
+  test("a step that wrote a file, recorded as the turn records it, is named to the session that begins new after a restart, with its folder", async () => {
+    const dir = workspace();
+    const db = openDatabase(":memory:");
+    void migrate(db);
+    const events = new EventStore(db, Date.now, { strict: true });
+    const turns = new EventedTurnStore(db, events);
+    // As boot gives it: the conversation's steps, read from where its turns' steps are kept.
+    const wrote = (agentId: string, gatewayId: string, chatId: string) => wroteIn(events, agentId, gatewayId, chatId);
+    const record = (prompt: string) => TurnRecorder.begin(turns, { sessionId: "sess-1", agentId: "coder", gatewayId: "telegram:coder", chatId: "555", prompt })!;
+
+    // The task: a file written, a command run, then the answer. Its steps are kept by the turn's recorder.
+    const working = [
+      { sessionUpdate: "tool_call", toolCallId: "w1", title: "Write notes/transcript.md", kind: "edit", name: "Write", status: "completed" },
+      { sessionUpdate: "tool_call", toolCallId: "c1", title: "ffmpeg -i talk.mp4 cut.mp4", kind: "execute", name: "Bash", status: "completed" },
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Transcribed; cutting next." } },
+    ];
+    const before = start(dir, { FAKE_SCRIPT: JSON.stringify(working) }, wrote);
+    await turn(before, agent(dir), "question 1", [], {}, record("question 1"));
+    expect(wrote("coder", "telegram:coder", "555")).toEqual(["Write notes/transcript.md"]);
+    await before.stopAll();
+
+    // The update: the daemon is back, and the CLI no longer has the session.
+    const after = start(dir, { FAKE_LOAD: "gone" }, wrote);
+    const again = await turn(after, agent(dir), "and the third?", HISTORY);
+    const named = " Your steps in this conversation that wrote a file, as the turn records name them, newest first (a path that does not start with / is from that folder): Write notes/transcript.md.";
+    expect(again.prompt.startsWith(told(dir, named))).toBe(true);
+    expect(again.notes).toEqual([`${NOTE} and 1 step that wrote a file`]);
+    // Another conversation's session is not told this one's steps.
+    const other = await turn(after, agent(dir), "and here?", HISTORY, { chatId: "556" });
+    expect(other.prompt.startsWith(told(dir))).toBe(true);
   });
 });
 

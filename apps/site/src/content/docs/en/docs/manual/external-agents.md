@@ -322,6 +322,12 @@ opens with the newest turns, what came in and what the agent answered, about ten
 as messages to answer; what did not fit is counted, and the agent can search it with `memory_search`. Nothing is asked
 of a model to pick them. A conversation started over with `/new` begins with nothing, as before.
 
+From 0.8.70 it is also told where its work is: the folder it worked in, and its steps in that conversation that wrote a
+file, as the turn records name them (the newest twenty), so it looks at what is there before it does a step again. And
+an update of Nouride that changes only Nouride's own lines in the instruction file starts no new session: the session
+is kept, and its next message says the lines changed and where to read them. A change to the agent's own persona files
+still opens a new one, as does `nouride agent reload`.
+
 What the CLI says by itself between turns reaches the chat. Claude Code goes on with no message when a command it
 left running in the background ends: it reads the output and says what came of it. That arrives as the agent's own
 message, as a background job's result does. While such a command runs, the chat lists it above the box you type in,

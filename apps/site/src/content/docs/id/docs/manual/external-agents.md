@@ -339,6 +339,12 @@ giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, di
 pesan untuk dijawab; yang tidak muat dihitung, dan agent bisa mencarinya dengan `memory_search`. Tidak ada model yang
 ditanya untuk memilihnya. Percakapan yang dimulai ulang dengan `/new` tetap mulai kosong, seperti sebelumnya.
 
+Mulai 0.8.70 sesi itu juga diberi tahu di mana hasil kerjanya: folder tempat ia bekerja, dan langkah-langkahnya di
+percakapan itu yang menulis file, seperti tercatat di catatan giliran (dua puluh yang terbaru), supaya ia melihat dulu
+apa yang sudah ada sebelum mengulang langkah. Update Nouride yang hanya mengubah baris milik Nouride sendiri di file
+instruksi juga gak memulai sesi baru: sesinya dipertahankan, dan pesan berikutnya memberi tahu bahwa barisnya berubah
+dan di mana membacanya. Perubahan pada file persona agent tetap membuka sesi baru, begitu juga `nouride agent reload`.
+
 Yang dibilang CLI sendiri di antara giliran sampai ke chat. Claude Code lanjut tanpa pesan saat perintah yang ia
 tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu datang sebagai pesan agent sendiri,
 seperti hasil job background. Selama perintah itu jalan, chat menampilkannya di atas kotak ketik, dengan nama CLI-nya,

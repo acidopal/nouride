@@ -16,7 +16,8 @@
  * - `left-running.ts` — the commands it leaves running in the background, which a restart waits for or reports.
  * - `permission.ts` — what the CLI asks permission for, asked as a Nouride approval.
  * - `instruction.ts` — the block it reads about itself, in its own instruction file.
- * - `instructed.ts` — what each session opened on, so one opened on other instructions is let go (0.8.8).
+ * - `instructed.ts` — what each session opened on, so one opened on another persona is let go (0.8.8), and one opened
+ *   on other lines of Nouride's own is told to read them again.
  * - `skills.ts` — its Nouride skills, copied where the CLI reads a project's.
  * - `login.ts` — a sign-in, run in a terminal as the agent, answered a line at a time.
  * - `profiles.ts` — the agent's sign-ins of its CLI, and whether each is signed in.
@@ -124,6 +125,8 @@ export interface ExternalAgentsDeps {
   sessions: { load(): Record<string, string>; save(sessions: Record<string, string>): void };
   /** What each kept session opened on (`instructed.ts`), by the same key (0.8.8). Absent: held for the process alone. */
   instructions?: InstructedFile;
+  /** The agent's steps in a conversation that wrote a file, as its turn records name them, newest first. Absent: none is known. */
+  wrote?: (agentId: string, gatewayId: string, chatId: string) => string[];
   /** The version of each CLI that last passed the check, by CLI id. Absent: no CLI is checked (a test's service). */
   versions?: { load(): Record<string, string>; save(versions: Record<string, string>): void };
   /** The models each agent's CLI offered when its last session opened, by agent id. Absent: none is kept. */
@@ -521,6 +524,10 @@ export class ExternalAgents implements RunnerHost {
 
   instructedWith(agentId: string, key: string): string | undefined {
     return this.instructed.of(`${agentId}|${key}`);
+  }
+
+  wrote(agentId: string, gatewayId: string, chatId: string): string[] {
+    return this.deps.wrote?.(agentId, gatewayId, chatId) ?? [];
   }
 
   /**

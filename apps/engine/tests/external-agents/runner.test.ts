@@ -131,19 +131,19 @@ function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: P
   return { service, agent, runner: service.runnerFor(agent, deps)!, req, asks, steps, deltas, plans, usages, audits, folder: privateWorkspace(dir, "coder") };
 }
 
-/** What a new session in the setup's conversation is told first: its one earlier message (`earlier-talk.ts`). */
-const EARLIER =
-  "[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.]\n\nTo you: earlier\n\n[End of what was said before. The message to answer now follows.]\n\n";
+/** What a new session in the setup's conversation is told first: its one earlier message, and where its work is (`earlier-talk.ts`). */
+const earlier = (folder: string) =>
+  `[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.]\n\nTo you: earlier\n\n[What you did then is not in these words: the commands you ran and the files you made. Your work is on disk as you left it, in the folder you worked in: ${folder}. Look at what is there before you do a step again.]\n\n[End of what was said before. The message to answer now follows.]\n\n`;
 
 describe("a turn of an external agent", () => {
   test("its work lands as a model's would — steps, reply, plan — and Nouride keeps the transcript", async () => {
-    const { runner, req, steps, deltas, plans, asks } = setup();
+    const { runner, req, steps, deltas, plans, asks, folder } = setup();
     // Where it came from, as a model's prompt says it: the platform, a DM, the agents `ask_agent` reaches (0.8.1).
     const asked = req("push the fix", { chatType: "dm", otherAgents: { names: ["nouva", "nox"], about: {}, mentions: {}, maxHops: 3, channel: "bus" }, toolset: { definitions: [], get: (name: string) => (name === "ask_agent" ? {} : undefined) } } as unknown as Partial<TurnRequest>);
     const result = await runner.run(asked);
     // Opened with what was said before the session began (`earlier-talk.ts`), then who is here (`situation.ts`): each
     // has a test of its own.
-    const opening = `${EARLIER}${untold(situationOf(asked), undefined)}`;
+    const opening = `${earlier(folder)}${untold(situationOf(asked), undefined)}`;
     expect(steps).toEqual([
       "reasoning:Looking first.",
       "tool:echo hi",
@@ -151,7 +151,7 @@ describe("a turn of an external agent", () => {
       "tool:git push",
       "waiting:waiting for approval: fake:Bash",
       "tool_done:Bash ok",
-      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns",
+      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns, and where its work is: its folder",
     ]);
     // The turn's notes after its words, the clock first (0.8.10).
     expect(deltas.join("")).toBe(`Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`);
