@@ -175,7 +175,7 @@ curl -s -m 3 -o /dev/null http://127.0.0.1:6080/vnc.html || echo closed
 ```
 
 **3. Keep how to come back**, the way the skill's step 6 does for a saved login: a skill of the site's own
-(`skill_create`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no
+(`skill_write`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no
 tool that writes a skill. Your next conversation knows nothing of this one. Without those lines it fetches the page,
 gets the sign-in page, and tells the person there is no login, or goes looking through the profile's files. Never the
 password, the code or an email address:
@@ -343,7 +343,7 @@ run without it ends on a line that names what is missing. In the image the name 
 (`-e SHOP_PASS`), which passes it without printing it. **Run it once and send them the line it printed**; on the
 display, as step 8 says, where they want to watch it run.
 
-**Keep it only on their yes**, as a skill of the site's own (`skill_create`; your own memory where you have no tool
+**Keep it only on their yes**, as a skill of the site's own (`skill_write`; your own memory where you have no tool
 that writes a skill): what it does in a sentence, its steps in words, what you asked and what they answered, where
 it stops to ask, the command with its `cd`, and what it needs (the profile, each secret by its name). On a no,
 delete the script and `recording.steps.txt`. **Before it goes on a schedule, run it on a second example** of what

@@ -96,7 +96,7 @@ describe("the Tools tab's switches", () => {
     expect(TOOL_HINTS.mission).toBe("Off, no mission can be started for this agent.");
     expect(TOOL_HINTS.secret_save).toBe("Comes with exec. An agent on a coding CLI always holds it.");
     // Each tool another brings names the one that brings it.
-    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_create", skill_install: "skill_create", ask_choice: "send" };
+    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_write", skill_install: "skill_write", ask_choice: "send" };
     for (const [tool, by] of Object.entries(brought)) expect(TOOL_HINTS[tool], tool).toStartWith(`Comes with ${by}.`);
     // A hint is for a tool there is: none names one no list can hold.
     expect(Object.keys(TOOL_HINTS).filter((name) => !FALLBACK_TOOLS.includes(name))).toEqual([]);

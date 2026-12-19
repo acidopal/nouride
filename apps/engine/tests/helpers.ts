@@ -434,11 +434,11 @@ export function factTool(memory: FactDeps) {
  *
  * One source, deliberately. There were two, and the difference is why a real omission went unseen:
  * a test asserting "the wizard gets every tool the daemon can offer" built its comparison registry
- * without `reflection`, so `skill_improve` was absent from *both* sides and the assertion passed
+ * without `reflection`, so `skill_search` was absent from *both* sides and the assertion passed
  * while the first agent on every fresh install could not raise a skill draft.
  *
  * Every option below gates a tool's inclusion rather than its behaviour — `web_search` needs a
- * backend, `skill_improve` needs the reflection loop, `person` needs the people writer — so
+ * backend, `skill_search` needs the reflection loop, `person` needs the people writer — so
  * this is the widest set that exists. Stubs, because nothing is called: only the keys are read.
  */
 export function everyBuiltinToolName(): string[] {

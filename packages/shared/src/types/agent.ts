@@ -33,7 +33,7 @@ export interface Skill {
    * The agent that wrote it, from the frontmatter. **Absent means a person did.**
    *
    * This is the ownership signal, and it is derived rather than declared because it already exists:
-   * everything the daemon's own pipeline writes stamps `author:` — `skill_create` with the calling
+   * everything the daemon's own pipeline writes stamps `author:` — `skill_write` with the calling
    * agent, an approved draft with the drafting one. A skill somebody added by hand has no such line
    * and never gains one.
    *

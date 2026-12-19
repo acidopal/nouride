@@ -21,7 +21,7 @@ import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts"
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { clockDeps } from "./fixtures/clock.ts";
 
-const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_create", "skill_toggle", "update"];
+const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_write", "skill_toggle", "update"];
 
 function lentTo(folded: boolean) {
   const ran: { name: string; args: Record<string, unknown> }[] = [];

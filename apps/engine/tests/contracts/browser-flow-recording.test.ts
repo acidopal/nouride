@@ -151,7 +151,7 @@ describe("the reference's step for a flow the person shows", () => {
 
   test("it is run once, kept only on a yes, and tried on a second example before a schedule", () => {
     expect(reference).toContain("**Run it once and send them the line it printed**");
-    expect(reference).toContain("**Keep it only on their yes**, as a skill of the site's own (`skill_create`; your own memory where you have no tool that writes a skill)");
+    expect(reference).toContain("**Keep it only on their yes**, as a skill of the site's own (`skill_write`; your own memory where you have no tool that writes a skill)");
     expect(reference).toContain("On a no, delete the script and `recording.steps.txt`.");
     expect(reference).toContain("**Before it goes on a schedule, run it on a second example** of what changes (another item, another date), with the person reading the result");
   });

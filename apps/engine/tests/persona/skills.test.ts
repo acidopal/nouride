@@ -1,5 +1,5 @@
 /**
- * `skill_create` and `skill_toggle` — the agent's own half of the skill pool.
+ * `skill_write` and `skill_toggle` — the agent's own half of the skill pool.
  *
  * The invariant these guard: there is **one** pool every agent can see, an agent's switch lands in
  * `agents/<id>/skills.toml` and touches nothing else, and a skill an agent writes is on for that agent
@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { readTextFileIfExists, removePath, writeTextFile } from "@nouride/runtime";
 import { AgentRegistry } from "@nouride/persona";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { createSkillCreateTool, createSkillToggleTool } from "@/modules/tools/builtins/skills.ts";
+import { createSkillToggleTool } from "@/modules/tools/builtins/skills.ts";
+import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 import { tempDir, writeAgentPack } from "../helpers.ts";
 import { holdLines, type LogEntry, type ToolContext } from "@nouride/shared";
 
@@ -67,12 +68,12 @@ beforeEach(() => {
 function tools() {
   const options = { registry, agentsDir, builtinSkillsDir: builtinDir, skillsOffGlobally: () => offGlobally };
   return {
-    create: createSkillCreateTool(options),
+    create: createSkillWriteTool(options),
     toggle: createSkillToggleTool(options),
   };
 }
 
-describe("skill_create", () => {
+describe("skill_write", () => {
   test("writes into the shared pool, on for the agent that wrote it — another switches it on itself", async () => {
     const result = await tools().create.execute(
       {

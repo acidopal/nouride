@@ -24,4 +24,6 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   send_message: { now: "send", how: "`send` with `to`" },
   plan: { now: "notes", how: "`notes` with `steps`" },
   task_plan: { now: "notes", how: "`notes` with `steps`" },
+  skill_create: { now: "skill_write", how: "`skill_write`" },
+  skill_improve: { now: "skill_write", how: "`skill_write` with `why`" },
 };

@@ -113,7 +113,7 @@ const PER_TOOL = 5_090;
 // handle there is replaced by its value (0.7.26): the model that saved two bots' tokens as `$TMP_SECRET_…` said in its
 // reasoning it could not tell whether stdin would expand one. 37,150 since `notes` says a task's progress goes in its own
 // section (0.7.26): one audit became six tasks, a new one per status update, until a write was refused at the cap.
-// 37,200 since `skill_create` is checked like a draft and on for its author (0.7.27): an agent asked to save one task's
+// 37,200 since `skill_write` is checked like a draft and on for its author (0.7.27): an agent asked to save one task's
 // steps wrote a skill named after the task, with the host's address in it, on for six agents — the tool has to say what
 // it refuses and who has the result. 37,470 since `tier` on `delegate` and `ask_agent` (0.8.0): which of three models the
 // work it starts runs on — the enum and one line each; what each tier is for and costs is said once, in TOOLS. 38,790

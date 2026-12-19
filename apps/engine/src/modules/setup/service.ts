@@ -63,9 +63,9 @@ const SHELL_TOOLS = new Set(["exec", "session"]);
  * The first agent gets everything this daemon actually built.
  *
  * It used to be a hand-written list, and a hand-written list of tools goes stale the same way the
- * hand-written list of CLI commands did: `skill_improve` shipped, `[skills.learning] mode` defaults to proposing,
+ * hand-written list of CLI commands did: `skill_write` with `why` shipped, `[skills.learning] mode` defaults to proposing,
  * and the first agent on every fresh install was the one agent that could not raise a skill draft —
- * while `skill_create`, which writes a skill straight into the pool, was granted. The safer of the
+ * while `skill_write`, which writes a skill straight into the pool, was granted. The safer of the
  * two was the one withheld, and nothing said so.
  *
  * So the daemon path asks the live registry instead: a tool registered next month is offered to the

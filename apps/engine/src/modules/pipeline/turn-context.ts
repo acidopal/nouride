@@ -410,7 +410,7 @@ export class TurnContext extends ActiveTurns {
    *
    * Read-only rather than a workspace root, deliberately. Every skill in the pool belongs to every
    * agent now, so one of them rewriting a file silently changes how the others behave. Authoring
-   * goes through `skill_create`, which is approval-gated and audited; `write` on the same path is
+   * goes through `skill_write`, which is approval-gated and audited; `write` on the same path is
    * neither.
    */
   readOnlyRoots(agent: LoadedAgent, sessionId: string): string[] {
@@ -429,7 +429,7 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.builtinSkillsDir ? [this.deps.builtinSkillsDir] : []),
       // A project's skills, for every root the pack named. Readable and never writable: one agent
       // rewriting a project skill would silently change how everyone working in that repository
-      // behaves, and `skill_create` writes into the agent's own pack, which is where a skill an
+      // behaves, and `skill_write` writes into the agent's own pack, which is where a skill an
       // agent authored belongs.
       //
       // This line was written once before and lost — the edit that added it sat in a block that

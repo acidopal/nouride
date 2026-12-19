@@ -2,7 +2,7 @@
  * A skill's own directory, from the operator's side.
  *
  * Until this existed, the dashboard showed `SKILL.md` and nothing else, and the only way to remove a
- * stale support file was the `skill_improve` tool's `remove_files` — an agent's verb. Measured on
+ * stale support file was the `skill_write` tool's `remove_files` — an agent's verb. Measured on
  * the live pool on 2026-09-08: 14 of 23 skills ship support files, and **1.2MB of a 1.7MB pool was
  * unreferenced PNG screenshots** left behind by an agent's runs. Nobody could see them and nobody
  * could delete them.

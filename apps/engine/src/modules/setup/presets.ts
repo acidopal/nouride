@@ -123,7 +123,7 @@ export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[]
   { label: "Memory", tools: MEMORY },
   { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
   { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
-  { label: "Skills and MCP", tools: ["skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install", "mcp_search"] },
+  { label: "Skills and MCP", tools: ["skill_write", "skill_toggle", "skill_search", "skill_install", "mcp_search"] },
   { label: "This daemon", tools: ["nouride", "session_status", "update"] },
   { label: "Its own persona and skills", tools: ["persona", "skill_root"] },
 ];
@@ -137,8 +137,8 @@ export const TOOL_HINTS: Readonly<Record<string, string>> = {
   ask_agent: "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
   mission: "Off, no mission can be started for this agent.",
   secret_save: "Comes with exec. An agent on a coding CLI always holds it.",
-  skill_search: "Comes with skill_create.",
-  skill_install: "Comes with skill_create.",
+  skill_search: "Comes with skill_write.",
+  skill_install: "Comes with skill_write.",
   ask_choice: "Comes with send.",
 };
 

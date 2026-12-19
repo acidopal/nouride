@@ -1093,7 +1093,7 @@ describe("the loop", () => {
   });
 
   test("it yields when the agent wrote the skill itself this turn", async () => {
-    // Live, 2026-09-01: an agent holding `skill_create` hears "catet jadi skill ya" and calls the
+    // Live, 2026-09-01: an agent holding `skill_write` hears "catet jadi skill ya" and calls the
     // tool. Two proposals for one skill, in two queues with two lifecycles, is a review surface
     // nobody trusts — so the loop stands down, and does not even pay for the provider call.
     const h = harness(ANSWER);
@@ -1102,20 +1102,20 @@ describe("the loop", () => {
       userText: "catet jadi skill ya",
       steps: [
         { name: "exec", ok: true },
-        { name: "skill_create", ok: true },
+        { name: "skill_write", ok: true },
       ],
     });
     expect(h.calls).toBe(0);
     expect(h.engine.pending()).toHaveLength(0);
   });
 
-  test("but a skill_create that failed is exactly what to reflect on", async () => {
+  test("but a skill_write that failed is exactly what to reflect on", async () => {
     const h = harness(ANSWER);
     await h.engine.observe({
       ...recoveryTurn(),
       userText: "catet jadi skill ya",
       steps: [
-        { name: "skill_create", ok: false },
+        { name: "skill_write", ok: false },
         { name: "exec", ok: true },
       ],
     });
@@ -1966,7 +1966,7 @@ describe("the loop", () => {
 
 describe("the skill file", () => {
   test("what is written is what the loader parses back", () => {
-    // One renderer for `skill_create` and for an approved draft, so the two cannot drift — and a
+    // One renderer for `skill_write` and for an approved draft, so the two cannot drift — and a
     // description containing a colon has to survive, because the frontmatter is not YAML.
     const markdown = renderSkillMarkdown({
       name: "deploy-checklist",
@@ -2586,7 +2586,7 @@ describe("ownership", () => {
 
   test("propose refuses a skill that ships with the daemon, and names the real reason", async () => {
     /**
-     * Reached differently from the approval gate — this is an agent calling `skill_improve`
+     * Reached differently from the approval gate — this is an agent calling `skill_write` with `why`
      * mid-turn — and it has to answer the same. It also has to answer *accurately*: a built-in has
      * no `author`, so before this it fell through to either "there is no skill called that", which
      * is false because the skill is listed to the agent by name, or the hand-written refusal, which
@@ -2619,7 +2619,7 @@ describe("ownership", () => {
   });
 });
 
-describe("skill_improve — an agent correcting a skill it is using", () => {
+describe("skill_write with `why` — an agent correcting a skill it is using", () => {
   async function seeded() {
     const agentsDir = tempDir();
     await writeNewSkill(agentsDir, {

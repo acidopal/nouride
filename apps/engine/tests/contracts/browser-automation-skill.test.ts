@@ -130,7 +130,7 @@ describe("a flow kept as a script runs from its folder, by itself", () => {
 
   test("what will be done again is a script and then a skill of its own: the way here, not an extra to offer", () => {
     expect(skill).toContain("becomes a script that needs no model to run, and then a skill of its own. That is the way here for anything routine, not an extra to offer.");
-    expect(skill).toContain("Then **make it a skill of its own** (`skill_create`): a script in your folder is known to this conversation only, and a skill is in your SKILLS list in every one.");
+    expect(skill).toContain("Then **make it a skill of its own** (`skill_write`): a script in your folder is known to this conversation only, and a skill is in your SKILLS list in every one.");
     expect(skill).toContain('Its `name` is the job\'s (`shop-price-check`), its `description` starts with "Use when" and the asks it answers, and its `body` has the command, `cd` and all');
     expect(skill).toContain("The script stays in this folder, where it finds Playwright.");
     expect(skill).toContain("Where you have no tool that writes a skill, the command and what it is for go in your own memory instead (`memory_write`, or the notes file you keep), and you tell the person the command.");
@@ -432,7 +432,7 @@ describe("a virtual browser the person can see and use", () => {
     // cookie file and then answered from the site's source on the same machine, with the skill unread.
     // And again with the paragraph there but unnumbered: the browser was closed, the port checked, and nothing kept.
     expect(reference).toContain("**3. Keep how to come back**");
-    expect(reference).toContain("a skill of the site's own (`skill_create`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
+    expect(reference).toContain("a skill of the site's own (`skill_write`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
     expect(skill).toContain("closed the moment they are done, with how to come back kept for your next conversation");
     expect(reference).toContain("Never the password, the code or an email address:");
     expect(reference).toContain("You are signed in on shop.example as <account>. The login is the browser profile <private>/browser/profiles/<account>.");
@@ -561,7 +561,7 @@ describe("a login", () => {
     // A skill and not a line in memory: a skill is in the list of every conversation, with how to come back.
     expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and make the site a skill of its own.");
     // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
-    expect(skill).toContain("**Then make the site a skill of its own** (`skill_create`; where your skill tools are one `skill` entry, its `create` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
+    expect(skill).toContain("**Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
     // Seen live: the tool called with `instructions` for `body`, refused, and a line in memory written in its place.
     expect(skill).toContain('It takes three arguments by these names. `name` is the site\'s (`shop-example`); `description` starts with "Use when" and the asks that lead there');
     expect(skill).toContain("`body` says how to come back.");

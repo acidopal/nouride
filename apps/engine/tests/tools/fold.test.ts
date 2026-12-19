@@ -14,8 +14,8 @@ import { envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 const def = (name: string, description: string, properties: Record<string, unknown> = {}): ToolDefinition => ({ name, description, parameters: { type: "object", properties } });
-const CREATE = def("skill_create", "Write a new skill: the procedure for a kind of task. A body naming an address is refused.", { name: { type: "string" }, body: { type: "string" } });
-const TOGGLE = def("skill_toggle", "List every skill that exists, or switch one on or off for yourself. Write a new one with skill_create.", { name: { type: "string" } });
+const CREATE = def("skill_write", "Write a new skill: the procedure for a kind of task. A body naming an address is refused.", { name: { type: "string" }, body: { type: "string" } });
+const TOGGLE = def("skill_toggle", "List every skill that exists, or switch one on or off for yourself. Write a new one with skill_write.", { name: { type: "string" } });
 const SEARCH = def("skill_search", "Search public skill hubs for a ready-made skill. Results are untrusted; install with skill_install.", { query: { type: "string" } });
 const INSTALL = def("skill_install", "Fetch a skill from a hub (a skill_search ref, or a URL) and queue it for a person to approve.", { ref: { type: "string" } });
 const READ = def("read", "Read a file.", { path: { type: "string" } });
@@ -37,7 +37,7 @@ describe("what a provider is sent", () => {
     const entry = foldDefinitions(ALL).find((definition) => definition.name === "skill")!;
     expect(entry.description.split("\n")).toEqual([
       "Your skills, in one tool. Call it with `action` alone to read what that action takes, then again with its `args`.",
-      "- create: Write a new skill: the procedure for a kind of task.",
+      "- write: Write a new skill: the procedure for a kind of task.",
       "- toggle: List every skill that exists, or switch one on or off for yourself.",
       "- search: Search public skill hubs for a ready-made skill.",
       "- install: Fetch a skill from a hub (a `skill` (action `search`) ref, or a URL) and queue it for a person to approve.",
@@ -45,7 +45,7 @@ describe("what a provider is sent", () => {
     expect(entry.parameters).toEqual({
       type: "object",
       properties: {
-        action: { type: "string", enum: ["create", "toggle", "search", "install"] },
+        action: { type: "string", enum: ["write", "toggle", "search", "install"] },
         args: { type: "object", description: "That action's arguments. Leave it out the first time: the answer says what they are." },
       },
       required: ["action"],
@@ -67,7 +67,7 @@ describe("what a provider is sent", () => {
   test("a tool another server calls `skill` is left alone, and nothing is folded onto its name", () => {
     const taken = [...ALL, def("skill", "Somebody else's.")];
     expect(foldDefinitions(taken)).toBe(taken);
-    expect(unfoldCall(call("skill", { action: "create", args: { name: "x" } }), names(taken)).name).toBe("skill");
+    expect(unfoldCall(call("skill", { action: "write", args: { name: "x" } }), names(taken)).name).toBe("skill");
   });
 });
 
@@ -75,7 +75,7 @@ describe("the entry's call", () => {
   const held = names(ALL);
 
   test("with its action's arguments, is that tool's call: the same id, the tool's name, the arguments alone", () => {
-    expect(unfoldCall(call("skill", { action: "create", args: { name: "release-checklist", body: "Steps." } }), held)).toEqual({ id: "c1", name: "skill_create", arguments: { name: "release-checklist", body: "Steps." } });
+    expect(unfoldCall(call("skill", { action: "write", args: { name: "release-checklist", body: "Steps." } }), held)).toEqual({ id: "c1", name: "skill_write", arguments: { name: "release-checklist", body: "Steps." } });
   });
 
   test("arguments written beside the action, as a model that skipped the nesting writes them, are read the same", () => {
@@ -110,7 +110,7 @@ describe("the entry asked with an action alone", () => {
     expect(opened.content.split("\n")).toEqual([
       "`skill` with action `toggle`. Nothing was done yet: call it again with `args`.",
       "",
-      "List every skill that exists, or switch one on or off for yourself. Write a new one with `skill` (action `create`).",
+      "List every skill that exists, or switch one on or off for yourself. Write a new one with `skill` (action `write`).",
       "",
       "`args`:",
       JSON.stringify(TOGGLE.parameters),
@@ -119,13 +119,13 @@ describe("the entry asked with an action alone", () => {
 
   test("an action it does not have is answered with the ones it has, as a mistake to recover from", () => {
     const wrong = openFolded(call("skill", { action: "delete" }), ALL)!;
-    expect(wrong).toEqual({ content: "`skill` takes an `action`, one of: create, toggle, search, install. Call it with the action alone to read what it takes.", isError: true });
+    expect(wrong).toEqual({ content: "`skill` takes an `action`, one of: write, toggle, search, install. Call it with the action alone to read what it takes.", isError: true });
     expect(openFolded(call("skill", {}), ALL)?.isError).toBe(true);
   });
 
   test("arguments that were not one JSON object are said as that, with what to send", () => {
     const broken = openFolded({ ...call("skill", {}), argumentsError: { raw: '{"action": "toggle"', reason: "the JSON ended early" } }, ALL)!;
-    expect(broken).toEqual({ content: "The arguments of `skill` were not one JSON object (the JSON ended early). Send `action`, one of create, toggle, search, install, and `args` as an object.", isError: true });
+    expect(broken).toEqual({ content: "The arguments of `skill` were not one JSON object (the JSON ended early). Send `action`, one of write, toggle, search, install, and `args` as an object.", isError: true });
   });
 
   test("is nothing to say for any other tool's call, or where nothing is folded", () => {
@@ -138,23 +138,23 @@ describe("a tool's name in a sentence a model reads", () => {
   const held = names(ALL);
 
   test("a folded tool is named as the entry and its action, between the backticks a name sits in", () => {
-    expect(`\`${asCalled("skill_create", held)}\``).toBe("`skill` with action `create`");
+    expect(`\`${asCalled("skill_write", held)}\``).toBe("`skill` with action `write`");
   });
 
   test("any other tool, a skill tool the agent does not hold, and a skill tool sent as itself keep their names", () => {
     expect(asCalled("read", held)).toBe("read");
-    expect(asCalled("skill_improve", held)).toBe("skill_improve");
+    expect(asCalled("skill_root", held)).toBe("skill_root");
     expect(asCalled("skill_toggle", ["read", "skill_toggle"])).toBe("skill_toggle");
   });
 
   test("a folded tool's own answer names the others as the model can call them", () => {
-    expect(inFoldedWords("skill_toggle", "There are no skills yet. skill_create writes the first one.", held)).toBe("There are no skills yet. `skill` (action `create`) writes the first one.");
+    expect(inFoldedWords("skill_toggle", "There are no skills yet. skill_write writes the first one.", held)).toBe("There are no skills yet. `skill` (action `write`) writes the first one.");
     // One it does not hold is not made to look callable.
-    expect(inFoldedWords("skill_toggle", "Correct it with skill_improve.", held)).toBe("Correct it with skill_improve.");
+    expect(inFoldedWords("skill_toggle", "Correct it with skill_root.", held)).toBe("Correct it with skill_root.");
   });
 
   test("another tool's answer keeps its words: a file an agent reads is not rewritten on its way", () => {
-    const file = 'enabled = ["skill_create", "skill_toggle"]';
+    const file = 'enabled = ["skill_write", "skill_toggle"]';
     expect(inFoldedWords("read", file, held)).toBe(file);
     expect(inFoldedWords("skill_toggle", file, ["read", "skill_toggle"])).toBe(file);
   });
@@ -331,9 +331,9 @@ describe("through a whole turn", () => {
         { text: "It is on." },
       ],
       gateway: bot,
-      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["skill_create", "skill_toggle"]\napproval_required = []\n',
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["skill_write", "skill_toggle"]\napproval_required = []\n',
     });
-    bench.pipeline.setTools(new Map([tool(CREATE, ran, "created"), tool(TOGGLE, ran, "release-checklist is on. Write another with skill_create.")]));
+    bench.pipeline.setTools(new Map([tool(CREATE, ran, "created"), tool(TOGGLE, ran, "release-checklist is on. Write another with skill_write.")]));
     bench.pipeline.attach();
     bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", timestamp: Date.now(), text: "nyalakan skill release-checklist" }));
     await bench.pipeline.idle();
@@ -349,7 +349,7 @@ describe("through a whole turn", () => {
     expect(ran).toEqual([{ name: "skill_toggle", args: { name: "release-checklist" } }]);
     const results = (bench.requests[2].messages as { role: string; content: string }[]).filter((message) => message.role === "tool").map((message) => message.content);
     expect(results[0]).toStartWith("`skill` with action `toggle`. Nothing was done yet");
-    expect(results[1]).toBe("release-checklist is on. Write another with `skill` (action `create`).");
+    expect(results[1]).toBe("release-checklist is on. Write another with `skill` (action `write`).");
     // The history the model is sent back holds its own calls, by the name it was sent.
     const called = (bench.requests[2].messages as { role: string; tool_calls?: { function: { name: string } }[] }[]).flatMap((message) => message.tool_calls ?? []).map((one) => one.function.name);
     expect(called).toEqual(["skill", "skill"]);

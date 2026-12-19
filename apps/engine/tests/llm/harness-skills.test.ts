@@ -24,25 +24,25 @@ function memory(toolNames: string[]): string {
 }
 
 test("a skill is the procedure for a kind of task — not one task, not where it stands, not facts", () => {
-  const text = memory(["skill_create", "memory_write", "notes"]);
-  expect(text).toContain("`skill_create`: write down the procedure for a kind of task, so you have it next time");
+  const text = memory(["skill_write", "memory_write", "notes"]);
+  expect(text).toContain("`skill_write`: write down the procedure for a kind of task, so you have it next time");
   expect(text).toContain("- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task.");
   expect(text).toContain("Where this task stands goes in its work notes; facts about hosts, accounts and people go in memory.");
   expect(text).not.toContain("rather than only answering");
 });
 
 test("without work notes, where a task stands goes in memory", () => {
-  expect(memory(["skill_create", "memory_write"])).toContain("Where this task stands goes in memory;");
+  expect(memory(["skill_write", "memory_write"])).toContain("Where this task stands goes in memory;");
 });
 
 test("the skill tools are named as the model can call them: one entry and its action where they are sent as one", () => {
-  // Two or more of them are sent as the one `skill` tool, so a line naming `skill_create` would name a tool the model
+  // Two or more of them are sent as the one `skill` tool, so a line naming `skill_write` would name a tool the model
   // was not sent.
-  const folded = memory(["skill_create", "skill_toggle", "memory_write", "notes"]);
+  const folded = memory(["skill_write", "skill_toggle", "memory_write", "notes"]);
   // The entry lists each with its own first sentence on every request: this index named them a second time.
   expect(folded).not.toContain("`skill` with action `create`:");
   expect(folded).not.toContain("`skill` with action `toggle`:");
-  expect(folded).not.toContain("`skill_create`");
+  expect(folded).not.toContain("`skill_write`");
   expect(folded).not.toContain("`skill_toggle`");
   // What a skill is for is still said, whichever way its tool is sent.
   expect(folded).toContain("- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task.");
@@ -64,7 +64,7 @@ const view = (toolNames: string[]): HarnessView =>
   }) as unknown as HarnessView;
 
 test("the CLI section sends a skill's switch to the tool as the model can call it", () => {
-  expect(renderCli(view(["nouride", "skill_toggle", "skill_create"])).join("\n")).toContain("a skill goes to `skill` with action `toggle`");
+  expect(renderCli(view(["nouride", "skill_toggle", "skill_write"])).join("\n")).toContain("a skill goes to `skill` with action `toggle`");
   expect(renderCli(view(["nouride", "skill_toggle"])).join("\n")).toContain("a skill goes to `skill_toggle`");
 });
 

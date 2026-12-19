@@ -50,7 +50,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "attachment_read",
   "exec", "session", "secret_save",
   "nouride", "update",
-  "skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install",
+  "skill_write", "skill_toggle", "skill_search", "skill_install",
   "mcp_search",
   "agent_create", "agent_configure",
   "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
@@ -235,9 +235,8 @@ export const DEFAULT_APPROVAL_REQUIRED = [
   "edit",
   "agent_create",
   "agent_configure",
-  "skill_create",
+  "skill_write",
   "skill_toggle",
-  "skill_improve",
 ];
 
 export function parseAgentConfig(

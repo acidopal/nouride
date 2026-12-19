@@ -282,7 +282,7 @@ function strip({ enabled: _enabled, decided: _decided, offGlobally: _off, ...ski
  *
  * The top level is now enough: `skills.toml` is a file in it, and the skills themselves left the
  * pack for `agents/skills/`. A pool edit is therefore not seen here — the same as before for shared
- * skills, and the pool is reloaded explicitly by whatever wrote to it (`skill_create`, the Skills
+ * skills, and the pool is reloaded explicitly by whatever wrote to it (`skill_write`, the Skills
  * Workshop, `nouride agent reload`).
  */
 function newestMtime(dir: string): number {

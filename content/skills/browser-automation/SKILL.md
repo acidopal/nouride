@@ -310,7 +310,7 @@ person asks you to forget the account. Load it with `state-load` and never open,
 (`cat`, `read`, a search of the folder): what it holds are the session's cookies, which no secret
 store masks, so printing it puts a working login into this conversation and its log.
 
-**Then make the site a skill of its own** (`skill_create`; where your skill tools are one `skill` entry, its `create`
+**Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write`
 action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.
 It takes three arguments by these names. `name` is the site's (`shop-example`); `description` starts with "Use when"
 and the asks that lead there ("Use when asked about orders, invoices or the account on shop.example"); `body` says
@@ -367,7 +367,7 @@ try {
 - **Run it from this folder**: `cd <private>/browser && node scripts/price-check.mjs`. The import is
   found from the script's own folder, so a copy elsewhere fails with "Cannot find package
   'playwright-core'"; `state/…` and the config are found from the folder it runs in.
-- Run it once and check the output. Then **make it a skill of its own** (`skill_create`): a script in
+- Run it once and check the output. Then **make it a skill of its own** (`skill_write`): a script in
   your folder is known to this conversation only, and a skill is in your SKILLS list in every one.
   Its `name` is the job's (`shop-price-check`), its `description` starts with "Use when" and the asks
   it answers, and its `body` has the command, `cd` and all, what it prints, and what it needs (the

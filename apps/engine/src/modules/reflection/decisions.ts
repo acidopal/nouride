@@ -37,7 +37,7 @@ export type ApprovalOutcome =
 /**
  * Approve: write the skill into the pool and reload every pack.
  *
- * Exactly what `skill_create` does, through the same writer. A new skill is on for the agent that learned it
+ * Exactly what `skill_write` does without `why`, through the same writer. A new skill is on for the agent that learned it
  * (`agents:`), an update reaches whoever has it, and a merge or an archive moves the retired skills to `.archive/`.
  *
  * The row is marked approved only after the write succeeded. A draft marked approved beside a pool that does not

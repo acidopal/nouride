@@ -71,9 +71,8 @@ const LENT = new Set([
   // agent, which a CLI is not told; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of
   // the conversation's files is the daemon's. Each is lent only where the agent's own toolset holds it.
   "agent_create",
-  "skill_create",
+  "skill_write",
   "skill_toggle",
-  "skill_improve",
   "skill_search",
   "skill_install",
   "mcp_search",

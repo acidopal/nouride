@@ -111,9 +111,9 @@ describe("what the skill tells an agent", () => {
   });
 
   test("it becomes a skill of its own, which carries the script: that is what the next conversation finds, and no memory line", () => {
-    expect(skill).toContain("A skill is in your SKILLS list in every conversation, so that is where it goes, in the same turn the script first made the file: `skill_create`");
+    expect(skill).toContain("A skill is in your SKILLS list in every conversation, so that is where it goes, in the same turn the script first made the file: `skill_write`");
     // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
-    expect(skill).toContain("(where your skill tools are one `skill` entry, its `create` action)");
+    expect(skill).toContain("(where your skill tools are one `skill` entry, its `write` action)");
     expect(skill).toContain("**name**: the job, not the service (`image-generation`)");
     expect(skill).toContain('**description**: starts with "Use when"');
     expect(skill).toContain("the secret's name (never its value)");

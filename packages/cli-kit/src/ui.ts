@@ -122,7 +122,7 @@ export function usageLines(text: string): never {
 /**
  * One line per entry, whatever the payload.
  *
- * The record keeps arguments in full — that is the difference between "ran skill_create" and
+ * The record keeps arguments in full — that is the difference between "ran skill_write" and
  * knowing what it wrote. But a 3KB skill body printed raw made `nouride audit` unreadable, so the
  * *display* elides long values and says how much it left out. Read the whole thing from the
  * audit table when you need it.

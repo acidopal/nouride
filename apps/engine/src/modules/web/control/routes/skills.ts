@@ -233,7 +233,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     });
     if (!written.ok) return c.json({ error: written.error, plain: NOT_SAVED, name }, 400);
 
-    // Every agent, as `DELETE` and `skill_create` do: a pooled skill is in all of their prompts, so
+    // Every agent, as `DELETE` and `skill_write` do: a pooled skill is in all of their prompts, so
     // reloading one pack would leave the rest serving the old body.
     try {
       await deps.registry.reloadAll();
@@ -362,7 +362,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
    * Remove one support file — any kind, including a script or a binary.
    *
    * Deleting is the operation the pool most needed and had none of: the only remover was the
-   * `skill_improve` tool's `remove_files`, which is an agent's verb. `wasReferenced` comes back so
+   * `skill_write` tool's `remove_files`, which is an agent's verb. `wasReferenced` comes back so
    * the caller can say that the body now points at nothing — that is a real state, not a
    * hypothetical: `x-twitter-poster` already names a `tools/.env` that does not exist.
    */
@@ -429,7 +429,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     if (!removed.ok) return c.json({ error: removed.error, plain: NOT_CHANGED, name }, 400);
 
     /**
-     * Every agent, like `skill_create` — and for the mirror-image reason.
+     * Every agent, like `skill_write` — and for the mirror-image reason.
      *
      * A pooled skill is in all of their prompts, so reloading one pack would leave the other five
      * advertising a file that is no longer on disk. The agent would read the path it was given and

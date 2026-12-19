@@ -741,7 +741,7 @@ describe("createAgent", () => {
      * that replaced it needed a shell the wizard withheld on purpose, so the agent could take no
      * reminder at all. Then the CLI became a tool of its own and was put here. Then the list was read
      * properly and it was withholding **nine**: `exec` and `session` behind a flag, and `web_search`,
-     * `send`, `memory_recent`, `skill_create`, `skill_toggle`, `agent_create`,
+     * `send`, `memory_recent`, `skill_write`, `skill_toggle`, `agent_create`,
      * `agent_configure` behind nothing but never having been added.
      *
      * Compared against the registry rather than a copy, because a hand-kept list is exactly how nine
@@ -753,7 +753,7 @@ describe("createAgent", () => {
 
     const enabled = registry.get("nouva")?.config.tools.enabled ?? [];
     // The shared helper, not a second copy. The copy that used to live in this file omitted
-    // `reflection`, so `skill_improve` was missing from both sides of this assertion and it passed
+    // `reflection`, so `skill_search` was missing from both sides of this assertion and it passed
     // while the wizard was withholding it.
     const offered = everyBuiltinToolName().filter((name: string) => name !== "ask_agent");
     expect(enabled).toEqual(expect.arrayContaining(offered));

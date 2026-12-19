@@ -84,8 +84,7 @@ const SKILL: Entry = {
   args: "That action's arguments. Leave it out the first time: the answer says what they are.",
   // In the order a person meets them.
   members: [
-    ["create", "skill_create"],
-    ["improve", "skill_improve"],
+    ["write", "skill_write"],
     ["toggle", "skill_toggle"],
     ["search", "skill_search"],
     ["install", "skill_install"],
@@ -154,7 +153,7 @@ export function asCalled(name: string, names: readonly string[], compact: Folded
  * wherever its name stands; one of the rest only between backticks, since `session` and `update` are also words.
  */
 function inWords(text: string, names: readonly string[], compact: Folded = false): string {
-  const skills = text.replace(/\bskill_(create|improve|toggle|search|install|root)\b/g, (whole, action: string) => (entryOf(whole, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole));
+  const skills = text.replace(/\bskill_(write|toggle|search|install|root)\b/g, (whole, action: string) => (entryOf(whole, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole));
   return skills.replace(/`([a-z_]+)`/g, (whole, name: string) => {
     const folded = entryOf(name, names, compact);
     return folded && folded.entry.name === USE_TOOL.name ? `\`${USE_TOOL.name}\` (${USE_TOOL.key} \`${name}\`)` : whole;
@@ -176,7 +175,7 @@ export function retiredToolAnswer(name: string, names: readonly string[], compac
 
 /**
  * What one of the folded tools answered, with the other folded tools named as the model can call them: "write one with
- * skill_create" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words.
+ * skill_write" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words.
  */
 export function inFoldedWords(tool: string, text: string, names: readonly string[], compact: Folded = false): string {
   return entryOf(tool, names, compact) ? inWords(text, names, compact) : text;

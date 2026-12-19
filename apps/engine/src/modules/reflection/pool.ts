@@ -38,7 +38,7 @@ export async function readPool(agentsDir: string, builtinDir?: string): Promise<
  * The refusal for a skill that ships with the daemon, or null when the name is not one.
  *
  * Shared by the two places that write, because they are reached differently and must answer the
- * same: the `skill_improve` tool, and the approval that applies a draft. Neither may touch a
+ * same: the `skill_write` tool with `why`, and the approval that applies a draft. Neither may touch a
  * built-in — upgrading Nouride replaces those files, so an accepted improvement would survive
  * exactly until the next release and then vanish with nothing logged.
  *

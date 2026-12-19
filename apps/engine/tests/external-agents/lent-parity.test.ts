@@ -29,7 +29,7 @@ import { sleep } from "../wait.ts";
 /** Nouride's own shell, files and web: lent beside the ones a CLI has of its own. */
 const OWN_TOO = ["exec", "session", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"];
 
-const PARITY = ["agent_create", "skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install", "mcp_search", "secret_save", "attachment_read"];
+const PARITY = ["agent_create", "skill_write", "skill_toggle", "skill_search", "skill_install", "mcp_search", "secret_save", "attachment_read"];
 
 /** When each call that ran was made by the CLI, as the tool was handed it (`ToolContext.lentSince`). */
 const since: (number | undefined)[] = [];

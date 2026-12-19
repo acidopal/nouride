@@ -152,8 +152,8 @@ will want to change (the size, the voice, the length).
 ## 4. Make it a skill of its own
 
 A script in your folder is known to this conversation only. A skill is in your SKILLS list in every conversation, so
-that is where it goes, in the same turn the script first made the file: `skill_create` (where your skill tools are
-one `skill` entry, its `create` action).
+that is where it goes, in the same turn the script first made the file: `skill_write` (where your skill tools are
+one `skill` entry, its `write` action).
 
 - **name**: the job, not the service (`image-generation`), so that another service's script can join it later;
 - **description**: starts with "Use when", and says the asks it answers ("Use when asked to make, draw or generate a
@@ -168,7 +168,7 @@ one `skill` entry, its `create` action).
 
 Write it for a reader who is not you and knows nothing of this conversation. An email address, or a machine's address
 as numbers (an IP), in the body is refused: leave them out. A page's address is not one of those. Where you have no
-`skill_create`, keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and
+`skill_write`, keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and
 its command.
 
 When the service changes (a model's name retired, a field renamed), read the reference again at the address the skill

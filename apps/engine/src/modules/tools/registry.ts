@@ -62,8 +62,8 @@ import {
 import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
-import { createSkillCreateTool, createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
-import { createSkillImproveTool } from "@/modules/tools/builtins/skill-improve.ts";
+import { createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
+import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import type { SkillHub } from "@/modules/skills-hub/index.ts";
 import { createSkillHubTools } from "@/modules/tools/builtins/skill-hub.ts";
@@ -135,9 +135,9 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    */
   harness?: HarnessToolOptions & Pick<SkillToolOptions, "builtinSkillsDir" | "skillsOffGlobally">;
   /**
-   * The self-improvement loop, for `skill_improve`.
+   * The self-improvement loop, for the `why` of `skill_write`.
    *
-   * Absent means the tool is not offered at all rather than offered and broken — an agent told it
+   * Absent means `skill_write` has no `why` rather than one that is broken — an agent told it
    * can propose a correction, whose proposal goes nowhere, is worse than one that was never told.
    */
   reflection?: ReflectionEngine;
@@ -294,12 +294,10 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       createAgentCreateTool(options.harness),
       createAgentConfigureTool(options.harness),
       // Skill authoring shares the harness options: same registry, same agents directory.
-      createSkillCreateTool(options.harness),
+      // `why` (a correction, which raises a draft) is in its schema only where the loop is wired.
+      createSkillWriteTool(options.harness, options.reflection),
       createSkillToggleTool(options.harness),
     );
-    // Only when the loop is wired: `skill_improve` raises a draft, and without somewhere for drafts
-    // to go the tool would report success for a proposal nobody could ever see.
-    if (options.reflection) tools.push(createSkillImproveTool({ reflection: options.reflection }));
     // Same condition and the same reason: an install only ever queues a draft.
     if (options.reflection && options.skillHub) tools.push(...createSkillHubTools(options.skillHub));
   }
@@ -532,7 +530,7 @@ function warnIfGateNarrowed(agent: LoadedAgent): void {
  * tools only search and queue a draft, so an agent trusted to write a skill may look for one.
  */
 const IMPLIED_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  skill_create: ["skill_search", "skill_install"],
+  skill_write: ["skill_search", "skill_install"],
   // An agent that may use a credential sent in chat may keep one: a new name asks at its level, a replaced one always.
   exec: ["secret_save"],
   // An agent that may put a file in its chat may put a question with buttons there, which asks nobody: it is said

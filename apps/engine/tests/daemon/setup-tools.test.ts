@@ -1,9 +1,9 @@
 /**
  * What the first agent is given, and why it is not a list somebody has to remember.
  *
- * It *was* a list. `skill_improve` shipped, `[rsi] mode` defaults to proposing, and the first agent on
+ * It *was* a list. `skill_write`'s `why` shipped, `[rsi] mode` defaults to proposing, and the first agent on
  * every fresh install turned out to be the one agent that could not raise a skill draft — while
- * `skill_create`, which writes a skill straight into the shared pool with no approval at all, was
+ * `skill_write`, which writes a skill straight into the shared pool with no approval at all, was
  * granted. The safer of the two was the one withheld and nothing anywhere said so, because nothing
  * was comparing the list to the registry.
  *
@@ -22,7 +22,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 /**
  * The registry with every optional dependency present.
  *
- * Every one of them gates a tool's *inclusion* — `web_search` needs a backend, `skill_improve` needs
+ * Every one of them gates a tool's *inclusion* — `web_search` needs a backend, `skill_search` needs
  * the reflection loop, `person` needs the people writer — so this is the widest set the daemon
  * can ever offer. Stubs, because nothing here is called: only the names are read.
  */
@@ -60,7 +60,7 @@ function everyBuiltin(): string[] {
 
 describe("the tools the first agent is created with", () => {
   test("the fallback list covers every tool the registry can produce", () => {
-    // The assertion that would have caught `skill_improve`. No exception: `ask_agent` and `attachment_read` are names
+    // The assertion that would have caught `skill_search`. No exception: `ask_agent` and `attachment_read` are names
     // on an agent's list like every other tool.
     const missing = everyBuiltin().filter((name) => !FALLBACK_TOOLS.includes(name));
 
@@ -93,9 +93,9 @@ describe("the tools the first agent is created with", () => {
   });
 
   test("it includes the safer half of skill authoring, not only the outright one", () => {
-    // `skill_create` writes into the shared pool. `skill_improve` proposes a draft that waits for a
-    // human. Granting the first without the second is backwards, and was the state for weeks.
-    expect(FALLBACK_TOOLS).toContain("skill_create");
-    expect(FALLBACK_TOOLS).toContain("skill_improve");
+    // `skill_write` writes into the shared pool, and with `why` proposes a draft that waits for a
+    // human. Granting a way to write without the way to propose is backwards, and was the state for weeks.
+    expect(FALLBACK_TOOLS).toContain("skill_write");
+    expect(FALLBACK_TOOLS).toContain("skill_search");
   });
 });

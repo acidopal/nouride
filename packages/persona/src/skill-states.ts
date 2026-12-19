@@ -101,7 +101,7 @@ export function renderSkillStates(states: Record<string, boolean>): string {
 /**
  * A skill name as a TOML key.
  *
- * Bare where the name allows it — `[a-z0-9-_]`, which every name `skill_create` accepts already is —
+ * Bare where the name allows it — `[a-z0-9-_]`, which every name `skill_write` accepts already is —
  * and quoted otherwise, because a name that arrived from a hand-written directory can hold a dot and
  * a bare `a.b` is a *nested table* in TOML rather than a key with a dot in it.
  */

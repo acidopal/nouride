@@ -110,7 +110,7 @@ export async function runDaemon(): Promise<void> {
   if (source) await bringConfigForward({ configPath: source, config, carried: GATEWAY_CARRIED, edition: EDITION });
   ensureDir(config.daemon.agentsDir);
   // The skill pool, so a fresh install has the directory a human is told to drop skills into. Created
-  // rather than left to `skill_create`: an empty directory answers "where do these go", and a missing
+  // rather than left to `skill_write`: an empty directory answers "where do these go", and a missing
   // one makes the documented path look wrong on every new box.
   ensureDir(skillsDirFor(config.daemon.agentsDir));
   // The shared directory has to exist before the first turn, not on first write: the prompt names it

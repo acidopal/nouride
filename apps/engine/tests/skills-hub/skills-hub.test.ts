@@ -328,11 +328,11 @@ describe("agents know where to look", () => {
     const { resolveToolset } = await import("@/modules/tools/registry.ts");
     const { fakeAgent } = await import("../helpers.ts");
     const stub = (name: string) => [name, { definition: { name, description: "", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) }] as const;
-    const registry = new Map([stub("read"), stub("skill_create"), stub("skill_search"), stub("skill_install")]) as never;
+    const registry = new Map([stub("read"), stub("skill_write"), stub("skill_search"), stub("skill_install")]) as never;
     const security = { toolTimeoutMs: 1, toolMaxOutputBytes: 1, exec: { mode: "full", ask: "off", allowed: [], blocked: [], ceiling: "full" } } as never;
     const pack = (enabled: string[]) => fakeAgent({ config: { tools: { enabled, approvalRequired: [], blocked: [] } } as never });
 
-    const writer = resolveToolset(pack(["read", "skill_create"]), registry, security).definitions.map((d) => d.name);
+    const writer = resolveToolset(pack(["read", "skill_write"]), registry, security).definitions.map((d) => d.name);
     expect(writer).toEqual(expect.arrayContaining(["skill_search", "skill_install"]));
     const reader = resolveToolset(pack(["read"]), registry, security).definitions.map((d) => d.name);
     expect(reader).not.toContain("skill_search");

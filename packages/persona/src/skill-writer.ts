@@ -1,9 +1,9 @@
 /**
  * Writing a `SKILL.md` into the pool — the one place that knows what the file looks like.
  *
- * Two callers: the `skill_create` tool, where an agent writes a skill on the spot, and the RSI
+ * Two callers: the `skill_write` tool, where an agent writes a skill on the spot, and the RSI
  * approval path, where a human says yes to a draft the reflection pass produced. Approving a draft
- * does exactly what `skill_create` does, and the only way to keep that true
+ * does exactly what `skill_write` does without `why`, and the only way to keep that true
  * is for both to call the same function — two renderers agreeing about frontmatter today is two
  * renderers disagreeing about it after the next field is added.
  *
