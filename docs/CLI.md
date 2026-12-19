@@ -353,6 +353,11 @@ below the turn deadline, `exec` running unreviewed, no alert channel, no spend c
 `--fix` narrows a file mode that is more open than the daemon makes it — the one change doctor makes, because it
 is safe to repeat and the daemon would set the same bits on its next write.
 
+`--heap` asks the running daemon (admin only) what its memory is made of, in place of the checks: resident size, the
+JavaScript heap in use and its capacity, and the 25 kinds of object holding the most objects, as names and counts. With
+`--snapshot` it also writes a heap snapshot to `heap/` in the data folder, mode 0600, and prints its path and size; the
+file holds what was in memory, conversations among it.
+
 **0.8.0 starts only on data 0.7.28 has run on**, and refuses every form 0.7.x rewrote on disk where it is read (`DEPLOY.md` § The upgrade window), so the section that listed them before an upgrade (0.7.11–0.7.28) is gone: what it named stops the daemon or that agent now, saying what to write instead.
 
 **The toolchain lines** are read from disk, so they answer with the daemon down:

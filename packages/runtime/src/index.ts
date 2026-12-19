@@ -31,6 +31,7 @@ export * from "./path.ts";
 export * from "./proxy.ts";
 export * from "./process.ts";
 export * from "./process-memory.ts";
+export * from "./process-heap.ts";
 export * from "./process-activity.ts";
 export * from "./process-commands.ts";
 export * from "./path-later.ts";

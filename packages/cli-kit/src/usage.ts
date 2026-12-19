@@ -99,9 +99,12 @@ ${BOLD}Running the daemon${RESET}
   nouride stop                     Stop this install's daemon (no token needed)
 
 ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own files, so they answer when it is down)${RESET}
-  nouride doctor [--fix]           Diagnose a setup that is not working: config, disk, the database's
+  nouride doctor [--fix] [--heap [--snapshot]]
+                                   Diagnose a setup that is not working: config, disk, the database's
                                    own check, file modes, then whatever the daemon reports if it is up.
-                                   --fix narrows a secret's file mode the daemon would have set anyway
+                                   --fix narrows a secret's file mode the daemon would have set anyway.
+                                   --heap (admin, daemon up) shows what its memory holds by kind of object;
+                                   with --snapshot also writes a private file of the whole heap
   nouride db backup                Snapshot the database now, verified before it is kept
   nouride db list                  Snapshots, newest first
   nouride db verify [file]         Integrity-check a snapshot, or the live database

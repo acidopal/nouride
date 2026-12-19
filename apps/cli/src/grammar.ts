@@ -52,7 +52,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       uninstall: ["--kind <kind>"],
     },
   },
-  doctor: { forms: { "": ["--fix"] } },
+  doctor: { forms: { "": ["--fix", "--heap", "--snapshot"] } },
   pkg: { forms: { "": NONE, status: NONE, refresh: NONE, check: NONE, install: NONE, remove: NONE, upgrade: NONE } },
   tools: { forms: { "": NONE, run: NONE } },
   chat: { forms: { "": NONE, "*": NONE } },

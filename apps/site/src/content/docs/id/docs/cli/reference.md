@@ -124,6 +124,7 @@ menyalakan yang baru diatur: `docker compose up -d` kalau di dalam container.
 ```bash
 nouride status                    # satu layar: agent, gateway, antrean
 nouride doctor [--fix]            # mendiagnosis setup yang belum jalan; --fix mempersempit mode file secret
+nouride doctor --heap [--snapshot] # isi memori daemon per jenis objek (admin); --snapshot juga menulis file heap pribadi
 nouride logs [-n N] [-f] [--level <level>] [--component <nama>]   # log daemon sendiri: jalan tanpa journal, dan jarak jauh
 nouride audit [limit]             # aksi teraudit terbaru
 nouride sessions [limit]          # percakapan tersimpan
