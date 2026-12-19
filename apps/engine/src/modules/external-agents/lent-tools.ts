@@ -23,7 +23,7 @@ import type { ToolDefinition, ToolResult } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/modules/llm/executor/types.ts";
 import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
-import { foldDefinitions, openFolded, unfoldCall } from "@/modules/tools/fold.ts";
+import { foldDefinitions, openFolded, retiredToolAnswer, unfoldCall } from "@/modules/tools/fold.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
 import { maskedArguments } from "./kept-masked.ts";
 
@@ -322,7 +322,12 @@ export class LentTools {
       if (opened) return opened;
     }
     const { name } = call;
-    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
+    if (!lends(name)) {
+      // A name a tool had before (a CLI's own memory of a session, a skill a person wrote) is answered with what does
+      // its work now, as this CLI is listed it: "not lent" alone reads as a tool taken away, and the CLI stops there.
+      const listed = this.definitions(session).map((definition) => definition.name);
+      return { content: retiredToolAnswer(name, listed, running.folded ? "lent" : false) ?? `${name} is not one of the tools Nouride lends`, isError: true };
+    }
     if (!AS_GIVEN.has(name)) call = { ...call, arguments: maskedArguments(call.arguments, this.known?.(session.agentId) ?? {}) };
     const conversation = `${session.agentId}|${session.key}`;
     const result = await running.caller.run(running.req, call, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });

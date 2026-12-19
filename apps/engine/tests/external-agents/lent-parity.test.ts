@@ -23,6 +23,7 @@ import type { LoadedAgent, Tool, ToolContext } from "@nouride/shared";
 import { LentTools, lends } from "@/modules/external-agents/lent-tools.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
+import { retiredToolAnswer } from "@/modules/tools/fold.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
 import { sleep } from "../wait.ts";
 
@@ -133,11 +134,26 @@ describe("what a CLI is lent since 0.8.11", () => {
     }
   });
 
-  test("a name no tool has is not lent, and runs nothing: `update`, a command of `nouride` now", async () => {
+  test("a name no tool has is not lent, and runs nothing", async () => {
     const { lent, session, ran } = lentFor(BUILTIN_TOOLS);
-    expect(lends("update")).toBe(false);
-    expect((await lent.call(session, "update", {})).isError).toBe(true);
+    expect(lends("house_lights")).toBe(false);
+    expect(await lent.call(session, "house_lights", {})).toEqual({ content: "house_lights is not one of the tools Nouride lends", isError: true });
     expect(ran).toEqual([]);
+  });
+
+  test("a call by a name a tool had before is answered with what does its work now, and runs nothing", async () => {
+    // It was answered "not one of the tools Nouride lends", as if the tool had been taken from the agent: a CLI that
+    // remembered `send_message` from an older session, or read it in a skill, was never told it is `send` now.
+    const { lent, session, ran } = lentFor(BUILTIN_TOOLS);
+    expect(lends("send_message")).toBe(false);
+    expect(await lent.call(session, "send_message", { to: "telegram:coder|814", text: "hi" })).toEqual({ content: retiredToolAnswer("send_message", ["send"])!, isError: true });
+    expect((await lent.call(session, "update", {})).content).toBe(
+      '`update` is `nouride` with args ["update"] (it checks; ["update", "--start", "--then", "<what you check when you are back>"] takes it) now. Nothing was done: make the call again that way.',
+    );
+    expect(ran).toEqual([]);
+    // Where the agent does not hold what the tool became, there is nothing to send it to.
+    const without = lentFor(BUILTIN_TOOLS.filter((name) => name !== "nouride"));
+    expect(await without.lent.call(without.session, "update", {})).toEqual({ content: "update is not one of the tools Nouride lends", isError: true });
   });
 
   test("an agent on a CLI is lent `nouride` where its own toolset holds it, the orchestrator or not, and nothing else of those", async () => {

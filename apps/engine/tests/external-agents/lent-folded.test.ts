@@ -21,7 +21,7 @@ import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts"
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { clockDeps } from "./fixtures/clock.ts";
 
-const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_write", "skill_search", "house_lights"];
+const HELD = ["ask_agent", "edit", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_write", "skill_search", "house_lights"];
 
 function lentTo(folded: boolean) {
   const ran: { name: string; args: Record<string, unknown> }[] = [];
@@ -58,7 +58,7 @@ describe("a coding CLI that sends every lent schema with each request", () => {
     expect(names(listed)).toEqual(["ask_agent", "memory", "memory_write", "mission", "notes", "send", "skill", "use_tool"]);
     const entry = listed.find((definition) => definition.name === "use_tool")!;
     // Nouride's own shell and files among them, which a CLI has of its own; and never a tool that is not lent.
-    expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "exec", "read", "session"]);
+    expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "edit", "exec", "read", "session"]);
     expect(entry.description).toContain("- exec: What exec does.");
     expect(JSON.stringify(listed)).not.toContain("house_lights");
     // What the daemon answers "is this tool lent here" from is the tools themselves, not the list a CLI is shown.
@@ -94,6 +94,16 @@ describe("a coding CLI that sends every lent schema with each request", () => {
     expect(refused.isError).toBe(true);
     expect(ran).toEqual([]);
     expect((await lent.call(session, "house_lights", { text: "apply" })).content).toBe("house_lights is not one of the tools Nouride lends");
+  });
+
+  test("a call by a name a tool had before names what it is now as this CLI is listed it: behind the entry, or by name", async () => {
+    const { lent, session, ran } = lentTo(true);
+    // `skill_write` is behind `skill` on this list, `edit` behind `use_tool` (as no other agent's list has it), and
+    // `notes` is listed by its own name.
+    expect((await lent.call(session, "skill_create", { name: "x" })).content).toStartWith("`skill_create` is `skill` (action `write`)");
+    expect((await lent.call(session, "multi_edit", { path: "a" })).content).toBe("`multi_edit` is `use_tool` (tool `edit`) with `edits` now. Nothing was done: make the call again that way.");
+    expect((await lent.call(session, "plan", { steps: [] })).content).toBe("`plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
+    expect(ran).toEqual([]);
   });
 
   test("where the tools are not folded, a call named `use_tool` is no tool of Nouride's", async () => {
