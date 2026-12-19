@@ -262,6 +262,9 @@ describe("arguments that do not match the server's schema", () => {
         "The arguments for nouva-mcp__create_issue do not match what its MCP server declared, so the call was not sent:",
         '- "title" is required',
         '- "labels" must be an array, not a string',
+        // The whole schema with it: a tool behind `use_tool` was never sent with one, and a call by its name with
+        // nothing is how a model asks what it takes.
+        'It takes: {"type":"object","properties":{"title":{"type":"string"},"labels":{"type":"array"}},"required":["title"]}',
         "Fix them and call it again.",
       ].join("\n"),
       isError: true,

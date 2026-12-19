@@ -146,6 +146,9 @@ function withheld(tool: Tool, name: string, server: string, where: string): Tool
 /**
  * What is wrong with a call's arguments against the schema its server declared, as the model will read it — or
  * nothing, for a call worth sending. `argumentProblems` is the check; this is the sentence around it.
+ *
+ * The schema goes with it. A tool behind `use_tool` is never sent with one, and the harness still lists its name: a
+ * model that calls it by that name with nothing, to learn what it takes, was told the one field it lacked and no other.
  */
 function argumentsRefusal(name: string, schema: unknown, args: Record<string, unknown>): string | undefined {
   const problems = argumentProblems(schema, args);
@@ -153,6 +156,7 @@ function argumentsRefusal(name: string, schema: unknown, args: Record<string, un
   return [
     `The arguments for ${name} do not match what its MCP server declared, so the call was not sent:`,
     ...problems.map((problem) => `- ${problem}`),
+    `It takes: ${JSON.stringify(schema)}`,
     "Fix them and call it again.",
   ].join("\n");
 }
