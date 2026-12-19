@@ -183,7 +183,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
           background: {
             type: "boolean",
             description:
-              `Run without waiting, for anything that may outlast the foreground timeout (${options.timeoutMs}ms, max 240000) and then finish: a test suite, a build, a deploy. Not a server: use \`service\` for that. You get a job id and log path at once and are told when it finishes. Starting one ends your turn unless \`keep_working\`, so say what you started. Obvious long-running commands are backgrounded automatically when this is omitted; pass false to keep one in the foreground. If this process cannot run background jobs, the call says so.`,
+              `Run without waiting, for anything that may outlast the foreground timeout and then finish: a test suite, a build, a deploy. Not a server: use \`service\` for that. You get a job id and log path at once and are told when it finishes. Starting one ends your turn unless \`keep_working\`, so say what you started. Obvious long-running commands are backgrounded automatically when this is omitted; pass false to keep one in the foreground.`,
           },
           keep_working: {
             type: "boolean",
@@ -193,7 +193,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
           service: {
             type: "boolean",
             description:
-              "Start something that serves until it is stopped (a dev server, a static server, a tunnel) and carry on: unlike `background`, your turn does not end, so you can check it answers and use it straight away. It is a job like the others: listed, logged, and stopped with `nouride jobs kill <id>`. Tell the person it is running and that you can stop it. Obvious servers are run this way automatically.",
+              "Start something that serves until it is stopped (a dev server, a static server, a tunnel) and carry on: unlike `background`, your turn does not end, so you can check it answers and use it straight away. Obvious servers are run this way automatically.",
           },
           on_complete: {
             type: "string",
