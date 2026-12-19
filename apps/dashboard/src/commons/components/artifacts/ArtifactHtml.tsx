@@ -5,7 +5,7 @@
  * It opens in Preview: the page as the agent wrote it, running, with no edit marks. Edit is the same page stopped (its
  * clicks, links and scripts do nothing), where an element is picked to Ask about or to Edit words of (`use-editing.ts`);
  * what is asked is collected in the box of the conversation the page came from (`chat-draft.ts`), with a numbered pin on
- * each element. It loads again by itself when its file changes (`usePageVersion`; in Edit, `useEditFollows`), so a
+ * each element. The bar's zoom draws the frame smaller or larger, in both (`use-frame-zoom.ts`). It loads again by itself when its file changes (`usePageVersion`; in Edit, `useEditFollows`), so a
  * change asked for in the chat is seen without a reload. Where it names its sources, Sources opens them in the one panel beside the page (under it on a
  * phone), and a calculation chosen there is outlined on the page itself. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an
  * id, so an edit names the element it changes.
@@ -32,6 +32,7 @@ import { useEditFollows } from "./use-edit-follows";
 import { useLetGoOutside } from "./use-let-go-outside";
 import { usePageTold } from "./use-page-told";
 import { useEditing } from "./use-editing";
+import { frameZoomStyle, useFrameZoom, zoomBoxStyle } from "./use-frame-zoom";
 import { usePageVersion } from "./use-page-version";
 import { usePreviewFrame } from "./use-preview-frame";
 import { useShares } from "./use-shares";
@@ -43,6 +44,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
   const toast = useToast();
   const writer = canWrite(me.data ?? null);
   const [phone, setPhone] = useState(false);
+  const zoom = useFrameZoom(at);
   const [error, setError] = useState<unknown>(null);
   /** A person's words a save refused: the frame shows the page as it is now, and these beside it. */
   const [lost, setLost] = useState<string[]>([]);
@@ -86,7 +88,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
   const [side, setSide] = useState<"sources" | "share" | null>(null);
   const toSide = (kind: "sources" | "share") => setSide(side === kind ? null : kind);
   const shares = useShares(agentId, path, version);
-  const chatFoot = useChatCovers({ frame: editing.frame, channel: editing.channel, started: editing.editable !== null, laid: `${chatShown} ${side}` });
+  const chatFoot = useChatCovers({ frame: editing.frame, channel: editing.channel, started: editing.editable !== null, laid: `${chatShown} ${side}`, level: zoom.level });
   // On a phone the chat's field lies over the window's foot: the frame ends above it, or a page's last lines could
   // not be scrolled out from under it. A panel beside the page leaves the foot as it is, and a sheet lies over both.
   const underFrame = chatShown === "minimized" ? chatFoot.height : 0;
@@ -98,7 +100,7 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
   const waits = working ? `${who} is still working on this page: Edit opens when it is done.` : undefined;
 
   const actions: BarActions = {
-    width: { phone, setPhone }, folder: isAdmin(me.data ?? null),
+    width: { phone, setPhone }, zoom, folder: isAdmin(me.data ?? null),
     // Drawn where the artifact names its sources, right or wrong: a page with none has no entry for them.
     ...(sources.present ? { sources: { count: sources.count, open: side === "sources", onPress: () => toSide("sources") } } : {}),
     // The page's live guest links are counted in the bar; whoever may only read sees them, and makes none.
@@ -130,20 +132,24 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")} {...(underFrame > 0 ? { style: { paddingBottom: underFrame } } : {})} data-frame-room={underFrame}>
           {ready && src ? (
-            <iframe
-              ref={editing.frame}
-              key={src}
-              src={src}
-              onLoad={editing.onLoad}
-              title={`Artifact ${title}`}
-              sandbox="allow-scripts"
-              // The frame holds no cookie or storage of the dashboard's, whatever origin the page is served from.
-              {...{ credentialless: "" }}
-              referrerPolicy="no-referrer"
-              data-artifact-frame={editing.channel ? "edit" : "view"}
-              data-version={version}
-              className={cn("h-full bg-white", phone ? "w-[390px] max-w-full rounded-xl border border-base-content/10" : "w-full")}
-            />
+            // The frame's box: the frame is laid out larger or smaller than it and drawn to fill it (`frameZoomStyle`).
+            <div className={cn("h-full overflow-hidden", phone ? "max-w-full rounded-xl border border-base-content/10" : "w-full")} style={zoomBoxStyle(zoom.level, phone)} data-zoom-box={zoom.level}>
+              <iframe
+                ref={editing.frame}
+                key={src}
+                src={src}
+                onLoad={editing.onLoad}
+                title={`Artifact ${title}`}
+                sandbox="allow-scripts"
+                // The frame holds no cookie or storage of the dashboard's, whatever origin the page is served from.
+                {...{ credentialless: "" }}
+                referrerPolicy="no-referrer"
+                data-artifact-frame={editing.channel ? "edit" : "view"}
+                data-version={version}
+                className="block bg-white"
+                style={frameZoomStyle(zoom.level)}
+              />
+            </div>
           ) : (
             <span className="loading loading-spinner loading-sm self-center" />
           )}

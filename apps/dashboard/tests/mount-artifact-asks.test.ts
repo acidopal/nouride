@@ -416,8 +416,10 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
   // happy-dom lays nothing out: the chat is as tall as given here, floating 300 and as its field 76, and the frame
   // ends where the window does, 844 down, or higher by what is under it: a panel, or the room left for the field.
   const covered = (posted: unknown[]) => (posted as { kind: string; bottom: number }[]).filter((message) => message.kind === "covered").map((message) => message.bottom);
-  async function walked(width: number, frameEnds = 844) {
+  async function walked(width: number, frameEnds = 844, level = 100) {
     dom.happyDOM.setViewport({ width, height: 844 });
+    // The level the page was last zoomed to, as this browser keeps it.
+    if (level !== 100) dom.localStorage.setItem("nouride-artifact-zoom", JSON.stringify({ "nouva/artifacts/pempek/index.html": level }));
     const element = (dom.window as unknown as { HTMLElement: { prototype: object }; HTMLIFrameElement: { prototype: { getBoundingClientRect: () => DOMRect } } });
     // happy-dom's own measure is put back after: deleting it left every later file's elements with no offsetHeight.
     const tallness = Object.getOwnPropertyDescriptor(element.HTMLElement.prototype, "offsetHeight");
@@ -433,12 +435,13 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
       return { left: 352, right: 928, width: 576, top, bottom: top + tall, height: tall, x: 352, y: top, toJSON: () => ({}) } as DOMRect;
     };
     element.HTMLIFrameElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const bottom = frameEnds - Number.parseFloat(this.parentElement?.style.paddingBottom || "0");
+      const bottom = frameEnds - Number.parseFloat(this.closest<HTMLElement>("[data-frame-room]")?.style.paddingBottom || "0");
       return { left: 0, right: width, width, top: 120, bottom, height: bottom - 120, x: 0, y: 120, toJSON: () => ({}) } as DOMRect;
     };
     answer(AT_REST);
     const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true, room: [] as string[], side: "", told: [] as unknown[] };
-    const room = () => `${frame()?.parentElement?.getAttribute("data-frame-room")} ${frame()?.parentElement?.style.paddingBottom || "none"}`;
+    const roomOf = () => frame()?.closest<HTMLElement>("[data-frame-room]");
+    const room = () => `${roomOf()?.getAttribute("data-frame-room")} ${roomOf()?.style.paddingBottom || "none"}`;
     const record = recordPosts(ANSWERS);
     try {
       await renderPage(FULL, async () => {
@@ -511,6 +514,23 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
     expect(seen.told).toContainEqual({ bottom: 72, left: 352, right: 928 });
     expect(seen.told.at(-1)).toEqual({ bottom: 0 });
     expect([...new Set([...seen.room, seen.side])]).toEqual(["0 none"]);
+  });
+
+  test("drawn at a zoom level the frame is told in its own pixels: at 50% the window's 300 are its 600", async () => {
+    // The script lays its bar by the frame's own height, which at 50% is twice what the window shows of it.
+    const seen = await walked(390, 844, 50);
+    expect(seen.floating.at(-1)).toBe(600);
+    expect(seen.closed.at(-1)).toBe(0);
+  });
+
+  test("at 50% a card's columns are twice as far in the frame", async () => {
+    const seen = await walked(1280, 844, 50);
+    expect(seen.told).toContainEqual({ bottom: 632, left: 704, right: 1856 });
+  });
+
+  test("at 200% the window's 300 are the frame's 150", async () => {
+    const seen = await walked(390, 844, 200);
+    expect(seen.floating.at(-1)).toBe(150);
   });
 });
 

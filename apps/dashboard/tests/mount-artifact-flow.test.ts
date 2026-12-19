@@ -167,7 +167,7 @@ describe("Open, beside the chat", () => {
       seen.folder = view()!.querySelector("[data-artifact-folder]")?.getAttribute("href") ?? "";
     });
     expect(seen.at).toBe("/chat/ses_1 artifact:nouva/artifacts/pempek/index.html");
-    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Share", "Open its folder: artifacts/pempek", "Reload the artifact", "Full screen", "Close"]);
+    expect(seen.bar).toEqual(["Preview", "Edit", "Desktop", "Phone", "Zoom out", "Zoom 100%", "Zoom in", "Share", "Open its folder: artifacts/pempek", "Reload the artifact", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
     // An admin's: the folder the page is in, in its agent's Workspace.
