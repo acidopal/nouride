@@ -81,7 +81,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             ...(toolNames.includes("attachment_read")
               ? [
                   "- Files sent with the current message are listed in it, and images may already be in front",
-                  `  of you as pictures. For anything sent earlier, \`${asCalled("attachment_read", toolNames)}\` lists what exists when it is`,
+                  `  of you as pictures. For anything sent earlier, \`${asCalled("attachment_read", ctx.tools)}\` lists what exists when it is`,
                   "  given no arguments, and opens one when given a ref. If you are asked about a photo, a screenshot",
                   "  or a log that was sent before, that is where to look first.",
                 ]

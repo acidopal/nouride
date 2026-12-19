@@ -72,7 +72,7 @@ export function renderWork(view: HarnessView): string[] {
   const loads = hands || toolNames.includes("exec");
   if (!loads) return [];
   // As the model is sent it: a helper named by a tool it cannot call by that name is a helper it never starts.
-  const helper = asCalled("delegate", toolNames);
+  const helper = asCalled("delegate", ctx.tools);
   const inBackground = [delegates && `\`${helper}\` (\`background: true\`) for yours`, asks && "`ask_agent` (`background: true`) for theirs"].filter(Boolean).join(", ");
   return [
     ...machineLine(view),

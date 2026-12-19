@@ -16,7 +16,7 @@ export function renderTiers({ ctx, toolNames }: HarnessView): string[] {
   const delegates = toolNames.includes("delegate");
   const asks = toolNames.includes("ask_agent");
   if (!tiers || (!delegates && !asks)) return [];
-  return tiersSaid(tiers, { delegates, asks }, asCalled("delegate", toolNames)).map((line) => `- ${line}`);
+  return tiersSaid(tiers, { delegates, asks }, asCalled("delegate", ctx.tools)).map((line) => `- ${line}`);
 }
 
 /**

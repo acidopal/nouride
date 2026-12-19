@@ -80,7 +80,7 @@ const LOOKUP_FAILED = "Not run: what this call needs looked up before it is aske
  */
 function unknownTool(name: string, toolset: TurnRequest["toolset"], lent: boolean): ToolResult {
   const names = toolset.definitions.map((definition) => definition.name);
-  const retired = retiredToolAnswer(name, names, lent ? false : toolset.compact);
+  const retired = retiredToolAnswer(name, toolset.definitions, lent ? false : toolset.compact);
   return { content: retired ?? `Unknown tool "${name}". Available: ${names.join(", ") || "none"}.`, isError: true };
 }
 
@@ -222,8 +222,8 @@ export class ToolCaller {
     const seen: CallRan = {};
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
-    const names = req.toolset.definitions.map((definition) => definition.name);
-    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, names, req.toolset.compact).name, ran.content, names, req.toolset.compact) };
+    const { definitions, compact } = req.toolset;
+    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, definitions, compact).name, ran.content, definitions, compact) };
     if (cutAt !== undefined && result.isError && arrivedEmpty(call)) return withCutNote(result, cutAt);
     // A project's own conventions, under the result of the first call that works in it (`project-notes.ts`).
     return this.deps.projects ? await this.deps.projects.noted(req, seen, result) : result;
@@ -243,7 +243,7 @@ export class ToolCaller {
     const { toolset, agent } = req;
     // The entry several tools are sent as (`tools/fold.ts`): its call is the call of the tool it names, and asked
     // with an action alone it answers with what that action takes. Here too, for a caller that did not unfold it.
-    call = unfoldCall(call, toolset.definitions.map((definition) => definition.name), toolset.compact);
+    call = unfoldCall(call, toolset.definitions, toolset.compact);
     const opened = openFolded(call, toolset.definitions, toolset.compact);
     if (opened) return opened;
     const tool = toolset.get(call.name);

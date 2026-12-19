@@ -35,7 +35,7 @@ const TOOLS = {
 function harnessFor(name: string): string {
   return renderTools({
     // A limit for background helpers, so `delegate`'s whole harness is there to compare with.
-    ctx: { harness: { maxToolIterations: 8, approvalAvailable: true, backgroundHelpers: 2 } },
+    ctx: { tools: [{ name }], harness: { maxToolIterations: 8, approvalAvailable: true, backgroundHelpers: 2 } },
     toolNames: [name],
     gated: [],
     free: [name],
@@ -84,7 +84,7 @@ describe("guidance lives in the harness, not in both places", () => {
 describe("the tools that take a list are named by what the agent holds", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,
@@ -116,7 +116,7 @@ describe("the tools that take a list are named by what the agent holds", () => {
 describe("web research is batched", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,
@@ -143,7 +143,7 @@ describe("web research is batched", () => {
 describe("several changes to one file", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,

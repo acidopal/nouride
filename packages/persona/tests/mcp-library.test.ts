@@ -74,6 +74,20 @@ describe("the library", () => {
     expect(() => parseMcpLibrary({ servers: [{ name: "a__b", transport: "stdio", command: "x" }] })).toThrow("agents/mcp.toml [[servers]] #1");
   });
 
+  test("`core` and `core_tools` say which tools of a server are sent whole, and are carried to the agent that uses it", () => {
+    const servers = parseMcpLibraryText('[[servers]]\nname = "fs"\ntransport = "stdio"\ncommand = "x"\ncore_tools = ["read_file", "read_file", "list_directory"]\n\n[[servers]]\nname = "docs"\ntransport = "stdio"\ncommand = "y"\ncore = true\n');
+    expect(servers).toMatchObject([{ name: "fs", coreTools: ["read_file", "list_directory"] }, { name: "docs", core: true }]);
+    expect(effectiveMcpServers("nouva", servers, { fs: { on: true }, docs: { on: true } })).toMatchObject([{ name: "fs", coreTools: ["read_file", "list_directory"] }, { name: "docs", core: true }]);
+  });
+
+  test("a `core` that is not true or false, a `core_tools` that is not a list of names, and both together are refused, said with where", () => {
+    const one = (extra: Record<string, unknown>) => () => parseMcpLibrary({ servers: [{ name: "fs", transport: "stdio", command: "x", ...extra }] });
+    expect(one({ core: "yes" })).toThrow("agents/mcp.toml [[servers]] #1 core must be true or false");
+    expect(one({ core_tools: "read_file" })).toThrow("core_tools must be a list of the server's tool names");
+    expect(one({ core: true, core_tools: ["a"] })).toThrow("core = true and core_tools are two answers");
+    expect(one({ core: false, core_tools: ["a"] })).not.toThrow();
+  });
+
   test("a library that does not load is read as empty and says why — one typo does not keep every agent from starting", async () => {
     writeFileSync(join(dir, "mcp.toml"), "[[servers]]\nname = 'x'\ntransport = 'stdio'\n");
     const broken = await readMcpLibrary(dir);

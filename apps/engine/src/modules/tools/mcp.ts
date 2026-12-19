@@ -589,6 +589,7 @@ export class McpManager {
       tools: discovered,
       approvalRequired,
       ...(config.parallelSafe === undefined ? {} : { parallelSafe: config.parallelSafe }),
+      ...(config.core === undefined && config.coreTools === undefined ? {} : { core: { ...(config.core === undefined ? {} : { all: config.core }), ...(config.coreTools ? { tools: config.coreTools } : {}) } }),
       ...(this.options.liveToolGrants ? { liveToolGrants: this.options.liveToolGrants } : {}),
       ...(this.options.logins ? { loginNeeded: (challenge: string | null) => this.options.logins!.refused(agentId, config.name, challenge) } : {}),
       images: () => this.images,
@@ -605,6 +606,15 @@ export class McpManager {
         agent_id: agentId,
         server: config.name,
         unknown,
+        hint: `nouride mcp tools ${config.name} --agent ${agentId} lists the ones it has`,
+      });
+    }
+    const notCore = unknownChosenTools(config.coreTools, discovered);
+    if (notCore.length > 0) {
+      log.warn("an MCP server's core_tools names tools it does not offer, so they are not sent whole", {
+        agent_id: agentId,
+        server: config.name,
+        unknown: notCore,
         hint: `nouride mcp tools ${config.name} --agent ${agentId} lists the ones it has`,
       });
     }

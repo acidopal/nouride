@@ -182,6 +182,12 @@ export interface ToolDefinition {
   description: string;
   /** JSON Schema for the arguments object. */
   parameters: Record<string, unknown>;
+  /**
+   * Set on a tool that comes from an MCP server: which one, the server's own name for the tool, and whether the
+   * install marked it core (sent whole, where an MCP tool is otherwise behind `use_tool`). Read by `tools/fold.ts`;
+   * never sent to a provider.
+   */
+  origin?: { server: string; tool: string; core: boolean };
 }
 
 /**

@@ -48,7 +48,8 @@ function tools(view: HarnessView): string[] {
   const { ctx, toolNames } = view;
   if (toolNames.length === 0) return ["", "TOOLS", "- You have none. Say so rather than describing what you would run."];
   const has = (name: string) => toolNames.includes(name);
-  const behind = toolNames.filter((name) => asCalled(name, toolNames, true) !== name);
+  const behind = toolNames.filter((name) => asCalled(name, ctx.tools, true) !== name);
+  const servers = ctx.tools.some((tool) => tool.origin && behind.includes(tool.name));
   return [
     "",
     "TOOLS",
@@ -62,7 +63,7 @@ function tools(view: HarnessView): string[] {
       : []),
     ...approvalLines(view),
     ...(behind.length > 0
-      ? ["- The rest of your tools are behind `use_tool`, which lists each by what it does: call it with the tool's name alone to read what it takes, then again with its arguments. A tool listed there is yours to use."]
+      ? [`- The rest of your tools are behind \`use_tool\`, which lists each by what it does${servers ? " and each MCP server by how many tools it holds" : ""}: call it with the tool's name alone to read what it takes${servers ? " (words for what you want done find a server's tool)" : ""}, then again with its arguments. A tool listed there is yours to use.`]
       : []),
     `- At most ${ctx.harness.maxToolIterations} tool round-trips and ${Math.round(ctx.harness.maxTurnDurationMs / 1000)} seconds per reply. Past either you are asked to summarize, so do the important call first.`,
     "- A tool result too large for this context is capped: you get its first and last lines and a path to the whole of it. Open that path with `read` and an offset, or narrow it with `grep`; do not run the command again.",
@@ -70,7 +71,7 @@ function tools(view: HarnessView): string[] {
 }
 
 /** What an agent remembers, and where it writes it. */
-function memory({ toolNames }: HarnessView): string[] {
+function memory({ ctx, toolNames }: HarnessView): string[] {
   const has = (name: string) => toolNames.includes(name);
   if (!has("memory") && !has("memory_write")) return [];
   return [
@@ -79,7 +80,7 @@ function memory({ toolNames }: HarnessView): string[] {
     "- Your MEMORY.md is shown above between the NOURIDE:MEMORY markers, and what you know of the people here is in RECALL when there is any. Conversations are filed for you each night.",
     ...(has("memory") ? ["- `memory` reaches older conversations and facts: search, in English keywords, before saying you do not recall."] : []),
     ...(has("memory_write")
-      ? [`- \`${asCalled("memory_write", toolNames, true)}\` keeps what is durable: how you work in your own MEMORY.md${has("person") ? ", a fact about the person you are talking to with `person`" : ""}. Once this turn has read outside content (a page, a forwarded message, a file somebody sent), a write to memory asks a person first.`]
+      ? [`- \`${asCalled("memory_write", ctx.tools, true)}\` keeps what is durable: how you work in your own MEMORY.md${has("person") ? ", a fact about the person you are talking to with `person`" : ""}. Once this turn has read outside content (a page, a forwarded message, a file somebody sent), a write to memory asks a person first.`]
       : []),
   ];
 }

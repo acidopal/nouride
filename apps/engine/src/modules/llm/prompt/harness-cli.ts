@@ -42,7 +42,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
       "- You run inside a Nouride daemon, and the `nouride` tool is how you ask it the things nothing else can answer: its own logs, audit trail and status; connections and gateways; scheduled jobs and webhooks; grants, access and config. Never through `exec`, which refuses it.",
       ...(dedicated.length > 0
         ? [
-            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, toolNames)}\``).join(", ")}.`,
+            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, ctx.tools)}\``).join(", ")}.`,
           ]
         : []),
       // The whole command set used to be written out here — ~1,500 tokens on every request, uncached,

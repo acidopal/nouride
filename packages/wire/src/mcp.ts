@@ -67,6 +67,10 @@ export interface McpLibraryServer {
   headers?: Record<string, string>;
   authHeader?: string;
   perAgent?: boolean;
+  /** `core`: every tool of the server is sent to a model whole, not behind `use_tool`. */
+  core?: boolean;
+  /** `core_tools`: these tools of the server, by its own names, are sent whole. */
+  coreTools?: string[];
   /** The library's own credential is stored — never the secret. */
   hasCredential: boolean;
   envSecrets: { name: string; set: boolean }[];

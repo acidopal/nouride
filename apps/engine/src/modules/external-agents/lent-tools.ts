@@ -317,7 +317,7 @@ export class LentTools {
       // The entry's call is the call of the tool it names, by what this CLI was listed: asked with the tool alone it
       // is answered with what that tool takes, and a tool that is not lent is no more reached through it than by name.
       const lent = this.definitions(session);
-      call = unfoldCall(call, lent.map((definition) => definition.name), "lent");
+      call = unfoldCall(call, lent, "lent");
       const opened = openFolded(call, lent, "lent");
       if (opened) return opened;
     }
@@ -325,7 +325,7 @@ export class LentTools {
     if (!lends(name)) {
       // A name a tool had before (a CLI's own memory of a session, a skill a person wrote) is answered with what does
       // its work now, as this CLI is listed it: "not lent" alone reads as a tool taken away, and the CLI stops there.
-      const listed = this.definitions(session).map((definition) => definition.name);
+      const listed = this.definitions(session);
       return { content: retiredToolAnswer(name, listed, running.folded ? "lent" : false) ?? `${name} is not one of the tools Nouride lends`, isError: true };
     }
     if (!AS_GIVEN.has(name)) call = { ...call, arguments: maskedArguments(call.arguments, this.known?.(session.agentId) ?? {}) };

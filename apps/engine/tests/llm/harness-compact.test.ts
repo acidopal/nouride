@@ -95,6 +95,17 @@ describe("the compact harness", () => {
     expect(compact({}, core)).not.toContain("behind `use_tool`");
   });
 
+  test("says an MCP server's tools are behind `use_tool` too, listed by server and found by words", () => {
+    const base = ctx({ compact: true });
+    const server = ["search", "fetch"].map((tool) => ({ name: `docs__${tool}`, description: "", parameters: {}, origin: { server: "docs", tool, core: false } }));
+    const said = renderHarness({ ...base, tools: [...base.tools, ...server] } as PromptContext);
+    expect(said).toContain("- The rest of your tools are behind `use_tool`, which lists each by what it does and each MCP server by how many tools it holds: call it with the tool's name alone to read what it takes (words for what you want done find a server's tool), then again with its arguments.");
+    // A server's tools that are the only ones behind it say nothing the entry does not: no entry, no line.
+    const core = ["read", "write", "exec", "memory"];
+    const alone = ctx({ compact: true }, core);
+    expect(renderHarness({ ...alone, tools: [...alone.tools, server[0]!] } as PromptContext)).not.toContain("behind `use_tool`");
+  });
+
   test("keeps the rules a reply is held to: never a result it did not get, a check before saying done, the working language, the stop at a choice", () => {
     const said = compact();
     expect(said).toContain("- Call them; never write out a result you did not get back.");

@@ -9,6 +9,10 @@
  *   and on a month of a live install (13,823 tool calls) they were called once.
  * - `use_tool`: the ones an agent needs least (`LESS_OFTEN`), by what a month of a live install called.
  *
+ * An MCP server's tools are behind `use_tool` too, without a line each: the entry names the server and how many tools it
+ * has there, and a tool is found by words (`fold-words.ts`) or called by its exact name. A server or a tool the install
+ * marked core in `agents/mcp.toml` is sent whole.
+ *
  * Only what the model is sent changes. The tools keep their names everywhere a name is read: a pack's `[tools]`, a
  * standing grant, an approval, the audit log, a turn's steps. The call is given its tool's name back before anything
  * runs (`unfoldCall`), and one made by the old name still runs. The list a provider is sent is the same on every
@@ -20,6 +24,7 @@
  */
 
 import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } from "@nouride/shared";
+import { foundByWords, type Behind } from "./fold-words.ts";
 
 /**
  * The tools sent behind `use_tool`, in the order the entry lists them.
@@ -104,15 +109,31 @@ const USE_TOOL: Entry = {
 
 const ENTRIES: readonly Entry[] = [SKILL, USE_TOOL];
 
+/** A tool the agent holds, as this file reads it: its name, and where it comes from when it is an MCP server's. */
+export type Held = Pick<ToolDefinition, "name" | "origin">;
+
+const nameOf = (held: readonly Held[]): string[] => held.map((tool) => tool.name);
+
+/**
+ * The MCP tools behind `use_tool`, with no line each: every one the agent holds, but those the install marked core
+ * (`McpServerConfig.core`, `coreTools`) on a window that fits them. On a small window every one, core or not: there
+ * the window beats the mark, as it beat the tools sent whole before. Not for a coding CLI's lent tools, which are
+ * Nouride's own.
+ */
+function mcpBehind(held: readonly Held[], compact: Folded): readonly Held[] {
+  if (compact === "lent") return [];
+  return held.filter((tool) => tool.origin && (compact === true || !tool.origin.core));
+}
+
 /**
  * The entries these tools are sent behind. On a small window, and lent to a coding CLI that sends every schema,
  * `use_tool` holds every tool that is not one of that case's core ones or a skill tool: the ones it always holds
  * first, in their order, then the rest as the agent holds them.
  */
-function entriesFor(names: readonly string[], compact: Folded): readonly Entry[] {
+function entriesFor(held: readonly Held[], compact: Folded): readonly Entry[] {
   if (!compact) return ENTRIES;
   const apart = new Set([...(compact === "lent" ? LENT_CORE : CORE), ...SKILL.members.map(([, tool]) => tool), SKILL.name, USE_TOOL.name]);
-  const rest = names.filter((name) => !apart.has(name));
+  const rest = nameOf(held.filter((tool) => compact === "lent" || !tool.origin)).filter((name) => !apart.has(name));
   const less: readonly string[] = LESS_OFTEN;
   const ordered = [...less.filter((name) => rest.includes(name)), ...rest.filter((name) => !less.includes(name))];
   return [SKILL, { ...USE_TOOL, members: ordered.map((name) => [name, name] as const) }];
@@ -124,16 +145,20 @@ const FOLD_FROM = 2;
 const heldOf = (entry: Entry, names: readonly string[]) => entry.members.filter(([, tool]) => names.includes(tool));
 
 /** Whether these tools are sent as this entry. Never onto the name of a tool the agent holds. */
-function folds(entry: Entry, names: readonly string[]): boolean {
-  return heldOf(entry, names).length >= FOLD_FROM && !names.includes(entry.name);
+function folds(entry: Entry, held: readonly Held[], compact: Folded): boolean {
+  const names = nameOf(held);
+  const mcp = entry.name === USE_TOOL.name ? mcpBehind(held, compact).length : 0;
+  return heldOf(entry, names).length + mcp >= FOLD_FROM && !names.includes(entry.name);
 }
 
 /** The entry a tool is sent behind in this toolset, with the value that names it there. */
-function entryOf(tool: string, names: readonly string[], compact: Folded = false): { entry: Entry; value: string } | undefined {
+function entryOf(tool: string, held: readonly Held[], compact: Folded = false): { entry: Entry; value: string } | undefined {
+  const names = nameOf(held);
   if (!names.includes(tool)) return undefined;
-  for (const entry of entriesFor(names, compact)) {
+  if (mcpBehind(held, compact).some((one) => one.name === tool)) return folds(USE_TOOL, held, compact) ? { entry: USE_TOOL, value: tool } : undefined;
+  for (const entry of entriesFor(held, compact)) {
     const value = entry.members.find(([, name]) => name === tool)?.[0];
-    if (value !== undefined && folds(entry, names)) return { entry, value };
+    if (value !== undefined && folds(entry, held, compact)) return { entry, value };
   }
   return undefined;
 }
@@ -142,8 +167,8 @@ function entryOf(tool: string, names: readonly string[], compact: Folded = false
  * How a tool is called as the model is sent it: its own name, or the entry and the value that names it where it is one
  * of the folded ones. For every sentence that tells a model which tool to reach for.
  */
-export function asCalled(name: string, names: readonly string[], compact: Folded = false): string {
-  const folded = entryOf(name, names, compact);
+export function asCalled(name: string, held: readonly Held[], compact: Folded = false): string {
+  const folded = entryOf(name, held, compact);
   return folded ? `${folded.entry.name}\` with ${folded.entry.key} \`${folded.value}` : name;
 }
 
@@ -152,13 +177,13 @@ export function asCalled(name: string, names: readonly string[], compact: Folded
  * wherever its name stands, between backticks or not (its own backticks go with it: the words that replace it carry
  * theirs); one of the rest only between backticks, since `session` and `persona` are also words.
  */
-function inWords(text: string, names: readonly string[], compact: Folded = false): string {
+function inWords(text: string, held: readonly Held[], compact: Folded = false): string {
   const skills = text.replace(/`skill_([a-z]+)`|\bskill_([a-z]+)\b/g, (whole, ticked?: string, bare?: string) => {
     const action = ticked ?? bare;
-    return entryOf(`skill_${action}`, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole;
+    return entryOf(`skill_${action}`, held, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole;
   });
   return skills.replace(/`([a-z_]+)`/g, (whole, name: string) => {
-    const folded = entryOf(name, names, compact);
+    const folded = entryOf(name, held, compact);
     return folded && folded.entry.name === USE_TOOL.name ? `\`${USE_TOOL.name}\` (${USE_TOOL.key} \`${name}\`)` : whole;
   });
 }
@@ -170,59 +195,87 @@ const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? te
  * model is sent it. Null for a name that was never retired, and where the agent does not hold the tool it became:
  * "use `nouride`" to an agent without it sends the call back by another wrong name.
  */
-export function retiredToolAnswer(name: string, names: readonly string[], compact: Folded = false): string | null {
+export function retiredToolAnswer(name: string, held: readonly Held[], compact: Folded = false): string | null {
   const retired = RETIRED_TOOLS[name];
-  if (!retired || !names.includes(retired.now)) return null;
-  return `\`${name}\` is ${inWords(retired.how, names, compact)} now. Nothing was done: make the call again that way.`;
+  if (!retired || !nameOf(held).includes(retired.now)) return null;
+  return `\`${name}\` is ${inWords(retired.how, held, compact)} now. Nothing was done: make the call again that way.`;
 }
 
 /**
  * What one of the folded tools answered, with the other folded tools named as the model can call them: "write one with
- * skill_write" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words.
+ * skill_write" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words, and
+ * so does what an MCP server answered.
  */
-export function inFoldedWords(tool: string, text: string, names: readonly string[], compact: Folded = false): string {
-  return entryOf(tool, names, compact) ? inWords(text, names, compact) : text;
+export function inFoldedWords(tool: string, text: string, held: readonly Held[], compact: Folded = false): string {
+  const folded = entryOf(tool, held, compact);
+  return folded?.entry.members.some(([, name]) => name === tool) ? inWords(text, held, compact) : text;
 }
+
+/** What the entry says of the MCP tools behind it: one line a server, never a line a tool. */
+function serverLines(mcp: readonly Held[]): string[] {
+  const counts = new Map<string, number>();
+  for (const { origin } of mcp) counts.set(origin!.server, (counts.get(origin!.server) ?? 0) + 1);
+  return [...counts].map(([server, count]) => `- ${server}: ${count} tool${count === 1 ? "" : "s"}, found by words`);
+}
+
+const FOUND_BY_WORDS = "A server's tools are found by words: call it with `tool` set to what you want done.";
 
 /** What a provider is sent for these tools: the same list, each group of folded tools as its one entry. */
 export function foldDefinitions(definitions: ToolDefinition[], compact: Folded = false): ToolDefinition[] {
-  const names = definitions.map((definition) => definition.name);
-  const folding = entriesFor(names, compact).filter((entry) => folds(entry, names));
-  if (folding.length === 0) return definitions;
+  const names = nameOf(definitions);
+  const folding = entriesFor(definitions, compact).filter((entry) => folds(entry, definitions, compact));
+  if (folding.length === 0) return definitions.some((definition) => definition.origin) ? definitions.map(plain) : definitions;
   const of = (tool: string) => definitions.find((definition) => definition.name === tool)!;
   const entries = folding.map((entry): ToolDefinition => {
     const held = heldOf(entry, names);
+    const mcp = entry.name === USE_TOOL.name ? mcpBehind(definitions, compact) : [];
+    const lines = held.map(([value, tool]) => `- ${value}: ${inWords(firstSentence(of(tool).description), definitions, compact)}`);
     return {
       name: entry.name,
-      description: [entry.intro, ...held.map(([value, tool]) => `- ${value}: ${inWords(firstSentence(of(tool).description), names, compact)}`)].join("\n"),
+      description: [mcp.length > 0 ? `${entry.intro} ${FOUND_BY_WORDS}` : entry.intro, ...lines, ...serverLines(mcp)].join("\n"),
       parameters: {
         type: "object",
         properties: {
-          [entry.key]: { type: "string", enum: held.map(([value]) => value) },
+          // Not an enum where a server's tools are behind the entry: that would list every one of them.
+          [entry.key]: mcp.length > 0 ? { type: "string", description: "A tool's name, or words for what you want done." } : { type: "string", enum: held.map(([value]) => value) },
           args: { type: "object", description: entry.args },
         },
         required: [entry.key],
       },
     };
   });
-  const behind = new Set(folding.flatMap((entry) => heldOf(entry, names).map(([, tool]) => tool)));
-  return [...definitions.filter((definition) => !behind.has(definition.name)), ...entries].sort((a, b) => a.name.localeCompare(b.name));
+  const behind = new Set(folding.flatMap((entry) => [...heldOf(entry, names).map(([, tool]) => tool), ...(entry.name === USE_TOOL.name ? mcpBehind(definitions, compact).map((tool) => tool.name) : [])]));
+  return [...definitions.filter((definition) => !behind.has(definition.name)).map(plain), ...entries].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A definition as a provider is sent it: without where it came from. */
+function plain(definition: ToolDefinition): ToolDefinition {
+  if (!definition.origin) return definition;
+  const { origin: _origin, ...rest } = definition;
+  return rest;
 }
 
 /** The entry this call names, where these tools are sent as it. */
-function entryCalled(call: ToolCall, names: readonly string[], compact: Folded = false): Entry | undefined {
-  return entriesFor(names, compact).find((entry) => entry.name === call.name && folds(entry, names));
+function entryCalled(call: ToolCall, held: readonly Held[], compact: Folded = false): Entry | undefined {
+  return entriesFor(held, compact).find((entry) => entry.name === call.name && folds(entry, held, compact));
+}
+
+/** The tool an entry's `key` names: one of its own, or an MCP tool behind it by its exact name. */
+function namedBy(entry: Entry, held: readonly Held[], which: unknown, compact: Folded): string | undefined {
+  const own = heldOf(entry, nameOf(held)).find(([value]) => value === which)?.[1];
+  if (own || entry.name !== USE_TOOL.name) return own;
+  return mcpBehind(held, compact).find((tool) => tool.name === which)?.name;
 }
 
 /**
  * The entry's call as the call of the tool it names, where it carries that tool's arguments: under `args`, or beside
  * the key as a model that skipped the nesting writes them. Any other call is handed back as it is.
  */
-export function unfoldCall(call: ToolCall, names: readonly string[], compact: Folded = false): ToolCall {
-  const entry = entryCalled(call, names, compact);
+export function unfoldCall(call: ToolCall, held: readonly Held[], compact: Folded = false): ToolCall {
+  const entry = entryCalled(call, held, compact);
   if (!entry) return call;
   const { [entry.key]: which, args, ...beside } = call.arguments;
-  const tool = heldOf(entry, names).find(([value]) => value === which)?.[1];
+  const tool = namedBy(entry, held, which, compact);
   if (!tool) return call;
   const nested = args !== null && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : undefined;
   if (!nested && Object.keys(beside).length === 0) return call;
@@ -230,32 +283,43 @@ export function unfoldCall(call: ToolCall, names: readonly string[], compact: Fo
 }
 
 /**
- * The entry called with the tool's name alone: that tool's description and arguments, as it states them. Null for any
+ * The entry called with the tool's name alone: that tool's description and arguments, as it states them. Called with
+ * `use_tool`'s `tool` as anything but the name of a tool behind it, words: the tools those words fit. Null for any
  * other call, which is some tool's to answer.
  */
 export function openFolded(call: ToolCall, definitions: ToolDefinition[], compact: Folded = false): ToolResult | null {
-  const names = definitions.map((definition) => definition.name);
-  const entry = entryCalled(call, names, compact);
+  const entry = entryCalled(call, definitions, compact);
   if (!entry) return null;
-  const held = heldOf(entry, names);
+  const held = heldOf(entry, nameOf(definitions));
+  const mcp = entry.name === USE_TOOL.name ? mcpBehind(definitions, compact) : [];
   const values = held.map(([value]) => value).join(", ");
   // Arguments that were not one JSON object: said as that, where "takes an action" would send the same call back.
   if (call.argumentsError) {
-    return { content: `The arguments of \`${entry.name}\` were not one JSON object (${call.argumentsError.reason}). Send \`${entry.key}\`, one of ${values}, and \`args\` as an object.`, isError: true };
+    return { content: `The arguments of \`${entry.name}\` were not one JSON object (${call.argumentsError.reason}). Send \`${entry.key}\`, ${mcp.length > 0 ? "a tool's name, or words for what you want done" : `one of ${values}`}, and \`args\` as an object.`, isError: true };
   }
-  const tool = held.find(([value]) => value === call.arguments[entry.key])?.[1];
+  const tool = namedBy(entry, definitions, call.arguments[entry.key], compact);
+  if (!tool && entry.name === USE_TOOL.name) {
+    const of = (name: string) => definitions.find((definition) => definition.name === name)!;
+    const behind: Behind[] = [
+      ...held.map(([, name]) => ({ name, description: of(name).description })),
+      ...mcp.map(({ name, origin }) => ({ name, description: of(name).description, server: origin!.server })),
+    ];
+    return foundByWords(entry.name, entry.key, call.arguments[entry.key], behind);
+  }
   if (!tool) {
     return { content: `\`${entry.name}\` takes ${entry.article} \`${entry.key}\`, one of: ${values}. Call it with the ${entry.key} alone to read what it takes.`, isError: true };
   }
   const definition = definitions.find((one) => one.name === tool)!;
+  // An MCP server's words are its own: no tool name in them is rewritten.
+  const say = (text: string) => (definition.origin ? text : inWords(text, definitions, compact));
   return {
     content: [
       `\`${entry.name}\` with ${entry.key} \`${String(call.arguments[entry.key])}\`. Nothing was done yet: call it again with \`args\`.`,
       "",
-      inWords(definition.description, names, compact),
+      say(definition.description),
       "",
       "`args`:",
-      inWords(JSON.stringify(definition.parameters), names, compact),
+      say(JSON.stringify(definition.parameters)),
     ].join("\n"),
     isError: false,
   };

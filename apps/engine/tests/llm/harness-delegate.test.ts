@@ -17,7 +17,7 @@ import { fakeAgent } from "../helpers.ts";
 
 function harness(toolNames: string[], backgroundHelpers?: number): string {
   return renderTools({
-    ctx: { harness: { maxToolIterations: 8, approvalAvailable: true, ...(backgroundHelpers === undefined ? {} : { backgroundHelpers }) } },
+    ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true, ...(backgroundHelpers === undefined ? {} : { backgroundHelpers }) } },
     toolNames,
     gated: [],
     free: toolNames,

@@ -146,7 +146,7 @@ describe("what a CLI is lent since 0.8.11", () => {
     // remembered `send_message` from an older session, or read it in a skill, was never told it is `send` now.
     const { lent, session, ran } = lentFor(BUILTIN_TOOLS);
     expect(lends("send_message")).toBe(false);
-    expect(await lent.call(session, "send_message", { to: "telegram:coder|814", text: "hi" })).toEqual({ content: retiredToolAnswer("send_message", ["send"])!, isError: true });
+    expect(await lent.call(session, "send_message", { to: "telegram:coder|814", text: "hi" })).toEqual({ content: retiredToolAnswer("send_message", [{ name: "send" }])!, isError: true });
     expect((await lent.call(session, "update", {})).content).toBe(
       '`update` is `nouride` with args ["update"] (it checks; ["update", "--start", "--then", "<what you check when you are back>"] takes it) now. Nothing was done: make the call again that way.',
     );

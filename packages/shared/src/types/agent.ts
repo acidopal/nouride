@@ -297,6 +297,13 @@ export interface McpServerConfig {
    */
   perAgent?: boolean;
   /**
+   * In the library (`core = true`): every tool of this server is sent to a model whole. Left out, an MCP server's tools
+   * are behind `use_tool` and found by words (`tools/fold.ts`).
+   */
+  core?: boolean;
+  /** In the library (`core_tools`): only these tools of the server, by its own names, are sent whole. */
+  coreTools?: string[];
+  /**
    * Which of the server's tools this agent gets, by the server's own names (0.7.21) — the `tools` list of the agent's
    * switch (`agents/<id>/mcp.toml`). Absent: every tool. A tool left out is not
    * sent to the model, and a call to it is refused. A server's whole tool list goes into every request the agent makes

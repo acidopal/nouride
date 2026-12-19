@@ -66,6 +66,8 @@ function serverOf(body: Body): McpServerEdit {
     ...(table(body.headerSecrets) ? { headerSecrets: table(body.headerSecrets)! } : {}),
     ...(typeof body.authHeader === "string" && body.authHeader ? { authHeader: body.authHeader } : {}),
     ...(typeof body.perAgent === "boolean" ? { perAgent: body.perAgent } : {}),
+    ...(typeof body.core === "boolean" ? { core: body.core } : {}),
+    ...(Array.isArray(body.coreTools) ? { coreTools: body.coreTools.map(String) } : {}),
   };
 }
 

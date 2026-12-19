@@ -10,6 +10,7 @@
 import { assertSecretName } from "@nouride/secrets";
 import { accessOf } from "./access.ts";
 import { headerSecretTable, headerTable, identityHeader, oneHeaderEach } from "./mcp-headers.ts";
+import { parseMcpCore } from "./mcp-core.ts";
 import { effortOf, tierEffortOf } from "./effort.ts";
 import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
@@ -639,6 +640,7 @@ export function parseMcpServers(value: unknown, where: string, block = "[[server
       ...(server.auth === undefined ? {} : { auth: oauthLogin(server, transport, at) }),
       ...(server.parallel_safe === undefined ? {} : { parallelSafe: parallelSafe(server.parallel_safe, at) }),
       ...(server.per_agent === undefined ? {} : { perAgent: perAgent(server.per_agent, at) }),
+      ...parseMcpCore(server, at),
       ...(server.tools === undefined ? {} : { tools: mcpToolList(server.tools, `${at} tools`) }),
     };
     oneHeaderEach(parsed, at);

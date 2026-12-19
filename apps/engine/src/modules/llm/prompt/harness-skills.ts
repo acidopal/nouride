@@ -242,9 +242,9 @@ export function renderSkillPolicy({ ctx }: HarnessView): string[] {
  */
 function hubLines(ctx: HarnessView["ctx"]): string[] {
   const has = (name: string) => ctx.tools?.some((tool) => tool.name === name) ?? false;
-  const names = ctx.tools?.map((tool) => tool.name) ?? [];
+  const held = ctx.tools ?? [];
   const how = has("skill_search")
-    ? `\`${asCalled("skill_search", names)}\`, then \`${asCalled("skill_install", names)}\` with the ref it gives`
+    ? `\`${asCalled("skill_search", held)}\`, then \`${asCalled("skill_install", held)}\` with the ref it gives`
     : has("nouride")
       ? "`nouride skills search <words>`, then `nouride skills install <ref>`"
       : null;

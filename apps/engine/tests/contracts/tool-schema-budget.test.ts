@@ -12,7 +12,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { ToolDefinition } from "@nouride/shared";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
+import { filesystemServer } from "../tools/mcp-folded-fixture.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
@@ -296,6 +298,13 @@ const TOTAL = 51_620;
  * here for about 3,000 fewer in the harness.
  */
 const SENT = 34_310;
+/**
+ * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
+ * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
+ * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
+ * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
+ */
+const SENT_WITH_MCP = 34_360;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
@@ -324,6 +333,22 @@ describe("tool schema budget", () => {
     expect(sent.map((definition) => definition.name)).toContain("session");
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
+  });
+});
+
+describe("what an MCP server's tools add to what is sent", () => {
+  const builtIn = [...tools.values()].map((tool) => tool.definition);
+  const characters = (definitions: ToolDefinition[]) => definitions.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
+
+  test(`every built-in tool and the 18 tools of one MCP server are sent in under ${SENT_WITH_MCP} characters`, () => {
+    const alone = characters(foldDefinitions(builtIn));
+    const whole = characters(foldDefinitions([...builtIn, ...filesystemServer(true)]));
+    const behind = characters(foldDefinitions([...builtIn, ...filesystemServer()]));
+    // Sent whole, as a server marked core is: the 18 add about 20,000 characters to the agent's own.
+    expect(whole - alone).toBeGreaterThan(19_000);
+    expect(behind).toBeLessThanOrEqual(SENT_WITH_MCP);
+    // Behind `use_tool` they add a line to its entry and nothing else.
+    expect(behind - alone).toBeLessThan(150);
   });
 });
 

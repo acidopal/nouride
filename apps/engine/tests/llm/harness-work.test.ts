@@ -17,6 +17,7 @@ const BOX: { words: string; missions: { atOnce: number; own: number }; system?: 
 function harness(toolNames: string[], opts: { missions?: boolean; background?: number; machine?: typeof BOX; helper?: boolean } = {}): string {
   return renderTools({
     ctx: {
+      tools: toolNames.map((name) => ({ name })),
       harness: {
         maxToolIterations: 8,
         approvalAvailable: true,

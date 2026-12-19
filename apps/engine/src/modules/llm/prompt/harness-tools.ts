@@ -265,7 +265,7 @@ export function renderTools(view: HarnessView): string[] {
     // the empty result as the command having failed rather than as it still asking.
     ...(toolNames.includes("session") && toolNames.includes("exec")
       ? [
-          `- A program that stops and asks (a password, an ssh host-key confirmation, a REPL, an installer with a prompt) needs \`${asCalled("session", toolNames)}\`, not \`exec\`. \`exec\` has no way to answer it, so it waits out the timeout and comes back with nothing. One command and one answer stays with \`exec\`.`,
+          `- A program that stops and asks (a password, an ssh host-key confirmation, a REPL, an installer with a prompt) needs \`${asCalled("session", ctx.tools)}\`, not \`exec\`. \`exec\` has no way to answer it, so it waits out the timeout and comes back with nothing. One command and one answer stays with \`exec\`.`,
         ]
       : []),
     ...(toolNames.some((name) => name === "work" || name === "mission" || name === "schedule") ? [`- ${DASHBOARD_LINKS}`] : []),

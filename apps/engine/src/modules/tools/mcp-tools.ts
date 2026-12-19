@@ -55,6 +55,8 @@ export interface BuildMcpToolsOptions {
   approvalRequired?: string[];
   /** The server's `parallel_safe`, as the pack wrote it. See `McpServerConfig.parallelSafe`. */
   parallelSafe?: boolean | string[];
+  /** The library's `core` and `core_tools` for this server: the tools sent to a model whole (`ToolDefinition.origin`). */
+  core?: { all?: boolean; tools?: string[] };
   liveToolGrants?: (agentId: string) => Set<string>;
   /** How a returned picture is shown, when the daemon shows them — read per call, see `McpManager.images`. */
   images?: () => ReadImages | undefined;
@@ -186,6 +188,7 @@ function buildOne(name: string, options: BuildMcpToolsOptions, remote: McpTool):
       // Passed through as the server declared it. Rewriting a schema we do not understand would
       // turn a working tool into one whose arguments the model cannot get right.
       parameters: remote.inputSchema ?? { type: "object", properties: {} },
+      origin: { server, tool: remote.name, core: options.core?.all === true || options.core?.tools?.includes(remote.name) === true },
     },
     requiresApproval: asks,
     parallelSafe: mcpParallelSafe(remote.name, options.parallelSafe, remote.annotations?.readOnlyHint),

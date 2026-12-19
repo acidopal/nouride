@@ -18,7 +18,7 @@ const RULES = [
 
 describe("the brief's scope", () => {
   test("is in the harness's delegation lines", () => {
-    const text = renderTools({ ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } }, toolNames: ["delegate"], gated: [], free: ["delegate"] } as never).join("\n");
+    const text = renderTools({ ctx: { tools: ["delegate"].map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } }, toolNames: ["delegate"], gated: [], free: ["delegate"] } as never).join("\n");
     for (const rule of RULES) expect(text).toContain(rule);
   });
 

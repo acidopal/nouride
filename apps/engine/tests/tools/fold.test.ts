@@ -68,12 +68,12 @@ describe("what a provider is sent", () => {
   test("a tool another server calls `skill` is left alone, and nothing is folded onto its name", () => {
     const taken = [...ALL, def("skill", "Somebody else's.")];
     expect(foldDefinitions(taken)).toBe(taken);
-    expect(unfoldCall(call("skill", { action: "write", args: { name: "x" } }), names(taken)).name).toBe("skill");
+    expect(unfoldCall(call("skill", { action: "write", args: { name: "x" } }), taken).name).toBe("skill");
   });
 });
 
 describe("the entry's call", () => {
-  const held = names(ALL);
+  const held = ALL;
 
   test("with its action's arguments, is that tool's call: the same id, the tool's name, the arguments alone", () => {
     expect(unfoldCall(call("skill", { action: "write", args: { name: "release-checklist", body: "Steps." } }), held)).toEqual({ id: "c1", name: "skill_write", arguments: { name: "release-checklist", body: "Steps." } });
@@ -100,7 +100,7 @@ describe("the entry's call", () => {
 
   test("where the tools are not folded, a call named `skill` is whatever it was", () => {
     const one = call("skill", { action: "search", args: {} });
-    expect(unfoldCall(one, ["read", "skill_search"])).toBe(one);
+    expect(unfoldCall(one, [READ, SEARCH])).toBe(one);
   });
 });
 
@@ -136,7 +136,7 @@ describe("the entry asked with an action alone", () => {
 });
 
 describe("a tool's name in a sentence a model reads", () => {
-  const held = names(ALL);
+  const held = ALL;
 
   test("a folded tool is named as the entry and its action, between the backticks a name sits in", () => {
     expect(`\`${asCalled("skill_write", held)}\``).toBe("`skill` with action `write`");
@@ -145,7 +145,7 @@ describe("a tool's name in a sentence a model reads", () => {
   test("any other tool, a skill tool the agent does not hold, and a skill tool sent as itself keep their names", () => {
     expect(asCalled("read", held)).toBe("read");
     expect(asCalled("skill_root", held)).toBe("skill_root");
-    expect(asCalled("skill_search", ["read", "skill_search"])).toBe("skill_search");
+    expect(asCalled("skill_search", [READ, SEARCH])).toBe("skill_search");
   });
 
   test("a folded tool's own answer names the others as the model can call them", () => {
@@ -157,7 +157,7 @@ describe("a tool's name in a sentence a model reads", () => {
   test("another tool's answer keeps its words: a file an agent reads is not rewritten on its way", () => {
     const file = 'enabled = ["skill_write", "skill_search"]';
     expect(inFoldedWords("read", file, held)).toBe(file);
-    expect(inFoldedWords("skill_search", file, ["read", "skill_search"])).toBe(file);
+    expect(inFoldedWords("skill_search", file, [READ, SEARCH])).toBe(file);
   });
 });
 
@@ -175,19 +175,19 @@ describe("a call by a name a tool no longer has", () => {
   const NOTES = def("notes", "Your work notes for this conversation.");
 
   test("is answered with the tool it is now, and that nothing was done", () => {
-    expect(retiredToolAnswer("task_plan", ["read", "notes"])).toBe("`task_plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
+    expect(retiredToolAnswer("task_plan", [READ, NOTES])).toBe("`task_plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
     // The name it had until the plan became the notes' own `steps`.
-    expect(retiredToolAnswer("plan", ["read", "notes"])).toBe("`plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
+    expect(retiredToolAnswer("plan", [READ, NOTES])).toBe("`plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
   });
 
   test("names that tool as this model is sent it, where it is behind an entry", () => {
     // On a small window `notes` is behind `use_tool`: "use `notes`" would name a tool the model was not sent.
-    const held = names([READ, NOTES, SEARCH_WEB, def("persona", "Propose a change.")]);
+    const held = [READ, NOTES, SEARCH_WEB, def("persona", "Propose a change.")];
     expect(retiredToolAnswer("task_plan", held, true)).toBe("`task_plan` is `use_tool` (tool `notes`) with `steps` now. Nothing was done: make the call again that way.");
   });
 
   test("one that became a command of `nouride` is answered with the arguments that run it", () => {
-    const held = ["read", "nouride"];
+    const held = [READ, def("nouride", "Run a command of the install.")];
     expect(retiredToolAnswer("update", held)).toBe(
       '`update` is `nouride` with args ["update"] (it checks; ["update", "--start", "--then", "<what you check when you are back>"] takes it) now. Nothing was done: make the call again that way.',
     );
@@ -196,28 +196,28 @@ describe("a call by a name a tool no longer has", () => {
       '`skill_toggle` is `nouride` with args ["skills", "--all"] (the list; ["skills", "on", "<skill>", "<your agent id>"], or "off", switches one) now. Nothing was done: make the call again that way.',
     );
     // An agent with no `nouride` has no way to run the command: nothing it could do is named.
-    for (const name of ["update", "mcp_search", "skill_toggle"]) expect(retiredToolAnswer(name, ["read", "notes"])).toBeNull();
+    for (const name of ["update", "mcp_search", "skill_toggle"]) expect(retiredToolAnswer(name, [READ, NOTES])).toBeNull();
   });
 
   test("names a skill tool behind its entry once, where the words already had it between backticks", () => {
     // "`skill_create` is ``skill` (action `write`)` now": the name was replaced inside its own backticks, on every
     // agent that holds the skill tools as one entry, which is every agent with more than one of them.
-    const held = names([READ, CREATE, SEARCH, INSTALL]);
+    const held = [READ, CREATE, SEARCH, INSTALL];
     expect(retiredToolAnswer("skill_create", held)).toBe("`skill_create` is `skill` (action `write`) now. Nothing was done: make the call again that way.");
     expect(retiredToolAnswer("skill_improve", held)).toBe("`skill_improve` is `skill` (action `write`) with `why` now. Nothing was done: make the call again that way.");
     // Held alone it is sent by its own name, and named so.
-    expect(retiredToolAnswer("skill_create", ["read", "skill_write"])).toBe("`skill_create` is `skill_write` now. Nothing was done: make the call again that way.");
+    expect(retiredToolAnswer("skill_create", [READ, CREATE])).toBe("`skill_create` is `skill_write` now. Nothing was done: make the call again that way.");
   });
 
   test("says nothing of a name that was never a tool's, nor where the agent does not hold what it became", () => {
-    expect(retiredToolAnswer("search_the_internet", ["read", "notes"])).toBeNull();
+    expect(retiredToolAnswer("search_the_internet", [READ, NOTES])).toBeNull();
     // Told to use a tool it lacks, a model calls that one by name and is refused again.
-    expect(retiredToolAnswer("task_plan", ["read"])).toBeNull();
+    expect(retiredToolAnswer("task_plan", [READ])).toBeNull();
   });
 });
 
 describe("the tools an agent needs less often, as one entry", () => {
-  const held = names(LESS);
+  const held = LESS;
 
   test("a provider is sent `use_tool` in their place, every other tool as it is; the skills keep an entry of their own", () => {
     expect(names(foldDefinitions(LESS))).toEqual(["read", "use_tool", "web_search"]);
@@ -226,7 +226,7 @@ describe("the tools an agent needs less often, as one entry", () => {
 
   test("`session` is not one of them: a program that asks is run with a tool the model is sent by its own name", () => {
     expect(names(foldDefinitions([...LESS, SESSION]))).toEqual(["read", "session", "use_tool", "web_search"]);
-    expect(asCalled("session", [...held, "session"])).toBe("session");
+    expect(asCalled("session", [...held, SESSION])).toBe("session");
   });
 
   test("the entry lists each by its own first sentence and takes a `tool` and its `args`", () => {
@@ -276,13 +276,13 @@ describe("the tools an agent needs less often, as one entry", () => {
       "`args`:",
       JSON.stringify(PERSONA.parameters),
     ]);
-    expect(openFolded(call("use_tool", { tool: "cron" }), LESS)).toEqual({ content: "`use_tool` takes a `tool`, one of: schedule, persona, secret_save. Call it with the tool alone to read what it takes.", isError: true });
+    expect(openFolded(call("use_tool", { tool: "cron" }), LESS)).toEqual({ content: "Nothing behind `use_tool` matches \"cron\". It holds the tools schedule, persona, secret_save. Call it again with other words, or with a name.", isError: true });
     expect(openFolded(call("use_tool", { tool: "persona" }), [READ, PERSONA])).toBeNull();
   });
 
   test("a sentence names one as the entry and the tool, and only between backticks: `persona` is also a word", () => {
     expect(`\`${asCalled("persona", held)}\``).toBe("`use_tool` with tool `persona`");
-    expect(asCalled("persona", ["read", "persona"])).toBe("persona");
+    expect(asCalled("persona", [READ, PERSONA])).toBe("persona");
     expect(inFoldedWords("secret_save", "Kept. A `persona` change is not needed for it: your persona stays as it is.", held)).toBe("Kept. A `use_tool` (tool `persona`) change is not needed for it: your persona stays as it is.");
     // A tool that is not behind an entry keeps its words, whatever they name.
     expect(inFoldedWords("read", "call `schedule` with `replaces`", held)).toBe("call `schedule` with `replaces`");
@@ -295,7 +295,7 @@ describe("on a small window: the tools worked with at every step whole, every ot
   const GITHUB = def("github__issue_create", "Open an issue. On the repository named.", { title: { type: "string" } });
   const EXEC = def("exec", "Run a command.", { command: { type: "string" } });
   const HELD = [READ, EXEC, SEARCH_WEB, MISSION, MEMORY_WRITE, GITHUB, SCHEDULE, SECRET, SESSION, CREATE, SEARCH];
-  const held = names(HELD);
+  const held = HELD;
 
   test("a provider is sent the core tools as they are and one entry for the rest; the skills keep theirs", () => {
     expect(names(foldDefinitions(HELD, true))).toEqual(["exec", "read", "skill", "use_tool", "web_search"]);
