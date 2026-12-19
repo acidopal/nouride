@@ -10,6 +10,7 @@ import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
 import { FOLDER_ASK, PAGE_OF_ANY_KIND, pageShown, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
+import { asCalled } from "@/modules/tools/fold.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
 
@@ -91,8 +92,8 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             ...(toolNames.includes("attachment_read")
               ? [
                   "- Files sent with the current message are listed in it, and images may already be in front",
-                  "  of you as pictures. For anything sent earlier, call `attachment_read` with no arguments to",
-                  "  see what exists and with a ref to open one. If you are asked about a photo, a screenshot",
+                  `  of you as pictures. For anything sent earlier, \`${asCalled("attachment_read", toolNames)}\` lists what exists when it is`,
+                  "  given no arguments, and opens one when given a ref. If you are asked about a photo, a screenshot",
                   "  or a log that was sent before, that is where to look first.",
                 ]
               : []),

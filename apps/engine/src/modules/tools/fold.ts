@@ -24,20 +24,20 @@ import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } fr
 /**
  * The tools sent behind `use_tool`, in the order the entry lists them.
  *
- * Chosen by what was called, not by guess: of 20,820 finished tool calls over a month of a live install, the coding
- * CLIs' own among them, `schedule` was 15, `secret_save` 5, `memory_analyze` 3,
- * and `agent_create`, `agent_configure` and `persona` none. Together they were about a quarter of the schemas every
- * request carried. Opening one costs a round trip the first time it is needed in a conversation, which is the
- * price: none of these is called in one conversation in a hundred.
+ * Chosen by what was called, not by guess. Of 20,820 finished tool calls over a month of a live install, the coding
+ * CLIs' own among them, `schedule` was 15, `secret_save` 5, `memory_analyze` 3, and `agent_create`, `agent_configure`
+ * and `persona` none. On a later month of the same install `delegate` was 26 calls, `attachment_read` 32 and
+ * `ask_choice` 5, and the three were about 3,750 characters of every request: a file that arrives is named in its
+ * message and `attachment_read` is for one sent earlier, a choice is offered a few times a month, and the harness
+ * line that names a helper names it as the model is sent it. Opening one costs a round trip the first time it is
+ * needed in a conversation, which is the price.
  *
- * Not here, though as rare: `delegate`, which was called zero times in 2,225 runs until the harness named it, and a
- * round trip more would send it back there; `attachment_read`, `ask_choice` and `person`,
- * which a person's own message leads to at once (a file sent earlier, a choice to offer, a name
- * given) and which are small. And not `mission` or `work`: a mission's own turn calls `mission` every time. Nor
- * `session`, 10 calls of that month: a model that does not reach for it runs the program with `exec`, which can
- * only wait out its timeout at the prompt, and no task of the prompt bench measures it behind the entry.
+ * Not here, though as rare: `person`, which a name given in a message leads to at once. Not `mission` or `work`: a
+ * mission's own turn calls `mission` every time. Nor `session`: a model that does not reach for it runs the program
+ * with `exec`, which can only wait out its timeout at the prompt, and a program that asks cannot wait for a tool to be
+ * opened first.
  */
-const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save"] as const;
+const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save", "delegate", "attachment_read", "ask_choice"] as const;
 
 /**
  * The tools sent whole on a small window: what an agent reads, writes, finds and runs with, and where it looks things

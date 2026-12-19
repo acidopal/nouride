@@ -184,7 +184,7 @@ describe("through the pipeline", () => {
     const sent = b.requests[0] as Sent;
     expect(sent.messages[0]!.content).toContain(WHOLE_LINE);
     expect(sent.messages[0]!.content).not.toContain(COMPACT_LINE);
-    expect(sent.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["delegate", "memory_write", "send", "notes"]));
+    expect(sent.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["exec", "memory_write", "send", "notes"]));
     const fit = await fitOf(b);
     expect(fit).toMatchObject({ usable: 160_000, refused: false });
     expect(fit).not.toHaveProperty("compact");

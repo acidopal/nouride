@@ -1427,7 +1427,8 @@ describe("hooks", () => {
     await h.pipeline.idle();
 
     const names = (h.requests[0]?.tools ?? []).map((t: any) => t.function?.name ?? t.name);
-    expect(names).toEqual(expect.arrayContaining(["memory", "memory_write", "memory_analyze"]));
+    // By name, and the one of the three an agent needs least behind the entry of such tools.
+    expect([...names, JSON.stringify(h.requests[0]?.tools).includes('"memory_analyze"')]).toEqual(expect.arrayContaining(["memory", "memory_write", "use_tool", true]));
     expect(names).not.toContain("memory_recent");
   });
 
