@@ -20,7 +20,9 @@ import {
   ConfigError,
   createLogger,
   NourideError,
+  type AgentLLMConfig,
   type GlobalConfig,
+  type LLMDefaultsSection,
   type LLMProvider,
   type LoadedAgent,
   type ProviderProfile,
@@ -72,6 +74,32 @@ export type AgentProfiles = Pick<ProviderRegistry, "get"> & Partial<Pick<Provide
 export function providersOf(providers: AgentProfiles, agent: Pick<LoadedAgent, "config">): Pick<ProviderRegistry, "get"> {
   if (!agent.config.external || agent.config.llm.provider) return providers;
   return { get: (name) => (name ? providers.get(name) : (providers.throughCli?.(agent) ?? noModel(agent))) };
+}
+
+/** What `[llm.defaults]` says that a side call reads. A test's config may say the provider alone. */
+export type InstallModels = Pick<LLMDefaultsSection, "provider"> & Partial<LLMDefaultsSection>;
+
+/**
+ * An agent as the side calls Nouride makes around it read it: a steering reply, an image read, a skill learned, the
+ * memory pass, a side question, a conversation's name. One a model answers is itself. One a coding CLI answers is
+ * read with the install's models (`[llm.defaults]`), as a pack that names no `[llm]` loads: its pack's own `[llm]`
+ * is the model that answered it before its CLI did, which no page shows where these calls are set, and one a gateway
+ * had stopped serving failed every one of them with nothing said. On an install that names no provider the calls go
+ * through its CLI, as they do for an agent that never had a model (`providersOf`). The pack's `[llm]` still answers
+ * a turn its CLI cannot, and runs the work it hands to a helper.
+ */
+export function forSideCalls<A extends Pick<LoadedAgent, "config">>(agent: A, install: InstallModels | undefined): A {
+  if (!agent.config.external) return agent;
+  const own = agent.config.llm;
+  const llm: AgentLLMConfig = {
+    provider: install?.provider ?? "",
+    model: install?.provider ? (install.model ?? "") : "",
+    maxTokens: install?.maxTokens ?? 0,
+    temperature: install?.temperature ?? own.temperature,
+    ...(install?.effort ? { effort: install.effort } : {}),
+    ...(install?.provider && install.fallbacks?.length ? { fallbacks: install.fallbacks } : {}),
+  };
+  return { ...agent, config: { ...agent.config, llm } };
 }
 
 /** An agent's own provider, as a turn of its is given it (`providersOf`). */

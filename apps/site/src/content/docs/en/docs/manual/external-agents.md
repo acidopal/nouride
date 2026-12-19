@@ -381,7 +381,12 @@ each agent is its own user, and *Ask when risky* elsewhere. A changed preset or 
 going at its next message.
 
 Below them, folded, is Nouride's own model for the agent, with its fallbacks: the one that answers a message the CLI
-cannot.
+cannot, and runs a mission's review and the helpers the agent starts. Nouride's side jobs for the agent are not on
+it: the nightly memory pass, the learning of skills, reading an image, the quick reply to a message sent while it
+works, `/btw` and a conversation's name run on the install's default model and its lighter and stronger ones, set on
+**Models**, and through the CLI where the install names none. Before 0.8.70 they ran on this folded model, which
+could still be the one that answered the agent before it moved to a coding CLI: one its provider had stopped serving
+failed every one of them, and nothing on the page said so.
 
 ```toml
 [external]
@@ -617,8 +622,10 @@ the one the agent's coding CLI runs, the one you picked for it.
   answers again once the CLI can: the CLI is its only model. [Several accounts](#when-an-account-reaches-its-limit)
   keep it answering past one plan's limit.
 
-**Models** says this where its list of providers is empty. A provider added there later is given to an agent under
-**Nouride's own model** on its **Brain** tab: that work then runs on it, and it answers when the CLI cannot.
+**Models** says this where its list of providers is empty. A provider added there later takes the side jobs (the
+memory pass, learning, the weekly review) once one of its models is the install's default on **Models**. Given to an
+agent under **Nouride's own model** on its **Brain** tab, it answers when the CLI cannot and runs the helpers the
+agent starts.
 
 **One subscription answers everyone.** The orchestrator takes every message that names no agent, a group's and a
 room's among them, so whoever you let reach it is answered from the plan of the one account its CLI is signed in with,

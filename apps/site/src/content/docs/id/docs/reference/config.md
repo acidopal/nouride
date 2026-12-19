@@ -336,7 +336,10 @@ Sebuah pack bisa menyebut pasangan miliknya sendiri di `[llm]`. Kalau gak, ia me
 jalan di `provider` instalasi (id model gak ada artinya di endpoint lain), dan selain itu semua tingkatnya ya
 `model`-nya. Agent di [coding CLI](/id/docs/manual/external-agents/) menyebut pasangannya di `[external]`, sebagai dua
 model dari CLI itu (0.8.52): yang ditanyakan agent lain kepadanya di sebuah tingkat jalan di model itu, dan kalau CLI
-itu satu-satunya modelnya, begitu juga helper-nya dan kunci helper di bawah. Gak ada isi `[llm]` atau `[llm.defaults]`
+itu satu-satunya modelnya, begitu juga helper-nya dan kunci helper di bawah. Kalau instalasi menyebut provider di
+`[llm.defaults]`, kunci helper di bawah (juga `/btw` dan nama percakapan) untuk agent seperti itu jalan di `model`,
+`small_model` dan `high_model` milik instalasi, gak pernah di `[llm]` pack-nya (0.8.70): yang itu menjawab giliran
+yang gak bisa dijawab CLI-nya dan menjalankan helper yang dia mulai. Gak ada isi `[llm]` atau `[llm.defaults]`
 yang pernah diberikan ke coding CLI sebagai model. Dashboard menampilkan ketiga tingkat sebuah agent di tab Brain-nya, dan milik instalasi beserta tingkat
 tiap helper di halaman Models, lewat tombol **Model tiers**.
 

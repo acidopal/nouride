@@ -22,9 +22,9 @@
  *   deny()     →  the row is deleted, transcript and all
  */
 
-import { createLogger, helperModel, type ChatMessage, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
+import { createLogger, helperModel, type ChatMessage, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
-import { providerOf, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
@@ -69,7 +69,7 @@ export interface ReflectionDeps {
   /** `[skills.learning]`, read on every turn: a mode changed on the dashboard applies to the next one. */
   config: SkillLearningSection;
   /** `[llm.defaults]`, for a `model` that names a tier (0.8.0). Absent, a tier is the agent's own — a test's. */
-  llmDefaults?: InstallTiers;
+  llmDefaults?: InstallModels;
   /** The pass's dials over `TUNING` — for a test; the daemon leaves them alone. */
   tuning?: Partial<Tuning>;
   drafts: DraftsPort;
@@ -384,8 +384,9 @@ export class ReflectionEngine {
     asked: { named?: SkillCandidate; said?: (why: string) => void } = {},
   ): Promise<SkillDraft | null> {
     const explicit = trigger.kind === "user_request";
-    const agent = this.deps.registry.get(turn.agentId);
-    if (!agent) return null;
+    const loaded = this.deps.registry.get(turn.agentId);
+    if (!loaded) return null;
+    const agent = forSideCalls(loaded, this.deps.llmDefaults);
 
     // After every check that costs nothing, before the calls that cost: the turn that crossed the cap has answered.
     const verdict = this.deps.spend?.();
@@ -424,8 +425,7 @@ export class ReflectionEngine {
     if (!explicit) this.cooldowns.missed(turn.sessionId);
 
     const { text: transcript, redactions } = buildTranscript(source);
-    const tiers = this.deps.llmDefaults ?? { provider: "" };
-    const model = helperModel(this.deps.config.model, tiersOf(agent.config), tiers) || agent.config.llm.model;
+    const model = helperModel(this.deps.config.model, tiersOf(agent.config), this.deps.llmDefaults ?? { provider: "" }) || agent.config.llm.model;
     /**
      * Deciding runs on the model that writes, and it was measured before it was left there.
      *

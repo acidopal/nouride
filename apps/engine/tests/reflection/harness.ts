@@ -55,6 +55,8 @@ export interface HarnessOptions {
   tuning?: Partial<Tuning>;
   /** The agent's own small model, where it has one. */
   smallModel?: string;
+  /** `[llm.defaults]`, where the install names a model. */
+  install?: { provider: string; model: string };
   /** Conversations as the session store would return them, by id. */
   conversations?: Record<string, ChatMessage[]>;
   /** Made to wait before each triage answer: a pass still in flight when the next thing happens. */
@@ -92,6 +94,7 @@ export function learning(options: HarnessOptions = {}) {
     },
   } as unknown as LLMProvider;
   const throughCli = { calls: 0 };
+  const profiles: string[] = [];
   const base = fakeAgent();
   const agent = fakeAgent({ config: { ...base.config, llm: { ...base.config.llm, ...(options.smallModel ? { smallModel: options.smallModel } : {}) } } });
   const config: SkillLearningSection = { mode: options.mode ?? "ask", model: options.model ?? "", notifyChat: options.notifier !== undefined };
@@ -109,11 +112,13 @@ export function learning(options: HarnessOptions = {}) {
     providers: {
       get: (name: string) => {
         if (!name) throw new Error('provider profile "" is not defined (known: test)');
+        profiles.push(name);
         return provider;
       },
       ...(options.throughCli ? { throughCli: () => ({ ...provider, chat: async (request: never) => ((throughCli.calls += 1), provider.chat(request)) }) } : {}),
     } as unknown as ProviderRegistry,
     agentsDir,
+    ...(options.install ? { llmDefaults: options.install } : {}),
     audit: { record: (entry: AuditEntry) => void audited.push(entry) } as unknown as AuditPort,
     ...(options.notifier ? { notifier: options.notifier } : {}),
     ...(options.cards ? { cards: options.cards } : {}),
@@ -123,6 +128,8 @@ export function learning(options: HarnessOptions = {}) {
     engine,
     /** How many calls went to the agent's coding CLI. */
     throughCli,
+    /** The provider profiles the pass asked for, in order. */
+    profiles,
     drafts,
     candidates,
     asked,

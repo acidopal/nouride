@@ -5,12 +5,12 @@
  * turn's state — no trigger, no cooldown, no conversation.
  */
 
-import { createLogger, helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
+import { createLogger, helperModel, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort, SkillRead } from "@/commons/audit.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
-import { providerOf, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { REVIEW_EVERY_DAYS, reviewLibrary, type ReviewReport } from "./curator.ts";
 import type { DraftsPort } from "./drafts.store.ts";
@@ -21,7 +21,7 @@ const log = createLogger("reflection.review");
 export interface LibraryReviewDeps {
   config: SkillLearningSection;
   /** `[llm.defaults]`, for a `model` that names a tier (0.8.0) — the engine's own, passed through. */
-  llmDefaults?: InstallTiers;
+  llmDefaults?: InstallModels;
   drafts: DraftsPort;
   registry: AgentRegistry;
   providers: ProviderRegistry;
@@ -84,8 +84,9 @@ export class LibraryReview {
 
   /** A metered provider for the review: the named agent's, or the first enabled one's. */
   private asker(agentId: string | undefined): { provider: LLMProvider; model: string; agentId: string } | null {
-    const agent = (agentId ? this.deps.registry.get(agentId) : undefined) ?? this.deps.registry.enabled()[0];
-    if (!agent) return null;
+    const loaded = (agentId ? this.deps.registry.get(agentId) : undefined) ?? this.deps.registry.enabled()[0];
+    if (!loaded) return null;
+    const agent = forSideCalls(loaded, this.deps.llmDefaults);
     try {
       const provider = metered(
         providerOf(this.deps.providers, agent),

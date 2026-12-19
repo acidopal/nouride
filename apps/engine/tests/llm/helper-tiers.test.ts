@@ -105,19 +105,21 @@ describe("skill learning with [skills.learning] model naming a tier", () => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  test("the weekly review asks the agent's model of it", async () => {
+  /** The weekly review run for one agent: the model and the provider profile each of its calls was asked of. */
+  async function reviewed(config: Record<string, unknown>): Promise<string[]> {
     const dir = mkdtempSync(join(tmpdir(), "nouride-tiers-review-"));
     dirs.push(dir);
     const db = openDatabase(join(dir, "nouride.db"));
     migrate(db);
     const asked: string[] = [];
-    const provider = {
-      async chat(request: { model: string }) {
-        asked.push(request.model);
-        return { text: JSON.stringify({ merge: [] }), toolCalls: [], stopReason: "stop" as const, usage: { inputTokens: 1, outputTokens: 1 } };
-      },
-    } as unknown as LLMProvider;
-    const agent = fakeAgent({ config: { ...fakeAgent().config, llm: { ...fakeAgent().config.llm, ...AGENT } } });
+    const provider = (profile: string) =>
+      ({
+        async chat(request: { model: string }) {
+          asked.push(`${profile}/${request.model}`);
+          return { text: JSON.stringify({ merge: [] }), toolCalls: [], stopReason: "stop" as const, usage: { inputTokens: 1, outputTokens: 1 } };
+        },
+      }) as unknown as LLMProvider;
+    const agent = fakeAgent({ config: { ...fakeAgent().config, ...config } });
     const agentsDir = join(dir, "agents");
     const engine = new ReflectionEngine({
       config: { mode: "ask", model: "high", notifyChat: false },
@@ -126,7 +128,7 @@ describe("skill learning with [skills.learning] model naming a tier", () => {
       toolMemory: new ToolMemory(db),
       reviews: new ReviewStore(db, () => Date.UTC(2026, 9, 23)),
       registry: { get: (id: string) => (id === agent.config.id ? agent : undefined), enabled: () => [agent], reloadAll: async () => {} } as unknown as AgentRegistry,
-      providers: { get: () => provider } as unknown as ProviderRegistry,
+      providers: { get: provider } as unknown as ProviderRegistry,
       agentsDir,
       now: () => Date.UTC(2026, 9, 23),
     });
@@ -134,8 +136,17 @@ describe("skill learning with [skills.learning] model naming a tier", () => {
       await writeNewSkill(agentsDir, { name, description: `Use when ${name} is needed.`, body: "1. Check the service.", author: "nouva", created: "2026-10-20" });
     }
     await engine.library.run();
-    expect(asked.length).toBeGreaterThan(0);
-    expect(new Set(asked)).toEqual(new Set(["own-high"]));
     db.close();
+    expect(asked.length).toBeGreaterThan(0);
+    return [...new Set(asked)];
+  }
+
+  test("the weekly review asks the agent's model of it", async () => {
+    expect(await reviewed({ llm: { ...fakeAgent().config.llm, ...AGENT } })).toEqual(["main/own-high"]);
+  });
+
+  // The `[llm]` its pack kept from when a model answered it is not a model of Nouride's side calls (`forSideCalls`).
+  test("for an agent a coding CLI answers, the install's model of it on the install's provider: never its pack's own", async () => {
+    expect(await reviewed({ llm: { ...fakeAgent().config.llm, provider: "old", model: "left-over", highModel: "left-high" }, external: { cli: "claude-code" } })).toEqual(["main/m-high"]);
   });
 });

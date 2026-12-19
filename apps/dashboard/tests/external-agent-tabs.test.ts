@@ -72,7 +72,9 @@ describe("an external agent's tabs", () => {
     const text = await mount(true);
     expect(text).toContain("codex answers Coder");
     // What the folded model is for, and whether a fallback answers when the CLI's account runs out: the agent's own model does.
-    expect(text).toContain("It runs Nouride's own work around codex (a mission's review, the memory pass, helpers it hands work to), and answers a turn codex cannot, signed out or at its account's limit, saying so.");
+    expect(text).toContain("It answers a turn codex cannot, signed out or at its account's limit, saying so, and runs a mission's review and the helpers");
+    // Where its side jobs run is said beside it: they are not this model's.
+    expect(text).toContain("the memory pass, learning a skill, reading an image, the quick reply while it works and a side question run on the default model");
   });
 
   test("for any other agent, says nothing of a CLI", async () => {

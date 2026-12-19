@@ -34,16 +34,19 @@ describe("a message for a coding CLI's running prompt", () => {
     // The CLI's prompt says "Working." and waits for a steer, which it answers as "Steered: <what it was handed>".
     const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "steer", FAKE_STEER: "injected", FAKE_STEER_WAIT_MS: "8000" }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md" };
     const gateway = new FakeGateway();
+    const models: string[] = [];
     const bench = await pipelineBench({
       gateway,
-      agentToml: '[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\n',
+      // Its pack still names the model that answered it before its CLI did: the line is never asked of that one.
+      agentToml: '[llm]\nprovider = "test"\nmodel = "left-over"\nsmall_model = "left-small"\n\n[external]\ncli = "fake"\n',
       // The CLI answers the turn; the model is asked only for the line. However quick, it is written after a CLI with no
       // tool call open would have taken the message: that took it in the same tick it came.
       fetch: () =>
-        (async () =>
+        (async (_url: string | URL | Request, init?: RequestInit) =>
+          (models.push((JSON.parse(String(init?.body ?? "{}")) as { model?: string }).model ?? ""),
           new Response(JSON.stringify({ choices: [{ message: { content: LINE }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 9 } }), {
             headers: { "content-type": "application/json" },
-          })) as unknown as typeof fetch,
+          }))) as unknown as typeof fetch,
       configure: (config) => {
         config.queue.steerReply = true;
       },
@@ -65,6 +68,8 @@ describe("a message for a coding CLI's running prompt", () => {
     // "Got it" at once, then the agent's own line over it.
     expect(gateway.posted).toContain(STEER_ACK);
     expect(gateway.edits.map((edit) => edit.text)).toContain(`↪ ${LINE}`);
+    // Asked of the install's model (the bench's default), whatever the pack's `[llm]` kept.
+    expect(models).toEqual(["test-model"]);
     // Handed to the CLI after the line was said: with it, and with the rule for a question — in the one running prompt.
     const answer = gateway.sent.map((message) => message.text).join("\n");
     expect(answer).toContain("Steered: [Gading sent this while you were working.");

@@ -26,15 +26,32 @@ describe("the learning pass, for an agent on a coding CLI with no model of Nouri
     expect(warned).toEqual([]);
   });
 
-  test("an agent that has a model is asked of that model, on a coding CLI or not: never the CLI", async () => {
-    for (const external of [undefined, { cli: "claude-code" }]) {
-      const h = learning({ throughCli: true });
-      if (external) Object.assign(h.agent.config, { external });
-      await h.engine.observe(recovered("s1"));
-      await h.engine.observe(recovered("s2"));
-      expect(h.asked.length).toBeGreaterThan(0);
-      expect(h.throughCli.calls).toBe(0);
-    }
+  test("an agent a model answers is asked of that model: never a CLI", async () => {
+    const h = learning({ throughCli: true });
+    await h.engine.observe(recovered("s1"));
+    await h.engine.observe(recovered("s2"));
+    expect(h.asked.length).toBeGreaterThan(0);
+    expect(h.throughCli.calls).toBe(0);
+  });
+
+  test("one on a coding CLI whose pack still names a model is asked of the install's model, on the install's provider: never the one its pack kept", async () => {
+    const h = learning({ throughCli: true, install: { provider: "main", model: "m-default" } });
+    Object.assign(h.agent.config, { external: { cli: "claude-code" }, llm: { ...h.agent.config.llm, provider: "old", model: "left-over", smallModel: "left-small" } });
+    await h.engine.observe(recovered("s1"));
+    await h.engine.observe(recovered("s2"));
+    expect(h.asked.length).toBeGreaterThan(0);
+    expect(h.throughCli.calls).toBe(0);
+    expect([...new Set(h.profiles)]).toEqual(["main"]);
+    expect([...new Set(h.asked.map((one) => one.model))]).toEqual(["m-default"]);
+  });
+
+  test("and on an install that names no model, of its CLI: its pack's `[llm]` is not a model of these calls", async () => {
+    const h = learning({ throughCli: true });
+    Object.assign(h.agent.config, { external: { cli: "claude-code" }, llm: { ...h.agent.config.llm, provider: "old", model: "left-over" } });
+    await h.engine.observe(recovered("s1"));
+    await h.engine.observe(recovered("s2"));
+    expect(h.asked.length).toBeGreaterThan(0);
+    expect(h.throughCli.calls).toBe(h.asked.length);
   });
 
   test("an agent on a model that names no profile is a mistake, as before: nothing is asked of anything", async () => {

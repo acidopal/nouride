@@ -11,13 +11,13 @@
  * shape, and the reason `ChatMessage.content` can stay a plain string.
  */
 
-import { createLogger, helperModel, looksLikeHtml, sniffImageMime, type InstallTiers, type MediaSection, tiersOf } from "@nouride/shared";
+import { createLogger, helperModel, looksLikeHtml, sniffImageMime, type MediaSection, tiersOf } from "@nouride/shared";
 import { describeImage, isSupportedImageType } from "@nouride/llm";
 import type { AgentRegistry } from "@nouride/persona";
 import { toBase64 } from "@/modules/llm/images.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
-import type { ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
 
 const log = createLogger("attachments.vision");
 
@@ -29,7 +29,7 @@ const log = createLogger("attachments.vision");
  */
 export interface VisionDeps {
   /** `llm.defaults`, for an `image_model` that names a tier — absent, a tier is the agent's own (a test's config). */
-  config: { media: MediaSection; llm?: { defaults: InstallTiers } };
+  config: { media: MediaSection; llm?: { defaults: InstallModels } };
   registry: AgentRegistry;
   providers: ProviderRegistry;
   /** Where each look is metered, `purpose: "vision"` — up to 8,192 tokens of description, metered by nobody before. */
@@ -109,8 +109,9 @@ export async function readImage(
   const refusal = visionRefusal(deps, { mimeType, size: input.size ?? input.bytes.byteLength });
   if (refusal) return { error: refusal };
 
-  const agent = deps.registry.get(input.agentId);
-  if (!agent) return { error: "this agent is no longer loaded" };
+  const loaded = deps.registry.get(input.agentId);
+  if (!loaded) return { error: "this agent is no longer loaded" };
+  const agent = forSideCalls(loaded, deps.config.llm?.defaults);
 
   // Empty `image_model` means the agent's own model, which is the point of the default: a multimodal
   // conversation model reads images with no configuration at all, and an operator who wants a cheaper

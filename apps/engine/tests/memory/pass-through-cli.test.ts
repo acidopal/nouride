@@ -13,7 +13,7 @@ import { GADING_DM, at, household } from "./fixture.ts";
 
 const FILED = JSON.stringify({ summary: "Said hello.", tags: [], importance: 2 });
 
-async function night(options: { agent: Record<string, unknown>; cli?: (text: string) => Promise<string>; passProvider?: string; passModel?: string; tokens?: number | null }) {
+async function night(options: { agent: Record<string, unknown>; cli?: (text: string) => Promise<string>; passProvider?: string; passModel?: string; tokens?: number | null; install?: { provider: string; model: string; smallModel?: string } }) {
   const h = await household();
   const asked = { cli: [] as string[], provider: [] as string[], models: [] as (string | undefined)[] };
   const warned: string[] = [];
@@ -22,6 +22,7 @@ async function night(options: { agent: Record<string, unknown>; cli?: (text: str
   });
   try {
     const config = { ...structuredClone(DEFAULT_CONFIG), memory: { ...h.config.memory, passProvider: options.passProvider ?? "", passModel: options.passModel ?? (options.passProvider ? "m-pass" : "") }, daemon: h.config.daemon };
+    if (options.install) config.llm.defaults = { ...config.llm.defaults, ...options.install };
     h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
     const pass = startMemoryPass({
       config,
@@ -30,7 +31,7 @@ async function night(options: { agent: Record<string, unknown>; cli?: (text: str
         get: (profile: string) => {
           asked.provider.push(profile);
           if (!profile) throw new Error('provider profile "" is not defined (known: )');
-          return { chat: async ({ model }: { model: string }) => ({ text: FILED, model, usage: { inputTokens: 1, outputTokens: 1 } }) } as never;
+          return { chat: async ({ model }: { model: string }) => (asked.models.push(model), { text: FILED, model, usage: { inputTokens: 1, outputTokens: 1 } }) } as never;
         },
       },
       memory: h.memory,
@@ -87,9 +88,24 @@ describe("the nightly pass for an agent with no model of Nouride's", () => {
     expect((await night({ agent: ON_CLI, cli: async () => "" })).report).toEqual({ filed: 0, failed: 1 });
   });
 
-  test("an agent on a CLI that has a model, or an install that names one for the pass, is filed by that model: the plan is not spent where a key pays", async () => {
-    const own = await night({ agent: { external: { cli: "claude-code" }, llm: { provider: "main", model: "m-default" } }, cli: async () => FILED });
-    expect([own.report, own.asked.cli, own.asked.provider]).toEqual([{ filed: 1, failed: 0 }, [], ["main"]]);
+  // The model its pack kept from when a model answered it, which no page shows as the pass's.
+  const LEFT_OVER = { external: { cli: "claude-code" }, llm: { provider: "old", model: "left-over", smallModel: "left-small" } };
+
+  test("on an install that names a model, an agent on a CLI is filed by the install's, whatever its pack's `[llm]` still names: the plan is not spent where a key pays", async () => {
+    const install = { provider: "main", model: "m-default", smallModel: "m-small" };
+    const own = await night({ agent: LEFT_OVER, cli: async () => FILED, install });
+    expect([own.report, own.asked.cli, own.asked.provider, own.asked.models]).toEqual([{ filed: 1, failed: 0 }, [], ["main"], ["m-default"]]);
+    // The tier `pass_model` names is the install's, not the pack's own lighter model.
+    const tiered = await night({ agent: LEFT_OVER, cli: async () => FILED, install, passModel: "small" });
+    expect([tiered.asked.provider[0], tiered.asked.models]).toEqual(["main", ["m-small"]]);
+  });
+
+  test("with no model named by the install, its pack's `[llm]` is not the pass's either: its CLI files it", async () => {
+    const own = await night({ agent: LEFT_OVER, cli: async () => FILED });
+    expect([own.report, own.asked.cli.length, own.asked.provider]).toEqual([{ filed: 1, failed: 0 }, 1, []]);
+  });
+
+  test("an install that names a provider for the pass is filed by that one, and an agent a model answers is never handed to a CLI", async () => {
     const named = await night({ agent: ON_CLI, cli: async () => FILED, passProvider: "helper" });
     expect([named.report, named.asked.cli, named.asked.provider[0]]).toEqual([{ filed: 1, failed: 0 }, [], "helper"]);
     // And an agent a model answers, with no provider, is not handed to a CLI it does not have.

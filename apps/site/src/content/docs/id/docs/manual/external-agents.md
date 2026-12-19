@@ -400,7 +400,12 @@ preset dapat *Free in its folder* kalau tiap agent punya user sendiri, dan *Ask 
 model yang diubah berlaku di percakapan yang sedang jalan mulai pesan berikutnya.
 
 Di bawahnya, terlipat, ada model Nouride sendiri untuk agent itu, beserta fallback-nya: model yang menjawab pesan yang
-gak bisa dijawab CLI.
+gak bisa dijawab CLI, dan yang menjalankan review sebuah misi serta helper yang dimulai agent itu. Kerja sampingan
+Nouride untuk agent itu gak jalan di sana: proses memori malam, belajar skill, membaca gambar, balasan cepat untuk
+pesan yang dikirim saat dia bekerja, `/btw`, dan nama percakapan jalan di model default install beserta model ringan
+dan kuatnya, yang diatur di **Models**, dan lewat CLI-nya kalau install gak menyebut satu pun. Sebelum 0.8.70
+semuanya jalan di model terlipat ini, yang bisa saja masih model yang menjawab agent itu sebelum dia pindah ke coding
+CLI: kalau provider-nya sudah gak melayani model itu, semuanya gagal, dan halaman ini gak bilang apa-apa.
 
 ```toml
 [external]
@@ -650,8 +655,9 @@ adalah model yang dijalankan coding CLI agent itu, yang kamu pilih untuknya.
   [Beberapa akun](#kalau-sebuah-akun-kena-limit) membuatnya tetap menjawab setelah limit satu paket.
 
 Halaman **Models** bilang begitu saat daftar provider-nya kosong. Provider yang ditambahkan di sana belakangan
-diberikan ke agent lewat **Nouride's own model** di tab **Brain**-nya: pekerjaan itu lalu jalan di sana, dan ia yang
-menjawab saat CLI-nya gak bisa.
+mengambil kerja sampingan itu (proses memori, belajar skill, review mingguan) begitu salah satu modelnya jadi default
+install di **Models**. Kalau diberikan ke agent lewat **Nouride's own model** di tab **Brain**-nya, ia menjawab saat
+CLI-nya gak bisa dan menjalankan helper yang dimulai agent itu.
 
 **Satu langganan menjawab semua orang.** Orchestrator mengambil setiap pesan yang gak menyebut agent, termasuk dari
 grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket satu akun tempat CLI-nya login, dan

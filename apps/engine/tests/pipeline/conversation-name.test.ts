@@ -108,6 +108,21 @@ describe("an agent a coding CLI answers, with no model provider", () => {
     expect(asked.map((params) => params.model)).toEqual(["haiku"]);
   });
 
+  // Its pack kept the model that answered it before its CLI did. Nothing is set for it anywhere a person looks, and
+  // one its gateway stopped serving left every new conversation unnamed with a line in the log.
+  test("on an install that names a model, the name is asked of the install's small model: never of the `[llm]` its pack kept", async () => {
+    bench = await pipelineBench({
+      config: { providers: { test: { kind: "openai", base_url: "https://fake.test/v1", api_key: "testkey" } }, llm: { defaults: { provider: "test", model: "test-model", small_model: "test-small" } } },
+      agents: [{ id: "nouva", configToml: '[llm]\nprovider = "test"\nmodel = "left-over"\nsmall_model = "left-small"\n\n[external]\ncli = "claude-code"\n' }],
+      names: [{ text: "Disk di box" }],
+      deps: { externalAgents: cli },
+    });
+    bench.pipeline.attach();
+    await said(bench, "m1", "cek disk dong");
+    await eventually(() => named(bench!) === "Disk di box", 4_000, "the name");
+    expect(bench.namings.map((naming) => naming.model)).toEqual(["test-small"]);
+  });
+
   /** A CLI that never answers the name and never reads the signal it was handed, as a stuck one does. */
   function stuck(b: Bench, asked: ChatParams[]) {
     b.providers.throughCli = () => ({ kind: "cli", chat: (params: ChatParams) => (asked.push(params), new Promise<ChatResponse>(() => {})) }) as unknown as LLMProvider;

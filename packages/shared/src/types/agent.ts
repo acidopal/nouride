@@ -466,8 +466,9 @@ export interface ExternalAgentConfig {
 export interface AgentConfig {
   /**
    * `[external]` — a coding CLI answers this agent's turns, not a model through Nouride's profiles (0.8.1). The one fact
-   * every place that runs a turn reads; nothing names a CLI. `llm` stays: it is the model of the work Nouride does for
-   * the agent around its CLI — a mission's reviewer, the memory pass.
+   * every place that runs a turn reads; nothing names a CLI. `llm` stays: it is the model that answers a turn its CLI
+   * cannot, and of the helpers it starts (a mission's reviewer among them). Nouride's side calls around it (the memory
+   * pass, a steering reply) read the install's models, not this one (`forSideCalls`).
    */
   external?: ExternalAgentConfig;
   /** Its cat in Nouride Office, part by part (0.8.1): what `[look]` picks; the rest comes from its id. */

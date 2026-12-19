@@ -35,7 +35,7 @@ import { composeContent } from "./messages.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
 import type { TurnContext } from "./turn-context.ts";
-import { providerOf } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf } from "@/modules/llm/providers.ts";
 
 const log = createLogger("pipeline.side-question");
 
@@ -150,7 +150,8 @@ export class SideQuestions {
   }
 
   /** The reply to `/btw <question>` from this envelope's sender, for this agent: the marked answer, or why there is none. */
-  async ask(agent: LoadedAgent, envelope: MessageEnvelope, question: string): Promise<string> {
+  async ask(asked: LoadedAgent, envelope: MessageEnvelope, question: string): Promise<string> {
+    const agent = forSideCalls(asked, this.ctx.deps.config.llm.defaults);
     // Before anything is answered or refused: a file sent with `/btw` is not the conversation's, whatever comes of it.
     this.sent.unlist(envelope);
     if (!question.trim()) return SIDE_SAYS.usage;

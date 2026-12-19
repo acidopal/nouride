@@ -17,7 +17,7 @@
 import { createLogger, isOpenAgent, tierModel, tiersOf, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
-import { providersOf } from "@/modules/llm/providers.ts";
+import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -61,7 +61,8 @@ export async function nameConversation(
   ctx: Pick<TurnContext, "deps">,
   at: { agent: LoadedAgent; sessionId: string; turnId?: string; asked: string; answer: string; signal: AbortSignal },
 ): Promise<void> {
-  const { agent, sessionId } = at;
+  const { sessionId } = at;
+  const agent = forSideCalls(at.agent, ctx.deps.config.llm.defaults);
   const signal = AbortSignal.any([at.signal, AbortSignal.timeout(NAMING_MS)]);
   // The conversation as its answer left it: one `/new` starts while the name is asked for is another, and keeps none.
   const startedAt = ctx.deps.sessions.find(sessionId)?.startedAt;

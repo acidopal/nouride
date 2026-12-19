@@ -3,11 +3,11 @@
  * Out of `index.ts`: it is asked for by a person measuring, never by a turn.
  */
 
-import { helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
+import { helperModel, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import { redact } from "@nouride/secrets";
 import { meter, metered } from "@/modules/llm/metered.ts";
-import { providerOf, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { DraftsPort } from "./drafts.store.ts";
 import { refusalOf } from "./gates.ts";
@@ -17,7 +17,7 @@ import { synthesizeSkill } from "./synthesis.ts";
 
 export interface TryDeps {
   config: SkillLearningSection;
-  llmDefaults?: InstallTiers;
+  llmDefaults?: InstallModels;
   drafts: DraftsPort;
   registry: Pick<AgentRegistry, "get">;
   providers: ProviderRegistry;
@@ -52,8 +52,9 @@ export interface TryOut {
  * The calls are real and are metered as a reflection's.
  */
 export async function tryOut(deps: TryDeps, asked: { agentId: string; transcript: string; reason?: string; model?: string; triageModel?: string; decideOnly?: boolean }): Promise<TryOut | { error: string }> {
-  const agent = deps.registry.get(asked.agentId);
-  if (!agent) return { error: `no agent "${asked.agentId}"` };
+  const loaded = deps.registry.get(asked.agentId);
+  if (!loaded) return { error: `no agent "${asked.agentId}"` };
+  const agent = forSideCalls(loaded, deps.llmDefaults);
   let calls = 0;
   let provider: LLMProvider;
   try {
