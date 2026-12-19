@@ -149,10 +149,14 @@ export function asCalled(name: string, names: readonly string[], compact: Folded
 
 /**
  * A folded tool's own words with the other folded tools named as the model can call them. A skill tool is named
- * wherever its name stands; one of the rest only between backticks, since `session` and `update` are also words.
+ * wherever its name stands, between backticks or not (its own backticks go with it: the words that replace it carry
+ * theirs); one of the rest only between backticks, since `session` and `persona` are also words.
  */
 function inWords(text: string, names: readonly string[], compact: Folded = false): string {
-  const skills = text.replace(/\bskill_(write|toggle|search|install|root)\b/g, (whole, action: string) => (entryOf(whole, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole));
+  const skills = text.replace(/`skill_([a-z]+)`|\bskill_([a-z]+)\b/g, (whole, ticked?: string, bare?: string) => {
+    const action = ticked ?? bare;
+    return entryOf(`skill_${action}`, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole;
+  });
   return skills.replace(/`([a-z_]+)`/g, (whole, name: string) => {
     const folded = entryOf(name, names, compact);
     return folded && folded.entry.name === USE_TOOL.name ? `\`${USE_TOOL.name}\` (${USE_TOOL.key} \`${name}\`)` : whole;

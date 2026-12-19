@@ -199,6 +199,16 @@ describe("a call by a name a tool no longer has", () => {
     for (const name of ["update", "mcp_search", "skill_toggle"]) expect(retiredToolAnswer(name, ["read", "notes"])).toBeNull();
   });
 
+  test("names a skill tool behind its entry once, where the words already had it between backticks", () => {
+    // "`skill_create` is ``skill` (action `write`)` now": the name was replaced inside its own backticks, on every
+    // agent that holds the skill tools as one entry, which is every agent with more than one of them.
+    const held = names([READ, CREATE, SEARCH, INSTALL]);
+    expect(retiredToolAnswer("skill_create", held)).toBe("`skill_create` is `skill` (action `write`) now. Nothing was done: make the call again that way.");
+    expect(retiredToolAnswer("skill_improve", held)).toBe("`skill_improve` is `skill` (action `write`) with `why` now. Nothing was done: make the call again that way.");
+    // Held alone it is sent by its own name, and named so.
+    expect(retiredToolAnswer("skill_create", ["read", "skill_write"])).toBe("`skill_create` is `skill_write` now. Nothing was done: make the call again that way.");
+  });
+
   test("says nothing of a name that was never a tool's, nor where the agent does not hold what it became", () => {
     expect(retiredToolAnswer("search_the_internet", ["read", "notes"])).toBeNull();
     // Told to use a tool it lacks, a model calls that one by name and is refused again.
