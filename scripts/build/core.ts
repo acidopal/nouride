@@ -45,10 +45,10 @@ import { checkoutPathsIn, noBuildPathFlags } from "./build-path.ts";
 import { packRootSet, rootSetFor } from "./root-set.ts";
 import { carriesSqlite, sqliteForMac } from "./sqlite-mac.ts";
 import { copySkills } from "./skills.ts";
+import { setupUiSteps } from "./setup-ui.ts";
 import { artifactName as name, assertKnownFlags, parseTargets, type Edition } from "../targets.ts";
 import {
   ALWAYS,
-  APPLIANCE,
   editionFlags,
   NOUGATE,
   OPTIONAL,
@@ -139,20 +139,9 @@ async function assertDashboardBuilt(): Promise<void> {
   }
 }
 
-/**
- * The Nouride Box setup console (`internals/pro/packages/appliance/src/ui`), rebuilt into the one HTML file the plugin
- * embeds — on every build of an edition that carries the plugin, so the binary never ships a page
- * older than its source. Skipped when the private checkout is absent; the committed file stands in.
- */
+/** The private tree's install and the setup console's page, where the edition carries the appliance plugin. */
 async function buildApplianceSetupUi(edition: EditionSpec): Promise<void> {
-  const pro = join(ROOT, "internals/pro");
-  const plugin = join(pro, "appliance");
-  if (!edition.bundles.includes(APPLIANCE) || !existsSync(join(plugin, "package.json"))) return;
-  // `internals/pro` is a workspace of its own: one install there covers the setup console's tools. Every build, not only
-  // when node_modules is missing — which left a stale install from an older lockfile unrefreshed; frozen, a current one
-  // is a link step.
-  await run(["bun", "install", "--frozen-lockfile"], "internals/pro install", undefined, pro);
-  await run(["bun", "run", "build:ui"], "setup-ui build", undefined, plugin);
+  for (const step of setupUiSteps(edition, ROOT)) await run(step.cmd, step.label, undefined, step.cwd);
 }
 
 /** The signals a build is stopped by, and the numbers that make its exit status. */
