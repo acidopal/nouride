@@ -45,7 +45,7 @@ blocked = ["rm", "shutdown", "reboot"]
 #
 # Default-on rather than an opt-in list, because a list written today cannot name a skill that
 # arrives next month: every later skill would show up switched off with nothing to say why. The
-# dashboard's Skills Workshop writes that file, as does the agent's own `skill_toggle` tool.
+# dashboard's Skills Workshop writes that file, as does `nouride skills on|off`.
 #
 # To override a built-in skill rather than switch it off, copy it into `agents/skills/` and edit:
 # a pooled skill of the same name wins.

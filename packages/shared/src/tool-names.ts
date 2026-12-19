@@ -11,6 +11,8 @@ export interface RetiredTool {
   now: string;
   /** How its call is made now: the words after "is". Tools are named between backticks. */
   how: string;
+  /** The command of `now` it is, where the tool went and its work is that command: no name takes its place in a list. */
+  command?: string;
 }
 
 export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
@@ -27,4 +29,7 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   task_plan: { now: "notes", how: "`notes` with `steps`" },
   skill_create: { now: "skill_write", how: "`skill_write`" },
   skill_improve: { now: "skill_write", how: "`skill_write` with `why`" },
+  update: { now: "nouride", command: "nouride update", how: '`nouride` with args ["update"] (it checks; ["update", "--start", "--then", "<what you check when you are back>"] takes it)' },
+  mcp_search: { now: "nouride", command: "nouride mcp search", how: '`nouride` with args ["mcp", "search", "<words>"]' },
+  skill_toggle: { now: "nouride", command: "nouride skills", how: '`nouride` with args ["skills", "--all"] (the list; ["skills", "on", "<skill>", "<your agent id>"], or "off", switches one)' },
 };

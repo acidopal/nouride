@@ -180,8 +180,8 @@ describe("the skills we ship", () => {
        * A ceiling, not a ban. Two flags change what a command *means* — `--help` turns a command into
        * its own reference, `--then` is the one `restart` is refused without — and a procedure cannot be
        * written without naming them. A file that names a dozen has stopped being a procedure and become
-       * a reference, which is the thing that goes stale. (Upgrading names none since 0.8.12: it is the
-       * `update` tool's.)
+       * a reference, which is the thing that goes stale. (A flag inside a whole command, as upgrading's
+       * is, is the procedure's own step and is not counted.)
        */
       const flags = [...new Set(source.match(/`--[a-z][a-z-]*`/g) ?? [])];
       expect(flags.filter((flag) => !["`--help`", "`--then`"].includes(flag))).toEqual([]);
@@ -195,17 +195,27 @@ describe("the skills we ship", () => {
     });
 
     /**
-     * Updating goes through the `update` tool (0.8.12): `check`, then `apply` with a `then` it refuses to go without.
-     * The skill sent the agent to the `nouride` tool's `update` and its `--then`, which the tool's own description
-     * says not to use — and the tool is what schedules the way back before the restart.
+     * Updating is the `nouride` tool's `update`: alone it looks, and `--start` with a `--then` takes it. A tool of
+     * its own did the same two things and is gone, so the skill is where the order is said: look, say what it found,
+     * then take it with what to check on the way back.
      */
-    test("upgrades with the update tool: check, then apply with then", () => {
+    test("upgrades with the nouride tool: update alone looks, and --start takes it with --then", () => {
       const upgrading = source.slice(source.indexOf("## Upgrading"), source.indexOf("## Restarting")).replace(/\s+/g, " ");
-      expect(upgrading).toContain("Do it with the `update` tool, not with the `nouride` tool's `update`");
-      expect(upgrading).toContain("`update` with action `check` reports what is available and changes nothing");
-      expect(upgrading).toContain("Action `apply` is the one that replaces the binary");
-      expect(upgrading).toContain("`apply` needs `then`, what you will check when you are back");
-      expect(upgrading).not.toContain("--then");
+      expect(upgrading).toContain("with the `nouride` tool's `update`");
+      expect(upgrading).toContain("`update` alone reports what is available and changes nothing");
+      expect(upgrading).toContain('`update --start --then "<what you check when you are back>"` is the one that replaces the binary');
+      expect(upgrading).toContain("the command is refused without it");
+      expect(upgrading).not.toContain("`update` tool");
+    });
+
+    /**
+     * A skill switched for one agent and a server looked up in the registry were tools of their own; both are
+     * commands now, and no entry of the prompt names them. This section is where an agent reads which.
+     */
+    test("names the commands that switch a skill for one agent and look an MCP server up", () => {
+      const section = source.slice(source.indexOf("## A skill for one agent"), source.indexOf("## Search by meaning")).replace(/\s+/g, " ");
+      for (const command of ["`skills --all`", "`skills on <skill> <agent>`", "`skills off <skill> <agent>`", "`mcp search <words>`"]) expect(section).toContain(command);
+      expect(section).toContain("turned back on in the Skills Workshop first");
     });
   });
 

@@ -21,7 +21,7 @@ import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts"
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { clockDeps } from "./fixtures/clock.ts";
 
-const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_write", "skill_toggle", "update"];
+const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "read", "schedule", "send", "session", "skill_write", "skill_search", "house_lights"];
 
 function lentTo(folded: boolean) {
   const ran: { name: string; args: Record<string, unknown> }[] = [];
@@ -60,14 +60,14 @@ describe("a coding CLI that sends every lent schema with each request", () => {
     // Nouride's own shell and files among them, which a CLI has of its own; and never a tool that is not lent.
     expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "exec", "read", "session"]);
     expect(entry.description).toContain("- exec: What exec does.");
-    expect(JSON.stringify(listed)).not.toContain("update");
+    expect(JSON.stringify(listed)).not.toContain("house_lights");
     // What the daemon answers "is this tool lent here" from is the tools themselves, not the list a CLI is shown.
-    expect(names(lent.definitions(session))).toEqual(HELD.filter((name) => name !== "update"));
+    expect(names(lent.definitions(session))).toEqual(HELD.filter((name) => name !== "house_lights"));
   });
 
   test("a CLI that loads a schema when it needs it is listed every lent tool by name, as before", () => {
     const { lent, session } = lentTo(false);
-    expect(names(lent.listed(session))).toEqual(HELD.filter((name) => name !== "update"));
+    expect(names(lent.listed(session))).toEqual(HELD.filter((name) => name !== "house_lights"));
   });
 
   test("the entry called with a tool alone answers what that tool takes, and nothing runs", async () => {
@@ -90,10 +90,10 @@ describe("a coding CLI that sends every lent schema with each request", () => {
 
   test("a tool Nouride does not lend is no more reached through the entry than by its name", async () => {
     const { lent, session, ran } = lentTo(true);
-    const refused = await lent.call(session, "use_tool", { tool: "update", args: { text: "apply" } });
+    const refused = await lent.call(session, "use_tool", { tool: "house_lights", args: { text: "apply" } });
     expect(refused.isError).toBe(true);
     expect(ran).toEqual([]);
-    expect((await lent.call(session, "update", { text: "apply" })).content).toBe("update is not one of the tools Nouride lends");
+    expect((await lent.call(session, "house_lights", { text: "apply" })).content).toBe("house_lights is not one of the tools Nouride lends");
   });
 
   test("where the tools are not folded, a call named `use_tool` is no tool of Nouride's", async () => {

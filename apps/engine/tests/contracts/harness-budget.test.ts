@@ -148,13 +148,13 @@ function everyTool() {
     askChoice: stub as never,
     attachmentRead: stub as never,
     nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
-    update: stub as never,
     people: stub as never,
     runSubagent: stub as never,
     askAgent: stub as never,
     harness: stub as never,
     reflection: stub as never,
-    mcpCatalog: { catalog: stub as never, linkFor: () => null },
+    // The skill hub's two tools: with them an agent's skill tools are sent as one entry, as on any install.
+    skillHub: stub as never,
     notes: stub as never,
   });
   return tools;

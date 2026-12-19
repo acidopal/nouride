@@ -27,7 +27,6 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
     const dedicated = [
       ["person", "a person"],
       ["agent_configure", "your own provider and model"],
-      ["skill_toggle", "a skill"],
     ].filter(([tool]) => toolNames.includes(tool!));
     lines.push("", "YOUR CLI");
     lines.push(

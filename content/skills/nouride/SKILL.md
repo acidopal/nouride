@@ -61,23 +61,24 @@ is not there" are different answers and only one of them is usually true.
 ## Upgrading
 
 The daemon can replace its own binary, and the turn asking for it does not survive the restart. Do it
-with the `update` tool, not with the `nouride` tool's `update`: the tool schedules your way back before
-the restart, in the chat you are in.
+with the `nouride` tool's `update`, which schedules your way back before the restart, in the chat you
+are in.
 
-1. **Check first.** `update` with action `check` reports what is available and changes nothing. Read
-   what it says (the version it would move to, and anything it warns about) and say it out loud
-   before going further.
-2. **Apply deliberately.** Action `apply` is the one that replaces the binary, and a person is asked
-   first. Nothing about an upgrade should happen as a side effect of looking.
-3. **Come back.** The upgrade restarts the daemon, which ends the conversation you are in. `apply`
-   needs `then`, what you will check when you are back. It runs as a fresh turn in this chat once the
-   daemon is up again, and the call is refused without it.
-4. **Verify what actually happened.** The `then` turn fires whether the upgrade worked or not.
+1. **Check first.** `update` alone reports what is available and changes nothing. Read what it says
+   (the version it would move to, and anything it warns about) and say it out loud before going
+   further.
+2. **Apply deliberately.** `update --start --then "<what you check when you are back>"` is the one
+   that replaces the binary, and a person is asked first. Nothing about an upgrade should happen as a
+   side effect of looking.
+3. **Come back.** The upgrade restarts the daemon, which ends the conversation you are in. `--then`
+   is what you will check when you are back. It runs as a fresh turn in this chat once the daemon is
+   up again, and the command is refused without it.
+4. **Verify what actually happened.** The `--then` turn fires whether the upgrade worked or not.
    Check the version and that the connections came back before reporting success. A daemon that
    failed to start does not answer, and a daemon that started on the old binary answers happily.
 
-Without the `update` tool, `update --help` through the `nouride` tool says how this install is
-updated.
+`update --help` says how this install is updated where it is not by this command (a container, a
+package).
 
 ## Restarting without stranding anyone
 
@@ -98,6 +99,17 @@ name and persona): `references/adding-an-agent.md`. Two rules make the differenc
 - **Say what you are about to create, before you create it.** These verbs change what the daemon
   *is*, not what it is doing. The approval prompt asks "allow this?", which does not convey that the
   decision was the operator's to make.
+
+## A skill for one agent, and an MCP server to add
+
+Both are commands of the `nouride` tool, not tools of their own:
+
+- `skills --all` lists every skill that exists and who has it; `skills on <skill> <agent>` and
+  `skills off <skill> <agent>` switch one for one agent (your own id for yourself). A skill that is
+  off for every agent is turned back on in the Skills Workshop first: one agent's switch does not
+  override that, and the command says so.
+- `mcp search <words>` looks a server up in the registry, best first; `mcp add --agent <id> --from
+  <name>` adds the one found, as the registry describes it.
 
 ## Search by meaning, for memory
 

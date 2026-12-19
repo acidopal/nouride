@@ -101,11 +101,11 @@ describe("an external agent's skills in its CLI", () => {
     // The tool switched on for an agent that is not the orchestrator did nothing: its CLI was not given the skill.
     const { folder, skill, run, agent } = setup();
     const cli = { ...skill("nouride"), needsTools: ["exec", "nouride"] };
-    const updater = { ...skill("updater"), needsTools: ["update"] };
+    const updater = { ...skill("updater"), needsTools: ["no_such_tool"] };
     await syncSkills(agent([cli, updater]), ROW, folder, run);
     expect([existsSync(join(folder, ".claude/skills/nouride/SKILL.md")), existsSync(join(folder, ".claude/skills/updater"))]).toEqual([true, false]);
-    expect([neverForCli("nouride"), neverForCli("update"), neverForCli("exec")]).toEqual([false, true, false]);
-    expect([toolsOfCli(["nouride", "send"]).includes("nouride"), toolsOfCli(["send"]).includes("nouride"), toolsOfCli(["update"]).includes("update")]).toEqual([true, false, false]);
+    expect([neverForCli("nouride"), neverForCli("no_such_tool"), neverForCli("exec")]).toEqual([false, true, false]);
+    expect([toolsOfCli(["nouride", "send"]).includes("nouride"), toolsOfCli(["send"]).includes("nouride"), toolsOfCli(["no_such_tool"]).includes("no_such_tool")]).toEqual([true, false, false]);
   });
 
   test("a link in a skill is copied as a link, not read as a file — and the skill not left out (0.8.1, the live box)", async () => {

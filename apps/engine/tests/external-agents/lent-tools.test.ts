@@ -187,9 +187,9 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(all.asked).toEqual(["fake:mcp_nouride_notes", "notes"]);
 
     // A tool of that name the turn is not lent is the CLI's question, the person's to answer.
-    const other = setup({ asks: "risky", asksFor: "update" });
+    const other = setup({ asks: "risky", asksFor: "house_lights" });
     await other.runner.run(other.req);
-    expect(other.asked[0]).toBe("fake:mcp_nouride_update");
+    expect(other.asked[0]).toBe("fake:mcp_nouride_house_lights");
   });
 
   test("between turns, from another address, or without its session's token, nothing runs", async () => {

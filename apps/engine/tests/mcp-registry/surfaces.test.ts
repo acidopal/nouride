@@ -1,16 +1,14 @@
 /**
- * Where the registry's copy is offered (0.7.19): the control API the Explore tab reads, the agent's `mcp_search` — which
- * finds and links, and never adds — and the CLI's `nouride mcp search` and `nouride mcp add --from`.
+ * Where the registry's copy is offered (0.7.19): the control API the Explore tab reads, and the CLI's `nouride mcp search`
+ * and `nouride mcp add --from`, which an agent runs through its `nouride` tool.
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { linksFor } from "@/modules/web/links.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import type { ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
@@ -20,7 +18,6 @@ import type { ControlDeps } from "@/modules/web/control/types.ts";
 import type { CatalogCard, CatalogEntry, McpCatalog } from "@/modules/mcp-registry/index.ts";
 import { normalizeEntry, publisherOf } from "@/modules/mcp-registry/entry.ts";
 import { draftFor, routeOf, summaryOf } from "@/modules/mcp-registry/draft.ts";
-import { createMcpSearchTool } from "@/modules/tools/builtins/mcp-search.ts";
 import type { Client } from "@nouride/cli-kit";
 import { mcp } from "../../../cli/src/commands/mcp.ts";
 import { cheapPasswords } from "../helpers.ts";
@@ -128,42 +125,6 @@ describe("the control API", () => {
   });
 });
 
-describe("mcp_search", () => {
-  const ctx = { agentId: "nouva" } as ToolContext;
-  test("finds, says how each runs and what it needs, and links to adding it — it adds nothing", async () => {
-    const tool = createMcpSearchTool({ catalog: fakeCatalog(), linkFor: linksFor({ dashboard: () => ({ publicUrl: "https://agents.example.com/" }), hasAccount: () => true }) });
-    const result = await tool.execute({ query: "weather" }, ctx);
-    expect(result.isError).toBe(false);
-    expect(result.content).toContain("You cannot add one yourself");
-    expect(result.content).toContain("runs here through npm · needs ACME_TOKEN");
-    expect(result.content).toContain("add it: https://agents.example.com/dashboard/mcp?install=io.github.acme%2Fweather&agent=nouva");
-    expect(tool.requiresApproval).toBe(false);
-  });
-
-  test("a server this machine cannot run says what it lacks, and how to get it", async () => {
-    const blockedCard: CatalogCard = {
-      name: "io.github.acme/py",
-      version: "1.0.0",
-      description: "Python.",
-      publisher: "github.com/acme",
-      needs: [],
-      unsupported: "It needs uv, which this machine does not have. uv: `nouride pkg install pipx`, then `pipx install uv` as the service user.",
-      blocked: { needs: ["uvx"], label: "needs uv" },
-    };
-    const catalog = { ...fakeCatalog(), search: async () => ({ cards: [blockedCard], total: 1, syncedAt: null }) };
-    const result = await createMcpSearchTool({ catalog, linkFor: () => null }).execute({ query: "py" }, ctx);
-    expect(result.content).toContain("cannot run here (needs uv): It needs uv, which this machine does not have. uv: `nouride pkg install pipx`");
-  });
-
-  test("nothing found is said; a catalog that does not answer is an error the agent can read", async () => {
-    const result = await createMcpSearchTool({ catalog: fakeCatalog(), linkFor: () => null }).execute({ query: "zzz" }, ctx);
-    expect(result).toMatchObject({ content: 'No MCP server in the registry matches "zzz".', isError: false });
-    const down = { ...fakeCatalog(), search: async () => Promise.reject(new Error("HTTP 503 from catalog.example")) };
-    const failed = await createMcpSearchTool({ catalog: down, linkFor: () => null }).execute({ query: "zzz" }, ctx);
-    expect(failed).toEqual({ content: "The MCP catalog did not answer: HTTP 503 from catalog.example. Try again later.", isError: true });
-  });
-});
-
 describe("the CLI", () => {
   function client() {
     const catalog = fakeCatalog();
@@ -230,17 +191,5 @@ describe("the CLI", () => {
     expect((await quietly(() => mcp(c, ["add", "--agent", "nouva", "--from", "io.github.acme/weather"]))).join("\n")).toContain("needs ACME_TOKEN");
     expect((await quietly(() => mcp(c, ["add", "--agent", "nouva", "--from", "com.example/slugged"]))).join("\n")).toContain("Replace {slug} in the URL");
     expect(posted).toEqual([]);
-  });
-});
-
-/**
- * Its add link goes where a link goes (0.8.11, `web/links.ts`): without one — no `public_url`, or a DM whose person
- * holds no dashboard account — a bare `/dashboard/mcp?…` path opened nothing from a chat. The way there, said.
- */
-describe("mcp_search without a link for this chat", () => {
-  test("says where to add it, in words, and holds no dashboard path", async () => {
-    const result = await createMcpSearchTool({ catalog: fakeCatalog(), linkFor: () => null }).execute({ query: "weather" }, { agentId: "nouva" } as ToolContext);
-    expect(result.content).toContain('add it: on the dashboard, Configure → MCP, search "io.github.acme/weather"');
-    expect(result.content).not.toContain("/dashboard/");
   });
 });

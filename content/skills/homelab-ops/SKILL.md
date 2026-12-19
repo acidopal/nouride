@@ -102,7 +102,7 @@ and get one yes, rather than asking at every step.
 - `rm -rf` anything. To free space, find the biggest items, show the list, and delete the exact files the person
   agreed to, by their full paths, never with a wildcard you have not listed.
 - Restart, stop or upgrade the Nouride daemon itself (`nouride`, its service, its container) from inside a turn: you
-  are running inside it, and the turn dies with it. Updates of Nouride go through its own `update` tool.
+  are running inside it, and the turn dies with it. Updates of Nouride go through its own `nouride` tool (`update`).
 - Reboot the machine you are running on, or stop its network, or change its firewall or ssh settings: you cut off
   the only way to report back. Say what is needed and let the person do it.
 - `kill -9` a process you have not identified, `chmod -R`/`chown -R` on a system path, edit `/etc/fstab`, or run

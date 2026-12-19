@@ -10,18 +10,17 @@
  * 2. **The ambient declaration must not drift** from the plugin's real exports. The engine
  *    typechecks against a promise about the plugin, not a reading of it, so a rename there is a
  *    runtime `undefined is not a function` at the first call.
- * 3. **`apply` always asks, and `check` never does.** That asymmetry is the whole safety
+ * 3. **Taking an update always asks, and checking never does.** That asymmetry is the whole safety
  *    argument, and both halves fail quietly: a gate that stopped asking would only be noticed
- *    after an unattended daemon replaced itself, and a gate that started asking about `check`
- *    would train somebody to click through the prompt that matters.
+ *    after an unattended daemon replaced itself, and a gate that started asking about a check
+ *    would train somebody to click through the prompt that matters. That the command is refused
+ *    without a way back is held where the command is (`cli-update-safety.test.ts`).
  */
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { BALANCED_ASKS, autoApprovable, classifyHardline } from "@nouride/policy";
-import type { ToolContext } from "@nouride/shared";
-import { createUpdateTool } from "@/modules/tools/builtins/update.ts";
 
 const ENGINE_SRC = join(import.meta.dir, "../../src");
 const PLUGIN_SRC = join(import.meta.dir, "../../../../packages/update/src");
@@ -103,25 +102,6 @@ describe("the .d.ts declaration has not drifted from the plugin", () => {
 });
 
 describe("the gate in front of replacing this binary", () => {
-  const tool = createUpdateTool({
-    check: async () => {
-      throw new Error("not called");
-    },
-    apply: async () => {
-      throw new Error("not called");
-    },
-  });
-  const ctx = {} as ToolContext;
-
-  test("apply always asks, and can never become a standing grant", () => {
-    const decision = tool.gate!({ action: "apply" }, ctx);
-    expect(decision.action).toBe("ask");
-    if (decision.action !== "ask") throw new Error("unreachable");
-    expect(decision.grantable).toBe(false);
-    expect(decision.hardline).toBe(true);
-    expect(decision.hardlineClass).toBe("replace");
-  });
-
   test("careful asks it every time; balanced answers it itself, as the RFC draws the line", () => {
     /**
      * Stopping the daemon asks at `balanced`; replacing it — an update, a downgrade — is
@@ -131,85 +111,11 @@ describe("the gate in front of replacing this binary", () => {
     expect(autoApprovable("replace")).toBe(true);
   });
 
-  test("check is not gated at all", () => {
-    // A gate on a read is one an operator learns to click through.
-    expect(tool.gate!({ action: "check" }, ctx).action).toBe("run");
-  });
-
-  test("the CLI path is classified the same way", () => {
-    // An agent with `exec` and no `update` tool reaches the same capability through the CLI — but
-    // only with `--start`, which is the word that acts. The bare command reports, like `--check`.
+  test("the command that takes an update is on the fixed list, and looking is not", () => {
+    // An agent reaches it through the `nouride` tool, and only with `--start`, the word that acts. The bare command
+    // reports, like `--check`: a gate on a read is one an operator learns to click through.
     expect(classifyHardline(["nouride", "update", "--start"])?.class).toBe("replace");
     expect(classifyHardline(["nouride", "update"])).toBeNull();
     expect(classifyHardline(["nouride", "update", "--check"])).toBeNull();
-  });
-});
-
-describe("applying refuses to leave the conversation without a way back", () => {
-  test("`then` is required, and the refusal says why", async () => {
-    let applied = false;
-    const tool = createUpdateTool({
-      check: async () => {
-        throw new Error("not called");
-      },
-      apply: async () => {
-        applied = true;
-        return { note: "", to: "" };
-      },
-    });
-
-    const result = await tool.execute({ action: "apply" }, {} as ToolContext);
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain("ends this conversation");
-    // The point of the refusal: nothing was replaced.
-    expect(applied).toBe(false);
-  });
-
-  test("the wake-up is aimed at the conversation the call came from", async () => {
-    let aimed: Record<string, unknown> = {};
-    const tool = createUpdateTool({
-      check: async () => {
-        throw new Error("not called");
-      },
-      apply: async (wake) => {
-        aimed = { ...wake };
-        return { note: "swapped", to: "v0.4.0" };
-      },
-    });
-
-    await tool.execute(
-      { action: "apply", then: "check the version changed" },
-      { agentId: "a1", gatewayId: "telegram:main", chatId: "c9" } as ToolContext,
-    );
-    expect(aimed).toMatchObject({
-      agentId: "a1",
-      gatewayId: "telegram:main",
-      chatId: "c9",
-      message: "check the version changed",
-    });
-  });
-
-  test("the delay is clamped rather than trusted", async () => {
-    /**
-     * A model asking for 0 gets a turn that fires before the daemon is listening; one asking
-     * for a day gets a follow-up nobody connects to what it followed. The floor is ten rather
-     * than five because the shutdown, `RestartSec=5` and the new process's boot all have to
-     * fit inside it — eight seconds on a Raspberry Pi, measured.
-     */
-    const seen: number[] = [];
-    const tool = createUpdateTool({
-      check: async () => {
-        throw new Error("not called");
-      },
-      apply: async (wake) => {
-        seen.push(wake.delaySeconds);
-        return { note: "swapped", to: "v0.4.0" };
-      },
-    });
-
-    for (const asked of [0, -5, 99999]) {
-      await tool.execute({ action: "apply", then: "x", in_seconds: asked }, {} as ToolContext);
-    }
-    expect(seen).toEqual([10, 10, 600]);
   });
 });

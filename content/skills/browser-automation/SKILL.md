@@ -326,7 +326,7 @@ A conversation that does not know this fetches the page, gets the sign-in page, 
 What you do there more than once (step 7) goes into the same skill. Where you have no tool that writes a skill,
 those same lines go in your own memory instead (`memory_write`, or the notes file you keep): one or the other, so
 that your next conversation knows. When the person has you forget the account, the skill is switched off
-(`skill_toggle`), or the lines taken out of your memory, and the file deleted.
+(`nouride skills off <skill> <your id>`), or the lines taken out of your memory, and the file deleted.
 
 ## 7. A flow that works, as a script
 

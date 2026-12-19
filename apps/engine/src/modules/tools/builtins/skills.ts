@@ -13,10 +13,7 @@
  * is checked like a draft (`draft-lint.ts`) — the agent asked to "save this as a skill" is the other door into the pool.
  */
 
-import { join } from "@nouride/runtime";
-import { editSkillStates } from "@/modules/config/config-file.ts";
-import { agentSkillPool, skillsDirFor } from "@nouride/persona";
-import { createLogger, type Skill, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { createLogger, type ToolContext, type ToolResult } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import {
   skillBodyIsEnglish,
@@ -33,15 +30,6 @@ const log = createLogger("tools.skills");
 export interface SkillToolOptions {
   registry: AgentRegistry;
   agentsDir: string;
-  /**
-   * Where the skills that ship with the daemon live, when there are any.
-   *
-   * Needed so `skill_toggle` can list and switch a built-in skill. Without it the tool would show an
-   * agent half of what it carries and refuse to switch the other half, with nothing saying why.
-   */
-  builtinSkillsDir?: string;
-  /** `[skills] off`, read when asked — the operator can change it while the daemon runs. */
-  skillsOffGlobally?: () => readonly string[];
   audit?: AuditPort;
 }
 
@@ -116,8 +104,8 @@ export async function createSkill(
   const path = written.path;
 
   /**
-   * Every agent is reloaded, not only the author: each lists the pool, and `skill_toggle` on a sibling must find the
-   * new skill there to switch it on.
+   * Every agent is reloaded, not only the author: each lists the pool, and a switch for a sibling must find the new
+   * skill there to turn it on.
    */
   try {
     await options.registry.reloadAll();
@@ -134,132 +122,10 @@ export async function createSkill(
   log.info("skill created", { agent_id: ctx.agentId, skill: name, path });
 
   return ok(
-    `Created skill "${name}" in the shared pool${files.length > 0 ? ` with ${files.length} support file(s)` : ""}, on for you from the next message. Another agent switches it on with skill_toggle; the operator with \`nouride skills on ${name} <agent>\`.`,
+    `Created skill "${name}" in the shared pool${files.length > 0 ? ` with ${files.length} support file(s)` : ""}, on for you from the next message. For another agent: \`nouride skills on ${name} <agent>\`.`,
     { skill: name, path, ...(files.length > 0 ? { files: files.map((file) => file.path) } : {}) },
     pagePath({ kind: "skills" }),
   );
-}
-
-/**
- * `skill_toggle` — list what exists, and switch one on or off for *this* agent.
- *
- * Listing is half the tool and not an afterthought. The system prompt names only the skills that are
- * already on, so without a listing an agent could never switch one back on: it would have no way to
- * learn the name of something it is not carrying. Called with no arguments, this answers "what is
- * there, and what am I holding".
- *
- * Writes `agents/<id>/skills.toml` and never `config.toml` — see `AgentConfig.skills`.
- */
-export function createSkillToggleTool(options: SkillToolOptions): Tool {
-  return {
-    requiresApproval: true,
-    definition: {
-      name: "skill_toggle",
-      description:
-        "List every skill that exists and whether it is on for you, or switch one on or off for yourself. Call with no arguments to see the list, including skills you are not carrying. Other agents are unaffected. By default every call, listing included, waits for a human to approve it; the `nouride` tool with `{\"args\": [\"skills\", \"--all\"]}` also lists them.",
-      parameters: {
-        type: "object",
-        properties: {
-          name: {
-            type: "string",
-            description: "Skill to switch. Omit to list without changing anything.",
-          },
-          enabled: {
-            type: "boolean",
-            description: "true to switch it on for you, false to switch it off.",
-          },
-        },
-        required: [],
-      },
-    },
-
-    async execute(args, ctx) {
-      const agent = options.registry.get(ctx.agentId);
-      if (!agent) return fail(`No agent "${ctx.agentId}" is loaded.`);
-
-      // By the prompt's own rules: listed with both the shared and the built-in copy of an overridden skill, and
-      // `[on]` for a skill the operator had switched off everywhere, the listing disagreed with the prompt it describes.
-      const listed = await agentSkillPool({
-        poolDir: skillsDirFor(options.agentsDir),
-        builtinDir: options.builtinSkillsDir,
-        states: agent.config.skills,
-        offGlobally: options.skillsOffGlobally?.() ?? [],
-        agent: ctx.agentId,
-      });
-
-      const name = typeof args.name === "string" ? args.name.trim() : "";
-      if (!name) return ok(renderList(listed), { skills: listed.length });
-
-      const target = listed.find((skill) => skill.name === name);
-      if (!target) {
-        return fail(
-          `There is no skill called "${name}". These exist:\n${renderList(listed)}\n\nWrite a new one with skill_write.`,
-        );
-      }
-      if (typeof args.enabled !== "boolean") {
-        return fail(
-          `\`enabled\` is required when you name a skill: true switches "${name}" on for you, false switches it off.`,
-        );
-      }
-
-      const enabled = args.enabled;
-      // Its own switch cannot bring it back, so switching it on would promise a prompt it will not reach.
-      if (target.offGlobally && enabled) {
-        return fail(
-          `"${name}" is switched off for every agent by the operator ([skills] off in config.toml), and your own switch does not override that. Nothing changed.`,
-        );
-      }
-      if (target.enabled === enabled) {
-        return ok(`"${name}" is already ${enabled ? "on" : "off"} for you. Nothing changed.`);
-      }
-
-      // This agent only: the file belongs to the pack, and one agent's decision must not move
-      // another's. `reloadAll` in `createSkill` is the opposite case — a new file everyone can see.
-      // Merged under the pack's lock, in turn with the Workshop's saves of the same file.
-      const saved = await editSkillStates({
-        packDir: join(options.agentsDir, ctx.agentId),
-        changes: { [name]: enabled },
-        reload: () => options.registry.reload(ctx.agentId),
-      });
-      if (!saved.ok) return fail(saved.error);
-
-      options.audit?.record({
-        action: "skill_toggled",
-        agentId: ctx.agentId,
-        actor: ctx.senderId,
-        details: { skill: name, enabled },
-      });
-      log.info("skill toggled", { agent_id: ctx.agentId, skill: name, enabled });
-
-      return ok(
-        enabled
-          ? `Switched "${name}" on for you: it is in your prompt from the next message.`
-          : `Switched "${name}" off for you. Other agents still have it; switch it back on any time.`,
-        { skill: name, enabled },
-        // Its own Skills tab, where each skill's switch for this agent is.
-        pagePath({ kind: "agent", agentId: ctx.agentId, tab: "skills" }),
-      );
-    },
-  };
-}
-
-/**
- * The listing an agent reads.
- *
- * `on`/`off` before the name rather than after it, because the model is scanning for the ones it does
- * not have — and the description is what tells it whether switching one on is worth doing.
- */
-function renderList(
-  skills: { enabled: boolean; offGlobally: boolean; name: string; description: string; scope: Skill["scope"] }[],
-): string {
-  if (skills.length === 0) return "There are no skills yet. skill_write writes the first one.";
-
-  return skills
-    .map(
-      (skill) =>
-        `- [${skill.enabled && !skill.offGlobally ? "on" : "off"}] ${skill.name}${skill.scope === "builtin" ? " (built in)" : ""}${skill.offGlobally ? " (off for every agent)" : ""}: ${skill.description || "(no description)"}`,
-    )
-    .join("\n");
 }
 
 /** The `files` argument, shaped. Anything malformed is dropped; the writer validates the paths. */

@@ -7,9 +7,6 @@
  * use.
  */
 
-import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
-import type { LinkFor } from "@/modules/web/links.ts";
-import { createMcpSearchTool } from "@/modules/tools/builtins/mcp-search.ts";
 import {
   createLogger,
   isOpenAgent,
@@ -51,7 +48,6 @@ import {
   type HarnessToolOptions,
 } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
-import { createUpdateTool, type UpdateToolOptions } from "@/modules/tools/builtins/update.ts";
 import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
@@ -62,7 +58,6 @@ import {
 import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
-import { createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
 import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import type { SkillHub } from "@/modules/skills-hub/index.ts";
@@ -118,7 +113,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * Omitted in tests that do not need them, so a test's tool surface stays the small set it is
    * actually asserting on.
    */
-  harness?: HarnessToolOptions & Pick<SkillToolOptions, "builtinSkillsDir" | "skillsOffGlobally">;
+  harness?: HarnessToolOptions;
   /**
    * The self-improvement loop, for the `why` of `skill_write`.
    *
@@ -128,8 +123,6 @@ export interface ToolRegistryOptions extends ToolsetDeps {
   reflection?: ReflectionEngine;
   /** `skill_search` / `skill_install`. Absent means neither is offered. */
   skillHub?: SkillHub;
-  /** `mcp_search`: Nouverse's MCP catalog, and where the dashboard is, for the link it gives. Absent: not offered. */
-  mcpCatalog?: { catalog: McpCatalog; linkFor: LinkFor };
   /**
    * Enables `send`. Absent where there is no gateway to send through — a test harness, or a
    * one-shot tool run — and then the tool is not offered rather than offered and failing.
@@ -162,15 +155,6 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * rather than offered and failing to find a daemon.
    */
   nourideCli?: { installDir: string; command: string; changesSharedTools?: (agentId: string) => boolean; ownCli?: (agentId: string) => string | undefined };
-  /**
-   * Checking for a newer release, and taking it. Absent means the tool is not offered.
-   *
-   * Absent in a test harness and in any build whose update provider did not resolve — and then the
-   * tool is not offered rather than offered and failing, for the same reason `nourideCli` is not:
-   * an agent told it can update the daemon, whose call comes back "not available in this build",
-   * has spent an iteration learning the harness lied.
-   */
-  update?: UpdateToolOptions;
   /**
    * Where `person` writes a name and a line of notes. Absent means it is not offered.
    *
@@ -255,7 +239,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   if (options.nourideCli) {
     tools.push(createNourideCliTool({ exec: execTool, ...options.nourideCli }));
   }
-  if (options.update) tools.push(createUpdateTool(options.update));
   if (options.people) tools.push(createPersonTool({ deps: options.people, ...(options.memory ? { facts: options.memory } : {}) }));
   if (options.heldSecrets && options.secretKeeping) tools.push(createSecretSaveTool({ held: options.heldSecrets, keeping: options.secretKeeping }));
   if (options.runSubagent) {
@@ -280,12 +263,10 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       // Skill authoring shares the harness options: same registry, same agents directory.
       // `why` (a correction, which raises a draft) is in its schema only where the loop is wired.
       createSkillWriteTool(options.harness, options.reflection),
-      createSkillToggleTool(options.harness),
     );
     // Same condition and the same reason: an install only ever queues a draft.
     if (options.reflection && options.skillHub) tools.push(...createSkillHubTools(options.skillHub));
   }
-  if (options.mcpCatalog) tools.push(createMcpSearchTool(options.mcpCatalog));
 
   const registry = new Map(tools.map((tool) => [tool.definition.name, tool]));
 
@@ -524,7 +505,7 @@ export function resolveToolset(
     if (!tool) {
       // One this turn is given below, or this daemon did not build: a pack that names it made no mistake.
       if (NEVER_UNKNOWN.has(name)) continue;
-      // `"*"` names every built-in, and a build may lack one (`update`, where it cannot update itself):
+      // `"*"` names every built-in, and a build may lack one (`nouride`, where it has no install to run it from):
       // nothing the operator wrote is wrong.
       if (!agent.config.tools.everyTool || !BUILTIN_TOOLS.includes(name)) unknown.push(name);
       continue;

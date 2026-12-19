@@ -508,7 +508,7 @@ export interface AgentConfig {
    *   explicit `true` is the operator saying "I looked at this one" — a list of names can express
    *   neither.
    *
-   * Not in `config.toml`: a toggle a human flips in a dashboard, an agent flips with `skill_toggle`,
+   * Not in `config.toml`: a toggle a human flips in a dashboard, an agent flips with `nouride skills on|off`,
    * and git diffs after a week does not belong in the same file as the model endpoint. Its own file
    * also means a write here can never corrupt the config that decides whether the agent boots.
    */

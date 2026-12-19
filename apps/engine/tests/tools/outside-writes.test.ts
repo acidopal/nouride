@@ -44,7 +44,7 @@ describe("the gate", () => {
     expect(decision).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
     expect(decision.action === "ask" && decision.reason).toContain("this turn read outside content first (web_fetch)");
     expect(toolset.gate("person", { name: "Root" }, ctx(["a forwarded message"]))).toMatchObject({ action: "ask", hardlineClass: "config" });
-    for (const write of [{ note: "x" }, { fact: "x" }, { change: "remove", current: "x" }]) expect(toolset.gate("person", write, ctx(["mcp_search"]))).toMatchObject({ action: "ask" });
+    for (const write of [{ note: "x" }, { fact: "x" }, { change: "remove", current: "x" }]) expect(toolset.gate("person", write, ctx(["web_fetch"]))).toMatchObject({ action: "ask" });
   });
 
   test("runs it unasked otherwise — and a read of the notes is never held", () => {

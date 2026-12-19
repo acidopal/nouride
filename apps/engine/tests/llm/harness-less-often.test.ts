@@ -22,7 +22,7 @@ const view = (toolNames: string[]): HarnessView =>
 
 describe("a tool behind `use_tool`, in the harness's own lines", () => {
   test("a program that asks is sent to `session` by its own name, whatever else the agent holds behind the entry", () => {
-    const text = renderTools(view(["exec", "session", "schedule", "update"])).join("\n");
+    const text = renderTools(view(["exec", "session", "schedule", "persona"])).join("\n");
     expect(text).toContain("needs `session`, not `exec`.");
     expect(text).not.toContain("with tool `session`");
   });

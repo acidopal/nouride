@@ -19,8 +19,8 @@ describe("what a coding CLI is lent", () => {
     for (const name of ["read", "write", "exec", "web_fetch"]) expect(lends(name)).toBe(true);
   });
 
-  test("not what stays a Nouride agent's: its own update", () => {
-    expect(lends("update")).toBe(false);
+  test("not a name no tool has: the daemon's own update is a command of the lent `nouride` tool", () => {
+    expect([lends("update"), lends("nouride")]).toEqual([false, true]);
   });
 });
 

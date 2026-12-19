@@ -151,7 +151,6 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
     ["agent_create", "create another agent (its own persona, model and tools)"],
     ["agent_configure", "change your OWN provider or model, persistently"],
     ["skill_write", "write down the procedure for a kind of task, so you have it next time"],
-    ["skill_toggle", "see every skill that exists and switch one on or off for yourself"],
   ].filter(([name]) => toolNames.includes(name!));
 
   if (selfManagement.length > 0) {

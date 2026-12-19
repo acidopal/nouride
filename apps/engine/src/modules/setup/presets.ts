@@ -123,8 +123,8 @@ export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[]
   { label: "Memory", tools: MEMORY },
   { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
   { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
-  { label: "Skills and MCP", tools: ["skill_write", "skill_toggle", "skill_search", "skill_install", "mcp_search"] },
-  { label: "This daemon", tools: ["nouride", "update"] },
+  { label: "Skills", tools: ["skill_write", "skill_search", "skill_install"] },
+  { label: "This daemon", tools: ["nouride"] },
   { label: "Its own persona and skills", tools: ["persona", "skill_root"] },
 ];
 

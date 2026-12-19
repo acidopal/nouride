@@ -72,8 +72,8 @@ describe("memory_write after outside content", () => {
   test("a fact about the person says so at the end of its line", async () => {
     const noted: unknown[] = [];
     const memory = { noteAboutSpeaker: async (_speaker: unknown, change: unknown) => (noted.push(change), { status: "written" as const, reach: { said: "direct" as const, directOnly: false, follows: true } }) } as never;
-    await factTool(memory).execute({ section: "Work", fact: "Works at Tridorian." }, ctx(["mcp_search"]));
-    expect(noted).toEqual([{ op: "add", section: "Work", text: "Works at Tridorian (written after reading outside content: mcp_search)." }]);
+    await factTool(memory).execute({ section: "Work", fact: "Works at Tridorian." }, ctx(["web_fetch"]));
+    expect(noted).toEqual([{ op: "add", section: "Work", text: "Works at Tridorian (written after reading outside content: web_fetch)." }]);
   });
 
   test("a block with no heading is marked above it", () => {

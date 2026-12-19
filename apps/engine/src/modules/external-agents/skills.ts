@@ -37,7 +37,7 @@ export function toolsOfCli(enabled: readonly string[]): string[] {
 }
 
 /**
- * A tool a coding CLI's agent is never given — neither its own nor lent: `update` (`lent-tools.ts` says why). A skill needing one is not copied to the CLI (`syncSkills`), and no pack edit changes that — so the Skills
+ * A tool a coding CLI's agent is never given, neither its own nor lent (`lent-tools.ts`): no built-in is one now, a name no tool has still is. A skill needing one is not copied to the CLI (`syncSkills`), and no pack edit changes that — so the Skills
  * page says so (0.8.13) rather than warning that the agent lacks it and telling the person to add it, which nothing
  * could clear. A tool that is lent and that the agent's pack leaves out is not one of these: switching it on gives it.
  */

@@ -21,8 +21,7 @@
 import { clip, contained, createLogger } from "@nouride/shared";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
-import type { UpdateToolOptions } from "@/modules/tools/builtins/update.ts";
-import { applyUpdate as applyPluginUpdate, checkForUpdate, installDownloaded, updateSupported } from "@/modules/update/index.ts";
+import { applyUpdate as applyPluginUpdate, installDownloaded } from "@/modules/update/index.ts";
 
 const log = createLogger("update.self");
 
@@ -326,20 +325,4 @@ function followUpMessage(asked: string, expected: string | null): string {
     `assume, and say plainly if you cannot: a scheduled turn has no human behind it, so any tool ` +
     `that needs approval will be refused here.)`
   );
-}
-
-/**
- * The `update` tool's two closures, or nothing when this build cannot update.
- *
- * Assembled here rather than in `index.ts` because that file documents boot *order* and this
- * is boot *assembly* — and because the pairing matters: the tool's `apply` must be the one
- * that schedules the follow-up first, and a caller free to pass any function could pass one
- * that does not.
- */
-export function updateToolOptions(deps: SelfUpdateDeps): UpdateToolOptions | undefined {
-  if (!updateSupported()) return undefined;
-  return {
-    check: () => checkForUpdate(deps.dataDir),
-    apply: (wake) => runSelfUpdate(deps, wake),
-  };
 }

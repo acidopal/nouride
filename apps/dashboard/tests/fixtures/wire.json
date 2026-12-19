@@ -1511,12 +1511,9 @@
           "session",
           "secret_save",
           "nouride",
-          "update",
           "skill_write",
-          "skill_toggle",
           "skill_search",
           "skill_install",
-          "mcp_search",
           "agent_create",
           "agent_configure",
           "ask_agent",
@@ -1683,20 +1680,17 @@
         ]
       },
       {
-        "label": "Skills and MCP",
+        "label": "Skills",
         "tools": [
           "skill_write",
-          "skill_toggle",
           "skill_search",
-          "skill_install",
-          "mcp_search"
+          "skill_install"
         ]
       },
       {
         "label": "This daemon",
         "tools": [
-          "nouride",
-          "update"
+          "nouride"
         ]
       },
       {

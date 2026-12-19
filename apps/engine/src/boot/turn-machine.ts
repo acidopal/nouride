@@ -56,7 +56,7 @@ import { createSkillRootTool } from "@/modules/tools/builtins/skill-root.ts";
 import { McpManager } from "@/modules/tools/mcp.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
 import { DaemonRestart } from "@/modules/update/restart.ts";
-import { busyWith, updateToolOptions, workingJobs } from "@/modules/update/self-update.ts";
+import { busyWith, workingJobs } from "@/modules/update/self-update.ts";
 import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
@@ -440,18 +440,15 @@ export async function buildTurnMachine(
   // starting are the same act. They are not: building it touches nothing.
   const { scheduler, stepAsks } = buildScheduler({ cron: stores.cron, watch: stores.watch, config: () => ctx.config, notifier: parts.notifier, pipeline, missions, audit, held: () => heldBack(stores.state) });
 
-  // Built after the pipeline and handed back to it: `session_status` needs live session facts
-  // while the pipeline needs the tool map. See `boot/tools.ts`.
-  // The agent asking for an update is in a turn of its own: waiting for idle lets it answer before the restart.
-  // The MCP catalog, asked of Nouverse (`modules/mcp-registry`): the Explore tab, the CLI, `mcp_search`.
+  // Built after the pipeline and handed back to it: the pipeline needs the tool map. See `boot/tools.ts`.
+  // The MCP catalog, asked of Nouverse (`modules/mcp-registry`): the Explore tab and the CLI.
   const mcpCatalog = catalogFromEnvironment(process.env);
   // And its skills catalog (`modules/skills-hub`): Explore on Skills, the CLI, `skill_search`. One, so one kept answer.
   const skillsCatalog = skillsCatalogFromEnvironment(process.env);
-  const updateTool = updateToolOptions({ dataDir: config.daemon.dataDir, cron: stores.cron, requestRestart, busy: busyWith(pipeline, jobs), jobs: workingJobs(jobs, pipeline) });
   const tools = buildTools({
     config, secrets, registry, providers: stores.providers, pipeline, approvals, grants: stores.grants, toolGrants: stores.toolGrants,
     jobs, memory: input.memory, turns: stores.turns, audit, childEnv: stores.childEnv, heldSecrets: stores.heldSecrets, ownSecrets: stores.ownSecrets,
-    reflection: parts.reflection, mcp, mcpCatalog, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor,
+    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor,
     configPath: input.configPath,
     isolateHelper: missions.isolateHelper,
     commandLeft: missions.commandLeft,
@@ -459,9 +456,6 @@ export async function buildTurnMachine(
     // Fresh each time: a CLI installed a minute ago is one an agent can be made on now.
     clis: () => externalAgents.scan(true),
     cliModels: (agentId, cli) => ({ name: externalAgents.row(cli)?.name ?? cli, offered: externalAgents.models.of(agentId), runsOn: externalAgents.models.runsOn(agentId) }),
-    // Undefined when this build has no update provider, and then the tool is not offered at all
-    // rather than offered and answering "not available in this build".
-    ...(updateTool ? { update: updateTool } : {}),
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),
   });
   pipeline.setTools(tools);

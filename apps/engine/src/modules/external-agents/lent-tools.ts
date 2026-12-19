@@ -39,10 +39,10 @@ import { maskedArguments } from "./kept-masked.ts";
 const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"];
 
 /**
- * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). One stays a
- * Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its turn
- * (the lent `nouride` tool's update waits for that turn to end instead). And of `work`, its `status`: it reports the
- * Nouride model's session, none of it the CLI's, so a lent call is told so (`work.ts`).
+ * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Every one, since
+ * the daemon's own update is a command of the lent `nouride` tool (which waits for the CLI's turn to end). Of `work`,
+ * its `status` stays a Nouride agent's: it reports the Nouride model's session, none of it the CLI's, so a lent call
+ * is told so (`work.ts`).
  */
 const LENT = new Set([
   "ask_agent",
@@ -67,15 +67,12 @@ const LENT = new Set([
   "folder",
   // What a Nouride agent did that a CLI could not (0.8.11, §C.5). A new agent's pack and a skill in the one pool are the
   // daemon's files: a skill a CLI wrote in its own skills folder was its alone — not on the Skills tab, not checked as a
-  // draft, in no other agent's pool. The hubs' queue is the daemon's; `mcp_search`'s add link names the dashboard and the
-  // agent, which a CLI is not told; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of
+  // draft, in no other agent's pool. The hubs' queue is the daemon's; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of
   // the conversation's files is the daemon's. Each is lent only where the agent's own toolset holds it.
   "agent_create",
   "skill_write",
-  "skill_toggle",
   "skill_search",
   "skill_install",
-  "mcp_search",
   "secret_save",
   "attachment_read",
   // Nouride's own command line, lent as the rest are: where the agent's own toolset holds it. It was the orchestrator's

@@ -466,14 +466,15 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     const agent = deps.registry.get(agentId);
     if (!agent) return c.json({ error: `no agent "${agentId}"` }, 404);
 
-    const known = await pool(deps);
-    if (!known.some((skill) => skill.name === name)) {
-      return c.json({ error: "no such skill", name }, 404);
-    }
+    const skill = (await pool(deps)).find((one) => one.name === name);
+    if (!skill) return c.json({ error: "no such skill", name }, 404);
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
-    if (typeof body.enabled !== "boolean") {
-      return c.json({ error: "enabled must be true or false" }, 400);
+    if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
+    // One agent's switch cannot bring back a skill that is off for every agent: saved, it would promise a prompt the
+    // skill never reaches. An agent switches its own skills with this route, through `nouride skills on`.
+    if (body.enabled && skill.offGlobally) {
+      return c.json({ error: `"${name}" is off for every agent ([skills] off in config.toml), and one agent's switch does not override that. Nothing changed.`, plain: `${name} is off for every agent. Turn it back on in the Skills Workshop first.`, name }, 409);
     }
 
     const result = await deps.settings.saveAgentSkills({

@@ -25,7 +25,7 @@ import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } fr
  * The tools sent behind `use_tool`, in the order the entry lists them.
  *
  * Chosen by what was called, not by guess: of 20,820 finished tool calls over a month of a live install, the coding
- * CLIs' own among them, `schedule` was 15, `secret_save` 5, `memory_analyze` 3, `update` and `mcp_search` 1 each,
+ * CLIs' own among them, `schedule` was 15, `secret_save` 5, `memory_analyze` 3,
  * and `agent_create`, `agent_configure` and `persona` none. Together they were about a quarter of the schemas every
  * request carried. Opening one costs a round trip the first time it is needed in a conversation, which is the
  * price: none of these is called in one conversation in a hundred.
@@ -37,7 +37,7 @@ import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } fr
  * `session`, 10 calls of that month: a model that does not reach for it runs the program with `exec`, which can
  * only wait out its timeout at the prompt, and no task of the prompt bench measures it behind the entry.
  */
-const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save", "mcp_search", "update"] as const;
+const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save"] as const;
 
 /**
  * The tools sent whole on a small window: what an agent reads, writes, finds and runs with, and where it looks things
@@ -85,7 +85,6 @@ const SKILL: Entry = {
   // In the order a person meets them.
   members: [
     ["write", "skill_write"],
-    ["toggle", "skill_toggle"],
     ["search", "skill_search"],
     ["install", "skill_install"],
     ["root", "skill_root"],

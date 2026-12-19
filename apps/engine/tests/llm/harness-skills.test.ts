@@ -38,16 +38,14 @@ test("without work notes, where a task stands goes in memory", () => {
 test("the skill tools are named as the model can call them: one entry and its action where they are sent as one", () => {
   // Two or more of them are sent as the one `skill` tool, so a line naming `skill_write` would name a tool the model
   // was not sent.
-  const folded = memory(["skill_write", "skill_toggle", "memory_write", "notes"]);
+  const folded = memory(["skill_write", "skill_search", "memory_write", "notes"]);
   // The entry lists each with its own first sentence on every request: this index named them a second time.
-  expect(folded).not.toContain("`skill` with action `create`:");
-  expect(folded).not.toContain("`skill` with action `toggle`:");
+  expect(folded).not.toContain("`skill` with action `write`:");
   expect(folded).not.toContain("`skill_write`");
-  expect(folded).not.toContain("`skill_toggle`");
   // What a skill is for is still said, whichever way its tool is sent.
   expect(folded).toContain("- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task.");
   // One of them alone is sent as itself, and named so.
-  expect(memory(["skill_toggle", "memory_write"])).toContain("- `skill_toggle`: see every skill that exists");
+  expect(memory(["skill_write", "memory_write"])).toContain("- `skill_write`: write down the procedure for a kind of task");
 });
 
 /** The parts of a view the CLI and the skill sections read. */
@@ -63,9 +61,9 @@ const view = (toolNames: string[]): HarnessView =>
     free: toolNames,
   }) as unknown as HarnessView;
 
-test("the CLI section sends a skill's switch to the tool as the model can call it", () => {
-  expect(renderCli(view(["nouride", "skill_toggle", "skill_write"])).join("\n")).toContain("a skill goes to `skill` with action `toggle`");
-  expect(renderCli(view(["nouride", "skill_toggle"])).join("\n")).toContain("a skill goes to `skill_toggle`");
+test("the CLI section sends what a dedicated tool does to that tool, as the model can call it", () => {
+  expect(renderCli(view(["nouride", "agent_configure", "persona"])).join("\n")).toContain("your own provider and model goes to `use_tool` with tool `agent_configure`");
+  expect(renderCli(view(["nouride", "agent_configure"])).join("\n")).toContain("your own provider and model goes to `agent_configure`");
 });
 
 test("looking on the hubs names the entry and its actions where the tools are folded", () => {

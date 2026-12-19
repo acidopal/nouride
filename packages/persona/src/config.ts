@@ -49,9 +49,8 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "send", "ask_choice",
   "attachment_read",
   "exec", "session", "secret_save",
-  "nouride", "update",
-  "skill_write", "skill_toggle", "skill_search", "skill_install",
-  "mcp_search",
+  "nouride",
+  "skill_write", "skill_search", "skill_install",
   "agent_create", "agent_configure",
   "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
 ];
@@ -68,14 +67,21 @@ const EVERY_TOOL = "*";
 /**
  * A list that names a tool by a name it no longer has (`RETIRED_TOOLS`) is refused for that agent, naming the tool it
  * is now: read as nothing, it would take the tool away without a word, and in `blocked` it would unblock it. A start
- * rewrites the lists an older build left before any pack is read, so this meets a name a person wrote since.
+ * rewrites the lists an older build left before any pack is read, so this meets a name a person wrote since. One
+ * that became a command of another tool has no new name to write: the other tool's name there would give all of it.
  */
 function currentToolNames(names: string[], where: string): string[] {
-  const renamed = names.filter((name) => name in RETIRED_TOOLS);
-  if (renamed.length > 0) {
-    throw new ConfigError(`${where} names ${renamed.map((name) => `${name} (now ${RETIRED_TOOLS[name]!.now})`).join(", ")}: write the new name`);
-  }
-  return names;
+  const old = names.filter((name) => name in RETIRED_TOOLS);
+  if (old.length === 0) return names;
+  const renamed = old.filter((name) => !RETIRED_TOOLS[name]!.command);
+  const commands = old.filter((name) => RETIRED_TOOLS[name]!.command);
+  const said = [
+    ...(renamed.length > 0 ? [`names ${renamed.map((name) => `${name} (now ${RETIRED_TOOLS[name]!.now})`).join(", ")}: write the new name`] : []),
+    ...(commands.length > 0
+      ? [`names ${commands.map((name) => `${name} (now \`${RETIRED_TOOLS[name]!.command}\`, through the ${RETIRED_TOOLS[name]!.now} tool)`).join(", ")}: take ${commands.length === 1 ? "it" : "them"} out`]
+      : []),
+  ];
+  throw new ConfigError(`${where} ${said.join("; it ")}`);
 }
 
 export interface RawAgentConfig {
@@ -235,7 +241,6 @@ export const DEFAULT_APPROVAL_REQUIRED = [
   "agent_create",
   "agent_configure",
   "skill_write",
-  "skill_toggle",
 ];
 
 export function parseAgentConfig(

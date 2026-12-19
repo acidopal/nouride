@@ -19,6 +19,7 @@ import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { createPersonaTool } from "@/modules/tools/builtins/persona.ts";
+import { createSkillRootTool } from "@/modules/tools/builtins/skill-root.ts";
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });
@@ -32,13 +33,14 @@ const tools = createBuiltinTools({
   askChoice: stub as never,
   attachmentRead: stub as never,
   nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
-  update: stub as never,
   people: stub as never,
   runSubagent: stub as never,
   askAgent: stub as never,
   harness: stub as never,
   reflection: stub as never,
-  mcpCatalog: { catalog: stub as never, linkFor: () => null },
+  skillHub: stub as never,
+  heldSecrets: stub as never,
+  secretKeeping: stub as never,
   notes: stub as never,
 });
 
@@ -50,6 +52,8 @@ tools.set("work", createWorkTool(stub as never));
 tools.set("schedule", createScheduleTool({ chats: () => ({ chats: [], othersGateways: [] }), store: stub as never, timezone: () => "UTC", agentExists: () => true, post: async () => true }));
 // `persona` the same way (0.8.8).
 tools.set("persona", createPersonaTool({ files: stub as never }));
+// `skill_root` the same way: every agent may ask for a project's skills.
+tools.set("skill_root", createSkillRootTool({ roots: stub as never }));
 
 const size = (name: string) => JSON.stringify(tools.get(name)!.definition).length;
 
@@ -282,7 +286,10 @@ const SENT = 39_960;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
-    expect(tools.size).toBeGreaterThanOrEqual(28);
+    expect(tools.size).toBeGreaterThanOrEqual(31);
+    // The ones built only where a dependency is handed in. Without the skill hub's two, `skill_write` is the only skill
+    // tool held, no entry stands for it, and the number sent is not what an agent on a real install is sent.
+    for (const name of ["skill_write", "skill_search", "skill_install", "skill_root", "secret_save", "nouride", "delegate", "ask_agent"]) expect(tools.has(name)).toBe(true);
   });
 
   test(`no tool is over ${PER_TOOL} characters`, () => {
@@ -299,7 +306,7 @@ describe("tool schema budget", () => {
     const sent = foldDefinitions([...tools.values()].map((tool) => tool.definition));
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
     expect(sent.map((definition) => definition.name).filter((name) => ["skill", "use_tool"].includes(name))).toEqual(["skill", "use_tool"]);
-    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save"].includes(name))).toEqual([]);
     // `session` is sent by its own name: a program that asks cannot wait for a tool to be opened first.
     expect(sent.map((definition) => definition.name)).toContain("session");
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
