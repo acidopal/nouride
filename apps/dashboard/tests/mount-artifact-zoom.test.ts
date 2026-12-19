@@ -194,7 +194,7 @@ test("a phone's bar has the zoom as a line of More, which stays open while it is
   page().body.appendChild(host);
   const root = createRoot(host);
   const pressed: string[] = [];
-  const seen = { inBar: true, line: "", buttons: [] as string[], roomy: [] as boolean[], open: false, wideHas: false };
+  const seen = { inBar: true, line: "", buttons: [] as string[], roomy: [] as boolean[], open: false, wideHas: false, held: [] as string[], menuWide: "" };
   const zoom = { level: 50, onOut: () => pressed.push("out"), onIn: () => pressed.push("in"), onReset: () => pressed.push("reset") };
   const bar = (actions: Record<string, unknown>) => React.createElement(FullBar, { at: { agentId: "nova", path: "artifacts/shop/index.html" }, title: "Shop", line: "Nova", actions: { width: { phone: false, setPhone: () => {} }, zoom, reload: { onPress: () => {} }, ...actions } as never });
   try {
@@ -205,6 +205,10 @@ test("a phone's bar has the zoom as a line of More, which stays open while it is
     const menu = () => page().querySelector('ul[role="menu"]');
     await eventually(() => menu()?.querySelector("[data-zoom-line]") != null, 2_000, "Zoom in More");
     seen.line = (menu()!.querySelector("[data-zoom-line] span")?.textContent ?? "").trim();
+    // On a phone in a real browser the line was 234 px in a 226 px row and stayed lit after a press, as a pressed
+    // button would: the menu colours a row's hover and press unless the row is a title to it.
+    seen.held = (menu()!.querySelector("[data-zoom-line]") as HTMLElement).className.split(" ").filter((name) => name === "menu-title" || name.includes("hover:") || name.includes("active:"));
+    seen.menuWide = (menu() as HTMLElement).style.width;
     const buttons = [...menu()!.querySelectorAll<HTMLButtonElement>("[data-zoom-line] button")];
     seen.buttons = buttons.map((button) => button.getAttribute("aria-label") ?? "");
     seen.roomy = buttons.map((button) => button.className.split(" ").includes("min-h-11"));
@@ -226,5 +230,7 @@ test("a phone's bar has the zoom as a line of More, which stays open while it is
   expect(seen.roomy).toEqual([true, true, true]);
   expect(pressed).toEqual(["out", "reset", "in"]);
   expect(seen.open).toBe(true);
+  expect(seen.held).toEqual(["menu-title"]);
+  expect(seen.menuWide).toBe("256px");
   expect(seen.wideHas).toBe(true);
 });

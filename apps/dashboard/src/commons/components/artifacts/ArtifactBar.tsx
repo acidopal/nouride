@@ -202,11 +202,13 @@ const LINE = "min-h-11 gap-3 rounded-xl text-sm";
 /**
  * A phone's More: Zoom, Ask, Sources, Share, Download, the folder and Reload, the bar's buttons it has no room for,
  * each a line with its word. Zoom's line stays open while it is pressed: the page behind it is seen at each level.
+ * It is no button itself, so it is a `menu-title` to the menu, which then gives it no hover or pressed look (a touch
+ * screen keeps a hover after a press: the whole line stayed lit), and the menu is as wide as that line needs.
  */
 function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
   const { zoom, ask, sources, share, download, reload } = actions;
   return (
-    <DropdownMenu trigger={<Ellipsis size={16} aria-hidden="true" />} triggerClassName={ROUND} ariaLabel="More" width={240} menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft">
+    <DropdownMenu trigger={<Ellipsis size={16} aria-hidden="true" />} triggerClassName={ROUND} ariaLabel="More" width={256} menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft">
       {(close) => {
         const line = (word: ReactNode, Icon: typeof Database, onPress: () => void, data: "data-ask-page" | "data-sources" | "data-share" | "data-artifact-reload", off?: string) => (
           <li>
@@ -231,7 +233,7 @@ function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
           <>
             {zoom ? (
               <li>
-                <div className={cn(LINE, "justify-between py-0 pr-1 hover:bg-transparent active:bg-transparent")} data-zoom-line>
+                <div className={cn(LINE, "menu-title flex items-center justify-between py-0 pr-1 pl-3 font-normal text-base-content")} data-zoom-line>
                   <span className="flex items-center gap-3">
                     <ZoomIn size={14} aria-hidden="true" />
                     Zoom
