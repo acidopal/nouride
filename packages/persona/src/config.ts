@@ -29,16 +29,10 @@ import {
   type LLMDefaultsSection,
   type McpServerConfig,
   oneLine,
+  RETIRED_TOOLS,
   toolIterationsRefusal,
   turnSecondsRefusal,
 } from "@nouride/shared";
-
-/**
- * Tools that were renamed, old name → new: `memory_recent` (until 0.6) and `task_plan` (until 0.7.16). 0.7.x rewrote
- * them in every pack; in 0.8.0 a list that names one is refused for that agent, naming the new name — read as nothing,
- * it would take memory search or the plan away without a word, and in `blocked` it would unblock the tool.
- */
-const RENAMED_TOOLS: Readonly<Record<string, string>> = { memory_recent: "memory_search", task_plan: "plan" };
 
 /**
  * Every built-in tool, by name — what `enabled = ["*"]` means.
@@ -71,10 +65,15 @@ export const BUILTIN_TOOLS: readonly string[] = [
  */
 const EVERY_TOOL = "*";
 
+/**
+ * A list that names a tool by a name it no longer has (`RETIRED_TOOLS`) is refused for that agent, naming the tool it
+ * is now: read as nothing, it would take the tool away without a word, and in `blocked` it would unblock it. A start
+ * rewrites the lists an older build left before any pack is read, so this meets a name a person wrote since.
+ */
 function currentToolNames(names: string[], where: string): string[] {
-  const renamed = names.filter((name) => name in RENAMED_TOOLS);
+  const renamed = names.filter((name) => name in RETIRED_TOOLS);
   if (renamed.length > 0) {
-    throw new ConfigError(`${where} names ${renamed.map((name) => `${name} (renamed ${RENAMED_TOOLS[name]})`).join(", ")}: write the new name`);
+    throw new ConfigError(`${where} names ${renamed.map((name) => `${name} (now ${RETIRED_TOOLS[name]!.now})`).join(", ")}: write the new name`);
   }
   return names;
 }

@@ -207,9 +207,9 @@ describe("parseAgentConfig", () => {
     // `blocked`, an old name would unblock it.
     for (const list of ["enabled", "approval_required", "blocked"]) {
       expect(() => parseAgentConfig("solo", { tools: { [list]: ["read", "memory_recent"] } }, { defaults: DEFAULTS })).toThrow(
-        `agents/solo/config.toml [tools] ${list} names memory_recent (renamed memory_search): write the new name`,
+        `agents/solo/config.toml [tools] ${list} names memory_recent (now memory_search): write the new name`,
       );
-      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (renamed plan)");
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (now plan)");
     }
   });
 

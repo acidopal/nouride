@@ -1288,7 +1288,7 @@
   "packages/mcp/tests/negotiation.test.ts": { "version": 1, "date": 5 },
   "packages/mcp/tests/results.test.ts": { "date": 1 },
   "packages/mcp/tests/stdio.test.ts": { "version": 1 },
-  "packages/persona/src/config.ts": { "version": 15 },
+  "packages/persona/src/config.ts": { "version": 12 },
   "packages/persona/src/external.ts": { "version": 1 },
   "packages/persona/src/fallbacks.ts": { "version": 2 },
   "packages/persona/src/index.ts": { "date": 1 },

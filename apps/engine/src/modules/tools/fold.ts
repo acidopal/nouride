@@ -19,7 +19,7 @@
  * `use_tool`.
  */
 
-import type { ToolCall, ToolDefinition, ToolResult } from "@nouride/shared";
+import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } from "@nouride/shared";
 
 /**
  * The tools sent behind `use_tool`, in the order the entry lists them.
@@ -162,6 +162,17 @@ function inWords(text: string, names: readonly string[], compact: Folded = false
 }
 
 const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? text;
+
+/**
+ * A call by a name a tool no longer has, answered with how it is made now: the tool that does its work, named as this
+ * model is sent it. Null for a name that was never retired, and where the agent does not hold the tool it became:
+ * "use `nouride`" to an agent without it sends the call back by another wrong name.
+ */
+export function retiredToolAnswer(name: string, names: readonly string[], compact: Folded = false): string | null {
+  const retired = RETIRED_TOOLS[name];
+  if (!retired || !names.includes(retired.now)) return null;
+  return `\`${name}\` is ${inWords(retired.how, names, compact)} now. Nothing was done: make the call again that way.`;
+}
 
 /**
  * What one of the folded tools answered, with the other folded tools named as the model can call them: "write one with
