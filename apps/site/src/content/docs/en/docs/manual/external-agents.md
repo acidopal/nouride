@@ -388,6 +388,13 @@ works, `/btw` and a conversation's name run on the install's default model and i
 could still be the one that answered the agent before it moved to a coding CLI: one its provider had stopped serving
 failed every one of them, and nothing on the page said so.
 
+When one of those side jobs cannot be answered for a reason that will not pass by itself (a credential refused, a
+model its provider no longer serves, credit gone), the top of the agent's **Brain** tab says so (0.8.70), for an
+agent on a model too: once for the job, with how often in the last 24 hours, when last and on which model, however
+many messages met it, and `nouride doctor` lists the same with the provider's words. It clears when the job is next
+answered, at the latest 24 hours after its last failure. A timeout or a busy provider is not listed. The nightly
+memory pass is said where it was before: under **Memory**, **Settings**, and by `nouride doctor`.
+
 ```toml
 [external]
 cli = "claude-code"

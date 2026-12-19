@@ -7,7 +7,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { sessionIdFor, type Tool } from "@nouride/shared";
+import { addLogSink, sessionIdFor, type Tool } from "@nouride/shared";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { stepsOf } from "@/modules/pipeline/aside-context.ts";
 import { isSideAnswer, isSideQuestion, sideQuestionMessage, SIDE_ROUNDS, SIDE_SAYS, withinTheMinute } from "@/modules/pipeline/side-question.ts";
 import { envelope, scriptedOpenAI } from "../helpers.ts";
@@ -242,6 +243,15 @@ describe("/btw", () => {
     const h = await bench({ main: [], side: [{ text: "Port 18390." }], agentToml: '[llm]\nprovider = "test"\nmodel = "left-over"\nsmall_model = "left-small"\n\n[external]\ncli = "claude-code"\n' });
     expect(await h.say("/btw what port was that?")).toBe("btw: Port 18390.");
     expect(h.sideBodies.map((body) => body.model)).toEqual(["test-model"]);
+  });
+
+  // The person is told each time, having asked. That it will fail the next time too is said on the agent's page.
+  test("one refused for a reason that will not pass is written down for the agent's page", async () => {
+    const noted: unknown[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push([entry.message, entry.agent_id, entry.data?.job, entry.data?.model])));
+    const h = await bench({ main: [], side: [{ refuse: 401 }] });
+    expect(await h.say("/btw what port was that?")).toStartWith("I could not answer that one");
+    expect(noted).toEqual([[SIDE_CALL_FAILED, "nouva", "side question", "test-model"]]);
   });
 
   test("no question: says how to ask one", async () => {

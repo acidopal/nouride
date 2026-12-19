@@ -407,6 +407,14 @@ dan kuatnya, yang diatur di **Models**, dan lewat CLI-nya kalau install gak meny
 semuanya jalan di model terlipat ini, yang bisa saja masih model yang menjawab agent itu sebelum dia pindah ke coding
 CLI: kalau provider-nya sudah gak melayani model itu, semuanya gagal, dan halaman ini gak bilang apa-apa.
 
+Kalau salah satu kerja sampingan itu gak bisa dijawab karena sebab yang gak akan hilang sendiri (kredensial ditolak,
+model yang sudah gak dilayani provider-nya, kredit habis), bagian atas tab **Brain** agent itu bilang begitu
+(0.8.70), juga untuk agent di model: sekali per kerja, dengan berapa kali dalam 24 jam terakhir, kapan terakhir, dan
+di model mana, berapa pun pesan yang kena, dan `nouride doctor` menampilkan hal yang sama beserta kata-kata dari
+provider-nya. Catatan itu hilang begitu kerjanya dijawab lagi, paling lambat 24 jam setelah gagal terakhir. Timeout
+atau provider yang sedang sibuk gak dicatat. Proses memori malam tetap dibilang di tempat lamanya: di **Memory**,
+**Settings**, dan oleh `nouride doctor`.
+
 ```toml
 [external]
 cli = "claude-code"

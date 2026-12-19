@@ -11,6 +11,7 @@ import type { AuditPort, SkillRead } from "@/commons/audit.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { REVIEW_EVERY_DAYS, reviewLibrary, type ReviewReport } from "./curator.ts";
 import type { DraftsPort } from "./drafts.store.ts";
@@ -89,7 +90,7 @@ export class LibraryReview {
     const agent = forSideCalls(loaded, this.deps.llmDefaults);
     try {
       const provider = metered(
-        providerOf(this.deps.providers, agent),
+        watched(providerOf(this.deps.providers, agent), "learning", agent),
         meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection" }),
       );
       return { provider, model: helperModel(this.deps.config.model, tiersOf(agent.config), this.deps.llmDefaults ?? { provider: "" }) || agent.config.llm.model, agentId: agent.config.id };

@@ -6,7 +6,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { addLogSink } from "@nouride/shared";
+import { addLogSink, LLMError } from "@nouride/shared";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { learning, recovered, removeTempDirs } from "./harness.ts";
 
 afterEach(removeTempDirs);
@@ -60,5 +61,24 @@ describe("the learning pass, for an agent on a coding CLI with no model of Nouri
     await h.engine.observe(recovered("s1"));
     await h.engine.observe(recovered("s2"));
     expect([h.asked.length, h.throughCli.calls]).toEqual([0, 0]);
+  });
+});
+
+describe("a learning pass whose model cannot answer", () => {
+  test("for a reason that will not pass, it is written down for the agent's page; for one that may, it is not", async () => {
+    const noted: unknown[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push([entry.message, entry.agent_id, entry.data?.job])));
+    const refused = new LLMError("401 Unauthorized: invalid api key", 401, { failure: { class: "auth", action: "stop", alertOperator: true, operatorHint: "" } });
+    const pass = async (fails: Error) => {
+      const h = learning({ fails });
+      await h.engine.observe(recovered("s1"));
+      await h.engine.observe(recovered("s2"));
+      expect(h.asked.length).toBeGreaterThan(0);
+      return h.asked.length;
+    };
+    const calls = await pass(refused);
+    expect(noted).toEqual(Array.from({ length: calls }, () => [SIDE_CALL_FAILED, "nouva", "learning"]));
+    await pass(new LLMError("503 overloaded", 503));
+    expect(noted).toHaveLength(calls);
   });
 });

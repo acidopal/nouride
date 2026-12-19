@@ -26,14 +26,21 @@ import { CodingCliCard } from "./components/CodingCliCard";
 import { HowItRuns } from "./components/HowItRuns";
 import { NextAccounts } from "./components/NextAccounts";
 import { NougateHidden, nougateStanding, ProviderWays } from "./components/NougateStanding";
+import { SideJobTrouble } from "./components/SideJobTrouble";
 
 export default function AgentBrainPage({ agentId }: { agentId: string }) {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const me = useMe();
   const agent = status.data?.agents.find((one) => one.id === agentId);
   if (status.isPending) return <CardLoading lines={4} />;
   // An agent that is not there is the layout's to say, over this tab.
   if (!agent) return null;
-  return agent.external ? <CliBrain agent={agent} /> : <ModelBrain agent={agent} />;
+  return (
+    <div className="space-y-6">
+      <SideJobTrouble agentId={agentId} helpers={status.data?.helpers} details={isAdmin(me.data ?? null)} />
+      {agent.external ? <CliBrain agent={agent} /> : <ModelBrain agent={agent} />}
+    </div>
+  );
 }
 
 /** An agent's own model and who answers when it cannot: an agent on a model, and a coding app's agent's fold. */

@@ -18,6 +18,7 @@ import { toBase64 } from "@/modules/llm/images.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { forSideCalls, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 
 const log = createLogger("attachments.vision");
 
@@ -121,7 +122,7 @@ export async function readImage(
   try {
     const profile = agent.config.llm.provider;
     const described = await describeImage({
-      provider: metered(deps.providers.get(profile), meter(deps.usage, { agentId: input.agentId, provider: profile, purpose: "vision", ...(input.turnId ? { turnId: input.turnId } : {}) })),
+      provider: metered(watched(deps.providers.get(profile), "image", agent), meter(deps.usage, { agentId: input.agentId, provider: profile, purpose: "vision", ...(input.turnId ? { turnId: input.turnId } : {}) })),
       model,
       // The sniffed type, so a JPEG named `.png` reaches the provider labelled as what it is.
       image: { type: "image", mimeType, data: toBase64(input.bytes) },

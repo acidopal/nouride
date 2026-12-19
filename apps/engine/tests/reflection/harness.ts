@@ -57,6 +57,8 @@ export interface HarnessOptions {
   smallModel?: string;
   /** `[llm.defaults]`, where the install names a model. */
   install?: { provider: string; model: string };
+  /** What every call of the pass fails with, in place of an answer. */
+  fails?: Error;
   /** Conversations as the session store would return them, by id. */
   conversations?: Record<string, ChatMessage[]>;
   /** Made to wait before each triage answer: a pass still in flight when the next thing happens. */
@@ -88,6 +90,7 @@ export function learning(options: HarnessOptions = {}) {
     async chat(request: { model: string; messages: { content: string }[] }) {
       const triage = (request.messages[0]?.content ?? "").includes("what should happen to the skill");
       asked.push({ triage, model: request.model, prompt: request.messages.map((message) => message.content).join("\n") });
+      if (options.fails) throw options.fails;
       if (triage) await options.triageWaits?.();
       const nth = asked.filter((one) => one.triage === triage).length;
       return { text: triage ? pick(options.triage, createAnswer(), nth) : pick(options.written, SKILL_ANSWER, nth), toolCalls: [], stopReason: "stop" as const, usage: { inputTokens: 1, outputTokens: 1 } };

@@ -5,8 +5,9 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ChatParams, ChatResponse, LLMProvider, LoadedAgent } from "@nouride/shared";
+import { addLogSink, type ChatParams, type ChatResponse, type LLMProvider, type LoadedAgent } from "@nouride/shared";
 import type { ExecutorDeps, TurnBrain } from "@/modules/llm/executor/types.ts";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { asName, NAME_CHARS, NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
 import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -53,6 +54,20 @@ describe("a person's private conversation", () => {
     await bench.pipeline.idle();
     expect(answers(bench)).toEqual(["Done."]);
     expect(named(bench)).toBeUndefined();
+  });
+
+  test("a name refused for a reason that will not pass is written down for the agent's page; one that may pass is not", async () => {
+    const noted: unknown[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push([entry.message, entry.agent_id, entry.data?.job, entry.data?.model])));
+    for (const refuse of [401, 500]) {
+      bench?.dispose();
+      bench = await pipelineBench({ turns: [{ text: "Done." }], names: [{ refuse }], maxAttempts: 1 });
+      bench.pipeline.attach();
+      await said(bench, "m1", "cek disk dong");
+      await eventually(() => bench!.namings.length === 1, 4_000, "the naming call");
+      await bench.pipeline.idle();
+    }
+    expect(noted).toEqual([[SIDE_CALL_FAILED, "nouva", "name", "test-model"]]);
   });
 
   test("starting again (/new) takes its name away, and its next first answer names it again", async () => {

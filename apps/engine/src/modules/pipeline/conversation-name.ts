@@ -18,6 +18,7 @@ import { createLogger, isOpenAgent, tierModel, tiersOf, type LoadedAgent, type M
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -72,7 +73,7 @@ export async function nameConversation(
   const profile = agent.config.llm.provider;
   try {
     const provider = metered(
-      providersOf(ctx.deps.providers, agent).get(profile),
+      watched(providersOf(ctx.deps.providers, agent).get(profile), "name", agent),
       meter(ctx.deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(at.turnId ? { turnId: at.turnId } : {}) }),
     );
     const said = `The person:\n${at.asked.slice(0, READ_CHARS)}\n\nThe answer:\n${at.answer.slice(0, READ_CHARS)}`;

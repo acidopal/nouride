@@ -25,6 +25,7 @@
 import { createLogger, helperModel, type ChatMessage, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
@@ -397,10 +398,8 @@ export class ReflectionEngine {
 
     let provider: LLMProvider;
     try {
-      provider = metered(
-        providerOf(this.deps.providers, agent),
-        meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection", ...(turn.turnId ? { turnId: turn.turnId } : {}) }),
-      );
+      const learning = watched(providerOf(this.deps.providers, agent), "learning", agent);
+      provider = metered(learning, meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection", ...(turn.turnId ? { turnId: turn.turnId } : {}) }));
     } catch (err) {
       // A profile that cannot be resolved is the operator's problem, not this turn's, and it has
       // already been reported by everything that actually needed it.
