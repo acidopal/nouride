@@ -872,18 +872,16 @@ the drawing and **Code**, and **Copy** copies what the agent wrote, whichever sh
 
 - **A formula** is typeset: `$..$` or `\(..\)` inside a line, `$$..$$` or `\[..\]` on lines of their own, or a block
   named `math` or `latex`. A price stays text: "$5 and $10" is not a formula.
-- **A diagram**: a block named `mermaid` is its diagram, in the colours of the look you are on.
 - **A picture**: a block named `svg` is its picture, on a white card in both looks. An `<svg>` written straight into
   the text, with no block around it, is drawn the same way.
-- A diagram or a picture opens large on a press, and is saved from there.
+- A picture opens large on a press, and is saved from there.
 - **A wide table** scrolls sideways inside its box, each column keeping a readable width, and its edge is shaded on
   the side where it goes on.
-- What cannot be drawn (a diagram with a mistake in it) stays code, with no error.
+- What cannot be drawn (a picture with a mistake in it) stays code, with no error.
 
 It is the same wherever an agent's text is read: a mission's result, a job's report, notes, a file in Files and the
-Workspace, a memory document. **Save as PDF** on a Markdown file carries the pictures and the formulas. A picture and a
-diagram are shown as images, so a script written inside one does nothing. The diagram viewer is loaded the first time
-a page holds a diagram.
+Workspace, a memory document. **Save as PDF** on a Markdown file carries the pictures and the formulas. An `svg` block
+is shown as an image, so a script written inside it does nothing.
 
 **A page of HTML** (0.8.39). An `html` block of a reply is drawn in the chat as the page it is, once the reply is
 over: in the reply itself, as tall as the page up to a limit, with a switch between **Preview** and **Code** on its head

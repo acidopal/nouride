@@ -914,18 +914,16 @@ antara gambarnya dan **Code**, dan **Copy** menyalin yang ditulis agent, mana pu
 
 - **Rumus** ditata seperti di buku: `$..$` atau `\(..\)` di dalam satu baris, `$$..$$` atau `\[..\]` di baris
   sendiri, atau blok bernama `math` atau `latex`. Harga tetap teks: "$5 and $10" bukan rumus.
-- **Diagram**: blok bernama `mermaid` jadi diagramnya, dengan warna tampilan yang sedang kamu pakai.
 - **Gambar**: blok bernama `svg` jadi gambarnya, di atas kartu putih di kedua tampilan. `<svg>` yang ditulis langsung
   di tulisannya, tanpa blok, digambar dengan cara yang sama.
-- Diagram atau gambar terbuka besar kalau ditekan, dan bisa disimpan dari situ.
+- Gambar terbuka besar kalau ditekan, dan bisa disimpan dari situ.
 - **Tabel yang lebar** di-scroll ke samping di dalam kotaknya, tiap kolom tetap punya lebar yang enak dibaca, dan
   tepinya diberi bayangan di sisi yang masih ada lanjutannya.
-- Yang gak bisa digambar (diagram yang ada salahnya) tetap kode, tanpa pesan error.
+- Yang gak bisa digambar (gambar yang ada salahnya) tetap kode, tanpa pesan error.
 
 Ini berlaku di semua tempat tulisan agent dibaca: hasil misi, laporan job, catatan, file di Files dan Workspace,
-dokumen memory. **Save as PDF** di file Markdown ikut membawa gambar dan rumusnya. Gambar dan diagram ditampilkan
-sebagai gambar, jadi script yang ditulis di dalamnya gak berbuat apa-apa. Penampil diagram baru dimuat saat pertama
-kali sebuah halaman memuat diagram.
+dokumen memory. **Save as PDF** di file Markdown ikut membawa gambar dan rumusnya. Blok `svg` ditampilkan
+sebagai gambar, jadi script yang ditulis di dalamnya gak berbuat apa-apa.
 
 **Halaman HTML** (0.8.39). Blok `html` di sebuah balasan digambar di chat sebagai halamannya, setelah balasannya
 selesai: di dalam balasan itu sendiri, setinggi halamannya sampai batas tertentu, dengan pilihan **Preview** dan **Code**
