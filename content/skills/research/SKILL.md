@@ -68,6 +68,10 @@ The same shape works anywhere: the place sets the language of the sources and th
 `web_search` takes `queries` (up to 3 run at once), and you can put several `web_search` calls in one reply. Search
 every sub-question in the first round, not one after the other.
 
+Never write a script that scrapes a search engine: `web_search` and `web_fetch` already do it, without an approval and
+without a parser you have to maintain. Asked about the web with no search tool at hand, an agent once wrote a
+`urllib` script through `exec` for a price; a shell is always there, which is why it is the habit to avoid.
+
 ```text
 web_search queries: ["Photovoltaik Einfamilienhaus Kosten pro kWp 2026", "Einspeisevergütung 2026 EEG aktuell", "Strompreis Haushalt 2026 Destatis"]  lang: "de"  recent: true
                       (the words German pages use: system cost per kWp, the feed-in tariff, household power price)

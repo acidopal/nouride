@@ -97,36 +97,27 @@ describe("shared and private, as the agent is told them", () => {
     expect(text).toContain("no other agent can read it");
   });
 
-  test("anything visual for a person is said to be a page under the agent's own folder, and in a chat app its pictures and link go with it", () => {
-    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card. A diagram
-    // or a chart drawn as a PNG had no card either; and in a chat app, where none is drawn, the person saw nothing of it.
+  test("anything visual for a person is said to be a page under the agent's own folder, and the rest is the `artifacts` skill's", () => {
+    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card. What a page
+    // may be, the card, a chat app's pictures and link, and where a sent file opens are that skill's words
+    // (`artifact-rules.test.ts`), said when it is read and not on every request.
     const nouride = { name: "nouride", description: "", parameters: { type: "object", properties: {} } };
+    const sends = { name: "send", description: "", parameters: { type: "object", properties: {} } };
     const both = { dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] };
     expect(promptWith(both, [nouride] as never)).toContain(
-      `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a\n  report) is a page in ${OWN}/artifacts/<name>/index.html from its first line, made by the \`artifacts\`\n  skill and its kind's where you have them. A page of it may be markdown, a PDF, a picture, a video or a sound too. A related ask continues that artifact. Ask\n  nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.\n`,
+      `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a\n  report) is a page in ${OWN}/artifacts/<name>/index.html from its first line. Read the \`artifacts\`\n  skill before you make or change one, and its kind's skill where you have it.\n`,
     );
-    // Said for the chat it is: told "elsewhere (your message's header names the platform)", an agent whose messages
-    // carry no header took a Telegram group for the dashboard, sent no picture of a mockup, and said a card was there.
-    expect(promptWith(both, [nouride] as never, "telegram")).toContain(
-      "never how you made it or that you checked it. This chat is Telegram, where no card is drawn: send its pictures (its skill says which) and its link (`nouride artifact link`).\n",
-    );
-    expect(promptWith(both, [nouride] as never, "telegram")).not.toContain("On the dashboard your reply carries a card");
-    // Its link is the `nouride` tool's: an agent without the tool is not told to call it, and is told whose the link
-    // is. Told nothing, one wrote that it could not get the page's link from there, over the daemon's button for it.
-    expect(promptWith(both, [], "whatsapp")).toContain(
-      "This chat is WhatsApp, where no card is drawn: send its pictures (its skill says which). Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.\n",
-    );
-    expect(promptWith(both, [nouride] as never, "telegram")).not.toContain("not yours to make");
-    // Where a file it sends opens, said where that is so: on the dashboard, to an agent that holds the tool that sends
-    // one. A chat app has no pane, and an agent that sends nothing is told nothing of it.
-    const sends = { name: "send", description: "", parameters: { type: "object", properties: {} } };
-    const opens = "On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.\n";
-    expect(promptWith(both, [sends] as never)).toContain(opens);
-    expect(promptWith(both, [nouride] as never)).not.toContain("opens beside the chat");
-    expect(promptWith(both, [sends] as never, "telegram")).not.toContain("opens beside the chat");
+    for (const gateway of [undefined, "telegram", "whatsapp"] as const) {
+      const said = promptWith(both, [nouride, sends] as never, gateway);
+      for (const moved of ["carries a card", "no card is drawn", "A page of it may be markdown", "opens beside the chat", "not yours to make", "Ask nothing about how to deliver it", "never how you made it", "continues that artifact"]) {
+        expect(said).not.toContain(moved);
+      }
+    }
     // By its skill, and never "HTML with inline SVG": told that, a model drew a diagram's boxes by hand and opened none.
     expect(withBoth()).not.toContain("inline SVG");
     expect(withBoth()).not.toContain("nouride artifact link");
+    // A visual bug in a screenshot is the visual skills' (`harness-lines-moved.test.ts`), not a line of FILES.
+    expect(withBoth()).not.toContain("crop, OCR or measure pixels");
   });
 
   test("neither is repeated in the also-readable list", () => {

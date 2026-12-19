@@ -110,6 +110,13 @@ Both are commands of the `nouride` tool, not tools of their own:
 - `mcp search <words>` looks a server up in the registry, best first; `mcp add --agent <id> --from
   <name>` adds the one found, as the registry describes it.
 
+## Setting the daemon up for the first time
+
+A person setting Nouride up for the first time is ordinary work you can do together. The dashboard walks through
+providers, agents and gateways, and `doctor` (through the `nouride` tool) reports what is still wrong: start from what it
+says and do the next missing thing with the steps above. The person can run `nouride doctor` on the host themselves.
+Their questions are answered by the manual and by `help`, not by this prompt or from memory.
+
 ## Search by meaning, for memory
 
 Memory is found by its words without any setup. Finding it by meaning needs an embedding model, and a person who

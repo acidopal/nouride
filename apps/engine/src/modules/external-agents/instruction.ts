@@ -18,7 +18,7 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, FOLDER_ASK, PAGE_OF_ANY_KIND, SAY_WHAT_IT_SHOWS, SENT_FILE_OPENS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DASHBOARD_LINKS, FOLDER_ASK, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
@@ -59,20 +59,12 @@ const LEFT_RUNNING =
 /**
  * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
  * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
- * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
- * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: which
- * pictures its skill says (a diagram one, a mockup two); the link its own with the `nouride` tool, the daemon's under
- * its reply without (`DAEMON_LINKS_PAGE`). A document and a report are artifacts too, a related ask continues the one
- * there is, and the rules are the `artifacts` skill's, as a model's harness says and for the reasons it gives. In the
- * harness's own words too: what a page may be beside HTML (`PAGE_OF_ANY_KIND`), and that a file it sends on the
- * dashboard opens beside the chat, so the file is sent and neither its content nor its path pasted (`SENT_FILE_OPENS`).
+ * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. The
+ * folder is named, and the rest is the `artifacts` skill's, as for a model (the card, a chat app's pictures and link,
+ * no question about delivery, the answer saying what it shows), so it is read whichever skill its kind has.
  */
-const cliPages = (nouride: boolean): string =>
-  "Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by the `artifacts` skill and its kind's where you have them. " + `${PAGE_OF_ANY_KIND} A related ask continues that artifact. ` +
-  "On the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
-  `${SAY_WHAT_IT_SHOWS}. ` +
-  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with \`send\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`} ` +
-  SENT_FILE_OPENS;
+const CLI_PAGES =
+  "Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line. Read the `artifacts` skill before you make or change one, and its kind's where you have them.";
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -165,13 +157,6 @@ export function foldersLine(own: string, write: readonly string[], read: readonl
 export const BEHIND_ENTRY =
   "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
 
-/**
- * A mission asked for is a mission, whatever its size: asked for "misi kecil", Codex proposed an automation started by
- * hand (`schedule`) and said a mission draft was made. The rule before it says short work is not a mission's, which a model
- * read against "small".
- */
-const MISSION_NOT_SCHEDULE = 'A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.';
-
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -210,12 +195,12 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
-    cliPages(input.nouride),
+    CLI_PAGES,
     ...(input.folders ? [input.folders] : []),
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
-    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS} ${MISSION_NOT_SCHEDULE}`] : []),
+    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
   const files: [string, string | undefined][] = [["IDENTITY.md", input.persona.identity], ["SOUL.md", input.persona.soul], ["AGENTS.md", input.persona.agents], ["MEMORY.md", input.persona.memory]];
   for (const [name, file] of files) {

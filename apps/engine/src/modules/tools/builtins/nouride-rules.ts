@@ -10,7 +10,11 @@
  *
  * Each line is as the harness had it, with the reason it was written for: a webhook URL invented before the hook was
  * made, a token pasted where it is recorded for good, a daemon restarted with nobody coming back to check it, and a
- * gateway wired up by an agent that then could not boot.
+ * gateway wired up by an agent that then could not boot. The two things to do about config (look a field up before
+ * writing it, `config check` after) were the last lines of the harness's section on it, and are here too: an agent
+ * that wired up its own gateway while holding `exec` took the daemon down at boot, systemd restarted it every five
+ * seconds, and the conversation that could have corrected the config went with the process. So are the two about the
+ * other agents, which the harness said beside the tools that act on them.
  */
 
 import type { ToolContext } from "@nouride/shared";
@@ -29,6 +33,9 @@ const HOW_IT_IS_USED = [
 
 /** What holds for editing config: with the first answer of a `config` command or of `doctor` in a turn. */
 const EDITING_CONFIG = [
+  // A packaged install has no source to read, so the nesting, the type and the companion setting were all guesses, and
+  // the guesses were wrong in ways that only surface at boot, which is the one moment the agent cannot recover from.
+  "**Look the field up before writing it: `config explain <path>` for one key, `config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`.",
   "A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
   "**Always run `config check` after editing any config, before anything restarts.** It runs the same checks the daemon runs at boot, without starting anything. A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
   "`doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a queue timeout below the turn deadline. Run it after `config check` passes.",
@@ -41,10 +48,22 @@ const WHO_MAY_WRITE = [
   "So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
 ];
 
+/**
+ * What an agent may do about the other agents: with the first answer of an `agent` command in a turn. It named
+ * `agent_enable` to every agent holding any of the tools that act on agents, long after that tool was deleted, and
+ * `resume` was the wrong verb even before: it lifts a pause, and an agent turned off in its config.toml stays off
+ * however often it is resumed.
+ */
+const OTHER_AGENTS = [
+  "You cannot edit another agent's persona or memory. Those are the operator's; say so and describe what they would need to do.",
+  "To turn another agent on, run `agent enable <id>`, which writes it to the agent's config.toml. `agent resume <id>` only lifts a pause. `/start` does neither.",
+];
+
 /** Each set of rules, the commands whose answer it comes with, and its heading. */
 const RULES: readonly { key: string; heading: string; lines: readonly string[]; with: (verb: string) => boolean }[] = [
   { key: "use", heading: "How this CLI is used", lines: HOW_IT_IS_USED, with: () => true },
   { key: "config", heading: "Before you change a config.toml", lines: EDITING_CONFIG, with: (verb) => verb === "config" || verb === "doctor" },
+  { key: "agents", heading: "The other agents", lines: OTHER_AGENTS, with: (verb) => verb === "agent" || verb === "agents" },
   { key: "access", heading: "Who may write to the agents", lines: WHO_MAY_WRITE, with: (verb) => verb === "config" || verb === "gateway" || verb === "gateways" || verb === "access" },
 ];
 

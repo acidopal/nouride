@@ -58,7 +58,7 @@ describe("how the CLI is used, with its first answer in a turn", () => {
   test("once a turn: the second answer of the turn carries nothing, and the next turn's first carries it again", () => {
     const one = turn();
     expect(rulesWith(["status"], one)).toContain("How this CLI is used");
-    expect(rulesWith(["agents"], one)).toBe("");
+    expect(rulesWith(["logs"], one)).toBe("");
     expect(rulesWith(["status"], one)).toBe("");
     expect(rulesWith(["status"], turn())).toContain("How this CLI is used");
   });
@@ -97,11 +97,37 @@ describe("what holds for editing config, with the first config answer in a turn"
     expect(rulesWith(["doctor"], turn())).toContain("Before you change a config.toml");
   });
 
+  test("a `config` command's answer says to look a field up before writing it, from the running binary", () => {
+    const said = rulesWith(["config", "explain", "llm.provider"], turn());
+    expect(said).toContain("**Look the field up before writing it: `config explain <path>` for one key, `config schema [section]` for a whole section.**");
+    expect(said).toContain("`explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`");
+    // Where the lines are said, no other: `status` is not about config.
+    expect(rulesWith(["status"], turn())).not.toContain("Look the field up");
+  });
+
   test("a command about a connection carries who may write, and not the rules for editing a file", () => {
     const said = rulesWith(["gateway", "add", "--platform", "telegram"], turn());
     expect(said).toContain("Who may write to the agents");
     expect(said).not.toContain("Before you change a config.toml");
     expect(rulesWith(["status"], turn())).not.toContain("Who may write to the agents");
+  });
+});
+
+describe("what an agent may do about the other agents, with the first `agent` answer in a turn", () => {
+  test("it cannot edit another agent's persona or memory, and turning one on is `agent enable`, not `resume` or `/start`", () => {
+    const said = rulesWith(["agents", "list"], turn());
+    expect(said).toContain("[The other agents. Said once a turn, with this tool's answer:");
+    expect(said).toContain("You cannot edit another agent's persona or memory. Those are the operator's; say so and describe what they would need to do.");
+    expect(said).toContain("To turn another agent on, run `agent enable <id>`, which writes it to the agent's config.toml. `agent resume <id>` only lifts a pause. `/start` does neither.");
+    expect(rulesWith(["agent", "enable", "nox"], turn())).toContain("The other agents");
+  });
+
+  test("once a turn, and not with a command about anything else", () => {
+    const one = turn();
+    rulesWith(["agents"], one);
+    expect(rulesWith(["agent", "enable", "nox"], one)).toBe("");
+    expect(rulesWith(["status"], turn())).not.toContain("The other agents");
+    expect(rulesWith(["agents", "list"], { ...turn(), lent: true })).toBe("");
   });
 });
 
@@ -124,8 +150,8 @@ describe("through the tool", () => {
     expect(second.content).toStartWith("argv: config check");
     expect(second.content).toContain("[Before you change a config.toml.");
     expect(second.content).not.toContain("How this CLI is used");
-    const third = await tool.execute({ args: ["agents"] }, ctx(one));
-    expect(third.content.trim()).toBe("argv: agents");
+    const third = await tool.execute({ args: ["logs"] }, ctx(one));
+    expect(third.content.trim()).toBe("argv: logs");
   });
 
   test("a coding CLI's call is answered with the command's answer alone", async () => {
@@ -147,12 +173,25 @@ describe("what stays in the harness", () => {
     for (const moved of ["It authenticates by itself", "webhook URL", "`stdin` field", "--then", "change what this daemon *is*"]) expect({ moved, inHarness: text.includes(moved) }).toEqual({ moved, inHarness: false });
   });
 
-  test("for config, the two things to do: look the field up before, `config check` after, before anything restarts", () => {
+  test("for config, nothing: the section is gone for an agent with the tool, and the two things to do come with the answers", () => {
     const text = renderMemory(view(["nouride", "exec"])).join("\n");
-    expect(text).toContain("**Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.**");
-    expect(text).toContain("The rules for editing config come with that answer.");
-    expect(text).toContain("**Always run `nouride config check` after editing any config, before anything restarts.**");
-    for (const moved of ["holds the **name** of a credential", "`nouride doctor` is the other half", "[security.access] mode"]) expect({ moved, inHarness: text.includes(moved) }).toEqual({ moved, inHarness: false });
+    expect(text).not.toContain("CHANGING YOUR OWN CONFIGURATION");
+    for (const moved of ["config explain", "config schema", "config check", "holds the **name** of a credential", "doctor", "[security.access] mode"]) expect({ moved, inHarness: text.includes(moved) }).toEqual({ moved, inHarness: false });
+  });
+
+  test("nor the other agents: no OPERATING THE HARNESS where the tool is held, whatever else the agent holds", () => {
+    const text = renderMemory(view(["nouride", "exec", "agent_create", "agent_configure", "skill_write", "skill_toggle"])).join("\n");
+    expect(text).not.toContain("OPERATING THE HARNESS");
+    for (const moved of ["agent_create", "agent_configure", "skill_write", "skill_toggle", "agent enable", "persona or memory"]) expect({ moved, inHarness: text.includes(moved) }).toEqual({ moved, inHarness: false });
+  });
+
+  test("an agent without the tool keeps what it must be told, and names no tool its entry lists", () => {
+    const text = renderMemory(view(["exec", "agent_create", "skill_write"])).join("\n");
+    expect(text).toContain("OPERATING THE HARNESS");
+    expect(text).toContain("You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential.");
+    expect(text).toContain("Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool).");
+    expect(text).not.toContain("`agent_create`");
+    expect(text).not.toContain("`skill_write`");
   });
 
   test("an agent without the tool gets no answer to carry them, so its harness keeps what it had", () => {

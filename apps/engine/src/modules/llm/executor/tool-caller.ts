@@ -34,6 +34,7 @@ import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
+import { installStepsFor } from "./install-steps.ts";
 import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import type { CallRan } from "@/modules/llm/project-notes.ts";
@@ -292,6 +293,7 @@ export class ToolCaller {
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.
       ...(req.privateDir ? { privateDir: req.privateDir, scratchpadDir: scratchpadFor(req.privateDir) } : {}),
+      installSteps: installStepsFor(this.deps, agent.config.id, req.privateDir),
       // Not for an agent open to everyone: nothing of its conversations is written to a file (`keepsNothing`).
       ...(this.deps.spill && !keepsNothing(agent) ? keptFor(this.deps.spill, { agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) : {}),
       ...(this.deps.spill ? { resultChars: resultCharsFor(maxResultTokens) } : {}),

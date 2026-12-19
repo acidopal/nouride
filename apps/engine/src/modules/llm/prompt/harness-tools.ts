@@ -5,7 +5,6 @@
 import { DASHBOARD_LINKS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { BALANCED_LIST, EVERY_LEVEL_ASKS, renderExecPolicy } from "./exec-policy.ts";
-import { installLadder } from "./harness-skills.ts";
 import { toolchainLines } from "./harness-toolchain.ts";
 import { renderDelegate } from "./harness-delegate.ts";
 import { renderWork } from "./harness-work.ts";
@@ -164,15 +163,6 @@ export function renderTools(view: HarnessView): string[] {
     lines.push(...approvalLines(view));
     lines.push(
       "- A tool result marked as an error is information, not a dead end. Read it and adapt; the message usually says what to do instead.",
-    // Said because it has happened: asked for a current price with no search tool available, the model
-    // wrote `python3 -c "import urllib.request …"` and ran it through `exec`. It now has `web_search`,
-    // but the habit is worth naming — a shell is always *available*, which makes it the thing a model
-    // reaches for when the right tool is not obvious.
-    ...(toolNames.includes("web_search") && toolNames.includes("exec")
-      ? [
-          "- To find something on the web, use `web_search` and then `web_fetch`. Do not write a script to scrape a search engine: those two tools already do it, without an approval and without a parser you have to maintain.",
-        ]
-      : []),
     /**
      * Several changes to one file, as one call.
      *
@@ -238,33 +228,6 @@ export function renderTools(view: HarnessView): string[] {
           "- Answer from memory only what does not change: a definition, arithmetic, a settled concept. Anything new, recent, or that you are not sure of gets the search. Where you still answer without one, say which part you did not verify, in the same message: an unmarked guess cannot be told from something you looked up.",
         ]
       : []),
-    /**
-     * The one line here whose failure leaves no error to learn from.
-     *
-     * Every other entry in this list corrects a *tool* choice, and a wrong tool at least fails
-     * visibly — `exec` waits out a timeout, a crontab entry does not appear in `nouride cron`. This one
-     * corrects a *situation* the model does not recognize it is in. Asked to write a scraper it plans
-     * fetch → read → write, calls `web_fetch` because it wants to see the page, and gets back a
-     * Markdown rendering that reads like a complete page. The class and id attributes are gone and
-     * nothing in the output says so — so the selectors it writes next are guesses it has no way to
-     * know are guesses.
-     *
-     * The `<head>` half of this line is narrower than it was. The Markdown now opens with the page
-     * metadata as frontmatter, so the questions that used to force a second fetch — who wrote it,
-     * when, what is the canonical URL, what is the card image — are answered where the model is
-     * already looking. What is left is the long tail: an arbitrary `<meta>` name, a `<link rel>`,
-     * the JSON inside a `<script>`. Still worth a clause, no longer worth the sentence.
-     *
-     * Which is why the parameter being in the schema is not enough, and the argument that it was is
-     * the one that got this line left out when `format` was added in the first place. A schema answers "what can I
-     * pass"; it does not fire when the model never asked the question. The trigger has to be the task
-     * shape — writing a parser, reading a meta tag — the same way every line above it is.
-     */
-    ...(toolNames.includes("web_fetch")
-      ? [
-          '- Before you write a scraper or a parser for a page, fetch it with `format: "html"`. The default Markdown has dropped every class and id attribute and still reads like the complete page, so nothing in it will tell you that the selector you are about to write is a guess. Its frontmatter answers the ordinary `<head>` questions (who wrote this, when, the canonical URL): re-fetch only for a tag it does not list.',
-        ]
-      : []),
     // Who does the work: here, a helper, another agent or a mission, by whose and how long (`harness-work.ts`, 0.8.17).
     ...renderWork(view),
     // `delegate`, in the foreground and — where this agent may — the background: `harness-delegate.ts`.
@@ -293,30 +256,9 @@ export function renderTools(view: HarnessView): string[] {
           `- ${MISSION_DRAFT} ${WHO_SIGNS}`,
         ]
       : []),
-    /**
-     * A missing binary, which is the most common way a correct plan fails.
-     *
-     * Watched twice on the live box, on the same file: `pdftotext` is not installed there, so the
-     * first attempt returned `Executable not found in $PATH` — and both times the agent's next move
-     * was to write a `python3 -c` parser from memory. It worked both times, which is why it looked
-     * fine. What the operator never got was the sentence that would have fixed it permanently:
-     * *poppler is not installed, here is the line.*
-     *
-     * The one-line install is worth more than the workaround: it is reviewable, it is reusable, and it
-     * is the operator's decision to make about their own machine. And the workaround is the part
-     * nobody reads — a hand-written parser, unreviewed, on somebody's document.
-     *
-     * The ladder is shared with SKILLS (`installLadder`) so the two cannot drift. There is no
-     * "if they told you to install, install" escape hatch any more: the ladder already says to
-     * install, and the approval gate is where a person says no.
-     */
+    // A missing program is answered by `exec` itself, with the install steps (`tools/builtins/exec-hints.ts`).
     ...(toolNames.includes("exec")
-      ? [
-          ...toolchainLines(harness.binDir, { ...(harness.ownHome ? { home: harness.ownHome } : {}), ...(harness.sharedBinDir ? { sharedBin: harness.sharedBinDir } : {}) }),
-          "- `Executable not found in $PATH` is not a dead end, and not a reason to improvise a" +
-            ` replacement. Install what is missing, in this order: ${installLadder(harness.binDir, { approvals: harness.approvals, ownHome: harness.ownHome, sharedBin: harness.sharedBinDir, ...(harness.sharedTools !== undefined ? { sharedTools: harness.sharedTools } : {}) })}` +
-            " A parser or script you wrote from memory instead is the part nobody can review.",
-        ]
+      ? toolchainLines(harness.binDir, { ...(harness.ownHome ? { home: harness.ownHome } : {}), ...(harness.sharedBinDir ? { sharedBin: harness.sharedBinDir } : {}) })
       : []),
     // `exec` is the habit and `session` is the exception, so the exception has to be named. A command
     // that stops at a prompt gives `exec` nothing to do but wait for its timeout, and the model reads

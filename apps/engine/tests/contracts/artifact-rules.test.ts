@@ -128,8 +128,9 @@ describe("the `artifacts` skill is the one home of the rules", () => {
     expect(words).not.toMatch(/\bscreens?\b/i);
     // Raised from 9,000 for the rule that labels what a person may point at: Edit names an element by it; from 9,400
     // for the rule that an artifact works, which most of them did not; from 10,000 for the kinds a page may be besides
-    // HTML, each with where it lies to be one.
-    expect(source.length).toBeLessThan(11_200);
+    // HTML, each with where it lies to be one; from 11,200 for what the harness said of a page for a person on every
+    // request (no question about delivery, the answer, where a sent file opens, a chat app's link) and is said here now.
+    expect(source.length).toBeLessThan(12_100);
   });
 });
 

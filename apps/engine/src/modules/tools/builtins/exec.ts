@@ -522,7 +522,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       if (result.oomKills) parts.push(oomKillNote(result.oomKills));
       // One line at a wall agents used to improvise around — see `exec-hints.ts` for why this is read
       // from the output whatever the exit code says.
-      const hint = execHint(captured.spooled ? captured.excerpt : `${captured.stdout}\n${captured.stderr}`, result.exitCode);
+      const hint = execHint(captured.spooled ? captured.excerpt : `${captured.stdout}\n${captured.stderr}`, result.exitCode, ctx.installSteps);
       if (hint) parts.push(hint);
       const swapped = printed?.note();
       if (swapped) parts.push(swapped);

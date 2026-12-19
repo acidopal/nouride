@@ -73,8 +73,10 @@ describe("a hint at the wall", () => {
     expect(execHint("./tool: version `GLIBC_2.39' not found", 127)).toContain("C library");
   });
 
-  test("a program that is not installed points at the install steps, not at a replacement", () => {
-    expect(execHint("bash: line 1: rg: command not found", 127)).toContain("rather than writing a replacement");
+  test("a program that is not installed is told the install steps, not to write a replacement", () => {
+    const hint = execHint("bash: line 1: rg: command not found", 127, () => "1. Into your own bin: THE STEPS")!;
+    expect(hint).toContain("not a reason to improvise a replacement");
+    expect(hint).toContain("Install what is missing, in this order: 1. Into your own bin: THE STEPS");
   });
 
   test("a shell stopped by SIGTERM, with nothing printed, is told how its own `pkill -f` stops it (0.8.6)", () => {

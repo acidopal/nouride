@@ -479,7 +479,7 @@
   "apps/engine/src/modules/llm/json-answer.ts": { "date": 1 },
   "apps/engine/src/modules/llm/output-by-kind.ts": { "version": 1 },
   "apps/engine/src/modules/llm/prompt/harness-delegate.ts": { "version": 3 },
-  "apps/engine/src/modules/llm/prompt/harness-files.ts": { "version": 3, "date": 1 },
+  "apps/engine/src/modules/llm/prompt/harness-files.ts": { "version": 3 },
   "apps/engine/src/modules/llm/prompt/harness-limits.ts": { "version": 2, "date": 1 },
   "apps/engine/src/modules/llm/prompt/harness-memory.ts": { "version": 2, "date": 1 },
   "apps/engine/src/modules/llm/prompt/harness-tiers.ts": { "version": 1 },

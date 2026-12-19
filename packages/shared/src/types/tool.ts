@@ -108,6 +108,13 @@ export interface ToolContext {
    */
   askedBy?: string;
   /**
+   * Set only by the daemon: how this agent installs a program that is not there, as it is true on this host and at its
+   * approval level. `exec` says it with the answer to a command that was not found, and nowhere else (`exec-hints.ts`).
+   * A function, so the host is looked at only when a program is missing. On the context, not in the arguments, for the
+   * reason `ownCliTool` is.
+   */
+  installSteps?: () => string;
+  /**
    * Set only by the daemon for a helper's call (`delegate`): the kind of chat the turn it reports to is in. A helper's
    * own turn is built as a direct chat's, and its report is kept in the conversation of the turn that started it. Read
    * as a direct chat, a helper started from a group read what the one speaking had said in private, and its report

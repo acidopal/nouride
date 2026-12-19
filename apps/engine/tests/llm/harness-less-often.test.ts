@@ -33,8 +33,9 @@ describe("a tool behind `use_tool`, in the harness's own lines", () => {
     // The entry lists each behind it with its own first sentence: the harness's index does not name them again.
     expect(memory).not.toContain("`agent_create`: create another agent");
     expect(memory).not.toContain("`use_tool` with tool `agent_configure`:");
-    // One of them alone is sent by its own name, and is named.
-    expect(renderMemory(view(["nouride", "agent_configure"])).join("\n")).toContain("- `agent_configure`: change your OWN provider or model, persistently");
+    // Nor by its own name when it is sent alone: its entry says what it does, and the rest comes with the `nouride`
+    // tool's answer to an `agent` command (`nouride-rules.test.ts`).
+    expect(renderMemory(view(["nouride", "agent_configure"])).join("\n")).not.toContain("`agent_configure`");
     const cli = renderCli(view(names)).join("\n");
     expect(cli).toContain("your own provider and model goes to `use_tool` with tool `agent_configure`");
     // A tool that is not behind the entry keeps its name beside them.

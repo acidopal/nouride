@@ -188,6 +188,12 @@ home at mobile (390 wide, 2140px tall): 3 finding(s), outlined in home-mobile-ch
 of its CSS rule. Fix it there. Nothing has to be read again to find the place: not your own file from its top, and
 never the scripts, which say nothing a finding does not.
 
+**A visual bug somebody shows you** (a screenshot of an overlap, a wrong colour, a broken layout) is read from the
+picture, and then the fix is looked for in the source: the template, the stylesheet, the component. Never write or run
+a script to crop, OCR or measure pixels: a layout bug is caused by code, and the answer is in the stylesheet, not in the
+pixels. An agent sent such a screenshot once built a rig of crops, a text reader and brightness sums, and used up its
+tool calls without answering.
+
 | Finding | What it means | Fix |
 |---|---|---|
 | `sideways` | the page is wider than the window and scrolls sideways; what sticks out is named | let it wrap, shrink, or scroll inside its own box: a fixed width, a long word, a table, a full width plus padding |

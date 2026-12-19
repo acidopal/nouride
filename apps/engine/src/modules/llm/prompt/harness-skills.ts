@@ -145,7 +145,7 @@ function joinOr(parts: string[]): string {
 }
 
 /**
- * How to install a missing program, said the same way here and in the TOOLS `exec` line.
+ * How to install a missing program, said the same way here and in `exec`'s answer to one (`exec-hints.ts`).
  *
  * The two used to be separate copies and drifted: both named `.nouride/bin/`, a *relative* path that
  * resolves to the shared workspace rather than the bin directory on $PATH, and both prescribed
@@ -209,7 +209,7 @@ export function renderSkillPolicy({ ctx }: HarnessView): string[] {
      * agent wrote one with a Python library and explained the substitution afterwards. The person
      * wanted the skill, and installing the package was one approval away.
      *
-     * The ladder is the same text the `exec` line in TOOLS uses (`installLadder`), so the two cannot
+     * The ladder is the same text `exec` answers a missing program with (`installLadder`), so the two cannot
      * disagree again. Only offered with a shell: without one, "install it" is an instruction the
      * agent has no way to follow.
      */

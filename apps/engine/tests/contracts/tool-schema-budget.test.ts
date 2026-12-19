@@ -255,7 +255,10 @@ const PER_TOOL = 5_090;
 // into `edit`, the three memory readers into `memory`, the two person tools into `person`, the two senders into `send`,
 // `plan` into `notes`, the two skill writers into `skill_write`, `session_status` into `work` with a mission's own
 // actions moved to `mission`, and `update`, `mcp_search` and `skill_toggle` done through `nouride`.
-const TOTAL = 51_510;
+// 51,620 with two sentences that left the harness for the tool they are about (measured at 51,615): `web_fetch` says
+// when a page is fetched as HTML (a scraper needs the class and id attributes the Markdown drops), and `skill_write`
+// that a skill is never for one task. Each was a line every request carried; here it is read with its tool.
+const TOTAL = 51_620;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -288,9 +291,11 @@ const TOTAL = 51_510;
  * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191). 34,200 with the tools that said
  * one thing twice made one, and `delegate`, `attachment_read` and `ask_choice` behind `use_tool` with the other tools an
  * agent needs least (measured at 34,196 against 51,507; this same set, every conditional tool built, measured 41,359
- * against 58,863 before, which the numbers above understate as their set built fewer of them).
+ * against 58,863 before, which the numbers above understate as their set built fewer of them). 34,310 with the two
+ * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
+ * here for about 3,000 fewer in the harness.
  */
-const SENT = 34_200;
+const SENT = 34_310;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

@@ -620,7 +620,8 @@ describe("a turn of an external agent", () => {
     await runner.run(req("two", { toolset: mission } as unknown as Partial<TurnRequest>));
     const written = readFileSync(join(folder, "AGENTS.md"), "utf8");
     expect(written).toContain("Long work, more than about an hour, that goes on with little from the person goes to a mission: long development");
-    expect(written).toContain('A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.');
+    // "A mission asked for, however small, is `mission`" is `schedule`'s own description (`harness-lines-moved.test.ts`), read where the tool is looked up.
+    expect(written).not.toMatch(/"misi"|proposes an automation, never a mission/);
     expect(written).toContain('With the `mission` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. Who signs it off: the person in this chat following the work');
   });
 

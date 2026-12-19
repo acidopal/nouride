@@ -5,7 +5,6 @@
  * every turn, which throws away the cached prefix for a fact the agent can get by calling the tool.
  */
 
-import { asCalled } from "@/modules/tools/fold.ts";
 import type { HarnessView, PromptContext } from "./types.ts";
 
 /**
@@ -135,42 +134,25 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
     );
   }
 
-  // Only described when the agent actually has them, so the manual never advertises a capability
-  // that is not in the schema.
   /**
-   * Five of these named tools that no longer exist — `agent_enable`, `agent_list`, `provider_list`,
-   * `harness_reload`, `skill_list` — for months after they moved to the CLI. The `filter` below
-   * meant they never rendered, so nothing failed and nothing pointed at them; they were found by
-   * grepping for the deleted names, not by a test.
+   * What an agent does to this daemon itself, for an agent that has no `nouride` tool: who may do what, said where it
+   * cannot be asked of a command. With the tool these lines come with its answer to an `agent` command
+   * (`tools/builtins/nouride-rules.ts`), and the tools that were named here (`agent_create`, `agent_configure`,
+   * `skill_write`) are listed by their own entries in TOOLS, which say what each does.
    *
-   * What survives is the set that passes the tool-or-CLI test: a capability is a tool when an argument
-   * is a document, or when it means "the one in front of me". Everything else the agent does to
-   * this daemon it does through `nouride`.
+   * It named five tools that no longer exist (`agent_enable`, `agent_list`, `provider_list`, `harness_reload`,
+   * `skill_list`) for months after they moved to the CLI: the filter meant they never rendered, so nothing failed, and
+   * they were found by grepping for the deleted names. What survives is the set that passes the tool-or-CLI test: a
+   * capability is a tool when an argument is a document, or when it means "the one in front of me". Everything else the
+   * agent does to this daemon it does through `nouride`.
    */
-  const selfManagement = [
-    ["agent_create", "create another agent (its own persona, model and tools)"],
-    ["agent_configure", "change your OWN provider or model, persistently"],
-    ["skill_write", "write down the procedure for a kind of task, so you have it next time"],
-  ].filter(([name]) => toolNames.includes(name!));
-
-  if (selfManagement.length > 0) {
-    lines.push("", "OPERATING THE HARNESS");
+  const selfManagement = ["agent_create", "agent_configure", "skill_write"].some(has);
+  if (selfManagement && !cli) {
     lines.push(
-      // One sent behind an entry (`tools/fold.ts`) is listed by that entry, with its own first sentence, on every
-      // request: named here as well, each was said twice. One sent by its own name is still named.
-      ...selfManagement.filter(([name]) => asCalled(name!, toolNames) === name).map(([name, what]) => `- \`${name}\`: ${what}`),
-      // An agent with the `nouride` tool adds a provider and stores a credential with it (`provider add`,
-      // `secret set`): told it cannot, in the same prompt that told it how, it handed the setup back.
-      cli
-        ? "- You cannot edit another agent's persona or memory. Those are the operator's; say so and describe what they would need to do."
-        : "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
-      // Pushed unconditionally, so it named `agent_enable` to every agent holding any of these — long
-      // after that tool was deleted. And `resume` was the wrong verb even before: it lifts a pause, and an
-      // agent turned off in its config.toml stays off however often it is resumed.
-      cli
-        ? "- To turn another agent on, run `nouride agent enable <id>`, which writes it to the agent's config.toml. `nouride agent resume <id>` only lifts a pause. `/start` does neither."
-        : "- Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool). `agent resume` only lifts a pause, and `/start` does neither.",
-      `- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task. Where this task stands goes ${ctx.harness.keepsNotes ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
+      "",
+      "OPERATING THE HARNESS",
+      "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
+      "- Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool). `agent resume` only lifts a pause, and `/start` does neither.",
     );
   }
 
@@ -178,35 +160,17 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   // have fixed it: an agent wired up its own chat gateway while holding `exec`, the daemon refused to
   // boot over the resulting posture, systemd restarted it every five seconds, and the conversation
   // that could have corrected the config was gone with the process. It did not know the rule existed.
-  if (toolNames.includes("exec") || harness.workspace) {
-    lines.push("", "CHANGING YOUR OWN CONFIGURATION");
-    // Said before the "check it afterwards" rule, because it replaces the thing that made the check
-    // necessary so often. A packaged install has no source to read, so the nesting, the type and the
-    // companion setting were all guesses — and the guesses were wrong in ways that only surface at
-    // boot, which is the one moment the agent cannot recover from.
-    // Only an agent holding the `nouride` tool can run these: `exec` refuses the CLI. Told
-    // "always run `config check`" without it, an agent either edits blind or reaches for a
-    // shell that is refused.
-    if (cli) {
-      /**
-       * Two things to do, and where the rest is. The rest (who may write to the agents, that a `_key` field holds a
-       * credential's name, what `config check` and `doctor` each catch, a restart's `--then`) comes with the answer of
-       * the command this line sends the agent to, once a turn (`tools/builtins/nouride-rules.ts`): about 1,600
-       * characters that every request carried for a kind of work most conversations never do. The two that stay are
-       * the ones the crash loop above came from not knowing.
-       */
-      lines.push(
-        "- **Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`. The rules for editing config come with that answer.",
-        "- **Always run `nouride config check` after editing any config, before anything restarts.** A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
-      );
-    } else {
-      lines.push(
-        "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
-        "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
-        "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
-        "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
-      );
-    }
+  // Only for an agent without the `nouride` tool, which cannot run `config check` and has to hand the change to the
+  // operator: with the tool, the rules come with its answers (`tools/builtins/nouride-rules.ts`).
+  if (!cli && (toolNames.includes("exec") || harness.workspace)) {
+    lines.push(
+      "",
+      "CHANGING YOUR OWN CONFIGURATION",
+      "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
+      "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
+      "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
+      "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
+    );
   }
 
   return lines;

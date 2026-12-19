@@ -756,29 +756,17 @@ describe("the install ladder follows the host", () => {
 describe("a command that is not installed", () => {
   /**
    * Watched twice on the live box, on the same PDF: `pdftotext` is not installed there, and both times
-   * the agent answered the failure by writing a `python3 -c` parser from memory. It worked both times.
-   * What the operator never got was the line that would have fixed it for good.
+   * the agent answered the failure by writing a `python3 -c` parser from memory. The install steps are what `exec`
+   * answers a missing program with (`exec-missing-program.test.ts`), not a line of every request.
    */
-  test("the agent is told to name the install line rather than improvise", () => {
+  test("the harness of an agent with a shell does not carry the install steps", () => {
     const prompt = buildSystemPrompt(
       context({ tools: [{ name: "exec", description: "run", parameters: {} }] }),
     ).text;
 
-    expect(prompt).toContain("Executable not found in $PATH");
-    // The install fallback chain: user-space bin dir first, then system package manager.
-    // An absolute directory: `.nouride/bin/` was relative and resolved to the shared workspace.
-    expect(prompt).not.toContain("`.nouride/bin/`");
-    // Step 2 follows this host's package manager and sudo, so it is pinned in its own tests below.
-    expect(prompt).toContain("3. Report:");
-    // The same ladder SKILLS gives, so the two cannot disagree.
-    expect(prompt).toContain("1. Into your own bin, with no root");
-  });
-
-  test("not said to an agent with no shell", () => {
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "read", description: "r", parameters: {} }] }),
-    ).text;
     expect(prompt).not.toContain("Executable not found in $PATH");
+    expect(prompt).not.toContain("1. Into your own bin, with no root");
+    expect(prompt).not.toContain("3. Report:");
   });
 });
 
@@ -855,10 +843,10 @@ describe("changing its own configuration", () => {
 });
 
 describe("reaching for the right tool", () => {
-  test("an agent with both a shell and a search tool is told which to use", () => {
+  test("an agent with both a shell and a search tool is not told on every request not to scrape a search engine", () => {
     // It has happened: asked for a current price with no search tool available, the model wrote
-    // `python3 -c "import urllib.request …"` and ran it through `exec`. A shell is always *available*,
-    // which makes it what a model reaches for when the right tool is not obvious.
+    // `python3 -c "import urllib.request …"` and ran it through `exec`. The rule is the `research` skill's now
+    // (`harness-lines-moved.test.ts`), read when something is looked up on the web.
     const prompt = buildSystemPrompt(
       context({
         tools: [
@@ -868,16 +856,7 @@ describe("reaching for the right tool", () => {
       }),
     ).text;
 
-    expect(prompt).toContain("Do not write a script to scrape a search engine");
-  });
-
-  test("it is not said to an agent that has no shell to misuse", () => {
-    // Prompt space is finite, and a warning about a tool the agent does not have is noise.
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "web_search", description: "search", parameters: {} }] }),
-    ).text;
-
-    expect(prompt).not.toContain("Do not write a script to scrape");
+    expect(prompt).not.toContain("scrape a search engine");
   });
 
   /**
@@ -1049,25 +1028,13 @@ describe("reaching for the right tool", () => {
    * realised it was in a situation where the default is the wrong answer — and this default fails
    * without an error, which is the case the other harness lines do not have to cover.
    */
-  test("web_fetch's html format is named by the task that needs it, not by the parameter", () => {
+  test("web_fetch's html format is not a line of every request: the tool's own description names the task that needs it", () => {
     const prompt = buildSystemPrompt(
       context({ tools: [{ name: "web_fetch", description: "d", parameters: {} }] }),
     ).text;
 
-    // The trigger is the task shape — writing a scraper — because that is what the model is holding
-    // when it decides, and "there is a format parameter" is not something it goes looking for.
-    expect(prompt).toContain("write a scraper or a parser");
-    expect(prompt).toContain('format: "html"');
-    // And the reason, which is the half that makes it act: the reduced page looks complete.
-    expect(prompt).toContain("reads like the complete page");
-    // The metadata half is now a clause, not a trigger: the common `<head>` questions are answered
-    // in the default output, so the line says to read that first and re-fetch only past it.
-    expect(prompt).toContain("frontmatter answers the ordinary `<head>` questions");
-    expect(prompt).toContain("re-fetch only for a tag it does not list");
-  });
-
-  test("and it is absent for an agent that cannot fetch", () => {
-    const prompt = buildSystemPrompt(context()).text;
+    // Named by the task, writing a scraper, in `web_fetch`'s description (`harness-lines-moved.test.ts`).
+    expect(prompt).not.toContain("write a scraper or a parser");
     expect(prompt).not.toContain('format: "html"');
   });
 
@@ -1452,14 +1419,14 @@ describe("the agent is told how to look a config field up", () => {
       }),
     ).text;
 
-  test("the introspection commands are named where config is discussed", () => {
+  test("the harness does not carry them: they come with the `nouride` tool's answer to a config command", () => {
+    // `nouride-rules.test.ts` holds the words where they are said now.
     const prompt = withCli();
-    expect(prompt).toContain("nouride config explain");
-    expect(prompt).toContain("nouride config schema");
-  });
-
-  test("doctor is named as the half that catches what boots and then fails", () => {
-    expect(withCli()).toContain("nouride doctor");
+    expect(prompt).not.toContain("Look the field up before writing it");
+    expect(prompt).not.toContain("nouride config schema");
+    expect(prompt).not.toContain("nouride config check");
+    expect(prompt).not.toContain("nouride doctor");
+    expect(prompt).not.toContain("CHANGING YOUR OWN CONFIGURATION");
   });
 
   test("an agent with no exec is not told about a CLI it cannot run", () => {

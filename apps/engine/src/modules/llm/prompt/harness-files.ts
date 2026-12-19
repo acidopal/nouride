@@ -8,7 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
-import { FOLDER_ASK, PAGE_OF_ANY_KIND, pageShown, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
+import { FOLDER_ASK } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { asCalled } from "@/modules/tools/fold.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
@@ -44,26 +44,15 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             `- ${privateDir} is yours alone: no other agent can read it. Use it for drafts and`,
             "  scratch work. Anything someone else may need to pick up does not belong there.",
             // A relative `artifacts/...` lands in the shared folder, which is no agent's: asked for a landing page, Nova
-            // wrote it there, and the reply had no card and the page no page of its own on the dashboard. Any HTML, from
-            // its first line, and no question first: asked for a mockup, an agent asked how to deliver it, then wrote it
-            // in a folder of its own and sent pictures, and the page reached the dashboard only when the person asked.
-            // Anything visual, a diagram and a chart too, which were PNGs no card was drawn for; and where no card is
-            // drawn, in a chat app, its pictures and its link go with it, or the person there sees nothing of it. By its
-            // skill: told "HTML with inline SVG", a model drew a diagram's boxes by hand and opened no skill, and told
-            // only of the card, it said in Telegram that the page was on a card under its answer (a live walk). Which
-            // pictures are its skill's to say: told "a desktop's and a phone's", an agent sent a diagram twice. Where the
-            // card is, for this chat (`pageShown`); its link is the `nouride` tool's to make, and an agent without it is
-            // never told to call it.
-            // A document and a report too: asked for an invoice, an agent typeset a PDF, with nothing on the dashboard
-            // to open and no word of it a person could correct. A related ask continues the artifact there is: one
-            // subject ended as three artifacts where one with three pages was meant. The rules are the `artifacts`
-            // skill's, named here so they are read whichever skill its kind has, or has switched off. What a page may be
-            // beside HTML, and where a file sent on the dashboard opens, are said in the words a coding CLI is given
-            // (`PAGE_OF_ANY_KIND`, `SENT_FILE_OPENS`).
+            // wrote it there, and the reply had no card and the page no page of its own on the dashboard. So the folder is
+            // named here, in any agent's own words, with anything visual, a document and a report too. The rest is the
+            // `artifacts` skill's, with its reasons: no question about delivery, a related ask continuing the artifact,
+            // what a page may be beside HTML, the answer saying what it shows, the card and a chat app's pictures and
+            // link, and where a file sent on the dashboard opens. The skill is named here so it is read whichever skill
+            // its kind has, or has switched off.
             `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a`,
-            `  report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\``,
-            `  skill and its kind's where you have them. ${PAGE_OF_ANY_KIND} A related ask continues that artifact. Ask`,
-            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send"))}`,
+            `  report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line. Read the \`artifacts\``,
+            "  skill before you make or change one, and its kind's skill where you have it.",
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",
@@ -97,22 +86,6 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
                   "  or a log that was sent before, that is where to look first.",
                 ]
               : []),
-            /**
-             * The guardrail for the failure this whole change came from.
-             *
-             * On 2026-09-11 an agent was sent a screenshot of an overlapping mobile layout, was given
-             * prose about it instead of the picture, and — holding a shell — built a computer-vision
-             * rig out of PIL crops, a Tesseract subprocess and NumPy brightness sums. It hit the
-             * tool-call ceiling without answering.
-             *
-             * It now gets the picture, so the rig has no excuse. The rule is stated anyway, because a
-             * model that cannot find a detail in an image reaches for the same idea, and because an
-             * ad-hoc OCR pipeline is never the shortest path to a layout bug: the answer is in the
-             * stylesheet, not in the pixels.
-             */
-            "- When a screenshot shows a visual bug (an overlap, a wrong colour, a broken layout), read it",
-            "  from the image and then go to the source: the template, the stylesheet, the component. Do not",
-            "  write or run scripts to crop, OCR or measure pixels: a layout bug is caused by code.",
           ]
         : []),
       ...(harness.credentialsDir

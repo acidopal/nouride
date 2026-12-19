@@ -181,6 +181,10 @@ npx playwright-cli screenshot --filename=step.png
   that seems empty, a form that would not send: look at the picture first, and at whether the
   button was `[disabled]` in the snapshot. A "Verify you are human" box, a banner or a dialog may
   be what the text map leaves out. A CAPTCHA's widget sits in a frame of its own.
+- **A visual bug in a screenshot (an overlap, a wrong colour, a broken layout) is read from the picture, then fixed at
+  the source:** the template, the stylesheet, the component. Never write or run a script to crop, OCR or measure
+  pixels: a layout bug is caused by code. An agent given such a screenshot once built a rig of crops, a text reader
+  and brightness sums, and used up its tool calls without answering.
 - **`--raw eval`** pulls data out in one go: `npx playwright-cli --raw eval "JSON.stringify([...document.querySelectorAll('h2')].map(e => e.textContent))"`.
 - `--mobile` opens a phone-sized page, which is usually lighter and cheaper to snapshot.
 - **Nothing found where it should be?** Read *When the page fights back* below before you try again.

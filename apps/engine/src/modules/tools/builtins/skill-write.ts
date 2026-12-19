@@ -27,7 +27,7 @@ export function createSkillWriteTool(options: SkillToolOptions, reflection?: Ref
     definition: {
       name: "skill_write",
       description:
-        "Write a new skill: the procedure for a kind of task, for the next time work like this comes up. A body naming an address, an account or a past session is refused: those belong in memory. On for you; other agents can switch it on, so write it for a reader who is not you. Fails if the name is taken." +
+        "Write a new skill: the procedure for a kind of task, for the next time work like this comes up, never one task and never where a task stands. A body naming an address, an account or a past session is refused: those belong in memory. On for you; other agents can switch it on, so write it for a reader who is not you. Fails if the name is taken." +
         ifCorrects(
           " With `why`, propose a correction to a skill there is instead, the moment you find it outdated, incomplete or wrong. This changes no skill: it raises a draft a person decides on later, so send one complete proposal. A skill a person wrote by hand cannot be corrected: say what is wrong in your reply.",
         ),

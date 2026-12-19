@@ -17,8 +17,8 @@
  * direct message to an agent that holds every built-in tool. Not from a rendering with no turn behind it: that one
  * leaves out what only a turn knows (the model tiers a helper runs on, the dashboard's links, the tools the daemon
  * hands a turn itself) and read 2,107 characters under what a request carried. The test's own folders are written as
- * one letter and the three lines that differ by machine are left out (the install ladder, which names this platform's
- * package manager, the system, and the machine's size), so the number is the same on a laptop and on the runner.
+ * one letter and the two lines that differ by machine are left out (the system, and the machine's size), so the number
+ * is the same on a laptop and on the runner.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -92,9 +92,15 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * bench, 11 more): the line names the tool and its `steps`, where it named a tool of the plan's own. 31,190 with a
  * helper and a file sent earlier named as the model is sent their tools (31,189 on this bench, 70 more than the
  * lines were): `delegate` and `attachment_read` are behind `use_tool` now, which took 3,287 characters of schema off
- * every request, and a line that named either by a name the model cannot call would send it nowhere.
+ * every request, and a line that named either by a name the model cannot call would send it nowhere. 28,170 with nine
+ * lines moved to where they are read when needed (28,161 on this bench, 3,028 fewer): how to install a missing program
+ * (`exec`'s answer to one; about 1,360, and not in this measure), what to say asked what it can do (one line for three),
+ * how a page for a person is made and answered (the `artifacts` skill's), a visual bug read from the source (the
+ * `mockup-design` and `browser-automation` skills'), a page fetched as HTML before a scraper (`web_fetch`'s schema) and
+ * no scraping of a search engine (`research`'s), setting the daemon up the first time (the `nouride` skill's), and what
+ * the `nouride` tool's answer says of the other agents and of editing config.
  */
-const HARNESS = 31_190;
+const HARNESS = 28_170;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -108,9 +114,10 @@ const HARNESS = 31_190;
  * named as the page's skill's to say, as the whole harness says it (7,598, 23 more): a diagram one, a mockup two.
  * 7,711 with a document and a report, a related ask and the `artifacts` skill in that line, as the whole harness has
  * them (7,693 on this bench, 101 more). 7,770 with what a page of an artifact may be beside HTML, in the whole
- * harness's words (7,765, 72 more).
+ * harness's words (7,765, 72 more). 7,420 with that line cut to the folder and the skill to read (7,415, 334 fewer on
+ * this bench): the rest of it is the `artifacts` skill's.
  */
-const HARNESS_COMPACT = 7_770;
+const HARNESS_COMPACT = 7_420;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
@@ -191,7 +198,7 @@ async function firstRequest(window: number): Promise<{ request: Sent; harness: s
       .replaceAll(bench.agentsDir, "/A")
       .replaceAll(tmpdir(), "/T")
       .split("\n")
-      .filter((line) => !line.startsWith("- `Executable not found in $PATH`") && !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
+      .filter((line) => !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
       .join("\n");
     return { request, harness: same };
   } finally {
