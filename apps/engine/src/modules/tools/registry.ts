@@ -53,7 +53,7 @@ import {
 } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { createUpdateTool, type UpdateToolOptions } from "@/modules/tools/builtins/update.ts";
-import { createPersonNotesTool, createPersonRecordTool } from "@/modules/tools/builtins/people.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
   createMemoryWriteTool,
@@ -187,7 +187,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    */
   update?: UpdateToolOptions;
   /**
-   * Where `person_record` and `person_notes` write. Absent means neither is offered.
+   * Where `person` writes a name and a line of notes. Absent means it is not offered.
    *
    * Only a test harness is without one in practice; the daemon always has a config path. Optional for
    * the same reason `sendFile` is — a tool that is present and cannot write is worse than one never
@@ -273,10 +273,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
     tools.push(createNourideCliTool({ exec: execTool, ...options.nourideCli }));
   }
   if (options.update) tools.push(createUpdateTool(options.update));
-  if (options.people) {
-    tools.push(createPersonRecordTool({ deps: options.people, memory: Boolean(options.memory) }));
-    tools.push(createPersonNotesTool({ deps: options.people, memory: Boolean(options.memory) }));
-  }
+  if (options.people) tools.push(createPersonTool({ deps: options.people, ...(options.memory ? { facts: options.memory } : {}) }));
   if (options.sessionStatus) tools.push(createSessionStatusTool(options.sessionStatus));
   if (options.heldSecrets && options.secretKeeping) tools.push(createSecretSaveTool({ held: options.heldSecrets, keeping: options.secretKeeping }));
   if (options.runSubagent) {

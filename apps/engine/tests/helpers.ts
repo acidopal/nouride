@@ -26,6 +26,8 @@ import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts"
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
+import type { FactDeps } from "@/modules/tools/builtins/person-fact.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
@@ -415,6 +417,11 @@ export function userMessage(content: string): ChatMessage {
   return { role: "user", content };
 }
 
+/** `person` over a memory, for a test that keeps a fact through it: a household of nobody, so no name or note is written. */
+export function factTool(memory: FactDeps) {
+  return createPersonTool({ deps: { config: { people: [] } } as never, facts: memory });
+}
+
 /**
  * Every tool name the daemon can build, with every optional dependency present.
  *
@@ -424,7 +431,7 @@ export function userMessage(content: string): ChatMessage {
  * while the first agent on every fresh install could not raise a skill draft.
  *
  * Every option below gates a tool's inclusion rather than its behaviour — `web_search` needs a
- * backend, `skill_improve` needs the reflection loop, `person_record` needs the people writer — so
+ * backend, `skill_improve` needs the reflection loop, `person` needs the people writer — so
  * this is the widest set that exists. Stubs, because nothing is called: only the keys are read.
  */
 export function everyBuiltinToolName(): string[] {

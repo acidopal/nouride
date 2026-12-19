@@ -108,7 +108,7 @@ describe("content/agents/example", () => {
         // it out reports a correct template as naming a dead tool, which is the false positive this
         // comment already warns about.
         sendFile: { send: (async () => []) as never, maxBytes: 1 },
-        // Same reason as `sendFile`: `person_record` is registered only where there is a config file
+        // Same reason as `sendFile`: `person` is registered only where there is a config file
         // to write people into, so leaving it out would report the template as naming a dead tool.
         people: { config: DEFAULT_CONFIG, configPath: "/tmp/nouride-test-config.toml" },
         // And `memory` only where the daemon keeps memory, which every running one does.

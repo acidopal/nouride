@@ -28,7 +28,7 @@ describe("a tool behind `use_tool`, in the harness's own lines", () => {
   });
 
   test("the lines about its own configuration and a new agent name them the same way", () => {
-    const names = ["nouride", "agent_create", "agent_configure", "person_record"];
+    const names = ["nouride", "agent_create", "agent_configure", "person"];
     const memory = renderMemory(view(names)).join("\n");
     // The entry lists each behind it with its own first sentence: the harness's index does not name them again.
     expect(memory).not.toContain("`agent_create`: create another agent");
@@ -38,6 +38,6 @@ describe("a tool behind `use_tool`, in the harness's own lines", () => {
     const cli = renderCli(view(names)).join("\n");
     expect(cli).toContain("your own provider and model goes to `use_tool` with tool `agent_configure`");
     // A tool that is not behind the entry keeps its name beside them.
-    expect(cli).toContain("a person goes to `person_record`");
+    expect(cli).toContain("a person goes to `person`");
   });
 });

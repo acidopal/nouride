@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { buildPassPrompt } from "@/modules/memory/pass-prompt.ts";
-import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { factTool } from "../helpers.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "./fixture.ts";
 
@@ -57,7 +57,7 @@ describe("every writer records what it changed", () => {
   });
 
   test("an agent in a chat, and an approved proposal", async () => {
-    await createMemoryWriteTool(h.memory).execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx());
+    await factTool(h.memory).execute({ section: "Health", fact: "Allergic to peanuts." }, toolCtx());
     expect(kinds()).toEqual([["added", "agent", "Allergic to peanuts.", null, null]]);
 
     h.config.memory.facts = "ask";
@@ -71,8 +71,8 @@ describe("every writer records what it changed", () => {
   });
 
   test("nothing is recorded for what did not change: an addition already there", async () => {
-    await createMemoryWriteTool(h.memory).execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx());
-    await createMemoryWriteTool(h.memory).execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx());
+    await factTool(h.memory).execute({ section: "Health", fact: "Allergic to peanuts." }, toolCtx());
+    await factTool(h.memory).execute({ section: "Health", fact: "Allergic to peanuts." }, toolCtx());
     expect(kinds()).toHaveLength(1);
   });
 });
@@ -101,7 +101,7 @@ describe("found again, in the language it is kept in", () => {
   });
 
   test("a plural in the query finds the singular kept, as the singular already found the plural", async () => {
-    await createMemoryWriteTool(h.memory).execute({ about: "person", section: "Hardware", content: "Owns a ThinkPad laptop and a spare battery." }, toolCtx());
+    await factTool(h.memory).execute({ section: "Hardware", fact: "Owns a ThinkPad laptop and a spare battery." }, toolCtx());
     for (const query of ["laptops", "batteries", "laptop"]) {
       expect((await createMemoryTool(h.memory).execute({ query }, toolCtx())).content).toContain("Owns a ThinkPad laptop and a spare battery.");
     }

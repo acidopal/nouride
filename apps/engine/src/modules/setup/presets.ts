@@ -53,7 +53,7 @@ export interface AgentPreset {
   look?: AgentLook;
 }
 
-const MEMORY = ["memory", "memory_write", "memory_analyze", "person_record", "person_notes"];
+const MEMORY = ["memory", "memory_write", "memory_analyze", "person"];
 /**
  * What every agent held whatever its list said, before each became a name on the list: an agent made from a preset
  * starts with them, as it always did, and its Tools tab can turn one off.

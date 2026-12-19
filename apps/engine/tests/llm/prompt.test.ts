@@ -408,7 +408,7 @@ describe("who the agent is told it is talking to", () => {
     expect(text).toContain("MEMORY.md does not");
   });
 
-  test("an agent holding person_record is told to call it, not to run the CLI", () => {
+  test("an agent holding `person` is told to call it, not to run the CLI", () => {
     /**
      * The CLI line was there and was ignored. On 2026-09-02 somebody introduced themselves on
      * Telegram and the turn's only tool call was `memory_write` — the agent had the `nouride` tool,
@@ -423,13 +423,13 @@ describe("who the agent is told it is talking to", () => {
         peopleConfigured: true,
         tools: [
           { name: "nouride", description: "cli", parameters: { type: "object", properties: {} } },
-          { name: "person_record", description: "record", parameters: { type: "object", properties: {} } },
+          { name: "person", description: "record", parameters: { type: "object", properties: {} } },
           { name: "memory_write", description: "memory", parameters: { type: "object", properties: {} } },
         ],
       }),
     );
 
-    expect(text).toContain("person_record");
+    expect(text).toContain("call `person`**: that one call, with their `name`");
     // Not both. Two ways to do the same thing is how it picked the third way.
     expect(text).not.toContain("nouride people set");
     // And it must say the two are not interchangeable, since `memory_write` is right there.
@@ -1199,7 +1199,7 @@ describe("what the agent is told about the CLI it can run", () => {
     /**
      * The opener used to list domains — "agents, gateways, approvals, grants, scheduled jobs,
      * webhooks, **people**, access, logs, audit and config" — and two of those have dedicated tools.
-     * So the section that exists to teach the CLI was also advertising it for `person_record` and
+     * So the section that exists to teach the CLI was also advertising it for `person` and
      * `agent_configure`'s jobs, with nothing anywhere saying which to reach for. "Prefer the command"
      * was a reading the prompt permitted rather than one it ruled out.
      */
@@ -1207,12 +1207,12 @@ describe("what the agent is told about the CLI it can run", () => {
     const base = withCli();
     const prompt = buildSystemPrompt({
       ...base,
-      tools: [...base.tools, { name: "person_record", description: "p", parameters: {} }],
+      tools: [...base.tools, { name: "person", description: "p", parameters: {} }],
     }).text;
 
     expect(prompt).toContain("the things nothing else can answer");
     expect(prompt).toContain("that tool is the way and the command is not");
-    expect(prompt).toContain("person_record");
+    expect(prompt).toContain("a person goes to `person`");
   });
 
   test("what the CLI already prints is not written out here as well", () => {
@@ -1478,7 +1478,7 @@ describe("the agent is told how to look a config field up", () => {
 /**
  * Notes and memory, told apart.
  *
- * `person_notes` gives what does not change about the person speaking a place of its own, and the line
+ * `person` gives what does not change about the person speaking a place of its own, and the line
  * that says so has to carry its limit: the request that tests it is the ordinary one — "put on Sam's
  * notes that she is allergic" — and the answer is no, whoever asks.
  */
@@ -1486,22 +1486,22 @@ describe("the person's notes", () => {
   const tool = (name: string) => ({ name, description: name, parameters: { type: "object", properties: {} } });
 
   test("are named where they can be changed, with whose they are", () => {
-    const prompt = buildSystemPrompt(context({ tools: [tool("person_record"), tool("person_notes"), tool("memory_write")] })).text;
-    expect(prompt).toContain("change it with `person_notes`, a line at a time");
+    const prompt = buildSystemPrompt(context({ tools: [tool("person"), tool("memory_write")] })).text;
+    expect(prompt).toContain("change it with `person` (`note`), a line at a time");
     expect(prompt).toContain("nobody's notes change at another person's request");
   });
 
   test("are not mentioned to an agent that cannot change them", () => {
-    const prompt = buildSystemPrompt(context({ tools: [tool("person_record"), tool("memory_write")] })).text;
-    expect(prompt).not.toContain("person_notes");
+    const prompt = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory")] })).text;
+    expect(prompt).not.toContain("`person`");
   });
 
   test("leave memory what changes over time", () => {
-    const tools = [tool("person_notes"), tool("memory_write"), tool("memory")];
-    expect(buildSystemPrompt(context({ tools })).text).toContain("that changes over time (work, plans, tastes) goes in with `about: \"person\"`");
-    // Without notes to hold the rest, memory still takes every fact about them.
+    const tools = [tool("person"), tool("memory_write"), tool("memory")];
+    expect(buildSystemPrompt(context({ tools })).text).toContain("that changes over time (work, plans, tastes) is a `fact` of `person`");
+    // An agent that holds no `person` is not sent to it: its MEMORY.md is still not where a person's facts go.
     const memoryOnly = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory")] })).text;
-    expect(memoryOnly).toContain("What you learn about the person you are talking to goes in with `about: \"person\"`");
+    expect(memoryOnly).toContain("- `memory_write` keeps your own MEMORY.md by default: how you work, never what you learned about a person.\n");
   });
 });
 

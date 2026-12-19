@@ -40,7 +40,7 @@ Who somebody is (what to call them, who they are to whom, what is worth knowing)
 person's entry, and only while that person is the one speaking. Until 0.7.0 that was `USER.md` in each
 pack, read on every turn whoever was speaking, which greeted a household's second person by the first
 one's name. It is no longer read. An admin edits anyone's notes on the People page; through an agent,
-a person changes only their own (`person_notes`, a line at a time).
+a person changes only their own (`person`, a line at a time).
 
 1. **People**: one entry per person, every account they write from, and notes in markdown.
    ```toml

@@ -48,7 +48,7 @@ describe("an open agent's toolset", () => {
   });
 
   test("each family of tools is refused at the gate when called anyway, and never asked about", () => {
-    const families = ["exec", "read", "write", "edit", "glob", "nouride", "ask_agent", "delegate", "mission", "schedule", "work", "send_message", "secret_save", "web_search", "web_fetch", "memory_write", "person_record", "skill_create", "persona", "agent_configure", "mcp__crm__lookup"];
+    const families = ["exec", "read", "write", "edit", "glob", "nouride", "ask_agent", "delegate", "mission", "schedule", "work", "send_message", "secret_save", "web_search", "web_fetch", "memory_write", "person", "skill_create", "persona", "agent_configure", "mcp__crm__lookup"];
     for (const name of families) {
       expect(open.get(name), name).toBeUndefined();
       expect(open.gate(name, {}, ctx), name).toEqual({ action: "refuse", reason: "this agent is open to everyone, and holds only the tools that answer from what was opened to everyone" });

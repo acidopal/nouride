@@ -236,7 +236,7 @@ const ROWS: Row[] = [
     write: (h) => setOrchestrator({ registry: { get: () => ({ config: {} }) } as unknown as AgentRegistry, config: h.config, configPath: h.configPath }, { agentId: "nox", actor }),
   },
   {
-    via: "an agent's person_notes",
+    via: "an agent's `person` note",
     write: (h) => updatePersonNotes({ config: h.config, configPath: h.configPath }, { key: "gading", edit: (notes) => ({ ok: true, notes: `${notes}\nPrefers mornings.` }), actor }),
   },
   {

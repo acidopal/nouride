@@ -18,5 +18,7 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   memory_search: { now: "memory", how: "`memory` with `query`" },
   memory_read: { now: "memory", how: "`memory` with `id` (or `earlier` for an archived part)" },
   memory_recent: { now: "memory", how: "`memory` with `query`" },
+  person_record: { now: "person", how: "`person` with `name`" },
+  person_notes: { now: "person", how: "`person` with `note` (no arguments reads their notes)" },
   task_plan: { now: "plan", how: "`plan`" },
 };

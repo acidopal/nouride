@@ -112,7 +112,6 @@ export function runPreflightChecks(deps: {
   warnAboutMissingCredentials(registry, providers, config, advise);
   warnAboutShellWithoutCli(registry, advise);
   warnAboutMemoryWithoutPeople(registry, advise);
-  warnAboutPeopleWithoutNotes(registry, advise);
   warnAboutSshAgentSocket(registry, process.env.SSH_AUTH_SOCK, advise);
   warnAboutDisabledApprovals(registry, config, advise);
   reportConfigAdvisories(config, advise);
@@ -253,7 +252,7 @@ export function agentsWithMemoryButNoPeople(
   return agents
     .filter(
       ({ config }) =>
-        config.tools.enabled.includes("memory_write") && !config.tools.enabled.includes("person_record"),
+        config.tools.enabled.includes("memory_write") && !config.tools.enabled.includes("person"),
     )
     .map(({ config }) => config.id);
 }
@@ -261,35 +260,12 @@ export function agentsWithMemoryButNoPeople(
 function warnAboutMemoryWithoutPeople(registry: AgentRegistry, advise: Advise): void {
   for (const agentId of agentsWithMemoryButNoPeople(registry.active())) {
     advise(
-      "agent has `memory_write` but not `person_record`: told somebody's name, it has nowhere to put " +
+      "agent has `memory_write` but not `person`: told somebody's name, it has nowhere to put " +
         "it but MEMORY.md, which the identity line does not read, so the next conversation still will " +
-        'not know them. Add "person_record" to [tools] enabled.',
+        'not know them. Add "person" to [tools] enabled.',
       { agent_id: agentId },
     );
   }
-}
-
-/**
- * An agent that can write down who somebody is but cannot change their notes.
- *
- * The same pair shape again, for the same reason: `person_notes` is new in 0.7.0, and a pack that lists
- * its tools was written before it. Such an agent, told "I'm allergic to shrimp" by somebody who wants it
- * kept with who they are, has only memory to put it in. Named rather than added, as above.
- */
-export function agentsWithPeopleButNoNotes(agents: { config: { id: string; tools: { enabled: string[] } } }[]): string[] {
-  return agents
-    .filter(({ config }) => config.tools.enabled.includes("person_record") && !config.tools.enabled.includes("person_notes"))
-    .map(({ config }) => config.id);
-}
-
-function warnAboutPeopleWithoutNotes(registry: AgentRegistry, advise: Advise): void {
-  const agents = agentsWithPeopleButNoNotes(registry.active());
-  if (agents.length === 0) return;
-  advise(
-    'these agents can record who somebody is but cannot change their notes when they ask: their packs list tools and ' +
-      '"person_notes" is not among them. Add it to [tools] enabled.',
-    { agents },
-  );
 }
 
 /**

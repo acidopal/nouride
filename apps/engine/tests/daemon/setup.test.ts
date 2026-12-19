@@ -689,7 +689,7 @@ describe("createAgent", () => {
     // hands the same capability over through the door with the longer doc comment.
     expect(tools).not.toContain("session");
     // The rest is untouched — the removed CLI flag cost nine tools, and that was the fair complaint.
-    for (const kept of ["read", "write", "edit", "web_search", "memory_write", "person_record"]) {
+    for (const kept of ["read", "write", "edit", "web_search", "memory_write", "person"]) {
       expect({ kept, present: tools.includes(kept) }).toEqual({ kept, present: true });
     }
     // And the daemon's own control surface stays: withholding a shell is not withholding that.

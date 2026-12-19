@@ -45,7 +45,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "write", "edit",
   "web_fetch", "web_search",
   "memory", "memory_write", "memory_analyze",
-  "person_record", "person_notes",
+  "person",
   "send_file", "send_message", "ask_choice", "session_status",
   "attachment_read",
   "exec", "session", "secret_save",
@@ -185,10 +185,9 @@ const DEFAULT_TOOLS = [
    * same toolset whether they are named there or not — so this widens what the agent *remembers*,
    * not what anyone may do.
    */
-  "person_record",
-  // Its other half: what does not change about the person speaking, kept in their notes at their word —
-  // theirs only. Without it, "I'm allergic to shrimp" has nowhere to go but memory.
-  "person_notes",
+  // And what does not change about the person speaking, kept in their notes at their word, theirs only: without
+  // it, "I'm allergic to shrimp" has nowhere to go but memory.
+  "person",
   // Read-only in the only sense that matters here: it discloses nothing `read` does not, to nobody
   // `read` would not already have reached. The bytes go to the conversation the agent is already
   // speaking in, and an agent that wanted to leak the same file could paste it as text today,

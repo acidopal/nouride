@@ -15,8 +15,9 @@ import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import { canSeeFact, followsItsPerson, type Audience } from "@/modules/memory/access.ts";
 import type { Recall } from "@/modules/memory/index.ts";
 import { factsOf } from "@/modules/memory/profile.ts";
-import { createMemoryWriteTool, factReadWhere } from "@/modules/tools/builtins/memory.ts";
-import { fakeAgent } from "../helpers.ts";
+import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { factReadWhere } from "@/modules/tools/builtins/person-fact.ts";
+import { factTool, fakeAgent } from "../helpers.ts";
 import { FAMILY, GADING_DM, SAM_DM, TZ, at, household, speaker, type Household } from "./fixture.ts";
 
 const GADING_HERE = { ...FAMILY, senderId: "62811" };
@@ -241,7 +242,7 @@ describe("in the prompt", () => {
 
 describe("what the tool tells the agent, for it to say", () => {
   const toolCtx = (where: typeof GADING_DM) => ({ agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "s", signal: new AbortController().signal, ...where }) as never;
-  const write = () => createMemoryWriteTool(h.memory);
+  const write = () => factTool(h.memory);
 
   test("where a fact is read, by where it was said and how the install is set", () => {
     expect(factReadWhere({ said: "direct", directOnly: false, follows: true })).toBe("It is theirs: read on any turn they are the one speaking, in a direct chat or a group, with any agent, and on nobody else's turn.");
@@ -252,18 +253,18 @@ describe("what the tool tells the agent, for it to say", () => {
   });
 
   test("a fact kept from a direct chat says it is its person's wherever they speak, and never this one chat's", async () => {
-    const result = await write().execute({ about: "person", section: "Vehicles", content: CODE }, toolCtx(GADING_DM));
+    const result = await write().execute({ section: "Vehicles", fact: CODE }, toolCtx(GADING_DM));
     expect(result).toMatchObject({ isError: false, content: "Kept in their profile. It is theirs: read on any turn they are the one speaking, in a direct chat or a group, with any agent, and on nobody else's turn." });
     expect(String(result.content)).not.toContain("only in this chat");
   });
 
   test("`only_direct` keeps it to direct chats, is a yes or a no, and is refused in a group", async () => {
-    const kept = await write().execute({ about: "person", section: "Plans", content: "Is planning a surprise for Sam.", only_direct: true }, toolCtx(GADING_DM));
+    const kept = await write().execute({ section: "Plans", fact: "Is planning a surprise for Sam.", only_direct: true }, toolCtx(GADING_DM));
     expect(kept).toMatchObject({ isError: false, content: expect.stringContaining("It is kept to their direct chats") });
     expect(own(GADING_HERE)).toBeUndefined();
 
-    expect(await write().execute({ about: "person", content: "Another one.", only_direct: "yes" }, toolCtx(GADING_DM))).toMatchObject({ isError: true, content: "`only_direct` must be true or false." });
-    expect(await write().execute({ about: "person", content: "Said to everyone.", only_direct: true }, toolCtx(GADING_HERE))).toMatchObject({ isError: true, content: expect.stringContaining("said in a group") });
+    expect(await write().execute({ fact: "Another one.", only_direct: "yes" }, toolCtx(GADING_DM))).toMatchObject({ isError: true, content: "`only_direct` must be true or false." });
+    expect(await write().execute({ fact: "Said to everyone.", only_direct: true }, toolCtx(GADING_HERE))).toMatchObject({ isError: true, content: expect.stringContaining("said in a group") });
   });
 
   test("its own MEMORY.md: every chat reads it, whoever is speaking", async () => {

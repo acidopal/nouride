@@ -23,7 +23,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
  * The registry with every optional dependency present.
  *
  * Every one of them gates a tool's *inclusion* — `web_search` needs a backend, `skill_improve` needs
- * the reflection loop, `person_record` needs the people writer — so this is the widest set the daemon
+ * the reflection loop, `person` needs the people writer — so this is the widest set the daemon
  * can ever offer. Stubs, because nothing here is called: only the names are read.
  */
 function everyBuiltin(): string[] {
@@ -86,10 +86,10 @@ describe("the tools the first agent is created with", () => {
   });
 
   test("it includes the pair that stops names landing in the wrong file", () => {
-    // An agent with `memory_write` and no `person_record` writes people into MEMORY.md, which was
-    // observed before `person_record` was added to this set.
+    // An agent with `memory_write` and no `person` writes people into MEMORY.md, which was
+    // observed before a tool that records a person was in this set.
     expect(FALLBACK_TOOLS).toContain("memory_write");
-    expect(FALLBACK_TOOLS).toContain("person_record");
+    expect(FALLBACK_TOOLS).toContain("person");
   });
 
   test("it includes the safer half of skill authoring, not only the outright one", () => {

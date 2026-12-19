@@ -82,7 +82,7 @@ export function buildTools(deps: {
   turns: Pick<TurnStore, "exchangesBetween">;
   audit: AuditPort;
   /**
-   * This daemon's `config.toml`, already resolved — where `person_record` writes.
+   * This daemon's `config.toml`, already resolved — where `person` writes.
    *
    * Passed in rather than derived, because the control plane's `SettingsService` writes the same file
    * and two answers to "which file is this daemon's config" is one too many: the loser writes people

@@ -27,7 +27,7 @@ import { fingerprintOf } from "./instructed.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
 const CLI_MEMORY =
-  "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.";
+  "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write`, and what you learn about the person you are talking to with `person`.";
 
 /**
  * Where what was said before is found, said to a CLI in a line that never changes: a model's harness has it

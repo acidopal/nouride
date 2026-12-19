@@ -632,7 +632,7 @@ describe("a turn of an external agent", () => {
     expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("may keep a memory of its own");
     await runner.run(req("two", { toolset: memory } as unknown as Partial<TurnRequest>));
     expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).toContain(
-      "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.",
+      "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write`, and what you learn about the person you are talking to with `person`.",
     );
   });
 

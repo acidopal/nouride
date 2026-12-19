@@ -26,7 +26,7 @@ const log = createLogger("settings");
 /**
  * What writing a person actually needs: the file, the in-memory copy, and the audit row.
  *
- * Narrower than `SettingsDeps` because `person_record` is a *tool*, and a tool holding the full
+ * Narrower than `SettingsDeps` because `person` is a *tool*, and a tool holding the full
  * settings deps would hold the secret store, the provider registry and the live gateway map — enough
  * to rewrite every connection on the box in order to write down a name. `SettingsService` still
  * satisfies this by passing its own deps through unchanged.
@@ -45,7 +45,7 @@ export type MorningField = "at" | "to";
 /*
  * Every write here holds the config file for its whole length (`holdingConfigFile`): its checks read the household,
  * then the file is patched, then the running copy — with waits in between. Two at once were likely since
- * `person_notes`: an agent changing a line of somebody's notes while the operator saves the same notes from the
+ * `person`: an agent changing a line of somebody's notes while the operator saves the same notes from the
  * dashboard, each reading them as they were, the later write erasing the earlier without a word. They used to be
  * taken in turn by a queue of their own, which held nothing against the other writers of the same file — the access
  * mode saved beside a person was lost in nineteen trials of twenty. Held by the file's one lock, a check is still
@@ -88,7 +88,7 @@ export async function savePerson(
      */
     person: { key?: string; name: string; ids?: string[]; notes?: string };
     /**
-     * The account a message came from, when that is all a caller knows: `person_record`, and
+     * The account a message came from, when that is all a caller knows: `person`, and
      * `nouride people set <account>`. Finds whoever holds it; a new person is given it.
      */
     account?: string;

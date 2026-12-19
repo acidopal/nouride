@@ -34,8 +34,8 @@ afterEach(async () => {
 const OWNER = "owner-1";
 const FACT = "Has a Honda BR-V, plate BG 1891 ZD.";
 const NOTES = "The owner. Prefers short answers. His door code is 4471.";
-const KEEP = [{ toolCalls: [{ id: "c1", name: "memory_write", args: { about: "person", section: "Vehicles", content: FACT } }] }, { text: "Kept." }];
-const PACK_TOOLS = '[tools]\nenabled = ["memory_write", "memory", "exec", "read"]\napproval_required = []\n';
+const KEEP = [{ toolCalls: [{ id: "c1", name: "person", args: { section: "Vehicles", fact: FACT } }] }, { text: "Kept." }];
+const PACK_TOOLS = '[tools]\nenabled = ["memory_write", "memory", "person", "exec", "read"]\napproval_required = []\n';
 
 /**
  * Nouva is the orchestrator, an ordinary agent that keeps what it is told; Nora is open. A bot each. The owner is in
@@ -87,7 +87,7 @@ async function install(turns: NonNullable<BenchOptions["turns"]>, more: { noraLl
     },
   });
   benches.push(bench);
-  bench.pipeline.setTools(new Map([...createBuiltinTools({ security: bench.config.security, memory }), ...(more.tools ?? [])]));
+  bench.pipeline.setTools(new Map([...createBuiltinTools({ security: bench.config.security, memory, people: { config: bench.config } as never }), ...(more.tools ?? [])]));
   bench.pipeline.attach();
   let sent = 0;
   const write = async (bot: keyof typeof bots, over: Parameters<typeof envelopeAt>[0]) => {

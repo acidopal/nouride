@@ -347,7 +347,7 @@ export interface Tool {
    * What this tool writes is read by every later prompt — `MEMORY.md`, a person's record and notes. After a turn has
    * read outside content (`ToolContext.untrustedRead`), a call to it waits for a person's yes, as a change to this
    * daemon's own state does, instead of being written in silence — at every approval level but `trusted`. A function
-   * when only some calls write: `person_notes` without `change` reads.
+   * when only some calls write: `person` with no arguments reads.
    */
   keepsInPrompt?: true | ((args: Record<string, unknown>) => boolean);
   /**

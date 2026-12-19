@@ -2,7 +2,7 @@
  * Saving notes from the dashboard's notes dialog: an edit names the text it started from.
  *
  * Both texts have a second writer the operator cannot see. An agent writes its own `MEMORY.md`
- * whenever it keeps something, and `person_record` writes the first line of a person's notes. A
+ * whenever it keeps something, and `person` writes a line of a person's notes. A
  * dialog left open over either would put back the text it opened with and erase what was written
  * meanwhile — so a save carrying `expected` (`expectedNotes` for People) that no longer matches is
  * refused with a 409, and one without it behaves as it always has.

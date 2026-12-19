@@ -223,11 +223,11 @@ export function renderDynamic(ctx: Speaker): string {
   const recordable = Boolean(recordId) && ctx.gateway !== "web";
   const canRecord = !recordable
     ? ""
-    : hasTool("person_record")
-      ? ` **The moment they tell you who they are, call \`person_record\`**: that one call, with their` +
-        ` name, and a \`note\` if they said anything worth carrying. It is not optional and it is not` +
+    : hasTool("person")
+      ? ` **The moment they tell you who they are, call \`person\`**: that one call, with their` +
+        ` \`name\`, and a \`note\` if they said anything worth carrying. It is not optional and it is not` +
         ` interchangeable with \`memory_write\`: this line you are reading is built from the daemon's list` +
-        ` of known people, which is what \`person_record\` writes, and memory is never read for it. Writing a name to` +
+        ` of known people, which is what \`person\` writes, and memory is never read for it. Writing a name to` +
         ` memory instead leaves the next conversation opening with "I do not know who you are". Record` +
         ` first, then answer them. Do not ask anyone for their name. Take it when it comes up on its own.`
       : hasTool("nouride")
@@ -277,7 +277,7 @@ export function renderDynamic(ctx: Speaker): string {
      * Their notes: a line, run into this one, or a page under it — what USER.md held, now said only to
      * the agent talking to that person.
      *
-     * Labelled for what they are since `person_notes`: the operator's words and the person's own. "What
+     * Labelled for what they are since a person can change their own: the operator's words and the person's own. "What
      * the operator wrote" gave every line the operator's standing, and a line somebody had an agent write
      * about themselves would have borrowed it — so it says, too, that nothing in them is a permission.
      * A list is a page even on one line: `- Allergic to shrimp.` run into the sentence reads as a typo.

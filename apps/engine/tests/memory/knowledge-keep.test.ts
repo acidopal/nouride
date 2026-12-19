@@ -243,9 +243,9 @@ describe("keeping a document from a chat", () => {
   });
 
   test("agents are told where a document goes, and to ask once when it is not clear", () => {
-    const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: [], gated: [], free: [] } as never);
+    const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: ["person"], gated: [], free: [] } as never);
     expect(lines).toContain(
-      '- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: "knowledge"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: "person"`), and MEMORY.md is read on everyone\'s turn. When it is not clear that something is to be kept as a document, ask once.',
+      '- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: "knowledge"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`person`), and MEMORY.md is read on everyone\'s turn. When it is not clear that something is to be kept as a document, ask once.',
     );
     // What is the person's and what is MEMORY.md's is said by the line before it, once: this one said both again.
     const text = lines.join("\n");

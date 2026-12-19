@@ -16,7 +16,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
-import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { factTool } from "../helpers.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, household, type Household } from "./fixture.ts";
 
@@ -69,8 +69,8 @@ async function queryFor(question: string): Promise<string | null> {
 describe.skipIf(!BASE_URL || !MODEL)("recall against a real model, by words alone", () => {
   beforeAll(async () => {
     h = await household();
-    const write = createMemoryWriteTool(h.memory);
-    for (const { fact } of CASES) await write.execute({ about: "person", section: fact.section, content: fact.text }, toolCtx());
+    const write = factTool(h.memory);
+    for (const { fact } of CASES) await write.execute({ section: fact.section, fact: fact.text }, toolCtx());
   });
 
   afterAll(() => h?.close());

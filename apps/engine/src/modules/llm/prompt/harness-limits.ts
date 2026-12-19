@@ -129,7 +129,7 @@ export function renderLimits({ ctx, toolNames }: HarnessView): string[] {
     "- History is per chat and survives restarts.",
     ...(harness.truncates
       ? [
-          `- The oldest turns are dropped once the context window fills. A decision, preference or unfinished task that matters beyond this conversation goes in MEMORY.md${toolNames.includes("memory_write") ? " with `memory_write`" : ""} rather than trusting that you will still see it${toolNames.includes("memory") ? ". A person's own preference goes in their profile, with about=person. What was said is filed each night without you." : "."}`,
+          `- The oldest turns are dropped once the context window fills. A decision, preference or unfinished task that matters beyond this conversation goes in MEMORY.md${toolNames.includes("memory_write") ? " with `memory_write`" : ""} rather than trusting that you will still see it${toolNames.includes("memory") ? `.${toolNames.includes("person") ? " A person's own preference goes in their profile, with `person`." : ""} What was said is filed each night without you.` : "."}`,
         ]
       : []),
     "- Write normal markdown (see Formatting below). Long replies are split for you; do not paginate or ask whether to continue.",

@@ -1211,7 +1211,7 @@ describe("naming a person", () => {
     expect(config.people).toEqual([]);
   });
 
-  test("named by an account they hold — what `people set <account>` and `person_record` send — updates them, not a second entry", async () => {
+  test("named by an account they hold — what `people set <account>` and `person` send — updates them, not a second entry", async () => {
     writeAlex();
 
     const result = await settings.savePerson({ person: { name: "Alex Doe" }, account: "telegram:bot:5550001111" });
@@ -1277,7 +1277,7 @@ describe("naming a person", () => {
    *
    * `ids` follows `notes` exactly: absent keeps, a value replaces, empty clears. That distinction is
    * the whole contract, because the callers that say nothing about ids (`nouride people set`, the
-   * `person_record` tool) outnumber the one that manages them.
+   * `person` tool) outnumber the one that manages them.
    */
   describe("the accounts a person is reachable at", () => {
     test("a sent list replaces the old one, in the file and in memory", async () => {

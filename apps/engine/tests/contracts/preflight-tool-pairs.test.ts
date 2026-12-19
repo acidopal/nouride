@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { agentsWithMemoryButNoPeople, agentsWithPeopleButNoNotes, agentsWithShellButNoCli } from "@/boot/preflight.ts";
+import { agentsWithMemoryButNoPeople, agentsWithShellButNoCli } from "@/boot/preflight.ts";
 
 const agent = (id: string, enabled: string[]) => ({ config: { id, tools: { enabled } } });
 
@@ -68,8 +68,8 @@ describe("shell without the CLI tool", () => {
  * The same shape one file over, and the same live failure behind it.
  *
  * Somebody introduced themselves to `ren` on Telegram and the turn's only tool call was
- * `memory_write` with `## User — **Name:** Sam`. The pack listed `memory_write` and not
- * `person_record`, so the one place the name could go was the one place the identity line never
+ * `memory_write` with `## User — **Name:** Sam`. The pack listed `memory_write` and no
+ * tool that records a person, so the one place the name could go was the one place the identity line never
  * reads. Checked at boot rather than per turn: the fact is static, and the operator can only act on
  * it while they are looking at the terminal.
  */
@@ -79,7 +79,7 @@ describe("memory without a way to record a person", () => {
   });
 
   test("is not reported once the tool is listed", () => {
-    expect(agentsWithMemoryButNoPeople([agent("ren", ["memory_write", "person_record"])])).toEqual([]);
+    expect(agentsWithMemoryButNoPeople([agent("ren", ["memory_write", "person"])])).toEqual([]);
   });
 
   /**
@@ -94,26 +94,10 @@ describe("memory without a way to record a person", () => {
     // Six packs on the live box had exactly this, which is why it is a boot check and not a comment.
     const found = agentsWithMemoryButNoPeople([
       agent("nouva", ["memory_write"]),
-      agent("nox", ["memory_write", "person_record"]),
+      agent("nox", ["memory_write", "person"]),
       agent("nero", ["memory_write", "read"]),
       agent("reader", ["read"]),
     ]);
     expect(found).toEqual(["nouva", "nero"]);
   });
 });
-
-/**
- * `person_notes` is new in 0.7.0, so every pack that lists its tools predates it — the six on the live
- * box among them. Such an agent can write down a name and nothing else about who somebody is.
- */
-describe("recording people without their notes", () => {
-  test("a pack that records people but cannot change their notes is named", () => {
-    expect(agentsWithPeopleButNoNotes([agent("nouva", ["memory_write", "person_record"])])).toEqual(["nouva"]);
-  });
-
-  test("not once it lists the tool, and not a pack that records nobody", () => {
-    expect(agentsWithPeopleButNoNotes([agent("nouva", ["person_record", "person_notes"])])).toEqual([]);
-    expect(agentsWithPeopleButNoNotes([agent("reader", ["read"])])).toEqual([]);
-  });
-});
-

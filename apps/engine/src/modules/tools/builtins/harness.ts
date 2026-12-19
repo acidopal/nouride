@@ -141,7 +141,7 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
             type: "array",
             items: { type: "string" },
             description:
-              "Tool names the new agent may use. Omit for the default set: read, glob, grep, plan, delegate, ask_agent, web_fetch, web_search, memory tools, person_record, send_file, session_status and the `nouride` CLI (no exec, write or edit).",
+              "Tool names the new agent may use. Omit for the default set: read, glob, grep, plan, delegate, ask_agent, web_fetch, web_search, memory tools, person, send_file, session_status and the `nouride` CLI (no exec, write or edit).",
           },
           enable: { type: "boolean", description: "Start it immediately (default false)" },
           external: {

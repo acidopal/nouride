@@ -2,7 +2,7 @@
  * A person's notes, changed one line at a time.
  *
  * Notes are a page the operator writes on the People page — who somebody is, in whatever shape they
- * like — and since `person_notes` the person can change their own through an agent. That second writer
+ * like — and the person can change their own through an agent (`person`). That second writer
  * is a model, and a model handed a page to rewrite rewrites all of it: a line it did not mean to touch
  * comes back reworded, or not at all. So an agent never sends the page. It sends one line to add, or the
  * line as it reads now and what it should read instead, and everything else stays exactly as it was —
@@ -84,7 +84,7 @@ function tidy(lines: string[]): string {
 
 /**
  * The line `current` names: the whole line word for word (then ignoring case), and failing that the one
- * line it is part of — notes written as one running line, as `person_record` and many operators write
+ * line it is part of — notes written as one running line, as many operators write
  * them, change a sentence at a time.
  */
 function find(lines: string[], current: string): number | { reason: "not_found" | "ambiguous"; error: string } {
@@ -106,7 +106,7 @@ function find(lines: string[], current: string): number | { reason: "not_found" 
 
 function add(notes: string, content: string, section: string | undefined): NotesEdit {
   const line = flatten(content);
-  if (!line) return { ok: false, reason: "empty", error: "`content` is empty. Send the fact to add, as one line." };
+  if (!line) return { ok: false, reason: "empty", error: "`note` is empty. Send the fact to add, as one line." };
   if (line.length > NOTE_LINE_MAX) return { ok: false, reason: "too_long", error: TOO_LONG };
   const lines = notes ? notes.split("\n") : [];
   if (lines.some((existing) => !headingOf(existing) && flatten(existing) === line)) return { ok: true, notes, line, unchanged: true };
@@ -139,7 +139,7 @@ function add(notes: string, content: string, section: string | undefined): Notes
 
 function update(notes: string, current: string, content: string): NotesEdit {
   const line = flatten(content);
-  if (!line) return { ok: false, reason: "empty", error: "`content` is empty. Send the line as it should read, or remove it instead." };
+  if (!line) return { ok: false, reason: "empty", error: "`note` is empty. Send the line as it should read, or remove it instead." };
   if (line.length > NOTE_LINE_MAX) return { ok: false, reason: "too_long", error: TOO_LONG };
   const lines = notes.split("\n");
   const index = find(lines, current);
@@ -200,6 +200,6 @@ export function editNotes(notes: string, change: NotesChange): NotesEdit {
   const text = notes.trim();
   if (change.change === "add") return add(text, change.content, change.section);
   const current = flatten(change.current);
-  if (!current) return { ok: false, reason: "empty", error: "`current` is empty. Send the line as it reads now, word for word." };
+  if (!current) return { ok: false, reason: "empty", error: "The line to change is empty. Send it as it reads now, word for word." };
   return change.change === "update" ? update(text, current, change.content) : remove(text, current);
 }

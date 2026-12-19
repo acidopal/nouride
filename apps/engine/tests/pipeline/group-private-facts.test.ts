@@ -31,7 +31,7 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
   let memory!: Memory;
   const bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_write", "memory"]\napproval_required = []\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_write", "memory", "person"]\napproval_required = []\n',
     config: {
       memory: { pass: true, facts: "auto", ...memorySettings },
       people: [
@@ -49,13 +49,13 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
     },
   });
   benches.push(bench);
-  bench.pipeline.setTools(createBuiltinTools({ security: bench.config.security, memory }));
+  bench.pipeline.setTools(createBuiltinTools({ security: bench.config.security, memory, people: { config: bench.config } as never }));
   bench.pipeline.attach();
   return { bench, memory };
 }
 
 const sent = (bench: Bench, n: number) => JSON.stringify(bench.requests[n] ?? null);
-const KEEP = [{ toolCalls: [{ id: "c1", name: "memory_write", args: { about: "person", section: "Vehicles", content: CODE } }] }, { text: "Kept." }];
+const KEEP = [{ toolCalls: [{ id: "c1", name: "person", args: { section: "Vehicles", fact: CODE } }] }, { text: "Kept." }];
 
 test("his turn in the group is sent what he said in private; the next person's turn, in the same conversation, holds none of it", async () => {
   const { bench } = await daemon([...KEEP, { text: "Sent it to you." }, { text: "That one is Gading's to ask for." }]);

@@ -25,7 +25,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
     // Each dedicated tool named only when held; otherwise the CLI verb is the way, and naming the
     // missing tool would send the model after a tool it does not have.
     const dedicated = [
-      ["person_record", "a person"],
+      ["person", "a person"],
       ["agent_configure", "your own provider and model"],
       ["skill_toggle", "a skill"],
     ].filter(([tool]) => toolNames.includes(tool!));
@@ -35,7 +35,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
        * Framed as *what only this can answer*, not as a list of domains.
        *
        * The list used to include `people` and `agents` — both of which have dedicated tools
-       * (`person_record`, `agent_create`, `agent_configure`). So the section that exists to teach the
+       * (`person`, `agent_create`, `agent_configure`). So the section that exists to teach the
        * CLI was also, quietly, advertising it for two jobs a tool already does better. Nothing
        * anywhere said which to reach for, which made "prefer the command" a reading the prompt
        * permitted rather than one it ruled out.

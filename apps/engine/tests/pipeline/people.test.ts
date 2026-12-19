@@ -291,7 +291,7 @@ describe("a turn nobody sent", () => {
     peopleConfigured: true,
     tools: [
       { name: "nouride", description: "cli", parameters: { type: "object", properties: {} } },
-      { name: "person_record", description: "record", parameters: { type: "object", properties: {} } },
+      { name: "person", description: "record", parameters: { type: "object", properties: {} } },
     ],
   };
 

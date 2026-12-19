@@ -31,7 +31,7 @@ import { RETIRED_TOOLS, type ToolCall, type ToolDefinition, type ToolResult } fr
  * price: none of these is called in one conversation in a hundred.
  *
  * Not here, though as rare: `delegate`, which was called zero times in 2,225 runs until the harness named it, and a
- * round trip more would send it back there; `attachment_read`, `ask_choice`, `person_record`, `person_notes` and
+ * round trip more would send it back there; `attachment_read`, `ask_choice`, `person` and
  * `session_status`, which a person's own message leads to at once (a file sent earlier, a choice to offer, a name
  * given) and which are small. And not `mission` or `work`: a mission's own turn calls `mission` every time. Nor
  * `session`, 10 calls of that month: a model that does not reach for it runs the program with `exec`, which can

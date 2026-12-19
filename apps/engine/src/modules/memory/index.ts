@@ -369,7 +369,7 @@ export function createMemory(deps: MemoryDeps) {
       return order.flatMap((id) => visible.get(id) ?? []).slice(0, limit);
     },
 
-    /** Keep, correct or drop something about the speaker, now — `memory_write` with about=person (`own-fact.ts`). */
+    /** Keep, correct or drop something about the speaker, now — `person` with a `fact` (`own-fact.ts`). */
     async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<{ status: "written" | "unchanged"; reach: FactReach } | { refused: string }> {
       if (isPublic(speaker)) return { refused: PUBLIC_KEEPS_NOTHING };
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);

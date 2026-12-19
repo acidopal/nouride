@@ -9,6 +9,7 @@ import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { factTool } from "../helpers.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
@@ -222,18 +223,19 @@ describe("memory with id", () => {
 
 describe("memory_write", () => {
   const write = () => createMemoryWriteTool(h.memory);
+  const person = () => factTool(h.memory);
 
-  test("about=person keeps a fact at once, readable where this conversation is", async () => {
-    const result = await write().execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx(GADING_DM));
+  test("`person` keeps a fact at once, readable where this conversation is", async () => {
+    const result = await person().execute({ section: "Health", fact: "Allergic to peanuts." }, toolCtx(GADING_DM));
     expect(result.isError).toBe(false);
     expect(await readTextFileIfExists(h.vault.person("gading"))).toContain("## Health\n- Allergic to peanuts. {gading}");
     expect(h.memory.recall(speaker(GADING_DM)).profiles[0]!.facts).toContainEqual({ section: "Health", text: "Allergic to peanuts." });
     expect(h.memory.recall(speaker(FAMILY)).profiles[0]?.facts ?? []).not.toContainEqual({ section: "Health", text: "Allergic to peanuts." });
   });
 
-  test("about=person corrects or drops a fact by its words, only one this chat may read", async () => {
-    await write().execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx(GADING_DM));
-    const updated = await write().execute({ about: "person", change: "update", current: "allergic  to peanuts.", content: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM));
+  test("`person` corrects or drops a fact by its words, only one this chat may read", async () => {
+    await person().execute({ section: "Health", fact: "Allergic to peanuts." }, toolCtx(GADING_DM));
+    const updated = await person().execute({ change: "update", current: "allergic  to peanuts.", fact: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM));
     expect(updated.isError).toBe(false);
     const profile = async () => (await readTextFileIfExists(h.vault.person("gading"))) ?? "";
     expect(await profile()).toContain("- Allergic to peanuts and shrimp. {gading}");
@@ -241,10 +243,11 @@ describe("memory_write", () => {
 
     // On someone else's turn the family group does not read what was said in the admin's DM, so it cannot change it
     // either. On his own turn there it is his to change: `follows-person.test.ts`.
-    expect(await write().execute({ about: "person", change: "remove", current: "Allergic to peanuts and shrimp." }, toolCtx({ ...FAMILY, senderId: "62877" }))).toMatchObject({ isError: true });
-    expect(await write().execute({ about: "person", change: "update", current: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM))).toMatchObject({ isError: true });
+    expect(await person().execute({ change: "remove", fact: "Allergic to peanuts and shrimp." }, toolCtx({ ...FAMILY, senderId: "62877" }))).toMatchObject({ isError: true });
+    expect(await person().execute({ change: "update", current: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM))).toMatchObject({ isError: true });
+    expect(await profile()).toContain("- Allergic to peanuts and shrimp. {gading}");
 
-    expect((await write().execute({ about: "person", change: "remove", current: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM))).content).toBe("Removed from their profile.");
+    expect((await person().execute({ change: "remove", fact: "Allergic to peanuts and shrimp." }, toolCtx(GADING_DM))).content).toBe("Removed from their profile.");
     expect(await profile()).not.toContain("udang");
   });
 
@@ -252,7 +255,14 @@ describe("memory_write", () => {
     await write().execute({ mode: "append", content: "## Cara kerja\nJawab singkat." }, toolCtx(GADING_DM));
     expect(await readTextFileIfExists(join(h.dir, "agents", "nouva", "MEMORY.md"))).toContain("Jawab singkat");
     const stranger = { gatewayId: "discord:nero", senderId: "999", chatId: "999", chatType: "dm" as const };
-    expect(await write().execute({ about: "person", content: "Suka game." }, toolCtx(stranger))).toMatchObject({ isError: true });
+    expect(await person().execute({ fact: "Likes games." }, toolCtx(stranger))).toMatchObject({ isError: true, content: expect.stringContaining("call `person` again with their `name` and this fact") });
+  });
+
+  test("a fact about a person sent to `memory_write` is answered with where it goes, and written nowhere", async () => {
+    const result = await write().execute({ about: "person", section: "Health", content: "Allergic to peanuts." }, toolCtx(GADING_DM));
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("is kept with `person`") });
+    expect((await readTextFileIfExists(h.vault.person("gading"))) ?? "").not.toContain("peanuts");
+    expect((await readTextFileIfExists(join(h.dir, "agents", "nouva", "MEMORY.md"))) ?? "").not.toContain("peanuts");
   });
 });
 
