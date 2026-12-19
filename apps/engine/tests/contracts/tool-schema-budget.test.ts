@@ -250,7 +250,12 @@ const PER_TOOL = 5_090;
 // page after it was drafted, and an effort nowhere, so "run it on the big model, thinking hard" had no field to go in.
 // Each says it is for when the person asks and what holds when it is left out, since a model that fills every field it
 // is offered would move each draft off its agent's stronger model.
-const TOTAL = 55_200;
+// 51,510 with the tools that said one thing twice made one (measured at 51,507, where this same set, every conditional
+// tool built, measured 58,863 before; the numbers above were taken on a set that built fewer of them): `multi_edit`
+// into `edit`, the three memory readers into `memory`, the two person tools into `person`, the two senders into `send`,
+// `plan` into `notes`, the two skill writers into `skill_write`, `session_status` into `work` with a mission's own
+// actions moved to `mission`, and `update`, `mcp_search` and `skill_toggle` done through `nouride`.
+const TOTAL = 51_510;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -280,9 +285,12 @@ const TOTAL = 55_200;
  * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
  * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
  * 54,804). 39,610 with `exec`'s `timeout_ms` saying what makes it a background job (measured at 39,605 against 54,838).
- * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191).
+ * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191). 34,200 with the tools that said
+ * one thing twice made one, and `delegate`, `attachment_read` and `ask_choice` behind `use_tool` with the other tools an
+ * agent needs least (measured at 34,196 against 51,507; this same set, every conditional tool built, measured 41,359
+ * against 58,863 before, which the numbers above understate as their set built fewer of them).
  */
-const SENT = 39_960;
+const SENT = 34_200;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
