@@ -233,7 +233,7 @@ Round 2, 7 slides, 4:5
 
 A check kept in your head is the one that gets skipped. A line that is not `none` is fixed, then **render again and
 read again**: a fix on one slide can move another, since they share their rules. **A fix is an edit**: every fix of
-a round in ONE `multi_edit`, at the lines the findings name, and never the whole file written a second time. To see
+a round in ONE `edit` (its `edits`), at the lines the findings name, and never the whole file written a second time. To see
 a few lines before you change them, `read` that slice (`offset`, `limit`), once.
 
 **The rounds are the plan.** Drawing a carousel is one turn's work: it needs no `plan` and no notes of its own. **Four
@@ -270,7 +270,7 @@ You do not post it: where it goes is theirs to do, unless they gave you a way to
   what you write, and a copy of what they saw is kept before you write over it, as for any artifact.
 - A change of words is a change of the outline first: say the new line back in your message when it is not theirs
   word for word.
-- The change itself is an `edit` or a `multi_edit` of the file, as a fix is. Then step 4 again, the sheet read
+- The change itself is an `edit` of the file, as a fix is. Then step 4 again, the sheet read
   again: the slides share their rules, so a change to one is a change to look for on all. Send the whole set again,
   in one call, so the album they keep is the right one.
 - **Another shape of the same carousel** (the feed's 4:5 as a 9:16 story): copy the file, change the one size rule,

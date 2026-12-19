@@ -18,10 +18,14 @@ describe("repeatedEditNote", () => {
     expect(repeatedEditNote([edit("src/b.ts")], edit("src/a.ts"))).toBeNull();
   });
 
-  test("the second to the same file points at multi_edit, and counts", () => {
+  test("the second to the same file points at the list, and counts", () => {
     const note = repeatedEditNote([edit("src/a.ts"), edit("src/b.ts"), edit("src/a.ts")], edit("src/a.ts"));
     expect(note).toContain("edit #3 to a.ts");
-    expect(note).toContain("ONE `multi_edit`");
+    expect(note).toContain("ONE `edit` with `edits`");
+  });
+
+  test("a call that already sent a list is not told to", () => {
+    expect(repeatedEditNote([edit("src/a.ts")], { ...edit("src/a.ts"), several: true })).toBeNull();
   });
 
   test("after a failed edit the next one is a fix, not a habit", () => {

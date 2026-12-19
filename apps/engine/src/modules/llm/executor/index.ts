@@ -390,7 +390,7 @@ export class TurnExecutor {
            * why, and it is right: keeping every path, URL and command line of every turn in memory to
            * answer a question about booleans is not a trade worth making.
            *
-           * This is not that. It is one short string, only for the three tools that write to disk, and
+           * This is not that. It is one short string, only for the tools that write to disk, and
            * it exists because a *delegated* turn has to report what it touched to the agent that asked
            * — and asking the model to list its own files gets a list of the ones it remembers. See
            * `tools/handoff.ts`.
@@ -400,7 +400,7 @@ export class TurnExecutor {
           if (times >= SAME_ANSWER_END_AT) finishTurn ??= SAME_ANSWER;
           const habit =
             sameAnswerNote(times) ??
-            repeatedEditNote(toolSteps, { name: call.name, ok: !result.isError, ...(path ? { path } : {}) }) ??
+            repeatedEditNote(toolSteps, { name: call.name, ok: !result.isError, ...(path ? { path } : {}), several: Array.isArray(call.arguments.edits) }) ??
             (result.isError ? null : chainNote);
           // Told once it was actually said; a failed call carries no note and leaves the tool untold.
           if (habit && habit === chainNote) chainTold.add(call.name);

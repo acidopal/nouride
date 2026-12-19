@@ -59,7 +59,7 @@ describe("presets", () => {
 
   test("Researcher and Assistant have no shell and write no files; Developer has both", () => {
     for (const id of ["researcher", "assistant"] as const) {
-      for (const tool of ["exec", "session", "write", "edit", "multi_edit"]) expect(toolsFor(id, FALLBACK_TOOLS)).not.toContain(tool);
+      for (const tool of ["exec", "session", "write", "edit"]) expect(toolsFor(id, FALLBACK_TOOLS)).not.toContain(tool);
     }
     expect(toolsFor("researcher", FALLBACK_TOOLS)).toEqual(expect.arrayContaining(["web_search", "web_fetch", "read"]));
     expect(toolsFor("assistant", FALLBACK_TOOLS)).toEqual(expect.arrayContaining(["memory_write", "nouride"]));

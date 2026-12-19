@@ -53,7 +53,7 @@ import { OUT_OF_ROUNDS, OUT_OF_TIME, SAME_ANSWER } from "@/modules/llm/executor/
  * the answer in twenty tool definitions instead of one list. `exec` is *not* here: a command can write
  * anything and we would be guessing at paths from a shell string.
  */
-const FILE_WRITERS = new Set(["write", "edit", "multi_edit"]);
+const FILE_WRITERS = new Set(["write", "edit"]);
 
 export type HandoffStatus =
   /** Ran to completion and produced an answer. */

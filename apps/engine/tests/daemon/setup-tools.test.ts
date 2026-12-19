@@ -13,6 +13,7 @@
  */
 
 import { TransientSecrets } from "@nouride/secrets";
+import { RETIRED_TOOLS } from "@nouride/shared";
 import { describe, expect, test } from "bun:test";
 import { FALLBACK_TOOLS } from "@/modules/setup/service.ts";
 import { createBuiltinTools, TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
@@ -72,6 +73,16 @@ describe("the tools the first agent is created with", () => {
     // ignore the warning that would otherwise be worth reading.
     const real = new Set([...everyBuiltin(), ...TURN_GIVEN_TOOLS]);
     expect(FALLBACK_TOOLS.filter((name) => !real.has(name))).toEqual([]);
+  });
+
+  test("a name a tool no longer has is no tool, and what its answer names is one", () => {
+    // The answer to a call by an old name sends the model to the new one: a row pointing at nothing is a dead end.
+    const real = new Set([...everyBuiltin(), ...TURN_GIVEN_TOOLS]);
+    for (const [old, { now, how }] of Object.entries(RETIRED_TOOLS)) {
+      expect([old, real.has(old)]).toEqual([old, false]);
+      expect([old, now, real.has(now)]).toEqual([old, now, true]);
+      expect(how).toContain(`\`${now}\``);
+    }
   });
 
   test("it includes the pair that stops names landing in the wrong file", () => {

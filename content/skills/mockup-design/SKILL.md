@@ -226,8 +226,8 @@ Round 2, 2 screens, desktop and phone
 ```
 
 A check kept in your head is the one that gets skipped. A line that is not `none` is fixed, then **render again and
-read again**: a fix at one width can break the other. **A fix is an edit**: every fix of a round in ONE `multi_edit`,
-at the lines the findings name, and never the whole file written a second time. A page written again is paid for
+read again**: a fix at one width can break the other. **A fix is an edit**: every fix of a round in ONE `edit` (its
+`edits`), at the lines the findings name, and never the whole file written a second time. A page written again is paid for
 again, and carried by every step after it. To see a few lines before you change them, `read` that slice (`offset`,
 `limit`), once.
 
@@ -276,7 +276,7 @@ What else is made only when they ask for it:
 - **The change is made in the file they saw**, never in a new mockup from nothing: they would lose what they liked.
 - **An artifact's own rules hold**: read its `changes.jsonl` first and say what you took from it, keep every
   `data-mid`, and keep a copy of what they saw before you write over it.
-- The change itself is an `edit` or a `multi_edit` of the file, as a fix is.
+- The change itself is an `edit` of the file, as a fix is.
 - Then step 3 again, every round, the windows read again at both widths: a change in one place moves another. Then
   send what changed, the frames drawn again by the same command where they asked for frames. A before and an after
   side by side when the change is the point.

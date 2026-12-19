@@ -31,7 +31,7 @@ const MAX_CONVERSATIONS = 300;
 const MAX_FILE_BYTES = 256 * 1024;
 
 /** The file tools that write the file at their path. */
-const WRITES = new Set(["write", "edit", "multi_edit"]);
+const WRITES = new Set(["write", "edit"]);
 /**
  * The tool that runs a command. It names no file it writes, so its page is looked for on disk (`madeSince`), and is
  * the one page a failed call still carries: found by the daemon there, never said by the tool.
@@ -64,7 +64,6 @@ function workedAt(call: ToolCall, ctx: ToolContext): string | null {
       case "read":
       case "write":
       case "edit":
-      case "multi_edit":
         return resolveToolPath(ctx, call.arguments.path, "path");
       case "glob":
       case "grep": {

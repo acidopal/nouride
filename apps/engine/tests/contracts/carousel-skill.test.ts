@@ -98,7 +98,7 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("`sheet.png` and the check pictures, all in **one** `read` call");
     expect(flat).toContain("Read a single `slide-NN.png` only when the sheet leaves a question about that slide: each picture you read is carried by every step after it.");
     expect(flat).toContain("**Four rounds is the limit**");
-    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `multi_edit`");
+    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `edit` (its `edits`)");
     expect(flat).toContain("- they are one set: the same margin, the same heading, the same place for the page mark");
     expect(flat).toContain("- a slide is used: nothing crowded into its top with the rest of it empty");
     expect(flat).toContain("**The rounds are the plan.** Drawing a carousel is one turn's work");

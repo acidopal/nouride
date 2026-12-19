@@ -29,7 +29,6 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   memory_search: "search",
   write: "edit",
   edit: "edit",
-  multi_edit: "edit",
   exec: "execute",
   session: "execute",
   web_fetch: "fetch",

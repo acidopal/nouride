@@ -1,7 +1,7 @@
 /**
  * Why an exact-string edit missed, said precisely enough to fix in one retry.
  *
- * `edit` and `multi_edit` match `old_string` byte for byte and refuse anything ambiguous. That is the
+ * `edit` matches `old_string` byte for byte and refuse anything ambiguous. That is the
  * right matcher and it is not what this file changes — a fuzzy apply is the failure class this whole
  * design exists to avoid, and a line-range replace is worse still, because line numbers go stale
  * between the read and the write with nothing anchoring them.
@@ -32,8 +32,8 @@ const MAX_ANCHOR_HITS = 3;
 /**
  * One sentence to append to a "not found" refusal, or "" when there is nothing useful to say.
  *
- * Returns a *suffix* rather than the whole message so the two callers keep their own framing —
- * `multi_edit` numbers its failures ("Edit 3 of 6") and `edit` does not.
+ * Returns a *suffix* rather than the whole message so each form keeps its own framing: several
+ * changes number their failures ("Edit 3 of 6") and one change does not.
  */
 export function diagnoseEditMiss(original: string, needle: string): string {
   if (original.length > MAX_DIAGNOSTIC_BYTES || needle === "") return "";

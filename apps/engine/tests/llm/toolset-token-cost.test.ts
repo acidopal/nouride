@@ -149,16 +149,16 @@ describe("several changes to one file", () => {
       free: toolNames,
     } as never).join("\n");
 
-  test("an agent with multi_edit is told to use it for more than one change", () => {
-    expect(block(["edit", "multi_edit"])).toContain("More than one change to a file goes in ONE `multi_edit`");
+  test("an agent with edit is told to send more than one change as its list", () => {
+    expect(block(["edit"])).toContain("More than one change to a file goes in ONE `edit` with `edits`");
   });
 
   test("an agent without it is not told about it", () => {
-    expect(block(["edit"])).not.toContain("multi_edit");
+    expect(block(["read"])).not.toContain("`edits`");
   });
 
-  test("edit's own description sends a second change there too — it is read when the tool is chosen", async () => {
+  test("edit's own description says so too — it is read when the tool is chosen", async () => {
     const { editTool } = await import("@/modules/tools/builtins/files.ts");
-    expect(editTool.definition.description).toContain("use `multi_edit` instead");
+    expect(editTool.definition.description).toContain("Several changes to the same file: `edits`, in ONE call");
   });
 });

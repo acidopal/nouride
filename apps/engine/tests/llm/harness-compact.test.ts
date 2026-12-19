@@ -12,7 +12,7 @@ import { renderHarness } from "@/modules/llm/prompt/harness.ts";
 import { approvalLines } from "@/modules/llm/prompt/harness-tools.ts";
 import type { HarnessFacts, PromptContext } from "@/modules/llm/prompt/types.ts";
 
-const TOOLS = ["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "memory_write", "mission", "delegate", "schedule", "session"];
+const TOOLS = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "memory_write", "mission", "delegate", "schedule", "session"];
 
 function ctx(harness: Partial<HarnessFacts> = {}, tools: string[] = TOOLS): PromptContext {
   return {

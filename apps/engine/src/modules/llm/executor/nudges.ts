@@ -15,25 +15,25 @@ interface Step {
 }
 
 /**
- * A second `edit` to the same file in one turn, and the tool that would have done both at once.
+ * A second single change to the same file in one turn, and the form that would have done both at once.
  *
- * Measured on the live box over two weeks: 162 `edit` calls against one `multi_edit` — and that one
- * was a probe with no edits in it. 33 times a turn made two to seven `edit` calls in a row to one
- * file, 62 calls that one `multi_edit` each would have folded away. Every one of them was a round trip
- * re-sending the conversation and, under the default policy, an approval of its own; a failure
- * partway left the file half-changed, which `multi_edit` never does.
+ * Measured on the live box over two weeks, while the list was a tool of its own: 162 `edit` calls against
+ * one of the list, and that one was a probe with no edits in it. 33 times a turn made two to seven `edit`
+ * calls in a row to one file, 62 calls that one list each would have folded away. Every one of them was a
+ * round trip re-sending the conversation and, under the default policy, an approval of its own; a failure
+ * partway left the file half-changed, which a list never does.
  *
  * Only for a call that worked: after a failed edit the next move is to fix that one, not to batch.
  */
-export function repeatedEditNote(earlier: readonly Step[], call: { name: string; ok: boolean; path?: string }): string | null {
-  if (call.name !== "edit" || !call.ok || !call.path) return null;
+export function repeatedEditNote(earlier: readonly Step[], call: { name: string; ok: boolean; path?: string; several?: boolean }): string | null {
+  if (call.name !== "edit" || call.several || !call.ok || !call.path) return null;
   const before = earlier.filter((step) => step.name === "edit" && step.ok && step.path === call.path).length;
   if (before === 0) return null;
   const file = call.path.split("/").pop() || call.path;
   return (
     `[harness] That is edit #${before + 1} to ${file} this turn. When you already know more than one change to a ` +
-    "file, make them in ONE `multi_edit`: one call and one approval, and nothing is written unless every " +
-    "change applies. Use it for the rest of the changes to this file."
+    "file, make them in ONE `edit` with `edits`: one call and one approval, and nothing is written unless every " +
+    "change applies. Send the rest of the changes to this file that way."
   );
 }
 

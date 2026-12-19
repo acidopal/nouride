@@ -58,7 +58,7 @@ function bench(options: { skillRoots?: (work: string) => string[]; max?: number;
   for (const dir of [work, shared, pack]) mkdirSync(dir, { recursive: true });
   const builtins = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never });
   const quiet: Tool = { ...builtins.get("exec")!, execute: async () => ({ content: "ran", isError: false }) };
-  const names = ["read", "write", "edit", "multi_edit", "glob", "grep", "exec"];
+  const names = ["read", "write", "edit", "glob", "grep", "exec"];
   const agent = fakeAgent({ dir: pack, config: { ...fakeAgent().config, workspaceRoots: [work], skillRoots: options.skillRoots?.(work) ?? [], tools: { enabled: names, approvalRequired: [], blocked: [] } } });
   const toolset = resolveToolset(agent, new Map([...builtins, ["exec", quiet]]), security);
   const notes = new ProjectNotes(new ProjectSkills(), options.max);
@@ -126,7 +126,7 @@ describe("the first step that works in a project", () => {
     };
     expect(await told("w", "write", { path: join(project, "src/new.ts"), content: "export {};\n" })).toEqual(["write", false, true]);
     expect(await told("e", "edit", { path: join(project, "src/cart.ts"), old_string: "cart = 1", new_string: "cart = 3" })).toEqual(["edit", false, true]);
-    expect(await told("m", "multi_edit", { path: join(project, "src/total.ts"), edits: [{ old_string: "total = 2", new_string: "total = 4" }] })).toEqual(["multi_edit", false, true]);
+    expect(await told("m", "edit", { path: join(project, "src/total.ts"), edits: [{ old_string: "total = 2", new_string: "total = 4" }] })).toEqual(["edit", false, true]);
     expect(await told("g", "glob", { pattern: "*.ts", path: join(project, "src") })).toEqual(["glob", false, true]);
     expect(await told("r", "grep", { pattern: "cart", path: project })).toEqual(["grep", false, true]);
     expect(await told("x", "exec", { command: "true", cwd: join(project, "src") })).toEqual(["exec", false, true]);

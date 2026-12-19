@@ -36,7 +36,7 @@ import { maskedArguments } from "./kept-masked.ts";
  * what it hands back and is held to the roots, the blocked patterns and the approval level the agent's pack names. An
  * agent moved from a model to a coding CLI kept its bindings and its switches, and none of them did anything.
  */
-const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep", "web_fetch", "web_search"];
+const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"];
 
 /**
  * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Two stay a
@@ -156,7 +156,7 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16)
  * which its CLI's own shell and file tools write the same. Every other tool keeps or sends the words it is handed, and
  * is handed them masked (`maskedArguments`).
  */
-const AS_GIVEN = new Set(["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep"]);
+const AS_GIVEN = new Set(["exec", "session", "read", "write", "edit", "glob", "grep"]);
 
 export class LentTools {
   /**

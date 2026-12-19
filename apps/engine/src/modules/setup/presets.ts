@@ -99,7 +99,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Developer",
     summary: "Code and servers: reads and edits files, runs commands and tests.",
     headline: "Code and servers: reads and changes code, runs commands and tests",
-    tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "exec", "session", "plan", "web_search", "web_fetch", "memory_read", "memory_write", "memory_search", "send_file", "session_status", "delegate", ...BASICS],
+    tools: ["read", "glob", "grep", "write", "edit", "exec", "session", "plan", "web_search", "web_fetch", "memory_read", "memory_write", "memory_search", "send_file", "session_status", "delegate", ...BASICS],
     guidance:
       "You work on code and servers. Read the code before changing it, change the smallest thing that fixes it, and run the tests or the command that proves it worked. Never guess an interface: read it. Report what you changed and how you checked.",
     soul: "You are a pragmatic software engineer. You change code carefully and prove it works.\n\n- Read the code before you change it; never guess an interface.\n- Make the smallest change that fixes the problem, then run the tests or the command that shows it.\n- Report what you changed, why, and how you checked it.\n- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.",
@@ -117,7 +117,7 @@ export const PRESETS: readonly AgentPreset[] = [
 
 /** How the tool switches are grouped for a person. A tool in none of these is listed under Other. */
 export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[] = [
-  { label: "Files", tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "send_file", "attachment_read"] },
+  { label: "Files", tools: ["read", "glob", "grep", "write", "edit", "send_file", "attachment_read"] },
   { label: "Terminal", tools: ["exec", "session", "secret_save"] },
   { label: "Web", tools: ["web_search", "web_fetch"] },
   { label: "Memory", tools: MEMORY },

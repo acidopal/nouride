@@ -132,7 +132,7 @@ describe("the file list comes from the tool calls, not the summary", () => {
             { name: "write", ok: true, path: "/w/new.ts" },
             { name: "edit", ok: true, path: "/w/a.ts" },
             { name: "edit", ok: true, path: "/w/a.ts" },
-            { name: "multi_edit", ok: true, path: "/w/b.ts" },
+            { name: "edit", ok: true, path: "/w/b.ts" },
             { name: "grep", ok: true, path: "/w/never.ts" },
           ],
         },

@@ -14,6 +14,7 @@ export interface RetiredTool {
 }
 
 export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
+  multi_edit: { now: "edit", how: "`edit` with `edits`" },
   memory_recent: { now: "memory_search", how: "`memory_search`" },
   task_plan: { now: "plan", how: "`plan`" },
 };

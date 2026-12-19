@@ -396,7 +396,7 @@ function shortenedArgument(text: string): string {
   return `[sent with this call and left out of the context to make room once it ran: ${text.length} characters, ${text.split("\n").length} lines. The call's result says what it did; read the file to see it as it is now]`;
 }
 
-/** A call with every long string in its bulk arguments shortened — a `multi_edit`'s list keeps its shape. The call itself when none is long. */
+/** A call with every long string in its bulk arguments shortened — an `edit`'s list keeps its shape. The call itself when none is long. */
 function shortenCall(call: ToolCall, bulk: readonly string[]): ToolCall {
   let changed = false;
   const shorten = (value: unknown): unknown => {

@@ -1504,7 +1504,6 @@
           "delegate",
           "write",
           "edit",
-          "multi_edit",
           "web_fetch",
           "web_search",
           "memory_read",
@@ -1614,7 +1613,6 @@
           "delegate",
           "write",
           "edit",
-          "multi_edit",
           "web_fetch",
           "web_search",
           "memory_read",
@@ -1660,7 +1658,6 @@
           "grep",
           "write",
           "edit",
-          "multi_edit",
           "send_file",
           "attachment_read"
         ]

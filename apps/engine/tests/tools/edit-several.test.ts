@@ -1,7 +1,7 @@
 /**
- * Several replacements in one file, all or nothing.
+ * `edit` with `edits`: several replacements in one file, all or nothing. And the one tool taking either form.
  *
- * The properties that a sequence of `edit` calls cannot have: one approval instead of six, a failure
+ * The properties that a sequence of single changes cannot have: one approval instead of six, a failure
  * that leaves the file untouched instead of half-changed, and one lock instead of six with gaps
  * between them. The tests are mostly about the middle one, because a half-applied refactor is a saved
  * file that no longer parses.
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { readTextFile, writeTextFileAtomic } from "@nouride/runtime";
 import { toUserMessage, type ToolContext } from "@nouride/shared";
-import { multiEditTool } from "@/modules/tools/builtins/files.ts";
+import { editTool } from "@/modules/tools/builtins/files.ts";
 
 let dir: string;
 let file: string;
@@ -47,11 +47,11 @@ function ctx(): ToolContext {
 }
 
 const run = (args: Record<string, unknown>) =>
-  multiEditTool
+  editTool
     .execute(args, ctx())
     .catch((err: unknown) => ({ content: toUserMessage(err), isError: true, metadata: undefined }));
 
-describe("multi_edit", () => {
+describe("edit with several changes", () => {
   test("applies every edit in one write", async () => {
     const result = await run({
       path: file,
@@ -173,6 +173,7 @@ describe("multi_edit", () => {
   });
 
   test("a malformed edit list is refused by position", async () => {
+    expect((await run({ path: file, edits: [{ old_string: 1, new_string: "x" }] })).content).toContain("Edit 1:");
     expect(await run({ path: file, edits: "nope" })).toMatchObject({ isError: true });
     expect(await run({ path: file, edits: [{ old_string: 1, new_string: "x" }] })).toMatchObject({
       isError: true,
@@ -180,5 +181,46 @@ describe("multi_edit", () => {
     expect(
       await run({ path: file, edits: Array.from({ length: 51 }, () => ({ old_string: "a", new_string: "b" })) }),
     ).toMatchObject({ isError: true });
+  });
+});
+
+describe("one tool, either form", () => {
+  test("one change is said as one: its count, and no numbering in a refusal", async () => {
+    const done = await run({ path: file, old_string: "const b = 2;", new_string: "const b = 20;" });
+    expect(done).toMatchObject({ isError: false, content: "Replaced 1 occurrence(s) in code.ts." });
+    expect(await readTextFile(file)).toContain("const b = 20;");
+
+    const missed = await run({ path: file, old_string: "not in the file", new_string: "x" });
+    expect(missed.isError).toBe(true);
+    expect(missed.content).toContain("`old_string` was not found in the file.");
+    expect(missed.content).not.toContain("Edit 1 of");
+  });
+
+  test("both forms in one call are refused, and nothing is written", async () => {
+    const result = await run({ path: file, old_string: "const a = 1;", new_string: "const a = 10;", edits: [{ old_string: "const c = 3;", new_string: "const c = 30;" }] });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("send one of the two, not both");
+    expect(await readTextFile(file)).toBe(ORIGINAL);
+  });
+
+  test("a key sent empty beside the form used is not a second form", async () => {
+    // A model that fills every key of the schema sends the unused ones empty.
+    expect(await run({ path: file, old_string: "const a = 1;", new_string: "const a = 10;", edits: [] })).toMatchObject({ isError: false });
+    expect(await run({ path: file, old_string: "", new_string: "", edits: [{ old_string: "const c = 3;", new_string: "const c = 30;" }] })).toMatchObject({ isError: false });
+    const text = await readTextFile(file);
+    expect(text).toContain("const a = 10;");
+    expect(text).toContain("const c = 30;");
+  });
+
+  test("neither form is refused naming both", async () => {
+    const result = await run({ path: file });
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("`old_string` and `new_string`");
+    expect(result.content).toContain("`edits`");
+  });
+
+  test("replace_all on one change counts what it replaced", async () => {
+    await writeTextFileAtomic(file, "x\nx\nkeep\n");
+    expect(await run({ path: file, old_string: "x", new_string: "y", replace_all: true })).toMatchObject({ isError: false, content: "Replaced 2 occurrence(s) in code.ts." });
   });
 });

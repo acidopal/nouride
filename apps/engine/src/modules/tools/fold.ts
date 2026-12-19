@@ -44,7 +44,7 @@ const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analy
  * up. About 12,000 characters of schema together, where every built-in tool is about 37,000 as sent. A tool that is
  * not here still works there: it is opened once through `use_tool`, a round trip, and called.
  */
-const CORE: readonly string[] = ["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search"];
+const CORE: readonly string[] = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search"];
 
 /**
  * The tools lent by name to a coding CLI that sends every lent schema with each of its requests (`"lent"`). By what a

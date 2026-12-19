@@ -184,13 +184,13 @@ describe("what the skill tells an agent", () => {
     // The frames come from the round's own command.
     expect(flat).toContain('the same command draws those too, so no round needs a second one: add `--frame --bg "<a colour of the mockup\'s own>"`');
     // A fix, and a change they asked for, is an edit: the page is not written a second time.
-    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `multi_edit`, at the lines the findings name, and never the whole file written a second time.");
+    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `edit` (its `edits`), at the lines the findings name, and never the whole file written a second time.");
     // A finding says where, so nothing is read to find the place. Told only that text was cut, an agent on a small
     // model read the checker's code and its own page in six pieces: twelve requests, each carrying the whole turn.
     expect(flat).toContain("**A finding says where the fix is**: the element, what causes it, and the line of your file it stands on and the line of its CSS rule.");
     expect(flat).toContain("never the scripts, which say nothing a finding does not");
     expect(flat).toContain("**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no `plan` and no notes of its own");
-    expect(flat).toContain("The change itself is an `edit` or a `multi_edit` of the file, as a fix is.");
+    expect(flat).toContain("The change itself is an `edit` of the file, as a fix is.");
     // And no folder is made in a step of its own.
     expect(skill).not.toContain("mkdir");
   });

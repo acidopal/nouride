@@ -40,7 +40,7 @@ import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
 import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
-import { createReadTool, editTool, multiEditTool, writeTool } from "@/modules/tools/builtins/files.ts";
+import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
 import { createPlanTool } from "@/modules/tools/builtins/plan.ts";
@@ -224,7 +224,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
     createReadTool(options.attachmentRead ? readImagesFrom(options.attachmentRead) : undefined),
     writeTool,
     editTool,
-    multiEditTool,
     globTool,
     grepTool,
     createPlanTool(options.notes),

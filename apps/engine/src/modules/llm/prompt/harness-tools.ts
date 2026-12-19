@@ -176,13 +176,13 @@ export function renderTools(view: HarnessView): string[] {
     /**
      * Several changes to one file, as one call.
      *
-     * Measured over two weeks on the live box: 162 `edit` calls, one `multi_edit` (a probe), and 62
-     * of those edits were the second-to-seventh in a row on the same file. See `executor/nudges.ts`,
+     * Measured over two weeks on the live box: 162 `edit` calls of one change, one of a list (a probe),
+     * and 62 of those edits were the second-to-seventh in a row on the same file. See `executor/nudges.ts`,
      * which catches the habit on the result when this line did not prevent it.
      */
-    ...(toolNames.includes("multi_edit")
+    ...(toolNames.includes("edit")
       ? [
-          "- **More than one change to a file goes in ONE `multi_edit`, never several `edit` calls.** Decide every change to the file first, then make them together: one round trip instead of one per change, one approval instead of several, and the file is never left half-changed, because nothing is written unless every change applies. `edit` is for a single change.",
+          "- **More than one change to a file goes in ONE `edit` with `edits`, never several `edit` calls.** Decide every change to the file first, then make them together: one round trip instead of one per change, one approval instead of several, and the file is never left half-changed, because nothing is written unless every change applies.",
         ]
       : []),
     /**

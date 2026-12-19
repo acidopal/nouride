@@ -217,8 +217,8 @@ describe("what rides on every request", () => {
     const { request, harness } = await firstRequest(32_000);
     // The same agent: every tool it holds is there, the ones it works with at each step whole and the rest named by one entry.
     const names = request.tools.map((tool) => tool.function.name);
-    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "skill", "use_tool"]));
-    expect(names).toHaveLength(12);
+    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "skill", "use_tool"]));
+    expect(names).toHaveLength(11);
     expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["mission", "work", "ask_choice", "persona", "schedule", "delegate", "memory_write"]));
     for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);
     expect({ characters: harness.length, under: harness.length <= HARNESS_COMPACT }).toEqual({ characters: harness.length, under: true });

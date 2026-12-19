@@ -388,10 +388,10 @@ export interface TurnResult {
   /**
    * Every tool call this turn, in order: what ran and whether it worked.
    *
-   * Two fields per call and no arguments — plus `path`, for the three tools that write to disk. The
+   * Two fields per call and no arguments — plus `path`, for the tools that write to disk. The
    * refusal to carry arguments stands: keeping every path, URL and command line of every turn in
    * memory to answer the reflection trigger's question about booleans is not a trade worth making.
-   * One short string from `write`, `edit` and `multi_edit` is a different bargain, and it buys the
+   * One short string from `write` and `edit` is a different bargain, and it buys the
    * thing a delegated turn cannot get any other way — an honest list of what it changed, rather than
    * the list the model remembers writing. See `tools/handoff.ts`.
    *

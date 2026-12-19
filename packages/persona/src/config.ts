@@ -42,7 +42,7 @@ import {
  */
 export const BUILTIN_TOOLS: readonly string[] = [
   "read", "glob", "grep", "plan", "notes", "delegate",
-  "write", "edit", "multi_edit",
+  "write", "edit",
   "web_fetch", "web_search",
   "memory_read", "memory_write", "memory_search", "memory_analyze",
   "person_record", "person_notes",
@@ -240,7 +240,6 @@ export const DEFAULT_APPROVAL_REQUIRED = [
   "session",
   "write",
   "edit",
-  "multi_edit",
   "agent_create",
   "agent_configure",
   "skill_create",
