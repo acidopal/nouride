@@ -104,7 +104,7 @@ describe("an external agent's skills in its CLI", () => {
     const updater = { ...skill("updater"), needsTools: ["update"] };
     await syncSkills(agent([cli, updater]), ROW, folder, run);
     expect([existsSync(join(folder, ".claude/skills/nouride/SKILL.md")), existsSync(join(folder, ".claude/skills/updater"))]).toEqual([true, false]);
-    expect([neverForCli("nouride"), neverForCli("update"), neverForCli("session_status"), neverForCli("exec")]).toEqual([false, true, true, false]);
+    expect([neverForCli("nouride"), neverForCli("update"), neverForCli("exec")]).toEqual([false, true, false]);
     expect([toolsOfCli(["nouride", "send"]).includes("nouride"), toolsOfCli(["send"]).includes("nouride"), toolsOfCli(["update"]).includes("update")]).toEqual([true, false, false]);
   });
 

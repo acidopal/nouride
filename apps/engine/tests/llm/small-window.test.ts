@@ -148,7 +148,7 @@ describe("through the pipeline, on a model whose window nobody knows", () => {
         }) as typeof fetch,
     });
     const stub = new Proxy({}, { get: () => () => ({}) });
-    const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, update: stub as never, people: stub as never, sessionStatus: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, mcpCatalog: { catalog: stub as never, linkFor: () => null }, notes: stub as never });
+    const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, update: stub as never, people: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, mcpCatalog: { catalog: stub as never, linkFor: () => null }, notes: stub as never });
     tools.set("probe", probe);
     bench.pipeline.setTools(tools);
     bench.pipeline.attach();

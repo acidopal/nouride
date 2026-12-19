@@ -70,7 +70,7 @@ export function stopMission(missions: Missions, deps: MissionsDeps, id: string, 
  *
  * For one that is running or queued. One being checked, one already waiting for a person and a draft are refused, each
  * with what can be said to it instead: nothing of theirs is running to pause. `agent`: the agent that paused it through
- * its `work` tool, kept beside `by`: an agent goes on only with a mission it paused itself.
+ * its `mission` tool, kept beside `by`: an agent goes on only with a mission it paused itself.
  */
 export function pauseMission(missions: Missions, deps: MissionsDeps, id: string, by: string, agent?: string): Acted {
   const mission = missions.find(id);

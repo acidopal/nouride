@@ -52,7 +52,7 @@ function install() {
   }
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
   const agent = fakeAgent({ dir: join(dir, "agents", "coder"), config: { ...fakeAgent().config, id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [work], tools: { enabled: ["read"], approvalRequired: [], blocked: [] } } });
-  const builtins = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never });
+  const builtins = createBuiltinTools({ security, web: {} as never, memory: {} as never });
   const toolset = resolveToolset(agent, builtins, security);
   const notes = new ProjectNotes(new ProjectSkills());
   const deps = { ...clockDeps, approvals: { available: true, canAsk: () => true, request: async () => ({ status: "denied" }) }, approvalLevel: () => "trusted", onActivity: () => {}, projects: notes } as unknown as ExecutorDeps;

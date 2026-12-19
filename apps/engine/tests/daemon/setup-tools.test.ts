@@ -32,7 +32,6 @@ function everyBuiltin(): string[] {
     ...createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       web: { search: { backend: "brave", apiKey: "x" } } as never,
-      sessionStatus: stub,
       runSubagent: stub,
       askAgent: { run: stub } as never,
       harness: {

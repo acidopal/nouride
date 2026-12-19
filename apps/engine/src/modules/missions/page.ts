@@ -108,7 +108,7 @@ export interface LimitsShown {
 }
 
 /**
- * Where a mission stands against its limits, and which are in force — the page's first line, `show` and `work`. An
+ * Where a mission stands against its limits, and which are in force — the page's first line, `show` and `mission`. An
  * ended one counts the turns that ran: "turn 3" named the next turn of a mission whose two had run and that had ended
  * (0.8.8).
  */

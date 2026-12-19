@@ -1400,7 +1400,6 @@
           "memory_analyze",
           "person",
           "send",
-          "session_status",
           "nouride"
         ],
         "everyTool": false,
@@ -1507,7 +1506,6 @@
           "person",
           "send",
           "ask_choice",
-          "session_status",
           "attachment_read",
           "exec",
           "session",
@@ -1547,7 +1545,6 @@
           "memory_analyze",
           "person",
           "send",
-          "session_status",
           "attachment_read",
           "ask_agent",
           "mission",
@@ -1572,7 +1569,6 @@
           "memory_analyze",
           "person",
           "send",
-          "session_status",
           "attachment_read",
           "nouride",
           "ask_agent",
@@ -1602,7 +1598,6 @@
           "memory",
           "memory_write",
           "send",
-          "session_status",
           "attachment_read",
           "exec",
           "session",
@@ -1701,7 +1696,6 @@
         "label": "This daemon",
         "tools": [
           "nouride",
-          "session_status",
           "update"
         ]
       },

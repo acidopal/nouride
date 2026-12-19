@@ -651,14 +651,14 @@ describe("a turn of an external agent", () => {
     expect(written).not.toContain("may keep a memory of its own");
   });
 
-  test("its instructions name the work tool where the turn holds it", async () => {
+  test("its instructions name the work tool where the turn holds it, and `mission` for its missions where it holds that", async () => {
     // Its tools deferred, an agent answered by Claude Code did not find `work` and tried the `nouride` CLI instead.
-    const work = { definitions: [{ name: "work", description: "", parameters: {} }], get: () => undefined };
+    const held = (...names: string[]) => ({ toolset: { definitions: names.map((name) => ({ name, description: "", parameters: {} })), get: () => undefined } }) as unknown as Partial<TurnRequest>;
     const { runner, req, folder } = setup();
-    await runner.run(req("one"));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("`work`");
-    await runner.run(req("two", { toolset: work } as unknown as Partial<TurnRequest>));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).toContain("The `work` tool shows your own missions, background jobs and approvals.");
+    const written = async (id: string, tools?: Partial<TurnRequest>) => (await runner.run(req(id, tools)), readFileSync(join(folder, "AGENTS.md"), "utf8"));
+    expect(await written("one")).not.toContain("`work`");
+    expect(await written("two", held("work"))).toContain("The `work` tool shows your own background jobs and approvals.\n");
+    expect(await written("three", held("work", "mission"))).toContain('The `work` tool shows your own background jobs and approvals, and `mission` (action "list") your missions.');
   });
 
   test("an agent's instructions say it holds the `nouride` tool, where the turn holds it: the orchestrator in its own words, any other in theirs", async () => {

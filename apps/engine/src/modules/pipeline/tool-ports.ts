@@ -8,7 +8,7 @@
 import { readFileBytes } from "@nouride/runtime";
 import type { Attachment, ToolContext } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
-import type { SessionStatus } from "@/modules/tools/registry.ts";
+import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { BackgroundStart, SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import type { AskStart, PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
 import type { MovableRun } from "@/modules/tools/builtins/wait-then-move.ts";
@@ -178,7 +178,7 @@ export class ToolPorts {
     return (request, background) => startAsk(this.o.turnContext, request, background);
   }
 
-  /** Live facts for the `session_status` tool. */
+  /** Live facts of a session, for `work`'s `status`. */
   sessionStatus(ctx: { agentId: string; chatId: string; gatewayId: string }): SessionStatus {
     const agent = this.o.deps.registry.get(ctx.agentId);
     const session = this.o.deps.sessions.load({

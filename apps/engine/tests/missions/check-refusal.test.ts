@@ -40,7 +40,6 @@ const BINDINGS: ExecSecret[] = [
 const exec = createBuiltinTools({
   security: DEFAULT_CONFIG.security,
   web: {} as never,
-  sessionStatus: (() => undefined) as never,
   memory: {} as never,
   childEnv: childEnvFor({ credentialsDir: join(dir, ".credentials"), execSecrets: () => BINDINGS, resolve: (name) => VALUES[name] }),
 }).get("exec")!;

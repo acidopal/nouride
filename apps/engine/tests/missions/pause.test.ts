@@ -19,8 +19,7 @@ import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { FOLLOW_UP_MS, LIMIT_WAIT_MS } from "@/modules/missions/limits.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import type { Mission } from "@/modules/missions/types.ts";
-import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
-import { createWorkTool } from "@/modules/tools/builtins/work.ts";
+import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, STARTERS_CTX } from "./harness.ts";
 
@@ -217,16 +216,10 @@ describe("what is not paused", () => {
   });
 });
 
-describe("pause through `work`", () => {
+describe("pause through `mission`", () => {
   const setup = async (orchestrator: string | null = "nova") => {
     const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, agents: ["nova", "nox", "kuro"] });
-    const tool = createWorkTool({
-      missions: h.missions,
-      plan: () => undefined,
-      jobs: { list: () => [], get: () => null, tail: async () => "", kill: () => false },
-      approvals: new SqliteApprovalGate({ db: h.db, timeoutMs: 60_000 }),
-      orchestrator: () => orchestrator ?? undefined,
-    });
+    const tool = createMissionTools(h.missions, { orchestrator: () => orchestrator ?? undefined }).chat;
     const call = (agentId: string, args: Record<string, unknown>) => tool.execute(args, { agentId, gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
     return { h, call, tool };
   };
@@ -244,7 +237,7 @@ describe("pause through `work`", () => {
     expect(now(h, theirs)).toMatchObject({ status: "waiting", waitKind: "paused", pausedBy: "agent nova", pausedByAgent: "nova" });
     // Listing and stopping stay each agent's own: the orchestrator reaches it for a pause and nothing else.
     expect((await call("nova", { action: "stop", id: theirs.id })).isError).toBe(true);
-    expect((await call("nova", { action: "missions" })).content).not.toContain(short(theirs));
+    expect((await call("nova", { action: "list" })).content).not.toContain(short(theirs));
   });
 
   test("with no orchestrator named, nobody pauses another's", async () => {
@@ -275,7 +268,7 @@ describe("pause through `work`", () => {
     const { h, call } = await setup();
     const own = await h.start("kuro's own", { agentId: "kuro" });
     expect((await call("kuro", { action: "pause", id: own.id })).isError).toBe(false);
-    expect((await call("kuro", { action: "missions" })).content).toContain(`${short(own)} · kuro · paused by agent kuro`);
+    expect((await call("kuro", { action: "list" })).content).toContain(`${short(own)} · kuro · paused by agent kuro`);
     expect((await call("kuro", { action: "resume", id: own.id })).isError).toBe(false);
     expect(now(h, own).status).toBe("running");
 

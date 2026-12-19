@@ -182,7 +182,7 @@ const END = "<!-- nouride:end -->";
  * as it stood when the session opened — the CLI keeps it with `memory_write`, lent like the rest. `missions`: this
  * agent's chat can start one, and is told when to (0.8.5) — Claude Code reads an MCP tool's description only once it
  * looks the tool up, so the rule would otherwise be where it never looks. `work`: the same, for where it sees its own
- * missions, jobs and approvals — not knowing, one tried the `nouride` CLI, whose config its own user cannot read.
+ * jobs and approvals, and its missions with `mission` — not knowing, one tried the `nouride` CLI, whose config its own user cannot read.
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
@@ -206,7 +206,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.runs ? [input.runs] : []),
     ...(input.tiers ?? []),
     ...(input.admin ? [ORCHESTRATORS_TOOL] : input.nouride ? [NOURIDE_TOOL] : []),
-    ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
+    ...(input.work ? [`The \`work\` tool shows your own background jobs and approvals${input.missions ? ', and `mission` (action "list") your missions' : ""}.`] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),

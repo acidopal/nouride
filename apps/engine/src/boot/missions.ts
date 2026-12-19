@@ -46,7 +46,7 @@ import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { createMissionTools, type GivenFiles } from "@/modules/tools/builtins/mission.ts";
-import { createWorkTool } from "@/modules/tools/builtins/work.ts";
+import { createWorkTool, type SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { reviewBrief, reviewOf } from "@/modules/missions/review.ts";
 import { repositoryOf, sourceRepositoryOf } from "@/modules/missions/decide.ts";
@@ -193,6 +193,8 @@ interface MissionsLate {
   choose: (key: SessionKey, choice: MissionChoice) => void;
   /** A conversation's files as `attachment_read` finds and opens them: what a draft is given by ref. */
   files: GivenFiles | undefined;
+  /** A session as the daemon keeps it, for `work`'s `status`. */
+  status: (ctx: { agentId: string; chatId: string; gatewayId: string }) => SessionStatus;
 }
 
 export function buildMissions(params: {
@@ -232,7 +234,7 @@ export function buildMissions(params: {
   childEnv?: (agentId: string) => Record<string, string>;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
-  /** Where a mission started on a person's words is recorded, with the words (0.8.11, `now` and `work` start). */
+  /** Where a mission started on a person's words is recorded, with the words (`now`, and `mission` run). */
   audit?: Pick<AuditPort, "record">;
   /** Where a mission that ended done is looked at for a skill (`ReflectionEngine.observeMission`), with its own conversation's id. */
   learn?: (mission: Mission, sessionId: string) => void;
@@ -492,22 +494,22 @@ export function buildMissions(params: {
     store,
     gateway,
     tools: {
+      // `mission`, an agent's own missions among its actions, answered from the daemon's table.
       ...createMissionTools(missions, {
         ...(params.linkFor ? { linkFor: params.linkFor } : {}),
         ...(params.audit ? { audit: params.audit } : {}),
         files: { find: (ctx, ref) => late?.files?.find(ctx, ref) ?? null, open: async (ctx, file) => (late?.files ? await late.files.open(ctx, file) : { error: "this daemon is still starting" }) },
-      }),
-      // An agent's own missions, jobs and approvals, answered from the daemon's tables (0.8.7).
-      work: createWorkTool({
-        missions,
         plan: (mission) => params.notes.plan({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }),
-        jobs: params.jobs,
-        approvals: { pending: (agentId) => params.approvals().pending(agentId), settled: (options) => params.approvals().settled(options), get: (id) => params.approvals().get(id) },
         // Who a `tell` it passes on is from (0.8.10): their People name — their id where People does not know them.
         speaker: (who) => ({ name: personFor(params.config().people, who.gatewayId, who.senderId)?.name, admin: late?.isAdmin(who) === true }),
         orchestrator: () => params.config().daemon.orchestrator,
+      }),
+      // An agent's own jobs and approvals, and the session it answers in, from the daemon's tables.
+      work: createWorkTool({
+        ...{ now: () => missions.now(), jobs: params.jobs },
+        approvals: { pending: (agentId) => params.approvals().pending(agentId), settled: (options) => params.approvals().settled(options), get: (id) => params.approvals().get(id) },
+        status: (ctx) => late?.status(ctx),
         ...(params.linkFor ? { linkFor: params.linkFor } : {}),
-        ...(params.audit ? { audit: params.audit } : {}),
       }),
     },
     /** A `mission` job's run (0.8.0): the scheduler's `startMission`. */
@@ -541,6 +543,7 @@ export function buildMissions(params: {
         chosen: (sessionId, onCli) => pipeline.chatChoice(sessionId, onCli),
         choose: (key, choice) => pipeline.chooseInChat(key, choice),
         files: pipeline.attachmentReader(),
+        status: (ctx) => pipeline.sessionStatus(ctx),
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).
       pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));

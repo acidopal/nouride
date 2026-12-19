@@ -20,7 +20,7 @@ const QUESTION_CHARS = 600;
 const MOST = 3;
 
 export function missionQuestions(missions: readonly Mission[], agentId: string, tools: readonly { name: string }[]): string[] {
-  const work = tools.some((tool) => tool.name === "work");
+  const own = tools.some((tool) => tool.name === "mission");
   return missions
     .filter((mission) => mission.agentId === agentId)
     .flatMap((mission) => {
@@ -29,8 +29,8 @@ export function missionQuestions(missions: readonly Mission[], agentId: string, 
       const question = open.question.trim();
       const shown = clip(question, QUESTION_CHARS, QUESTION_CHARS);
       const waits = mission.status === "waiting" && mission.waitKind === "input";
-      const pass = work
-        ? `pass the answer on with work (action "answer", id ${mission.id}) and say that you did`
+      const pass = own
+        ? `pass the answer on with mission (action "answer", id ${mission.id}) and say that you did`
         : `tell them to send it with /mission answer ${mission.id} <answer> (you cannot pass it on)`;
       const state = waits ? "is waiting for this person's answer to its question" : "asked this person a question and works on meanwhile";
       return [`[Your mission ${mission.id} ${state}: "${shown}" If this message answers it, ${pass}: it is the answer the mission asked for, not a repeat.]`];

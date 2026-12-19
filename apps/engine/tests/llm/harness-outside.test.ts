@@ -61,12 +61,10 @@ describe("the pause after outside content", () => {
 
   test("names every tool the gate holds — the same set that carries `keepsInPrompt`", () => {
     // The prompt sees definitions, not tools, so the harness keeps its own list; this holds it to the flags.
-    const stub = (() => undefined) as never;
     const tools = createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       memory: {} as never,
       people: {} as never,
-      sessionStatus: stub,
     });
     const flagged = [...tools.values()].filter((tool) => tool.keepsInPrompt).map((tool) => tool.definition.name);
     expect(flagged.sort()).toEqual(["memory_write", "person"]);

@@ -22,6 +22,7 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   person_notes: { now: "person", how: "`person` with `note` (no arguments reads their notes)" },
   send_file: { now: "send", how: "`send` with the file and no `to`" },
   send_message: { now: "send", how: "`send` with `to`" },
+  session_status: { now: "work", how: "`work` with action `status`" },
   plan: { now: "notes", how: "`notes` with `steps`" },
   task_plan: { now: "notes", how: "`notes` with `steps`" },
   skill_create: { now: "skill_write", how: "`skill_write`" },

@@ -34,7 +34,6 @@ const tools = createBuiltinTools({
   nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
   update: stub as never,
   people: stub as never,
-  sessionStatus: stub as never,
   runSubagent: stub as never,
   askAgent: stub as never,
   harness: stub as never,

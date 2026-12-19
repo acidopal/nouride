@@ -34,7 +34,6 @@ const builtWith = (keeps: boolean) =>
   createBuiltinTools({
     security,
     web: {} as never,
-    sessionStatus: (() => undefined) as never,
     memory: {} as never,
     ...(keeps
       ? {

@@ -46,7 +46,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "web_fetch", "web_search",
   "memory", "memory_write", "memory_analyze",
   "person",
-  "send", "ask_choice", "session_status",
+  "send", "ask_choice",
   "attachment_read",
   "exec", "session", "secret_save",
   "nouride", "update",
@@ -193,7 +193,6 @@ const DEFAULT_TOOLS = [
   // "tell Mira" or "post it in the family group" as a matter of course — and without it, it digs the chat's id out of
   // the daemon's database and schedules a job to post it (0.7.23). Its own gate asks then, at the agent's approval level.
   "send",
-  "session_status",
   /**
    * The daemon's own CLI — and the one entry here that is not a read.
    *

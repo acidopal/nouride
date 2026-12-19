@@ -125,7 +125,7 @@ export class Missions implements TurnShaper {
     return agentId ? open.filter((mission) => mission.agentId === agentId) : open;
   }
 
-  /** An agent's own: those it works and those it started — what its `work` tool reaches, and nothing else. */
+  /** An agent's own: those it works and those it started — what its `mission` tool reaches, and nothing else. */
   ownedBy(agentId: string, limit: number): Mission[] {
     return this.deps.store.ownedBy(agentId, limit);
   }
@@ -577,7 +577,7 @@ export class Missions implements TurnShaper {
     return stopMission(this, this.deps, id, by);
   }
 
-  /** Paused until someone says to go on (`person.ts` `pauseMission`); `agent` where an agent's `work` tool did it. */
+  /** Paused until someone says to go on (`person.ts` `pauseMission`); `agent` where an agent's `mission` tool did it. */
   pause(id: string, by: string, agent?: string): Acted {
     return pauseMission(this, this.deps, id, by, agent);
   }

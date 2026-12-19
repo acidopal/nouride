@@ -70,15 +70,15 @@ describe("what a CLI is lent since 0.8.11", () => {
     const { lent, session } = lentFor(BUILTIN_TOOLS);
     const names = lent.definitions(session).map((definition) => definition.name);
     for (const name of PARITY) expect(names).toContain(name);
-    for (const name of ["update", "session_status"]) expect(names).not.toContain(name);
+    expect(names).not.toContain("update");
   });
 
   test("on `\"*\"`: Nouride's own shell, files and web too, beside the CLI's own", () => {
     const { lent, session } = lentFor(BUILTIN_TOOLS);
     const names = lent.definitions(session).map((definition) => definition.name);
     for (const name of OWN_TOO) expect(names).toContain(name);
-    // Every built-in but the two that stay a Nouride agent's: a tool added later is lent, or named here with why not.
-    expect(BUILTIN_TOOLS.filter((name) => !lends(name))).toEqual(["session_status", "update"]);
+    // Every built-in but the one that stays a Nouride agent's: a tool added later is lent, or named here with why not.
+    expect(BUILTIN_TOOLS.filter((name) => !lends(name))).toEqual(["update"]);
   });
 
   test("a lent `exec` runs as the turn's own call, marked lent: the tool that hands a command its credential", async () => {
@@ -134,12 +134,10 @@ describe("what a CLI is lent since 0.8.11", () => {
     }
   });
 
-  test("`update` and `session_status` are still a Nouride agent's", async () => {
+  test("`update` is still a Nouride agent's", async () => {
     const { lent, session, ran } = lentFor(BUILTIN_TOOLS);
-    for (const name of ["update", "session_status"]) {
-      expect(lends(name)).toBe(false);
-      expect((await lent.call(session, name, {})).content).toBe(`${name} is not one of the tools Nouride lends`);
-    }
+    expect(lends("update")).toBe(false);
+    expect((await lent.call(session, "update", {})).content).toBe("update is not one of the tools Nouride lends");
     expect(ran).toEqual([]);
   });
 
@@ -149,11 +147,11 @@ describe("what a CLI is lent since 0.8.11", () => {
     const holds = lentFor(BUILTIN_TOOLS);
     const names = holds.lent.definitions(holds.session).map((definition) => definition.name);
     expect(names).toContain("nouride");
-    for (const name of ["update", "session_status"]) expect(names).not.toContain(name);
+    expect(names).not.toContain("update");
     expect(await holds.lent.call(holds.session, "nouride", { args: ["agents"] })).toMatchObject({ content: "nouride ran", isError: false });
     expect(holds.ran).toEqual(["nouride:coder:lent"]);
     expect((await holds.lent.call(holds.session, "update", {})).content).toBe("update is not one of the tools Nouride lends");
-    expect([lends("nouride"), lends("update"), lends("session_status"), lends("ask_agent")]).toEqual([true, false, false, true]);
+    expect([lends("nouride"), lends("update"), lends("ask_agent")]).toEqual([true, false, true]);
     // Its pack leaves the tool out: not lent, as any tool its toolset does not hold.
     const without = lentFor(BUILTIN_TOOLS.filter((name) => name !== "nouride"));
     expect(without.lent.definitions(without.session).map((definition) => definition.name)).not.toContain("nouride");

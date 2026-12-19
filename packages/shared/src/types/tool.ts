@@ -55,8 +55,8 @@ export interface ToolContext {
    */
   liveEdit?: LiveEdit;
   /**
-   * The name the sender goes by in this chat, as the platform says it — for words a tool records as theirs (`work`'s
-   * `tell`, 0.8.10) where People names nobody. Absent where the turn has none.
+   * The name the sender goes by in this chat, as the platform says it — for words a tool records as theirs (`mission`'s
+   * `tell`) where People names nobody. Absent where the turn has none.
    */
   senderName?: string;
   /**

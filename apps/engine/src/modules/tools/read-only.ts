@@ -6,7 +6,7 @@
 import type { GateDecision } from "@nouride/shared";
 import type { AgentToolset } from "./registry.ts";
 
-export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["read", "attachment_read", "web_search", "web_fetch", "memory", "session_status", "mcp_search"]);
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["read", "attachment_read", "web_search", "web_fetch", "memory", "mcp_search"]);
 
 /**
  * A toolset cut to the tools that only read: a reviewer checks, it does not redo — any other call is refused, not asked,

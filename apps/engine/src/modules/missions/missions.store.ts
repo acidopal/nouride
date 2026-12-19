@@ -246,7 +246,7 @@ export class MissionStore {
     return rows.map(fromRow);
   }
 
-  /** An agent's own missions, newest first: the ones it works and the ones it started for someone (the `work` tool). */
+  /** An agent's own missions, newest first: the ones it works and the ones it started for someone (the `mission` tool). */
   ownedBy(agentId: string, limit: number): Mission[] {
     return this.db
       .prepare<Row>("SELECT * FROM missions WHERE agent_id = ? OR by_agent = ? ORDER BY created_at DESC, id DESC LIMIT ?")

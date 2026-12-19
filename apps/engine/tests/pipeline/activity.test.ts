@@ -38,7 +38,7 @@ describe("describeToolCall", () => {
   });
 
   test("a tool with no arguments is just its name", () => {
-    expect(describeToolCall("session_status", {})).toBe("session_status");
+    expect(describeToolCall("ask_choice", {})).toBe("ask_choice");
   });
 
   test("a very long argument is clipped", () => {

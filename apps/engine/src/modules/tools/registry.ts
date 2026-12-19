@@ -85,24 +85,9 @@ import {
 
 const log = createLogger("tools.registry");
 
-export interface SessionStatus {
-  agent: string;
-  model: string;
-  provider: string;
-  gateway: string;
-  chatId: string;
-  turns: number;
-  contextTokens: number;
-  toolNames: string[];
-  /** When the current conversation began — reset by `/new` and the rollover. */
-  startedAt?: number;
-}
-
 export interface ToolRegistryOptions extends ToolsetDeps {
   security: SecuritySection;
   web?: WebToolOptions;
-  /** Supplies live session facts for `session_status`. */
-  sessionStatus?: (ctx: { agentId: string; chatId: string; gatewayId: string }) => SessionStatus;
   /**
    * Runs a subagent. Absent means `delegate` is not offered.
    *
@@ -272,7 +257,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   }
   if (options.update) tools.push(createUpdateTool(options.update));
   if (options.people) tools.push(createPersonTool({ deps: options.people, ...(options.memory ? { facts: options.memory } : {}) }));
-  if (options.sessionStatus) tools.push(createSessionStatusTool(options.sessionStatus));
   if (options.heldSecrets && options.secretKeeping) tools.push(createSecretSaveTool({ held: options.heldSecrets, keeping: options.secretKeeping }));
   if (options.runSubagent) {
     tools.push(
@@ -309,37 +293,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // a tool added later cannot forget to record itself. Its waiting form too (`wrapBoth`), or a turn that may hold no work
   // in the background would be offered the form that moves it there.
   return options.audit ? new Map([...registry].map(([name, tool]) => [name, wrapBoth(tool, (form) => audited(name, form, options.audit!))])) : registry;
-}
-
-function createSessionStatusTool(
-  provide: NonNullable<ToolRegistryOptions["sessionStatus"]>,
-): Tool {
-  return {
-    requiresApproval: false,
-    definition: {
-      name: "session_status",
-      description:
-        "Report your current session: model, provider, chat, turn count and context size.",
-      parameters: { type: "object", properties: {} },
-    },
-    async execute(_args, ctx) {
-      const status = provide({
-        agentId: ctx.agentId,
-        chatId: ctx.chatId,
-        gatewayId: ctx.gatewayId,
-      });
-      return {
-        content: [
-          `Agent: ${status.agent}`,
-          `Model: ${status.model} (${status.provider})`,
-          `Chat: ${status.gateway}:${status.chatId}`,
-          `Turns in context: ${status.turns} (~${status.contextTokens} tokens)`,
-          `Tools: ${status.toolNames.join(", ") || "none"}`,
-        ].join("\n"),
-        isError: false,
-      };
-    },
-  };
 }
 
 export interface AgentToolset {
@@ -451,7 +404,7 @@ export interface ToolsetDeps {
   missionTool?: Tool;
   /** This is a mission's own turn: it holds the mission's actions whatever the list says now, so work that started can end. */
   ownMission?: boolean;
-  /** `work` (0.8.7): the agent's own missions, jobs and approvals, read and acted on through the daemon. */
+  /** `work`: the agent's own jobs and approvals and the session it answers in, read and acted on through the daemon. */
   workTool?: Tool;
   /** `schedule`, in a chat's turn (0.8.0): work that runs later, proposed for a person to turn on. Absent elsewhere. */
   scheduleTool?: Tool;

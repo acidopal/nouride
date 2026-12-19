@@ -5,14 +5,13 @@
  * when work is mission-sized and drafts it, and the person starts it (0.8.11, `missions/drafts.ts`) — nobody has to type
  * `/mission`. Inside a mission's turn it adds what the mission says about itself: `done`, `ask`, `fail` — each ends the
  * turn there, and is acted on then. A question leaves at the call (`missions/asking.ts`), and with `keep_working` the
- * turn goes on.
+ * turn goes on. In both it reads and acts on the agent's own missions (`mission-own.ts`).
  */
 
 import { given } from "@/modules/tools/arguments.ts";
 import { resolveWithin, statFile } from "@nouride/runtime";
 import { clip, createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
-import { pagePath, type LinkFor } from "@/modules/web/links.ts";
-import type { AuditPort } from "@/commons/audit.store.ts";
+import { pagePath } from "@/modules/web/links.ts";
 import { choiceRefused } from "@/modules/missions/choice.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { BRIEF_FILE, isDraft, signedOffBy, type DraftChange } from "@/modules/missions/drafts.ts";
@@ -28,6 +27,7 @@ import type { ChatAttachment } from "@/modules/attachments/chat-attachments.stor
 import type { OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import type { MissionFile } from "@nouride/wire";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
+import { FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, type OwnMissionsDeps } from "./mission-own.ts";
 
 /**
  * How joint work is shaped (0.8.7), in the start's description: one owner. Two missions on one piece of work each merged
@@ -54,7 +54,7 @@ export const MISSION_IS_FOR =
 
 /**
  * How one starts from a chat: always a draft the person starts. An agent never starts one itself; asked to "just run
- * it", it drafts and says the person's Start runs it, or starts its own draft with `work` on the person's word.
+ * it", it drafts and says the person's Start runs it, or starts its own draft (`run`) on the person's word.
  *
  * And the word a person has for where a draft waits: the board's first column is "Backlog", and "put it in the
  * backlog" was answered as a note to self or a memory, with no mission drafted.
@@ -100,6 +100,9 @@ export const OWN_LIMITS =
   "A draft may carry its own limits (`limit_hours`, `limit_turns`, `limit_tokens`), where it stops to ask the person " +
   "whether to go on. Leave them out to follow the person's setting, right for most work; name one when they asked, or " +
   "the work is known to need more or less. The draft's notice shows them to the person.";
+
+/** The agent's own missions as a mission's turn is offered them: all but what passes a person's words on. */
+const INSIDE_OWN = OWN_ACTIONS.filter((one) => !FROM_A_CHAT.includes(one));
 
 const log = createLogger("tools.mission");
 
@@ -263,7 +266,7 @@ function worksOnSaid(choice: { model?: string | null; effort?: string | null }):
 function followed(missions: Missions, named: string): string | ToolResult {
   if (!named.trim()) return "";
   const first = missions.find(named);
-  return first ? first.id : refused(`No mission ${named.trim()} to start after: name it by the id its notice or \`work\` gives.`);
+  return first ? first.id : refused(`No mission ${named.trim()} to start after: name it by the id its notice or \`mission\` (action "list") gives.`);
 }
 
 /** The most files one mission hands back: a choice, so a result is something a person can look through. */
@@ -378,19 +381,27 @@ async function keptGiven(missions: Missions, id: string, given: readonly GivenFi
   return "refused" in kept ? `\nIts files were not given: ${kept.refused}` : `\nGiven: ${kept.inputs.map((input) => input.name).join(", ")}, in its folder's ${INPUTS_DIR}/ and named in its brief.`;
 }
 
-export function createMissionTools(missions: Missions, options: { linkFor?: LinkFor; audit?: Pick<AuditPort, "record">; files?: GivenFiles } = {}): { chat: Tool; inside: Tool } {
+/** The agent's own missions as the tool is handed them: who may pause another's, who is speaking, a mission's checklist. */
+export type MissionToolOptions = { files?: GivenFiles } & Omit<OwnMissionsDeps, "missions">;
+
+export function createMissionTools(missions: Missions, options: MissionToolOptions = {}): { chat: Tool; inside: Tool } {
+  const own = ownMissions({ ...options, missions });
+  const ownAction = (args: Record<string, unknown>) => OWN_ACTIONS.find((one) => one === args.action);
   const chat: Tool = {
     requiresApproval: false,
     definition: {
       name: "mission",
-      description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts.`,
+      description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts. ${OWN_SAID}`,
       parameters: {
         type: "object",
-        properties: { action: { type: "string", enum: ["start", "edit"] }, ...START_FIELDS, ...CHAT_FIELDS },
+        properties: { action: { type: "string", enum: ["start", "edit", ...OWN_ACTIONS] }, ...START_FIELDS, ...CHAT_FIELDS, text: OWN_TEXT },
         required: ["action"],
       },
     },
-    execute: async (args, ctx) => said(await startOrEdit(args, ctx), args, ctx),
+    execute: async (args, ctx) => {
+      const action = ownAction(args);
+      return said(action ? own(action, args, ctx) : await startOrEdit(args, ctx), args, ctx);
+    },
   };
 
   async function startOrEdit(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
@@ -400,11 +411,11 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
       const edited = await editOwn(missions, args, ctx, given.length > 0);
       return edited.isError || given.length === 0 ? edited : { ...edited, content: `${edited.content}${await keptGiven(missions, text(args.id), given)}` };
     }
-    if (args.action !== "start") return refused('In a chat, `mission` drafts one (action "start") or changes your draft ("edit").');
+    if (args.action !== "start") return refused(`In a chat, \`mission\` drafts one (action "start"), changes your draft ("edit"), or reads and acts on your own: ${OWN_ACTIONS.map((one) => `"${one}"`).join(", ")}.`);
     // Always a draft: the person's Start runs it. A model that still asks to run it at once is told so, rather than
     // having the word dropped and believing it started.
     if (args.now !== undefined || args.said !== undefined) {
-      return refused("A mission you start is always a draft, which runs once the person starts it: call it again without `now` and `said`. If they asked for it to run now, say so: they press Start, or tell you in the chat and you start your draft with `work`.");
+      return refused("A mission you start is always a draft, which runs once the person starts it: call it again without `now` and `said`. If they asked for it to run now, say so: they press Start, or tell you in the chat and you start your draft with action `run`.");
     }
     // The chat's task goes with it — its notes and its plan, the ones this turn wrote (`missions/carry.ts`).
     const from = { agentId: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) };
@@ -445,11 +456,13 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
         'or with `keep_working` goes on with what does not depend on it. "fail": it cannot be done, ' +
         'with the `reason`, a `report` of what is left and its `files`. ' +
         'Each ends this turn, but an `ask` with `keep_working`. "start": hand a separate piece to another agent as a mission ' +
-        `of its own (one level: it starts none). ${ONE_OWNER}`,
+        `of its own (one level: it starts none). ${ONE_OWNER} ` +
+        'Your own missions, the ones you started too: "list", "show", "stop", "pause", "resume", "answer" (`text`) and ' +
+        '"accept_outside" (`text`), each but "list" by `id`.',
       parameters: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["done", "ask", "fail", "start"] },
+          action: { type: "string", enum: ["done", "ask", "fail", "start", ...INSIDE_OWN] },
           summary: { type: "string", description: "done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In the person's language, in a formal register." },
           report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person receives it whole as `report.md`. In the person's language, in a formal register." },
           files: {
@@ -471,6 +484,8 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
           reason: { type: "string", description: "fail: why it cannot be done." },
           ...START_FIELDS,
           brief: { type: "string", description: `start: that mission's ${BRIEF_IS}.` },
+          id: { type: "string", description: "show, stop, pause, resume, answer, accept_outside: the mission's id (its short id works)." },
+          text: { type: "string", description: "answer: the answer. accept_outside: the note saying where it was done." },
         },
         required: ["action"],
       },
@@ -481,6 +496,9 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
   async function insideAction(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     const mission = isMissionChat(ctx) ? missions.get(ctx.chatId) : null;
     if (!mission) return refused("This turn is not a mission's.");
+    // Its own missions, as in a chat. The two that pass a person's words on refuse themselves here.
+    const action = ownAction(args);
+    if (action) return own(action, args, ctx);
     switch (args.action) {
       case "done": {
         const summary = text(args.summary);
@@ -522,7 +540,7 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
       case "start":
         return (await startChecked(missions, { ...startFields(args, ctx), startedBy: mission.startedBy, owner: mission.owner, gatewayId: mission.gatewayId, chatId: mission.chatId, parentId: mission.id, ...(mission.untrusted ? { untrusted: true } : {}) })).answer;
       default:
-        return refused('`action` is one of "done", "ask", "fail", "start".');
+        return refused(`\`action\` is one of "done", "ask", "fail", "start", ${INSIDE_OWN.map((one) => `"${one}"`).join(", ")}.`);
     }
   }
 

@@ -89,7 +89,7 @@ describe("the note beside a credential's handle", () => {
 /** The daemon's own tools where it keeps secrets, as boot builds them: the real `secret_save` among them. */
 function keepingTools(held: TransientSecrets): Map<string, Tool> {
   const keeping = { has: () => false, keep: async () => ({ ok: true as const, restartRequired: false }), changeFields: async () => ({ ok: true as const, restartRequired: false }), bind: async () => ({ ok: true as const, changed: true }) };
-  return createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, heldSecrets: held, secretKeeping: keeping });
+  return createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, memory: {} as never, heldSecrets: held, secretKeeping: keeping });
 }
 
 /** What a coding CLI's turn is handed as its message, for a token sent to an agent whose pack names `enabled`, on a daemon with these tools. */

@@ -234,7 +234,6 @@ export function buildTools(deps: {
       (id) => approvals.get(id),
     ) ?? {}),
     ...(update ? { update } : {}),
-    sessionStatus: (toolCtx) => pipeline.sessionStatus(toolCtx),
     runSubagent: pipeline.subagentRunner(),
     // A helper as a job of its own (0.7.15): its turn ends at once, and its end wakes the agent — `background-helper.ts`.
     startHelper: pipeline.backgroundHelpers(),

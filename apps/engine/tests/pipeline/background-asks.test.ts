@@ -312,7 +312,7 @@ describe("the brief an ask was given (0.8.7)", () => {
     expect(noxWasAsked).toContain(ASKED_TO_SAY);
     expect(noxWasAsked).toContain(BLOCKED_FORM);
     const [job] = d.jobs.backgroundTurns("nouva");
-    const work = createWorkTool({ missions: { now: () => Date.now() } as never, jobs: d.jobs, approvals: {} as never });
+    const work = createWorkTool({ now: () => Date.now(), jobs: d.jobs, approvals: {} as never });
     const shown = await work.execute({ action: "job", id: job!.id }, { agentId: "nouva" } as ToolContext);
     expect(shown.content).toContain(`Asked nox:\n${brief}`);
     expect((await work.execute({ action: "job", id: job!.id }, { agentId: "nox" } as ToolContext)).isError).toBe(true);

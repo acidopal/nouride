@@ -13,7 +13,7 @@ import { createLogger, imageMode, isOpenAgent, type ToolContext } from "@nouride
 import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
 import { readImage as askVisionModel } from "@/modules/attachments/vision.ts";
 import type { AttachmentReadOptions, OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
-import type { SessionStatus } from "@/modules/tools/registry.ts";
+import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { PipelineDeps } from "./deps.ts";
 

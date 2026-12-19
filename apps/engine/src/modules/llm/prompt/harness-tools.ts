@@ -339,9 +339,9 @@ export function renderTools(view: HarnessView): string[] {
           "- Asked to tell somebody something, or to post into another chat (a person's one-to-one, a group): `send` with `to`, a person's key or name, a group's name, or a chat's address, and a file for that chat rides with it (`path`, `paths`). With no arguments it lists the chats you can reach and sends nothing: never make up a `to` to see them. For a person with more than one chat, the answer lists theirs. Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went.",
         ]
       : []),
-    ...(toolNames.includes("session_status")
+    ...(toolNames.includes("work")
       ? [
-          "- Asked which model you are running, which chat this is, or how full your context is: call `session_status`. Do not answer from what you assume about yourself: an operator can change your model between turns and nothing tells you.",
+          "- Asked which model you are running, which chat this is, or how full your context is: call `work` (action `status`). Do not answer from what you assume: an operator can change your model between turns and nothing tells you.",
         ]
       : []),
       /**

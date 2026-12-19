@@ -90,7 +90,7 @@ export function needsYouNotice(mission: Pick<Mission, "id" | "title" | "checks" 
   const name = called(mission);
   switch (kind) {
     case "input":
-      // In words first: a reply reaches the agent, which answers the mission for the person (`work` answer) — live on
+      // In words first: a reply reaches the agent, which answers the mission for the person (`mission` answer) — live on
       // Discord, "blue" did. Only the command was said, so a person took it for the one way (0.8.12).
       return `${then(`❓ ${name} asks:`, questionShown(id, detail))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer> · or accept it as it is: /mission accept ${id}`;
     case "approval":

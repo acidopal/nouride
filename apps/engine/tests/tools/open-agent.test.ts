@@ -18,7 +18,6 @@ const security = DEFAULT_CONFIG.security;
 const tools = createBuiltinTools({
   security,
   web: {} as never,
-  sessionStatus: (() => undefined) as never,
   memory: { knowledge: { enabled: () => true, fileOf: () => ({ refused: "no such document" }) } } as never,
   sendFile: { send: async () => ({ delivered: true }), maxBytes: 1_000_000 } as never,
   sendMessage: {} as never,
@@ -137,7 +136,7 @@ describe("an open agent's toolset", () => {
   });
 
   test("with no knowledge base there is no kept file to send, so send is not offered with nothing it may send", () => {
-    const bare = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, sendFile: { send: async () => ({ delivered: true }), maxBytes: 1_000_000 } as never });
+    const bare = createBuiltinTools({ security, web: {} as never, memory: {} as never, sendFile: { send: async () => ({ delivered: true }), maxBytes: 1_000_000 } as never });
     const without = openToolset(bare);
     expect(without.definitions.map((definition) => definition.name)).not.toContain("send");
     expect(without.gate("send", { document: "knowledge:a/b.md#0" }, ctx)).toMatchObject({ action: "refuse" });

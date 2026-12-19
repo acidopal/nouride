@@ -233,7 +233,6 @@ async function harness(options: {
   const registryTools = createBuiltinTools({
     security: config.security,
     ...(memory ? { memory } : {}),
-    sessionStatus: (ctx) => pipeline.sessionStatus(ctx),
     runSubagent: pipeline.subagentRunner(),
     // Mirrors `boot/tools.ts`. Offered here for the same reason it is there: `resolveToolset` withdraws
     // it per turn when there is nobody to ask, so a single-agent test is unaffected by its presence.

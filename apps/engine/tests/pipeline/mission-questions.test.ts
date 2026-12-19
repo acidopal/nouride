@@ -14,7 +14,7 @@ import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
 
-const WORK = [{ name: "work" }];
+const WORK = [{ name: "mission" }];
 const QUESTION = "The three Nougate keys did not reach this mission — send them again?";
 const waiting = (over: Partial<Mission> = {}): Mission =>
   ({ id: "msn_bbbba27611f44b259ec8", agentId: "nix", gatewayId: "telegram:nix", chatId: "814", status: "waiting", waitKind: "input", answers: [{ question: QUESTION, at: 1 }], ...over }) as Mission;
@@ -22,7 +22,7 @@ const waiting = (over: Partial<Mission> = {}): Mission =>
 describe("what the agent is told of its missions' questions", () => {
   test("a question waiting: named, with how to pass the answer on, and that it is no repeat", () => {
     expect(missionQuestions([waiting()], "nix", WORK)).toEqual([
-      `[Your mission msn_bbbba27611f44b259ec8 is waiting for this person's answer to its question: "${QUESTION}" If this message answers it, pass the answer on with work (action "answer", id msn_bbbba27611f44b259ec8) and say that you did: it is the answer the mission asked for, not a repeat.]`,
+      `[Your mission msn_bbbba27611f44b259ec8 is waiting for this person's answer to its question: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id msn_bbbba27611f44b259ec8) and say that you did: it is the answer the mission asked for, not a repeat.]`,
     ]);
   });
 
@@ -33,8 +33,8 @@ describe("what the agent is told of its missions' questions", () => {
     expect(missionQuestions([waiting()], "nouva", WORK)).toEqual([]);
   });
 
-  test("an agent without `work` tells the person the command instead — it cannot pass it on", () => {
-    expect(missionQuestions([waiting()], "nix", [])[0]).toContain("tell them to send it with /mission answer msn_bbbba27611f44b259ec8 <answer> (you cannot pass it on)");
+  test("an agent without `mission` tells the person the command instead — it cannot pass it on", () => {
+    expect(missionQuestions([waiting()], "nix", [{ name: "work" }])[0]).toContain("tell them to send it with /mission answer msn_bbbba27611f44b259ec8 <answer> (you cannot pass it on)");
   });
 
   test("a long question is cut, and its newest open one is the one named", () => {

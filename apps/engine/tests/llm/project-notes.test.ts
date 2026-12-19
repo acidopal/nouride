@@ -56,7 +56,7 @@ function bench(options: { skillRoots?: (work: string) => string[]; max?: number;
   const shared = join(base, "shared");
   const pack = join(base, "agents", "nouva");
   for (const dir of [work, shared, pack]) mkdirSync(dir, { recursive: true });
-  const builtins = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never });
+  const builtins = createBuiltinTools({ security, web: {} as never, memory: {} as never });
   const quiet: Tool = { ...builtins.get("exec")!, execute: async () => ({ content: "ran", isError: false }) };
   const names = ["read", "write", "edit", "glob", "grep", "exec"];
   const agent = fakeAgent({ dir: pack, config: { ...fakeAgent().config, workspaceRoots: [work], skillRoots: options.skillRoots?.(work) ?? [], tools: { enabled: names, approvalRequired: [], blocked: [] } } });
@@ -309,7 +309,7 @@ describe("in a conversation, through the pipeline", () => {
       deps: { projects: new ProjectNotes(new ProjectSkills()) },
     });
     cleanups.push(() => made.dispose());
-    made.pipeline.setTools(createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never }));
+    made.pipeline.setTools(createBuiltinTools({ security, web: {} as never, memory: {} as never }));
     made.pipeline.attach();
     let sent = 0;
     const say = async (text: string) => {

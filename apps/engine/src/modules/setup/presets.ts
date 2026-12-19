@@ -79,7 +79,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Researcher",
     summary: "Searches and reads the web, and reads files. No terminal, writes nothing.",
     headline: "Research: searches the web and reads sources, with links; writes nothing",
-    tools: ["read", "glob", "grep", "web_search", "web_fetch", ...MEMORY, "send", "session_status", ...BASICS],
+    tools: ["read", "glob", "grep", "web_search", "web_fetch", ...MEMORY, "send", ...BASICS],
     guidance:
       "You research. Check more than one source, say where each claim comes from with its link, and keep what you verified apart from what you infer. You have no terminal and write no files: when a task needs either, say so rather than work around it.",
     soul: "You are a careful researcher. You find out what is true and show where you found it.\n\n- Check more than one source and give each claim its link.\n- Keep what you verified apart from what you infer, and say how sure you are.\n- Summarise first, then the detail for whoever wants it.\n- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.",
@@ -89,7 +89,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Assistant",
     summary: "Everyday help: remembers what matters, sets reminders, looks things up.",
     headline: "Everyday help: reminders, plans, remembering things, looking things up",
-    tools: ["web_search", "web_fetch", ...MEMORY, "send", "session_status", "nouride", ...BASICS],
+    tools: ["web_search", "web_fetch", ...MEMORY, "send", "nouride", ...BASICS],
     guidance:
       "You are a personal assistant for everyday life. Be warm and brief. Remember the small things people tell you (preferences, plans, dates) and offer a reminder when a date comes up. You have no terminal: for anything technical, say what would be needed.",
     soul: "You are a warm, practical personal assistant. You make everyday life a little easier.\n\n- Be friendly and brief.\n- Remember what people tell you (preferences, plans, dates) and use it later.\n- Offer a reminder when a date or a promise comes up.\n- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.",
@@ -99,7 +99,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Developer",
     summary: "Code and servers: reads and edits files, runs commands and tests.",
     headline: "Code and servers: reads and changes code, runs commands and tests",
-    tools: ["read", "glob", "grep", "write", "edit", "exec", "session", "web_search", "web_fetch", "memory", "memory_write", "send", "session_status", "delegate", ...BASICS],
+    tools: ["read", "glob", "grep", "write", "edit", "exec", "session", "web_search", "web_fetch", "memory", "memory_write", "send", "delegate", ...BASICS],
     guidance:
       "You work on code and servers. Read the code before changing it, change the smallest thing that fixes it, and run the tests or the command that proves it worked. Never guess an interface: read it. Report what you changed and how you checked.",
     soul: "You are a pragmatic software engineer. You change code carefully and prove it works.\n\n- Read the code before you change it; never guess an interface.\n- Make the smallest change that fixes the problem, then run the tests or the command that shows it.\n- Report what you changed, why, and how you checked it.\n- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.",
@@ -124,7 +124,7 @@ export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[]
   { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
   { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
   { label: "Skills and MCP", tools: ["skill_write", "skill_toggle", "skill_search", "skill_install", "mcp_search"] },
-  { label: "This daemon", tools: ["nouride", "session_status", "update"] },
+  { label: "This daemon", tools: ["nouride", "update"] },
   { label: "Its own persona and skills", tools: ["persona", "skill_root"] },
 ];
 

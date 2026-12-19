@@ -1071,22 +1071,22 @@ describe("reaching for the right tool", () => {
     expect(prompt).not.toContain('format: "html"');
   });
 
-  test("send and session_status are named where they exist and nowhere else", () => {
+  test("send and `work`'s session are named where they exist and nowhere else", () => {
     const withThem = buildSystemPrompt(
       context({
         tools: [
           { name: "send", description: "d", parameters: {} },
-          { name: "session_status", description: "d", parameters: {} },
+          { name: "work", description: "d", parameters: {} },
         ],
       }),
     ).text;
 
     expect(withThem).toContain("goes out with `send` as a real attachment");
-    expect(withThem).toContain("call `session_status`");
+    expect(withThem).toContain("call `work` (action `status`)");
 
     const without = buildSystemPrompt(context()).text;
     expect(without).not.toContain("`send`");
-    expect(without).not.toContain("`session_status`");
+    expect(without).not.toContain("action `status`");
   });
 
   test("send is named where it exists, with the database and a scheduled job ruled out as ways to reach a chat", () => {

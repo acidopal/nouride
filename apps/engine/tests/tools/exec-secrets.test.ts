@@ -50,7 +50,6 @@ const audited: { details?: Record<string, unknown> }[] = [];
 const tools = createBuiltinTools({
   security: DEFAULT_CONFIG.security,
   web: {} as never,
-  sessionStatus: (() => undefined) as never,
   memory: {} as never,
   childEnv,
   liveGrants: () => grants,

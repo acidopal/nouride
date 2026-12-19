@@ -39,10 +39,10 @@ import { maskedArguments } from "./kept-masked.ts";
 const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"];
 
 /**
- * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Two stay a
+ * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). One stays a
  * Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its turn
- * (the lent `nouride` tool's update waits for that turn to end instead), and `session_status`, which reports the
- * Nouride model's session, none of it the CLI's.
+ * (the lent `nouride` tool's update waits for that turn to end instead). And of `work`, its `status`: it reports the
+ * Nouride model's session, none of it the CLI's, so a lent call is told so (`work.ts`).
  */
 const LENT = new Set([
   "ask_agent",

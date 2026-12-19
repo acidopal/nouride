@@ -57,7 +57,7 @@ setDataDir(dataDir);
 setCredentialsDir(credentials);
 
 const security = { ...DEFAULT_CONFIG.security, exec: { ...DEFAULT_CONFIG.security.exec, mode: "full" as const, ask: "off" as const } };
-const tools = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never });
+const tools = createBuiltinTools({ security, web: {} as never, memory: {} as never });
 const exec = tools.get("exec")!;
 const ctx = (): ToolContext => ({ agentId: "nouva", sessionId: "s", chatId: "c", gateway: "telegram", gatewayId: "telegram:nouva", senderId: "u", chatType: "dm", workspaceDir: workspace, agentDir: workspace, workspaceRoots: [workspace], turnId: "t", signal: new AbortController().signal });
 
