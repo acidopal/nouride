@@ -131,7 +131,7 @@ const NOTES_INSIST_AT = 8;
  * this build: asked to do two of four and wait for "go on", Gemini Flash made three calls, then two, answered, and wrote
  * nothing — a count of calls says nothing about whether the work goes on; the person's words do, and the model reads them.
  *
- * So the harness asks twice, each once a turn, where the turn has written neither `notes` nor `plan`: on the first call's
+ * So the harness asks twice, each once a turn, where the turn has written nothing with `notes`, a plan included: on the first call's
  * result, where the conversation has no notes at all, on the condition that decides it — the work goes on past this
  * turn, or waits on a person; at the eighth call, outright. Not the first ask where notes exist: the model has the habit
  * there, and the ask would be one more line on every turn. On a tool's result rather than as a call of its own: read

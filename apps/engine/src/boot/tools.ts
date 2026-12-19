@@ -105,7 +105,7 @@ export function buildTools(deps: {
    * `modules/update/self-update.ts`.
    */
   update?: UpdateToolOptions;
-  /** Each conversation's work notes: `notes`, and `plan` kept past the turn. */
+  /** Each conversation's work notes: `notes`, a task's plan kept with it past the turn. */
   notes?: NotesPort;
 }): Map<string, Tool> {
   const {

@@ -40,7 +40,7 @@ type Who = { kind: "parent" } | { kind: "helper"; goal: string };
 
 interface Asked {
   who: Who;
-  body: { messages: { role: string; content: unknown }[]; tools?: { function: { name: string; parameters: unknown } }[]; stream?: boolean };
+  body: { messages: { role: string; content: unknown }[]; tools?: { function: { name: string; description?: string; parameters: unknown } }[]; stream?: boolean };
 }
 
 const textOf = (content: unknown): string =>
@@ -463,11 +463,46 @@ describe("what a helper may not do", () => {
     expect(d.asked.find((request) => request.who.kind === "parent")!.body.tools?.map((tool) => tool.function.name)).toContain("send");
     // What it inherits: the parent's own tool, and reading.
     expect(offered).toEqual(expect.arrayContaining(["probe", "read", "person_jot"]));
-    // Nor the conversation's work notes (0.7.26): its agent is their one writer; a helper is handed a copy.
-    expect(offered).not.toContain("notes");
     // The write was refused at the gate, and never ran.
     expect(d.written).toEqual([]);
     expect(textOf(afterRefusal!.body.messages.at(-1)?.content)).toContain("a helper writes no memory");
+    hold.open();
+  });
+
+  test("of `notes` it holds the plan of its job: the steps alone, no word of work notes, and it is never asked to write them", async () => {
+    // The conversation's work notes have one writer, its agent, and a helper is handed a copy. A plan is written with
+    // the same tool, so a helper holds it for that alone.
+    const hold = gate();
+    const d = await daemon({
+      agentToml: PACK.replace('"read"]', '"read", "notes"]'),
+      answer: async (who, body) => {
+        if (who.kind === "helper") {
+          if (!body.messages.some((message) => message.role === "tool")) return { toolCalls: [{ id: "h1", name: "probe", args: { what: "the links" } }] };
+          await hold.opened;
+          return { text: "every link answers" };
+        }
+        if (!body.stream) return { text: "ok" };
+        if (lastUser(body).includes("[System event")) return { text: "reported" };
+        return { toolCalls: [{ id: "d1", name: "delegate", args: { tasks: [brief("Check the docs links")], background: true } }] };
+      },
+    });
+
+    say(d.gateway, "check them", "m1");
+    await eventually(() => d.asked.filter((request) => request.who.kind === "helper").length === 2, 4_000, "the helper's second call");
+    const [opening, afterProbe] = d.asked.filter((request) => request.who.kind === "helper");
+    const parent = d.asked.find((request) => request.who.kind === "parent")!;
+    const notesOf = (request: Asked) => request.body.tools!.find((tool) => tool.function.name === "notes")!.function;
+    const fields = (request: Asked) => Object.keys((notesOf(request).parameters as { properties: object }).properties);
+    expect(fields(parent)).toEqual(["action", "title", "body", "steps"]);
+    expect(fields(opening!)).toEqual(["steps"]);
+    expect(notesOf(opening!).description).toStartWith("The plan of this job, for work of three or more steps:");
+    // What each is told: the parent of its work notes, the helper of a plan and of no notes to keep.
+    expect(textOf(parent.body.messages[0]?.content)).toContain("keeps its place in your work notes (`notes`)");
+    const told = textOf(opening!.body.messages[0]?.content);
+    expect(told).toContain("write the steps with `notes` (`steps`) first");
+    expect(told).not.toContain("work notes (`notes`)");
+    // And its first call comes back as it ran, with no line asking where the work stands.
+    expect(textOf(afterProbe!.body.messages.at(-1)?.content)).toBe("checked the links");
     hold.open();
   });
 

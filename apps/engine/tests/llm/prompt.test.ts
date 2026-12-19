@@ -950,12 +950,11 @@ describe("reaching for the right tool", () => {
     expect(prompt).toContain("It is not a way around anything");
   });
 
-  test("plan is explained by what truncation does to a plan held in the conversation", () => {
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "plan", description: "d", parameters: {} }] }),
-    ).text;
-
-    expect(prompt).toContain("rendered back to you on every call");
+  test("a plan is explained by what truncation does to one held in the conversation, with the tool that keeps it", () => {
+    const prompt = buildSystemPrompt(context({ tools: [{ name: "notes", description: "d", parameters: {} }] })).text;
+    expect(prompt).toContain("write the steps with `notes` (`steps`) first and mark each one done as you go. The list is rendered back to you on every call");
+    // Held for a plan alone (a helper, another agent's ask): nothing sends it to work notes it does not write.
+    expect(prompt).not.toContain("work notes");
   });
 
   test("an agent with both shells is told which one answers a prompt", () => {

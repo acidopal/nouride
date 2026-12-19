@@ -316,6 +316,8 @@ describe("a call, as the stream describes it", () => {
     // A file sent, under the tool's name now and the one a turn from before the two were merged was kept under.
     expect(stepIcon({ kind: "tool", text: "laporan.pdf", name: "send" })).toBe("📎");
     expect(stepIcon({ kind: "tool", text: "laporan.pdf", name: "send_file" })).toBe("📎");
+    // A plan and the notes it is kept with, under the tool's name now and the one a plan had as a tool of its own.
+    expect(stepIcon({ kind: "tool", text: "plan 2 of 5 steps done", name: "notes" })).toBe("📋");
     expect(stepIcon({ kind: "tool", text: "2 of 5 done", name: "plan" })).toBe("📋");
     // `plan`'s name until 0.7.16, in a conversation from before: a tool like any other.
     expect(stepIcon({ kind: "tool", text: "2 of 5 done", name: "task_plan" })).toBe("🔧");

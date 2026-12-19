@@ -272,16 +272,16 @@ export function renderTools(view: HarnessView): string[] {
     // Which model the work they start runs on, and what each costs against the others: `harness-tiers.ts`.
     ...renderTiers(view),
     // Said because a long turn eats the model's own account of what it set out to do: history is
-    // trimmed oldest-first, and the plan is the oldest thing in it. `plan` is shown back in full
+    // trimmed oldest-first, and the plan is the oldest thing in it. It is shown back in full
     // on every call, which is the entire reason it lives outside the conversation.
-    ...(toolNames.includes("plan")
+    ...(toolNames.includes("notes")
       ? [
-          "- Work with more than a couple of steps: write the steps into `plan` first and mark each one done as you go. The list is rendered back to you on every call, so step four survives a long turn. Your own earlier messages are the first thing dropped when the context fills.",
+          "- Work with more than a couple of steps: write the steps with `notes` (`steps`) first and mark each one done as you go. The list is rendered back to you on every call, so step four survives a long turn. Your own earlier messages are the first thing dropped when the context fills.",
         ]
       : []),
     // 0.7.26: the work in a file of the agent's own, because the history is what compaction, the rollover and `/new`
     // take — and the four-hour audit that lost its place had nothing else to fall back on.
-    ...(toolNames.includes("notes")
+    ...(harness.keepsNotes
       ? [
           "- Long work (more than one turn, or anything you wait on a person for) keeps its place in your work notes (`notes`), shown to you at the end of every request. Write them when the work starts and as it moves; your plan is kept with its task there. When the steps change something the person cares about (files on their machine, messages sent), send them the plan and ask once before the first step, rather than at every step.",
         ]

@@ -41,7 +41,7 @@ import {
  * the registry can build by the engine's `setup-tools.test.ts`, in both directions.
  */
 export const BUILTIN_TOOLS: readonly string[] = [
-  "read", "glob", "grep", "plan", "notes", "delegate",
+  "read", "glob", "grep", "notes", "delegate",
   "write", "edit",
   "web_fetch", "web_search",
   "memory", "memory_write", "memory_analyze",
@@ -144,9 +144,6 @@ const DEFAULT_TOOLS = [
   "read",
   "glob",
   "grep",
-  // Read-only in every sense that matters — it changes nothing outside the turn it belongs to — and
-  // the work it helps with is exactly the work an agent gets wrong without it.
-  "plan",
   // Read-only in itself: everything a helper then does is gated exactly as it would be in the
   // parent's own turn, so offering it widens nothing.
   "delegate",

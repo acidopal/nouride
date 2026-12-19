@@ -134,7 +134,7 @@ export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review"
 
 function checklistLine(plan: KeptPlan | undefined): string {
   if (!plan || plan.steps.length === 0) {
-    return "Checklist: none yet. Start with `plan`: the steps to the goal, each with a result you can check.";
+    return "Checklist: none yet. Start with `notes` (`steps`): the steps to the goal, each with a result you can check.";
   }
   const done = plan.steps.filter((step) => step.state === "done" || step.state === "skipped").length;
   return `Checklist: ${done} of ${plan.steps.length} steps done. The list is in your WORK NOTES at the end.`;
@@ -227,7 +227,7 @@ export function missionPage(input: PageInput): string {
     input.onCli
       ? "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
       : "HOW A MISSION WORKS. Nobody is reading along, and every turn starts from this page, not from your last turn:",
-    "- Keep the checklist with `plan`: one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
+    "- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
     // All of it, thinking included: asked only for plans, notes and check reasoning, mission msn_53b16d wrote 32 of 37
     // blocks between steps and 13 of 13 thinking blocks in the person's language, read by nobody.
     "- Everything you write in a mission turn is in English, whatever language the person speaks: your thinking, the text between your steps, plan steps, notes, and the files and commits of the work. Only what reaches the person is in their language: the `done` summary and report, the `fail` report, an `ask` question, and a document made for them. The summary and the report are written formally, as a document is, in the standard form of that language, whatever register the person chats in.",

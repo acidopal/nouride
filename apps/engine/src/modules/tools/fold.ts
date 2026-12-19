@@ -48,11 +48,11 @@ const CORE: readonly string[] = ["read", "write", "edit", "glob", "grep", "exec"
 
 /**
  * The tools lent by name to a coding CLI that sends every lent schema with each of its requests (`"lent"`). By what a
- * month of a live install's CLI agents called of Nouride's: these ten were 986 of 1,048 lent calls. Every other lent
+ * month of a live install's CLI agents called of Nouride's: these were 986 of 1,048 lent calls, under the names they had then. Every other lent
  * tool is behind `use_tool` there, Nouride's own shell, files and web among them, which a CLI has of its own and
  * reaches for a credential or a job that outlives its turn.
  */
-const LENT_CORE: readonly string[] = ["memory_write", "plan", "nouride", "mission", "notes", "work", "memory", "send", "ask_agent"];
+const LENT_CORE: readonly string[] = ["memory_write", "nouride", "mission", "notes", "work", "memory", "send", "ask_agent"];
 
 /**
  * How a toolset is sent: as it is to any agent (`false`), on a small window (`true`, the compact profile), or as a

@@ -43,7 +43,6 @@ import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.t
 import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
-import { createPlanTool } from "@/modules/tools/builtins/plan.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import {
@@ -200,7 +199,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
   secretKeeping?: Pick<SecretKeeping, "has" | "keep" | "bind" | "changeFields">;
   /** Every credential the daemon holds itself: a printed credential file's value that is one keeps its mask (`exec`). */
   ownSecrets?: () => Record<string, string>;
-  /** Where each conversation's work notes are kept (0.7.26): `notes`, and `plan` past the turn. Absent, neither keeps. */
+  /** Where each conversation's work notes are kept: `notes`, a task's plan with it. Absent, a plan lasts its turn and nothing else is kept. */
   notes?: NotesPort;
 }
 
@@ -226,7 +225,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
     editTool,
     globTool,
     grepTool,
-    createPlanTool(options.notes),
+    createNotesTool(options.notes),
     execTool,
     // The same sandbox as `exec`, by construction rather than by copy: one description of what may
     // run and where, so the two cannot drift into disagreeing.
@@ -254,7 +253,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   else log.info("web_search not offered", { reason: "the configured backend is unusable" });
 
   if (options.memory) tools.push(createMemoryTool(options.memory, options.earlierTurns), createMemoryAnalyzeTool(options.memory));
-  if (options.notes) tools.push(createNotesTool(options.notes));
   // A file kept in the knowledge base is sent by the id search gave it, where there is one: memory says which collections
   // the chat it is asked from may be answered from, so the tool never reads the knowledge folder by a path.
   const fileOf = options.memory?.knowledge?.enabled?.() ? options.memory.knowledge.fileOf : undefined;

@@ -52,10 +52,10 @@ const TOOL_MAP: Record<string, string> = {
   webfetch: "web_fetch",
   websearch: "web_search",
   task: "delegate",
-  todowrite: "plan",
+  todowrite: "notes",
 };
 /** Already Nouride's names, accepted as they are. */
-const NOURIDE_TOOLS = new Set(["exec", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search", "delegate", "plan", "send", "attachment_read", "memory", "memory_write"]);
+const NOURIDE_TOOLS = new Set(["exec", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search", "delegate", "notes", "send", "attachment_read", "memory", "memory_write"]);
 
 /** What a script's extension or shebang says it needs on the host. */
 const INTERPRETERS: Record<string, string> = { py: "python3", js: "node", mjs: "node", cjs: "node", ts: "bun", rb: "ruby", pl: "perl" };

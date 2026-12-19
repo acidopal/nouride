@@ -248,7 +248,8 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const said: string[] = [];
     const tellAsker = tool("tell_asker", (args) => (said.push(String(args.text)), "sent"));
     const asked = (content: string) => ({ ...req, asked: true, toolset: peerToolset(req.toolset as AgentToolset, "nova", tellAsker), userMessage: { role: "user", content } }) as unknown as TurnRequest;
-    expect((await runner.run(asked("[nova is asking you to do something.]"))).text).toStartWith("listed=tell_asker notes=");
+    // Of `notes` an asked turn is lent the plan of its job, and nothing of the notes it does not write.
+    expect((await runner.run(asked("[nova is asking you to do something.]"))).text).toStartWith("listed=notes,tell_asker notes=");
     expect((await runner.run(asked('CALL:tell_asker ARGS:{"text":"started"}'))).text).toBe("called=tell_asker sent/false");
     expect(said).toEqual(["started"]);
     expect(await headers(2)).toEqual([`mcp-headers:Bearer ${service.lent.tokenFor("coder", "telegram:coder|555")}`, `mcp-headers:Bearer ${service.lent.tokenFor("coder", "telegram:coder|555|asked")}`]);
@@ -258,7 +259,7 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(said).toEqual(["started"]);
     // A conversation that ends lets both sessions go.
     service.forgetSession("coder", "telegram:coder", "555");
-    expect((await runner.run(asked("[nova asks again.]"))).text).toStartWith("listed=tell_asker ");
+    expect((await runner.run(asked("[nova asks again.]"))).text).toStartWith("listed=notes,tell_asker ");
     expect((await headers(3)).length).toBe(3);
   });
 });

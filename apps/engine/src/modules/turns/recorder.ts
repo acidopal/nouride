@@ -108,7 +108,7 @@ export class TurnRecorder {
   /** The held text's write, when the interval is up. */
   private tail: ReturnType<typeof setTimeout> | undefined;
   /**
-   * Calls that ended without failing, `plan` aside, counted as they are recorded: what a turn that threw had got done
+   * Calls that ended without failing, `notes` aside, counted as they are recorded: what a turn that threw had got done
    * by then. Its result is where a turn that ended says so, and a turn that threw has none.
    */
   worked = 0;
@@ -142,7 +142,7 @@ export class TurnRecorder {
   /** `detail` is kept with the step — a call's id, why a model call was asked again — and not shown live. */
   step(kind: ActivityKind, text: string, detail?: Record<string, unknown>): void {
     const mapped = STEP_KINDS[kind];
-    if (kind === "tool_done" && detail?.error !== true && detail?.name !== "plan") this.worked += 1;
+    if (kind === "tool_done" && detail?.error !== true && detail?.name !== "notes") this.worked += 1;
     // A failed step's page too: whoever says the step decides whether it carries one (a command that failed after it
     // wrote its page does; a refused call's own page never reaches here).
     if (kind === "tool_done" && typeof detail?.page === "string" && !this.pages.includes(detail.page)) {

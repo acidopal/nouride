@@ -235,7 +235,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     setReview: (fn: (mission: Mission, earlier?: string) => Promise<Review>) => void (review = fn),
     tick: (ms: number) => void (now += ms),
     now: () => now,
-    /** A checklist for a mission, as `plan` would keep it. */
+    /** A checklist for a mission, as `notes` would keep it from its `steps`. */
     async plan(missionId: string, steps: PlanStep[], agentId = "nova"): Promise<void> {
       await notes.keepPlan({ agentId, gatewayId: "web:mission", chatId: missionId }, "Mission", steps);
     },

@@ -267,7 +267,7 @@ describe("why a turn started", () => {
     const prompt = "MISSION msn_1 — turn 3 of at most 50\nGoal: x\nWhy this turn: Gading answered your question: yes.\nChecklist: …";
     expect(whyStarted({ prompt, system: true, cause: { via: "mission" } })).toBe("Gading answered your question: yes");
     // Written for the model, with tool names in backticks; read by a person as words.
-    expect(whyStarted({ prompt: "Why this turn: the mission starts. Write the checklist with `plan` first, then begin.", system: true })).toBe("the mission starts. Write the checklist with plan first, then begin");
+    expect(whyStarted({ prompt: "Why this turn: the mission starts. Write the checklist with `notes` (`steps`) first, then begin.", system: true })).toBe("the mission starts. Write the checklist with notes (steps) first, then begin");
   });
 
   test("a job's end, from its cause, when the page has no line", () => {

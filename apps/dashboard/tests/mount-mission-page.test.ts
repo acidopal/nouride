@@ -214,7 +214,7 @@ test("its turns are a timeline (0.8.8): a point each, why in words, the same fai
   // "[System event — not a message from a person. Nobody is waiting on a reply.]".
   const limit = "Claude Code did not start: You've hit your session limit";
   missionTurns([
-    missionTurn(1, { status: "failed", error: limit, prompt: why("the mission starts. Write the checklist with `plan` first, then begin.") }),
+    missionTurn(1, { status: "failed", error: limit, prompt: why("the mission starts. Write the checklist with `notes` (`steps`) first, then begin.") }),
     missionTurn(2, { status: "failed", error: limit }),
     missionTurn(3, { status: "failed", error: limit }),
     missionTurn(40, { prompt: why("[System event — not a message from a person. Nobody is waiting on a reply.]\n@nouva\nThe answer from nox has arrived, to what you asked at 05:05"), reply: "Nox approved the diff." }),

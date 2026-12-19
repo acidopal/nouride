@@ -160,6 +160,11 @@ export interface HarnessFacts {
   /** `mission` starts one from this turn: a chat's, not a mission's own or a schedule's (`WHEN_TO_START`, 0.8.5). */
   startsMissions?: boolean;
   /**
+   * `notes` here keeps the conversation's work notes. A helper and another agent's ask hold it for the plan of their job
+   * alone, and a line sending them to notes they do not write would be one more thing to fail at.
+   */
+  keepsNotes?: boolean;
+  /**
    * How many helpers this agent may have working in the background at once — `[delegate] max_background`, resolved for
    * this turn (`AgentToolset.backgroundHelpers`). Absent or 0: `delegate` runs in the foreground only, and the harness
    * says nothing about the background.

@@ -27,7 +27,7 @@ const tools = createBuiltinTools({
 const ctx = { agentId: "nora", chatId: "814", gatewayId: "telegram:nora", senderId: "u1", chatType: "dm" } as ToolContext;
 
 /** A pack that lists everything an operator's own agent might hold. */
-const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory", "send", "session", "plan", "delegate", "skill_create", "nouride"];
+const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory", "send", "session", "delegate", "skill_create", "nouride"];
 const agent = (access?: "open" | "pair") => fakeAgent({ config: { ...fakeAgent().config, id: "nora", ...(access ? { access } : {}), tools: { enabled: PACK, approvalRequired: [], blocked: [] } } });
 /** What the daemon adds to every agent's toolset by itself: another agent to ask, and an MCP server's tool. */
 const mcpTool: Tool = { requiresApproval: false, definition: { name: "mcp__crm__lookup", description: "Look a customer up.", parameters: { type: "object", properties: {} } }, execute: async () => ({ content: "", isError: false }) };

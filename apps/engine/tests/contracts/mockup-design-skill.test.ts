@@ -189,7 +189,7 @@ describe("what the skill tells an agent", () => {
     // model read the checker's code and its own page in six pieces: twelve requests, each carrying the whole turn.
     expect(flat).toContain("**A finding says where the fix is**: the element, what causes it, and the line of your file it stands on and the line of its CSS rule.");
     expect(flat).toContain("never the scripts, which say nothing a finding does not");
-    expect(flat).toContain("**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no `plan` and no notes of its own");
+    expect(flat).toContain("**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no plan and no notes of its own");
     expect(flat).toContain("The change itself is an `edit` of the file, as a fix is.");
     // And no folder is made in a step of its own.
     expect(skill).not.toContain("mkdir");

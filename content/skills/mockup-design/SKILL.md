@@ -231,7 +231,7 @@ read again**: a fix at one width can break the other. **A fix is an edit**: ever
 again, and carried by every step after it. To see a few lines before you change them, `read` that slice (`offset`,
 `limit`), once.
 
-**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no `plan` and no notes of its
+**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no plan and no notes of its
 own, and each of those is a step that carries the whole turn again. **Four rounds is the limit**: then send what you have with
 your list and ask what to change. A finding you decide to keep, because it is what they asked for, is named in your
 message, not left for them to find. If your model cannot see images, say so: fix what is measured, and send the

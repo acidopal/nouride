@@ -413,8 +413,9 @@ export class TurnExecutor {
               ? null
               : longWorkNotesNote({
                   calls: toolSteps.length + 1,
-                  offered: req.toolset.get("notes") !== undefined,
-                  wrote: [...toolSteps, { name: call.name, ok: !result.isError }].some((step) => step.ok && (step.name === "notes" || step.name === "plan")),
+                  // Its own notes to write: a helper and another agent's ask hold `notes` for a plan alone, and read none.
+                  offered: req.notes !== undefined && req.toolset.get("notes") !== undefined,
+                  wrote: [...toolSteps, { name: call.name, ok: !result.isError }].some((step) => step.ok && step.name === "notes"),
                   told: notesTold,
                   // Read only when it would decide the ask: the notes file, once a turn.
                   empty: () => req.notes?.() === undefined,

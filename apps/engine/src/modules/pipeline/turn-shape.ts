@@ -15,7 +15,7 @@ import type { Unattended } from "@/modules/llm/executor/types.ts";
 export interface TurnOutcome {
   toolCalls: number;
   /**
-   * Calls that ran and did not fail, `plan` aside — whether the turn got anything done. A turn of refused or failing
+   * Calls that ran and did not fail, `notes` aside — whether the turn got anything done. A turn of refused or failing
    * calls is not progress, however many it made.
    */
   worked: number;
@@ -72,9 +72,9 @@ export interface TurnShaper {
   shapeFor(agentId: string, envelope: MessageEnvelope): TurnShape | null;
 }
 
-/** The calls of a turn that ran and did not fail, `plan` aside — what `TurnOutcome.worked` counts. */
+/** The calls of a turn that ran and did not fail, `notes` aside (a plan, where the work stands) — what `TurnOutcome.worked` counts. */
 function workedSteps(steps: readonly { name: string; ok: boolean }[]): number {
-  return steps.filter((step) => step.ok && step.name !== "plan").length;
+  return steps.filter((step) => step.ok && step.name !== "notes").length;
 }
 
 /** A turn that ran to a result, as its shape is told it. */

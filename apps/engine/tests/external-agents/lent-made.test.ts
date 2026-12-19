@@ -22,7 +22,7 @@ const SESSION = { agentId: "coder", key: "web:coder|chat-1" };
 
 /**
  * A CLI's turn lent `schedule` and `mission`, each answering what `answers` says for its name; `end` is the turn's end.
- * Both are the daemon's to offer, to an agent that holds a tool at all: `plan` here.
+ * Both are the daemon's to offer, to an agent that holds a tool at all: `notes` here.
  */
 function turn(answers: Record<string, ToolResult | (() => Promise<ToolResult>)>, lent = new LentTools()) {
   const tool = (name: string): Tool =>
@@ -33,8 +33,8 @@ function turn(answers: Record<string, ToolResult | (() => Promise<ToolResult>)>,
         return typeof answer === "function" ? await answer() : answer;
       },
     }) as unknown as Tool;
-  const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [], tools: { enabled: ["plan", "schedule", "mission"], everyTool: false, approvalRequired: [], blocked: [] } }, dir: "/w/coder" } as unknown as LoadedAgent;
-  const toolset = resolveToolset(agent, new Map([["plan", tool("plan")]]), DEFAULT_CONFIG.security, { scheduleTool: tool("schedule"), missionTool: tool("mission") });
+  const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [], tools: { enabled: ["notes", "schedule", "mission"], everyTool: false, approvalRequired: [], blocked: [] } }, dir: "/w/coder" } as unknown as LoadedAgent;
+  const toolset = resolveToolset(agent, new Map([["notes", tool("notes")]]), DEFAULT_CONFIG.security, { scheduleTool: tool("schedule"), missionTool: tool("mission") });
   const req = { agent, toolset, history: [], userMessage: { role: "user", content: "hi" }, gateway: "web", gatewayId: "web:coder", chatId: "chat-1", chatType: "dm", senderId: "u1", sessionId: "s1" } as unknown as TurnRequest;
   const deps = { approvals: { available: true, canAsk: () => true, request: async () => ({ status: "approved", by: "u1", decision: "allow-once" }) }, approvalLevel: () => "trusted", onActivity: () => {} } as unknown as ExecutorDeps;
   const end = lent.begin(SESSION.agentId, SESSION.key, req, deps);

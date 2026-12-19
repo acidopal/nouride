@@ -1,5 +1,5 @@
 /**
- * A kept plan, step by step (`plan`): each step with its state, a skipped one with why, and how far along it is. Drawn
+ * A kept plan, step by step (`notes` with `steps`): each step with its state, a skipped one with why, and how far along it is. Drawn
  * in the Notes drawer under its task, and above the composer while the agent works (`PlanStrip.tsx`).
  */
 

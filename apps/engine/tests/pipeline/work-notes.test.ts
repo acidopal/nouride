@@ -10,7 +10,6 @@ import { join } from "node:path";
 import type { Tool } from "@nouride/shared";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
-import { createPlanTool } from "@/modules/tools/builtins/plan.ts";
 import { envelope, scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
 
@@ -31,14 +30,14 @@ async function bench(turns: Parameters<typeof scriptedOpenAI>[0]) {
   let notes!: NotesStore;
   const made = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "probe", "notes"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "notes"]\n',
     deps: ({ dataDir }) => {
       notes = new NotesStore(join(dataDir, "notes"));
       return { notes };
     },
   });
   cleanup.push(made.dispose);
-  made.pipeline.setTools(new Map<string, Tool>([["probe", probe], ["plan", createPlanTool(notes)], ["notes", createNotesTool(notes)]]));
+  made.pipeline.setTools(new Map<string, Tool>([["probe", probe], ["notes", createNotesTool(notes)]]));
   made.pipeline.attach();
   let n = 0;
   const say = async (text: string) => {

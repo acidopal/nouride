@@ -22,10 +22,15 @@ import type { HarnessFacts, HarnessView } from "./types.ts";
  * What a toolset was resolved with that this block says, for a turn's prompt and for `/prompt` alike: gathered apart,
  * the diagnostic showed neither the background lines nor the machine an agent was in fact told about.
  */
-export function workFacts(toolset: Pick<HarnessFacts, "backgroundHelpers" | "machine">): Pick<HarnessFacts, "backgroundHelpers" | "machine"> {
+export function workFacts(
+  toolset: Pick<HarnessFacts, "backgroundHelpers" | "machine"> & { definitions: readonly { name: string; parameters: unknown }[] },
+): Pick<HarnessFacts, "backgroundHelpers" | "machine" | "keepsNotes"> {
+  // By what `notes` takes here: a helper and another agent's ask hold it for the plan of their job alone.
+  const keepsNotes = toolset.definitions.some((tool) => tool.name === "notes" && "body" in ((tool.parameters as { properties?: object } | undefined)?.properties ?? {}));
   return {
     ...(toolset.backgroundHelpers ? { backgroundHelpers: toolset.backgroundHelpers } : {}),
     ...(toolset.machine ? { machine: toolset.machine } : {}),
+    ...(keepsNotes ? { keepsNotes: true } : {}),
   };
 }
 

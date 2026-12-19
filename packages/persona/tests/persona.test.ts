@@ -209,7 +209,8 @@ describe("parseAgentConfig", () => {
       expect(() => parseAgentConfig("solo", { tools: { [list]: ["read", "memory_recent"] } }, { defaults: DEFAULTS })).toThrow(
         `agents/solo/config.toml [tools] ${list} names memory_recent (now memory): write the new name`,
       );
-      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (now plan)");
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (now notes)");
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["plan"] } }, { defaults: DEFAULTS })).toThrow("plan (now notes)");
     }
   });
 

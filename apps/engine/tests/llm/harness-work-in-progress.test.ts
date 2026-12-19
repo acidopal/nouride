@@ -15,7 +15,7 @@ import { STARTER_AGENTS, STARTER_MEMORY } from "@/modules/setup/starter-pack.ts"
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 
 const memory = (toolNames: string[]): string =>
-  renderMemory({ ctx: { harness: {}, tools: toolNames.map((name) => ({ name })) }, toolNames, gated: [], free: toolNames } as unknown as HarnessView).join("\n");
+  renderMemory({ ctx: { harness: { keepsNotes: toolNames.includes("notes") }, tools: toolNames.map((name) => ({ name })) }, toolNames, gated: [], free: toolNames } as unknown as HarnessView).join("\n");
 
 describe("where a piece of work stands", () => {
   test("an agent with work notes is sent there, once, and nothing sends it to MEMORY.md", () => {

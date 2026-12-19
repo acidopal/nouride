@@ -2084,7 +2084,7 @@ describe("routing", () => {
         // 2. Nox's turn: it does something, which is what puts a progress line in the chat.
         {
           toolCalls: [
-            { id: "c2", name: "plan", args: { steps: [{ state: "in_progress", text: "benerin build" }] } },
+            { id: "c2", name: "notes", args: { steps: [{ state: "in_progress", text: "benerin build" }] } },
           ],
         },
         // 3. Nox's answer. It goes back to Nouva as the tool result, not into the chat.
@@ -3389,16 +3389,16 @@ describe("a tool that outgrows the context", () => {
  * been said one line earlier.
  */
 /**
- * The real `plan`, slowed down. A progress line is written on a timer, and every provider call in this harness resolves
+ * A plan written, slowed down. A progress line is written on a timer, and every provider call in this harness resolves
  * without yielding to one: with an instant tool the turn is over before the first tick and the line is never posted. A
  * tool that takes a moment is what the timer exists for, and the only way to see the line from a test.
  */
 const SLOW_PLAN = new Map<string, Tool>([
   [
-    "plan",
+    "notes",
     {
       requiresApproval: false,
-      definition: { name: "plan", description: "tracks a plan", parameters: { type: "object", properties: {} } },
+      definition: { name: "notes", description: "tracks a plan", parameters: { type: "object", properties: {} } },
       async execute() {
         await sleep(20);
         return { content: "plan noted", isError: false };
@@ -3451,7 +3451,7 @@ describe("job wake-ups", () => {
     expect(release().map((line) => line.message)).not.toContain("turn produced no text");
   });
 
-  const looked = { toolCalls: [{ id: "c1", name: "plan", args: { steps: [{ state: "in_progress", text: "look at the helper" }] } }] };
+  const looked = { toolCalls: [{ id: "c1", name: "notes", args: { steps: [{ state: "in_progress", text: "look at the helper" }] } }] };
 
   // On a live box: the daemon looked in on a helper still at work, the agent checked its status and answered ".",
   // and the person's chat got "[nouva] ✓ 2 steps · 42s" as a message of its own, three times in forty minutes.

@@ -1,5 +1,9 @@
 /**
- * A plan the model can hold across tool iterations — and, since 0.7.26, across turns.
+ * A plan the model can hold across tool iterations and across turns: the `steps` of `notes`.
+ *
+ * It was a tool of its own, `plan`, whose description said a plan is kept with a task in the work notes: two tools for
+ * one file, both sent on every request. It is `notes` with `steps` now, and this is the part that reads the list and
+ * keeps it.
  *
  * The gap this closes is specific. A turn runs up to 25 tool iterations, and the model's only memory
  * of what it set out to do is the conversation itself — which is exactly what truncation eats first on
@@ -23,7 +27,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { createLogger, rootSessionOf, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { createLogger, rootSessionOf, type ToolContext, type ToolResult } from "@nouride/shared";
 import type { StepState } from "@nouride/wire";
 import { NotesRefused, type NotesKey, type NotesPort, type PlanStep } from "@/modules/notes/store.ts";
 import { planLines } from "@/modules/notes/tail.ts";
@@ -139,7 +143,7 @@ function ok(content: string, metadata?: Record<string, unknown>): ToolResult {
 }
 
 /**
- * `plan` — write the whole list, every time.
+ * The list is written whole, every time.
  *
  * Whole-list rather than add/update/remove operations. Three reasons, and the third is the one that
  * settled it:
@@ -149,78 +153,66 @@ function ok(content: string, metadata?: Record<string, unknown>): ToolResult {
  * - Partial updates need stable ids, and a model inventing ids gets them wrong in a way that silently
  *   edits the wrong row.
  */
-export function createPlanTool(notes?: NotesPort): Tool {
-  return {
-    requiresApproval: false,
-    definition: {
-      name: "plan",
-      description:
-        "Track a multi-step plan. Send the whole list each time, one step active and finished ones done; a step you drop is " +
-        '"skipped" with a `reason`. Use it for three or more steps: 3 to 15, each with a result you can check, a repeated action ' +
-        "as one step with a count. Kept with a task in your work notes (`task`; default the one written last) while steps are " +
-        'left; an empty list ends it. Each step is {"text": "...", "state": "pending|active|done|skipped", "reason": "..."}.',
-      parameters: {
-        type: "object",
-        properties: {
-          steps: {
-            type: "array",
-            description: "The complete plan, in order.",
-            // One object shape, not `anyOf` with a bare string: the providers get this schema unmodified,
-            // and not every one accepts `anyOf`. `parseSteps` still takes a plain string.
-            items: {
-              type: "object",
-              properties: {
-                text: { type: "string", description: "The step, in a few words." },
-                state: { type: "string", enum: [...STATES], description: "Default pending." },
-                reason: { type: "string", description: "Why a step was skipped." },
-                note: { type: "string", description: "On a finished step: what it did and left (files, ids, a count)." },
-              },
-              required: ["text"],
-            },
-          },
-          task: { type: "string", description: "The work notes task this plan belongs to. Default: the one written last." },
-        },
-        required: ["steps"],
-      },
+export const STEPS_FIELD = {
+  type: "array",
+  description: "`write`: the task's whole plan, in order.",
+  // One object shape, not `anyOf` with a bare string: the providers get this schema unmodified,
+  // and not every one accepts `anyOf`. `readSteps` still takes a plain string.
+  items: {
+    type: "object",
+    properties: {
+      text: { type: "string", description: "The step, in a few words." },
+      state: { type: "string", enum: [...STATES], description: "Default pending." },
+      reason: { type: "string", description: "Why a step was skipped." },
+      note: { type: "string", description: "On a finished step: what it did and left (files, ids, a count)." },
     },
+    required: ["text"],
+  },
+} as const;
 
-    async execute(args, ctx) {
-      const parsed = parseSteps(args.steps, isMissionChat(ctx) ? MAX_MISSION_STEPS : MAX_STEPS);
-      if ("error" in parsed) return { content: parsed.error, isError: true };
-
-      const active = parsed.filter((step) => step.state === "active").length;
-      if (active > 1) {
-        // Not a style rule. Two active steps means the model has stopped tracking which one it is on,
-        // and that is the failure this tool exists to catch.
-        return { content: "Only one step may be active at a time.", isError: true };
-      }
-
-      const done = parsed.filter((step) => step.state === "done" || step.state === "skipped").length;
-      if (!kept(notes, ctx.sessionId)) {
-        if (parsed.length === 0) unkept.delete(ctx.sessionId);
-        else unkept.set(ctx.sessionId, parsed);
-        return ok(parsed.length ? planLines(parsed).join("\n") : "The plan is empty.", { count: parsed.length, done });
-      }
-
-      const key = keyOf(ctx);
-      if (parsed.length === 0) {
-        await notes.dropPlan(key);
-        return ok("The plan is cleared.", { count: 0, done: 0 });
-      }
-      const named = typeof args.task === "string" && args.task.trim() ? args.task.trim() : undefined;
-      if (named && !workTextIsEnglish(named)) return { content: writeWorkInEnglish(`The task "${named}"`), isError: true };
-      const task = named ?? notes.plan(key)?.task ?? notes.latest(key)?.title ?? "Current work";
-      try {
-        await notes.keepPlan(key, task, parsed);
-      } catch (err) {
-        if (err instanceof NotesRefused) return { content: err.message, isError: true };
-        throw err;
-      }
-      log.debug("plan updated", { agent_id: ctx.agentId, steps: parsed.length, done });
-      return ok([`Kept with "${notes.plan(key)?.task ?? task}" in your work notes.`, ...planLines(parsed)].join("\n"), { count: parsed.length, done, task });
-    },
-  };
+/**
+ * The steps a call gave, read and judged before anything of the call is written: the list, or what is wrong with it.
+ */
+export function readSteps(raw: unknown, ctx: ToolContext): PlanStep[] | { error: string } {
+  const parsed = parseSteps(raw, isMissionChat(ctx) ? MAX_MISSION_STEPS : MAX_STEPS);
+  if ("error" in parsed) return parsed;
+  // Not a style rule. Two active steps means the model has stopped tracking which one it is on,
+  // and that is the failure a plan exists to catch.
+  if (parsed.filter((step) => step.state === "active").length > 1) return { error: "Only one step may be active at a time." };
+  return parsed;
 }
 
-/** The tool with nowhere to keep a plan past the turn — for a toolset built without a notes store. */
-export const planTool: Tool = createPlanTool();
+/** The plan of a turn that keeps none (a helper's, another agent's ask), as it stands: its lines, or null. */
+export function unkeptPlan(sessionId: string): string | null {
+  const steps = unkept.get(sessionId);
+  return steps && steps.length > 0 ? planLines(steps).join("\n") : null;
+}
+
+/**
+ * Keeps the steps: with their task in the conversation's notes, or, for a turn that keeps none, for its own session.
+ * `named` is the task the call gave; left out, the plan stays with the task it has, else with the one written last.
+ */
+export async function keepSteps(notes: NotesPort | undefined, steps: PlanStep[], ctx: ToolContext, named?: string): Promise<ToolResult> {
+  const done = steps.filter((step) => step.state === "done" || step.state === "skipped").length;
+  if (!kept(notes, ctx.sessionId)) {
+    if (steps.length === 0) unkept.delete(ctx.sessionId);
+    else unkept.set(ctx.sessionId, steps);
+    return ok(steps.length ? planLines(steps).join("\n") : "The plan is empty.", { count: steps.length, done });
+  }
+
+  const key = keyOf(ctx);
+  if (steps.length === 0) {
+    await notes.dropPlan(key);
+    return ok("The plan is cleared.", { count: 0, done: 0 });
+  }
+  if (named && !workTextIsEnglish(named)) return { content: writeWorkInEnglish(`The task "${named}"`), isError: true };
+  const task = named ?? notes.plan(key)?.task ?? notes.latest(key)?.title ?? "Current work";
+  try {
+    await notes.keepPlan(key, task, steps);
+  } catch (err) {
+    if (err instanceof NotesRefused) return { content: err.message, isError: true };
+    throw err;
+  }
+  log.debug("plan updated", { agent_id: ctx.agentId, steps: steps.length, done });
+  return ok([`Kept with "${notes.plan(key)?.task ?? task}" in your work notes.`, ...planLines(steps)].join("\n"), { count: steps.length, done, task });
+}

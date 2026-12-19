@@ -51,7 +51,6 @@ const LENT = new Set([
   "memory_analyze",
   "memory_write",
   "person",
-  "plan",
   "notes",
   "schedule",
   "mission",

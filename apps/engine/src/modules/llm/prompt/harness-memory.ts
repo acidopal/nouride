@@ -77,7 +77,7 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      */
     // Where a piece of work stands is the work notes' wherever the agent holds them. This line sent it to MEMORY.md
     // ("or what you are in the middle of") while another, further down, sent it to `notes` and said "not here".
-    has("notes")
+    ctx.harness.keepsNotes
       ? "- Write what is durable (a preference, a decision, a standing constraint). Not notes for the current reply, and not where a piece of work stands: that goes in this chat's work notes (`notes`)."
       : "- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.",
     `- Who somebody *is* (their name, who they are to you) is not memory. ${
@@ -171,7 +171,7 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
       cli
         ? "- To turn another agent on, run `nouride agent enable <id>`, which writes it to the agent's config.toml. `nouride agent resume <id>` only lifts a pause. `/start` does neither."
         : "- Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool). `agent resume` only lifts a pause, and `/start` does neither.",
-      `- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task. Where this task stands goes ${has("notes") ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
+      `- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task. Where this task stands goes ${ctx.harness.keepsNotes ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
     );
   }
 

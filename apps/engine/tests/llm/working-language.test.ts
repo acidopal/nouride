@@ -42,7 +42,7 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe("the harness sets the working language", () => {
   test("in CONVERSATION, once, with the words that carry it", () => {
-    const text = harness(["exec", "read", "write", "plan", "notes", "delegate", "ask_agent", "memory_write"]);
+    const text = harness(["exec", "read", "write", "notes", "delegate", "ask_agent", "memory_write"]);
     expect(count(text, WORKING_LANGUAGE)).toBe(1);
     const conversation = text.slice(text.indexOf("\nCONVERSATION\n"));
     expect(conversation).toContain(`- ${WORKING_LANGUAGE}`);

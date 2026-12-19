@@ -482,7 +482,7 @@ export function useConversation(input: {
         }
 
         // The agent rewrote its plan: the strip above the composer reads it again now, not when the turn ends (0.8.0).
-        if (turn?.steps.some((step) => step.kind === "tool_done" && step.name === "plan")) {
+        if (turn?.steps.some((step) => step.kind === "tool_done" && step.name === "notes")) {
           void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
         }
 

@@ -15,7 +15,7 @@ const TOOL_MARKS: [RegExp, string][] = [
   [/^(glob|grep|search|find_path)\b/, "🔍"],
   [/^web_/, "🌐"],
   [/^(delegate|ask_agent)\b/, "👥"],
-  [/^plan\b/, "📋"],
+  [/^(plan|notes)\b/, "📋"],
   [/^session/, "💬"],
   [/^skill_/, "🧩"],
   [/^send(_file)?\b/, "📎"],

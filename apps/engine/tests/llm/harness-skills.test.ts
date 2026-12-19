@@ -15,7 +15,7 @@ import type { HarnessView } from "@/modules/llm/prompt/types.ts";
 
 function memory(toolNames: string[]): string {
   const view = {
-    ctx: { harness: { approvalAvailable: true, approvalRequired: [] }, tools: toolNames.map((name) => ({ name })) },
+    ctx: { harness: { approvalAvailable: true, approvalRequired: [], keepsNotes: toolNames.includes("notes") }, tools: toolNames.map((name) => ({ name })) },
     toolNames,
     gated: [],
     free: toolNames,

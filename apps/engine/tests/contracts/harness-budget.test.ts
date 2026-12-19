@@ -88,9 +88,10 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * shorter than the chat app's this bench measures. 31,110 with the line for a message into another chat in the measure
  * (31,108 on this bench): this bench built `send` without its `to`, so the line every real agent is sent beside it was
  * never counted. It is 511 characters, 109 fewer than it was with the sentence that said which of two tools a file
- * for another chat goes with: one tool sends both now.
+ * for another chat goes with: one tool sends both now. 31,120 with a plan written through `notes` (31,119 on this
+ * bench, 11 more): the line names the tool and its `steps`, where it named a tool of the plan's own.
  */
-const HARNESS = 31_110;
+const HARNESS = 31_120;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added

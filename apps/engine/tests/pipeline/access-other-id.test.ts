@@ -18,7 +18,7 @@ afterEach(() => {
 
 test("a message with a listed id beside its own is answered; one whose other id is not on the list is given a code", async () => {
   const gateway = new FakeGateway();
-  bench = await pipelineBench({ turns: [{ text: "Halo." }], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan"]\n', gateways: [gateway], config: { security: { access: { mode: "pair" } } } });
+  bench = await pipelineBench({ turns: [{ text: "Halo." }], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n', gateways: [gateway], config: { security: { access: { mode: "pair" } } } });
   bench.pipeline.setTools(createBuiltinTools({ security: bench.config.security }));
   bench.pipeline.attach();
   bench.access.allowMany("telegram:main", [{ senderId: "@sam_lee" }], "gading");

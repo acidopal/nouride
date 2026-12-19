@@ -1,5 +1,5 @@
 /**
- * The checklist the agent keeps with `plan`, each step with what it did and left (`note`) or why it was skipped. Every
+ * The checklist the agent keeps with `notes` (`steps`), each step with what it did and left (`note`) or why it was skipped. Every
  * turn of a mission starts from this rather than its history, so it is the mission's memory as much as its progress.
  */
 

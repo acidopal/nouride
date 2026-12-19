@@ -90,9 +90,6 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "apps/engine/src/modules/tools/builtins/sessions.ts": {
     activeSessionCount: "the live sub-sessions are module state; the tests read how many are left",
   },
-  "apps/engine/src/modules/tools/builtins/plan.ts": {
-    planTool: "the tool with nowhere to keep a plan past the turn — the refusals are tested on it, apart from any store",
-  },
   "packages/persona/src/skill-requirements.ts": {
     clearSoftwareCache: "which programs are installed is cached for the process; a test that changes PATH clears it",
   },

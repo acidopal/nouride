@@ -236,7 +236,7 @@ read again**: a fix on one slide can move another, since they share their rules.
 a round in ONE `edit` (its `edits`), at the lines the findings name, and never the whole file written a second time. To see
 a few lines before you change them, `read` that slice (`offset`, `limit`), once.
 
-**The rounds are the plan.** Drawing a carousel is one turn's work: it needs no `plan` and no notes of its own. **Four
+**The rounds are the plan.** Drawing a carousel is one turn's work: it needs no plan and no notes of its own. **Four
 rounds is the limit**: then send what you have with your list and ask what to change. A finding you decide to keep,
 because it is what they asked for, is named in your message, not left for them to find. If your model cannot see
 images, say so: fix what is measured, and send the pictures for the person to judge.

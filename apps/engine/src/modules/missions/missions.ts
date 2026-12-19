@@ -333,7 +333,7 @@ export class Missions implements TurnShaper {
       // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
       if (this.startBriefs.owes(mission.id)) void said.then(() => sendBrief(this.deps, mission));
     }
-    this.queueTurn(mission, "the mission starts. Write the checklist with `plan` first, then begin.", false, givenPictures(this.deps, mission));
+    this.queueTurn(mission, "the mission starts. Write the checklist with `notes` (`steps`) first, then begin.", false, givenPictures(this.deps, mission));
   }
 
   // ── Turns ────────────────────────────────────────────────────────────────

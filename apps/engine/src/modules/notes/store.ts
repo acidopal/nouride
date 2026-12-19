@@ -44,7 +44,7 @@ export interface NotesKey {
 export interface PlanStep {
   text: string;
   state: StepState;
-  /** Why a step was skipped — a plan that quietly loses step four is what `plan` exists to prevent. */
+  /** Why a step was skipped — a plan that quietly loses step four is what a kept plan exists to prevent. */
   reason?: string;
   /**
    * What a finished step did and left — files, ids, a count (0.8.0). A mission's next turn starts from its checklist and
@@ -53,7 +53,7 @@ export interface PlanStep {
   note?: string;
 }
 
-/** The plan kept with a task, across turns (`plan`'s `task`). */
+/** The plan kept with a task, across turns (`notes` with `steps`). */
 export interface KeptPlan {
   task: string;
   steps: PlanStep[];

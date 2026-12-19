@@ -171,20 +171,22 @@ const SESSION = def("session", "Run a program with its input kept open, for thin
 const LESS = [READ, SCHEDULE, PERSONA, UPDATE, SEARCH_WEB];
 
 describe("a call by a name a tool no longer has", () => {
-  const PLAN = def("plan", "Track a multi-step plan.");
+  const NOTES = def("notes", "Your work notes for this conversation.");
 
   test("is answered with the tool it is now, and that nothing was done", () => {
-    expect(retiredToolAnswer("task_plan", ["read", "plan"])).toBe("`task_plan` is `plan` now. Nothing was done: make the call again that way.");
+    expect(retiredToolAnswer("task_plan", ["read", "notes"])).toBe("`task_plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
+    // The name it had until the plan became the notes' own `steps`.
+    expect(retiredToolAnswer("plan", ["read", "notes"])).toBe("`plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
   });
 
   test("names that tool as this model is sent it, where it is behind an entry", () => {
-    // On a small window `plan` is behind `use_tool`: "use `plan`" would name a tool the model was not sent.
-    const held = names([READ, PLAN, SEARCH_WEB, def("persona", "Propose a change.")]);
-    expect(retiredToolAnswer("task_plan", held, true)).toBe("`task_plan` is `use_tool` (tool `plan`) now. Nothing was done: make the call again that way.");
+    // On a small window `notes` is behind `use_tool`: "use `notes`" would name a tool the model was not sent.
+    const held = names([READ, NOTES, SEARCH_WEB, def("persona", "Propose a change.")]);
+    expect(retiredToolAnswer("task_plan", held, true)).toBe("`task_plan` is `use_tool` (tool `notes`) with `steps` now. Nothing was done: make the call again that way.");
   });
 
   test("says nothing of a name that was never a tool's, nor where the agent does not hold what it became", () => {
-    expect(retiredToolAnswer("search_the_internet", ["read", "plan"])).toBeNull();
+    expect(retiredToolAnswer("search_the_internet", ["read", "notes"])).toBeNull();
     // Told to use a tool it lacks, a model calls that one by name and is refused again.
     expect(retiredToolAnswer("task_plan", ["read"])).toBeNull();
   });
@@ -360,21 +362,21 @@ describe("through a whole turn", () => {
   test("a call by a name a tool no longer has is answered with how it is made now, and the next call runs the tool", async () => {
     const ran: { name: string; args: unknown }[] = [];
     const bot = new FakeGateway("telegram:nouva", "telegram");
-    const plan = def("plan", "Track a multi-step plan.", { steps: { type: "array" } });
+    const notes = def("notes", "Your work notes for this conversation.", { steps: { type: "array" } });
     bench = await pipelineBench({
-      turns: [{ toolCalls: [{ id: "c1", name: "task_plan", args: { steps: [] } }] }, { toolCalls: [{ id: "c2", name: "plan", args: { steps: [] } }] }, { text: "Planned." }],
+      turns: [{ toolCalls: [{ id: "c1", name: "task_plan", args: { steps: [] } }] }, { toolCalls: [{ id: "c2", name: "notes", args: { steps: [] } }] }, { text: "Planned." }],
       gateway: bot,
-      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan"]\napproval_required = []\n',
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "notes"]\napproval_required = []\n',
     });
-    bench.pipeline.setTools(new Map([tool(plan, ran, "kept")]));
+    bench.pipeline.setTools(new Map([tool(notes, ran, "kept"), tool(READ, ran, "read")]));
     bench.pipeline.attach();
     bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", timestamp: Date.now(), text: "plan it" }));
     await bench.pipeline.idle();
 
     const results = (bench.requests[2].messages as { role: string; content: string }[]).filter((message) => message.role === "tool").map((message) => message.content);
     // Not the list of every tool: the one this name became.
-    expect(results[0]).toBe("`task_plan` is `plan` now. Nothing was done: make the call again that way.");
-    expect(ran).toEqual([{ name: "plan", args: { steps: [] } }]);
+    expect(results[0]).toBe("`task_plan` is `notes` with `steps` now. Nothing was done: make the call again that way.");
+    expect(ran).toEqual([{ name: "notes", args: { steps: [] } }]);
   });
 
   test("a tool behind `use_tool` is read, then called: it runs under its own name, which is what its record and its approval keep", async () => {

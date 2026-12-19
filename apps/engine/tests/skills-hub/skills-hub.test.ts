@@ -87,6 +87,13 @@ describe("the auto adjust", () => {
     expect(notes).toContain(".hidden/x.md (path)");
   });
 
+  test("a skill that names another harness's plan tool needs `notes`, where a plan is written here", () => {
+    const candidate = normalizeSkill(fetched({ "SKILL.md": "---\nname: release-steps\ndescription: Release steps\nallowed-tools: TodoWrite Read\n---\nWrite the steps first.\n" }));
+    if ("error" in candidate) throw new Error(candidate.error);
+    expect(candidate.needsTools).toBe("notes, read");
+    expect(candidate.notes.join("\n")).not.toContain("no counterpart here");
+  });
+
   test("ClawHub's requires.bins, and a skill with nothing declared", () => {
     const clawhub = normalizeSkill(
       fetched({ "SKILL.md": '---\nname: gh-ops\ndescription: GitHub chores\nmetadata: {"openclaw": {"requires": {"bins": ["gh", "jq"]}}}\n---\nRun `gh`.\n' }),

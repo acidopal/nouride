@@ -27,7 +27,7 @@ async function app(role: "admin" | "operator" | "viewer" = "operator", extra: Re
     // The chat the harness starts missions from is the starter's own private chat: one an agent proposed there on
     // its own, which nobody owns yet, is theirs to see.
     sessions: { openerOfChat: () => "telegram:8142" },
-    // The checklist the route reads is the one `plan` keeps for the mission's conversation.
+    // The checklist the route reads is the one `notes` keeps for the mission's conversation.
     notes: h.notes,
     approvals: { pending: () => [] },
     audit: { record: () => {} },

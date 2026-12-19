@@ -30,7 +30,7 @@ describe("why a turn started", () => {
   });
 
   test("the mission's own reasons: its start, the next step, a person, a retry, a restart", () => {
-    expect(reasonOf({ prompt: page("the mission starts. Write the checklist with `plan` first, then begin.") })).toEqual({ kind: "start", text: "the mission started" });
+    expect(reasonOf({ prompt: page("the mission starts. Write the checklist with `notes` (`steps`) first, then begin.") })).toEqual({ kind: "start", text: "the mission started" });
     expect(reasonOf({ prompt: page("continue with the next step.") })).toEqual({ kind: "next", text: "on to the next step" });
     expect(reasonOf({ prompt: page("Gading said to go on.") })).toEqual({ kind: "person", text: "Gading said to go on" });
     expect(reasonOf({ prompt: page("its model could not answer at the last try (overloaded). Trying again — carry on from the page.") })).toEqual({ kind: "retry", text: "tried again after its model failed" });

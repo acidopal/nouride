@@ -30,7 +30,7 @@ describe("describeToolCall", () => {
     expect(describeToolCall("grep", { pattern: "timeout", patterns: [] })).toBe("grep timeout");
     expect(describeToolCall("schedule", { name: "Morning check", text: "Good morning.", steps: [] })).not.toContain("cleared");
     // A plan sent with no steps is a plan cleared, and still says so.
-    expect(describeToolCall("plan", { steps: [] })).toBe("plan cleared");
+    expect(describeToolCall("notes", { steps: [] })).toBe("plan cleared");
   });
 
   test("an unfamiliar tool still shows something", () => {
