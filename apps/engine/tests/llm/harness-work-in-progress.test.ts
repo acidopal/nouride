@@ -19,7 +19,7 @@ const memory = (toolNames: string[]): string =>
 
 describe("where a piece of work stands", () => {
   test("an agent with work notes is sent there, once, and nothing sends it to MEMORY.md", () => {
-    const text = memory(["memory_write", "memory_read", "memory_search", "notes"]);
+    const text = memory(["memory_write", "memory", "notes"]);
     expect(text).toContain("- Write what is durable (a preference, a decision, a standing constraint). Not notes for the current reply, and not where a piece of work stands: that goes in this chat's work notes (`notes`).");
     expect(text).not.toContain("what you are in the middle of");
     expect(text.split("work notes").length - 1).toBe(1);
@@ -27,7 +27,7 @@ describe("where a piece of work stands", () => {
   });
 
   test("an agent with no work notes keeps it in MEMORY.md, as there is nowhere else", () => {
-    const text = memory(["memory_write", "memory_read", "memory_search"]);
+    const text = memory(["memory_write", "memory"]);
     expect(text).toContain("- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.");
     expect(text).not.toContain("work notes");
   });
@@ -52,7 +52,7 @@ describe("a mode of `memory_write` that is always refused", () => {
   test("is not offered: the schema, its description and the MEMORY section named it on every request to say it is refused", () => {
     expect(mode.enum).toEqual(["append", "replace_section"]);
     expect(tool.definition.description).not.toContain("full_replace");
-    expect(memory(["memory_write", "memory_read", "memory_search", "notes"])).not.toContain("full_replace");
+    expect(memory(["memory_write", "memory", "notes"])).not.toContain("full_replace");
   });
 
   test("a call that still sends it is refused with what to use instead, and writes nothing", async () => {

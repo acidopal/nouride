@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
-import { createMemoryReadTool, createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -83,10 +83,10 @@ describe("recall in the prompt", () => {
   });
 });
 
-describe("memory_search", () => {
-  const search = () => createMemorySearchTool(h.memory);
+describe("memory with query", () => {
+  const search = () => createMemoryTool(h.memory);
 
-  test("finds by word and by prefix, with the id memory_read opens", async () => {
+  test("finds by word and by prefix, with the id that opens it", async () => {
     const result = await search().execute({ query: "liburan" }, toolCtx(GADING_DM));
     // Found by the Indonesian word in the transcript, which stays as it was said; shown by its English summary.
     expect(result.content).toContain("Gading is planning a holiday to Bali");
@@ -136,7 +136,7 @@ describe("memory_search", () => {
     // A search's own heading, not a list's.
     expect(result.content).toContain("Conversations, best match first.");
     // By the line it begins with, said as that: nothing of it was summarized yet.
-    expect(result.content).toContain('begins: "Server homelab mati lagi" (not summarized yet: memory_read it)');
+    expect(result.content).toContain('begins: "Server homelab mati lagi" (not summarized yet: open it by its id)');
   });
 });
 
@@ -155,7 +155,7 @@ describe("a new session knows the last one, before the night files it", () => {
     // One line was not enough: an agent answered "your earlier question" from it (2026-10-22). It is told it has not
     // read the rest, and to open it or say so.
     expect(text).toContain("You have read only the first line of each, not what was said after it, or what you answered.");
-    expect(text).toContain("Open one with `memory_read` before you rely on it, or say that you have not read it:");
+    expect(text).toContain("Open one with `memory` (its `id`) before you rely on it, or say that you have not read it:");
     expect(h.memory.recall(speaker({ ...FAMILY, senderId: "62811" })).waiting).toEqual([]);
 
     // Filed: it leaves the waiting list and is among the summaries.
@@ -208,15 +208,15 @@ describe("a summary changed in its file", () => {
   });
 });
 
-describe("memory_read", () => {
-  const read = () => createMemoryReadTool(h.memory);
+describe("memory with id", () => {
+  const read = () => createMemoryTool(h.memory);
 
-  test("a conversation by id, if this chat may see it; the agent's own notes without one", async () => {
-    const mine = await read().execute({ conversation: "2026-09-25-0900-nouva" }, toolCtx(GADING_DM));
+  test("a conversation by id, if this chat may see it; the agent's own notes by theirs", async () => {
+    const mine = await read().execute({ id: "2026-09-25-0900-nouva" }, toolCtx(GADING_DM));
     expect(mine.content).toContain("Aku mau liburan ke Bali Desember");
-    const theirs = await read().execute({ conversation: "2026-09-25-1000-nix" }, toolCtx(GADING_DM));
+    const theirs = await read().execute({ id: "2026-09-25-1000-nix" }, toolCtx(GADING_DM));
     expect(theirs).toMatchObject({ isError: true });
-    expect((await read().execute({}, toolCtx(GADING_DM))).content).toBe("(memory is empty)");
+    expect((await read().execute({ id: "MEMORY.md" }, toolCtx(GADING_DM))).content).toBe("(memory is empty)");
   });
 });
 

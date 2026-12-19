@@ -12,7 +12,7 @@ import { renderHarness } from "@/modules/llm/prompt/harness.ts";
 import { approvalLines } from "@/modules/llm/prompt/harness-tools.ts";
 import type { HarnessFacts, PromptContext } from "@/modules/llm/prompt/types.ts";
 
-const TOOLS = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "memory_write", "mission", "delegate", "schedule", "session"];
+const TOOLS = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory", "memory_write", "mission", "delegate", "schedule", "session"];
 
 function ctx(harness: Partial<HarnessFacts> = {}, tools: string[] = TOOLS): PromptContext {
   return {
@@ -97,7 +97,7 @@ describe("the compact harness", () => {
     expect(said).toContain("- The rest of your tools are behind `use_tool`, which lists each by what it does: call it with the tool's name alone to read what it takes, then again with its arguments.");
     expect(said).toContain("- `use_tool` with tool `memory_write` keeps what is durable");
     // Nothing to reach that way: the line is not said, and a tool sent whole is named as itself.
-    const core = ["read", "write", "exec", "memory_search"];
+    const core = ["read", "write", "exec", "memory"];
     expect(compact({}, core)).not.toContain("behind `use_tool`");
   });
 

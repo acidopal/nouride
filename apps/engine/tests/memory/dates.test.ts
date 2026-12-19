@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
 import { comingOn, isOver } from "@/modules/memory/fact-dates.ts";
 import { buildPassPrompt } from "@/modules/memory/pass-prompt.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 describe("the dates in a fact's words", () => {
@@ -96,7 +96,7 @@ describe("recall that knows the day", () => {
   });
 
   test("search does not find a fact that is over", async () => {
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const ctx = { agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "s", signal: new AbortController().signal, ...GADING_DM } as never;
     const result = await search.execute({ query: "holiday" }, ctx);
     expect(result.content).not.toContain("In Bali on holiday");

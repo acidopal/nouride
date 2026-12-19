@@ -36,7 +36,7 @@ const CLI_MEMORY =
  * session keeps every prompt it was given, `situation.ts`), so the search is the one way it has to it.
  */
 const CLI_RECALL =
-  "What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that). `memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
+  "What was said before is found with `memory`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty `query` lists that). With `id` it opens one. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
 
 /**
  * What its skills are for, said to a CLI that lists them itself (`CliRow.skillsDir`). Its own list names each and when

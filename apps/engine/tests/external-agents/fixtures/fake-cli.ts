@@ -392,7 +392,7 @@ function goesOnByItself(sessionId: string, prompt: ContentBlock[], channel: Sess
 
 /** Codex's form (codex-acp 2.13.0, seen in the dev sandbox): the call said in full, then asked for by its id alone. */
 async function askedById(channel: SessionChannel): Promise<"end_turn"> {
-  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory_search", status: "in_progress", rawInput: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } } });
+  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory", status: "in_progress", rawInput: { server: "nouride", tool: "memory", arguments: { query: "pineapple" } } });
   const answer = await channel.requestPermission({ toolCallId: "m1", kind: "execute", status: "pending" } as never, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Cancel", kind: "reject_once" },

@@ -126,10 +126,10 @@ test("talk in a fifth chat, named to nobody, is found by the agent's own search 
     ["-100106", SAM, "Sam", "nouva, the durian stays a surprise"],
   ];
   // The answer in each group, then the direct chat's turn: the list, the read of the one it found, and its answer.
-  const read = { toolCalls: [{ id: "call_read", name: "memory_read", args: { conversation: "(the id the list gives)" } }] };
+  const read = { toolCalls: [{ id: "call_read", name: "memory", args: { id: "(the id the list gives)" } }] };
   const turns = [
     { text: "Forty kilos of rambutan, noted." }, { text: "Booked." }, { text: "Tuesday." }, { text: "I will." }, { text: "Paid." }, { text: "Not a word." },
-    { toolCalls: [{ id: "call_list", name: "memory_search", args: { query: "" } }] },
+    { toolCalls: [{ id: "call_list", name: "memory", args: { query: "" } }] },
     read,
     { text: "Forty kilos." },
   ];
@@ -138,7 +138,7 @@ test("talk in a fifth chat, named to nobody, is found by the agent's own search 
     // The id is the list's to give: read from the tool's answer as the model would, never built here.
     fetch: (scripted) => (async (url: string | URL | Request, init?: RequestInit) => {
       const line = /- [^\n]*begins: \\"nouva, the rambutan order is forty kilos\\" ⟨(live-[a-z0-9-]+)⟩/.exec(String(init?.body ?? ""));
-      if (line) read.toolCalls[0]!.args = { conversation: line[1]! };
+      if (line) read.toolCalls[0]!.args = { id: line[1]! };
       return scripted(url, init);
     }) as typeof fetch,
     agents: [{ id: "nouva", configToml: '[agent]\ndisplay_name = "Nouva"\n\n[llm]\nprovider = "test"\n' }],
@@ -181,7 +181,7 @@ test("talk in a fifth chat, named to nobody, is found by the agent's own search 
   expect(listed).toContain("Talk of the last day in other chats, not filed yet, newest first.");
   for (const [, sender, , text] of said) expect(listed.includes(text)).toBe(sender === OWNER);
   // The read, by the id the list gave: what was answered there, which no first line holds.
-  expect(read.toolCalls[0]!.args.conversation).toMatch(/^live-\d+$/);
+  expect(read.toolCalls[0]!.args.id).toMatch(/^live-\d+$/);
   expect(sent(8)).toContain("Forty kilos of rambutan, noted.");
   expect(bot.lastText()).toBe("Forty kilos.");
   // Nothing was written for it: no conversation was cut, and memory holds none.

@@ -13,7 +13,7 @@ import type { HarnessView } from "@/modules/llm/prompt/types.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 
-const MEMORY_TOOLS = ["memory_read", "memory_write", "person_record", "person_notes"];
+const MEMORY_TOOLS = ["memory", "memory_write", "person_record", "person_notes"];
 
 function memory(toolNames: string[], harness: { approvals?: ApprovalLevel; approvalAvailable?: boolean; helper?: boolean } = {}): string {
   const view = {
@@ -41,13 +41,13 @@ describe("the pause after outside content", () => {
   });
 
   test("names only the writes this agent has", () => {
-    const line = memory(["memory_read", "memory_write"]).split("\n").find((l) => l.includes(PAUSE)) ?? "";
+    const line = memory(["memory", "memory_write"]).split("\n").find((l) => l.includes(PAUSE)) ?? "";
     expect(line).toContain("`memory_write` waits for a person");
     expect(line).not.toContain("person_record");
   });
 
   test("is absent where the gate cannot hold a call: no such tool, an approval level of none, a helper", () => {
-    expect(memory(["memory_read", "read"])).not.toContain(PAUSE);
+    expect(memory(["memory", "read"])).not.toContain(PAUSE);
     expect(memory(MEMORY_TOOLS, { approvals: "trusted" })).not.toContain(PAUSE);
     expect(memory(MEMORY_TOOLS, { helper: true })).not.toContain(PAUSE);
     // At `balanced` the gate still asks — the class is `runtime-self`, which that level keeps a question.

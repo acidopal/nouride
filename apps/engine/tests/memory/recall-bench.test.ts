@@ -1,6 +1,6 @@
 /**
  * Recall, measured against a real model — the part a unit test cannot promise: that an agent asked
- * in any language writes a `memory_search` query that finds what is kept, in English, by words alone.
+ * in any language writes a `memory` query that finds what is kept, in English, by words alone.
  *
  * Skipped unless a model is named. Run it when the memory prompt, the search tool's description or the
  * search itself changes, against the kind of model the nightly pass and the agents use:
@@ -17,7 +17,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, household, type Household } from "./fixture.ts";
 
 const BASE_URL = process.env.NOURIDE_BENCH_BASE_URL;
@@ -42,8 +42,8 @@ let h: Household;
 const toolCtx = () => ({ agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "bench", signal: new AbortController().signal, ...GADING_DM }) as never;
 
 async function queryFor(question: string): Promise<string | null> {
-  const search = createMemorySearchTool(h.memory).definition;
-  const memory = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory_search" }] }, toolNames: [], gated: [], free: [] } as never).join("\n");
+  const search = createMemoryTool(h.memory).definition;
+  const memory = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: [], gated: [], free: [] } as never).join("\n");
   const response = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(API_KEY ? { authorization: `Bearer ${API_KEY}` } : {}) },
@@ -76,7 +76,7 @@ describe.skipIf(!BASE_URL || !MODEL)("recall against a real model, by words alon
   afterAll(() => h?.close());
 
   test(`at least ${PASS_MARK * 100}% of questions find their answer`, async () => {
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const results: { question: string; query: string | null; found: boolean }[] = [];
     for (const { question, fact } of CASES) {
       const query = await queryFor(question);

@@ -331,7 +331,7 @@ describe("Integrations", () => {
     // The first client's snippet, with this origin's endpoint and a placeholder until a token is made.
     expect(html).toContain("claude mcp add --transport http nouride");
     expect(html).toContain("Bearer &lt;token&gt;");
-    expect(html).toContain("search my Nouride memory (memory_search)");
+    expect(html).toContain("search my Nouride memory (the memory tool)");
     expect(html).toContain("Add to AGENTS.md");
   });
 

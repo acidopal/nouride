@@ -27,7 +27,7 @@ const tools = createBuiltinTools({
 const ctx = { agentId: "nora", chatId: "814", gatewayId: "telegram:nora", senderId: "u1", chatType: "dm" } as ToolContext;
 
 /** A pack that lists everything an operator's own agent might hold. */
-const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory_search", "memory_read", "send_file", "session", "plan", "delegate", "skill_create", "nouride"];
+const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory", "send_file", "session", "plan", "delegate", "skill_create", "nouride"];
 const agent = (access?: "open" | "pair") => fakeAgent({ config: { ...fakeAgent().config, id: "nora", ...(access ? { access } : {}), tools: { enabled: PACK, approvalRequired: [], blocked: [] } } });
 /** What the daemon adds to every agent's toolset by itself: another agent to ask, and an MCP server's tool. */
 const mcpTool: Tool = { requiresApproval: false, definition: { name: "mcp__crm__lookup", description: "Look a customer up.", parameters: { type: "object", properties: {} } }, execute: async () => ({ content: "", isError: false }) };
@@ -37,8 +37,8 @@ describe("an open agent's toolset", () => {
   const open = resolveToolset(agent("open"), tools, security, daemon as never);
   const names = open.definitions.map((definition) => definition.name).sort();
 
-  test("is the four, whatever its pack lists and whatever the daemon would add", () => {
-    expect(names).toEqual(["attachment_read", "memory_read", "memory_search", "send_file"]);
+  test("is the three, whatever its pack lists and whatever the daemon would add", () => {
+    expect(names).toEqual(["attachment_read", "memory", "send_file"]);
     expect([...OPEN_AGENT_TOOLS].sort()).toEqual(names);
     // The same pack on an agent that is not open holds its shell, and the daemon's own additions.
     const usual = resolveToolset(agent("pair"), tools, security, daemon as never).definitions.map((definition) => definition.name);
@@ -56,55 +56,61 @@ describe("an open agent's toolset", () => {
     }
   });
 
-  test("the four run with nobody asked: the one in the chat is a stranger", () => {
-    expect(open.gate("memory_search", { query: "price list" }, ctx)).toEqual({ action: "run", via: "ceiling" });
-    expect(open.gate("memory_read", { document: "knowledge:prices/list.md#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
+  test("the three run with nobody asked: the one in the chat is a stranger", () => {
+    expect(open.gate("memory", { query: "price list" }, ctx)).toEqual({ action: "run", via: "ceiling" });
+    expect(open.gate("memory", { id: "knowledge:prices/list.md#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
     expect(open.gate("attachment_read", {}, ctx)).toEqual({ action: "run", via: "ceiling" });
     expect(open.gate("send_file", { document: "knowledge:prices/list.pdf#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
     for (const name of names) expect(open.requiresApproval(name)).toBe(false);
   });
 
-  test("the two that read are told as what they are for it: documents opened to everyone, with no conversation, person or agent to name", () => {
+  test("the two that read are told as what they are for it: documents opened to everyone, with no conversation, person or agent to name", async () => {
     const told = (name: string) => open.definitions.find((definition) => definition.name === name)!;
     const fields = (name: string) => Object.keys((told(name).parameters as { properties: Record<string, unknown> }).properties).sort();
-    expect({ search: fields("memory_search"), read: fields("memory_read") }).toEqual({ search: ["limit", "query"], read: ["document"] });
-    expect(told("memory_search").description).toStartWith("Search the documents opened to everyone:");
-    expect(told("memory_read").description).toBe("Open a document that `memory_search` found: one section of it, or the whole document.");
+    expect(fields("memory")).toEqual(["id", "limit", "query"]);
+    expect(told("memory").description).toStartWith("The documents opened to everyone. With `query`, searches them: it returns sections of them, each with its id. With `id`, opens that section, or the whole document.");
     // The file reader too: an ordinary agent's is told of a path on disk and of `exec`, which an open one has no use for.
     expect(fields("attachment_read")).toEqual(["question", "ref"]);
     expect(told("attachment_read").description).toStartWith("Open a file somebody sent in this conversation, by its ref:");
     for (const ofTheBox of ["exec", "path", "disk", "host"]) expect(JSON.stringify(told("attachment_read"))).not.toContain(ofTheBox);
     expect(tools.get("attachment_read")!.definition.description).toContain("`exec`");
     // The tools' own words, for an agent that remembers: none of them is this agent's to be told.
-    const sent = JSON.stringify([told("memory_search"), told("memory_read")]);
+    const sent = JSON.stringify(told("memory"));
     for (const theirs of ["conversation", "people", "agents", "facts", "MEMORY.md", "nouva", "since", "until"]) expect(sent).not.toContain(theirs);
-    expect(JSON.stringify(tools.get("memory_search")!.definition)).toContain("conversations");
+    expect(JSON.stringify(tools.get("memory")!.definition)).toContain("conversations");
+    expect(JSON.stringify(tools.get("memory")!.definition)).toContain("MEMORY.md");
     // A conversation is nobody's to open here; nor its own notes, which it holds already.
     const refusal = expect.objectContaining({ action: "refuse", reason: expect.stringContaining("there is no conversation for it to open") });
-    expect(open.gate("memory_read", { conversation: "2026-09-25-0459-nouva" }, ctx)).toEqual(refusal);
-    expect(open.gate("memory_read", { document: "knowledge:prices/list.md#0", conversation: "2026-09-25-0459-nouva" }, ctx)).toEqual(refusal);
-    expect(open.gate("memory_read", {}, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: "2026-09-25-0459-nouva" }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: " 2026-09-25-0459-nouva" }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: "MEMORY.md" }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: ["knowledge:prices/list.md#0"] }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: "knowledge:prices/list.md#0", conversation: "2026-09-25-0459-nouva" }, ctx)).toEqual(refusal);
+    // With nothing asked the tool itself answers that nothing was read: there is no file of its own it falls back to.
+    expect(open.gate("memory", {}, ctx).action).toBe("run");
+    expect(await open.get("memory")!.execute({}, ctx)).toMatchObject({ isError: true, content: expect.stringContaining("Nothing was read") });
     // `earlier` reads this chat's archived exchanges, every agent's on the connection and those a `/new` put away. It
     // was never named to an open agent, and its model could send it all the same.
-    expect(open.gate("memory_read", { document: "knowledge:prices/list.md#0", earlier: "1-9999999999999" }, ctx)).toEqual(refusal);
-    expect(open.gate("memory_read", { earlier: "1-9999999999999", query: "door code" }, ctx)).toEqual(refusal);
-    expect(open.gate("memory_read", { document: "knowledge:prices/list.md#0", related: true }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { id: "knowledge:prices/list.md#0", earlier: "1-9999999999999" }, ctx)).toEqual(refusal);
+    expect(open.gate("memory", { earlier: "1-9999999999999", query: "door code" }, ctx)).toEqual({ action: "refuse", reason: "an agent open to everyone calls this tool with what it was told of and nothing else: query, limit, id" });
+    expect(open.gate("memory", { id: "knowledge:prices/list.md#0", related: true }, ctx)).toEqual(refusal);
   });
 
-  test("each of the four is called with what it was told of: an argument of the tool's own that it was not told of is refused", () => {
+  test("each of the three is called with what it was told of: an argument of the tool's own that it was not told of is refused", () => {
     const told = (name: string) => Object.keys((open.definitions.find((definition) => definition.name === name)!.parameters as { properties: Record<string, unknown> }).properties).sort();
-    expect({ search: told("memory_search"), read: told("memory_read"), send: told("send_file") }).toEqual({ search: ["limit", "query"], read: ["document"], send: ["caption", "document"] });
+    expect({ memory: told("memory"), send: told("send_file") }).toEqual({ memory: ["id", "limit", "query"], send: ["caption", "document"] });
     const refused = (name: string, args: Record<string, unknown>) => open.gate(name, args, ctx).action;
     // What an ordinary agent's search takes, to look where an open one may not.
-    expect(refused("memory_search", { query: "price list", agents: ["nouva"] })).toBe("refuse");
-    expect(refused("memory_search", { query: "price list", person: "gading" })).toBe("refuse");
-    expect(open.gate("memory_search", { query: "x", scope: "conversations" }, ctx)).toEqual({ action: "refuse", reason: "an agent open to everyone calls this tool with what it was told of and nothing else: query, limit" });
+    expect(refused("memory", { query: "price list", agents: ["nouva"] })).toBe("refuse");
+    expect(refused("memory", { query: "price list", person: "gading" })).toBe("refuse");
+    expect(open.gate("memory", { query: "x", scope: "conversations" }, ctx)).toEqual({ action: "refuse", reason: "an agent open to everyone calls this tool with what it was told of and nothing else: query, limit, id" });
     expect(refused("attachment_read", { ref: "f1a2b3c4d5", path: "/etc/passwd" })).toBe("refuse");
     // With all it was told of, each runs; an argument given as nothing is no argument.
-    expect(refused("memory_search", { query: "price list", limit: 5 })).toBe("run");
+    expect(refused("memory", { query: "price list", limit: 5 })).toBe("run");
+    expect(refused("memory", { query: "price list", id: "" })).toBe("run");
     expect(refused("attachment_read", { ref: "f1a2b3c4d5", question: "what does it say?" })).toBe("run");
     expect(refused("send_file", { document: "knowledge:prices/list.pdf#0", caption: "the price list" })).toBe("run");
-    expect(refused("memory_read", { document: "knowledge:prices/list.md#0", conversation: undefined })).toBe("run");
+    expect(refused("memory", { id: "knowledge:prices/list.md#0", query: undefined })).toBe("run");
   });
 
   test("send_file sends a kept document alone: no path, no address, and its schema names neither", () => {

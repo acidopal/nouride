@@ -55,7 +55,7 @@ afterEach(() => h.close());
 function promptFor(recall: Recall, person: string): BuiltPrompt {
   return buildSystemPrompt({
     agent: fakeAgent({ persona: { identity: "# IDENTITY\n- Name: Nouva", memory: "## House\n- Two cats." } }),
-    tools: [{ name: "memory_search", description: "search", parameters: { type: "object" } }],
+    tools: [{ name: "memory", description: "search", parameters: { type: "object" } }],
     harness: HARNESS,
     gateway: "whatsapp",
     chatId: FAMILY.chatId,

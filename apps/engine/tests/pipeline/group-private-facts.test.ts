@@ -31,7 +31,7 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
   let memory!: Memory;
   const bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_write", "memory_search"]\napproval_required = []\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_write", "memory"]\napproval_required = []\n',
     config: {
       memory: { pass: true, facts: "auto", ...memorySettings },
       people: [
@@ -111,7 +111,7 @@ test("a document of his, searched on his turn in the group, is in that turn's re
   const { bench } = await daemon([
     { toolCalls: [{ id: "k1", name: "memory_write", args: { about: "knowledge", collection: "Car", title: "Fuel code", content: "The subsidy code for plate BG 1891 ZD is renewed every October." } }] },
     { text: "Kept." },
-    { toolCalls: [{ id: "s1", name: "memory_search", args: { query: "subsidy code" } }] },
+    { toolCalls: [{ id: "s1", name: "memory", args: { query: "subsidy code" } }] },
     { text: "It is renewed in October." },
     { text: "That is Gading's to ask for." },
   ]);

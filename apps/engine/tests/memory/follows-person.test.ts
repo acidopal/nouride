@@ -196,7 +196,7 @@ describe("in the prompt", () => {
   const promptFor = (recall: Recall, person: string): BuiltPrompt =>
     buildSystemPrompt({
       agent: fakeAgent({ persona: { identity: "# IDENTITY\n- Name: Nouva" } }),
-      tools: [{ name: "memory_search", description: "search", parameters: { type: "object" } }],
+      tools: [{ name: "memory", description: "search", parameters: { type: "object" } }],
       harness: HARNESS,
       gateway: "whatsapp",
       chatId: FAMILY.chatId,

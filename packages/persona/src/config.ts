@@ -44,7 +44,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "read", "glob", "grep", "plan", "notes", "delegate",
   "write", "edit",
   "web_fetch", "web_search",
-  "memory_read", "memory_write", "memory_search", "memory_analyze",
+  "memory", "memory_write", "memory_analyze",
   "person_record", "person_notes",
   "send_file", "send_message", "ask_choice", "session_status",
   "attachment_read",
@@ -165,12 +165,10 @@ const DEFAULT_TOOLS = [
   // what it improvised was a `python3` scraper run through `exec`. Slower, needs an approval, and puts
   // a hand-written parser inside a shell command. Read-only, like the rest of this list.
   "web_search",
-  "memory_read",
+  // Read-only, and filtered by the chat it is called from: a pack that did not name it would never reach
+  // anything older than the few conversations in the prompt.
+  "memory",
   "memory_write",
-  // Read-only like the two above, and filtered by the chat it is called from. Offered only where the
-  // daemon keeps memory; a pack that did not name it would never reach anything older than the few
-  // conversations in the prompt.
-  "memory_search",
   // Counts over the same conversations, for the questions a search answers badly ("how often", "when
   // did it come up"). Read-only and filtered the same way.
   "memory_analyze",

@@ -1,7 +1,7 @@
 /**
  * The two ideas taken from Basic Memory and QMD.
  *
- * - `memory_read` with `related`: one hop over the edges the index already holds, through the same
+ * - `memory` with `id` and `related`: one hop over the edges the index already holds, through the same
  *   audience rule as any episode. No model, no vectors.
  * - Fusion keeps the keyword ranking's first places, so an exact hit is not pushed down by meaning.
  */
@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { fuse } from "@/modules/memory/semantic.ts";
-import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, speaker, type Household } from "./fixture.ts";
 
 describe("fusion keeps exact hits on top", () => {
@@ -42,20 +42,20 @@ beforeEach(async () => {
 
 afterEach(() => h.close());
 
-describe("memory_read with related", () => {
+describe("memory with id and related", () => {
   const ctx = (where: typeof GADING_DM, agentId: string) => ({ agentId, agentDir: join(h.dir, "agents", agentId), sessionId: "s", signal: new AbortController().signal, ...where }) as never;
 
   test("lists the conversations next to it this chat may see, and never another person's DM", async () => {
-    const read = createMemoryReadTool(h.memory);
-    const result = await read.execute({ conversation: "2026-09-26-0900-nouva", related: true }, ctx(GADING_DM, "nouva"));
+    const read = createMemoryTool(h.memory);
+    const result = await read.execute({ id: "2026-09-26-0900-nouva", related: true }, ctx(GADING_DM, "nouva"));
     expect(result.content).toContain("Conversations next to it:");
     expect(result.content).toContain("⟨2026-09-25-0900-nouva⟩");
     expect(result.content).not.toContain("2026-09-26-1000-nix");
   });
 
   test("without related it reads as before", async () => {
-    const read = createMemoryReadTool(h.memory);
-    const result = await read.execute({ conversation: "2026-09-26-0900-nouva" }, ctx(GADING_DM, "nouva"));
+    const read = createMemoryTool(h.memory);
+    const result = await read.execute({ id: "2026-09-26-0900-nouva" }, ctx(GADING_DM, "nouva"));
     expect(result.content).not.toContain("Conversations next to it");
   });
 });

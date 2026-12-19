@@ -53,13 +53,13 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      * That the memory is *already here* is the fact this block was missing.
      *
      * The whole of `MEMORY.md` is rendered into the section above. Without saying so, an agent that
-     * wants to be sure calls `memory_read` and spends a round trip — re-sending the entire
+     * wants to be sure reads it again and spends a round trip — re-sending the entire
      * conversation — to receive text it is already holding. The two cases where the call is real are
      * named instead, because "never call it" would be wrong: a write in this turn, and a trim.
      */
     // The trim is silent and an empty file renders no block, so "if you are told it was dropped"
     // described a notice that never comes. The marker's absence is what the model can see.
-    `- Your MEMORY.md is shown above between the NOURIDE:MEMORY markers. If there is no such block, it is empty or was left out to fit${has("memory_read") ? ", so call `memory_read` before relying on what it says. Otherwise do not re-read it; only after a `memory_write` in this same turn is the copy above stale" : ""}.`,
+    `- Your MEMORY.md is shown above between the NOURIDE:MEMORY markers. If there is no such block, it is empty or was left out to fit${has("memory") ? ", so open it (`memory` with `id` \"MEMORY.md\") before relying on what it says. Otherwise do not re-read it; only after a `memory_write` in this same turn is the copy above stale" : ""}.`,
     ...(has("memory_write")
       ? ["- `memory_write` is how you change it, and it survives new conversations and restarts."]
       : ["- You have no tool to change it here. If something should be remembered, say so."]),
@@ -115,20 +115,20 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   // changes every turn changes the system prompt every turn, which throws away the cached prefix for
   // a fact the agent can get by calling the tool.
   /**
-   * Memory about people, when this install keeps it (`memory_search` is offered only then).
+   * Memory about people, when this install keeps it (`memory` is offered only then).
    *
    * Static like the rest: whether anything is remembered about *this* person is in the RECALL
    * section or not, and saying it here would change this block per speaker and lose the cache.
    */
-  if (ctx.tools.some((tool) => tool.name === "memory_search")) {
+  if (ctx.tools.some((tool) => tool.name === "memory")) {
     lines.push(
       "- What you know about the people in this chat, and the last few conversations, is in the RECALL section when there is any. Conversations are filed for you each night, so you do not need to write down what was said.",
       `- \`memory_write\` keeps your own MEMORY.md by default: how you work, never what you learned about a person. What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
-      "- `memory_search` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty query lists it); `memory_read` opens one conversation by its id. Check RECALL first; search before saying you do not recall. They return only what this chat may see: in a group, nothing from anyone's DM but what is the own of the person speaking, marked (theirs) and shown to you for that turn only. In a group, what someone told you in private is theirs alone: say it only to them, on a turn of their own, when their message needs it.",
+      "- `memory` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty `query` lists it); with `id` it opens one conversation. Check RECALL first; search before saying you do not recall. It returns only what this chat may see: in a group, nothing from anyone's DM but what is the own of the person speaking, marked (theirs) and shown to you for that turn only. In a group, what someone told you in private is theirs alone: say it only to them, on a turn of their own, when their message needs it.",
       "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's talk keeps its own language.",
       // The knowledge base (0.8.20): documents in their own language, cited where an answer comes from them; an English
       // title on each since 0.8.23, the pointer an English search finds.
-      "- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory_search` too, labelled `document`, and `memory_read` with `document` opens one. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.",
+      "- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory` too, labelled `document`, and opened by their `id`. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.",
       // Where a document goes: memory and the knowledge base are not to be mixed. What is the person's and what is
       // MEMORY.md's is said once, two lines up; this line said both again before it came to the document.
       "- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: \"knowledge\"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: \"person\"`), and MEMORY.md is read on everyone's turn. When it is not clear that something is to be kept as a document, ask once.",

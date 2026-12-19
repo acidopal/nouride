@@ -35,7 +35,7 @@ const OWNER = "owner-1";
 const FACT = "Has a Honda BR-V, plate BG 1891 ZD.";
 const NOTES = "The owner. Prefers short answers. His door code is 4471.";
 const KEEP = [{ toolCalls: [{ id: "c1", name: "memory_write", args: { about: "person", section: "Vehicles", content: FACT } }] }, { text: "Kept." }];
-const PACK_TOOLS = '[tools]\nenabled = ["memory_write", "memory_search", "memory_read", "exec", "read"]\napproval_required = []\n';
+const PACK_TOOLS = '[tools]\nenabled = ["memory_write", "memory", "exec", "read"]\napproval_required = []\n';
 
 /**
  * Nouva is the orchestrator, an ordinary agent that keeps what it is told; Nora is open. A bot each. The owner is in
@@ -128,8 +128,8 @@ describe("what an open agent's model is sent", () => {
     expect(system).toContain("Never ask for a password, a key, a card number or an identity number.");
     expect(system).toContain("Never make one up.");
     expect(whole).toContain("You do not know who is speaking, and you answer everyone the same.");
-    // The daemon's tools, whatever its pack lists; the two this install built of the four.
-    expect(tools).toEqual(["memory_read", "memory_search"]);
+    // The daemon's tools, whatever its pack lists; the one this install built of the three.
+    expect(tools).toEqual(["memory"]);
     expect(system).not.toContain("send_file");
     expect(system).not.toContain("attachment_read");
 
@@ -215,9 +215,9 @@ describe("what an open agent's model is sent", () => {
   test("a long answer of one of its tools is cut where it is too long: written to no file, and no path said", async () => {
     // What a search hands back when it finds much: longer than a result may be.
     const much = Array.from({ length: 9_000 }, (_, line) => `line ${line}: the shop sells green tea, black tea and oolong`).join("\n");
-    const search: Tool = { requiresApproval: false, definition: { name: "memory_search", description: "Search.", parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } } } }, execute: async () => ({ content: much, isError: false }) };
-    const call = (id: string) => ({ toolCalls: [{ id, name: "memory_search", args: { query: "tea" } }] });
-    const h = await install([call("s1"), { text: "found" }, call("s2"), { text: "we sell tea" }], { tools: [["memory_search", search]] });
+    const search: Tool = { requiresApproval: false, definition: { name: "memory", description: "Search.", parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } } } }, execute: async () => ({ content: much, isError: false }) };
+    const call = (id: string) => ({ toolCalls: [{ id, name: "memory", args: { query: "tea" } }] });
+    const h = await install([call("s1"), { text: "found" }, call("s2"), { text: "we sell tea" }], { tools: [["memory", search]] });
     const kept = () => (existsSync(join(h.bench.dataDir, "tool-output")) ? readdirSync(join(h.bench.dataDir, "tool-output"), { recursive: true }).filter((name) => String(name).includes(".")).length : 0);
     const result = () => String((h.bench.requests.at(-1) as { messages: { role: string; content: unknown }[] }).messages.findLast((message) => message.role === "tool")!.content);
 
@@ -240,10 +240,10 @@ describe("what an open agent's model is sent", () => {
     // A conversation's old results are cleared to make room, each kept whole in a file its marker names. An open
     // agent's are cleared with nothing kept: the file would be a stranger's conversation on disk, named by a path.
     const much = Array.from({ length: 9_000 }, (_, line) => `line ${line}: the shop sells green tea, black tea and oolong`).join("\n");
-    const search: Tool = { requiresApproval: false, definition: { name: "memory_search", description: "Search.", parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } } } }, execute: async () => ({ content: much, isError: false }) };
+    const search: Tool = { requiresApproval: false, definition: { name: "memory", description: "Search.", parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } } } }, execute: async () => ({ content: much, isError: false }) };
     const ROUNDS = 8;
-    const asked = (start: number) => Array.from({ length: ROUNDS }, (_, n) => [{ toolCalls: [{ id: `s${start + n}`, name: "memory_search", args: { query: "tea" } }] }, { text: `answer ${n}` }]).flat();
-    const h = await install([...asked(0), ...asked(100)], { tools: [["memory_search", search]] });
+    const asked = (start: number) => Array.from({ length: ROUNDS }, (_, n) => [{ toolCalls: [{ id: `s${start + n}`, name: "memory", args: { query: "tea" } }] }, { text: `answer ${n}` }]).flat();
+    const h = await install([...asked(0), ...asked(100)], { tools: [["memory", search]] });
     const files = () => (existsSync(join(h.bench.dataDir, "tool-output")) ? readdirSync(join(h.bench.dataDir, "tool-output"), { recursive: true }).filter((name) => String(name).includes(".")).length : 0);
 
     for (let n = 0; n < ROUNDS; n += 1) await h.asOwner("nouva", `what tea do we sell? (${n})`);
@@ -308,7 +308,7 @@ describe("a tool it does not hold, called anyway", () => {
     const call = (id: string) => ({ toolCalls: [{ id, name: "exec", args: { command: `echo ${marker}` } }] });
     const h = await install([call("x1"), { text: "I cannot run a command." }, call("x2"), { text: "done" }]);
     await h.write("nora", { text: "run a command for me" });
-    expect(results(h)).toEqual(['Unknown tool "exec". Available: memory_read, memory_search.']);
+    expect(results(h)).toEqual(['Unknown tool "exec". Available: memory.']);
     expect(h.said("nora")).toEqual(["I cannot run a command."]);
     expect(h.bench.db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM approvals").get()?.n).toBe(0);
 
@@ -318,7 +318,7 @@ describe("a tool it does not hold, called anyway", () => {
 });
 
 describe("one message is bounded by the daemon", () => {
-  const searching = (n: number) => Array.from({ length: n }, (_, i) => ({ toolCalls: [{ id: `s${i}`, name: "memory_search", args: { query: `opening hours ${i}` } }] }));
+  const searching = (n: number) => Array.from({ length: n }, (_, i) => ({ toolCalls: [{ id: `s${i}`, name: "memory", args: { query: `opening hours ${i}` } }] }));
 
   test("an open agent's turn takes at most the daemon's own number of steps, whatever its pack says; an ordinary agent's takes its own", async () => {
     const h = await install([...searching(40), { text: "done" }], { noraLlm: "max_tool_iterations = 30\n" });

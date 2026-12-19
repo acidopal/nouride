@@ -77,7 +77,7 @@ describe("the newest turns, picked with no model asked", () => {
     expect(told.shown).toBeGreaterThan(8);
     expect(told.shown).toBeLessThan(13);
     const left = 30 - told.shown;
-    expect(told.text.startsWith(`${OPENS} The ${left} turns before these are not shown: \`memory_search\` finds what was said in them.]\n\nTo you: question ${left + 1}q`)).toBe(true);
+    expect(told.text.startsWith(`${OPENS} The ${left} turns before these are not shown: \`memory\` finds what was said in them.]\n\nTo you: question ${left + 1}q`)).toBe(true);
     expect(told.text).toContain("You said: answer 30a");
     expect(told.text).not.toContain(`question ${left}q`);
     // The turns said are within the budget; the two lines around them are not counted in it.
@@ -86,7 +86,7 @@ describe("the newest turns, picked with no model asked", () => {
     // Without the tool nothing is named; one turn left is said as one.
     expect(earlierTalk(history, false)!.text).toContain(`The ${left} turns before these are not shown.]`);
     // Each of these turns is 37 characters: 80 holds two of three, and the one left is said as one.
-    expect(earlierTalk(talk(3), true, 80)!.text).toContain("The turn before these is not shown: `memory_search` finds what was said in them.]");
+    expect(earlierTalk(talk(3), true, 80)!.text).toContain("The turn before these is not shown: `memory` finds what was said in them.]");
     expect(earlierTalk(talk(3), true, 80)!.shown).toBe(2);
     expect(earlierTalk(talk(3), true, 73)!.shown).toBe(1);
     expect(earlierTalk(talk(3), true, 74)!.shown).toBe(2);
@@ -235,7 +235,7 @@ async function turn(service: ExternalAgents, pack: LoadedAgent, text: string, hi
   const notes: string[] = [];
   const req = {
     agent: pack,
-    toolset: { definitions: [{ name: "memory_search" }], get: () => undefined },
+    toolset: { definitions: [{ name: "memory" }], get: () => undefined },
     history,
     userMessage: { role: "user", content: text },
     gateway: "telegram",
@@ -307,7 +307,7 @@ describe("each way a session begins new in a conversation that has turns", () =>
     const long = talk(40, 990);
     const opening = (prompt: string) => prompt.split("\n\n")[0]!;
     const withSearch = await turn(service, agent(dir), "and next?", long);
-    expect(opening(withSearch.prompt)).toMatch(/ The \d+ turns before these are not shown: `memory_search` finds what was said in them\.\]$/);
+    expect(opening(withSearch.prompt)).toMatch(/ The \d+ turns before these are not shown: `memory` finds what was said in them\.\]$/);
     const without = await turn(service, agent(dir), "and next?", long, { chatId: "556", toolset: { definitions: [], get: () => undefined } });
     expect(opening(without.prompt)).toMatch(/ The \d+ turns before these are not shown\.\]$/);
     expect(without.notes[0]).toMatch(/^its session began new here, so it was told what was said before: the newest \d+ of 40 turns, and where its work is: its folder$/);

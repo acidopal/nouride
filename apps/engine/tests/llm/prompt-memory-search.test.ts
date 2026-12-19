@@ -3,7 +3,7 @@
  * which is not filed yet.
  *
  * The prompt names the newest few of those; on a box where eight to fifteen chats talk each day the rest of a day's
- * talk is reached by `memory_search` or not at all, so the words that say so are held here.
+ * talk is reached by `memory` or not at all, so the words that say so are held here.
  */
 
 import { expect, test } from "bun:test";
@@ -27,9 +27,9 @@ function prompt(tools: string[]): string {
   } as never).text;
 }
 
-test("an agent that holds memory_search is told it reaches today's talk in other chats, how to list it, and to search before \"I do not recall\"", () => {
-  const said = prompt(["memory_write", "memory_search"]);
-  expect(said).toContain("`memory_search` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty query lists it); `memory_read` opens one conversation by its id.");
+test("an agent that holds memory is told it reaches today's talk in other chats, how to list it, and to search before \"I do not recall\"", () => {
+  const said = prompt(["memory_write", "memory"]);
+  expect(said).toContain("`memory` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty `query` lists it); with `id` it opens one conversation.");
   expect(said).toContain("search before saying you do not recall");
 });
 

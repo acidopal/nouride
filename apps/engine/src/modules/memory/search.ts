@@ -1,5 +1,5 @@
 /**
- * `memory_search` — what this audience may see, ranked — `docs/SPEC.md` §12.3.
+ * `memory` with `query` — what this audience may see, ranked — `docs/SPEC.md` §12.3.
  *
  * 1. **Access first.** Episodes are ranked already scoped to the audience (`scopeOf`, in the same SQL
  *    as the ranking), and facts pass `canSeeFact`. Nothing is ranked that could not be shown.
@@ -297,7 +297,7 @@ function piecesOfOneCut(a: IndexedEpisode, b: IndexedEpisode): boolean {
  * A long conversation is several pieces, each summarised alone, and a query about it finds one and the hop brings
  * the rest — so ten results could be three conversations, one of them four times. Grouped transitively, since a
  * day's conversation can be pieces one, two and three; the one kept is the best match and says where the others
- * are, so nothing found is lost — `memory_read` opens each by its id.
+ * are, so nothing found is lost — `memory` opens each by its id.
  */
 function collapsePieces(hits: readonly SearchHit[]): SearchHit[] {
   const episodes = hits.flatMap((hit) => (hit.kind === "episode" ? [hit] : []));

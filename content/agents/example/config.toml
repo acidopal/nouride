@@ -33,7 +33,7 @@ max_tokens = 8192
 # "telegram:nouva" = ["-1001234567"]
 
 [tools]
-enabled = ["read", "web_search", "web_fetch", "memory_read", "memory_write", "person_record", "person_notes", "send_file"]
+enabled = ["read", "web_search", "web_fetch", "memory", "memory_write", "person_record", "person_notes", "send_file"]
 approval_required = ["exec", "write", "edit"]
 blocked = ["rm", "shutdown", "reboot"]
 

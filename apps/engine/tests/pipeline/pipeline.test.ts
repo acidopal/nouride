@@ -1046,20 +1046,20 @@ describe("tool calls", () => {
   test("runs a tool and feeds the result back for a final answer", async () => {
     const h = await harness({
       turns: [
-        { toolCalls: [{ id: "c1", name: "memory_read", args: {} }] },
-        { text: "Your memory is empty." },
+        { toolCalls: [{ id: "c1", name: "glob", args: { pattern: "*.absent" } }] },
+        { text: "There is no such file." },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["glob"]\n',
     });
 
-    h.gateway.receive(envelope({ text: "what do you remember?" }));
+    h.gateway.receive(envelope({ text: "is there such a file?" }));
     await h.pipeline.idle();
 
-    expect(h.gateway.lastText()).toBe("Your memory is empty.");
+    expect(h.gateway.lastText()).toBe("There is no such file.");
     // Second request must contain the tool result, keyed to the call it answers.
     const toolMessage = h.requests[1]?.messages?.find((m: any) => m.role === "tool");
     expect(toolMessage?.tool_call_id).toBe("c1");
-    expect(toolMessage?.content).toContain("memory is empty");
+    expect(toolMessage?.content).toContain("No files matched `*.absent`");
   });
 
   test("writes memory to the agent's own directory", async () => {
@@ -1129,7 +1129,7 @@ describe("tool calls", () => {
         { toolCalls: [{ id: "c1", name: "search_the_internet", args: {} }] },
         { text: "I don't have that." },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["glob"]\n',
     });
 
     h.gateway.receive(envelope({ text: "search for something" }));
@@ -1137,15 +1137,15 @@ describe("tool calls", () => {
 
     const toolResult = h.requests[1]?.messages?.find((m: any) => m.role === "tool");
     expect(toolResult?.content).toContain('Unknown tool "search_the_internet"');
-    expect(toolResult?.content).toContain("memory_read");
+    expect(toolResult?.content).toContain("Available: glob");
   });
 
   test("stops at the iteration cap and still answers", async () => {
     // A model that keeps asking for tools must not leave the user with silence.
     const h = await harness({
       // A different read each round: the same one answered the same ends the turn on its own (`SameAnswers`).
-      turns: Array.from({ length: 30 }, (_, i) => ({ toolCalls: [{ id: `c${i}`, name: "memory_read", args: { query: `q${i}` } }] })),
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      turns: Array.from({ length: 30 }, (_, i) => ({ toolCalls: [{ id: `c${i}`, name: "read", args: { path: `absent-${i}.md` } }] })),
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n',
       configOverrides: {
         ...PROVIDER_TOML,
         llm: { defaults: { provider: "test", model: "test-model" }, limits: { max_tool_iterations: 2 } },
@@ -1428,7 +1428,7 @@ describe("hooks", () => {
     await h.pipeline.idle();
 
     const names = (h.requests[0]?.tools ?? []).map((t: any) => t.function?.name ?? t.name);
-    expect(names).toEqual(expect.arrayContaining(["memory_read", "memory_write", "memory_search", "memory_analyze"]));
+    expect(names).toEqual(expect.arrayContaining(["memory", "memory_write", "memory_analyze"]));
     expect(names).not.toContain("memory_recent");
   });
 
@@ -5165,7 +5165,7 @@ describe("memory, end to end", () => {
     expect(prompt).toContain("RECALL");
     expect(prompt).toContain("Going on holiday to Bali in December, before the 20th.");
     expect(prompt).toContain("Gading is planning a holiday to Bali");
-    expect(prompt).toContain('"name":"memory_search"');
+    expect(prompt).toContain('"name":"memory"');
     expect(h.gateway.lastText()).toContain("Sebelum tanggal 20.");
   });
 });

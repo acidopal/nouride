@@ -47,8 +47,7 @@ const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "gre
 const LENT = new Set([
   "ask_agent",
   "delegate",
-  "memory_search",
-  "memory_read",
+  "memory",
   "memory_analyze",
   "memory_write",
   "person_notes",

@@ -544,7 +544,7 @@ export class ExternalTurnRunner {
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
-          const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
+          const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
           const owed = first ? this.owed : null;
           const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (owed?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
@@ -673,7 +673,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), notes: lent(req, "notes"), schedule: lent(req, "schedule"), attachments: lent(req, "attachment_read"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search"), folder: lent(req, "folder") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), notes: lent(req, "notes"), schedule: lent(req, "schedule"), attachments: lent(req, "attachment_read"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search"), folder: lent(req, "folder") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });

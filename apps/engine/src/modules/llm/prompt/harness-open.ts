@@ -19,8 +19,8 @@ export function renderOpenHarness(ctx: Pick<PromptContext, "tools">): string {
   const has = (name: string) => ctx.tools.some((tool) => tool.name === name);
   const answersFrom = [
     "- Your own files above, and nothing else you were not shown in this conversation.",
-    ...(has("memory_search")
-      ? ["- The documents opened to everyone, listed under RECALL when there are any: `memory_search` finds a passage in them, by keywords, and `memory_read` opens the document it names. Say which document an answer came from."]
+    ...(has("memory")
+      ? ["- The documents opened to everyone, listed under RECALL when there are any: `memory` finds a passage in them, by keywords (`query`), and opens the document it names (`id`). Say which document an answer came from."]
       : []),
     ...(has("send_file") ? ["- `send_file` with `document`, the id a search gave, sends a file kept in those documents into this chat, as it is."] : []),
     ...(has("attachment_read") ? ["- `attachment_read` reads a file this chat sent you."] : []),

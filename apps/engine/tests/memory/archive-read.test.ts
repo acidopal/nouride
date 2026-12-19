@@ -9,8 +9,7 @@
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, at, household, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -33,12 +32,12 @@ test("a direct chat never cut, forty days old, is found by a word said in its mi
   const hit = found[0]!;
   expect(hit.kind === "episode" && hit.lines).toEqual([{ time: "01:12", speaker: "Gading", text: "the carousel goes out on Friday" }]);
 
-  const said = (await createMemorySearchTool(h.memory).execute({ query: "carousel" }, ctx(ELSEWHERE, "nix"))).content;
-  expect(said).toContain("Talk not filed in a conversation yet, with the lines your words are in: `memory_read` one for the whole of it:");
+  const said = (await createMemoryTool(h.memory).execute({ query: "carousel" }, ctx(ELSEWHERE, "nix"))).content;
+  expect(said).toContain("Talk not filed in a conversation yet, with the lines your words are in: open one by its id for the whole of it:");
   expect(said).toMatch(/^- \[nouva's conversation\] 2026-09-03 01:12 · a direct chat · with gading ⟨live-\d+⟩\n {4}01:12 · Gading: the carousel goes out on Friday$/m);
 
   const id = hit.kind === "episode" ? hit.episode.id : "";
-  const read = (await createMemoryReadTool(h.memory).execute({ conversation: id }, ctx(ELSEWHERE, "nix"))).content;
+  const read = (await createMemoryTool(h.memory).execute({ id }, ctx(ELSEWHERE, "nix"))).content;
   expect(read).toContain("All 2 messages.");
   expect(read).toContain("01:12 · Gading\nRelease test, please ignore after: the build is 0.8.57\nthe carousel goes out on Friday\nthat is all\n\n01:12 · nouva\nNoted: Friday.");
 });
@@ -57,9 +56,9 @@ test("a message of 20,000 characters is read back whole, on one page", async () 
 test("a long conversation is read in pages of whole messages, each naming the next, and together they are all of it", async () => {
   for (let n = 0; n < 30; n += 1) h.dm(GADING_DM, "nouva", `question ${n} ${"q".repeat(1_500)}`, `answer ${n}`, at(9, n));
   await h.memory.cutAll();
-  const tool = createMemoryReadTool(h.memory);
-  const first = (await tool.execute({ conversation: "2026-09-25-0900-nouva" }, ctx(GADING_DM, "nouva"))).content;
-  expect(first).toMatch(/^Messages 1 to \d+ of 60, page 1 of 2\. The next: memory_read with conversation "2026-09-25-0900-nouva" and page 2\.$/m);
+  const tool = createMemoryTool(h.memory);
+  const first = (await tool.execute({ id: "2026-09-25-0900-nouva" }, ctx(GADING_DM, "nouva"))).content;
+  expect(first).toMatch(/^Messages 1 to \d+ of 60, page 1 of 2\. The next: memory with id "2026-09-25-0900-nouva" and page 2\.$/m);
   const pages = await Promise.all([1, 2].map(async (page) => await h.memory.read(speaker(GADING_DM), "2026-09-25-0900-nouva", page)));
   const text = pages.map((one) => ("page" in one ? one.page.text : "")).join("\n\n");
   for (let n = 0; n < 30; n += 1) expect(text.split(`question ${n} `)).toHaveLength(2);

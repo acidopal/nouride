@@ -514,7 +514,7 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     tidyTags: true,
     tidyTagsProposals: "apply",
     // Three summaries is a couple of hundred tokens: enough to know what happened lately, and RECALL already lists the
-    // conversations not filed yet beside them; `memory_search` reaches older ones.
+    // conversations not filed yet beside them; `memory` reaches older ones.
     promptRecent: 3,
     // On: what an agent remembers is what makes it the same agent tomorrow. Off is for a person who would rather it asked.
     recall: true,

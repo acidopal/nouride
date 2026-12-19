@@ -323,7 +323,7 @@ describe("routes", () => {
 });
 
 describe("the CLI inside a chat", () => {
-  test("the operator's views refuse, and point at memory_search", async () => {
+  test("the operator's views refuse, and point at the memory tool", async () => {
     const said: string[] = [];
     const original = console.log;
     console.log = (...parts: unknown[]) => void said.push(parts.join(" "));
@@ -338,7 +338,7 @@ describe("the CLI inside a chat", () => {
       console.log = original;
     }
     expect(called).toBe(false);
-    expect(said.join("\n")).toContain("memory_search");
+    expect(said.join("\n")).toContain("Use the memory tool");
   });
 });
 

@@ -54,7 +54,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
         // about this" about a conversation another agent had.
         ...recall.recent.map((episode) => `- ${episode.day} ${episode.time}${episode.theirs ? ` · with ${episode.agents.join(", ")}` : ""} · ${episode.summary} ⟨${episode.id}⟩`),
         // The id is shown so it is never built: an invented one reads like a real one.
-        "`memory_read` the id in ⟨⟩ to open one in full, and `memory_search` reaches older ones. Never construct an id.",
+        "`memory` with the id in ⟨⟩ opens one in full, and with `query` it reaches older ones. Never construct an id.",
       ].join("\n"),
     );
   }
@@ -62,7 +62,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
     parts.push(
       [
         // "The first thing said in each" was not enough: an agent answered "your earlier question" from that one line.
-        "Conversations since the last nightly pass, not summarized yet. You have read only the first line of each, not what was said after it, or what you answered. Open one with `memory_read` before you rely on it, or say that you have not read it:",
+        "Conversations since the last nightly pass, not summarized yet. You have read only the first line of each, not what was said after it, or what you answered. Open one with `memory` (its `id`) before you rely on it, or say that you have not read it:",
         ...recall.waiting.map((episode) => `- ${episode.day} ${episode.time}${episode.theirs ? ` · with ${episode.agents.join(", ")}` : ""} · "${episode.preview}" ⟨${episode.id}⟩`),
       ].join("\n"),
     );
@@ -71,7 +71,7 @@ export function renderRecall(ctx: Pick<PromptContext, "recall">): string | undef
     parts.push(
       [
         // Names only, so the prompt costs a line, not the documents: what is in them is searched for.
-        "Documents kept for reference that you may search here with `memory_search`, by collection. Look in them when a question is about what they cover, and say which document and section an answer came from:",
+        "Documents kept for reference that you may search here with `memory`, by collection. Look in them when a question is about what they cover, and say which document and section an answer came from:",
         ...recall.knowledge.map((collection) => `- ${collection.name}${collection.about?.length ? ` (about ${collection.about.join(", ")})` : ""}${collection.description ? `: ${collection.description}` : ""}`),
       ].join("\n"),
     );

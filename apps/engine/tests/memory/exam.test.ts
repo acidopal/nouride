@@ -1,5 +1,5 @@
 /**
- * Memory's exam: what `memory_search` finds in a vault made for it (`exam-vault.ts`), with no model asked.
+ * Memory's exam: what a `memory` search finds in a vault made for it (`exam-vault.ts`), with no model asked.
  *
  * Fifty questions, each with the words its answer holds, asked as the person and in the chat an install would be
  * asked in. Thirty-five have an answer to find: a conversation, a fact about a person, or a section of a document;

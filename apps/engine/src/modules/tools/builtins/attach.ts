@@ -541,7 +541,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
             description: "Several files of your workspace, sent together in this order: one album where the chat has albums. Instead of `path`.",
           },
           ...(options.documentFile
-            ? { document: { type: "string", description: "A file kept in the knowledge base, sent as it is: the id `memory_search` gave it, in ⟨⟩. Instead of `path`." } }
+            ? { document: { type: "string", description: "A file kept in the knowledge base, sent as it is: the id a `memory` search gave it, in ⟨⟩. Instead of `path`." } }
             : {}),
           caption: {
             type: "string",

@@ -171,7 +171,7 @@ describe("a turn of an external agent", () => {
     const { runner, req, asks } = setup({ mode: "byid", permissions: "all" });
     await runner.run(req("search your memory"));
     expect(asks).toHaveLength(1);
-    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory_search" });
+    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory" });
   });
 
   test("a helper's turn runs in a session of its own beside the chat's, let go when it ends; the chat's is kept", async () => {
@@ -581,7 +581,7 @@ describe("a turn of an external agent", () => {
     expect(first.text).toContain("You are talking to Gading. Owns this install.");
     expect(first.text).toContain("What you know about Gading:\nWork:\n- 2026-10-27 · Builds Nouride.");
     expect(first.text).toEndWith(`[telegram · DM] Gading: hi\n\n${CLOCK}`);
-    // The conversations of the last days change with every one the household has; `memory_search` reaches them.
+    // The conversations of the last days change with every one the household has; `memory` reaches them.
     expect(first.text).not.toContain("Talked about the Box.");
 
     const second = await runner.run(as("again", "Builds Nouride."));
@@ -636,17 +636,17 @@ describe("a turn of an external agent", () => {
     );
   });
 
-  test("its instructions say where what was said before is found, today's talk in other chats with it, where memory_search is lent", async () => {
+  test("its instructions say where what was said before is found, today's talk in other chats with it, where memory is lent", async () => {
     // The search was lent and worked, and an agent on a coding CLI did not use it once in 822 turns: its file said how
     // to write memory and nothing of reading it. A CLI's prompt never holds what other chats said today, so this is its way to it.
-    const search = { definitions: [{ name: "memory_search", description: "", parameters: {} }], get: () => undefined };
+    const search = { definitions: [{ name: "memory", description: "", parameters: {} }], get: () => undefined };
     const { runner, req, folder } = setup();
     await runner.run(req("one"));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("memory_search");
+    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("memory");
     await runner.run(req("two", { toolset: search } as unknown as Partial<TurnRequest>));
     const written = readFileSync(join(folder, "AGENTS.md"), "utf8");
-    expect(written).toContain("What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that).");
-    expect(written).toContain("`memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.");
+    expect(written).toContain("What was said before is found with `memory`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty `query` lists that).");
+    expect(written).toContain("With `id` it opens one. Search before you say you do not recall: in English keywords first, then in the words as they were said.");
     // The line on its own memory is the write tool's, and is not said for the search alone.
     expect(written).not.toContain("may keep a memory of its own");
   });

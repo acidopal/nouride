@@ -1,5 +1,5 @@
 /**
- * A knowledge document cut into sections, the unit search finds and `memory_read` opens (0.8.20).
+ * A knowledge document cut into sections, the unit search finds and `memory` opens (0.8.20).
  *
  * Cut at headings, and again at paragraph breaks past `SECTION_MAX` characters, so a section is about one thing and
  * small enough to rank. Each carries its trail: the document's title and the headings above it, which go into the index

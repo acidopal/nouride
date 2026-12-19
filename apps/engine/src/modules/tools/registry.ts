@@ -56,13 +56,12 @@ import { createUpdateTool, type UpdateToolOptions } from "@/modules/tools/builti
 import { createPersonNotesTool, createPersonRecordTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
-  createMemoryReadTool,
   createMemoryWriteTool,
   speakerOf,
   type MemoryToolsDeps,
 } from "@/modules/tools/builtins/memory.ts";
 import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { createSkillCreateTool, createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
 import { createSkillImproveTool } from "@/modules/tools/builtins/skill-improve.ts";
@@ -161,13 +160,13 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    */
   attachmentRead?: AttachmentReadOptions;
   /**
-   * What is remembered about people and conversations: `memory_search`, `memory_analyze`, and the
-   * conversation and person halves of `memory_read` / `memory_write`. Absent in a harness without
-   * memory, and then those two reach the agent's own `MEMORY.md` only.
+   * What is remembered about people and conversations: `memory`, `memory_analyze`, and the person and
+   * knowledge halves of `memory_write`. Absent in a harness without memory, and then `memory_write`
+   * reaches the agent's own `MEMORY.md` only.
    */
   memory?: MemoryToolsDeps;
   /**
-   * The turn log, so `memory_read` can read back what compaction archived. Absent means that half of the
+   * The turn log, so `memory` can read back what compaction archived. Absent means that part of the
    * tool is not offered.
    */
   earlierTurns?: EarlierTurns;
@@ -239,7 +238,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       ...(options.heldSecrets ? { heldSecrets: options.heldSecrets } : {}),
       known: (ctx) => ({ ...options.ownSecrets?.(), ...options.childEnv?.(ctx.agentId) }),
     }),
-    createMemoryReadTool(options.memory, options.earlierTurns),
     createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling),
     createWebFetchTool({
       ...options.web,
@@ -254,7 +252,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // stop searching, it writes a scraper and runs it through `exec`.
   else log.info("web_search not offered", { reason: "the configured backend is unusable" });
 
-  if (options.memory) tools.push(createMemorySearchTool(options.memory), createMemoryAnalyzeTool(options.memory));
+  if (options.memory) tools.push(createMemoryTool(options.memory, options.earlierTurns), createMemoryAnalyzeTool(options.memory));
   if (options.notes) tools.push(createNotesTool(options.notes));
   // A file kept in the knowledge base is sent by the id search gave it, where there is one: memory says which collections
   // the chat it is asked from may be answered from, so the tool never reads the knowledge folder by a path.

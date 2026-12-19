@@ -235,7 +235,7 @@ describe("ToolMemory", () => {
     // The warmup. Without it the first turn after every restart looks like a first integration and
     // the trigger fires on `read` — the exact reason this lives in the database.
     expect(memory.observe("nouva", ["read", "write", "exec"], 5)).toEqual([]);
-    expect(memory.observe("nouva", ["web_search", "memory_read"], 5)).toEqual([]);
+    expect(memory.observe("nouva", ["web_search", "memory"], 5)).toEqual([]);
     // Six distinct tools on record now, so the seventh is genuinely new.
     expect(memory.observe("nouva", ["home_assistant_call"], 5)).toEqual(["home_assistant_call"]);
     // And only once.

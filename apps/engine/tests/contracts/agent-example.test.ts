@@ -111,6 +111,8 @@ describe("content/agents/example", () => {
         // Same reason as `sendFile`: `person_record` is registered only where there is a config file
         // to write people into, so leaving it out would report the template as naming a dead tool.
         people: { config: DEFAULT_CONFIG, configPath: "/tmp/nouride-test-config.toml" },
+        // And `memory` only where the daemon keeps memory, which every running one does.
+        memory: {} as never,
       }).keys(),
     );
 

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { buildPassPrompt } from "@/modules/memory/pass-prompt.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -79,11 +79,11 @@ describe("every writer records what it changed", () => {
 
 describe("found again, in the language it is kept in", () => {
   test("the agent is told to search in English keywords, and to retry before saying it does not recall", () => {
-    const memory = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory_search" }] }, toolNames: [], gated: [], free: [] } as never).join("\n");
+    const memory = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: [], gated: [], free: [] } as never).join("\n");
     expect(memory).toContain("Memory is written in English");
     expect(memory).toContain('asked "what laptop do I have?", search `laptop`');
     expect(memory).toContain("try a synonym or a broader word");
-    const search = createMemorySearchTool(h.memory).definition;
+    const search = createMemoryTool(h.memory).definition;
     expect(search.description).toContain("query in English keywords");
     expect(JSON.stringify(search.parameters)).toContain("English keywords for what to find");
   });
@@ -103,7 +103,7 @@ describe("found again, in the language it is kept in", () => {
   test("a plural in the query finds the singular kept, as the singular already found the plural", async () => {
     await createMemoryWriteTool(h.memory).execute({ about: "person", section: "Hardware", content: "Owns a ThinkPad laptop and a spare battery." }, toolCtx());
     for (const query of ["laptops", "batteries", "laptop"]) {
-      expect((await createMemorySearchTool(h.memory).execute({ query }, toolCtx())).content).toContain("Owns a ThinkPad laptop and a spare battery.");
+      expect((await createMemoryTool(h.memory).execute({ query }, toolCtx())).content).toContain("Owns a ThinkPad laptop and a spare battery.");
     }
   });
 
@@ -111,7 +111,7 @@ describe("found again, in the language it is kept in", () => {
     h.dm(GADING_DM, "nouva", "Laptopku MacBook Air M1", "Oke.", at(9));
     h.clock.now = at(9, 30);
     await h.memory.pass(scripted([{ when: "Laptopku", answer: { summary: "Gading's laptop.", facts: [{ person: "gading", op: "add", section: "Hardware", text: "Owns a MacBook Air M1 laptop." }] } }]).ask);
-    const found = await createMemorySearchTool(h.memory).execute({ query: "laptop" }, toolCtx());
+    const found = await createMemoryTool(h.memory).execute({ query: "laptop" }, toolCtx());
     expect(found.content).toContain("Owns a MacBook Air M1 laptop.");
   });
 });

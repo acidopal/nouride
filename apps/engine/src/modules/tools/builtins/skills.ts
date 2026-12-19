@@ -93,7 +93,7 @@ export function createSkillCreateTool(options: SkillToolOptions): Tool {
           needs_tools: {
             type: "string",
             description:
-              "Nouride tools the procedure calls, comma-separated: `exec` if it runs any shell command, plus every other Nouride tool it calls by name (e.g. read, write, edit, send_file, web_search, web_fetch, delegate, session, nouride, memory_search). A different question from `requires` (that is about the machine, this is about what an agent is allowed to do), and an agent without the tool fails partway through.",
+              "Nouride tools the procedure calls, comma-separated: `exec` if it runs any shell command, plus every other Nouride tool it calls by name (e.g. read, write, edit, send_file, web_search, web_fetch, delegate, session, nouride, memory). A different question from `requires` (that is about the machine, this is about what an agent is allowed to do), and an agent without the tool fails partway through.",
           },
           files: {
             type: "array",

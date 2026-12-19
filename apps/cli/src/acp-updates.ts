@@ -26,7 +26,7 @@ const KINDS: Readonly<Record<string, ToolKind>> = {
   glob: "search",
   grep: "search",
   web_search: "search",
-  memory_search: "search",
+  memory: "search",
   write: "edit",
   edit: "edit",
   exec: "execute",

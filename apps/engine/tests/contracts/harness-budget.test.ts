@@ -108,9 +108,11 @@ const HARNESS_COMPACT = 7_770;
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
  * an automation, never a mission (17,431). 17,470 with `exec`'s `timeout_ms` saying that more than its most is a
- * background job (17,465).
+ * background job (17,465). 17,580 with the search and the read of memory one tool, `memory` (17,577, 112 more): this
+ * profile sent the search whole and kept the read behind the entry, and one tool carries the read's `id`, `page` and
+ * `related` with it, so a conversation found is opened without a round trip through the entry.
  */
-const SENT_COMPACT = 17_470;
+const SENT_COMPACT = 17_580;
 /**
  * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
  * own line of when to open it now, where it has one, and the description is read with the file (what the list carries
@@ -217,7 +219,7 @@ describe("what rides on every request", () => {
     const { request, harness } = await firstRequest(32_000);
     // The same agent: every tool it holds is there, the ones it works with at each step whole and the rest named by one entry.
     const names = request.tools.map((tool) => tool.function.name);
-    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "skill", "use_tool"]));
+    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory", "skill", "use_tool"]));
     expect(names).toHaveLength(11);
     expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["mission", "work", "ask_choice", "persona", "schedule", "delegate", "memory_write"]));
     for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);

@@ -14,7 +14,7 @@
  * 3. **Summarize everything older that is not summarized yet, into a new part.** The summarizer reads
  *    all of it — split into chunks if it is too large for one call, never cut.
  * 4. **Archive the oldest parts** once all of them together pass their budget: each becomes one index
- *    line with the range `memory_read` reads the exact exchanges back from.
+ *    line with the range `memory` reads the exact exchanges back from.
  *
  * ## Never summarized twice
  *
@@ -464,7 +464,7 @@ function renderHead(parts: Part[], archived: Archived[], timezone: string | unde
     lines.push(
       "",
       ARCHIVE_HEADING,
-      "Older parts, no longer summarized here. The exact exchanges are kept: call `memory_read` with " +
+      "Older parts, no longer summarized here. The exact exchanges are kept: call `memory` with " +
         "`earlier` set to a range below to read them back (add `query` to narrow it).",
       ...archived.map((a) => `- Part ${a.n} · ${a.label} · earlier="${a.from}-${a.to}"`),
     );

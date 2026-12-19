@@ -63,7 +63,7 @@ export { SHARED, vaultAt } from "./vault.ts";
 export { messageSource, sentSource, turnSource } from "./archive.ts";
 export { checkVaultFormat, readVaultFormat, VaultFormatError } from "./format.ts";
 export { backupKnowledge, backupVault, newestKnowledgeBackupAt, vaultBackupDir } from "./backup.ts";
-export { KnowledgeStore } from "./knowledge/knowledge.store.ts";
+export { isDocumentId, KnowledgeStore } from "./knowledge/knowledge.store.ts";
 
 /** The knowledge base's folder: `.nouride/knowledge/`, beside the install's data. */
 export function knowledgeDirOf(dataDir: string): string {

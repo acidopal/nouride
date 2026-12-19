@@ -44,7 +44,7 @@ const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analy
  * up. About 12,000 characters of schema together, where every built-in tool is about 37,000 as sent. A tool that is
  * not here still works there: it is opened once through `use_tool`, a round trip, and called.
  */
-const CORE: readonly string[] = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search"];
+const CORE: readonly string[] = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory"];
 
 /**
  * The tools lent by name to a coding CLI that sends every lent schema with each of its requests (`"lent"`). By what a
@@ -52,7 +52,7 @@ const CORE: readonly string[] = ["read", "write", "edit", "glob", "grep", "exec"
  * tool is behind `use_tool` there, Nouride's own shell, files and web among them, which a CLI has of its own and
  * reaches for a credential or a job that outlives its turn.
  */
-const LENT_CORE: readonly string[] = ["memory_write", "plan", "nouride", "mission", "notes", "work", "memory_search", "send_file", "ask_agent", "memory_read"];
+const LENT_CORE: readonly string[] = ["memory_write", "plan", "nouride", "mission", "notes", "work", "memory", "send_file", "ask_agent"];
 
 /**
  * How a toolset is sent: as it is to any agent (`false`), on a small window (`true`, the compact profile), or as a

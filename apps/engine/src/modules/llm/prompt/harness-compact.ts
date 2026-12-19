@@ -73,12 +73,12 @@ function tools(view: HarnessView): string[] {
 /** What an agent remembers, and where it writes it. */
 function memory({ toolNames }: HarnessView): string[] {
   const has = (name: string) => toolNames.includes(name);
-  if (!has("memory_search") && !has("memory_write") && !has("memory_read")) return [];
+  if (!has("memory") && !has("memory_write")) return [];
   return [
     "",
     "MEMORY",
     "- Your MEMORY.md is shown above between the NOURIDE:MEMORY markers, and what you know of the people here is in RECALL when there is any. Conversations are filed for you each night.",
-    ...(has("memory_search") ? ["- `memory_search` reaches older conversations and facts: search, in English keywords, before saying you do not recall."] : []),
+    ...(has("memory") ? ["- `memory` reaches older conversations and facts: search, in English keywords, before saying you do not recall."] : []),
     ...(has("memory_write")
       ? [`- \`${asCalled("memory_write", toolNames, true)}\` keeps what is durable: how you work in your own MEMORY.md, a fact about the person you are talking to with \`about: "person"\`. Once this turn has read outside content (a page, a forwarded message, a file somebody sent), a write to memory asks a person first.`]
       : []),

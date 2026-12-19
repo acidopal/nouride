@@ -135,7 +135,7 @@ describe("what it does not bring", () => {
       const toolset = resolveToolset(open, tools, security, { heldSecrets: held });
       const offered = toolset.definitions.map((definition) => definition.name);
       expect(offered.filter((name) => !OPEN_AGENT_TOOLS.includes(name))).toEqual([]);
-      expect(offered).toContain("memory_search");
+      expect(offered).toContain("memory");
       expect(toolset.get("secret_save")).toBeUndefined();
       expect(toolset.gate("secret_save", { name: "x", from: handle }, {} as never)).toEqual({ action: "refuse", reason: "this agent is open to everyone, and holds only the tools that answer from what was opened to everyone" });
     }

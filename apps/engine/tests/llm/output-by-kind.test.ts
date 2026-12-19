@@ -11,7 +11,7 @@ import { readTextFileIfExists, removePath } from "@nouride/runtime";
 import { compactByKind, compactResult } from "@/modules/llm/output-by-kind.ts";
 import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { createReadTool, writeTool } from "@/modules/tools/builtins/files.ts";
-import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 
 const ESC = String.fromCharCode(27);
 
@@ -68,7 +68,7 @@ describe("what stays as it is", () => {
 
 test("the tools that hand back a file's lines keep them exactly; one that writes is not among them", () => {
   expect(createReadTool().verbatim).toBe(true);
-  expect(createMemoryReadTool().verbatim).toBe(true);
+  expect(createMemoryTool({} as never).verbatim).toBe(true);
   expect(writeTool.verbatim).toBeUndefined();
 });
 

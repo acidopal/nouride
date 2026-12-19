@@ -126,7 +126,7 @@ export function earlierTalk(history: readonly ChatMessage[], hasSearch: boolean,
     used += turns[at]!.length;
   }
   const left = turns.length - picked.length;
-  const cut = left === 0 ? "" : ` The ${left === 1 ? "turn before these is" : `${left} turns before these are`} not shown${hasSearch ? ": `memory_search` finds what was said in them" : ""}.`;
+  const cut = left === 0 ? "" : ` The ${left === 1 ? "turn before these is" : `${left} turns before these are`} not shown${hasSearch ? ": `memory` finds what was said in them" : ""}.`;
   const opens = `[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.${cut}]`;
   return { text: `${[opens, ...picked, ...(work ? [onDisk(work)] : []), "[End of what was said before. The message to answer now follows.]"].join("\n\n")}\n\n`, shown: picked.length, of: turns.length, ...(work ? { wrote: Math.min(work.wrote.length, WROTE_SHOWN) } : {}) };
 }

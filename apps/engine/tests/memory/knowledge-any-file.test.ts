@@ -13,8 +13,8 @@ import { join } from "node:path";
 import type { Attachment } from "@nouride/shared";
 import { foundBy } from "@/modules/memory/knowledge/sync.ts";
 import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
-import { createMemoryReadTool, createMemoryWriteTool, speakerOf } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryWriteTool, speakerOf } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { FAMILY, GADING_DM, household, SAM_DM, speaker, type Household } from "./fixture.ts";
@@ -82,10 +82,10 @@ describe("a picture kept from a chat", () => {
   test("opened by its id, it reads as its title and its line, never as words it does not have", async () => {
     const { h, keep, ctx } = await home();
     await keep({ collection: "Car", title: TITLE, file: "brv-qr.jpg", content: LINE });
-    const read = await createMemoryReadTool(h.memory).execute({ document: ITEM }, ctx(GADING_DM));
+    const read = await createMemoryTool(h.memory).execute({ id: ITEM }, ctx(GADING_DM));
     expect(read.isError).toBe(false);
     expect(String(read.content)).toContain(`${TITLE}\n\n${LINE}`);
-    const hits = await createMemorySearchTool(h.memory).execute({ query: "fuel code" }, ctx(GADING_DM));
+    const hits = await createMemoryTool(h.memory).execute({ query: "fuel code" }, ctx(GADING_DM));
     expect(String(hits.content)).toContain(`⟨${ITEM}⟩`);
   });
 });
@@ -145,7 +145,7 @@ describe("a link", () => {
     const [item] = await found(GADING_DM, "renewed");
     expect(item).toBe("knowledge:car/MyPertamina sign-up page.md#0");
     expect(readFileSync(join(h.knowledgeRoot, "car", "MyPertamina sign-up page.md"), "utf8")).toContain("source: https://subsiditepat.mypertamina.id/");
-    expect((await createMemoryReadTool(h.memory).execute({ document: item }, ctx(GADING_DM))).isError).toBe(false);
+    expect((await createMemoryTool(h.memory).execute({ id: item }, ctx(GADING_DM))).isError).toBe(false);
   });
 });
 

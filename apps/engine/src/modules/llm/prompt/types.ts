@@ -374,7 +374,7 @@ export interface Section {
  * Dynamic context is regenerated every turn, memory is on disk and can be re-read with a
  * tool, and skills are discoverable. Identity, the user, and the other agents are not
  * recoverable from anywhere else, so they stay. Recall goes before the pack's memory: every
- * part of it is one `memory_read` or `memory_search` away.
+ * part of it is one `memory` call away.
  *
  * `skills:short` is a step, not a section: the skills list kept, each skill cut to its first sentence. 0.8.12 shipped
  * sixteen built-in skills whose descriptions are written to be picked by, and on a model whose window is not known —

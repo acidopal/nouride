@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { agentsWithMemoryButNoPeople, agentsWithMemoryButNoSearch, agentsWithPeopleButNoNotes, agentsWithShellButNoCli } from "@/boot/preflight.ts";
+import { agentsWithMemoryButNoPeople, agentsWithPeopleButNoNotes, agentsWithShellButNoCli } from "@/boot/preflight.ts";
 
 const agent = (id: string, enabled: string[]) => ({ config: { id, tools: { enabled } } });
 
@@ -99,20 +99,6 @@ describe("memory without a way to record a person", () => {
       agent("reader", ["read"]),
     ]);
     expect(found).toEqual(["nouva", "nero"]);
-  });
-});
-
-describe("memory without memory_search", () => {
-  test("a pack that reads memory but cannot search it, once memory is on, is named", () => {
-    expect(agentsWithMemoryButNoSearch([agent("nouva", ["memory_read", "memory_recent"])], true)).toEqual(["nouva"]);
-    // `memory_recent` alone is a tool that no longer exists: nothing to warn about reading.
-    expect(agentsWithMemoryButNoSearch([agent("nero", ["memory_recent"])], true)).toEqual([]);
-  });
-
-  test("silent with it, without either memory tool, or before memory is set up", () => {
-    expect(agentsWithMemoryButNoSearch([agent("nouva", ["memory_read", "memory_search"])], true)).toEqual([]);
-    expect(agentsWithMemoryButNoSearch([agent("reader", ["read"])], true)).toEqual([]);
-    expect(agentsWithMemoryButNoSearch([agent("nouva", ["memory_read"])], false)).toEqual([]);
   });
 });
 

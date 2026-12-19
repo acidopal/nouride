@@ -220,7 +220,7 @@ describe("which of a CLI's steps are a read of the web", () => {
   test("a tool of Nouride's the CLI was lent marks nothing here, though its CLI calls it a fetch: its own result says what it carried", async () => {
     // As each CLI names a lent tool: by its name, in its title alone, or by its server and tool in the call's input.
     expect(await askedAfter(call("fetch", { name: "mcp__nouride__web_fetch", title: "nouride: web_fetch" }))).toEqual([]);
-    expect(await askedAfter(call("fetch", { title: "nouride__memory_read" }))).toEqual([]);
+    expect(await askedAfter(call("fetch", { title: "nouride__memory" }))).toEqual([]);
     expect(await askedAfter(call("fetch", { title: "nouride: attachment_read", rawInput: { server: "nouride", tool: "attachment_read", arguments: {} } }))).toEqual([]);
   });
 

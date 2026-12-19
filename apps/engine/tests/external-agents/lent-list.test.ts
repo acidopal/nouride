@@ -12,7 +12,7 @@ import { fakeAgent } from "../helpers.ts";
 
 describe("what a coding CLI is lent", () => {
   test("its own missions, work, memory and its effort", () => {
-    for (const name of ["mission", "work", "memory_search", "ask_agent", "agent_configure"]) expect(lends(name)).toBe(true);
+    for (const name of ["mission", "work", "memory", "ask_agent", "agent_configure"]) expect(lends(name)).toBe(true);
   });
 
   test("Nouride's own files, shell and web too, beside the ones it has itself", () => {

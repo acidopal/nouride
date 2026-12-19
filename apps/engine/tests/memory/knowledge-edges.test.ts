@@ -1,6 +1,6 @@
 /**
  * The memory graph's conversation→document and document→tag edges (0.8.23), left out of 0.8.20:
- * the documents a conversation opened with `memory_read`, read from the audit log and kept on its episode when it is
+ * the documents a conversation opened with `memory`, read from the audit log and kept on its episode when it is
  * filed; a text document's frontmatter `tags:`, kept when it is read. Both drawn in the knowledge layer, a tag both a
  * conversation and a document have being one dot.
  */
@@ -47,24 +47,29 @@ describe("a document's tags", () => {
 });
 
 describe("the documents a conversation opened", () => {
-  test("from the audit log: each memory_read of a document that answered, in this chat and window, oldest first", async () => {
+  test("from the audit log: each `memory` call that opened a document and answered, in this chat and window, oldest first", async () => {
     const db = openDatabase(":memory:");
     await migrate(db);
     const audit = new AuditLog(db, () => 1);
     const read = (timestamp: number, args: Record<string, unknown>, options: { error?: boolean; chatId?: string; tool?: string } = {}) =>
       db
         .prepare("INSERT INTO audit_log (id, timestamp, agent_id, actor, action, details, gateway, chat_id) VALUES (?, ?, 'nouva', 'u', 'tool_exec', ?, 'telegram:main', ?)")
-        .run(`a${timestamp}`, timestamp, JSON.stringify({ tool: options.tool ?? "memory_read", args, error: options.error ?? false, ms: 5 }), options.chatId ?? "814");
-    read(100, { document: "knowledge:legal/NIB.pdf#0" });
-    read(110, { document: "knowledge:homelab/runbook.md#all" });
-    read(120, { document: "knowledge:legal/gone.pdf#0" }, { error: true });
+        .run(`a${timestamp}`, timestamp, JSON.stringify({ tool: options.tool ?? "memory", args, error: options.error ?? false, ms: 5 }), options.chatId ?? "814");
+    read(100, { id: "knowledge:legal/NIB.pdf#0" });
+    read(110, { id: "knowledge:homelab/runbook.md#all" });
+    read(120, { id: "knowledge:legal/gone.pdf#0" }, { error: true });
     read(130, { id: "2026-11-08-0001-x" });
-    read(140, { document: "knowledge:legal/NIB.pdf#2" }, { tool: "memory_search" });
-    read(150, { document: "knowledge:legal/SKT.pdf#0" }, { chatId: "999" });
-    read(300, { document: "knowledge:legal/late.pdf#0" });
+    // A file sent by its id, and a search that named one, opened nothing.
+    read(140, { document: "knowledge:legal/NIB.pdf#2" }, { tool: "send_file" });
+    read(145, { query: "knowledge:legal/NIB.pdf#2" });
+    read(150, { id: "knowledge:legal/SKT.pdf#0" }, { chatId: "999" });
+    // A row written while the read was a tool of its own, in a chat not filed yet.
+    read(160, { document: "knowledge:legal/akta.pdf#1" }, { tool: "memory_read" });
+    read(300, { id: "knowledge:legal/late.pdf#0" });
     expect(audit.documentsOpened("telegram:main", "814", 50, 200)).toEqual([
       { at: 100, document: "legal/NIB.pdf" },
       { at: 110, document: "homelab/runbook.md" },
+      { at: 160, document: "legal/akta.pdf" },
     ]);
     db.close();
   });

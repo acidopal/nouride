@@ -21,7 +21,7 @@ import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts"
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { clockDeps } from "./fixtures/clock.ts";
 
-const HELD = ["ask_agent", "exec", "memory_search", "memory_write", "mission", "notes", "plan", "read", "schedule", "send_message", "session", "skill_create", "skill_toggle", "update"];
+const HELD = ["ask_agent", "exec", "memory", "memory_write", "mission", "notes", "plan", "read", "schedule", "send_message", "session", "skill_create", "skill_toggle", "update"];
 
 function lentTo(folded: boolean) {
   const ran: { name: string; args: Record<string, unknown> }[] = [];
@@ -55,7 +55,7 @@ describe("a coding CLI that sends every lent schema with each request", () => {
   test("is listed the tools a coding CLI calls most by name, and one entry for every other it is lent", () => {
     const { lent, session } = lentTo(true);
     const listed = lent.listed(session);
-    expect(names(listed)).toEqual(["ask_agent", "memory_search", "memory_write", "mission", "notes", "plan", "skill", "use_tool"]);
+    expect(names(listed)).toEqual(["ask_agent", "memory", "memory_write", "mission", "notes", "plan", "skill", "use_tool"]);
     const entry = listed.find((definition) => definition.name === "use_tool")!;
     // Nouride's own shell and files among them, which a CLI has of its own; and never a tool that is not lent.
     expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "exec", "read", "send_message", "session"]);

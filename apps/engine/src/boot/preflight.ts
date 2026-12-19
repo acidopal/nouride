@@ -112,7 +112,6 @@ export function runPreflightChecks(deps: {
   warnAboutMissingCredentials(registry, providers, config, advise);
   warnAboutShellWithoutCli(registry, advise);
   warnAboutMemoryWithoutPeople(registry, advise);
-  warnAboutMemoryWithoutSearch(registry, config, advise);
   warnAboutPeopleWithoutNotes(registry, advise);
   warnAboutSshAgentSocket(registry, process.env.SSH_AUTH_SOCK, advise);
   warnAboutDisabledApprovals(registry, config, advise);
@@ -268,37 +267,6 @@ function warnAboutMemoryWithoutPeople(registry: AgentRegistry, advise: Advise): 
       { agent_id: agentId },
     );
   }
-}
-
-/**
- * An agent that reads memory the old way but cannot search what is learned now.
- *
- * The same pair shape as the two above, found on the first box upgraded to 0.6: every pack there
- * enumerated its tools, none named `memory_search` (it did not exist when they were written), so with
- * memory on, an agent asked "what did we say about X" had no way into it — and reached for whatever
- * else it had. Only while memory is set up (an owner named): before that there is nothing to search.
- */
-export function agentsWithMemoryButNoSearch(
-  agents: { config: { id: string; tools: { enabled: string[] } } }[],
-  memoryOn: boolean,
-): string[] {
-  if (!memoryOn) return [];
-  return agents
-    .filter(({ config }) => {
-      const tools = config.tools.enabled;
-      return tools.includes("memory_read") && !tools.includes("memory_search");
-    })
-    .map(({ config }) => config.id);
-}
-
-function warnAboutMemoryWithoutSearch(registry: AgentRegistry, config: GlobalConfig, advise: Advise): void {
-  const agents = agentsWithMemoryButNoSearch(registry.active(), config.memory.pass);
-  if (agents.length === 0) return;
-  advise(
-    'memory is on, but these agents cannot search it: their packs list tools and "memory_search" is ' +
-      "not among them. Add it to [tools] enabled.",
-    { agents },
-  );
 }
 
 /**

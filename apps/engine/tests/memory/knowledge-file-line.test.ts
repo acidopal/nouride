@@ -130,10 +130,10 @@ describe("what a kept file is, written by an agent", () => {
   test("the tool tells a model how: the kept file's id, with what it is as `content`", async () => {
     const { tool } = await home();
     expect(tool.definition.description).toContain(
-      "any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. For such a file already kept, `document` (its id from `memory_search`) with `content` writes or corrects what it is.",
+      "any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. For such a file already kept, `document` (its id from `memory`) with `content` writes or corrects what it is.",
     );
     const properties = (tool.definition.parameters as { properties: Record<string, { description: string }> }).properties;
-    expect(properties.document?.description).toBe("For about=knowledge: a file already kept, by its id from `memory_search`.");
+    expect(properties.document?.description).toBe("For about=knowledge: a file already kept, by its id from `memory`.");
   });
 });
 

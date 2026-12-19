@@ -99,7 +99,7 @@ describe("keeping a document from a chat", () => {
     const { h } = await home();
     const tool = createMemoryWriteTool(h.memory);
     expect(tool.definition.description).toContain(
-      "A PDF, Word, Excel or PowerPoint file is read for its text, so give the file itself, not text taken out of it. A picture, a video, a scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. For such a file already kept, `document` (its id from `memory_search`) with `content` writes or corrects what it is. A link is kept as `content` saying what it is and `source`.",
+      "A PDF, Word, Excel or PowerPoint file is read for its text, so give the file itself, not text taken out of it. A picture, a video, a scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. For such a file already kept, `document` (its id from `memory`) with `content` writes or corrects what it is. A link is kept as `content` saying what it is and `source`.",
     );
     expect(JSON.stringify(tool.definition.parameters)).not.toContain("as it is");
   });
@@ -243,7 +243,7 @@ describe("keeping a document from a chat", () => {
   });
 
   test("agents are told where a document goes, and to ask once when it is not clear", () => {
-    const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory_search" }] }, toolNames: [], gated: [], free: [] } as never);
+    const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: [], gated: [], free: [] } as never);
     expect(lines).toContain(
       '- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: "knowledge"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: "person"`), and MEMORY.md is read on everyone\'s turn. When it is not clear that something is to be kept as a document, ask once.',
     );

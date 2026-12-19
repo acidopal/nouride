@@ -76,9 +76,9 @@ export function buildTools(deps: {
   grants: GrantsPort;
   toolGrants: ToolGrantsPort;
   jobs: JobsPort;
-  /** What is remembered — `memory_search`, `memory_analyze`, and the conversation and person halves of the memory tools. */
+  /** What is remembered — `memory`, `memory_analyze`, and the person and knowledge halves of `memory_write`. */
   memory: Memory;
-  /** The turn log — what `memory_read` reads an archived part of a conversation back from. */
+  /** The turn log — what `memory` reads an archived part of a conversation back from. */
   turns: Pick<TurnStore, "exchangesBetween">;
   audit: AuditPort;
   /**

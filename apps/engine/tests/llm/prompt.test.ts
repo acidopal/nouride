@@ -699,14 +699,14 @@ describe("the prompt tells the agent where its files are", () => {
 describe("what the agent is told about its own memory", () => {
   /**
    * The whole of `MEMORY.md` is rendered into the prompt. Nothing said so, so an agent wanting to be
-   * sure called `memory_read` and spent a round trip — re-sending the entire conversation — to receive
+   * sure read it again and spent a round trip — re-sending the entire conversation — to receive
    * text it already held.
    */
   test("it is told the memory is already in the prompt, and when the tool is still worth calling", () => {
     const prompt = buildSystemPrompt(
       context({
         tools: [
-          { name: "memory_read", description: "r", parameters: {} },
+          { name: "memory", description: "r", parameters: {} },
           { name: "memory_write", description: "w", parameters: {} },
         ],
       }),
@@ -1497,10 +1497,10 @@ describe("the person's notes", () => {
   });
 
   test("leave memory what changes over time", () => {
-    const tools = [tool("person_notes"), tool("memory_write"), tool("memory_search")];
+    const tools = [tool("person_notes"), tool("memory_write"), tool("memory")];
     expect(buildSystemPrompt(context({ tools })).text).toContain("that changes over time (work, plans, tastes) goes in with `about: \"person\"`");
     // Without notes to hold the rest, memory still takes every fact about them.
-    const memoryOnly = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory_search")] })).text;
+    const memoryOnly = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory")] })).text;
     expect(memoryOnly).toContain("What you learn about the person you are talking to goes in with `about: \"person\"`");
   });
 });

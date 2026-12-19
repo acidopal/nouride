@@ -1,5 +1,5 @@
 /**
- * `memory_read` with `earlier`: the exact exchanges of an archived stretch of this conversation, read back from the turn
+ * `memory` with `earlier`: the exact exchanges of an archived stretch of this conversation, read back from the turn
  * log after compaction summarized them. Apart from `memory.ts`, which holds the memory tools themselves.
  */
 

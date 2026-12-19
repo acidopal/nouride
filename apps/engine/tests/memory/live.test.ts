@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -160,13 +160,13 @@ describe("a day with more talk than the prompt names", () => {
 
   test("the tool says each one's day and time, where, with whom and the line it begins with, apart from what is filed", async () => {
     elsewhere();
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     // What the model is told the tool does, and, where it writes the words to find, how to ask for the list.
     expect(search.definition.description).toContain("the talk of the last day in other chats you may see, not filed yet");
     expect((search.definition.parameters as { properties: { query: { description: string } } }).properties.query.description).toContain("Empty lists the last day's talk in other chats, then the newest conversations.");
     const ctx = { agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "s", signal: new AbortController().signal, ...GADING_DM } as never;
     const listed = (await search.execute({ query: "" }, ctx)).content;
-    expect(listed).toContain("Talk of the last day in other chats, not filed yet, newest first. Only where each begins is shown: `memory_read` one before you rely on it:");
+    expect(listed).toContain("Talk of the last day in other chats, not filed yet, newest first. Only where each begins is shown: open one by its id before you rely on it:");
     // Another agent's, labelled; a group by its name; the first line and no more of it.
     expect(listed).toMatch(/^- \[nix's conversation\] 2026-09-25 18:30 · a direct chat · with gading · begins: "the invoice for the greenhouse is paid" ⟨live-[^⟩]+⟩$/m);
     expect(listed).toMatch(/^- 2026-09-25 17:20 · the group [^ ]+ · with gading · begins: "nouva, which provider for the client pods\? dalang or sumopod\?" ⟨live-[^⟩]+⟩$/m);
@@ -175,14 +175,14 @@ describe("a day with more talk than the prompt names", () => {
     await h.memory.cut(FAMILY.gatewayId, FAMILY.chatId);
     const after = (await search.execute({ query: "" }, ctx)).content;
     expect(after).toContain("Conversations, newest first. A label says when one was another agent's or from the old archive:");
-    expect(after).toContain('\n- 2026-09-25 · with gading · begins: "nouva, which provider for the client pods? dalang or sumopod?" (not summarized yet: memory_read it) ⟨2026-09-25-1720-nouva⟩');
+    expect(after).toContain('\n- 2026-09-25 · with gading · begins: "nouva, which provider for the client pods? dalang or sumopod?" (not summarized yet: open it by its id) ⟨2026-09-25-1720-nouva⟩');
     // And is no longer among the talk not filed: five of the six are left there.
     expect(after.match(/⟨live-/g)).toHaveLength(5);
     // Nothing to list says so in its own words, not a search's.
     h.close();
     h = await household();
     h.clock.now = at(20, 0);
-    expect((await createMemorySearchTool(h.memory).execute({ query: "" }, ctx)).content).toBe("No talk in other chats since yesterday that this chat may see, and no conversation in that range.");
+    expect((await createMemoryTool(h.memory).execute({ query: "" }, ctx)).content).toBe("No talk in other chats since yesterday that this chat may see, and no conversation in that range.");
   });
 });
 

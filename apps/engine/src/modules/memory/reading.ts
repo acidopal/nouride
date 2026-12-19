@@ -1,5 +1,5 @@
 /**
- * A conversation read back whole, in pages — what `memory_read` hands the model.
+ * A conversation read back whole, in pages — what `memory` hands the model.
  *
  * Its messages are the archive's rows (`memory-messages.store.ts`), every word as it was said; an episode the archive
  * holds no rows of (a file restored from a backup, or copied from another install) is read from its file's transcript.
