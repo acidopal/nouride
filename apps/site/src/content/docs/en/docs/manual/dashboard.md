@@ -427,10 +427,16 @@ of this release: where an update left an older one, the page says to
 An artifact is a folder an agent writes in its own folder: `artifacts/<name>/index.html` is its first page, and its
 other pages, scripts, libraries (`lib/`), pictures and data files (`data/`) sit beside it. Its page on the dashboard,
 `/dashboard/artifacts/<agent>/<path>`, shows it in a sandboxed frame, at a desktop's width or a phone's (390 px) by a
-switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, **Sources**, **Share**,
-its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and close. Reload
-loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and it waits
-while words of yours are not saved.
+switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, the zoom, **Sources**,
+**Share**, its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and
+close. Reload loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and
+it waits while words of yours are not saved.
+
+**The zoom** (0.8.69) is for a page wider than the room it is shown in, such as a page made at a fixed width opened
+beside the chat: zoom out draws it smaller until it is whole, zoom in draws it larger, from 25% to 200%, and a press on
+the level between them goes back to 100%. The page is laid out again for the new size and is not loaded again, in
+Preview and in Edit, where a press still lands on what is under the pointer. Your browser keeps the level for each
+page. On a phone the zoom is a line in the bar's own **More** (⋯). Only an HTML page has it.
 
 **A page may be other than HTML** (0.8.69). A markdown file, a PDF, a CSV or a TSV lying directly in the artifact's
 folder is a page of it too, and so is a picture, a video or a sound where the folder has no HTML page (beside an HTML
@@ -439,7 +445,7 @@ written there, and **‹ 1 / n ›** in the bar steps through its pages. The but
 
 | Page | Drawn as | Its buttons |
 |---|---|---|
-| HTML | the sandboxed frame | Preview and Edit, the width switch, Sources, Share |
+| HTML | the sandboxed frame | Preview and Edit, the width switch, the zoom, Sources, Share |
 | Markdown | a page, as the chat reads markdown | Preview and Edit, Ask, Share |
 | PDF | your browser's own reader | Share, Download |
 | Picture, video, sound | the picture, or a player | Share, Download |

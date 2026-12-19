@@ -255,6 +255,18 @@ describe("slides", () => {
     expect(render).toContain("if (pdfPages !== null && pdfPages !== results.length) {");
   });
 
+  test("the deck fits its window and the panel zooms: the fit is left as it is, and no deck is rewritten for its width", () => {
+    // A deck opened beside the chat was cut off at the panel's edge. The template scales a slide to its window now;
+    // an agent that strips the script, or rebuilds an older deck to make it fit, undoes what the bar's zoom is for.
+    const skill = read("slides").replace(/\s+/g, " ");
+    expect(skill).toContain("**The deck fits its window.** On screen each slide is drawn at the width it is shown in, so the deck is whole in a narrow panel and on a phone");
+    expect(skill).toContain('the template\'s "fit" script and "fit" rules do it, on screen only. Leave both as they are.');
+    expect(skill).toContain("The PDF, the pictures and the PowerPoint stay 1280x720.");
+    expect(skill).toContain("is seen whole with the zoom in its page's bar: say so, and never rewrite a deck for it.");
+    const deck = readFileSync(join(SKILLS, "slides/templates/deck.html"), "utf8").replace(/\s+/g, " ");
+    expect(deck).toContain('the "fit" script and the "fit" rules below do it. Leave both as they are.');
+  });
+
   const BROWSER = process.env.NOURIDE_TEST_BROWSER_DIR;
   test.skipIf(!BROWSER)("slide 1 beside a deck in artifacts/<name>/ as preview.png, the picture on its card; nothing beside another (NOURIDE_TEST_BROWSER_DIR)", () => {
     const dir = mkdtempSync(join(tmpdir(), "slides-preview-"));

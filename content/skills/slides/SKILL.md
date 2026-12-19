@@ -92,6 +92,11 @@ continues the deck there is, what a page may load, the corrections it keeps). Be
 where it is installed. Pictures go in `assets/` beside the deck and are referenced
 as `assets/name.png`. `<work>` below is a folder of your own for what is not the page: the renders, the PowerPoint.
 
+**The deck fits its window.** On screen each slide is drawn at the width it is shown in, so the deck is whole in a
+narrow panel and on a phone: the template's "fit" script and "fit" rules do it, on screen only. Leave both as they
+are. The PDF, the pictures and the PowerPoint stay 1280x720. A page of a fixed width that is wider than its panel (a
+deck made before this) is seen whole with the zoom in its page's bar: say so, and never rewrite a deck for it.
+
 ## 3. Write the slides
 
 Open `deck.html` and read it: the `:root` block holds the colours and the font, and there is one example slide of each
@@ -228,7 +233,7 @@ in `.body`, a paragraph) and run it again, or use `--pictures`.
 - **On the dashboard** the deck is shown already, on its card under your answer, where they open it and change its
   words: never a path, a download or a tunnel of your own for them to see it.
 - A link for someone outside is the person's own press of **Share** on the deck's page. The HTML scrolls slide by
-  slide: it is a preview, and `deck.pdf` is what is presented from.
+  slide, each at the width it is shown in: it is a preview, and `deck.pdf` is what is presented from.
 - In a mission: `mission` done with `deck.pdf` (and `deck.pptx`) in `files`, the round list in the report. The
   renders, sheet and check pictures are evidence, not deliverables: name their folder in the report.
 

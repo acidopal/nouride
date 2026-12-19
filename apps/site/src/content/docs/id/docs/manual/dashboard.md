@@ -443,10 +443,17 @@ rilis ini: kalau sebuah update meninggalkan helper yang lebih lama, halamannya b
 Artifact adalah folder yang ditulis agent di foldernya sendiri: `artifacts/<nama>/index.html` adalah halaman pertamanya,
 dan halaman lain, script, library (`lib/`), gambar, dan file data (`data/`) ada di sebelahnya. Halamannya di dashboard,
 `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame sandbox, selebar desktop atau ponsel (390 px) lewat satu
-tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, **Sources**, **Share**,
+tombol. Bar di atas halaman berisi, berurutan, **Preview** dan **Edit**, tombol lebar, zoom, **Sources**, **Share**,
 folder-nya (untuk admin: Workspace agent itu, terbuka di folder artifact-nya), muat ulang, layar penuh, dan tutup. Muat
 ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya lagi seperti digambar Preview, dan
 menunggu selama ada kata-katamu yang belum disimpan.
+
+**Zoom** (0.8.69) dipakai untuk halaman yang lebih lebar dari tempat ia ditampilkan, misalnya halaman berlebar tetap
+yang dibuka di sebelah chat: zoom out menggambarnya lebih kecil sampai kelihatan utuh, zoom in menggambarnya lebih
+besar, dari 25% sampai 200%, dan menekan angka di antara keduanya mengembalikannya ke 100%. Halamannya ditata ulang
+untuk ukuran barunya dan gak dimuat ulang, di Preview maupun di Edit, dan di Edit yang kamu tekan tetap elemen yang
+ada di bawah pointer. Browser kamu menyimpan level zoom tiap halaman. Di ponsel, zoom ada di satu baris di **More**
+(⋯) milik bar itu. Hanya halaman HTML yang punya zoom.
 
 **Halaman gak harus HTML** (0.8.69). File markdown, PDF, CSV atau TSV yang ada langsung di folder artifact itu juga
 halamannya, begitu juga gambar, video atau suara kalau foldernya gak punya halaman HTML (di sebelah halaman HTML,
@@ -456,7 +463,7 @@ mengikuti halaman yang sedang terbuka:
 
 | Halaman | Digambar sebagai | Tombolnya |
 |---|---|---|
-| HTML | frame sandbox | Preview dan Edit, tombol lebar, Share |
+| HTML | frame sandbox | Preview dan Edit, tombol lebar, zoom, Share |
 | Markdown | halaman, seperti chat membaca markdown | Preview dan Edit, Ask, Share |
 | PDF | pembaca PDF browser kamu sendiri | Share, Download |
 | Gambar, video, suara | gambarnya, atau pemutar | Share, Download |
