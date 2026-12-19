@@ -1,7 +1,6 @@
 ---
 name: artifacts
-description: "Read before you make or change an artifact, whatever it is (a mockup, a document, a report, a dashboard, a diagram, slides, a small app to click through): the rules every artifact follows. What an artifact is and where it lives, when a request continues the one there is, what its pages may load, the corrections and the sources it keeps, its card and picture, and its check."
-when: Read before you make or change an artifact (a page for a person on the dashboard), whatever kind it is.
+description: "Read before you make or change an artifact, a page for a person on the dashboard. A mockup, document, report, dashboard, diagram, slides or small app to click through: the rules every artifact follows, and when a request continues one."
 needs_tools: read, write
 author: Nouride
 ---

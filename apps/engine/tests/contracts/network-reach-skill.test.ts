@@ -38,11 +38,11 @@ describe("asked \"can you access my …?\" (0.8.12)", () => {
   const said = source.replace(/\s+/g, " ");
   const description = source.split("\n").find((line) => line.startsWith("description:")) ?? "";
 
-  test("the description is what a question about a device matches, within the 500 every prompt carries", () => {
-    expect(description).toContain("an air purifier, an AC, a robot vacuum");
-    expect(description).toContain("whether you can access or control a device of theirs");
-    expect(description).toContain("through Tailscale");
-    expect(description.length - "description: ".length).toBeLessThanOrEqual(500);
+  test("the description is what a question about a device matches, within the 260 every prompt carries", () => {
+    expect(description).toContain("air purifier, AC, robot vacuum");
+    expect(description).toContain("whenever someone asks if you can access one of theirs");
+    expect(description).toContain("(Tailscale)");
+    expect(description.replace(/^description: "|"$/g, "").length).toBeLessThanOrEqual(260);
   });
 
   test("never no because nothing is set up; each kind of device has its way in, at home and away", () => {

@@ -1,7 +1,6 @@
 ---
 name: data-sheets
-description: "Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook someone already has. Its scripts profile columns (blanks, duplicates, Total rows, 1.234,56 vs 1,234.56, dd/mm vs mm/dd), clean a copy, sum and join with SQL, chart in the reader's locale, write a new XLSX and edit a copy of theirs. For data analysis, a recap, a chart, top-N and growth."
-when: Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook (.xlsx, .xlsm) someone already has. For data analysis, a recap, a chart or graph, top-N and growth.
+description: "Read before computing from a CSV, Excel or JSON file, or charting from one. Also before drawing a chart or dashboard from numbers in the chat, or changing an .xlsx or .xlsm workbook someone has. For data analysis, a recap, top-N and growth."
 requires: python3
 needs_tools: exec, read, write, send
 author: Nouride

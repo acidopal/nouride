@@ -1,6 +1,6 @@
 ---
 name: research
-description: "Read first whenever the person wants something found out and backed up (find out, research, fact-check, the latest rule, a current figure or price, with sources, compare, review, report), before the first web_search. It holds what search alone gets wrong (answers from snippets, laws cited unread, old figures) and how to get it right: pages read, primary sources first, sources in the topic's own language, a quote ledger a script checks."
+description: "Read first whenever the person wants something found out and backed up, before the first web_search. Research, fact-check, the latest rule, a current figure or price, compare, review, report, with sources: pages read, primary sources first."
 requires: python3
 needs_tools: web_search, web_fetch, exec, read, write, send
 author: Nouride

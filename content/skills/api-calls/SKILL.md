@@ -1,6 +1,6 @@
 ---
 name: api-calls
-description: "Call a service's HTTP API with a key where no tool of yours does the job: make a picture, a video, a voice or a song, read or write a platform's data (a store, a tracker, a social account), rent what is sold by API (a remote browser). Read it before your first call to such a service, which it keeps as a script and a skill of its own, and before you say you cannot make a picture, a video, a voice or music, or cannot reach a service that has an API; skip it where a tool of your own does it."
+description: "Read before calling a service's HTTP API with a key, or saying you cannot make a picture. For a picture, video, voice or song, a store, tracker or social account, a remote browser, any service with an API. Skip it where a tool of yours does the job."
 requires: python3
 needs_tools: exec, read, write, send
 author: Nouride

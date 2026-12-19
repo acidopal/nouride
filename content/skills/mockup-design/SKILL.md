@@ -1,7 +1,6 @@
 ---
 name: mockup-design
-description: "Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
-when: Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at.
+description: "Read before designing or mocking up a screen, page, landing page, app or site for someone to look at. HTML, one file per screen, checked at desktop and phone width, shown as a page on the dashboard."
 requires: node, npx
 needs_tools: exec, read, write, send
 author: Nouride

@@ -1,7 +1,6 @@
 ---
 name: share-preview
-description: Show the person something running on this machine (a web app, a dev server, a static site) the closest of three ways, an ssh tunnel that opens nothing to anyone else, the tailnet, or a public trycloudflare.com link. Use when you built or changed something with a web interface and the person should see it, or when asked for a preview link, a demo URL or to "show me".
-when: Show the person something running on this machine (a web app you are building, a dev server, a static site). Use when you built or changed something with a web interface and the person should see it, or when asked for a preview link, a demo URL or to "show me".
+description: "Show the person something running on this machine: a web app, a dev server, a static site. Use when you built or changed something with a web interface, or when asked for a preview link, a demo URL or to 'show me'."
 needs_tools: exec, read
 author: Nouride
 ---

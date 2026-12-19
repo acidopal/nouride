@@ -1,7 +1,6 @@
 ---
 name: carousel
-description: "Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. The form taken, not asked, an outline with sources for a yes, every slide in one HTML file drawn at the platform's exact size, measured for a phone (small text, cut, off the edge, contrast, a missing glyph) and looked at in rounds, then sent in order as one album, or as a PDF. It has no look of its own: colours and fonts come from the person, their brand, or the request."
-when: Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat.
+description: "Read before making a carousel or a set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. Slides drawn at the platform's size, checked for a phone, sent in order as an album or a PDF."
 requires: node, npx
 needs_tools: exec, read, write, send
 author: Nouride

@@ -609,7 +609,7 @@ The system prompt is assembled in a deterministic order with clear section bound
     └── AGENTS.md contents (other agents, their roles, how to reach them)
 
 [4] Skills Block
-    ├── Available skills listing (name, its `when:` line or its description, location)
+    ├── Available skills listing (name, its description, location)
     └── Active skill SKILL.md content (loaded on-demand when task matches)
 
 [5] Memory Block
@@ -2054,12 +2054,11 @@ skill was on for every agent, and a split drawn per agent leaked with each new o
 runs `ssh host "docker ps"` needs `ssh` here, not `docker`). `needs_tools:` names the Nouride tools it calls, checked
 against each agent's `[tools] enabled`. Both advisory, both surfaced in the Workshop, `nouride skills` and `doctor`.
 
-**The line a skill is listed by.** `when:` in the frontmatter is one line of when to open the skill. An agent's list
-of skills, which every request carries, shows it in place of the description; the description is read with the file,
-as the body is. Seventeen of the nineteen skills that ship have one, and the list carries 5,236 characters of the
-nineteen where their descriptions are 8,559, held by a ceiling in `builtin-skills-shipped.test.ts`. The other two
-(`api-calls`, `research`) were opened less often on the bench by a shorter line, and are listed by their description,
-as any skill without the line is. An improvement that rewrites a skill does not keep the line, which its new description may no longer fit.
+**The line a skill is listed by.** The skill's `description`, whole: an agent's list of skills, which every request
+carries, shows it beside the name and the path, so it says what the skill does and when to open it, in at most 260
+characters for the skills that ship, and its first sentence stands alone (the compact profile and a prompt made to fit
+keep only that). The 21 that ship carry 4,889 characters of descriptions, held by ceilings in
+`builtin-skills-shipped.test.ts` and `harness-budget.test.ts`. There is no other field for it.
 
 **`skill_improve`.** An agent that just found the step a skill was missing says so during the turn; it proposes and
 never writes, and the draft waits for a person.

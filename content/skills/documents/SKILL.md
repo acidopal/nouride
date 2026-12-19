@@ -1,7 +1,6 @@
 ---
 name: documents
-description: "Read before writing an invoice, a quote, a proposal, a letter, an email template, a report or any document for someone to read, sign or send. A page on the dashboard first, written for paper, its amounts computed by a command and never invented, then printed to a PDF by a script that measures what paper cuts and draws the pages to look at before it is sent. A paper, a thesis or a journal's format is typeset with LaTeX, from its reference."
-when: Read before writing an invoice, a quote, a proposal, a letter, an email template, a report or any document or PDF for someone to read, sign or send; a paper or a thesis too.
+description: "Read before writing an invoice, quote, proposal, letter, email template or report. Also any document or PDF for someone to read, sign or send, and a paper or a thesis: amounts computed, not invented, then printed to PDF."
 requires: node
 needs_tools: exec, read, write, send
 author: Nouride

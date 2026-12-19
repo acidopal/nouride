@@ -121,22 +121,13 @@ const HARNESS_COMPACT = 7_770;
  */
 const SENT_COMPACT = 17_580;
 /**
- * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
- * own line of when to open it now, where it has one, and the description is read with the file (what the list carries
- * has its ceiling in `builtin-skills-shipped.test.ts`). 7,996 measured: 65 of them
- * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
- * every request of every agent. 8,066 with 70 more in `browser-automation`'s: read before an agent says a link
- * cannot be opened or needs a login, or answers about signing in. An agent sent such a link never opened the skill
- * and reported a fetch a site had refused as a login; another, asked to sign in, answered from its own head. 8,559
- * with `api-calls`, 493 of its own: what brings an agent to it before its first call to a service (one handed a
- * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
- * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
- * 9,04x with `voice-over`, 486 of its own: the kinds of ask it answers and the three ways it picks between.
- * 9,375 with `artifacts`, 375 of its own (the rules every artifact follows, in one place for every skill that makes
- * one), 16 more in `mockup-design`'s, which names a landing page, and 41 fewer between `documents` and `data-sheets`,
- * where the change of a workbook moved. An agent's list carries its shorter `when` line.
+ * The 21 built-in skills' descriptions together, which are what every agent's list of skills carries, whole, beside
+ * each name and path: a skill has no other line for the list. 9,375 measured while each carried a long description
+ * beside a short line of when to open it; 4,889 with each description rewritten to what the skill does and when to
+ * open it, 260 characters at most. A new skill adds its own; the same sum is held as the list's size in
+ * `builtin-skills-shipped.test.ts`.
  */
-const SKILL_DESCRIPTIONS = 9_380;
+const SKILL_DESCRIPTIONS = 4_890;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });

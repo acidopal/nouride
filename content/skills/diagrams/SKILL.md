@@ -1,7 +1,6 @@
 ---
 name: diagrams
-description: Draw a diagram (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after) as a page with inline SVG, Graphviz laying out boxes and arrows from a short JSON list, and its PNG for a chat app. Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture
-when: Draw a diagram (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after) as a page. Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture.
+description: "Draw a diagram as a page and a PNG. Use when asked to draw, sketch, map, diagram or visualise how something connects: architecture, network map, flowchart, process, data flow, org chart, steps, timeline, before and after; and for a report's picture."
 requires: dot, python3
 needs_tools: exec, read, write, send
 author: Nouride

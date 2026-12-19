@@ -1,7 +1,6 @@
 ---
 name: browser-automation
-description: Drive a web browser with Playwright (sign in as the person once and stay signed in, fill forms, read a page its scripts build), script a flow, and set a browser up on a machine, also a virtual one the person sees and signs in on by hand. Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website, not an API, or to check, fill, book, download or monitor something online.
-when: Drive a real web browser with Playwright, or set one up on a machine (a virtual browser the person can see and sign in on). Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website rather than an API, or to check, fill, book, download or monitor something online.
+description: "Drive a web browser with Playwright: sign in once, fill forms, or set one up for a person to sign in on. Read before you say a link or page (a post on X) cannot be opened, is blocked or needs a login, or answer about signing in. For a website, not an API."
 requires: node, npx
 needs_tools: exec, read, write, send
 author: Nouride

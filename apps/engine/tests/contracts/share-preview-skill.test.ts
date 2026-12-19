@@ -69,12 +69,11 @@ describe("three ways, the closest first", () => {
     expect(skill).toContain("Never open the public one to save the question.");
   });
 
-  test("the description names the three, and the line it is listed by says when and not how", () => {
+  test("the description, which is the line it is listed by, says when and not how; the three ways are in the body", () => {
     const description = /^description: (.*)$/m.exec(source)![1]!;
-    const when = /^when: (.*)$/m.exec(source)![1]!;
-    for (const way of ["an ssh tunnel that opens nothing to anyone else", "the tailnet", "a public trycloudflare.com link"]) expect(description).toContain(way);
-    expect(when).toStartWith("Show the person something running on this machine");
-    expect(when).not.toContain("public link");
+    for (const way of ["an ssh tunnel (step 4)", "the tailnet (step 5)", "a quick tunnel (step 6)"]) expect(skill).toContain(way);
+    expect(description).toContain("Show the person something running on this machine");
+    expect(description).not.toContain("public link");
   });
 });
 

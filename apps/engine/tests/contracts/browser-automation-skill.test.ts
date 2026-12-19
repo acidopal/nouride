@@ -292,9 +292,8 @@ describe("a link that would not open", () => {
     const description = /^description: (.*)$/m.exec(source)![1]!;
     // Read before the answer, not after: an agent that had fetched a sign-in page told its person "I can't sign in as
     // you" and how to hand over a login, from its own head and partly wrong, with this skill unread beside it.
-    expect(description).toContain("Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site.");
-    expect(description).toContain("sign in as the person once and stay signed in");
-    expect(description.length).toBeLessThanOrEqual(500);
+    expect(description).toContain("Read before you say a link or page (a post on X) cannot be opened, is blocked or needs a login, or answer about signing in.");
+    expect(description).toContain("sign in once");
   });
 });
 
@@ -313,12 +312,10 @@ describe("a virtual browser the person can see and use", () => {
   const image = readFileSync(join(folder, "scripts/virtual_browser.Dockerfile"), "utf8");
   const run = (args: string[], env: Record<string, string> = {}) => spawnSync("sh", [launcherPath, ...args], { encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "/tmp", ...env } });
 
-  test("an agent is brought to it: the description, the line the skill is listed by, and each step where the need shows", () => {
+  test("an agent is brought to it: the description, which is the line the skill is listed by, and each step where the need shows", () => {
     const description = /^description: (.*)$/m.exec(source)![1]!;
-    const when = /^when: (.*)$/m.exec(source)![1]!;
-    expect(description).toContain("set a browser up on a machine, also a virtual one the person sees and signs in on by hand");
-    // The list of skills shows this line, not the description: an ask to set a browser up has to match here.
-    expect(when).toContain("or set one up on a machine (a virtual browser the person can see and sign in on)");
+    // The list of skills shows the description: an ask to set a browser up has to match here.
+    expect(description).toContain("or set one up for a person to sign in on");
     // Step 2 (setting up), step 5 (a step that is the person's), step 6 (logins), step 7 (a flow the person shows:
     // `browser-flow-recording.test.ts`) and step 9 (a window) each name the file.
     expect(skill).toContain("read `references/virtual-browser.md`, beside this file, before you build one by hand");

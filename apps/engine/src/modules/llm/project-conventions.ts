@@ -99,7 +99,7 @@ export function conventionsNote(input: { project: string; root: ConventionsPart 
     input.skills.length > 0
       ? [
           `This project's skills. Each is a file: read it with ${input.reader} when the task fits one.`,
-          ...input.skills.map((skill) => `- ${name}:${skill.name}: ${(skill.when ?? skill.description) || "(no description)"} → ${skill.path}`),
+          ...input.skills.map((skill) => `- ${name}:${skill.name}: ${skill.description || "(no description)"} → ${skill.path}`),
         ].join("\n")
       : null;
   const nearer = nearest ? `Nearest to where you are working, and the one to follow where the two differ:\n${nearest.said}` : null;
