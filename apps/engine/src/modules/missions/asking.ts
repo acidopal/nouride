@@ -3,7 +3,7 @@
  *
  * `ask` used to be kept until the turn's end: the chat was told then, and the mission waited. A mission on a model ends
  * a turn every step or two, so that was at once. A coding CLI's mission is one turn of hours, and a mission with work
- * left that did not depend on the answer had one way to ask and go on: `send_message`, which put its question in a chat
+ * left that did not depend on the answer had one way to ask and go on: `send`, which put its question in a chat
  * nobody had open, and left the mission "running" with nothing to say it had asked.
  *
  * So the question leaves when it is asked. As before the turn then ends and the mission waits. With `keep_working` the

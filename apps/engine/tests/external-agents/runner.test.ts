@@ -748,7 +748,7 @@ describe("a turn of an external agent", () => {
       expect(await service.syncSkills(skilled, service.row("fake")!)).toEqual([]);
       return existsSync(join(profile, ".fake", "skills", "nouride", "SKILL.md"));
     };
-    expect([await copied("coder", ["nouride"]), await copied("someone-else", ["nouride"]), await copied("someone-else", ["send_file"])]).toEqual([true, true, false]);
+    expect([await copied("coder", ["nouride"]), await copied("someone-else", ["nouride"]), await copied("someone-else", ["send"])]).toEqual([true, true, false]);
   });
 
   test("the idle sweep leaves a CLI whose turn is still opening its session (0.8.1)", async () => {

@@ -118,7 +118,7 @@ export interface TurnCause {
   /**
    * What pushed it: `job completion`, `job quiet`, `schedule` (`SCHEDULED` in the engine's `turns.store.ts`) — a cron
    * job's own run — or `edit` (`EDITED`). Or (0.7.26) `delegate` or `ask_agent`: a delegate's own turn, working in the
-   * background as the job `job`. Or `sent message` (`SENT_MESSAGE`): what the agent sent here with `send_message`
+   * background as the job `job`. Or `sent message` (`SENT_MESSAGE`): what the agent sent here with `send`
    * from another chat, kept as its turn in a chat the dashboard draws.
    */
   via: string;

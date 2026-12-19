@@ -1,5 +1,5 @@
 /**
- * `send_message`: which chat `to` means, and that nothing is asked or sent when it means none (0.7.23).
+ * `send`: which chat `to` means, and that nothing is asked or sent when it means none (0.7.23).
  *
  * The resolver is pure, so each rule is a row here — a person's key or name, a group's name, an address, several
  * matches narrowed to one, too many, none, the chat it is in, and another agent's connection. Then the tool's gate and
@@ -16,8 +16,8 @@ import type { Tool, ToolContext } from "@nouride/shared";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
-import { fakeAgent } from "../helpers.ts";
-import { createSendMessageTool, resolveSendTarget, type ReachableChat, type SendTargets } from "@/modules/tools/builtins/send-message.ts";
+import { fakeAgent, sendTo } from "../helpers.ts";
+import { resolveSendTarget, type ReachableChat, type SendTargets } from "@/modules/tools/builtins/send-message.ts";
 
 const gadingDm: ReachableChat = { gatewayId: "telegram:main", chatId: "814", platform: "telegram", kind: "dm", people: [{ key: "gading", name: "Gading" }], lastActive: 300 };
 const miraTelegram: ReachableChat = { gatewayId: "telegram:main", chatId: "555", platform: "telegram", kind: "dm", people: [{ key: "mira", name: "Mira Wati" }], lastActive: 200 };
@@ -106,7 +106,7 @@ describe("the tool", () => {
 
   function tool(post: (chat: ReachableChat, text: string) => { ok: true } | { ok: false; reason: string } = () => ({ ok: true })) {
     const posted: { chat: string; text: string }[] = [];
-    const made = createSendMessageTool({
+    const made = sendTo({
       targets: () => targets,
       post: async (_ctx, chat, text) => {
         posted.push({ chat: `${chat.gatewayId}:${chat.chatId}`, text });
@@ -156,8 +156,8 @@ describe("the tool", () => {
     const parameters = definition.parameters as { required: string[]; properties: { to: { description: string } } };
     // A required `text` would have to be made up for the list, and a required `to` is the made-up recipient again.
     expect(parameters.required).toEqual([]);
-    expect(definition.description).toContain("With no `to`, it lists the chats you can reach and sends nothing.");
-    expect(parameters.properties.to.description).toEndWith("Left out: the list.");
+    expect(definition.description).toEndWith("Words for this chat are your reply, never this tool. With no arguments it lists the chats you can reach.");
+    expect(parameters.properties.to.description).toEndWith("Left out: this chat.");
     expect(definition.description).not.toContain("unknown `to`");
   });
 
@@ -182,7 +182,7 @@ describe("the tool", () => {
 });
 
 /**
- * A file goes where a message goes: `path` and `paths`, read by `send_file`'s own reader (`filesToSend`) against real
+ * A file goes where a message goes: `path` and `paths`, read by `send`'s own reader (`filesToSend`) against real
  * files, so its checks are the ones that hold here: the agent's folders, the size cap, a credential's file or value.
  * One that cannot go is refused before a person is asked.
  */
@@ -207,7 +207,7 @@ describe("a file goes where a message goes", () => {
   function tool(post: () => { ok: true } | { ok: false; reason: string; textArrived?: true } = () => ({ ok: true })) {
     const posted: { chat: string; text: string; files: string[] }[] = [];
     let reads = 0;
-    const made = createSendMessageTool({
+    const made = sendTo({
       targets: () => targets,
       post: async (_ctx, chat, text, files) => {
         posted.push({ chat: `${chat.gatewayId}:${chat.chatId}`, text, files: files.map((file) => `${file.filename}:${file.type}:${file.size}`) });
@@ -234,7 +234,7 @@ describe("a file goes where a message goes", () => {
     expect(result!.content).toContain("The file is kept with that chat's files, to open there.");
   });
 
-  test("a relative path is found in the agent's folder, as `send_file` finds it", async () => {
+  test("a relative path is found in the agent's folder, as `send` finds it", async () => {
     const { posted, call } = tool();
     expect((await call({ to: "telegram:main:555", text: "x", path: "laporan.pdf" })).result).toMatchObject({ isError: false });
     expect(posted.map((one) => one.files)).toEqual([["laporan.pdf:file:16"]]);
@@ -309,8 +309,8 @@ describe("a file goes where a message goes", () => {
 
   test("the schema offers `path` and `paths` beside `text`, and requires none", () => {
     const parameters = tool().made.definition.parameters as { required: string[]; properties: Record<string, { type: string; description: string }> };
-    expect(Object.keys(parameters.properties)).toEqual(["to", "text", "path", "paths"]);
-    expect(parameters.properties.text!.description).toEndWith("With a file, its caption.");
+    expect(Object.keys(parameters.properties)).toEqual(["to", "text", "path", "paths", "url"]);
+    expect(parameters.properties.text!.description).toBe("With `to`, the message, exactly as it should arrive. With a file, its caption: a short line saying what it is, not its contents.");
     expect(parameters.properties.paths!.type).toBe("array");
     expect(parameters.required).toEqual([]);
   });
@@ -326,7 +326,7 @@ describe("in a mission's turn", () => {
   function tool(reportsTo: { gatewayId: string; chatId: string } | null = { gatewayId: "telegram:main", chatId: "814" }) {
     const posted: string[] = [];
     const asked: string[] = [];
-    const made = createSendMessageTool({
+    const made = sendTo({
       targets: () => known,
       post: async (_ctx, chat) => (posted.push(`${chat.gatewayId}:${chat.chatId}`), { ok: true }),
       reportsTo: (ctx) => (asked.push(`${ctx.gatewayId}:${ctx.chatId}`), reportsTo),
@@ -379,21 +379,13 @@ describe("in a mission's turn", () => {
 });
 
 describe("in a toolset", () => {
-  const agentWith = (enabled: string[]) => fakeAgent({ config: { ...fakeAgent().config, tools: { enabled, approvalRequired: [], blocked: [] } } });
-  const sendFile: Tool = { requiresApproval: false, definition: { name: "send_file", description: "", parameters: {} }, execute: async () => ({ content: "", isError: false }) };
-  const registry = new Map<string, Tool>([
-    ["send_file", sendFile],
-    ["send_message", createSendMessageTool({ targets: () => targets, post: async () => ({ ok: true }), readFiles: NO_FILES })],
-  ]);
-  const resolved = (enabled: string[]) => resolveToolset(agentWith(enabled), registry, DEFAULT_CONFIG.security);
+  const agentWith = (approvalRequired: string[]) => fakeAgent({ config: { ...fakeAgent().config, tools: { enabled: ["send"], approvalRequired, blocked: [] } } });
+  const registry = new Map<string, Tool>([["send", sendTo({ targets: () => targets, post: async () => ({ ok: true }), readFiles: NO_FILES })]]);
+  const resolved = (approvalRequired: string[] = []) => resolveToolset(agentWith(approvalRequired), registry, DEFAULT_CONFIG.security);
 
-  test("comes with send_file, for the packs written before it, and only with it", () => {
-    expect(resolved(["send_file"]).definitions.map((tool) => tool.name)).toEqual(["send_file", "send_message"]);
-    expect(resolved(["read"]).definitions.map((tool) => tool.name)).toEqual([]);
-  });
-
-  test("asks whatever the pack's approval_required says — its own gate decides", () => {
+  test("asks whatever the pack's approval_required says: its own gate decides", () => {
     const ctx = { agentId: "nouva", gatewayId: "telegram:main", chatId: "814", gateway: "telegram" } as ToolContext;
-    expect(resolved(["send_message"]).gate("send_message", { to: "keluarga besar", text: "hai" }, ctx).action).toBe("ask");
+    expect(resolved().gate("send", { to: "keluarga besar", text: "hai" }, ctx).action).toBe("ask");
+    expect(resolved(["send"]).gate("send", { to: "keluarga besar", text: "hai" }, ctx)).toMatchObject({ action: "ask", grantable: false });
   });
 });

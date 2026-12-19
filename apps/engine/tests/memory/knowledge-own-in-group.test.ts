@@ -4,7 +4,7 @@
  *
  * A collection of named people was never searched in a group, "even one its reader is in": a person who had an agent
  * keep a photo asked for it in a family group and was told there was no such thing. It is reached now on their own
- * turn, by search, by reading and by `send_file`; on anyone else's turn it is as it was; and a result that held any of
+ * turn, by search, by reading and by `send`; on anyone else's turn it is as it was; and a result that held any of
  * it is marked so the conversation keeps a line in its place (`ToolResult.turnOnly`).
  */
 
@@ -16,7 +16,7 @@ import type { BuiltPrompt, HarnessFacts } from "@/modules/llm/prompt/index.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import type { Audience } from "@/modules/memory/access.ts";
 import { goesWithItsReader, mayUse, parseSettings, renderSettings, type CollectionSettings } from "@/modules/memory/knowledge/collections.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { OWN_FOR_THE_TURN, OWN_NOTE, speakerOf } from "@/modules/tools/builtins/memory.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { fakeAgent } from "../helpers.ts";
@@ -174,9 +174,9 @@ describe("the tools, and what the conversation keeps of what they found", () => 
     expect((await read.execute({ id: "knowledge:family/rules.md#0" }, ctx(SAM_HERE))).turnOnly).toBeUndefined();
   });
 
-  test("`send_file` hands his kept file to the group on his turn, and refuses on hers; a CLI's own call is refused", async () => {
+  test("`send` hands his kept file to the group on his turn, and refuses on hers; a CLI's own call is refused", async () => {
     const sent: Attachment[] = [];
-    const send = createSendFileTool({ send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024 * 1024, documentFile: (toolCtx, item) => h.memory.knowledge.fileOf(speakerOf(toolCtx), item) });
+    const send = createSendTool({ send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024 * 1024, documentFile: (toolCtx, item) => h.memory.knowledge.fileOf(speakerOf(toolCtx), item) });
     expect((await send.execute({ document: ITEM }, ctx(GADING_HERE))).isError).toBe(false);
     expect(sent.map((file) => file.filename)).toEqual(["fuel-code.md"]);
     expect(await send.execute({ document: ITEM }, ctx(SAM_HERE))).toMatchObject({ isError: true, content: `no document "${ITEM}" that this chat may read` });
@@ -239,7 +239,7 @@ describe("in the prompt", () => {
     const asGading = promptFor(GADING_HERE, "Gading");
     const asSam = promptFor(SAM_HERE, "Kak Sam");
     expect(asSam.blocks).toEqual(asGading.blocks);
-    expect(asGading.situation).toContain("Gading's own collections, which `memory` and `send_file` reach on this turn because Gading is the one speaking:\n- Car: The car and its papers.\n");
+    expect(asGading.situation).toContain("Gading's own collections, which `memory` and `send` reach on this turn because Gading is the one speaking:\n- Car: The car and its papers.\n");
     expect(asGading.situation).toContain("It is theirs, and the others here have not been told it.");
     expect(`${asSam.text}\n${asSam.situation}`).not.toContain("The car and its papers.");
   });

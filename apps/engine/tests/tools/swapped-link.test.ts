@@ -6,7 +6,7 @@
  * agent's folders as the kernel says (`openBeneath`).
  *
  * The swaps are made by another process, as fast as it can, while `read`, `edit` and `grep` run: nothing from the
- * other folder may come back, and reads of the file as it is inside still do; nor may `send_file` send it.
+ * other folder may come back, and reads of the file as it is inside still do; nor may `send` send it.
  * `memory_write`'s file and a picture `read` opened read through the same `openBeneath`, held here on its own.
  */
 
@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { closeBeneath, openBeneath, readBeneath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 import type { Attachment } from "@nouride/shared";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { eventually } from "../wait.ts";
 import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
@@ -118,7 +118,7 @@ test.skipIf(process.platform !== "linux")("nothing a link swapped in points at i
   expect(readFileSync(join(out, "f.txt"), "utf8")).toBe(`${SECRET}\n`);
   // Nor is it sent to a chat.
   const sent: Attachment[] = [];
-  const send = createSendFileTool({ send: async (_ctx, file) => (sent.push(file), { ids: ["m"], delivered: true }), maxBytes: 1024 });
+  const send = createSendTool({ send: async (_ctx, file) => (sent.push(file), { ids: ["m"], delivered: true }), maxBytes: 1024 });
   for (let i = 0; i < 300; i += 1) for (const path of ["x", "d/f.txt"]) await answerOf(send.execute({ path }, ctx));
   expect(sent.some((file) => new TextDecoder().decode(file.buffer).includes(SECRET))).toBe(false);
   expect(sent.length).toBeGreaterThan(50);

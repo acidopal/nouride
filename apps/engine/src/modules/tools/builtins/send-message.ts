@@ -1,5 +1,5 @@
 /**
- * `send_message` — post into another chat this agent knows, and have that chat remember it (0.7.23).
+ * `send` with `to` — post into another chat this agent knows, and have that chat remember it (0.7.23).
  *
  * Found on the live box. Asked in a Telegram DM to "send it to the WhatsApp group", an agent with no way to do that read
  * the daemon's SQLite file with python to find the group's id, then made a one-shot cron job with `--text` to post it.
@@ -31,22 +31,22 @@
  * line and said to be the mission's, and a send from a mission to any other chat says so in its result. Nothing is
  * redirected: where a message goes is what `to` says.
  *
- * **The list has a call of its own: no `to`.** Nothing is sent and nobody is asked. An unknown `to` used to be the only
+ * **The list has a call of its own: no `to` and no file.** Nothing is sent and nobody is asked. An unknown `to` used to be the only
  * way to see the chats, and the schema said so; agents on two different models then made a recipient up to get the
  * list (`to: "list"`, `text: "test"`), in a chat and at the start of a scheduled job's run. Each was a failed step on
  * the person's page, and a message waiting for the chat that would one day carry that name.
  *
  * **A file goes where a message goes: `path`, `paths`.** Asked in the dashboard to send a PDF to a WhatsApp group, an
- * agent had no way to: `send_file` reaches the chat its call is in and no other, which is why it asks nobody. It made
- * a one-off scheduled job to carry the file, and the run's `send_file` put it in the run's own chat. A file for another
- * chat rides here, under the words as its caption, at this tool's own approval: the same destinations, the same
- * question to a person. It is read by `send_file`'s own reader (`filesToSend`: the agent's folders, the size cap, a
- * credential's file or value refused), before anybody is asked, so a person is never asked about a file that cannot
- * go. `send_file` gains no `to`: the tool that asks nobody never reaches another chat.
+ * agent had no way to: a file reached the chat its call was in and no other, which is why that send asks nobody. It
+ * made a one-off scheduled job to carry the file, and the run put it in the run's own chat. A file for another
+ * chat rides here, under the words as its caption, at this send's own approval: the same destinations, the same
+ * question to a person. It is read by the one reader of sent files (`filesToSend`: the agent's folders, the size cap,
+ * a credential's file or value refused), before anybody is asked, so a person is never asked about a file that cannot
+ * go. A send with no `to` asks nobody, and never reaches another chat.
  */
 
 import { basename } from "@nouride/runtime";
-import type { Attachment, Tool, ToolContext, ToolResult } from "@nouride/shared";
+import type { Attachment, GateDecision, Tool, ToolContext, ToolResult } from "@nouride/shared";
 
 /** A chat this agent may send into — what `to` is resolved against, and what an error lists. */
 export interface ReachableChat {
@@ -73,7 +73,7 @@ export interface SendTargets {
 export interface SendMessageOptions {
   /** The chats this agent can reach from where it is, read per call — conversations start while the daemon runs. */
   targets(ctx: Pick<ToolContext, "agentId">): SendTargets;
-  /** The files a call names, each read through `send_file`'s own checks (`filesToSend`): all of them, or why none. */
+  /** The files a call names, each read through the checks of every sent file (`filesToSend`): all of them, or why none. */
   readFiles(paths: readonly string[], ctx: ToolContext): Promise<{ files: Attachment[] } | { error: string }>;
   /**
    * Put the text on the wire with the files it carries, and into that chat's conversation once it landed.
@@ -155,6 +155,9 @@ const NARROWERS: ((chat: ReachableChat, here: { gatewayId: string; gateway: stri
 
 type Resolved = { ok: true; chat: ReachableChat } | { ok: false; reason: string };
 
+/** `to` named the chat the call is in: words there are the reply, and a file goes there with no `to`. */
+const IS_HERE = "that is the chat you are in: answer there in your reply, and send a file there with no `to`";
+
 /**
  * Which chat `to` means, or why it means none — pure, so every branch is a table row in a test.
  *
@@ -174,7 +177,7 @@ export function resolveSendTarget(to: string, targets: SendTargets, here: { gate
   const wanted = to.trim();
   const isHere = (chat: { gatewayId: string; chatId: string }) => chat.gatewayId === here.gatewayId && chat.chatId === here.chatId;
   if (!wanted) return { ok: false, reason: listing(targets.chats, "`to` is empty.", home) };
-  if (wanted === chatAddress(here)) return { ok: false, reason: "that is the chat you are in, so answer there, in your reply" };
+  if (wanted === chatAddress(here)) return { ok: false, reason: IS_HERE };
 
   const exact = targets.chats.find((chat) => chatAddress(chat) === wanted);
   if (exact) return { ok: true, chat: exact };
@@ -189,7 +192,7 @@ export function resolveSendTarget(to: string, targets: SendTargets, here: { gate
   );
   const matches = named.filter((chat) => !isHere(chat));
   if (matches.length === 0) {
-    if (named.length > 0) return { ok: false, reason: "that is the chat you are in, so answer there, in your reply" };
+    if (named.length > 0) return { ok: false, reason: IS_HERE };
     return { ok: false, reason: listing(targets.chats, `No chat you can reach is "${wanted}".`, home) };
   }
   if (matches.length === 1) return { ok: true, chat: matches[0]! };
@@ -228,10 +231,19 @@ function asksForChats(args: Record<string, unknown>): boolean {
   return typeof args.to !== "string" || !args.to.trim();
 }
 
+/** A file named the way only this chat takes one: said before anybody is asked about a send that cannot be made. */
+function hereOnly(args: Record<string, unknown>): string | null {
+  const named = ["url", "document"].filter((key) => typeof args[key] === "string" && (args[key] as string).trim());
+  return named.length ? `with \`to\`, a file goes as \`path\` or \`paths\`: \`${named.join("` and `")}\` reaches this chat only` : null;
+}
+
 /** A file with no words: refused, so it never lands in somebody's chat as a file nobody explains. */
 const NO_CAPTION = "`text` is empty: a file goes with the words it arrives under";
 
-export function createSendMessageTool(options: SendMessageOptions): Tool {
+/** What `send` does with a `to`: its gate, what it records, and the send. */
+export type Elsewhere = Required<Pick<Tool, "auditArgs" | "beforeGate" | "sendsOut" | "execute">> & { gate(args: Record<string, unknown>, ctx: ToolContext): GateDecision };
+
+export function sendElsewhere(options: SendMessageOptions): Elsewhere {
   const homeOf = (ctx: ToolContext): ChatAt | null => options.reportsTo?.(ctx) ?? null;
   const resolve = (args: Record<string, unknown>, ctx: ToolContext): Resolved =>
     resolveSendTarget(typeof args.to === "string" ? args.to : "", options.targets(ctx), ctx, homeOf(ctx));
@@ -239,29 +251,6 @@ export function createSendMessageTool(options: SendMessageOptions): Tool {
   const unreadable = new WeakMap<Record<string, unknown>, string>();
 
   return {
-    requiresApproval: true,
-    definition: {
-      name: "send_message",
-      description:
-        "Send a message into another chat you know (a person's one-to-one chat or a group), with files where it has " +
-        "some, and it becomes part of that chat's conversation. Not for this chat: answer here in your reply. With no " +
-        "`to`, it lists the chats you can reach and sends nothing.",
-      parameters: {
-        type: "object",
-        properties: {
-          to: {
-            type: "string",
-            description: 'A person\'s key or name ("mira"), a group\'s name, or a chat address `gateway:chat` from the list. Left out: the list.',
-          },
-          text: { type: "string", description: "The message, exactly as it should arrive. With a file, its caption." },
-          path: { type: "string", description: "A file in your folders to send with it, as `send_file` takes one." },
-          paths: { type: "array", items: { type: "string" }, description: "Several files, sent together in this order." },
-        },
-        // Neither is required: the call for the list has no `to`, and a `text` it had to carry would be made up.
-        required: [],
-      },
-    },
-
     // Where it went, how long it was and the files it carried, by name. The words are in the chat they went to, and go
     // when that conversation does.
     auditArgs: (args, ctx) => {
@@ -270,10 +259,10 @@ export function createSendMessageTool(options: SendMessageOptions): Tool {
       return { to: typeof args.to === "string" ? args.to : null, chat: found.ok ? chatAddress(found.chat) : null, chars: textOf(args).length, ...(files.length ? { files } : {}) };
     },
 
-    // The files read first, through `send_file`'s checks: one that cannot go is the call's refusal, and nobody is asked.
+    // The files read first, through a sent file's checks: one that cannot go is the call's refusal, and nobody is asked.
     async beforeGate(args, ctx) {
       const paths = pathsOf(args);
-      if (paths.length === 0 || asksForChats(args) || !textOf(args) || !resolve(args, ctx).ok) return;
+      if (paths.length === 0 || asksForChats(args) || !textOf(args) || hereOnly(args) || !resolve(args, ctx).ok) return;
       const read = await options.readFiles(paths, ctx);
       if ("error" in read) unreadable.set(args, read.error);
     },
@@ -281,6 +270,8 @@ export function createSendMessageTool(options: SendMessageOptions): Tool {
     gate(args, ctx) {
       // The list is read, and nothing leaves: nobody is asked.
       if (asksForChats(args)) return { action: "run", via: "ceiling" };
+      const onlyHere = hereOnly(args);
+      if (onlyHere) return { action: "refuse", reason: onlyHere };
       if (!textOf(args)) return { action: "refuse", reason: pathsOf(args).length ? NO_CAPTION : "`text` is empty" };
       const found = resolve(args, ctx);
       if (!found.ok) return { action: "refuse", reason: found.reason };
@@ -305,6 +296,8 @@ export function createSendMessageTool(options: SendMessageOptions): Tool {
     async execute(args, ctx): Promise<ToolResult> {
       const home = homeOf(ctx);
       if (asksForChats(args)) return { content: listing(options.targets(ctx).chats, "Nothing was sent: there was no `to`.", home), isError: false };
+      const onlyHere = hereOnly(args);
+      if (onlyHere) return { content: `Nothing was sent: ${onlyHere}.`, isError: true };
       const text = textOf(args);
       const paths = pathsOf(args);
       if (!text) return { content: paths.length ? `${NO_CAPTION}.` : "`text` is empty.", isError: true };

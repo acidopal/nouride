@@ -56,8 +56,7 @@ const LENT = new Set([
   "schedule",
   "mission",
   "work",
-  "send_message",
-  "send_file",
+  "send",
   "ask_choice",
   // Its own model and effort (0.8.7): asked to think harder, a CLI agent had no way to — its config is not its user's.
   "agent_configure",

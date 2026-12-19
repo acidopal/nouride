@@ -2,7 +2,7 @@
 name: research
 description: "Read first whenever the person wants something found out and backed up (find out, research, fact-check, the latest rule, a current figure or price, with sources, compare, review, report), before the first web_search. It holds what search alone gets wrong (answers from snippets, laws cited unread, old figures) and how to get it right: pages read, primary sources first, sources in the topic's own language, a quote ledger a script checks."
 requires: python3
-needs_tools: web_search, web_fetch, exec, read, write, send_file
+needs_tools: web_search, web_fetch, exec, read, write, send
 author: Nouride
 ---
 
@@ -244,7 +244,7 @@ Deliver:
   from a source's host: a source is a link the person presses. The dashboard puts its card under your answer; in a
   chat app, send the Markdown or the PDF with the page's link. Before you write the page again, read `changes.jsonl`
   beside it and keep the words a person changed by hand.
-- **A Markdown report**: `report.final.md` with `send_file`.
+- **A Markdown report**: `report.final.md` with `send`.
 - **A PDF**: through the `documents` skill. The report as a page is printed by that skill's `print.mjs`, which draws
   the pages to look at. A Markdown report converts directly when `pandoc` and `tectonic` are there:
   `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add

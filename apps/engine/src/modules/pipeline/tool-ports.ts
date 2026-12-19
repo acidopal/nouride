@@ -1,7 +1,7 @@
 /**
  * What the built-in tools are handed of the pipeline — the part `boot/tools.ts` and the missions reach: each a closure
  * scoped inside to the turn that calls it, never the gateway map, the attachment store or the turn context itself, so
- * a tool cannot widen what it reaches. `send_file`, `send_message`, a line into the chat, `attachment_read`,
+ * a tool cannot widen what it reaches. `send`, a line into the chat, `attachment_read`,
  * `session_status`, `delegate` and `ask_agent`.
  */
 
@@ -42,7 +42,7 @@ export class ToolPorts {
   ) {}
 
   /**
-   * Put a file on the wire, for `send_file`.
+   * Put a file on the wire, for `send`.
    *
    * A closure rather than the gateway map, for the same reason `startJob` and the cron executors are
    * closures: a tool holding the gateway map could send anywhere, to any conversation.
@@ -52,7 +52,7 @@ export class ToolPorts {
   }
 
   /**
-   * `send_message`'s two closures, each scoped inside to the agent the call is from: the chats it can reach, and the
+   * The two closures of `send` with a `to`, each scoped inside to the agent the call is from: the chats it can reach, and the
    * send — never the gateway map, for the reason `sendAttachment` is a closure.
    */
   messageSender(): Pick<SendMessageOptions, "targets" | "post"> {

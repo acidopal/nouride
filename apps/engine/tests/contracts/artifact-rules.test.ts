@@ -35,7 +35,7 @@ describe("the `artifacts` skill is the one home of the rules", () => {
       "an exam paper is its outline `index.html`, its summary `ringkas.html` and the paper `soal.pdf`, never three",
       "**Word, Excel and PowerPoint files are not drawn**: make the PDF the page.",
       "**A markdown page is edited by hand as text**: its line in `changes.jsonl` holds the lines before and after.",
-      "A PDF meant to be sent on is also sent there with `send_file`.",
+      "A PDF meant to be sent on is also sent there with `send`.",
     ],
     "a related ask continues the artifact": [
       "**A request on the subject of the conversation's active artifact, or of one this conversation made, continues that artifact**: it changes a page of it, or adds a page to it (`share.html` beside `index.html`, each linked from the other).",

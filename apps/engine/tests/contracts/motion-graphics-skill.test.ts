@@ -274,7 +274,7 @@ describe("a clip made for a feed", () => {
 describe("what is sent", () => {
   test("the video and its contact sheet go in one send, the video first", () => {
     // A real agent sent them in two calls: two messages, where a chat with albums shows one.
-    expect(skill).toContain("Send `out/video.mp4` and the contact sheet in ONE `send_file` call, both in `paths`, the video first: they arrive together.");
+    expect(skill).toContain("Send `out/video.mp4` and the contact sheet in ONE `send` call, both in `paths`, the video first: they arrive together.");
   });
 });
 

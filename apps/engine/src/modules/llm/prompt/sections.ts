@@ -304,7 +304,7 @@ export function renderDynamic(ctx: Speaker): string {
       const told = own.facts.length ? `What ${own.name} told you outside this group, shown to you because ${own.name} is the one speaking now:\n${bySection(own.facts)}\n` : "";
       // Their collections by name, as the group's are in RECALL: what is in them is searched for, on this turn.
       const listed = (own.collections ?? []).map((one) => `- ${one.name}${one.about?.length ? ` (about ${one.about.join(", ")})` : ""}${one.description ? `: ${one.description}` : ""}`);
-      const kept = listed.length ? `${own.name}'s own collections, which \`memory\` and \`send_file\` reach on this turn because ${own.name} is the one speaking:\n${listed.join("\n")}\n` : "";
+      const kept = listed.length ? `${own.name}'s own collections, which \`memory\` and \`send\` reach on this turn because ${own.name} is the one speaking:\n${listed.join("\n")}\n` : "";
       lines.push(
         `${told}${kept}` +
           `It is theirs, and the others here have not been told it. Use what this message of theirs needs, and leave the rest unsaid. ` +

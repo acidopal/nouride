@@ -24,11 +24,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderTools } from "@/modules/llm/prompt/harness-tools.ts";
 import { createDelegateTool } from "@/modules/tools/builtins/delegate.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 
 const TOOLS = {
   delegate: createDelegateTool({ run: async () => ({}) } as never),
-  send_file: createSendFileTool({} as never),
+  send: createSendTool({} as never),
 };
 
 /** The harness block an agent gets when it has exactly this one tool. */
@@ -49,7 +49,7 @@ function harnessFor(name: string): string {
  */
 const DEDUPED: [keyof typeof TOOLS, string[]][] = [
   ["delegate", ["Several independent questions you need before you can answer", "**A helper in the background**", "costs less than a helper that starts confused"]],
-  ["send_file", ["a log, a report, a diff, an image, an archive"]],
+  ["send", ["a log, a report, a diff, an image, an archive"]],
 ];
 
 describe("guidance lives in the harness, not in both places", () => {
@@ -67,7 +67,7 @@ describe("guidance lives in the harness, not in both places", () => {
 
   test("what each description still has to carry itself", () => {
     // The half the harness never says. Trimming further would cost the model something real.
-    expect(TOOLS.send_file.definition.description).toContain("Never invent a URL from memory");
+    expect(TOOLS.send.definition.description).toContain("Never invent a URL from memory");
     expect(TOOLS.delegate.definition.description).toContain("no memory of this conversation");
   });
 });

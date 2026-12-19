@@ -3,7 +3,7 @@ name: data-sheets
 description: "Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook someone already has. Its scripts profile columns (blanks, duplicates, Total rows, 1.234,56 vs 1,234.56, dd/mm vs mm/dd), clean a copy, sum and join with SQL, chart in the reader's locale, write a new XLSX and edit a copy of theirs. For data analysis, a recap, a chart, top-N and growth."
 when: Read before computing anything from a CSV, Excel or JSON file, before drawing any chart (bar, line, pie, scatter) or dashboard from a file or from numbers in the chat, and before changing an Excel workbook (.xlsx, .xlsm) someone already has. For data analysis, a recap, a chart or graph, top-N and growth.
 requires: python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -224,7 +224,7 @@ python3 DS/chart.py work/costs.json
 `type` is `bar`, `barh`, `line`, `pie` or `scatter`; `info` is written beside the value. Several series: replace
 `data` with `"series": [{"name": "2025", "data": [...]}, {"name": "2026", "data": [...]}]` for grouped bars or several
 lines. Optional keys: `locale`, `currency`, `unit`, `sort` (`auto`, `value`, `label`, `none`), `top`, `size`,
-`highlight`, `page`. In a chat app, put the chart in your reply with `send_file` after `read`ing it, not with any text
+`highlight`, `page`. In a chat app, put the chart in your reply with `send` after `read`ing it, not with any text
 directive in the message.
 
 `references/charts.md` has the full table of which chart to use; the short version:
@@ -251,7 +251,7 @@ together. Then answer:
 
 - **On the dashboard** the page is on its card: one line on what it shows, and anything odd. Never its path, the file
   to download, or a server or a tunnel of your own to see it.
-- **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn and none is to be named: `send_file` the PNG, one
+- **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn and none is to be named: `send` the PNG, one
   picture, with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride`
   tool, prints it. Never write a dashboard address yourself.
 

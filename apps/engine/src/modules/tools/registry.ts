@@ -69,9 +69,10 @@ import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import type { SkillHub } from "@/modules/skills-hub/index.ts";
 import { createSkillHubTools } from "@/modules/tools/builtins/skill-hub.ts";
 import { createWebFetchTool, createWebSearchTool, type WebToolOptions } from "@/modules/tools/builtins/web/index.ts";
-import { createSendFileTool, type SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import type { SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { createAskChoiceTool, type AskChoiceOptions } from "@/modules/tools/builtins/ask-choice.ts";
-import { createSendMessageTool, type SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
+import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
 import { withSecretMask } from "@/modules/tools/secret-mask.ts";
 import { audited } from "@/modules/tools/audited.ts";
 import { openToolset } from "@/modules/tools/open-agent.ts";
@@ -146,13 +147,13 @@ export interface ToolRegistryOptions extends ToolsetDeps {
   /** `mcp_search`: Nouverse's MCP catalog, and where the dashboard is, for the link it gives. Absent: not offered. */
   mcpCatalog?: { catalog: McpCatalog; linkFor: LinkFor };
   /**
-   * Enables `send_file`. Absent where there is no gateway to send through — a test harness, or a
+   * Enables `send`. Absent where there is no gateway to send through — a test harness, or a
    * one-shot tool run — and then the tool is not offered rather than offered and failing.
    */
   sendFile?: SendFileOptions;
   /** Enables `ask_choice`, for the same reason and in the same cases as `sendFile`. */
   askChoice?: AskChoiceOptions;
-  /** Enables `send_message`, for the same reason and in the same cases as `sendFile`. */
+  /** Gives `send` its `to`, a message into another chat, in the same cases as `sendFile`. */
   sendMessage?: SendMessageOptions;
   /**
    * Enables `attachment_read`. Absent means no attachment index — a test harness, or a daemon
@@ -258,8 +259,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // the chat it is asked from may be answered from, so the tool never reads the knowledge folder by a path.
   const fileOf = options.memory?.knowledge?.enabled?.() ? options.memory.knowledge.fileOf : undefined;
   if (options.askChoice) tools.push(createAskChoiceTool(options.askChoice));
-  if (options.sendFile) tools.push(createSendFileTool({ ...options.sendFile, ...(fileOf ? { documentFile: (ctx, item) => fileOf(speakerOf(ctx), item) } : {}) }));
-  if (options.sendMessage) tools.push(createSendMessageTool(options.sendMessage));
+  if (options.sendFile) tools.push(createSendTool({ ...options.sendFile, ...(fileOf ? { documentFile: (ctx, item) => fileOf(speakerOf(ctx), item) } : {}) }, options.sendMessage));
   if (options.attachmentRead) tools.push(createAttachmentReadTool(options.attachmentRead));
   /**
    * Offered only when the binary is actually there.
@@ -537,9 +537,9 @@ const IMPLIED_TOOLS: Readonly<Record<string, readonly string[]>> = {
   skill_create: ["skill_search", "skill_install"],
   // An agent that may use a credential sent in chat may keep one: a new name asks at its level, a replaced one always.
   exec: ["secret_save"],
-  // An agent that may put a file in its chat may put a message in another (0.7.23): asked at its approval level, every time.
-  // And a question with buttons in its own chat, which asks nobody: it is said where its answer would be.
-  send_file: ["send_message", "ask_choice"],
+  // An agent that may put a file in its chat may put a question with buttons there, which asks nobody: it is said
+  // where its answer would be.
+  send: ["ask_choice"],
 };
 
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
@@ -729,7 +729,8 @@ export function resolveToolset(
       // A tool with its own gate owns the whole decision, including whether the agent's
       // `approval_required` list applies — `exec`'s policy already expresses "never ask" as
       // `ask = "off"`, and honouring both would mean two knobs for one question.
-      if (tool.gate) return tool.gate(args, ctx);
+      const own = tool.gateApplies?.(args, ctx) === false ? undefined : tool.gate?.(args, ctx);
+      if (own) return own;
 
       // The fixed list, before anything this agent's own list says: asked every time, never granted.
       const listed = tool.fixedList?.(args, ctx);

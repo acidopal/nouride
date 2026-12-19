@@ -3,7 +3,7 @@ name: nouclip
 description: "Summarize a video or YouTube link from its timed transcript, download a video or a section, and cut short vertical clips with nouclip: splice ranges in any order (hook first), skip bumpers, reframe to 9:16, 1:1 or 4:5, burn word-by-word subtitles, trim silences, mix ducked music, find the best moments. Reads YouTube captions before transcribing. Use when asked what a video says, to summarize it, to download a video or section, or for shorts, reels, TikToks, clips, subtitles or highlights."
 when: Summarize a video or YouTube link from its timed transcript, download a video or a section, and cut short vertical clips with nouclip. Use when asked what a video says, to summarize it, to download a video or section, or for shorts, reels, TikToks, clips, subtitles or highlights.
 requires: nouclip, ffmpeg, yt-dlp
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -218,7 +218,7 @@ print it.
 
 ## Sending it
 
-`send_file` the clip with one line on what it is; a summary goes in the reply itself. Chat apps cap
+`send` the clip with one line on what it is; a summary goes in the reply itself. Chat apps cap
 uploads (a Telegram bot at 50 MB): a longer clip is encoded smaller or cut shorter, never silently not
 sent. What someone else posted belongs to them: clipping it for the person's own use is theirs to decide,
 and republishing it theirs to answer for. Say so once if they plan to post it.

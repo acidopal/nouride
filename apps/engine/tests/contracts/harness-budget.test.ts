@@ -40,7 +40,7 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * The harness of an agent with every built-in tool, one-to-one. 35,369 measured when this was written. 35,776 with
  * four things said under MEMORY (~390): what someone told it in private is theirs alone in a group, what one person
  * asks for each time is a fact of theirs and not a line of MEMORY.md, a file handed over goes to the knowledge base
- * and never a folder of its own, and a kept file comes back with `send_file`. Unsaid, an agent kept a person's photo
+ * and never a folder of its own, and a kept file comes back with `send`. Unsaid, an agent kept a person's photo
  * in its own folder and their standing request in the file every chat reads. 36,144 with one line under CHECK BEFORE
  * YOU ANSWER (~330) for an agent that can read the web: the manual's index on the site, and that it may be ahead of
  * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory. 36,218
@@ -85,9 +85,12 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * a PDF, and one subject ended as three artifacts. Still 30,712 with what a page of an artifact may be beside HTML
  * (30,686 on this bench, 72 more, inside the ceiling): told only of `index.html`, an agent sent a paper's PDF as a loose
  * file beside its summary page. Where a file sent on the dashboard opens is said on the dashboard alone, whose line is
- * shorter than the chat app's this bench measures.
+ * shorter than the chat app's this bench measures. 31,110 with the line for a message into another chat in the measure
+ * (31,108 on this bench): this bench built `send` without its `to`, so the line every real agent is sent beside it was
+ * never counted. It is 511 characters, 109 fewer than it was with the sentence that said which of two tools a file
+ * for another chat goes with: one tool sends both now.
  */
-const HARNESS = 30_712;
+const HARNESS = 31_110;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -140,6 +143,7 @@ function everyTool() {
     startJob: (() => ({})) as never,
     memory: stub as never,
     sendFile: stub as never,
+    sendMessage: stub as never,
     askChoice: stub as never,
     attachmentRead: stub as never,
     nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,

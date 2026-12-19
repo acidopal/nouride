@@ -3,7 +3,7 @@ name: documents
 description: "Read before writing an invoice, a quote, a proposal, a letter, an email template, a report or any document for someone to read, sign or send. A page on the dashboard first, written for paper, its amounts computed by a command and never invented, then printed to a PDF by a script that measures what paper cuts and draws the pages to look at before it is sent. A paper, a thesis or a journal's format is typeset with LaTeX, from its reference."
 when: Read before writing an invoice, a quote, a proposal, a letter, an email template, a report or any document or PDF for someone to read, sign or send; a paper or a thesis too.
 requires: node
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -123,7 +123,7 @@ name, with room above the name for a signature. No signature is drawn and no let
 - `plain.txt` beside the page is the same mail as plain words, for the readers who get that.
 
 Its subject is the page's `<title>` and is said in your answer. It is not printed and has no PDF (§5 is not for
-it); what they take away is the file, sent with `send_file` when they ask for it.
+it); what they take away is the file, sent with `send` when they ask for it.
 
 ## 4. Before it is shown
 
@@ -168,7 +168,7 @@ row went to a page of its own, a total on a page with nothing else, a blank left
 paper. Fix it in the page, print again, and **read the pages again**: the PDF you send is the one you looked at last.
 Where it says the pages were not drawn (`pdftoppm` is not here), say when you send it that the PDF was not looked at.
 
-Send it with `send_file`, named for what it is (`Invoice-INV-0042.pdf`), with a line on what it is and what you
+Send it with `send`, named for what it is (`Invoice-INV-0042.pdf`), with a line on what it is and what you
 assumed.
 
 ## 6. When they change it

@@ -219,6 +219,6 @@ describe("what the agent reads", () => {
 
   test("the memory harness tells an agent documents keep their own language, and to cite them", () => {
     const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory" }] }, toolNames: [], gated: [], free: [] } as never);
-    expect(lines).toContain("- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory` too, labelled `document`, and opened by their `id`. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.");
+    expect(lines).toContain("- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory` too, labelled `document`, and opened by their `id`. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send` and `document`, the id the search gave it.");
   });
 });

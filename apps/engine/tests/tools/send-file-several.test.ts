@@ -1,5 +1,5 @@
 /**
- * `send_file` with several files: one set, in order, whole or not at all.
+ * `send` with several files: one set, in order, whole or not at all.
  *
  * A call sent one file. The eight slides of a carousel were eight calls and eight messages, each a step of the turn,
  * arriving one by one in whatever order the uploads were taken. `paths` sends them together: handed to the gateway as
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Attachment, ToolContext } from "@nouride/shared";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 
 const DIR = mkdtempSync(join(tmpdir(), "nouride-sendseveral-"));
 /** The smallest file that is a PNG to anything that looks at its first bytes. */
@@ -23,7 +23,7 @@ let delivered: boolean;
 let refused: string | undefined;
 
 function tool(o: { albums?: boolean; childEnv?: Record<string, string> } = {}) {
-  return createSendFileTool({
+  return createSendTool({
     send: async (_ctx, attachment) => {
       alone.push(attachment);
       return { ids: [`m${alone.length}`], delivered, ...(refused ? { refused } : {}) };
@@ -52,7 +52,7 @@ const paths = slides.map((name) => `carousel/${name}`);
 
 describe("several files in one call", () => {
   test("go out as one set, in the order given, the caption once on the first", async () => {
-    const result = await tool().execute({ paths, caption: "Tiga langkah menyeduh kopi" }, ctx);
+    const result = await tool().execute({ paths, text: "Tiga langkah menyeduh kopi" }, ctx);
     expect(result.isError).toBe(false);
     expect(together).toHaveLength(1);
     expect(together[0]!.map((file) => file.filename)).toEqual(slides);
@@ -96,7 +96,7 @@ describe("several files in one call", () => {
   });
 
   test("where nothing sends a set as one, they go one after another in order, and stop at the first that does not arrive", async () => {
-    const result = await tool({ albums: false }).execute({ paths, caption: "Urut" }, ctx);
+    const result = await tool({ albums: false }).execute({ paths, text: "Urut" }, ctx);
     expect(result.isError).toBe(false);
     expect(alone.map((file) => [file.filename, file.caption])).toEqual([["slide-01.png", "Urut"], ["slide-02.png", undefined], ["slide-03.png", undefined]]);
     alone = [];
@@ -106,7 +106,7 @@ describe("several files in one call", () => {
   });
 
   test("one path in the list is one file, sent as one always was", async () => {
-    const result = await tool().execute({ paths: [paths[1]], caption: "Satu" }, ctx);
+    const result = await tool().execute({ paths: [paths[1]], text: "Satu" }, ctx);
     expect(result.content).toBe(`Sent \`slide-02.png\` (${PNG.byteLength}B) to this conversation.`);
     expect(alone.map((file) => [file.filename, file.caption])).toEqual([["slide-02.png", "Satu"]]);
     expect(together).toEqual([]);
@@ -125,6 +125,6 @@ describe("several files in one call", () => {
     const { definition } = tool();
     expect(definition.description).toContain("`paths` for several that belong together (the slides of a carousel, the pages of a scan) in ONE call");
     const fields = (definition.parameters as { properties: Record<string, { description: string; type: string }> }).properties;
-    expect(fields.paths).toMatchObject({ type: "array", description: "Several files of your workspace, sent together in this order: one album where the chat has albums. Instead of `path`." });
+    expect(fields.paths).toMatchObject({ type: "array", description: "Several files of your folders, sent together in this order: one album where the chat has albums. Instead of `path`." });
   });
 });

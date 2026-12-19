@@ -2,7 +2,7 @@
  * A mission's question, from the moment it is asked (`missions/asking.ts`).
  *
  * It used to be kept until the turn's end, and a coding CLI's mission is one turn of hours: a mission with work left that
- * did not depend on the answer sent its question with `send_message` instead, to a chat nobody had open, and stayed
+ * did not depend on the answer sent its question with `send` instead, to a chat nobody had open, and stayed
  * "running" with nothing to say it had asked. So the question leaves at the call. As before the turn then ends and the
  * mission waits; with `keep_working` it goes on, and the answer is handed to the turn at work.
  */
@@ -469,7 +469,7 @@ describe("`mission` ask, as the agent calls it", () => {
       description: "ask: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer.",
     });
     expect(h.turn(mission)!.text).toContain(
-      '- Need the person? `mission` action "ask", one question, never `send_message`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
     );
   });
 });

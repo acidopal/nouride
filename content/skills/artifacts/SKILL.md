@@ -130,7 +130,7 @@ with none keeps the card's mark.
 and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints it. Never
 write a dashboard address yourself. Where the dashboard has no public address it says so and prints the page's path:
 tell the person where it is. Without the `nouride` tool, say the page is on the dashboard, in your chat there. A PDF
-meant to be sent on is also sent there with `send_file`.
+meant to be sent on is also sent there with `send`.
 
 **Shared with someone outside** is the person's own press of **Share** on the artifact's page: a link at Nouride's
 own address, with an end date and an optional password. You make no link and start no server for it. Only when they

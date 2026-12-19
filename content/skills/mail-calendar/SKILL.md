@@ -3,7 +3,7 @@ name: mail-calendar
 description: "Read, search, summarise and send email (IMAP/SMTP: Gmail, iCloud, Fastmail, Yahoo, own server) and read or add calendar events (CalDAV: iCloud, Fastmail, Nextcloud; ICS feeds and files from Google or Outlook). Morning brief of unread mail and today's agenda, replies that stay in the thread, attachments, drafts, invitations. Use when asked about email (an inbox, a reply), a calendar, schedule or agenda (a meeting, what is on tomorrow), or to send or reply to someone."
 when: Read, search, summarise and send email (Gmail, iCloud, Fastmail, Yahoo, own server) and read or add calendar events (iCloud, Fastmail, Nextcloud, Google or Outlook feeds). Use when asked about email (an inbox, a reply), a calendar, schedule or agenda (a meeting, what is on tomorrow), or to send or reply to someone.
 requires: python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -116,7 +116,7 @@ about 20 MB most providers refuse; the script stops before trying. A mail's atta
 | add an event | `python3 CAL --tz Asia/Jakarta add --title "Project meeting" --start "2026-11-03 14:00" --duration 1h --location "Office" --alarm 15m` |
 | all day, or several days | `add --title Leave --start 2026-11-09 --end 2026-11-11` (the end day is included) |
 | invite people | `add … --attendee sam@example.org --confirm`, only after the person agreed (the server may email them) |
-| no CalDAV (Google, Outlook) | `add … --ics-out "$TMPDIR/event.ics"`, then `send_file` it, or attach it to a mail to them; opening it adds the event |
+| no CalDAV (Google, Outlook) | `add … --ics-out "$TMPDIR/event.ics"`, then `send` it, or attach it to a mail to them; opening it adds the event |
 | remove one | after a yes: `python3 CAL delete UID --confirm` (uids come from `events`) |
 | which calendars exist | `python3 CAL calendars` |
 

@@ -28,6 +28,7 @@ const tools = createBuiltinTools({
   startJob: (() => ({})) as never,
   memory: stub as never,
   sendFile: stub as never,
+  sendMessage: stub as never,
   askChoice: stub as never,
   attachmentRead: stub as never,
   nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
@@ -181,10 +182,10 @@ const PER_TOOL = 5_090;
 // writes a list the daemon refuses, or leaves the branch to a prompt, which is what a list of steps is there to replace.
 // 50,020 for a job that watches (~480): `schedule`'s `only_changed` and `once`, with when to reach for each. Unsaid, a
 // model asked "tell me when the disk is full" proposes a check that tells every fifteen minutes, for ever.
-// 50,260 for where a job's results go (~240): `schedule`'s `to`, and that a run needs no `send_message` for its own
+// 50,260 for where a job's results go (~240): `schedule`'s `to`, and that a run needs no `send` for its own
 // result. Unsaid, a model asked for a digest "on my WhatsApp" proposed a job that reported where it was made and told
 // its run to send the digest itself: the chat looked up and a message sent on every run, and the report made twice.
-// 50,570 for several files in one send (~310): `send_file`'s `paths`, and that files which belong together go in ONE
+// 50,570 for several files in one send (~310): `send`'s `paths`, and that files which belong together go in ONE
 // call. Unsaid, the slides of a carousel are a call each: eight steps, eight messages, and no album where a chat has one.
 // 50,730 for steps at the same time (~160): `schedule`'s `together`, a step of 2 to 5 prompts or commands begun at once
 // with their words joined. Unsaid, a model asked to have three agents each look at something writes three steps in a

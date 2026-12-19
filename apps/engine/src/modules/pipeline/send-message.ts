@@ -1,5 +1,5 @@
 /**
- * The pipeline's half of `send_message`: which chats an agent can reach, putting a message into one, and recording
+ * The pipeline's half of `send`: which chats an agent can reach, putting a message into one, and recording
  * what the daemon said in a chat without a turn there — a sent message, or a scheduled job's delivered output.
  *
  * ## Reachable
@@ -19,7 +19,7 @@
  * something nobody in that chat asked for. The line carries no timestamp: the overheard block counts from when the
  * agent was last spoken to (`lastAddressedAt`), and a note is not someone speaking.
  *
- * A file the message carried (`send_message`'s `path`, `paths`) is named in that line, and a copy of it is kept with
+ * A file the message carried (`send`'s `path`, `paths`) is named in that line, and a copy of it is kept with
  * that chat's files: the agent there knows what was sent, and can open it.
  *
  * A turn of this agent running in that chat would save its own copy of the history over the append, so the append
@@ -45,7 +45,7 @@ import { TurnRecorder } from "@/modules/turns/recorder.ts";
 
 const log = createLogger("pipeline.send-message");
 
-/** The chats `agentId` may send into, and the connections it may not use — `send_message`'s `targets`. */
+/** The chats `agentId` may send into, and the connections it may not use — `send`'s `targets`. */
 export function sendTargets(deps: RoomSources, agentId: string, chatTypes?: Pick<ChatTypes, "of">): SendTargets {
   const othersGateways = deps.config.gateways.filter((gateway) => gateway.agent && gateway.agent !== agentId).map((gateway) => gateway.id);
   const usable = (gatewayId: string) => deps.gateways.has(gatewayId) && !othersGateways.includes(gatewayId);
@@ -81,7 +81,7 @@ export function sendTargets(deps: RoomSources, agentId: string, chatTypes?: Pick
 /**
  * Every chat some agent can send into, most recently active first — what the Schedule and Webhooks forms offer as where
  * a job's results go (0.8.0). Those offered bare chat ids, and nobody could tell `5550001111` from `-1005550002`; this
- * says which is a one-to-one and with whom, and which a group and its name, as `send_message` already knew.
+ * says which is a one-to-one and with whom, and which a group and its name, as `send` already knew.
  */
 export function reachableChats(deps: RoomSources & Pick<PipelineDeps, "registry">, chatTypes?: Pick<ChatTypes, "of">): ReachableChat[] {
   const chats = new Map<string, ReachableChat>();
@@ -179,7 +179,7 @@ function sentNote(from: string, files: readonly Attachment[], kept: readonly (Se
   const named = files.map((file, at) => `\`${file.filename ?? "file"}\`${kept[at]?.ref ? ` (ref \`${kept[at].ref}\`)` : ""}`);
   const carried = files.length === 0 ? "" : files.length === 1 ? `, with the file ${named[0]}` : `, with ${files.length} files: ${named.join(", ")}`;
   const opened = files.length === 0 ? "" : " `attachment_read` opens a file by its ref.";
-  return `You sent the message below into this chat with send_message, from ${from}${carried}. It is part of this conversation now: anyone here may answer it.${opened}`;
+  return `You sent the message below into this chat with send, from ${from}${carried}. It is part of this conversation now: anyone here may answer it.${opened}`;
 }
 
 /**
@@ -211,7 +211,7 @@ function keepSentTurn(turns: TurnContext, ctx: ToolContext, chat: ReachableChat,
 }
 
 /**
- * `send_message`'s `post`: out through the agent's voice in that chat, then into its conversation there.
+ * `send`'s `post`: out through the agent's voice in that chat, then into its conversation there.
  *
  * A file goes with the words as its caption (the first file's, for several), in one message, so the two arrive as one
  * thing or not at all. A copy of each file is kept with that chat's files and listed there (`keepSentCopy`), and the

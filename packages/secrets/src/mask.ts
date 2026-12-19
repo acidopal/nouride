@@ -162,7 +162,7 @@ function matchedLength(buffer: string, index: number, needle: Needle): number {
 
 /**
  * Whether text holds one of these credentials, whole or in part — for what cannot be masked on its way
- * out, such as a file `send_file` puts on a chat platform byte for byte.
+ * out, such as a file `send` puts on a chat platform byte for byte.
  */
 export function containsSecret(text: string, env: Record<string, string>): boolean {
   return maskSecrets(text, env) !== text;

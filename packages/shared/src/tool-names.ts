@@ -20,5 +20,7 @@ export const RETIRED_TOOLS: Readonly<Record<string, RetiredTool>> = {
   memory_recent: { now: "memory", how: "`memory` with `query`" },
   person_record: { now: "person", how: "`person` with `name`" },
   person_notes: { now: "person", how: "`person` with `note` (no arguments reads their notes)" },
+  send_file: { now: "send", how: "`send` with the file and no `to`" },
+  send_message: { now: "send", how: "`send` with `to`" },
   task_plan: { now: "plan", how: "`plan`" },
 };

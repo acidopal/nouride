@@ -82,9 +82,9 @@ describe("the compact harness", () => {
     expect(inTelegram([...TOOLS, "nouride"])).toContain("This chat is Telegram, where no card is drawn: send its pictures (its skill says which) and its link (`nouride artifact link`).");
     expect(inTelegram([...TOOLS, "nouride"])).not.toContain("not yours to make");
     // Where a file it sends opens, in the whole harness's words: on the dashboard, to an agent that can send one.
-    expect(compact({}, [...TOOLS, "send_file"])).toContain("On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.");
+    expect(compact({}, [...TOOLS, "send"])).toContain("On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.");
     expect(said).not.toContain("opens beside the chat");
-    expect(inTelegram([...TOOLS, "send_file"])).not.toContain("opens beside the chat");
+    expect(inTelegram([...TOOLS, "send"])).not.toContain("opens beside the chat");
     expect(said).toContain("- You may also read and write under: /srv/projects. Use an absolute path for those.");
     expect(said).toContain("- Anything outside those directories is refused, however the path is spelled.");
     // A credential by its variable's name, never a value; and the rule about writing one down.

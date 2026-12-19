@@ -72,7 +72,7 @@ export interface TurnAttachment {
   /** `image` | `file` | `audio` | `video` | `voice` — the gateway's own classification. */
   kind: string;
   bytes?: number;
-  /** Who sent it: the person, or the agent with `send_file`. */
+  /** Who sent it: the person, or the agent with `send`. */
   direction: "in" | "out";
   /**
    * Absolute path on disk. **Never sent to a client.**
@@ -290,7 +290,7 @@ export abstract class TurnStore {
    * Add one file to a turn, keeping whatever is already there.
    *
    * Read-modify-write rather than a JSON append, because a turn can send several files and the read
-   * is one indexed lookup. Not concurrent with itself: `send_file` runs inside the tool loop, which is
+   * is one indexed lookup. Not concurrent with itself: `send` runs inside the tool loop, which is
    * serialised for anything that is not parallel-safe.
    */
   addAttachment(turnId: string, attachment: TurnAttachment): void {

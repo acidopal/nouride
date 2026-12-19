@@ -2,7 +2,7 @@
  * The TOOLS section: what this agent may call, what is gated, and the two rules about stopping.
  */
 
-import { DASHBOARD_LINKS, FILE_TO_ANOTHER_CHAT } from "./harness-limits.ts";
+import { DASHBOARD_LINKS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { BALANCED_LIST, EVERY_LEVEL_ASKS, renderExecPolicy } from "./exec-policy.ts";
 import { installLadder } from "./harness-skills.ts";
@@ -327,16 +327,16 @@ export function renderTools(view: HarnessView): string[] {
         ]
       : []),
     ...(toolNames.some((name) => name === "work" || name === "mission" || name === "schedule") ? [`- ${DASHBOARD_LINKS}`] : []),
-    ...(toolNames.includes("send_file")
+    ...(toolNames.includes("send")
       ? [
-          "- Anything longer than a screen that the person actually wants (a log, a report, a diff, an image, an archive) goes out with `send_file` as a real attachment. Pasted into the reply it gets split across messages, cannot be opened in anything, and costs you the room to think.",
+          "- Anything longer than a screen that the person actually wants (a log, a report, a diff, an image, an archive) goes out with `send` as a real attachment. Pasted into the reply it gets split across messages, cannot be opened in anything, and costs you the room to think.",
         ]
       : []),
     // Found live: asked to post into a WhatsApp group, an agent read the daemon's database with python for the chat's id
     // and scheduled a job to post it — and the group's conversation never knew it had been said (0.7.23).
-    ...(toolNames.includes("send_message")
+    ...(toolNames.includes("send")
       ? [
-          "- Asked to tell somebody something, or to post into another chat (a person's one-to-one, a group): `send_message`. `to` is a person's key or name, a group's name, or a chat's address. With no `to` it lists the chats you can reach and sends nothing: never make up a `to` to see them. For a person with more than one chat, the answer lists theirs. Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went. " + FILE_TO_ANOTHER_CHAT,
+          "- Asked to tell somebody something, or to post into another chat (a person's one-to-one, a group): `send` with `to`, a person's key or name, a group's name, or a chat's address, and a file for that chat rides with it (`path`, `paths`). With no arguments it lists the chats you can reach and sends nothing: never make up a `to` to see them. For a person with more than one chat, the answer lists theirs. Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went.",
         ]
       : []),
     ...(toolNames.includes("session_status")

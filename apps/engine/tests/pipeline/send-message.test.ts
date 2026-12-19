@@ -2,7 +2,7 @@
  * A message sent into another chat is part of that chat's conversation (0.7.23).
  *
  * The live case, end to end through a real pipeline: asked in a Telegram one-to-one to post into a WhatsApp group, the
- * agent calls `send_message`; the WhatsApp connection posts it; and when somebody in the group then asks about it, the
+ * agent calls `send`; the WhatsApp connection posts it; and when somebody in the group then asks about it, the
  * turn there has it in its history — the agent's own words, after a line saying where they came from. Before, it went
  * out through a scheduled job and the group's conversation never knew it had been said.
  *
@@ -22,8 +22,7 @@ import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { recordSaid } from "@/modules/pipeline/send-message.ts";
 import type { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
-import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
-import { envelope, FakeGateway } from "../helpers.ts";
+import { envelope, FakeGateway, sendTo } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 let bench: Bench | undefined;
@@ -38,12 +37,12 @@ async function setUp(turns: Parameters<typeof pipelineBench>[0] extends infer O 
   const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
   bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send_message"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
     config: { agents: { groups_require_mention: false } },
     gateways: [telegram, whatsapp],
     deps: ({ db }) => ({ roomMessages: new RoomMessageStore(db) }),
   });
-  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
+  bench.pipeline.setTools(new Map([["send", sendTo({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   return { telegram, whatsapp, bench };
 }
@@ -51,11 +50,11 @@ async function setUp(turns: Parameters<typeof pipelineBench>[0] extends infer O 
 const inGroup = (text: string) =>
   envelope({ id: `wa-${Math.random()}`, timestamp: Date.now(), gateway: "whatsapp", gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group", senderId: "62811@s.whatsapp.net", senderName: "Mira", text, mentions: ["nouva"] });
 
-describe("send_message, end to end", () => {
+describe("send, end to end", () => {
   test("posts through the target's connection, and the next turn in that chat has it in its history", async () => {
     const { telegram, whatsapp, bench } = await setUp([
       { text: "Halo semua!" },
-      { toolCalls: [{ id: "s1", name: "send_message", args: { to: "whatsapp:main:1203@g.us", text: "Rapat keluarga jam 7 malam." } }] },
+      { toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", text: "Rapat keluarga jam 7 malam." } }] },
       { text: "Sudah kukirim ke grup." },
       { text: "Jam 7 malam, Mira." },
     ]);
@@ -79,7 +78,7 @@ describe("send_message, end to end", () => {
     const said = asked.map((message) => `${message.role}: ${typeof message.content === "string" ? message.content : JSON.stringify(message.content)}`);
     const sentAt = said.indexOf("assistant: Rapat keluarga jam 7 malam.");
     expect(sentAt).toBeGreaterThan(0);
-    expect(said[sentAt - 1]).toStartWith("user: [system] You sent the message below into this chat with send_message, from your telegram one-to-one");
+    expect(said[sentAt - 1]).toStartWith("user: [system] You sent the message below into this chat with send, from your telegram one-to-one");
     // Before the question it is about, and after what was said there before.
     expect(said.findIndex((line) => line.includes("Halo semua!"))).toBeLessThan(sentAt);
     expect(said.findIndex((line) => line.includes("jam berapa tadi?"))).toBeGreaterThan(sentAt);
@@ -180,9 +179,9 @@ describe("send_message, end to end", () => {
  * platform is handed the bytes under the words as their caption; the group keeps a copy among its own files; and the
  * line in front of the words in the group's conversation names the file, so the turn there knows what was sent.
  */
-describe("send_message with a file, end to end", () => {
+describe("send with a file, end to end", () => {
   const PDF = "%PDF-1.4 laporan bulanan";
-  const send = (args: Record<string, unknown>) => ({ toolCalls: [{ id: "s1", name: "send_message", args: { to: "whatsapp:main:1203@g.us", ...args } }] });
+  const send = (args: Record<string, unknown>) => ({ toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", ...args } }] });
 
   async function setUpWithFiles(turns: Parameters<typeof setUp>[0]) {
     const telegram = new FakeGateway("telegram:main", "telegram");
@@ -192,7 +191,7 @@ describe("send_message with a file, end to end", () => {
     let store: AttachmentStore | undefined;
     bench = await pipelineBench({
       turns,
-      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send_message"]\n',
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
       config: { agents: { groups_require_mention: false } },
       gateways: [telegram, whatsapp, dashboard],
       deps: ({ db, dataDir }) => ({
@@ -202,7 +201,7 @@ describe("send_message with a file, end to end", () => {
       }),
     });
     const made = bench;
-    made.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...made.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1_000_000 }) })]]));
+    made.pipeline.setTools(new Map([["send", sendTo({ ...made.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1_000_000 }) })]]));
     made.pipeline.attach();
     const own = privateWorkspace(made.config.daemon.workspaceDir, "nouva");
     mkdirSync(join(own, "laporan"), { recursive: true });
@@ -253,7 +252,7 @@ describe("send_message with a file, end to end", () => {
     const sentAt = said.indexOf("assistant: Ini laporannya.");
     expect(sentAt).toBeGreaterThan(0);
     expect(said[sentAt - 1]).toBe(
-      `user: [system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file \`laporan.pdf\` (ref \`${kept!.ref}\`). It is part of this conversation now: anyone here may answer it. \`attachment_read\` opens a file by its ref.`,
+      `user: [system] You sent the message below into this chat with send, from your telegram one-to-one, with the file \`laporan.pdf\` (ref \`${kept!.ref}\`). It is part of this conversation now: anyone here may answer it. \`attachment_read\` opens a file by its ref.`,
     );
     expect(whatsapp.sent.at(-1)?.text).toBe("Laporan bulanan, Mira.");
   });
@@ -278,7 +277,7 @@ describe("send_message with a file, end to end", () => {
     const [asked, kept] = made.turns.forChat("web:dashboard", "web-1");
     expect(asked).toMatchObject({ prompt: "halo", reply: "Halo di dashboard." });
     expect(kept).toMatchObject({ agentId: "nouva", sessionId: "ses_nouva:web:dashboard:web-1", status: "done", reply: "Ini laporannya.", cause: { via: "sent message" } });
-    expect(kept!.prompt).toStartWith("[system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file `laporan.pdf` (ref `");
+    expect(kept!.prompt).toStartWith("[system] You sent the message below into this chat with send, from your telegram one-to-one, with the file `laporan.pdf` (ref `");
     // Its file is the turn's, read from the copy that chat keeps.
     expect(kept!.attachments).toHaveLength(1);
     expect(kept!.attachments![0]).toMatchObject({ name: "laporan.pdf", mimeType: "application/pdf", direction: "out" });

@@ -62,7 +62,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             `- Anything made for a person to look at or read (a mockup, a design, a diagram, a chart, slides, a document, a`,
             `  report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\``,
             `  skill and its kind's where you have them. ${PAGE_OF_ANY_KIND} A related ask continues that artifact. Ask`,
-            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send_file"))}`,
+            `  nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send"))}`,
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",

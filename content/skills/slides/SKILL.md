@@ -3,7 +3,7 @@ name: slides
 description: "Read before making any presentation, slide deck, pitch or PowerPoint file. Outline first for a yes, then 16:9 slides as one HTML file rendered to PDF and a PNG per slide, each slide measured (overflow, tiny text, overlap, contrast, words) and looked at before sending; an editable PowerPoint (.pptx) on request, with speaker notes. For a talk, a lecture, a pitch, or a deck from a document or data."
 when: Read before making any presentation, slide deck, pitch or PowerPoint file. For a talk, a lecture, a pitch, or a deck from a document or data.
 requires: node, python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -227,7 +227,7 @@ in `.body`, a paragraph) and run it again, or use `--pictures`.
 
 ## 7. Send
 
-- `deck.pdf` with `send_file`, always; it opens on a phone. Then the `.pptx` if asked.
+- `deck.pdf` with `send`, always; it opens on a phone. Then the `.pptx` if asked.
 - With it, a short message: how many slides, what you assumed, the last round's list in two or three lines, and the
   notes (`notes.md`) as a file if they will present it.
 - **On the dashboard** the deck is shown already, on its card under your answer, where they open it and change its

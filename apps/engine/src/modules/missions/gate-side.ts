@@ -1,5 +1,5 @@
 /**
- * What the approval gate, its prompts and `send_message` ask of a mission's turn: which mission asked, the chat it
+ * What the approval gate, its prompts and `send` ask of a mission's turn: which mission asked, the chat it
  * reports to, where its prompt goes, and the "approve similar from this mission" a person may give it. Every answer is
  * null for a turn that is not a mission's.
  */
@@ -17,7 +17,7 @@ export function gateSide(store: Pick<MissionsPort, "get">, similar: SimilarAllow
     return mission ? { gatewayId: mission.gatewayId, chatId: mission.chatId } : null;
   };
   return {
-    /** What `send_message` marks in its list, in a mission's turn (`SendMessageOptions.reportsTo`). */
+    /** What `send` marks in its list, in a mission's turn (`SendMessageOptions.reportsTo`). */
     reportsTo,
     /** The mission whose turn asked, as its prompt names it. */
     missionOf: (request: { gateway: string; chatId: string }) => {

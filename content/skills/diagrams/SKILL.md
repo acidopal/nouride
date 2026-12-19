@@ -3,7 +3,7 @@ name: diagrams
 description: Draw a diagram (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after) as a page with inline SVG, Graphviz laying out boxes and arrows from a short JSON list, and its PNG for a chat app. Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture
 when: Draw a diagram (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after) as a page. Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture.
 requires: dot, python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -169,7 +169,7 @@ replaced silently, and the boxes then fit their text badly.
   shows and which parts are your reading rather than known. Never its path, the file to download, a server or a tunnel
   of your own to see it.
 - **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn and none is to be named:
-  `send_file` the PNG, one picture, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
+  `send` the PNG, one picture, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
   `nouride` tool, prints it. Never write a dashboard address yourself; without the tool, say the page is on the
   dashboard, in your chat there.
 - **Your checks are yours, never part of the answer.** That you rendered it, looked at it, counted its crossings or
@@ -179,7 +179,7 @@ replaced silently, and the boxes then fit their text badly.
 - A change asked for later is an edit of the spec and the same command, written over the same page: keep the spec
   where the work lives (`$TMPDIR/<name>` for a turn; a repository's `docs/` when the diagram belongs to one). The page
   is the person's to change words in: read its `changes.jsonl` first and carry them into the spec.
-- For a website or a document they asked for, the `.svg` or the PNG, sent with `send_file`.
+- For a website or a document they asked for, the `.svg` or the PNG, sent with `send`.
 
 ## 6. Steps, a timeline, a before and after: HTML and CSS
 

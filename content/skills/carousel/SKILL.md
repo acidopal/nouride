@@ -3,7 +3,7 @@ name: carousel
 description: "Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. The form taken, not asked, an outline with sources for a yes, every slide in one HTML file drawn at the platform's exact size, measured for a phone (small text, cut, off the edge, contrast, a missing glyph) and looked at in rounds, then sent in order as one album, or as a PDF. It has no look of its own: colours and fonts come from the person, their brand, or the request."
 when: Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat.
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -247,13 +247,13 @@ With it, a short message, not a tour of the slides, which they can see: what you
 the look when nothing was said and why, and anything you kept on purpose. The rounds are yours, never part of the
 message: what they measured, found and fixed is how the slides got right, not something to report.
 
-- **The slides, as one set**: ONE `send_file` call with every slide in `paths`, in order
+- **The slides, as one set**: ONE `send` call with every slide in `paths`, in order
   (`<work>/carousel/out/slide-01.png`, `slide-02.png`, ...). They arrive together and in order, as one album where
   the chat has albums. Never a call a slide: that is eight messages, and no album. More than twenty slides go in two
   calls.
 - **The caption**, when they wanted it: in your message, as text they can copy, not on a picture and not as the
   album's caption. The hashtags on a line of their own.
-- **A document** (LinkedIn): the round's command with `--pdf`, then `send_file` `carousel.pdf`.
+- **A document** (LinkedIn): the round's command with `--pdf`, then `send` `carousel.pdf`.
 - **On the dashboard** the slides are shown already, on their card under your answer, where they open them and
   change the words: never a path, a download or a tunnel of your own for them to see them.
 - **A link** for someone outside the dashboard is the person's own press of **Share** on the page.

@@ -12,7 +12,7 @@ import { eventually } from "./wait.ts";
 useMountHarness();
 
 const GOAL =
-  "Automated Nouride test. Deliver the text \"e2e 0.8.0: mission always test\" to web:dashboard:web-1 with the send_message tool, exactly once. " +
+  "Automated Nouride test. Deliver the text \"e2e 0.8.0: mission always test\" to web:dashboard:web-1 with the send tool, exactly once. " +
   "If that call is parked for approval, end your turn and wait for the answer; this mission is done only once the message has been delivered. " +
   "Then call mission done with a one-line report.";
 

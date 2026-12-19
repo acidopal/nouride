@@ -1400,8 +1400,7 @@
           "memory_write",
           "memory_analyze",
           "person",
-          "send_file",
-          "send_message",
+          "send",
           "session_status",
           "nouride"
         ],
@@ -1508,8 +1507,7 @@
           "memory_write",
           "memory_analyze",
           "person",
-          "send_file",
-          "send_message",
+          "send",
           "ask_choice",
           "session_status",
           "attachment_read",
@@ -1552,7 +1550,7 @@
           "memory_write",
           "memory_analyze",
           "person",
-          "send_file",
+          "send",
           "session_status",
           "attachment_read",
           "ask_agent",
@@ -1578,7 +1576,7 @@
           "memory_write",
           "memory_analyze",
           "person",
-          "send_file",
+          "send",
           "session_status",
           "attachment_read",
           "nouride",
@@ -1609,7 +1607,7 @@
           "web_search",
           "memory",
           "memory_write",
-          "send_file",
+          "send",
           "session_status",
           "attachment_read",
           "exec",
@@ -1649,7 +1647,7 @@
           "grep",
           "write",
           "edit",
-          "send_file",
+          "send",
           "attachment_read"
         ]
       },
@@ -1725,7 +1723,6 @@
       {
         "label": "Other",
         "tools": [
-          "send_message",
           "ask_choice"
         ]
       }
@@ -1736,8 +1733,7 @@
       "secret_save": "Comes with exec. An agent on a coding CLI always holds it.",
       "skill_search": "Comes with skill_create.",
       "skill_install": "Comes with skill_create.",
-      "send_message": "Comes with send_file.",
-      "ask_choice": "Comes with send_file."
+      "ask_choice": "Comes with send."
     }
   },
   "/web-search": {

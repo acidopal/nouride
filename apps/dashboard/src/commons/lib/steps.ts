@@ -18,7 +18,7 @@ const TOOL_MARKS: [RegExp, string][] = [
   [/^plan\b/, "📋"],
   [/^session/, "💬"],
   [/^skill_/, "🧩"],
-  [/^send_file\b/, "📎"],
+  [/^send(_file)?\b/, "📎"],
   [/^nouride\b/, "⚙️"],
   [/^(agent_|harness_|provider_)/, "⚙️"],
   [/^[a-z0-9-]+__/i, "🔌"],

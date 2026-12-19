@@ -1072,32 +1072,32 @@ describe("reaching for the right tool", () => {
     expect(prompt).not.toContain('format: "html"');
   });
 
-  test("send_file and session_status are named where they exist and nowhere else", () => {
+  test("send and session_status are named where they exist and nowhere else", () => {
     const withThem = buildSystemPrompt(
       context({
         tools: [
-          { name: "send_file", description: "d", parameters: {} },
+          { name: "send", description: "d", parameters: {} },
           { name: "session_status", description: "d", parameters: {} },
         ],
       }),
     ).text;
 
-    expect(withThem).toContain("goes out with `send_file` as a real attachment");
+    expect(withThem).toContain("goes out with `send` as a real attachment");
     expect(withThem).toContain("call `session_status`");
 
     const without = buildSystemPrompt(context()).text;
-    expect(without).not.toContain("`send_file`");
+    expect(without).not.toContain("`send`");
     expect(without).not.toContain("`session_status`");
   });
 
-  test("send_message is named where it exists, with the database and a scheduled job ruled out as ways to reach a chat", () => {
+  test("send is named where it exists, with the database and a scheduled job ruled out as ways to reach a chat", () => {
     // Found live (0.7.23): asked to post into a WhatsApp group, an agent read the daemon's SQLite with python for the
     // group's id and scheduled a job to post it.
-    const withIt = buildSystemPrompt(context({ tools: [{ name: "send_message", description: "d", parameters: {} }] })).text;
-    expect(withIt).toContain("post into another chat (a person's one-to-one, a group): `send_message`");
+    const withIt = buildSystemPrompt(context({ tools: [{ name: "send", description: "d", parameters: {} }] })).text;
+    expect(withIt).toContain("post into another chat (a person's one-to-one, a group): `send`");
     expect(withIt).toContain("Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went.");
 
-    expect(buildSystemPrompt(context()).text).not.toContain("`send_message`");
+    expect(buildSystemPrompt(context()).text).not.toContain("`send`");
   });
 });
 

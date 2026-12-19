@@ -1,6 +1,6 @@
 /**
  * Rooms get names (0.7.24), through a real pipeline: a group message asks its platform what the room is called and the
- * answer is kept; `send_message` takes a group by that name or by the operator's rename — never by a memory file's name;
+ * answer is kept; `send` takes a group by that name or by the operator's rename — never by a memory file's name;
  * the agent is told the room's name; the Groups page's list and rename; and a thread's first question carries the
  * message the thread was started from, once.
  */
@@ -68,7 +68,7 @@ describe("a room's name comes from its platform", () => {
   });
 });
 
-describe("send_message finds a group by its name", () => {
+describe("send finds a group by its name", () => {
   async function talked() {
     const set = await setUp();
     set.whatsapp.receive(inGroup("halo"));

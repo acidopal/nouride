@@ -53,7 +53,7 @@ export interface Skill {
    */
   agents?: string[];
   /**
-   * Nouride tools the procedure calls — `exec`, `send_file`, `web_search`.
+   * Nouride tools the procedure calls — `exec`, `send`, `web_search`.
    *
    * The second axis of "can this host actually run it", and the one that was missing. `requires`
    * names programs on the machine; this names capabilities of the *agent*, which are a different

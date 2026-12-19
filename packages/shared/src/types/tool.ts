@@ -336,6 +336,11 @@ export interface Tool {
    */
   gate?(args: Record<string, unknown>, ctx: ToolContext): GateDecision;
   /**
+   * Whether this call is the gate's to decide. False leaves it to the agent's `approval_required` list, as for a tool
+   * with no gate: `send` answers so for a file into the chat it is in, which asks only where the list names it.
+   */
+  gateApplies?(args: Record<string, unknown>, ctx: ToolContext): boolean;
+  /**
    * What is wrong with these arguments, in words the model can correct the call from — or nothing.
    *
    * Asked by the executor before the gate, the way arguments that are not one JSON object are answered: a call that
@@ -377,7 +382,7 @@ export interface Tool {
   withheld?: string;
   /**
    * What the audit log keeps of a call's arguments, in place of them — for a tool whose argument is somebody's words
-   * rather than an instruction: `send_message` keeps where it went and how long it was, not the message, which lives
+   * rather than an instruction: `send` keeps where it went and how long it was, not the message, which lives
    * in the conversation it was sent to and goes when that does. Absent: the arguments, redacted (`auditableArgs`).
    */
   auditArgs?(args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown>;

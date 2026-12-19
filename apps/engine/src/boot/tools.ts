@@ -137,7 +137,7 @@ export function buildTools(deps: {
   const fallbackKeys = resolveFallbackKeys(config.security.web, (name) => secrets.resolve(name));
   const attachmentRead = pipeline.attachmentReader();
   /**
-   * What a file is checked with before it leaves, for `send_file` and for the files `send_message` carries: one set,
+   * What a file is checked with before it leaves, into this chat or carried to another by `send`: one set,
    * so the two cannot drift.
    */
   const fileChecks: FileChecks = {
@@ -212,7 +212,7 @@ export function buildTools(deps: {
       pageOf: (toolCtx, file) => workspaceFileLink(deps.linkFor, { root: filesRoot(configPath, config.daemon.dataDir), workspace: config.daemon.workspaceDir }, toolCtx, file),
     },
     // Into another chat this agent knows, and that chat's conversation (`pipeline/send-message.ts`); in a mission's
-    // turn, knowing which chat is the mission's. A file it carries is read as `send_file` reads one.
+    // turn, knowing which chat is the mission's. A file it carries is read as one sent into this chat is.
     sendMessage: {
       ...pipeline.messageSender(),
       readFiles: (paths, toolCtx) => filesToSend(paths, toolCtx, fileChecks),

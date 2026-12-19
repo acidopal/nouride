@@ -475,7 +475,7 @@ export function createMemory(deps: MemoryDeps) {
        * with no agents named, became the public's the moment the first agent was opened, and nothing said so.
        */
       openTo: (agentId: string): string[] => knowledge.usable({ agentId, audience: publicAudience(agentId) }).map((collection) => collection.settings.name),
-      /** A kept document's own file, for `send_file` to send where it is asked from: only what this chat may read. */
+      /** A kept document's own file, for `send` to send where it is asked from: only what this chat may read. */
       fileOf: (speaker: Speaker, item: string) => knowledge.fileOf(who(speaker), item),
       /** A document kept from this chat (`memory_write` about knowledge): saved, or waiting for an admin's yes. */
       keep: (speaker: Speaker, request: Omit<KeepRequest, "from"> & { name?: string; where: string }): Promise<KeepResult> => {

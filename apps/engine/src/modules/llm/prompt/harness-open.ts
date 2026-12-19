@@ -22,7 +22,7 @@ export function renderOpenHarness(ctx: Pick<PromptContext, "tools">): string {
     ...(has("memory")
       ? ["- The documents opened to everyone, listed under RECALL when there are any: `memory` finds a passage in them, by keywords (`query`), and opens the document it names (`id`). Say which document an answer came from."]
       : []),
-    ...(has("send_file") ? ["- `send_file` with `document`, the id a search gave, sends a file kept in those documents into this chat, as it is."] : []),
+    ...(has("send") ? ["- `send` with `document`, the id a search gave, sends a file kept in those documents into this chat, as it is."] : []),
     ...(has("attachment_read") ? ["- `attachment_read` reads a file this chat sent you."] : []),
     "- When the answer is in none of them, say you do not know, and who to ask if your files say. Never make one up.",
   ];

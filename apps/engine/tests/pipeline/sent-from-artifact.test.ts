@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { ToolContext } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { toTurnPayload } from "@/modules/turns/transcript.ts";
 import { FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -37,7 +37,7 @@ describe("a file sent from a page of the agent's own artifact", () => {
     const ctx = { agentId: "nouva", gatewayId: dashboard.id, chatId: "web-1", senderId: "usr_1", workspaceDir: own, workspaceRoots: [] } as unknown as ToolContext;
     const session = made.sessions.load({ agentId: "nouva", gatewayId: dashboard.id, chatId: "web-1" }).id;
     const turn = made.turns.begin({ sessionId: session, agentId: "nouva", gatewayId: dashboard.id, chatId: "web-1", prompt: "kirim laporannya" });
-    const tool = createSendFileTool({ send: (at, file) => made.pipeline.sendAttachment(at, file), sendTogether: (at, files) => made.pipeline.sendAttachment(at, files), maxBytes: 1_000_000 });
+    const tool = createSendTool({ send: (at, file) => made.pipeline.sendAttachment(at, file), sendTogether: (at, files) => made.pipeline.sendAttachment(at, files), maxBytes: 1_000_000 });
 
     for (const path of ["artifacts/laporan/laporan.pdf", "notes/catatan.md"]) expect((await tool.execute({ path }, ctx)).isError).toBe(false);
     // A set is recorded file by file, as one is.

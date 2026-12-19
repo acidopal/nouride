@@ -31,7 +31,7 @@ describe("what it says", () => {
   test("a heading a kind, with its count; what needs them first; one item a line", () => {
     const text = morningText({
       failed: [{ job: "Customer mail", why: "the provider was down" }],
-      approvals: [{ agent: "nox", what: "exec" }, { agent: "nouva", what: "send_message" }],
+      approvals: [{ agent: "nox", what: "exec" }, { agent: "nouva", what: "send" }],
       needsYou: [{ goal: "Pick a disk for the backups. Then copy them over.", what: "Which disk?" }],
       ended: [
         { goal: "Sum up the mail", status: "done" },
@@ -45,7 +45,7 @@ describe("what it says", () => {
       "",
       "**Needs you · 3**",
       "• nox asks to run exec",
-      "• nouva asks to run send_message",
+      "• nouva asks to run send",
       "• Pick a disk for the backups. (Which disk?)",
       "",
       "**Scheduled runs failed · 1**",

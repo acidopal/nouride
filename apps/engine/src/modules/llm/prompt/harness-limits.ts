@@ -43,13 +43,6 @@ export const PAGE_OF_ANY_KIND = "A page of it may be markdown, a PDF, a picture,
  */
 export const SENT_FILE_OPENS = "Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.";
 
-/**
- * Where a file for another chat goes. `send_file` reaches the chat its call is in and no other, so asked to send a PDF
- * to a group from the dashboard an agent scheduled a job to carry it, and the job's run put the file in its own chat.
- * Said to a model that holds `send_message`, and in a coding CLI's instruction, in the same words.
- */
-export const FILE_TO_ANOTHER_CHAT = "A file for another chat goes with `send_message` (its `path`, or `paths` for several), under your words as its caption: `send_file` reaches only the chat you are in.";
-
 const CHAT_APPS: Record<Exclude<GatewayName, "web">, string> = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord" };
 
 /**

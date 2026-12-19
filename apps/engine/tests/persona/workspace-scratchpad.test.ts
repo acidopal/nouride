@@ -104,7 +104,7 @@ describe("sweepScratchpads", () => {
   });
 
   test("the scratchpad sits inside the private directory, not beside it", async () => {
-    // Load-bearing: it is why `read`, `write` and `send_file` reach a scratchpad file with no new
+    // Load-bearing: it is why `read`, `write` and `send` reach a scratchpad file with no new
     // sandbox root, and why no other agent can see what is in there.
     expect(scratchpadFor(privateWorkspace(root, "nouva")).startsWith(privateWorkspace(root, "nouva"))).toBe(true);
     expect(scratchpadFor(privateWorkspace(root, "nouva")).startsWith(sharedWorkspace(root))).toBe(false);

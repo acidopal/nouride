@@ -13,7 +13,7 @@ import { ApprovalCard } from "@/commons/components/approvals/ApprovalCard";
 import { Words } from "@/commons/components/ui/Words";
 
 const REASON = 'it sends a message with `laporan.pdf` to the telegram group "Keluarga", outside this conversation';
-const request: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "web-1", tool: "send_message", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
+const request: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "web-1", tool: "send", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
 const text = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"');
 
 describe("the words of what an agent asks to do", () => {

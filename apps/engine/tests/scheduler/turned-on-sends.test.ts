@@ -2,7 +2,7 @@
  * An automation a person turned on is not asked again for what its runs send.
  *
  * The live case, end to end through a real pipeline. A person asked, from the dashboard, for a news digest on their
- * WhatsApp every morning; the agent proposed a job whose run sends it there with `send_message`; the person turned it
+ * WhatsApp every morning; the agent proposed a job whose run sends it there with `send`; the person turned it
  * on. Every run then read the web, wrote the digest, and was refused the send: a run was held, at every approval
  * level, for a message to any chat but the one its job was made in, and its page offered "Always allow for this job"
  * for a yes the person had already given by turning it on.
@@ -15,8 +15,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
-import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
-import { envelope, FakeGateway } from "../helpers.ts";
+import { envelope, FakeGateway, sendTo } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 let bench: Bench | undefined;
@@ -28,15 +27,15 @@ async function digestRun(o: { config?: Record<string, unknown> } = {}) {
   bench = await pipelineBench({
     turns: [
       { text: "Halo semua!" },
-      { toolCalls: [{ id: "s1", name: "send_message", args: { to: "whatsapp:main:1203@g.us", text: "Berita pagi: harga jeruk turun." } }] },
+      { toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", text: "Berita pagi: harga jeruk turun." } }] },
       { text: "Sent to the group." },
     ],
-    agentToml: '[llm]\nprovider = "test"\nhigh_model = "big-1"\n\n[tools]\nenabled = ["send_message"]\n',
+    agentToml: '[llm]\nprovider = "test"\nhigh_model = "big-1"\n\n[tools]\nenabled = ["send"]\n',
     config: { agents: { groups_require_mention: false }, ...o.config },
     gateways: [telegram, whatsapp],
     deps: ({ db }) => ({ roomMessages: new RoomMessageStore(db) }),
   });
-  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
+  bench.pipeline.setTools(new Map([["send", sendTo({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   // The agent has talked in the group before: it is a chat it can reach.
   whatsapp.receive(envelope({ id: "wa-1", timestamp: Date.now(), gateway: "whatsapp", gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group", senderId: "62811@s.whatsapp.net", senderName: "Mira", text: "halo nouva", mentions: ["nouva"] }));
@@ -48,7 +47,7 @@ async function digestRun(o: { config?: Record<string, unknown> } = {}) {
     agentId: "nouva",
     name: "Morning digest",
     trigger: { kind: "cron", expr: "0 7 * * *", tz: "UTC" },
-    payload: { kind: "agentTurn", message: "Read today's news and send a digest to the family's WhatsApp group with send_message." },
+    payload: { kind: "agentTurn", message: "Read today's news and send a digest to the family's WhatsApp group with send." },
     target: { gatewayId: telegram.id, chatId: "814" },
     session: "isolated",
     createdBy: "agent:nouva",
@@ -56,7 +55,7 @@ async function digestRun(o: { config?: Record<string, unknown> } = {}) {
   const result = await bench.pipeline.cronExecutors().runTurn({
     job,
     session: { gatewayId: telegram.id, chatId: `cron:${job.id}` },
-    message: "Read today's news and send a digest to the family's WhatsApp group with send_message.",
+    message: "Read today's news and send a digest to the family's WhatsApp group with send.",
     signal: new AbortController().signal,
     // It read the web before it sent: the case the second look was made for.
     outsideContent: ["a web page"],

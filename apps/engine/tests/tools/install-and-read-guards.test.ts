@@ -17,7 +17,7 @@ import { writesOwnInstall } from "@/modules/tools/builtins/exec-own-install.ts";
 import { credentialKind, maskCredentials, setCredentialsDir } from "@/modules/tools/credential-files.ts";
 import { writeTool, createReadTool } from "@/modules/tools/builtins/files.ts";
 import { grepTool } from "@/modules/tools/builtins/search.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { shouldAutoBackground } from "@/modules/tools/builtins/exec-background.ts";
 import { childEnvOf } from "../helpers.ts";
 
@@ -175,9 +175,9 @@ describe("credential files", () => {
     expect(result.content).toContain("No matches");
   });
 
-  test("send_file will not put one on a chat platform, nor a file holding an agent's secret", async () => {
+  test("send will not put one on a chat platform, nor a file holding an agent's secret", async () => {
     const sent: Attachment[] = [];
-    const tool = createSendFileTool({
+    const tool = createSendTool({
       send: async (_ctx, attachment) => {
         sent.push(attachment);
         return { ids: ["1"], delivered: true };

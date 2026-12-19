@@ -50,7 +50,7 @@ describe("an agent open to everyone", () => {
   test("is said with where anyone reaches it and the numbers that bound it, and that its pack's other tools are not used", async () => {
     // Its own bot, another agent's, and one of its own that is switched off: anyone reaches it on the first alone.
     install(`${BOT}\n[gateways.telegram.nouva]\nenabled = true\ntoken = "telegram_nouva"\nagent = "nouva"\n\n[gateways.discord.nora]\nenabled = false\ntoken = "discord_nora"\nagent = "nora"\n`);
-    pack("nora", `[agent]\naccess = "open"\n${LIMITS}[tools]\nenabled = ["exec", "read", "memory", "send_file"]\n\n`);
+    pack("nora", `[agent]\naccess = "open"\n${LIMITS}[tools]\nenabled = ["exec", "read", "memory", "send"]\n\n`);
     const run = await check();
     expect(run.code).toBe(0);
     expect(run.out).toContain("✓ this configuration would start");
@@ -129,7 +129,7 @@ describe("the lines themselves", () => {
   });
 
   test("the tools of a pack an open agent does not hold are every one but the daemon's four", () => {
-    expect(unusedWhileOpen(["exec", "memory", "attachment_read", "send_file", "nouride", "memory_write"])).toEqual(["exec", "nouride", "memory_write"]);
+    expect(unusedWhileOpen(["exec", "memory", "attachment_read", "send", "nouride", "memory_write"])).toEqual(["exec", "nouride", "memory_write"]);
     expect(unusedWhileOpen([])).toEqual([]);
   });
 });

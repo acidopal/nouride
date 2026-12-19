@@ -1,7 +1,7 @@
 /**
  * The files of a reply that its artifact's card names, and the ones left to draw as rows.
  *
- * An agent that makes an artifact and sends one of its pages (`send_file` on the PDF it just wrote) put the file in
+ * An agent that makes an artifact and sends one of its pages (`send` on the PDF it just wrote) put the file in
  * the chat twice: a row for the file and a card for the artifact that holds it. The daemon says which page of the
  * agent's artifact a sent file is (`TurnAttachment.page`); where the same reply carries that artifact's card, the file
  * is drawn there, by its name, and opens the panel at that page.

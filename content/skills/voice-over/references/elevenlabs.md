@@ -124,7 +124,7 @@ python3 <private>/apis/elevenlabs-voice.py "$(cat script.txt)" --voice <id> --ou
 
 `--shape` answers `not JSON: audio/mpeg`, with the size. It is a call like the other and is charged for its characters,
 so give it a few words. `file` says whether what was written is audio, and `ffprobe` (where `ffmpeg` is installed) how
-long it runs. Send it with `send_file`.
+long it runs. Send it with `send`.
 
 Without a key the service answers 401, and the script prints it as it came:
 `{"detail":{"type":"authentication_error","code":"unauthorized","message":"…"}}`. A request it cannot read is a 422

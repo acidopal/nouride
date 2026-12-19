@@ -211,6 +211,8 @@ async function daemon(options: {
   tools.set("probe", probe(ran));
   tools.set("person_jot", notes(written));
   tools.set("exec", exec(execs));
+  // The parent's way to speak into a chat, which a helper is not given.
+  tools.set("send", { ...probe([]), definition: { ...probe([]).definition, name: "send" } });
   bench.pipeline.setTools(tools);
   bench.pipeline.attach();
   // As boot joins them (`boot/jobs.ts`): a job's end wakes the pipeline.
@@ -437,6 +439,7 @@ describe("what a helper may not do", () => {
   test("it writes no memory and starts no helper — and has the rest of what its parent has", async () => {
     const hold = gate();
     const d = await daemon({
+      agentToml: PACK.replace('"read"]', '"read", "send"]'),
       answer: async (who, body) => {
         if (who.kind === "helper") {
           if (!body.messages.some((message) => message.role === "tool")) return { toolCalls: [{ id: "h1", name: "person_jot", args: { change: "remember: the person likes tabs" } }] };
@@ -455,6 +458,9 @@ describe("what a helper may not do", () => {
     const offered = opening!.body.tools?.map((tool) => tool.function.name) ?? [];
     expect(offered).not.toContain("delegate");
     expect(offered).not.toContain("memory_write");
+    // Nor `send`, which its parent holds: what reaches a chat is the parent speaking.
+    expect(offered).not.toContain("send");
+    expect(d.asked.find((request) => request.who.kind === "parent")!.body.tools?.map((tool) => tool.function.name)).toContain("send");
     // What it inherits: the parent's own tool, and reading.
     expect(offered).toEqual(expect.arrayContaining(["probe", "read", "person_jot"]));
     // Nor the conversation's work notes (0.7.26): its agent is their one writer; a helper is handed a copy.

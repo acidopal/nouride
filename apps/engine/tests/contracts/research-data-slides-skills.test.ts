@@ -78,10 +78,10 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     }
   });
 
-  test("it takes the old chart-maker's JSON, and in a chat app sends a chart with send_file after reading it", () => {
+  test("it takes the old chart-maker's JSON, and in a chat app sends a chart with send after reading it", () => {
     const skill = read("data-sheets");
     expect(skill).toContain("the same format as the older `chart-maker` skill's");
-    expect(skill).toContain("In a chat app, put the chart in your reply with `send_file` after `read`ing it");
+    expect(skill).toContain("In a chat app, put the chart in your reply with `send` after `read`ing it");
   });
 
   /**
@@ -94,7 +94,7 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     expect(skill).toContain("Ask nothing about how to deliver it.");
     expect(skill).toContain("it goes in a folder of your own **outside the page's folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there.");
     expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
-    expect(skill).toContain("where no card is drawn and none is to be named: `send_file` the PNG, one picture, with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
+    expect(skill).toContain("where no card is drawn and none is to be named: `send` the PNG, one picture, with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
     expect(skill).toContain("never a chart drawn by hand in SVG;");
   });
 
@@ -242,7 +242,7 @@ describe("slides", () => {
   test("an outline first for a yes, every slide looked at, a PDF always", () => {
     const skill = read("slides");
     expect(skill).toContain("the person approves the outline before you build anything");
-    expect(skill).toContain("`deck.pdf` with `send_file`, always; it opens on a phone");
+    expect(skill).toContain("`deck.pdf` with `send`, always; it opens on a phone");
     expect(skill.replace(/\s+/g, " ")).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
   });
 

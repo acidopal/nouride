@@ -2,7 +2,7 @@
  * A file an agent sends, on the wire and after: into a chat through a connection, and a copy of it kept with the files
  * of the chat it went to.
  *
- * One place for both sends. `send_file` puts a file into the chat its call came from; `send_message` carries one into
+ * One place for both sends. `send` puts a file into the chat its call came from, or with a `to` carries one into
  * another chat. Each hands the platform the same bytes the same way, and each leaves the chat it reached a copy it can
  * open: the dashboard draws a sent file from that copy, and `attachment_read` in that chat lists it, so whoever is
  * asked there about "the file you sent" can open it.

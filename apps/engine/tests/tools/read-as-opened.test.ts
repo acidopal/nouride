@@ -79,7 +79,7 @@ describe("the guards", () => {
     try {
       const read = createReadTool();
       let secretSide = 0;
-      // On until the swapper is seen at work, as `send_file`'s twin: a count alone can end before its process starts.
+      // On until the swapper is seen at work, as `send`'s twin: a count alone can end before its process starts.
       const until = Date.now() + 30_000;
       for (let i = 0; i < 400 || (secretSide === 0 && Date.now() < until); i += 1) {
         const answer = await read.execute({ path: "sub/config" }, ctx(dir)).then((r) => String(r.content), (err: unknown) => String(err));

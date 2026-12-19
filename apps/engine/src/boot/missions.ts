@@ -177,9 +177,9 @@ interface MissionsLate {
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /** `exec`, for the checks and the folder — the agents' own command path. */
   exec: () => Tool | undefined;
-  /** The built tools — `send_file` puts a done mission's results in its chat. */
+  /** The built tools — `send` puts a done mission's results in its chat. */
   tools: Map<string, Tool>;
-  /** What `send_file` sends through — a mission's `report.md` goes the same way (0.8.11). */
+  /** What `send` sends a file through — a mission's `report.md` goes the same way (0.8.11). */
   sendAttachment: SendFileOptions["send"];
   /** A helper turn — the reviewer runs as one, with only the tools that read. */
   helper: (request: SubagentRequest) => Promise<SubagentResult>;
@@ -228,7 +228,7 @@ export function buildMissions(params: {
   lastSaid?: (gatewayId: string, chatId: string, senderId: string) => string | null;
   /** When a turn started (`TurnStore.get`). */
   turnStartedAt?: (turnId: string) => number | null;
-  /** An agent's credentials, which a `report.md` holding one is refused for, as `send_file` refuses a file (0.8.11). */
+  /** An agent's credentials, which a `report.md` holding one is refused for, as `send` refuses a file (0.8.11). */
   childEnv?: (agentId: string) => Record<string, string>;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
@@ -421,7 +421,7 @@ export function buildMissions(params: {
       if (handoff.status === "failed") throw new Error(handoff.reason ?? "the reviewer failed");
       return reviewOf(handoff, late.spent(ctx.sessionId, since));
     },
-    ...deliveryPorts({ sendFile: () => late?.tools.get("send_file"), voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
+    ...deliveryPorts({ sendFile: () => late?.tools.get("send"), voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
     ...givenFilePorts(params, asTheAgent),
     // A draft's folder, made as its agent, and its brief written there (0.8.11, `missions/drafts.ts`). Its worktree waits
     // for the start: `prepare`'s `mkdir -p` takes the folder as it finds it, and the worktree goes inside it.

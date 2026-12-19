@@ -88,7 +88,7 @@ describe("keeping a document from a chat", () => {
       isError: false,
       content:
         'Kept in "Legal" as blank.txt, a collection made now for the people in this chat. It has no text to read, as a scanned page has none. It is kept as it is, and found by its title. ' +
-        'Say what it shows: `memory_write` about=knowledge with document="knowledge:legal/blank.txt#0" and `content`, and it is found by that too. `send_file` with document="knowledge:legal/blank.txt#0" sends the file itself, here or in any chat that may read this collection. This collection is its people\'s: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.',
+        'Say what it shows: `memory_write` about=knowledge with document="knowledge:legal/blank.txt#0" and `content`, and it is found by that too. `send` with document="knowledge:legal/blank.txt#0" sends the file itself, here or in any chat that may read this collection. This collection is its people\'s: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.',
     });
     expect(existsSync(join(h.knowledgeRoot, "legal", "blank.txt"))).toBe(true);
   });

@@ -132,7 +132,7 @@ describe("describeToolResult", () => {
       // is the case the word was always right for.
       expect(describeToolResult({ isError: true })).toBe("failed");
       expect(describeToolResult({ isError: true, metadata: { exitCode: null } })).toBe("failed");
-      // Exit 0 with `isError` set is a tool reporting failure some other way — `send_file` refusing a
+      // Exit 0 with `isError` set is a tool reporting failure some other way — `send` refusing a
       // web page, for instance. Not an exit code worth showing.
       expect(describeToolResult({ isError: true, metadata: { exitCode: 0 } })).toBe("failed");
     });

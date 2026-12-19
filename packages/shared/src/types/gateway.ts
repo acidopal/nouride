@@ -285,7 +285,7 @@ export interface Gateway {
    * no such thing returns an empty array — and the caller cannot tell that apart from "the platform
    * refused it", which is the same array.
    *
-   * That ambiguity shipped: `send_file` in the dashboard reported `could not be delivered — the gateway
+   * That ambiguity shipped: `send` in the dashboard reported `could not be delivered — the gateway
    * did not accept it` for two images that were delivered, were on screen, and were in the transcript.
    * The agent then told the operator the gateway was broken and asked them to restart the daemon. A
    * tool that says the opposite of what happened is worse than one that fails, because the failure is

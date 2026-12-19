@@ -2,9 +2,9 @@
  * Where a scheduled job's results go: the chat it was proposed in, or the one `to` names.
  *
  * Found on a live install. Asked from the dashboard for a news digest on a person's WhatsApp every morning, an agent
- * could only propose a job that reports to the dashboard's chat, so it wrote "send it with `send_message`" into the
+ * could only propose a job that reports to the dashboard's chat, so it wrote "send it with `send`" into the
  * job's prompt. Each run then looked the chat up again, sent the digest as a message of its own, and reported a second
- * time where it was made. `to` is resolved as `send_message` resolves its own, against the chats of the agent that
+ * time where it was made. `to` is resolved as `send` resolves its own, against the chats of the agent that
  * will run the job, and the card a person turns on says where the results go.
  */
 
@@ -142,9 +142,9 @@ describe("a job's results", () => {
     expect(moved.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
   });
 
-  test("the tool says it, in the words a model reads: where results go, and that a run needs no send_message for them", () => {
-    expect(tool.definition.description).toContain("Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send_message` for its result or a file.");
+  test("the tool says it, in the words a model reads: where results go, and that a run needs no send for them", () => {
+    expect(tool.definition.description).toContain("Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send` for its result or a file.");
     const fields = tool.definition.parameters.properties as Record<string, { description?: string }>;
-    expect(fields.to?.description).toBe("A run's result and `send_file` go there: as `send_message`'s `to`.");
+    expect(fields.to?.description).toBe("A run's result and the files it sends go there: as `send`'s `to`.");
   });
 });

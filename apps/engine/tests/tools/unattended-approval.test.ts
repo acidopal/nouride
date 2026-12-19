@@ -65,7 +65,7 @@ describe("with nobody to ask", () => {
   });
 
   test("a scheduled run's ask is refused at once, and the model is told nobody was there — never that a human denied it", async () => {
-    // Found on the live box (0.8.0): a job's send_message to another chat came back "A human denied this call".
+    // Found on the live box (0.8.0): a job's send to another chat came back "A human denied this call".
     const outcome = await callWith("balanced", { action: "ask", grantable: false, hardline: true, hardlineClass: "unwatched", reason: "it sends elsewhere" }, { approvals: new UnattendedApprovalGate() });
     expect(outcome.ran).toBe(false);
     expect(outcome.content).toStartWith('"exec" needs approval and this is a scheduled run, so there is nobody to ask. Reason: it sends elsewhere.');

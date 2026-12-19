@@ -741,7 +741,7 @@ describe("createAgent", () => {
      * that replaced it needed a shell the wizard withheld on purpose, so the agent could take no
      * reminder at all. Then the CLI became a tool of its own and was put here. Then the list was read
      * properly and it was withholding **nine**: `exec` and `session` behind a flag, and `web_search`,
-     * `send_file`, `memory_recent`, `skill_create`, `skill_toggle`, `agent_create`,
+     * `send`, `memory_recent`, `skill_create`, `skill_toggle`, `agent_create`,
      * `agent_configure` behind nothing but never having been added.
      *
      * Compared against the registry rather than a copy, because a hand-kept list is exactly how nine

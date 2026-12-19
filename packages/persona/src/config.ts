@@ -46,7 +46,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "web_fetch", "web_search",
   "memory", "memory_write", "memory_analyze",
   "person",
-  "send_file", "send_message", "ask_choice", "session_status",
+  "send", "ask_choice", "session_status",
   "attachment_read",
   "exec", "session", "secret_save",
   "nouride", "update",
@@ -192,11 +192,10 @@ const DEFAULT_TOOLS = [
   // `read` would not already have reached. The bytes go to the conversation the agent is already
   // speaking in, and an agent that wanted to leak the same file could paste it as text today,
   // ungated. What it changes is whether a 4000-line log arrives as a file or as an apology.
-  "send_file",
-  // Not read-only: it speaks to people outside the conversation. Here because a household's agent is asked to "tell
-  // Mira" or "post it in the family group" as a matter of course — and without it, it digs the chat's id out of the
-  // daemon's database and schedules a job to post it (0.7.23). Its own gate asks at the agent's approval level.
-  "send_message",
+  // With a `to` it is not read-only: it speaks to people outside the conversation. A household's agent is asked to
+  // "tell Mira" or "post it in the family group" as a matter of course — and without it, it digs the chat's id out of
+  // the daemon's database and schedules a job to post it (0.7.23). Its own gate asks then, at the agent's approval level.
+  "send",
   "session_status",
   /**
    * The daemon's own CLI — and the one entry here that is not a read.

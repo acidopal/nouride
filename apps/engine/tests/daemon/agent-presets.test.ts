@@ -79,7 +79,7 @@ describe("the Tools tab's switches", () => {
     const { setup } = await service();
     // What this daemon offers with no registry to ask is every built-in by name; a registry adds nothing a list cannot name.
     const offered = new Set(setup.availableTools());
-    const holdable = [...createBuiltinTools({ security: DEFAULT_CONFIG.security }).keys(), ...TURN_GIVEN_TOOLS, ...EIGHT, "secret_save", "skill_search", "skill_install", "send_message", "ask_choice"];
+    const holdable = [...createBuiltinTools({ security: DEFAULT_CONFIG.security }).keys(), ...TURN_GIVEN_TOOLS, ...EIGHT, "secret_save", "skill_search", "skill_install", "send", "ask_choice"];
     expect(holdable.filter((name) => !offered.has(name))).toEqual([]);
     // And each of the eight sits in a group a person can read, not under Other.
     const grouped = new Set(TOOL_GROUPS.flatMap((group) => group.tools));
@@ -96,7 +96,7 @@ describe("the Tools tab's switches", () => {
     expect(TOOL_HINTS.mission).toBe("Off, no mission can be started for this agent.");
     expect(TOOL_HINTS.secret_save).toBe("Comes with exec. An agent on a coding CLI always holds it.");
     // Each tool another brings names the one that brings it.
-    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_create", skill_install: "skill_create", send_message: "send_file", ask_choice: "send_file" };
+    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_create", skill_install: "skill_create", ask_choice: "send" };
     for (const [tool, by] of Object.entries(brought)) expect(TOOL_HINTS[tool], tool).toStartWith(`Comes with ${by}.`);
     // A hint is for a tool there is: none names one no list can hold.
     expect(Object.keys(TOOL_HINTS).filter((name) => !FALLBACK_TOOLS.includes(name))).toEqual([]);

@@ -36,7 +36,7 @@ export interface ScheduleToolOptions {
   agentExists: (agentId: string) => boolean;
   /** Post its card in the chat it was asked in. False when it could not be said there. */
   post: (job: Job) => Promise<boolean>;
-  /** The chats an agent can reach, as `send_message` knows them: what `to` is resolved against, for the agent that will run the job. */
+  /** The chats an agent can reach, as `send` knows them: what `to` is resolved against, for the agent that will run the job. */
   chats: (agentId: string) => SendTargets;
   /** The job's card on the Schedule page, where a link goes into this chat (`web/links.ts`, 0.8.11). */
   linkFor?: LinkFor;
@@ -91,7 +91,7 @@ const DESCRIPTION =
   ONCE_AND_FOR +
   " " +
   TOLD_WHEN +
-  " Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send_message` for " +
+  " Each run's result comes to this chat; `to` sends it to another one instead, so no run needs `send` for " +
   "its result or a file. To change a job, or its steps, propose it again with `replaces`.";
 
 /**
@@ -252,14 +252,14 @@ function triggerOf(when: string, tz: string | undefined, now: number, timezone: 
 
 /**
  * Where each run's result goes when that is not the chat it was proposed in, or null for here; a string is why `to`
- * names no chat. Resolved as `send_message` resolves its `to`, against the chats of the agent that will run the job: it
+ * names no chat. Resolved as `send` resolves its `to`, against the chats of the agent that will run the job: it
  * is that agent's connection the result goes out on.
  *
  * Without it a job could only report to the chat it was made in. Asked from the dashboard for a digest on a person's
- * WhatsApp every morning, an agent wrote "send it with `send_message`" into the job's prompt instead: each run then
+ * WhatsApp every morning, an agent wrote "send it with a message to that chat" into the job's prompt instead: each run then
  * looked the chat up again, sent the digest as a message of its own, and reported a second time where it was made.
- * The field's own words name `send_file` for the same reason: a run's file goes where its result does (`fileGoesTo`),
- * and an agent not told so wrote "send it with `send_message`, `path` set to that file" into a job for a picture.
+ * The field's own words name a run's files for the same reason: a run's file goes where its result does (`fileGoesTo`),
+ * and an agent not told so wrote "send it to that chat, `path` set to that file" into a job for a picture.
  *
  * A change that says no `to` keeps where the job it replaces sends: a change of its hour does not move its results.
  */
@@ -436,7 +436,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           once: { type: "boolean", description: "Turns itself off after the first run that tells somebody. On a schedule it needs `for`." },
           for: { type: "string", description: 'How long it runs before it turns itself off and says so: "6h", "30d".' },
           agent: { type: "string", description: "Another agent runs it." },
-          to: { type: "string", description: "A run's result and `send_file` go there: as `send_message`'s `to`." },
+          to: { type: "string", description: "A run's result and the files it sends go there: as `send`'s `to`." },
           replaces: { type: "string", description: "The id of the job this changes." },
         },
         required: ["name", "when"],

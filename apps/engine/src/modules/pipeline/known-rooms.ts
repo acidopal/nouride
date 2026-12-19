@@ -1,6 +1,6 @@
 /**
  * The rooms the daemon knows (0.7.24): group chats where an agent has a conversation, and the dashboard's rooms — what
- * the Groups page lists and renames, and what `send_message` reads a chat's kind, name and people from.
+ * the Groups page lists and renames, and what `send` reads a chat's kind, name and people from.
  *
  * Flat: a WhatsApp group, a Telegram group, a Discord channel, a Discord thread, a dashboard room — each one chat id on
  * one platform, each its own conversation. No server or workspace is modelled above them. A room several of our bots

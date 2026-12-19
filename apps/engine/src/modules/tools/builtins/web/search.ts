@@ -344,7 +344,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
         (keyless
           ? 'Image search (`kind: "image"`) is not available on this install: it uses the keyless web search.'
           : 'Set `kind: "image"` to search for pictures instead: that returns direct image URLs, which ' +
-            "`send_file` can take with its `url` parameter to put the picture in the conversation."),
+            "`send` can take with its `url` parameter to put the picture in the conversation."),
       parameters: {
         type: "object",
         properties: {
@@ -425,7 +425,7 @@ export function createWebSearchTool(options: WebToolOptions = {}): Tool | null {
         return {
           content:
             `${UNTRUSTED_PREFIX}\n\nImages for "${query}":\n\n${rendered}\n\n` +
-            "To send one, pass the `image:` URL to `send_file` as its `url`, not the `found on:` page, " +
+            "To send one, pass the `image:` URL to `send` as its `url`, not the `found on:` page, " +
             "which is HTML, and not through `curl` first: a shell download exits 0 on a Cloudflare " +
             "check and leaves you sending the challenge page as the picture.",
           isError: false,

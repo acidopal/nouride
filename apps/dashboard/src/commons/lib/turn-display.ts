@@ -142,7 +142,7 @@ export function systemHeading(cause: TurnCause | undefined): string {
   if (cause?.via === "schedule") return "a scheduled job ran";
   // Its answer to another agent's ask, said in the room it was asked in: nobody typed its question there.
   if (cause?.via === "shown answer") return cause.asked ? `a question from ${cause.asked}` : "a question from another agent";
-  // What it sent here with `send_message` from another chat: nobody asked in this one.
+  // What it sent here with `send` from another chat: nobody asked in this one.
   if (cause?.via === "sent message") return "sent from another chat";
   return "Nouride started this turn";
 }

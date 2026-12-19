@@ -232,7 +232,7 @@ export function TurnView({
             </HtmlBlocks.Provider>
           </div>
         )}
-        {/* What the agent sent back with `send_file`. Under the answer, because that is where the
+        {/* What the agent sent back with `send`. Under the answer, because that is where the
             sentence about it is. */}
         <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
         <MadePages turn={turn} sessionId={turn.sessionId ?? sessionId} />
@@ -272,7 +272,7 @@ function ShowEdit({ id }: { id: string }) {
   );
 }
 
-/** What the agent sent back with `send_file`, each a row, but for a file the reply's own artifact card names. */
+/** What the agent sent back with `send`, each a row, but for a file the reply's own artifact card names. */
 function SentFiles({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "startedAt" | "endedAt" | "attachments">; sessionId: string }) {
   return <AttachmentList sessionId={sessionId} files={useSentInCards(turn).rows} />;
 }

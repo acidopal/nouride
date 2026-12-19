@@ -338,7 +338,7 @@ export class TurnContext extends ActiveTurns {
   }
 
   /**
-   * Put a file in the conversation, and say whether it got there — for `send_file`.
+   * Put a file in the conversation, and say whether it got there — for `send`.
    *
    * The target comes from `ctx` and not from an argument: a tool holding the gateway map could send
    * anywhere, to any conversation, and the whole point of this one is that it can only reach the chat
@@ -360,7 +360,7 @@ export class TurnContext extends ActiveTurns {
     /**
      * Kept a copy, and written onto the turn that sent it (`keepSentCopy`).
      *
-     * Done in this funnel rather than in a gateway because every `send_file` passes through here — and
+     * Done in this funnel rather than in a gateway because every `send` passes through here — and
      * because the local gateway has nowhere to put a file at all. Its `send` keeps only text, so
      * before this an agent that sent a report in the dashboard produced *nothing* visible: the tool
      * reported success and the chat showed neither the file nor a note about it.

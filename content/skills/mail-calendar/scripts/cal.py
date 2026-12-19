@@ -773,7 +773,7 @@ def cmd_add(args):
     if args.ics_out:
         with open(args.ics_out, "w", encoding="utf-8", newline="") as f:
             f.write(text)
-        print(f"wrote {args.ics_out}: {args.title}, {when}. Send it (send_file, or attach it to a mail) - opening it "
+        print(f"wrote {args.ics_out}: {args.title}, {when}. Send it (send, or attach it to a mail) - opening it "
               f"offers to add it to the person's calendar. No server was touched.")
         return
     if args.attendee and not args.confirm:

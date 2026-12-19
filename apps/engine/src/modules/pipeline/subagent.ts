@@ -249,7 +249,7 @@ export function helperAgent(parent: LoadedAgent, mode: { budget: number; backgro
  * What a helper may not do, of what its parent may: speak as the parent.
  *
  * `delegate` is removed, which keeps the tree one level deep — recursion would be an unbounded fan-out of provider calls
- * started by a model. `send_file` and `send_message` are removed: a file posted into the chat, or a message into another,
+ * started by a model. `send` is removed: a file posted into the chat, or a message into another,
  * is the parent speaking, and what reaches anybody is the parent's call, from the handoff. And it writes no memory, by
  * the same test that holds such a write after outside content (`writesWhatPromptsRead`): the tools that only write are
  * not offered, and a write through one that also reads — a change to a person's notes — is refused at the gate. The
@@ -279,7 +279,7 @@ function helperToolset(toolset: AgentToolset, mode: HelperMode, reportsInto: Cha
   };
 }
 
-const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send_file", "send_message", "notes"]);
+const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send", "notes"]);
 
 /** `exec`'s options that start a job outliving the call — none of which a helper is given. */
 const JOB_OPTIONS: ReadonlySet<string> = new Set(["background", "keep_working", "service", "on_complete"]);

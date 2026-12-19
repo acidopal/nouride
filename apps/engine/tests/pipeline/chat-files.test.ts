@@ -137,7 +137,7 @@ describe("collecting the files of a turn", () => {
   });
 
   test("adding to a turn that does not exist is not an error", () => {
-    // `send_file` can run in a chat with no turn recorded — a hook reply, a daemon that was restarted.
+    // `send` can run in a chat with no turn recorded — a hook reply, a daemon that was restarted.
     // Losing the dashboard's copy must never turn a delivered file into a failure.
     expect(() => turns.addAttachment("turn_missing", file())).not.toThrow();
   });

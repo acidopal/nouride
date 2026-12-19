@@ -130,7 +130,7 @@ describe("what an open agent's model is sent", () => {
     expect(whole).toContain("You do not know who is speaking, and you answer everyone the same.");
     // The daemon's tools, whatever its pack lists; the one this install built of the three.
     expect(tools).toEqual(["memory"]);
-    expect(system).not.toContain("send_file");
+    expect(system).not.toContain("send");
     expect(system).not.toContain("attachment_read");
 
     // Nothing of the household, the other agents, the install or its own connection.

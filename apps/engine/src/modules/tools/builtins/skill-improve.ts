@@ -69,7 +69,7 @@ export function createSkillImproveTool(options: SkillImproveOptions): Tool {
           needs_tools: {
             type: "string",
             description:
-              "Optional: replaces the `needs_tools` line (the Nouride tools the procedure calls, e.g. \"exec, send_file\").",
+              "Optional: replaces the `needs_tools` line (the Nouride tools the procedure calls, e.g. \"exec, send\").",
           },
           files: {
             type: "array",

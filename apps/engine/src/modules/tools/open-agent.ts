@@ -15,7 +15,7 @@ import type { GateDecision, Tool, ToolDefinition } from "@nouride/shared";
 import { isDocumentId } from "@/modules/memory/index.ts";
 import type { AgentToolset } from "./registry.ts";
 
-export const OPEN_AGENT_TOOLS: readonly string[] = ["attachment_read", "memory", "send_file"];
+export const OPEN_AGENT_TOOLS: readonly string[] = ["attachment_read", "memory", "send"];
 
 const NOT_HELD = "this agent is open to everyone, and holds only the tools that answer from what was opened to everyone";
 const WHAT_IT_WAS_TOLD = "an agent open to everyone calls this tool with what it was told of and nothing else";
@@ -23,7 +23,7 @@ const A_DOCUMENT_TO_READ = "an agent open to everyone opens a document, named by
 const DOCUMENT_ALONE =
   "an agent open to everyone sends only a file kept in a collection opened to everyone, named by `document` (the id a `memory` search gave it): no path and no address";
 
-/** `send_file` as an open agent is told of it: a kept document, into the chat it is answering. */
+/** `send` as an open agent is told of it: a kept document, into the chat it is answering. */
 function documentAlone(definition: ToolDefinition): ToolDefinition {
   const properties = (definition.parameters as { properties?: Record<string, unknown> }).properties ?? {};
   // Said without the ways of sending it does not have: the tool's own words name them beside this one.
@@ -31,7 +31,7 @@ function documentAlone(definition: ToolDefinition): ToolDefinition {
   return {
     ...definition,
     description: "Send a file kept in the knowledge base into this chat, as it is.",
-    parameters: { type: "object", properties: { document, ...(properties.caption ? { caption: properties.caption } : {}) }, required: ["document"] },
+    parameters: { type: "object", properties: { document, ...(properties.text ? { text: { type: "string", description: "A short line sent with the file, saying what it is." } } : {}) }, required: ["document"] },
   };
 }
 
@@ -68,7 +68,7 @@ const TOLD: Record<string, Pick<ToolDefinition, "description" | "parameters">> =
 
 /** A tool as an open agent's model is told of it. */
 function told(definition: ToolDefinition): ToolDefinition {
-  if (definition.name === "send_file") return documentAlone(definition);
+  if (definition.name === "send") return documentAlone(definition);
   const own = TOLD[definition.name];
   return own ? { ...definition, ...own } : definition;
 }
@@ -77,11 +77,11 @@ const takesDocument = (tool: Tool) => Boolean((tool.definition.parameters as { p
 
 /**
  * The three, where this daemon built them: a daemon with no memory has no collection to answer from, and one with no
- * knowledge base has no kept file to send, so `send_file` would be left with nothing it may send and is not offered.
+ * knowledge base has no kept file to send, so `send` would be left with nothing it may send and is not offered.
  */
 export function openToolset(registry: ReadonlyMap<string, Tool>): AgentToolset {
   const built = OPEN_AGENT_TOOLS.flatMap((name) => (registry.has(name) ? [[name, registry.get(name)!] as const] : []));
-  const held = new Map(built.filter(([name, tool]) => name !== "send_file" || takesDocument(tool)));
+  const held = new Map(built.filter(([name, tool]) => name !== "send" || takesDocument(tool)));
   return {
     definitions: [...held.values()].map((tool) => told(tool.definition)),
     get: (name) => held.get(name),
@@ -96,7 +96,7 @@ export function openToolset(registry: ReadonlyMap<string, Tool>): AgentToolset {
       // same: this chat's archived exchanges, every agent's on the connection, those a `/new` had put away among them.
       const toldOf = Object.keys((told(tool.definition).parameters as { properties?: Record<string, unknown> }).properties ?? {});
       const more = Object.keys(args).filter((key) => args[key] !== undefined && !toldOf.includes(key));
-      if (name === "send_file" && (typeof args.document !== "string" || more.length > 0)) return { action: "refuse", reason: DOCUMENT_ALONE };
+      if (name === "send" && (typeof args.document !== "string" || more.length > 0)) return { action: "refuse", reason: DOCUMENT_ALONE };
       // A conversation is nobody's to open here, nor the agent's own notes, which it holds already: an id is a document's.
       // An `id` sent empty is no id: a model that fills every key sends it so beside its `query`.
       const opens = args.id !== undefined && args.id !== "";

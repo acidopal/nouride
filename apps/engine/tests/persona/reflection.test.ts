@@ -2952,10 +2952,10 @@ describe("skills the agent cannot actually use", () => {
         description: "Grab a snapshot.",
         path: "/pool/cctv/SKILL.md",
         scope: "shared",
-        needsTools: ["send_file"],
+        needsTools: ["send"],
       },
     ]);
-    expect(out).toContain("UNAVAILABLE here: no send_file (tool)");
+    expect(out).toContain("UNAVAILABLE here: no send (tool)");
   });
 
   test("a healthy skill pays nothing — no marker, no extra line", () => {

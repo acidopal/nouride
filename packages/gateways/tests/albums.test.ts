@@ -3,7 +3,7 @@
  *
  * Every adapter sent a message's files one by one. The slides of a carousel were eight messages, and on a platform that
  * shows several pictures as one, that is what a person expects of eight slides. A message says its files are one set
- * (`together`, which `send_file` asks for with several files); a message that does not is sent as it always was.
+ * (`together`, which `send` asks for with several files); a message that does not is sent as it always was.
  */
 
 import { describe, expect, test } from "bun:test";

@@ -27,7 +27,7 @@ const tools = createBuiltinTools({
 const ctx = { agentId: "nora", chatId: "814", gatewayId: "telegram:nora", senderId: "u1", chatType: "dm" } as ToolContext;
 
 /** A pack that lists everything an operator's own agent might hold. */
-const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory", "send_file", "session", "plan", "delegate", "skill_create", "nouride"];
+const PACK = ["exec", "read", "write", "edit", "glob", "grep", "web_search", "web_fetch", "memory_write", "memory", "send", "session", "plan", "delegate", "skill_create", "nouride"];
 const agent = (access?: "open" | "pair") => fakeAgent({ config: { ...fakeAgent().config, id: "nora", ...(access ? { access } : {}), tools: { enabled: PACK, approvalRequired: [], blocked: [] } } });
 /** What the daemon adds to every agent's toolset by itself: another agent to ask, and an MCP server's tool. */
 const mcpTool: Tool = { requiresApproval: false, definition: { name: "mcp__crm__lookup", description: "Look a customer up.", parameters: { type: "object", properties: {} } }, execute: async () => ({ content: "", isError: false }) };
@@ -38,17 +38,17 @@ describe("an open agent's toolset", () => {
   const names = open.definitions.map((definition) => definition.name).sort();
 
   test("is the three, whatever its pack lists and whatever the daemon would add", () => {
-    expect(names).toEqual(["attachment_read", "memory", "send_file"]);
+    expect(names).toEqual(["attachment_read", "memory", "send"]);
     expect([...OPEN_AGENT_TOOLS].sort()).toEqual(names);
     // The same pack on an agent that is not open holds its shell, and the daemon's own additions.
     const usual = resolveToolset(agent("pair"), tools, security, daemon as never).definitions.map((definition) => definition.name);
-    expect(usual).toEqual(expect.arrayContaining(["exec", "write", "send_message", "mcp__crm__lookup", "memory_write"]));
+    expect(usual).toEqual(expect.arrayContaining(["exec", "write", "send", "mcp__crm__lookup", "memory_write"]));
     expect(isOpenAgent(agent("pair"))).toBe(false);
     expect(isOpenAgent(agent())).toBe(false);
   });
 
   test("each family of tools is refused at the gate when called anyway, and never asked about", () => {
-    const families = ["exec", "read", "write", "edit", "glob", "nouride", "ask_agent", "delegate", "mission", "schedule", "work", "send_message", "secret_save", "web_search", "web_fetch", "memory_write", "person", "skill_create", "persona", "agent_configure", "mcp__crm__lookup"];
+    const families = ["exec", "read", "write", "edit", "glob", "nouride", "ask_agent", "delegate", "mission", "schedule", "work", "secret_save", "web_search", "web_fetch", "memory_write", "person", "skill_create", "persona", "agent_configure", "mcp__crm__lookup"];
     for (const name of families) {
       expect(open.get(name), name).toBeUndefined();
       expect(open.gate(name, {}, ctx), name).toEqual({ action: "refuse", reason: "this agent is open to everyone, and holds only the tools that answer from what was opened to everyone" });
@@ -60,7 +60,7 @@ describe("an open agent's toolset", () => {
     expect(open.gate("memory", { query: "price list" }, ctx)).toEqual({ action: "run", via: "ceiling" });
     expect(open.gate("memory", { id: "knowledge:prices/list.md#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
     expect(open.gate("attachment_read", {}, ctx)).toEqual({ action: "run", via: "ceiling" });
-    expect(open.gate("send_file", { document: "knowledge:prices/list.pdf#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
+    expect(open.gate("send", { document: "knowledge:prices/list.pdf#0" }, ctx)).toEqual({ action: "run", via: "ceiling" });
     for (const name of names) expect(open.requiresApproval(name)).toBe(false);
   });
 
@@ -98,7 +98,7 @@ describe("an open agent's toolset", () => {
 
   test("each of the three is called with what it was told of: an argument of the tool's own that it was not told of is refused", () => {
     const told = (name: string) => Object.keys((open.definitions.find((definition) => definition.name === name)!.parameters as { properties: Record<string, unknown> }).properties).sort();
-    expect({ memory: told("memory"), send: told("send_file") }).toEqual({ memory: ["id", "limit", "query"], send: ["caption", "document"] });
+    expect({ memory: told("memory"), send: told("send") }).toEqual({ memory: ["id", "limit", "query"], send: ["document", "text"] });
     const refused = (name: string, args: Record<string, unknown>) => open.gate(name, args, ctx).action;
     // What an ordinary agent's search takes, to look where an open one may not.
     expect(refused("memory", { query: "price list", agents: ["nouva"] })).toBe("refuse");
@@ -109,22 +109,25 @@ describe("an open agent's toolset", () => {
     expect(refused("memory", { query: "price list", limit: 5 })).toBe("run");
     expect(refused("memory", { query: "price list", id: "" })).toBe("run");
     expect(refused("attachment_read", { ref: "f1a2b3c4d5", question: "what does it say?" })).toBe("run");
-    expect(refused("send_file", { document: "knowledge:prices/list.pdf#0", caption: "the price list" })).toBe("run");
+    expect(refused("send", { document: "knowledge:prices/list.pdf#0", text: "the price list" })).toBe("run");
     expect(refused("memory", { id: "knowledge:prices/list.md#0", query: undefined })).toBe("run");
   });
 
-  test("send_file sends a kept document alone: no path, no address, and its schema names neither", () => {
+  test("send sends a kept document alone: no path, no address, and its schema names neither", () => {
     const refusal = expect.objectContaining({ action: "refuse", reason: expect.stringContaining("named by `document`") });
-    expect(open.gate("send_file", { path: "/etc/passwd" }, ctx)).toEqual(refusal);
-    expect(open.gate("send_file", { paths: ["a.txt", "b.txt"] }, ctx)).toEqual(refusal);
-    expect(open.gate("send_file", { url: "https://example.com/a.png" }, ctx)).toEqual(refusal);
+    expect(open.gate("send", { path: "/etc/passwd" }, ctx)).toEqual(refusal);
+    expect(open.gate("send", { paths: ["a.txt", "b.txt"] }, ctx)).toEqual(refusal);
+    expect(open.gate("send", { url: "https://example.com/a.png" }, ctx)).toEqual(refusal);
     // A document named beside a path is not let through on the document's account.
-    expect(open.gate("send_file", { document: "knowledge:prices/list.pdf#0", path: "/etc/passwd" }, ctx)).toEqual(refusal);
-    expect(open.gate("send_file", {}, ctx)).toEqual(refusal);
-    const told = open.definitions.find((definition) => definition.name === "send_file")!;
-    expect(Object.keys((told.parameters as { properties: Record<string, unknown> }).properties).sort()).toEqual(["caption", "document"]);
+    expect(open.gate("send", { document: "knowledge:prices/list.pdf#0", path: "/etc/passwd" }, ctx)).toEqual(refusal);
+    expect(open.gate("send", {}, ctx)).toEqual(refusal);
+    // Nor into another chat: `to` is the tool's own, and an open agent was never told of it.
+    expect(open.gate("send", { document: "knowledge:prices/list.pdf#0", to: "keluarga besar", text: "the price list" }, ctx)).toEqual(refusal);
+    const told = open.definitions.find((definition) => definition.name === "send")!;
+    expect(Object.keys((told.parameters as { properties: Record<string, unknown> }).properties).sort()).toEqual(["document", "text"]);
     expect(JSON.stringify(told)).not.toContain("path");
     expect(JSON.stringify(told)).not.toContain("url");
+    expect(JSON.stringify(told)).not.toContain("another");
   });
 
   test("a daemon that built none of them hands an open agent nothing, not its pack", () => {
@@ -133,12 +136,12 @@ describe("an open agent's toolset", () => {
     expect(none.gate("exec", { command: "id" }, ctx)).toMatchObject({ action: "refuse" });
   });
 
-  test("with no knowledge base there is no kept file to send, so send_file is not offered with nothing it may send", () => {
+  test("with no knowledge base there is no kept file to send, so send is not offered with nothing it may send", () => {
     const bare = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, sendFile: { send: async () => ({ delivered: true }), maxBytes: 1_000_000 } as never });
     const without = openToolset(bare);
-    expect(without.definitions.map((definition) => definition.name)).not.toContain("send_file");
-    expect(without.gate("send_file", { document: "knowledge:a/b.md#0" }, ctx)).toMatchObject({ action: "refuse" });
-    // The same registry gives an agent that is not open its `send_file`, by path.
-    expect(resolveToolset(agent("pair"), bare, security).definitions.map((definition) => definition.name)).toContain("send_file");
+    expect(without.definitions.map((definition) => definition.name)).not.toContain("send");
+    expect(without.gate("send", { document: "knowledge:a/b.md#0" }, ctx)).toMatchObject({ action: "refuse" });
+    // The same registry gives an agent that is not open its `send`, by path.
+    expect(resolveToolset(agent("pair"), bare, security).definitions.map((definition) => definition.name)).toContain("send");
   });
 });

@@ -3,7 +3,7 @@ name: mockup-design
 description: "Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
 when: Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at.
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -247,25 +247,25 @@ render found nothing measurable"). Only a finding you kept on purpose is named. 
 a server or a tunnel of your own, or a command that failed.
 
 **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer,
-always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's
+always and unasked: ONE `send` call with two pictures, the first screen at a desktop's width and at a phone's
 (`<work>/mockup/render/<name>-desktop.png` and `<name>-mobile.png`), each with a caption that says the width, then
 your short message and the page's link where you can make one (`nouride artifact link`, as for any artifact). Never say
 there that the page is on a card under your answer: there is none.
 
 What else is made only when they ask for it:
 
-- **Pictures on the dashboard**: `send_file` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder,
+- **Pictures on the dashboard**: `send` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder,
   each with a caption that says the screen and the width.
 - **Inside a phone and a laptop**: the round's own command drew them (`--frame`, step 3): `home-phone.png`,
   `home-laptop.png` and `home-devices.png`, the two together. A device shows one screen: the first window of the
   page, whole, with the phone's status band above it. `--bg` is what the devices stand on: one of the mockup's own
   colours, so the picture belongs to it; `transparent` for none; a plain grey when you give nothing. The last
-  round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
+  round's `read` held `home-devices.png`: `send` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
 - **A link for someone outside the dashboard** is the person's own press of **Share** on the artifact's page: say
   so, and make none yourself. A tunnel to that link, when they ask for one, is the `share-preview` skill's.
-- **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
+- **The HTML file**: `send` the screen's `.html`, with one line that it opens in any browser. A screen with
   pictures beside it is sent as the folder, zipped: `cd artifacts && zip -r <work>/<name>.zip <name>`.
 - In a mission: `mission` done with the page named in the report and what they asked for in `files`, the round list
   in the report. The check pictures

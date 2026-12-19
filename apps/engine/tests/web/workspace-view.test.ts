@@ -119,7 +119,7 @@ describe("shared and private, as the agent is told them", () => {
     expect(promptWith(both, [nouride] as never, "telegram")).not.toContain("not yours to make");
     // Where a file it sends opens, said where that is so: on the dashboard, to an agent that holds the tool that sends
     // one. A chat app has no pane, and an agent that sends nothing is told nothing of it.
-    const sends = { name: "send_file", description: "", parameters: { type: "object", properties: {} } };
+    const sends = { name: "send", description: "", parameters: { type: "object", properties: {} } };
     const opens = "On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.\n";
     expect(promptWith(both, [sends] as never)).toContain(opens);
     expect(promptWith(both, [nouride] as never)).not.toContain("opens beside the chat");

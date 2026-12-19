@@ -3,7 +3,7 @@
  *
  * A flat list: a WhatsApp group, a Telegram group, a Discord channel or thread, a dashboard room — each with its name,
  * the agents with a conversation there and who spoke there lately (`pipeline/known-rooms.ts`). A rename is an admin's,
- * as an edit on People is: it is what `send_message` takes a group's name as.
+ * as an edit on People is: it is what `send` takes a group's name as.
  *
  * And who answers a message there that tags nobody: the room's own setting, the one `/mention` writes from the room
  * (`pipeline/room-mention.store.ts`), read and set here, so what either says the other shows. An admin's, as in the

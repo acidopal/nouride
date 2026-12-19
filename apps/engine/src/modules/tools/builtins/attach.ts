@@ -1,5 +1,5 @@
 /**
- * `send_file` — hand a file to the person in the conversation.
+ * `send` with no `to` — hand a file to the person in the conversation.
  *
  * The gap this closes is narrow and was invisible from the type system, which is why it survived so
  * long: `OutboundMessage.attachments` has existed since the first envelope, no adapter ever read it,
@@ -30,7 +30,6 @@ import {
   sniffImageMime,
   type Attachment,
   type AttachmentType,
-  type Tool,
   type ToolContext,
   type ToolResult, formatBytes} from "@nouride/shared";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -300,9 +299,7 @@ async function sendRemote(
     mimeType: checked.mimeType,
     filename: named.filename,
     size: fetched.bytes.byteLength,
-    ...(typeof args.caption === "string" && args.caption.trim()
-      ? { caption: args.caption.trim() }
-      : {}),
+    ...(captionOf(args) ? { caption: captionOf(args) } : {}),
   });
 
   if (!sent.delivered) return { content: undelivered(named.filename, sent.refused), isError: true };
@@ -319,13 +316,13 @@ async function sendRemote(
   };
 }
 
-/** The caption a call gave, or none. */
+/** The caption a call gave, or none: its `text`. */
 function captionOf(args: Record<string, unknown>): string | undefined {
-  return typeof args.caption === "string" && args.caption.trim() ? args.caption.trim() : undefined;
+  return typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
 }
 
 /**
- * A file of the workspace, read and checked as every file `send_file` sends is, or why it is not sent: inside the
+ * A file of the workspace, read and checked as every file `send` sends is, or why it is not sent: inside the
  * directories the agent may read, there, not empty, under the install's limit, no credential file, none of the
  * agent's credentials in its text, and what its name says it is.
  */
@@ -454,7 +451,7 @@ export type FileChecks = Pick<SendFileOptions, "maxBytes" | "childEnv" | "daemon
 /**
  * Files of the agent's folders, each read through this tool's own checks (its folders, the size cap, a credential's
  * file or value refused), in the order given, all of them or none. What a set is read with here, and what
- * `send_message` reads the files it carries to another chat with: one reader, so no check can hold here and miss there.
+ * a send to another chat reads the files it carries with: one reader, so no check can hold here and miss there.
  */
 export async function filesToSend(paths: readonly string[], ctx: ToolContext, options: FileChecks): Promise<{ files: Attachment[] } | { error: string }> {
   if (paths.length > TOGETHER_MAX) return { error: `\`paths\` holds ${paths.length} files, and one call sends ${TOGETHER_MAX} at most. Send them in two calls, or as one archive.` };
@@ -499,109 +496,79 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   return { content: `Sent ${files.length} files (${formatBytes(bytes)}) ${wentTo(ctx)}, together and in this order: ${names}.`, isError: false };
 }
 
-export function createSendFileTool(options: SendFileOptions): Tool {
+/** The ways `send` names a file, as its schema says them: `document` only where a knowledge base keeps files. */
+export function fileParameters(options: Pick<SendFileOptions, "documentFile">): Record<string, unknown> {
   return {
-    requiresApproval: false,
-    definition: {
-      name: "send_file",
-      description:
-        "Send a file to this conversation, so the person receives it as a real attachment instead of " +
-        "pasted text. " +
-        "Give either `path` for a file in your workspace, `paths` for several that belong together (the slides of " +
-        "a carousel, the pages of a scan) in ONE call, " +
-        (options.documentFile ? "`document` for a file kept in the knowledge base, " : "") +
-        "or `url` to send something from the web: " +
-        'the `image:` URL from `web_search` with `kind: "image"` goes straight in here. ' +
-        "**Do not download it with `curl` or `wget` first.** A shell download of an image succeeds " +
-        "with exit 0 when the server answers with a Cloudflare check or a login wall, so you end up " +
-        "holding a 5KB HTML page named `.jpg`, and the first thing that notices is the person looking " +
-        "at a broken image. Passing the `url` here fetches it under the size cap, follows redirects " +
-        "safely, and refuses a page that is not the file, so you find out in this tool call instead. " +
-        "**Never invent a URL from memory.** Use one a search returned or the person gave you. A " +
-        "recalled address is often almost right, and an almost-right one either fails or delivers " +
-        "something nobody asked for. If you have no URL and image search is unavailable, say so.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: {
-            type: "string",
-            // Which folder a relative path is read against was said as "your workspace, relative to it", and an agent
-            // with a folder it shares and one of its own wrote the path from the folder above both.
-            description: "A file in your folders: its full path, or relative to one of them.",
-          },
-          url: {
-            type: "string",
-            description:
-              "An http(s) URL to fetch and send. Use the direct file URL, not the page it appears on. " +
-              "Give this or `path`, never both.",
-          },
-          paths: {
-            type: "array",
-            items: { type: "string" },
-            description: "Several files of your workspace, sent together in this order: one album where the chat has albums. Instead of `path`.",
-          },
-          ...(options.documentFile
-            ? { document: { type: "string", description: "A file kept in the knowledge base, sent as it is: the id a `memory` search gave it, in ⟨⟩. Instead of `path`." } }
-            : {}),
-          caption: {
-            type: "string",
-            description: "A short line sent with the file, or once with a set. Say what it is; do not restate its contents.",
-          },
-        },
-        required: [],
-      },
+    path: {
+      type: "string",
+      // Which folder a relative path is read against was said as "your workspace, relative to it", and an agent
+      // with a folder it shares and one of its own wrote the path from the folder above both.
+      description: "A file in your folders: its full path, or relative to one of them.",
     },
-
-    async execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
-      if (heldByQuiet(ctx)) return { content: QUIET_NOW, isError: true };
-      const raw = typeof args.path === "string" ? args.path.trim() : "";
-      const remote = typeof args.url === "string" ? args.url.trim() : "";
-      const several = Array.isArray(args.paths) ? args.paths.map((one) => (typeof one === "string" ? one.trim() : "")).filter(Boolean) : [];
-      const kept = typeof args.document === "string" ? args.document.trim() : "";
-
-      if ([raw, remote, several.length > 0, kept].filter(Boolean).length > 1) {
-        return { content: `Give one of \`path\`, \`paths\`${options.documentFile ? ", `document`" : ""} or \`url\`, not more.`, isError: true };
-      }
-      if (remote) return await sendRemote(remote, args, ctx, options);
-      if (several.length > 1) return await sendSeveral(several, args, ctx, options);
-      // A kept document's file: found by the daemon, which asks who may read its collection, then checked as any file.
-      const found = kept ? (options.documentFile?.(ctx, kept) ?? { refused: "Documents cannot be sent here: this Nouride keeps no knowledge base." }) : null;
-      if (found && "refused" in found) return { content: found.refused, isError: true };
-      const one = found?.name || raw || several[0] || "";
-      if (!one) return { content: "Give the `path` or the `url` of the file to send, or `paths` for several.", isError: true };
-
-      const read = found ? await checkedFile(found.path, found.name, ctx, options) : await localFile(one, ctx, options);
-      if ("error" in read) return { content: read.error, isError: true };
-      const attachment = read.file;
-      const { filename = one, size = 0 } = attachment;
-      // A file written to be read as a page goes with the link that opens it as one, where its reader may open it.
-      const page = readsAsPage(filename) ? (options.pageOf?.(ctx, read.at) ?? null) : null;
-      const caption = captionWithPage(captionOf(args), page);
-      if (caption) attachment.caption = caption;
-
-      const sent = await options.send(ctx, attachment);
-      // A gateway that buffered instead of sending, or one that is gone. Reporting success there
-      // would have the agent tell the operator a file arrived that did not — and reporting failure
-      // when a transport simply has no message ids was the mirror of that, which is what shipped.
-      if (!sent.delivered) return { content: undelivered(filename, sent.refused), isError: true };
-
-      log.info("file sent to chat", {
-        agent_id: ctx.agentId,
-        chat_id: ctx.chatId,
-        filename,
-        bytes: size,
-      });
-      return {
-        // Said so the agent does not write an address of its own under it.
-        content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} ${wentTo(ctx)}${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
-        isError: false,
-      };
+    paths: {
+      type: "array",
+      items: { type: "string" },
+      description: "Several files of your folders, sent together in this order: one album where the chat has albums. Instead of `path`.",
     },
+    url: { type: "string", description: "An http(s) URL to fetch and send into this chat: the direct file URL, not the page it appears on." },
+    ...(options.documentFile
+      ? { document: { type: "string", description: "A file kept in the knowledge base, sent into this chat as it is: the id a `memory` search gave it, in ⟨⟩." } }
+      : {}),
   };
 }
 
 /**
- * A file the daemon writes from text, sent as `send_file` sends one (0.8.11): a mission's `report.md`, which needs no
+ * A file into the chat the call is in: `send` with no `to`. One of a path, several paths, a kept document or an
+ * address; `text` is its caption.
+ */
+export async function sendHere(args: Record<string, unknown>, ctx: ToolContext, options: SendFileOptions): Promise<ToolResult> {
+  if (heldByQuiet(ctx)) return { content: QUIET_NOW, isError: true };
+  const raw = typeof args.path === "string" ? args.path.trim() : "";
+  const remote = typeof args.url === "string" ? args.url.trim() : "";
+  const several = Array.isArray(args.paths) ? args.paths.map((one) => (typeof one === "string" ? one.trim() : "")).filter(Boolean) : [];
+  const kept = typeof args.document === "string" ? args.document.trim() : "";
+
+  if ([raw, remote, several.length > 0, kept].filter(Boolean).length > 1) {
+    return { content: `Give one of \`path\`, \`paths\`${options.documentFile ? ", `document`" : ""} or \`url\`, not more.`, isError: true };
+  }
+  if (remote) return await sendRemote(remote, args, ctx, options);
+  if (several.length > 1) return await sendSeveral(several, args, ctx, options);
+  // A kept document's file: found by the daemon, which asks who may read its collection, then checked as any file.
+  const found = kept ? (options.documentFile?.(ctx, kept) ?? { refused: "Documents cannot be sent here: this Nouride keeps no knowledge base." }) : null;
+  if (found && "refused" in found) return { content: found.refused, isError: true };
+  const one = found?.name || raw || several[0] || "";
+  if (!one) return { content: "Give the `path` or the `url` of the file to send, or `paths` for several.", isError: true };
+
+  const read = found ? await checkedFile(found.path, found.name, ctx, options) : await localFile(one, ctx, options);
+  if ("error" in read) return { content: read.error, isError: true };
+  const attachment = read.file;
+  const { filename = one, size = 0 } = attachment;
+  // A file written to be read as a page goes with the link that opens it as one, where its reader may open it.
+  const page = readsAsPage(filename) ? (options.pageOf?.(ctx, read.at) ?? null) : null;
+  const caption = captionWithPage(captionOf(args), page);
+  if (caption) attachment.caption = caption;
+
+  const sent = await options.send(ctx, attachment);
+  // A gateway that buffered instead of sending, or one that is gone. Reporting success there
+  // would have the agent tell the operator a file arrived that did not — and reporting failure
+  // when a transport simply has no message ids was the mirror of that, which is what shipped.
+  if (!sent.delivered) return { content: undelivered(filename, sent.refused), isError: true };
+
+  log.info("file sent to chat", {
+    agent_id: ctx.agentId,
+    chat_id: ctx.chatId,
+    filename,
+    bytes: size,
+  });
+  return {
+    // Said so the agent does not write an address of its own under it.
+    content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} ${wentTo(ctx)}${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
+    isError: false,
+  };
+}
+
+/**
+ * A file the daemon writes from text, sent as `send` sends one (0.8.11): a mission's `report.md`, which needs no
  * file on disk. The same limit on its size, the same refusal of a text holding one of the agent's credentials — a chat
  * cannot mask it — and the same `send`. Null once it arrived, else why not.
  */

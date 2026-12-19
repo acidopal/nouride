@@ -22,7 +22,7 @@ export interface CutCall {
 }
 
 /** Tools that send something out — always worth a person's word before a second time. */
-const SENDS = new Set(["send_message", "send_file"]);
+const SENDS = new Set(["send"]);
 
 export function cutKind(call: CutCall): CutKind {
   if (READ_ONLY_TOOLS.has(call.name)) return "read";

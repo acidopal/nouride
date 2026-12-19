@@ -60,7 +60,7 @@ describe("the documents a conversation opened", () => {
     read(120, { id: "knowledge:legal/gone.pdf#0" }, { error: true });
     read(130, { id: "2026-11-08-0001-x" });
     // A file sent by its id, and a search that named one, opened nothing.
-    read(140, { document: "knowledge:legal/NIB.pdf#2" }, { tool: "send_file" });
+    read(140, { document: "knowledge:legal/NIB.pdf#2" }, { tool: "send" });
     read(145, { query: "knowledge:legal/NIB.pdf#2" });
     read(150, { id: "knowledge:legal/SKT.pdf#0" }, { chatId: "999" });
     // A row written while the read was a tool of its own, in a chat not filed yet.

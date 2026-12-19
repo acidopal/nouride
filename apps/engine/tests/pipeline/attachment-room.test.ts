@@ -54,7 +54,7 @@ async function room(options: { turns: { text?: string }[] }) {
     local,
     pipeline,
     requests,
-    /** A file put into the room by somebody else, the way `send_file` and the intake both do. */
+    /** A file put into the room by somebody else, the way `send` and the intake both do. */
     fileArrives(over: Record<string, unknown> = {}): string {
       return (
         attachmentIndex.register({

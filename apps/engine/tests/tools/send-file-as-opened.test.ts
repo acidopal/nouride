@@ -1,5 +1,5 @@
 /**
- * `send_file` decides on the file it opened, and checks the daemon's own secrets as it checks the agent's. It judged a
+ * `send` decides on the file it opened, and checks the daemon's own secrets as it checks the agent's. It judged a
  * credential file from the path checked before the open: a folder on the way swapped for a link after the check sent
  * `.docker/config.json` to the chat unmasked. And it checked a text file only for the agent's own credentials: a key
  * copied from the shared credentials folder into a text file went as it was.
@@ -11,7 +11,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Attachment, ToolContext } from "@nouride/shared";
-import { createSendFileTool, sendTextFile } from "@/modules/tools/builtins/attach.ts";
+import { sendTextFile } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { everyDaemonValue } from "@/modules/tools/credential-files.ts";
 
 const dirs: string[] = [];
@@ -27,7 +28,7 @@ const ctx = (dir: string): ToolContext =>
   ({ agentId: "nouva", sessionId: "s1", chatId: "c1", gateway: "telegram", gatewayId: "telegram:main", senderId: "u1", workspaceDir: dir, agentDir: dir, workspaceRoots: [dir], signal: new AbortController().signal }) as ToolContext;
 
 function tool(sent: Attachment[], daemonValues?: () => Record<string, string>) {
-  return createSendFileTool({
+  return createSendTool({
     send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }),
     maxBytes: 1024 * 1024,
     urlPolicy: { allowPrivate: false },
@@ -102,7 +103,7 @@ describe("the daemon's own secrets", () => {
     const dir = folder();
     writeFileSync(join(dir, "notes.txt"), `copied: ${KEY}\n`);
     const sent: Attachment[] = [];
-    const send = createSendFileTool({
+    const send = createSendTool({
       send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }),
       maxBytes: 1024 * 1024,
       urlPolicy: { allowPrivate: false },

@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import type { Attachment } from "@nouride/shared";
 import { foundBy } from "@/modules/memory/knowledge/sync.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { createMemoryWriteTool, speakerOf } from "@/modules/tools/builtins/memory.ts";
 import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -43,7 +43,7 @@ async function home() {
   const found = async (where: typeof GADING_DM, query: string, agentId = "nouva") =>
     (await h.memory.search(speaker(where, agentId), { query, kind: "knowledge" })).map((hit) => (hit.kind === "section" ? hit.section.item : ""));
   const sent: Attachment[] = [];
-  const send = createSendFileTool({
+  const send = createSendTool({
     send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }),
     maxBytes: 1024 * 1024,
     documentFile: (toolCtx, item) => h.memory.knowledge.fileOf(speakerOf(toolCtx), item),
@@ -59,7 +59,7 @@ describe("a picture kept from a chat", () => {
       isError: false,
       content:
         'Kept in "Car" as brv-qr.jpg, a collection made now for the people in this chat. Nouride does not read the words of this kind of file. It is kept as it is, and found by its title and what is written about it. ' +
-        `\`send_file\` with document="${ITEM}" sends the file itself, here or in any chat that may read this collection. This collection is its people's: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.`,
+        `\`send\` with document="${ITEM}" sends the file itself, here or in any chat that may read this collection. This collection is its people's: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.`,
     });
     // The file is the file: not a word of the line is written into it.
     expect(new Uint8Array(readFileSync(join(h.knowledgeRoot, "car", "brv-qr.jpg")))).toEqual(PHOTO);
@@ -155,7 +155,7 @@ describe("sent back as it is", () => {
     await keep({ collection: "Car", title: TITLE, file: "brv-qr.jpg", content: LINE });
     // The copy it was kept from is gone, as a chat's attachment is in time: what is sent is the file kept.
     rmSync(join(workspace, "brv-qr.jpg"));
-    const result = await send.execute({ document: ITEM, caption: "Your fuel code." }, ctx(GADING_DM));
+    const result = await send.execute({ document: ITEM, text: "Your fuel code." }, ctx(GADING_DM));
     expect(result).toMatchObject({ isError: false, content: `Sent \`brv-qr.jpg\` (76B), the file kept as "${TITLE}", to this conversation.` });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ filename: "brv-qr.jpg", type: "image", mimeType: "image/jpeg", caption: "Your fuel code.", size: PHOTO.length });
@@ -209,7 +209,7 @@ describe("sent back as it is", () => {
     expect(await send.execute({ document: ITEM, path: "brv-qr.jpg" }, ctx(GADING_DM))).toMatchObject({ isError: true, content: "Give one of `path`, `paths`, `document` or `url`, not more." });
     expect(JSON.stringify(send.definition.parameters)).toContain('"document"');
 
-    const without = createSendFileTool({ send: async () => ({ ids: [], delivered: true }), maxBytes: 1024 });
+    const without = createSendTool({ send: async () => ({ ids: [], delivered: true }), maxBytes: 1024 });
     expect(JSON.stringify(without.definition)).not.toContain("document");
     expect(await without.execute({ document: ITEM }, ctx(GADING_DM))).toMatchObject({ isError: true, content: "Documents cannot be sent here: this Nouride keeps no knowledge base." });
   });
@@ -222,14 +222,14 @@ describe("sent back as it is", () => {
       memory: h.memory,
       sendFile: { send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024 * 1024 },
     });
-    expect((await tools.get("send_file")!.execute({ document: ITEM }, ctx(GADING_DM))).isError).toBe(false);
+    expect((await tools.get("send")!.execute({ document: ITEM }, ctx(GADING_DM))).isError).toBe(false);
     expect(sent.map((attachment) => attachment.filename)).toEqual(["brv-qr.jpg"]);
     expect(existsSync(join(h.knowledgeRoot, "car", "brv-qr.jpg"))).toBe(true);
   });
 });
 
 describe("what the agent is told", () => {
-  test("a file handed over to keep goes in the knowledge base, never a folder of its own, and comes back with `send_file`", async () => {
+  test("a file handed over to keep goes in the knowledge base, never a folder of its own, and comes back with `send`", async () => {
     const { h } = await home();
     const description = createMemoryWriteTool(h.memory).definition.description;
     expect(description).toContain("A picture, a video, a scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by.");
