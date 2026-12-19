@@ -2,7 +2,8 @@
  * A table on a phone, by one rule written once (`FOLD`): Groups, People, Users, the audit log and Home's use by route.
  * Four of them folded their columns into the row below a phone's width, each with its own copy of the classes; Home's
  * five columns only scrolled sideways in their box. A table in an agent's reply is not one of them: its columns are the
- * agent's, and it scrolls. Nor is a data file's table in an artifact's Sources: its columns are the file's.
+ * agent's, and it scrolls. Nor is a data file's table in an artifact's Sources, or a CSV or a TSV drawn as a table:
+ * its columns are the file's.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -19,7 +20,9 @@ const RULE = join("commons", "components", "ui", "fold-table.ts");
 const REPLY = join("commons", "components", "ui", "MarkdownTable.tsx");
 /** A data file of an artifact, opened in Sources: the file's own columns, however many, which scroll. */
 const DATA_FILE = join("commons", "components", "artifacts", "SourcesPanel.tsx");
-const THEIR_COLUMNS = [REPLY, DATA_FILE];
+/** A CSV or a TSV drawn as a table, wherever a file is shown: the file's own columns, which scroll sideways in its box. */
+const TABLE_FILE = join("commons", "components", "files", "TableShown.tsx");
+const THEIR_COLUMNS = [REPLY, DATA_FILE, TABLE_FILE];
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

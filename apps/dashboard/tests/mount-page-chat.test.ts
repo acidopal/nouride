@@ -16,7 +16,7 @@ useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
-const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] };
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
 /** The page, its conversation at rest: no turn at work. */
@@ -55,6 +55,21 @@ describe("its states", () => {
       await step("[data-page-chat] [data-page-chat-close]", "none");
     });
     expect(seen).toEqual(["floating", "minimized", "floating", "expanded-right", "floating", "none +button", "floating", "minimized", "none +button"]);
+  });
+
+  test("over another agent's page, its conversation still on its way, the chat is that agent's and not the first agent's", async () => {
+    // The page names whose conversation it opens. While it loaded, the first agent of the list stood in: the box said
+    // to message the orchestrator over a page of another agent.
+    const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+    const two = { ...status, orchestrator: "nouva", agents: [status.agents[0]!, { ...status.agents[0]!, id: "rina", displayName: "Rina" }] };
+    answer({ ...AT_REST, "/status": ok(two), "/sessions/ses_1/turns": { status: 200, body: null, hold: true } });
+    let box = "";
+    await renderPage("/artifacts/rina/artifacts/pempek/index.html?from=ses_1", async () => {
+      await floating();
+      await eventually(() => boxIn(panel())?.getAttribute("placeholder") !== "Message agent…", 3_000, "the agents");
+      box = boxIn(panel())!.getAttribute("placeholder") ?? "";
+    });
+    expect(box).toBe("Message Rina…");
   });
 
   test("read in the page's chat, the conversation is read: its row on the Chats list is marked up to its newest answer", async () => {
@@ -297,7 +312,8 @@ describe("minimized", () => {
         type(dom.document.querySelector("[data-page-chat-field] input") as unknown as HTMLInputElement, "merahin");
         answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("running", { messageId: "msg_12", prompt: "merahin" }) });
         (dom.document.querySelector("[data-page-chat-field]") as unknown as HTMLFormElement).requestSubmit();
-        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working", 3_000, "at work");
+        // The line is "working" from the send on: it says "Sending to" until the turn is seen, and only then the agent at work.
+        await eventually(() => line()?.getAttribute("data-page-chat-line") === "working" && (line()!.textContent ?? "").includes("is at work"), 3_000, "at work");
         seen.working = line()!.textContent ?? "";
         answer({ ...AT_REST, "/sessions/ses_1/live": turnOf("done", { messageId: "msg_12", prompt: "merahin", reply: "Tombolnya sekarang merah cabai (`#e3170a`).", endedAt: Date.now() + 1_000 }) });
         await eventually(() => dom.document.querySelector("[data-page-chat-reply] code") !== null, 3_000, "the answer");

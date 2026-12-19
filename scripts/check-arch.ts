@@ -341,7 +341,9 @@ const GITMODULES = Bun.file(join(ROOT, ".gitmodules"));
 const SUBMODULES: string[] = (await GITMODULES.exists()) ? [...(await GITMODULES.text()).matchAll(/^\s*path\s*=\s*(\S+)/gm)].map((m) => m[1]!) : [];
 
 /**
- * Rule 6: a Pro plugin imports nothing of this repository, and nothing but Node's built-ins and its own files.
+ * Rule 6: a Pro plugin imports nothing of this repository, and nothing but Node's built-ins and its own files — but
+ * `@nouride/rate-limit`, every brake on a caller, which has no dependencies and so drags nothing in
+ * (`tests/appliance/external.test.ts` holds it to that).
  *
  * Each says so in its `package.json` — "deliberately free of dependencies, including this repo's own packages" —
  * because the build (`scripts/build/core.ts`) externalises it out of every public edition, and a plugin that reached into
@@ -353,6 +355,8 @@ const SUBMODULES: string[] = (await GITMODULES.exists()) ? [...(await GITMODULES
  *
  * Empty in a public clone, where the submodule is not checked out.
  */
+const PLUGIN_MAY_IMPORT = new Set(["@nouride/rate-limit"]);
+
 async function proPluginViolations(): Promise<Violation[]> {
   const manifest = Bun.file(join(ROOT, PRO, "package.json"));
   if (!(await manifest.exists())) return [];
@@ -371,12 +375,12 @@ async function proPluginViolations(): Promise<Violation[]> {
       for (const match of source.matchAll(MODULE_SPECIFIER)) {
         const specifier = match[1]!;
         const inside = specifier.startsWith(".") && resolve(dirname(path), specifier).startsWith(join(ROOT, pkg) + "/");
-        if (isNodeBuiltin(specifier) || inside) continue;
+        if (isNodeBuiltin(specifier) || inside || PLUGIN_MAY_IMPORT.has(specifier)) continue;
         violations.push({
           file: rel,
           line: line(match.index!),
           rule: "plugin-imports-outside-itself",
-          detail: `"${specifier}" — a Pro plugin imports only Node's built-ins and its own files; declare the shape it needs instead`,
+          detail: `"${specifier}" — a Pro plugin imports only Node's built-ins, its own files and @nouride/rate-limit; declare the shape it needs instead`,
         });
       }
       const bun = BUN_API.exec(source);

@@ -1,9 +1,9 @@
 /**
  * One file of Nouride's own, on a page of the dashboard: a chat's attachment, a picture opened from one, a page an
- * agent wrote. Above it, the way back, its name, its size and a copy to keep; under that, the file as what it is: a
- * picture, a video and a sound where they stand, markdown as a page (its source a press away), code in its colours,
- * a page of HTML in the preview's sandboxed frame, a PDF by the browser's own reader, and anything else said as what
- * it is with its download.
+ * agent wrote. Above it, the way back, its name, its size and a copy to keep; under that, the file as what it is
+ * (`OpenedFile`): a picture, a video and a sound where they stand, markdown as a page (its source a press away), code
+ * in its colours, a page of HTML in the preview's sandboxed frame, a PDF by the browser's own reader, and anything
+ * else said as what it is with its download.
  *
  * Each of these opened the file itself in a new tab. In an app that keeps one window that was the window: a PDF
  * drawn bare, nothing of the dashboard around it and no way back.
@@ -15,10 +15,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowLeft, Download, FileQuestion, Maximize2, Minimize2, Scissors } from "lucide-react";
-import { CodeBlock } from "@/commons/components/ui/CodeBlock";
-import { MediaShown, readsPdfHere } from "@/commons/components/files/Shown";
-import { Markdown } from "@/commons/components/ui/Markdown";
+import { ArrowLeft, Download, FileQuestion, Maximize2, Minimize2 } from "lucide-react";
+import { CutNote, OpenedFile } from "@/commons/components/files/Opened";
+import { readsPdfHere } from "@/commons/components/files/Shown";
 import { FILL_PAGE, ScrollArea } from "@/commons/components/ui/ScrollCard";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
@@ -26,7 +25,7 @@ import { useLaptop } from "@/commons/hooks/use-wide";
 import { formatBytes } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 import { drawsFrame, useViewFull } from "@/commons/lib/view-full";
-import { isMarkdown, languageOf } from "@/commons/lib/files/paths";
+import { isMarkdown } from "@/commons/lib/files/paths";
 import { openFile, ownFile } from "@/commons/lib/view";
 
 const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
@@ -88,12 +87,7 @@ export default function ViewPage({ src, name }: { src: string; name: string }) {
               {read ? keep(false) : null}
             </div>
           </div>
-          {read?.cut ? (
-            <p className="flex items-start gap-2 rounded-xl bg-base-200/50 px-3 py-2 text-xs text-base-content/65">
-              <Scissors size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-              This is the beginning of the file: it is longer than what is shown here. Download it to read all of it.
-            </p>
-          ) : null}
+          {read?.cut ? <CutNote /> : null}
         </div>
         {/* Full screen, the file runs to the window's foot: the room kept there for the floating chat's button is the file's. */}
         <ScrollArea className={cn("lg:-mr-6 lg:pr-6", full && "lg:pb-0")}>
@@ -103,17 +97,8 @@ export default function ViewPage({ src, name }: { src: string; name: string }) {
             <ErrorNote error={file.error} />
           ) : !read ? (
             <TextLoading lines={8} />
-          ) : read.kind === "page" ? (
-            // Somebody else's page: sandboxed here and by the daemon's own policy for this address, as `HtmlPreview` frames it.
-            <iframe src={src} title={`Preview of ${called}`} sandbox="allow-scripts" referrerPolicy="no-referrer" data-page className="h-[75dvh] w-full rounded-xl border border-base-content/10 bg-white lg:h-full" />
-          ) : read.kind !== "text" ? (
-            <MediaShown kind={read.kind} src={src} name={called} keep={keep} />
-          ) : page && !source ? (
-            <div className="rounded-xl border border-base-content/10 bg-base-100 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
-              <Markdown source={read.text ?? ""} />
-            </div>
           ) : (
-            <CodeBlock lang={page ? "markdown" : languageOf(name)} text={read.text ?? ""} />
+            <OpenedFile src={src} name={called} read={read} source={source} keep={keep} />
           )}
         </ScrollArea>
       </Card>

@@ -7,12 +7,13 @@
 
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, type Dirent } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { whichBinary } from "@nouride/runtime";
 
-const DIR = join(import.meta.dir, "../../../../content/skills/diagrams");
+const ROOT = join(import.meta.dir, "../../../..");
+const DIR = join(ROOT, "content/skills/diagrams");
 const SCRIPT = join(DIR, "scripts/diagram.py");
 const skill = readFileSync(join(DIR, "SKILL.md"), "utf8").replace(/\s+/g, " ");
 
@@ -28,7 +29,7 @@ describe("the skill", () => {
   test("draws little first, looks before it answers, and never through an online renderer", () => {
     expect(skill).toContain("the first diagram has **3 to 7 boxes**");
     expect(skill).toContain("**`read` the PNG** and look");
-    expect(skill).toContain("**No online renderers**: Mermaid.ink, Kroki");
+    expect(skill).toContain("**No online renderers**: no site you paste the diagram into. They send the person's architecture to someone else's server");
   });
 
   /**
@@ -42,7 +43,25 @@ describe("the skill", () => {
     expect(skill).toContain("a new one gets a name apart from them");
     expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
     expect(skill).toContain("go in a folder of your own **outside the page's folder** (`$TMPDIR/<name>`): that folder is what a Share serves, and both scripts refuse to write there.");
-    expect(skill).toContain("No mermaid, no chart or diagram library, no script in the page, no online renderer, and never SVG coordinates written by hand");
+    expect(skill).toContain("No chart or diagram library, no script in the page, no online renderer, and never SVG coordinates written by hand");
+  });
+
+  /**
+   * A diagram written as a block of diagram code was drawn by one viewer of the dashboard's and was its code in every
+   * chat app. No viewer draws one now: the skill's picture is the diagram, and nothing an agent or a reader is told
+   * names a diagram language to write one in.
+   */
+  test("a diagram is drawn by the skill, never written as a text diagram in a reply, and no skill, prompt or manual page names Mermaid", () => {
+    expect(skill).toContain("**A diagram is drawn by this skill, never written as a text diagram in your reply**: a block of diagram code is read as its code, on the dashboard and in every chat app.");
+    const told = ["content", "apps/engine/src", "apps/site/src/content/docs"];
+    const naming = told.flatMap((root) =>
+      (readdirSync(join(ROOT, root), { recursive: true, withFileTypes: true }) as Dirent[])
+        .filter((entry) => entry.isFile() && /\.(md|mdx|ts|tsx|json|toml|py|mjs|html)$/.test(entry.name))
+        .map((entry) => join(entry.parentPath, entry.name))
+        .filter((file) => /mermaid/i.test(readFileSync(file, "utf8")))
+        .map((file) => relative(ROOT, file)),
+    );
+    expect(naming).toEqual([]);
   });
 
   test("on the dashboard the card is the answer; in a chat app its PNG and its link from the `nouride` tool", () => {

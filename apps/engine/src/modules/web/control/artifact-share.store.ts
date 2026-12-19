@@ -21,6 +21,7 @@ import { base64Url, dirname, ensureDir, hashPassword, join, linkTarget, listDir,
 import { maskSecrets } from "@nouride/secrets";
 import { createLogger } from "@nouride/shared";
 import { egressValues } from "@/commons/egress.ts";
+import { CARD_PICTURE, pageKind } from "../artifact-pages.ts";
 import type { ArtifactPlace } from "./artifact-place.ts";
 import { FILE_MAX, holdsWords, PAGE_MAX, servedType } from "./artifact-folder.ts";
 import { leftOut } from "./system-files.ts";
@@ -130,7 +131,6 @@ const CHECK_FOUND = "check.json";
 const CHECK_DREW = /(?:-(?:desktop|mobile|tablet)(?:-dark)?(?:-\d+|-check)?|-(?:phone|laptop|devices)|^(?:slide|check)-\d+|^sheet)\.png$|^(?:deck|carousel)\.pdf$|^notes\.md$/;
 const CHECKS = "written by a check of the page, not part of it";
 /** The picture of the page on its card in the dashboard (`routes/artifacts.ts`), beside the pages: the dashboard's, not the page's. */
-const CARD = "preview.png";
 const CARDS = "the picture on the page's card in the dashboard, not part of the page";
 
 /**
@@ -147,9 +147,9 @@ export function goesOf(place: Placed): Goes {
   const take = (rel: string, checks = false) => {
     const stat = linkTarget(join(root, rel)) === null ? statFile(join(root, rel)) : null;
     if (!stat || stat.isDirectory) return;
-    const isPage = /\.html?$/i.test(rel);
+    const isPage = pageKind(rel) === "html";
     if (checks) goes.left.push({ path: rel, why: CHECKS });
-    else if (rel === CARD) goes.left.push({ path: rel, why: CARDS });
+    else if (rel === CARD_PICTURE) goes.left.push({ path: rel, why: CARDS });
     else if (!servedType(rel)) goes.left.push({ path: rel, why: "not a kind of file a page uses" });
     else if (stat.size > (isPage ? PAGE_MAX : FILE_MAX)) goes.left.push({ path: rel, why: isPage ? "a page larger than 2 MB" : "larger than 25 MB" });
     else {

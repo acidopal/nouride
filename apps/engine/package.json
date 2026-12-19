@@ -1,7 +1,7 @@
 {
   "name": "@nouride/engine",
   "description": "Nouride engine \u2014 the multi-agent daemon: router, agents, LLM executor, tools, cron, web API.",
-  "version": "0.8.68",
+  "version": "0.8.69",
   "license": "FSL-1.1-ALv2",
   "private": true,
   "type": "module",
@@ -27,6 +27,7 @@
     "@nouride/persona": "workspace:*",
     "@nouride/policy": "workspace:*",
     "@nouride/queue": "workspace:*",
+    "@nouride/rate-limit": "workspace:*",
     "@nouride/runtime": "workspace:*",
     "@nouride/secrets": "workspace:*",
     "@nouride/shared": "workspace:*",

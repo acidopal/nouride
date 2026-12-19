@@ -8,7 +8,7 @@
 import { ConfigError, createLogger, GROUP_CONTEXT_MAX, maxBackgroundRefusal, modelGuardRefusal, type GlobalConfig, toolIterationsRefusal, turnSecondsRefusal, parseQuietHours } from "@nouride/shared";
 import { boundsOf, CONFIG_ENUMS, UNSET_NUMBERS } from "@/modules/config/schema.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { isWritableDir, statFile } from "@nouride/runtime";
+import { isIP, isWritableDir, statFile } from "@nouride/runtime";
 import { isSearchKind, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
 import { asWritten, isPlainObject, typeProblems } from "./merge.ts";
 import { validateMemory } from "./validate-memory.ts";
@@ -127,6 +127,18 @@ export function validateStructure(config: GlobalConfig): void {
 }
 
 
+/**
+ * Each an address, as a socket reports one: a name or a range would match no peer, and the proxy's requests would go on
+ * sharing its address with nothing said.
+ */
+function validateTrustedProxies(proxies: readonly unknown[]): void {
+  for (const proxy of proxies) {
+    if (typeof proxy !== "string" || !isIP(proxy.trim())) {
+      throw new ConfigError(`[dashboard] trusted_proxies holds ${JSON.stringify(proxy)}, which is not an IP address: name each proxy by its address, e.g. "10.0.0.5"`);
+    }
+  }
+}
+
 export function validate(config: GlobalConfig): void {
   // At load, because the failure is otherwise invisible from both ends: a string or a negative here
   // resolves to 0 in `resolveGroupContextLimit`, which is the off position — the operator would see a
@@ -143,6 +155,8 @@ export function validate(config: GlobalConfig): void {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new ConfigError(`dashboard.port out of range: ${port}`);
   }
+
+  validateTrustedProxies(config.dashboard.trustedProxies);
 
   // Refused at boot rather than at the moment a webhook URL is rendered: a typo here produces an
   // address that is handed to a person and pasted somewhere, and the failure surfaces as "GitHub

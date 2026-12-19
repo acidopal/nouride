@@ -63,6 +63,8 @@ export interface JobTurnRequest {
   signal: AbortSignal;
   /** What the message carried from outside — the payload of the webhook that fired it (`TurnRequest.outsideContent`). */
   outsideContent?: string[];
+  /** Inside the quiet hours: what the run would say to its job's chat is kept, so nothing of it goes there now. */
+  kept?: true;
 }
 
 export interface JobTurnResult {
@@ -568,7 +570,7 @@ export class CronScheduler {
           return { status: "success", result: "dispatched", ...told };
         }
 
-        const result = await this.runTurn(job, prompt, job.payload.model, signal, outside);
+        const result = await this.runTurn(job, prompt, job.payload.model, signal, kept, outside);
         // What its guards held goes on the run however it ended, for a person to allow always (0.8.0).
         const held = result.held?.length ? { held: result.held } : {};
         if (result.skipped) return { status: "skipped", result: result.skipped, ...held };
@@ -639,7 +641,7 @@ export class CronScheduler {
           }
           return { status: "success", result: "dispatched", ...told };
         }
-        const turn = await this.runTurn(job, commandTurnMessage(job, output), undefined, signal);
+        const turn = await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept);
         const held = turn.held?.length ? { held: turn.held } : {};
         if (turn.error) return { status: "error", result: turn.error, ...held };
         if (!turn.text.trim()) return { status: "success", result: "the agent had nothing to report", ...held };
@@ -663,7 +665,7 @@ export class CronScheduler {
       turn: async (step, message, outside) => {
         const own = !step.agentId || step.agentId === job.agentId;
         const asJob: Job = { ...job, agentId: step.agentId ?? job.agentId, session: own ? job.session : "fresh", payload: { kind: "agentTurn", message: step.message } };
-        return await this.runTurn(asJob, message, step.model, signal, outside ? [WEBHOOK_PAYLOAD] : undefined);
+        return await this.runTurn(asJob, message, step.model, signal, this.keeper?.holds(job, byHand) === true, outside ? [WEBHOOK_PAYLOAD] : undefined);
       },
       deliver: (text) => this.say(job, runId, text, byHand),
       mission: (step, request) =>
@@ -685,6 +687,7 @@ export class CronScheduler {
     message: string,
     model: string | undefined,
     signal: AbortSignal,
+    kept: boolean,
     outsideContent?: string[],
   ): Promise<JobTurnResult> {
     return await this.options.executors.runTurn({
@@ -694,6 +697,7 @@ export class CronScheduler {
       ...(model ? { model } : {}),
       signal,
       ...(outsideContent ? { outsideContent } : {}),
+      ...(kept ? { kept: true as const } : {}),
     });
   }
 }

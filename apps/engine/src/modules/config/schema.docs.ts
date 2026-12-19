@@ -300,6 +300,11 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat:
       "Only needed when that is not host:port, as behind a proxy or a container port map. It is what webhook URLs are built from; without it they are shown as host:port, which reaches nobody from outside.",
   },
+  "dashboard.trusted_proxies": {
+    description: "Addresses of the reverse proxies in front of the dashboard, e.g. [\"10.0.0.5\"]. A request from one is counted against the address its X-Forwarded-For names.",
+    caveat:
+      "Empty, every request through a proxy has the proxy's address, so the sign-in's limit per address is one allowance for everybody behind it. Name only proxies that write X-Forwarded-For themselves: the address nearest them is read, never what the client wrote.",
+  },
   "dashboard.password_login": { live: true,
     description: "Allow signing in with a username and password.",
     caveat:

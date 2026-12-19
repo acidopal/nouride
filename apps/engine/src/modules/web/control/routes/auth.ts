@@ -8,7 +8,9 @@
  */
 
 import type { Principal, User } from "@nouride/wire";
-import { createLogger, rateLimit, type RateLimiter } from "@nouride/shared";
+import type { Context } from "hono";
+import { createLogger } from "@nouride/shared";
+import { rateLimiter, retryAfterSeconds } from "@nouride/rate-limit";
 import { atLeast, type Principal as ControlPrincipal } from "@/modules/users/auth.ts";
 import {
   loadOauth,
@@ -25,7 +27,7 @@ import {
 } from "@/modules/users/auth.ts";
 import { pathInDashboard } from "@/modules/web/links.ts";
 import { secureCookies } from "../guard.ts";
-import type { ControlApp, ControlDeps } from "../types.ts";
+import type { ControlApp, ControlDeps, ControlEnv } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
 
@@ -57,6 +59,11 @@ const ATTEMPT_WINDOW = "15m";
 /** Addressless requests share one bucket rather than bypassing the rule — a test, or a unix socket. */
 const NO_ADDRESS = "unknown";
 
+/** Who a sign-in attempt is counted against by address. */
+export function signInAddress(c: { env: ControlEnv | undefined }): string {
+  return c.env?.clientAddress ?? NO_ADDRESS;
+}
+
 /**
  * The dashboard page an OAuth sign-in goes on to (0.8.11): its `next`, kept across the provider's round trip. A cookie
  * of its own, sent only to the callback, so the flow's own cookie stays as the sign-in module writes it. Checked again
@@ -74,12 +81,21 @@ function loginAgain(error: string, next: string | null): string {
   return `/dashboard/login?error=${error}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 }
 
-/** The sign-in's two allowances (the rules above), made per registration: a test that spends one does not hand it on. */
-export function signInLimits(): { byAddress: RateLimiter; byAccount: RateLimiter } {
-  return {
-    byAddress: rateLimit({ name: "login", by: "ip", limit: ATTEMPTS_PER_ADDRESS, window: ATTEMPT_WINDOW }),
-    byAccount: rateLimit({ name: "login", by: "account", limit: ATTEMPTS_PER_ACCOUNT, window: ATTEMPT_WINDOW }),
-  };
+/**
+ * The sign-in's two allowances (the rules above), made per registration: a test that spends one does not hand it on.
+ * Address first: it is the rule that catches spraying, and the cheaper one to be refused by.
+ */
+export function signInLimits() {
+  return rateLimiter([
+    { by: "ip", limit: ATTEMPTS_PER_ADDRESS, window: ATTEMPT_WINDOW },
+    { by: "account", limit: ATTEMPTS_PER_ACCOUNT, window: ATTEMPT_WINDOW },
+  ]);
+}
+
+/** A sign-in refused for too many attempts: when to come back, and the same words on every sign-in route. */
+export function tooManySignIns(c: Context, verdict: { retryAfterMs: number }): Response {
+  c.header("retry-after", String(retryAfterSeconds(verdict)));
+  return c.json({ error: "too many sign-in attempts. Wait a few minutes and try again" }, 429);
 }
 
 /**
@@ -98,7 +114,6 @@ function whoAsks(principal: ControlPrincipal): Principal {
 }
 
 export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limits: ReturnType<typeof signInLimits>): void {
-  const { byAddress, byAccount } = limits;
 
   /**
    * Sign in.
@@ -138,19 +153,16 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
      * slow — so a limiter that ran afterwards would still let a flood do all the work. Given back
      * on success because the person has just proved who they are.
      */
-    const address = c.env.clientAddress ?? NO_ADDRESS;
+    const address = signInAddress(c);
     // Lower-cased so `Sam` and `sam` cannot be counted as two accounts to get two allowances.
     const account = username.trim().toLowerCase();
 
-    // Address first: it is the rule that catches spraying, and the cheaper one to be refused by.
-    const fromAddress = byAddress.check(address);
-    const verdict = fromAddress.ok ? byAccount.check(account) : fromAddress;
+    const verdict = limits.check({ ip: address, account });
     if (!verdict.ok) {
       // The username is not logged here — a refusal is not evidence the account exists, and a log
       // full of guessed names is a list of guesses, not of accounts.
       log.warn("login rate limited", { by: verdict.by, retry_after_ms: verdict.retryAfterMs });
-      c.header("retry-after", String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))));
-      return c.json({ error: "too many sign-in attempts. Wait a few minutes and try again" }, 429);
+      return tooManySignIns(c, verdict);
     }
 
     const user = await deps.users.verify(username, password);
@@ -160,8 +172,8 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     }
 
     // The right password costs nothing. Only being wrong accumulates — see the note on the rules.
-    byAddress.refund(address);
-    byAccount.reset(account);
+    limits.refund({ ip: address });
+    limits.reset({ account });
 
     const session = deps.users.startSession(user.id);
     c.header("set-cookie", sessionCookie(session.token, session.expiresAt, secureCookies(c)));
@@ -187,12 +199,8 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     // address and a second budget would only be the way around the first. Given back below when the
     // login succeeds, so a person who uses this ten times a day does not eat their own password
     // budget — and an office behind one NAT does not eat each other's.
-    const address = c.env.clientAddress ?? NO_ADDRESS;
-    const verdict = byAddress.check(address);
-    if (!verdict.ok) {
-      c.header("retry-after", String(Math.max(1, Math.ceil(verdict.retryAfterMs / 1000))));
-      return c.json({ error: "too many sign-in attempts. Wait a few minutes and try again" }, 429);
-    }
+    const verdict = limits.check({ ip: signInAddress(c) });
+    if (!verdict.ok) return tooManySignIns(c, verdict);
 
     const { oauth } = deps.ctx.config.dashboard;
     const next = pathInDashboard(c.req.query("next"));
@@ -264,8 +272,8 @@ export function registerAuthRoutes(control: ControlApp, deps: ControlDeps, limit
     }
 
     // Proving who you are through the provider costs nothing, the same as the right password.
-    byAddress.refund(c.env.clientAddress ?? NO_ADDRESS);
-    byAccount.reset(user.username.trim().toLowerCase());
+    limits.refund({ ip: signInAddress(c) });
+    limits.reset({ account: user.username.trim().toLowerCase() });
 
     const session = deps.users.startSession(user.id);
     // Two `set-cookie` headers: the cleared flow cookie above and the session below. `c.header`

@@ -137,15 +137,25 @@ describe("the ambient declaration matches the plugin", () => {
     expect(declaration).toContain("releaseSource(): import(\"nouride-update\").ReleaseSource;");
   });
 
-  test.skipIf(!CHECKED_OUT)("the plugin imports nothing from this repository", () => {
+  test.skipIf(!CHECKED_OUT)("the plugin imports nothing from this repository but the rate limiter, which imports nothing", () => {
     const offenders: string[] = [];
 
     walkFiles(PLUGIN_SRC, (path, source) => {
       // `@nouride/runtime` and friends would drag the engine's module graph back in through the
-      // door `--external` exists to close. `node:` built-ins and relative files only.
-      if (/from\s+["']@nouride\//.test(source)) offenders.push(path.replace(PLUGIN_SRC, ""));
+      // door `--external` exists to close. `node:` built-ins and relative files, and the one package with nothing behind it.
+      for (const [, name] of source.matchAll(/from\s+["'](@nouride\/[^"'/]+)/g)) {
+        if (name !== "@nouride/rate-limit") offenders.push(`${path.replace(PLUGIN_SRC, "")}: ${name}`);
+      }
     });
-
     expect(offenders).toEqual([]);
+
+    // What makes that one safe: it has no dependencies and its source reaches no file outside itself.
+    const limiter = join(import.meta.dir, "../../../../packages/rate-limit");
+    expect(JSON.parse(readFileSync(join(limiter, "package.json"), "utf8")).dependencies).toBeUndefined();
+    const reaches: string[] = [];
+    walkFiles(join(limiter, "src"), (path, source) => {
+      for (const [, target] of source.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) if (!target!.startsWith("./")) reaches.push(`${path}: ${target}`);
+    });
+    expect(reaches).toEqual([]);
   });
 });

@@ -48,7 +48,7 @@ import {
   setFileMode,
   statFile,
 } from "@nouride/runtime";
-import { privateWorkspace, sharedWorkspace } from "@nouride/persona";
+import { commandsStartIn, privateWorkspace } from "@nouride/persona";
 import { createLogger, type GlobalConfig, type LoadedAgent } from "@nouride/shared";
 import type { KeptFolders } from "@/boot/kept-folders.ts";
 import { INSTALLED_UNIT, installedUnitParams } from "@/service/drift.ts";
@@ -329,7 +329,8 @@ export async function settleAgentUsers(input: {
   const sharedHome = agentsOwnHome(input.config.daemon.dataDir);
   if (sharedHome) void shareHome(sharedHome);
   const readyOne = async (agent: LoadedAgent): Promise<string | null> => {
-    const problem = await makeReady(users, agent, prefix, sharedWorkspace(input.config.daemon.workspaceDir));
+    const startsIn = commandsStartIn(input.config.daemon.workspaceDir, { id: agent.config.id, external: Boolean(agent.config.external) });
+    const problem = await makeReady(users, agent, prefix, startsIn);
     const home = privateWorkspace(input.config.daemon.workspaceDir, agent.config.id);
     if (!problem && sharedHome) await seedHome(agent.config.id, home, sharedHome, join(input.kept.jobs, agent.config.id), prefix);
     if (!problem) await seedSsh(agent.config.id, home, prefix);

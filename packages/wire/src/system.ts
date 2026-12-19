@@ -167,6 +167,26 @@ export interface ArtifactSaved {
   plain: string;
 }
 
+/**
+ * `GET /artifacts/text`: a markdown page's or a table's own text, stored credentials hidden (`masked` where one was),
+ * and the hash of its bytes, which a save names as what its person read.
+ */
+export interface ArtifactText {
+  ok: true;
+  text: string;
+  sha256: string;
+  masked: boolean;
+}
+
+/** `POST /artifacts/text`: a markdown page's text saved, and whether the changed lines reached `changes.jsonl`. */
+export interface ArtifactTextSaved {
+  ok: true;
+  sha256: string;
+  logged: boolean;
+  note: string;
+  plain: string;
+}
+
 /** `GET /artifacts/check`: what the engine's check found in an artifact. Findings, never a refusal. */
 export interface ArtifactChecked {
   ok: true;
@@ -251,13 +271,21 @@ export interface ArtifactSharesAll {
   links: (ArtifactShareLink & { agent: string; path: string; title: string })[];
 }
 
+/** What a page of an artifact is drawn as. Which file is which is the daemon's to say, never the dashboard's. */
+export type ArtifactPageKind = "html" | "markdown" | "table" | "pdf" | "picture" | "video" | "audio";
+
 /**
- * `GET /artifacts/about`: an artifact's name for a person (its `<title>`, null where it has none) and a hash of its
- * bytes, which changes with each write: the card under a reply names it, and its open page loads again on a change.
+ * `GET /artifacts/about`: a page of an artifact as its card and its open page need it. Its name for a person (an HTML
+ * page's `<title>`, a markdown file's first heading; null where it has none), what it is drawn as, its size, a hash
+ * that changes with each write (of its bytes where it is words, else of its size and when it was written), and the
+ * pages of its artifact, the first page first: what the panel pages through.
  */
 export interface ArtifactAbout {
   ok: true;
   title: string | null;
+  kind: ArtifactPageKind;
+  bytes: number;
+  pages: { path: string; kind: ArtifactPageKind }[];
   sha256: string;
   /** A hash of the picture its skill drew of it (`preview.png` beside it), which the card shows; null where none is. */
   picture: string | null;

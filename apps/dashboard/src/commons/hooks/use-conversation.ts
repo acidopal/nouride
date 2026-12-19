@@ -23,6 +23,7 @@ import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
 import { notesKey } from "@/commons/hooks/use-notes";
+import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
 
@@ -51,6 +52,12 @@ const HIDDEN_MS = 30_000;
  * resolves, which is the exact thing the daemon's own timeout rule exists to avoid.
  */
 const START_GRACE_MS = 30_000;
+
+/** What the pane beside the conversation has open as a message is written in it, to send with it; a room has no pane. */
+function openBeside(sessionId: string | undefined): { open?: PaneReport } {
+  const open = sessionId ? paneOpenIn(sessionId) : null;
+  return open ? { open: { ...open } } : {};
+}
 
 /**
  * Whether a message sent at `since` has waited its grace out with nothing started on it.
@@ -575,6 +582,7 @@ export function useConversation(input: {
             }),
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.page ? { page: input.page } : {}),
+        ...openBeside(roomChatId ? undefined : sessionId),
       }),
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });

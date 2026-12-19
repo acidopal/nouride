@@ -350,7 +350,7 @@ export class JobTurns {
         // chat it reports to is where its own words go, and no send off the machine).
         unattended: {
           goal: jobGoal(request.job),
-          sendsTo: deliveryTarget(request.job),
+          sendsTo: { ...deliveryTarget(request.job), ...(request.kept ? { quiet: true as const } : {}) },
           jobId: request.job.id,
           allowed: request.job.allowed?.flatMap((allowance) => allowance.keys) ?? [],
         },

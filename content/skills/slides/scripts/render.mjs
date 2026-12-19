@@ -104,6 +104,9 @@ page.on("pageerror", (e) => pageErrors.push(String(e.message).split("\n")[0]));
 page.on("requestfailed", (r) => pageErrors.push(`could not load ${r.url().replace(pathToFileURL(dirname(deck)).href + "/", "")}`));
 try {
   await page.goto(pathToFileURL(deck).href, { waitUntil: "load", timeout: 30_000 });
+  // The template draws a slide smaller on screen where the window is narrower than 1280px (its "fit"). Here every
+  // slide is measured and pictured at 1280x720, whatever width this browser leaves a page beside its scrollbar.
+  await page.evaluate(() => document.documentElement.setAttribute("data-fit", "off"));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
 } catch (e) {

@@ -19,7 +19,7 @@ const MENU_OTHER = "artifacts/menu/about.html";
 const DECK_PAGE = "artifacts/deck/slides.html";
 const choices = [{ path: DECK_PAGE, name: "deck" }, { path: MENU_PAGE, name: "menu" }];
 const pointed = (path: string | null): ActiveArtifact => ({ path, name: path ? path.split("/")[1]! : null, page: path ? `/dashboard/artifacts/nouva/${path}` : null, choices });
-const ABOUT = { ok: true, title: "Menu Mie Ayam Pak Kumis", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Menu Mie Ayam Pak Kumis", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/menu/index.html", kind: "html" }] };
 
 const transcript = WIRE["/sessions/ses_1/turns"] as { turns: Record<string, unknown>[] } & Record<string, unknown>;
 const live = WIRE["/sessions/ses_1/live"] as Record<string, unknown>;
@@ -191,12 +191,12 @@ test("Open shows the page beside the chat, as a card's Open does, and puts the l
     await openList();
     (rows().find((row) => row.getAttribute("data-chat-artifact") === DECK_PAGE)!.querySelector("[data-artifact-open]") as unknown as HTMLElement).click();
     await eventually(() => one("[data-artifact-view]") !== null, 2_000, "the page beside the chat");
-    seen.at = `${app.location()}?artifact=${String(app.search().artifact)}`;
+    seen.at = `${app.location()}?pane=${String(app.search().pane)}`;
     seen.panel = `${one("[data-artifact-view]")!.getAttribute("data-artifact-view")} ${one("[data-artifact-view]")!.getAttribute("data-artifact-path")}`;
     await eventually(() => rows().length === 0, 2_000, "the list put away");
     seen.listOpen = rows().length > 0;
   });
-  expect(seen).toEqual({ at: `/chat/ses_1?artifact=nouva/${DECK_PAGE}`, panel: `beside ${DECK_PAGE}`, listOpen: false });
+  expect(seen).toEqual({ at: `/chat/ses_1?pane=artifact:nouva/${DECK_PAGE}`, panel: `beside ${DECK_PAGE}`, listOpen: false });
 });
 
 test("a turn that writes a page is counted with no reload", async () => {
@@ -224,7 +224,31 @@ test("the cards under the replies read the same artifacts: two pages of one fold
     cards = all("[data-artifact-card]").map((card) => card.getAttribute("data-artifact-card") ?? "");
   });
   // Turn a wrote two pages of the menu: one card. Turn b changed one, and turn c made the deck.
-  expect(cards).toEqual([MENU_OTHER, MENU_PAGE, DECK_PAGE]);
+  expect(cards).toEqual([MENU_PAGE, MENU_PAGE, DECK_PAGE]);
+});
+
+test("a reply's card stands at the first page of those its turn wrote: the index, else the first written", async () => {
+  const page = (folder: string, name: string) => `artifacts/${folder}/${name}`;
+  answer(served([
+    // The index written between its notes and its table: the index, whichever the turn wrote last.
+    turn("turn_a", NOW - 4_000_000, [wrote(page("kedai", "catatan.md"), "write"), wrote(page("kedai", "index.html"), "write"), wrote(page("kedai", "data.csv"), "write")]),
+    // No HTML index: the markdown one.
+    turn("turn_b", NOW - 3_000_000, [wrote(page("nota", "harga.md"), "write"), wrote(page("nota", "index.md"), "write")]),
+    // No index at all: the first the turn wrote, not the last and not the first by name.
+    turn("turn_c", NOW - 2_000_000, [wrote(page("media", "klip.mp4"), "write"), wrote(page("media", "bunyi.mp3"), "write")]),
+    // A later turn that changed only the notes of the first: its card is at the notes.
+    turn("turn_d", NOW - 1_000_000, [wrote(page("kedai", "catatan.md"), "edit")]),
+  ], pointed(null)));
+  const seen = { cards: [] as string[], listed: [] as string[] };
+  await renderPage("/chat/ses_1", async () => {
+    await eventually(() => all("[data-artifact-card]").length >= 4, 4_000, "the cards");
+    seen.cards = all("[data-artifact-card]").map((card) => card.getAttribute("data-artifact-card") ?? "");
+    await openList();
+    seen.listed = rows().map((row) => row.getAttribute("data-chat-artifact") ?? "");
+  });
+  expect(seen.cards).toEqual([page("kedai", "index.html"), page("nota", "index.md"), page("media", "klip.mp4"), page("kedai", "catatan.md")]);
+  // The header's list reads the same: each at its newest turn's first page.
+  expect(seen.listed).toEqual([page("kedai", "catatan.md"), page("media", "klip.mp4"), page("nota", "index.md")]);
 });
 
 test("the ⋯ menu holds no active page: the artifacts are in the header", async () => {

@@ -31,6 +31,7 @@ import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
 import { FOLDER_PATH, mountArtifactFiles } from "@/modules/web/control/artifact-folder.ts";
 import { GUEST_PATH } from "@/modules/web/artifact-guest-page.ts";
 import { NO_PAGE } from "@/modules/web/nouride-page.ts";
+import { clientAddress, trustedSet } from "@/modules/web/client-address.ts";
 import { FILE_POLICY } from "@/modules/web/control/artifact-policy.ts";
 import { PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
@@ -342,21 +343,24 @@ export interface WebServer {
  */
 export function bindWebServer(config: GlobalConfig, startedAt: number, progress: BootProgress): WebServer {
   let app: Hono | undefined;
+  const proxies = trustedSet(config.dashboard.trustedProxies);
   const server = serveHttp({
     /**
      * The peer's address is handed to Hono as the environment, not as a header.
      *
      * The login limiter counts failures per address, and `x-forwarded-for` is written by whoever
      * sent the request — so trusting it means an attacker sets a fresh value per attempt and the
-     * per-address rule counts to one forever. `c.env.clientAddress` is the socket, which they
-     * cannot choose. Behind a reverse proxy on the same host it is the proxy's address for
+     * per-address rule counts to one forever. `c.env.peerAddress` is the socket, which they cannot
+     * choose; `c.env.clientAddress` is the same unless the socket is a proxy named in
+     * `[dashboard] trusted_proxies`, and then the address that proxy was asked by
+     * (`client-address.ts`). Behind a proxy not named there it is the proxy's address for
      * everybody, which is why the *account* rule exists alongside it rather than instead of it.
      */
     port: config.dashboard.port,
     hostname: config.dashboard.host,
     fetch: (req, info) =>
       app
-        ? app.fetch(req, { clientAddress: info.address, keepOpen: info.keepOpen })
+        ? app.fetch(req, { clientAddress: clientAddress(info.address, req.headers.get("x-forwarded-for"), proxies), peerAddress: info.address, keepOpen: info.keepOpen })
         : whileStarting(req, startingHealth(config.daemon.dataDir, startedAt, progress.phase)),
   });
   log.info("http listening", {

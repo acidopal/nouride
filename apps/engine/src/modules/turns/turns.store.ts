@@ -82,6 +82,11 @@ export interface TurnAttachment {
    * point of addressing by index is that the browser never names a path at all.
    */
   path?: string;
+  /**
+   * The dashboard page of the agent's artifact a sent file is a page of (`/artifacts/<agent>/<path>`, as a step's
+   * `page`), where it was read from one. The chat draws such a file in the card of that artifact, not twice.
+   */
+  page?: string;
 }
 
 export interface TurnStep {

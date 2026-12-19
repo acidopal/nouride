@@ -35,9 +35,18 @@
  * way to see the chats, and the schema said so; agents on two different models then made a recipient up to get the
  * list (`to: "list"`, `text: "test"`), in a chat and at the start of a scheduled job's run. Each was a failed step on
  * the person's page, and a message waiting for the chat that would one day carry that name.
+ *
+ * **A file goes where a message goes: `path`, `paths`.** Asked in the dashboard to send a PDF to a WhatsApp group, an
+ * agent had no way to: `send_file` reaches the chat its call is in and no other, which is why it asks nobody. It made
+ * a one-off scheduled job to carry the file, and the run's `send_file` put it in the run's own chat. A file for another
+ * chat rides here, under the words as its caption, at this tool's own approval: the same destinations, the same
+ * question to a person. It is read by `send_file`'s own reader (`filesToSend`: the agent's folders, the size cap, a
+ * credential's file or value refused), before anybody is asked, so a person is never asked about a file that cannot
+ * go. `send_file` gains no `to`: the tool that asks nobody never reaches another chat.
  */
 
-import type { Tool, ToolContext, ToolResult } from "@nouride/shared";
+import { basename } from "@nouride/runtime";
+import type { Attachment, Tool, ToolContext, ToolResult } from "@nouride/shared";
 
 /** A chat this agent may send into — what `to` is resolved against, and what an error lists. */
 export interface ReachableChat {
@@ -64,8 +73,13 @@ export interface SendTargets {
 export interface SendMessageOptions {
   /** The chats this agent can reach from where it is, read per call — conversations start while the daemon runs. */
   targets(ctx: Pick<ToolContext, "agentId">): SendTargets;
-  /** Put the text on the wire, and into that chat's conversation once it landed. */
-  post(ctx: ToolContext, chat: ReachableChat, text: string): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** The files a call names, each read through `send_file`'s own checks (`filesToSend`): all of them, or why none. */
+  readFiles(paths: readonly string[], ctx: ToolContext): Promise<{ files: Attachment[] } | { error: string }>;
+  /**
+   * Put the text on the wire with the files it carries, and into that chat's conversation once it landed.
+   * `textArrived`: the words are there and the files are not.
+   */
+  post(ctx: ToolContext, chat: ReachableChat, text: string, files: readonly Attachment[]): Promise<{ ok: true } | { ok: false; reason: string; textArrived?: true }>;
   /** In a mission's turn, the chat that mission reports to, where its person is; null in any other turn. */
   reportsTo?(ctx: Pick<ToolContext, "gatewayId" | "chatId">): ChatAt | null;
 }
@@ -196,24 +210,42 @@ function textOf(args: Record<string, unknown>): string {
   return typeof args.text === "string" ? args.text.trim() : "";
 }
 
+/** The files a call names, in order: `path`, then `paths`. */
+function pathsOf(args: Record<string, unknown>): string[] {
+  const named = (one: unknown): one is string => typeof one === "string" && one.trim() !== "";
+  return [args.path, ...(Array.isArray(args.paths) ? args.paths : [])].filter(named);
+}
+
+/** What a call sends, for the question a person is asked: "a message", "a message with `report.pdf`". */
+function carried(args: Record<string, unknown>): string {
+  const names = pathsOf(args).map((path) => `\`${basename(path)}\``);
+  if (names.length === 0) return "a message";
+  return names.length === 1 ? `a message with ${names[0]}` : `a message with ${names.length} files (${names.join(", ")})`;
+}
+
 /** No `to`: the call that asks which chats there are. With a `text` beside it, a send that forgot where: listed too. */
 function asksForChats(args: Record<string, unknown>): boolean {
   return typeof args.to !== "string" || !args.to.trim();
 }
 
+/** A file with no words: refused, so it never lands in somebody's chat as a file nobody explains. */
+const NO_CAPTION = "`text` is empty: a file goes with the words it arrives under";
+
 export function createSendMessageTool(options: SendMessageOptions): Tool {
   const homeOf = (ctx: ToolContext): ChatAt | null => options.reportsTo?.(ctx) ?? null;
   const resolve = (args: Record<string, unknown>, ctx: ToolContext): Resolved =>
     resolveSendTarget(typeof args.to === "string" ? args.to : "", options.targets(ctx), ctx, homeOf(ctx));
+  /** Why a call's files cannot go, found before its gate (`beforeGate`) and held by the call's own arguments. */
+  const unreadable = new WeakMap<Record<string, unknown>, string>();
 
   return {
     requiresApproval: true,
     definition: {
       name: "send_message",
       description:
-        "Send a message into another chat you know (a person's one-to-one chat or a group), and it becomes part of that " +
-        "chat's conversation. Not for this chat: answer here in your reply. With no `to`, it lists the chats you can " +
-        "reach and sends nothing.",
+        "Send a message into another chat you know (a person's one-to-one chat or a group), with files where it has " +
+        "some, and it becomes part of that chat's conversation. Not for this chat: answer here in your reply. With no " +
+        "`to`, it lists the chats you can reach and sends nothing.",
       parameters: {
         type: "object",
         properties: {
@@ -221,53 +253,82 @@ export function createSendMessageTool(options: SendMessageOptions): Tool {
             type: "string",
             description: 'A person\'s key or name ("mira"), a group\'s name, or a chat address `gateway:chat` from the list. Left out: the list.',
           },
-          text: { type: "string", description: "The message, exactly as it should arrive." },
+          text: { type: "string", description: "The message, exactly as it should arrive. With a file, its caption." },
+          path: { type: "string", description: "A file in your folders to send with it, as `send_file` takes one." },
+          paths: { type: "array", items: { type: "string" }, description: "Several files, sent together in this order." },
         },
         // Neither is required: the call for the list has no `to`, and a `text` it had to carry would be made up.
         required: [],
       },
     },
 
-    // Where it went and how long it was. The words are in the chat they went to, and go when that conversation does.
+    // Where it went, how long it was and the files it carried, by name. The words are in the chat they went to, and go
+    // when that conversation does.
     auditArgs: (args, ctx) => {
       const found = resolve(args, ctx);
-      return { to: typeof args.to === "string" ? args.to : null, chat: found.ok ? chatAddress(found.chat) : null, chars: textOf(args).length };
+      const files = pathsOf(args).map((path) => basename(path));
+      return { to: typeof args.to === "string" ? args.to : null, chat: found.ok ? chatAddress(found.chat) : null, chars: textOf(args).length, ...(files.length ? { files } : {}) };
+    },
+
+    // The files read first, through `send_file`'s checks: one that cannot go is the call's refusal, and nobody is asked.
+    async beforeGate(args, ctx) {
+      const paths = pathsOf(args);
+      if (paths.length === 0 || asksForChats(args) || !textOf(args) || !resolve(args, ctx).ok) return;
+      const read = await options.readFiles(paths, ctx);
+      if ("error" in read) unreadable.set(args, read.error);
     },
 
     gate(args, ctx) {
       // The list is read, and nothing leaves: nobody is asked.
       if (asksForChats(args)) return { action: "run", via: "ceiling" };
-      if (!textOf(args)) return { action: "refuse", reason: "`text` is empty" };
+      if (!textOf(args)) return { action: "refuse", reason: pathsOf(args).length ? NO_CAPTION : "`text` is empty" };
       const found = resolve(args, ctx);
       if (!found.ok) return { action: "refuse", reason: found.reason };
+      const refused = unreadable.get(args);
+      if (refused) return { action: "refuse", reason: refused };
       /**
        * The same question in a scheduled job's run as anywhere, answered by the level the run is at. A run used to be
        * held, at every level, for a send to any chat but the one its job reports to: a person who had asked for "a digest
        * on my WhatsApp every morning" and turned that job on themselves found each run held, for a yes they had given.
        * A job is turned on by a person, and that is their yes to what it sends.
        */
-      return { action: "ask", grantable: false, reason: `it sends a message to ${describeChat(found.chat)}, outside this conversation` };
+      return { action: "ask", grantable: false, reason: `it sends ${carried(args)} to ${describeChat(found.chat)}, outside this conversation` };
     },
 
     // Off the machine to someone, unless it is the chat a scheduled job's run reports to — a person named that one.
     sendsOut(args, ctx) {
       const found = resolve(args, ctx);
       if (!found.ok || (ctx.sendsTo && chatAddress(found.chat) === chatAddress(ctx.sendsTo))) return null;
-      return { what: `sends a message to ${describeChat(found.chat)}`, to: [`chat:${chatAddress(found.chat)}`] };
+      return { what: `sends ${carried(args)} to ${describeChat(found.chat)}`, to: [`chat:${chatAddress(found.chat)}`] };
     },
 
     async execute(args, ctx): Promise<ToolResult> {
       const home = homeOf(ctx);
       if (asksForChats(args)) return { content: listing(options.targets(ctx).chats, "Nothing was sent: there was no `to`.", home), isError: false };
       const text = textOf(args);
-      if (!text) return { content: "`text` is empty.", isError: true };
+      const paths = pathsOf(args);
+      if (!text) return { content: paths.length ? `${NO_CAPTION}.` : "`text` is empty.", isError: true };
       const found = resolve(args, ctx);
       if (!found.ok) return { content: found.reason, isError: true };
-      const posted = await options.post(ctx, found.chat, text);
-      if (!posted.ok) return { content: `Not sent to ${describeChat(found.chat)}: ${posted.reason}`, isError: true };
+      // Read here, at the send: the bytes that go are the ones on disk now, checked now.
+      const read = paths.length ? await options.readFiles(paths, ctx) : { files: [] };
+      if ("error" in read) return { content: read.error, isError: true };
+      const posted = await options.post(ctx, found.chat, text, read.files);
+      const where = describeChat(found.chat);
+      if (!posted.ok) {
+        return {
+          content: posted.textArrived
+            ? `The message arrived in ${where} and is in your conversation there, and ${read.files.length === 1 ? "its file" : "its files"} did not: ${posted.reason}`
+            : `Not sent to ${where}: ${posted.reason}`,
+          isError: true,
+        };
+      }
       const elsewhere = home && chatAddress(found.chat) !== chatAddress(home) ? notTheMissionsChat(options.targets(ctx), home) : "";
+      const names = read.files.map((file) => `\`${file.filename}\``).join(", ");
+      const withFiles = read.files.length ? `, with ${names}` : "";
+      const kept = read.files.length ? ` ${read.files.length === 1 ? "The file is" : "The files are"} kept with that chat's files, to open there.` : "";
       return {
-        content: `Delivered to ${describeChat(found.chat)}: the platform took it, so there is nothing to check. It is in your conversation there now, so you will have it when somebody answers.${elsewhere}`,
+        content: `Delivered to ${where}${withFiles}: the platform took it, so there is nothing to check. It is in your conversation there now, so you will have it when somebody answers.${kept}${elsewhere}`,
         isError: false,
       };
     },

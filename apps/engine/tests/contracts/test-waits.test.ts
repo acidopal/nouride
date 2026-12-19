@@ -54,8 +54,9 @@ const FIXED_SLEEPS: Record<string, number> = {
   // a coding CLI's call is shown to count from before the answer was waited on, which no condition can show.
   "apps/engine": 223,
   // 37 → 38 for a page shown again but not from the back/forward cache (`chat-event-stream.test.ts`): it opens no second
-  // stream, shown by nothing new in a render's time.
-  "apps/dashboard": 38,
+  // stream, shown by nothing new in a render's time. 38 → 39 (`mount-artifact-gone.test.ts`): a page that is not
+  // there is shown to stay said, with nothing asked of it, which no condition can show.
+  "apps/dashboard": 39,
   // 11 → 12 for a connection that goes on trying slowly once its tries run out (`resilience.test.ts`): one shows a drop
   // its fast tries mend is said to nobody, which no condition can show. The test that lost its end in `dead` gave one up.
   // 12 → 13 (`whatsapp.test.ts`): a WhatsApp logout asked for is shown not to be tried again, which no condition can show.

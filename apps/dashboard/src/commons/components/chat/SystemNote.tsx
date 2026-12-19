@@ -12,9 +12,9 @@
  */
 
 import { useState } from "react";
-import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, MessageCircleQuestionMark, MessagesSquare, RotateCw, SquareTerminal } from "lucide-react";
+import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal } from "lucide-react";
 import type { TurnCause } from "@nouride/wire";
-import { systemHeading } from "@/commons/lib/turn-display";
+import { systemHeading, systemOutcome } from "@/commons/lib/turn-display";
 
 /** What woke it, at a glance: the same reasons `systemHeading` puts in words. */
 function causeIcon(cause: TurnCause | undefined): typeof Cog {
@@ -34,6 +34,8 @@ function causeIcon(cause: TurnCause | undefined): typeof Cog {
       return CalendarClock;
     case "shown answer":
       return MessageCircleQuestionMark;
+    case "sent message":
+      return Send;
     default:
       return Cog;
   }
@@ -59,7 +61,7 @@ export function SystemNote({ text, cause }: { text: string; cause?: TurnCause | 
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-[13px] font-semibold leading-snug text-base-content [overflow-wrap:anywhere]">{heading.charAt(0).toUpperCase() + heading.slice(1)}</span>
-          <span className="text-xs leading-snug text-base-content/65">Woke the agent · what it was told</span>
+          <span className="text-xs leading-snug text-base-content/65">{systemOutcome(cause)}</span>
         </span>
         <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-base-content/50 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>

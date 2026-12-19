@@ -34,6 +34,7 @@ import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts"
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { createSkillHub, type SkillsCatalog } from "@/modules/skills-hub/index.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
+import { filesToSend, type FileChecks } from "@/modules/tools/builtins/attach.ts";
 import { createBuiltinTools, type ToolsetDeps } from "@/modules/tools/registry.ts";
 import type { HarnessToolOptions } from "@/modules/tools/builtins/harness.ts";
 import { changesSharedTools } from "@/modules/toolchain/shared-tools.ts";
@@ -135,6 +136,18 @@ export function buildTools(deps: {
   // A fallback's own key, under the name its service's key is kept by: `search_api_key` is the primary's alone.
   const fallbackKeys = resolveFallbackKeys(config.security.web, (name) => secrets.resolve(name));
   const attachmentRead = pipeline.attachmentReader();
+  /**
+   * What a file is checked with before it leaves, for `send_file` and for the files `send_message` carries: one set,
+   * so the two cannot drift.
+   */
+  const fileChecks: FileChecks = {
+    // The same knob that bounds what this install accepts. "How big a file this daemon moves" is
+    // one question, and two numbers would drift until one of them was wrong.
+    maxBytes: config.attachments.maxSizeMb * 1024 * 1024,
+    // So a file holding one of the agent's credentials, or one of the daemon's own, is refused rather than posted unmasked.
+    childEnv,
+    daemonValues: everyDaemonValue(() => secrets.knownValues(), ownSecrets, heldSecrets),
+  };
   // A picture an MCP server returns is shown the way one `read` opens is: the same `[media]` answers.
   if (attachmentRead) deps.mcp?.showImagesWith(readImagesFrom(attachmentRead));
   return createBuiltinTools({
@@ -194,18 +207,17 @@ export function buildTools(deps: {
       // The same policy `web_fetch` uses, from the same setting. A URL an agent found in search
       // results is the least trustworthy URL there is, so it meets the guard on every redirect hop.
       urlPolicy: { allowPrivate: config.security.web.allowPrivateUrls },
-      // The same knob that bounds what this install accepts. "How big a file this daemon moves" is
-      // one question, and two numbers would drift until one of them was wrong.
-      maxBytes: config.attachments.maxSizeMb * 1024 * 1024,
-      // So a file holding one of the agent's credentials, or one of the daemon's own, is refused rather than posted unmasked.
-      childEnv,
-      daemonValues: everyDaemonValue(() => secrets.knownValues(), ownSecrets, heldSecrets),
+      ...fileChecks,
       // A markdown file of the workspace goes with the link to the Workspace tab that draws it, for an admin.
       pageOf: (toolCtx, file) => workspaceFileLink(deps.linkFor, { root: filesRoot(configPath, config.daemon.dataDir), workspace: config.daemon.workspaceDir }, toolCtx, file),
     },
     // Into another chat this agent knows, and that chat's conversation (`pipeline/send-message.ts`); in a mission's
-    // turn, knowing which chat is the mission's.
-    sendMessage: { ...pipeline.messageSender(), ...(deps.missionReportsTo ? { reportsTo: deps.missionReportsTo } : {}) },
+    // turn, knowing which chat is the mission's. A file it carries is read as `send_file` reads one.
+    sendMessage: {
+      ...pipeline.messageSender(),
+      readFiles: (paths, toolCtx) => filesToSend(paths, toolCtx, fileChecks),
+      ...(deps.missionReportsTo ? { reportsTo: deps.missionReportsTo } : {}),
+    },
     /**
      * Reading a file that is in the conversation.
      *

@@ -27,6 +27,7 @@ import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
 import { fitTextarea } from "@/commons/lib/fit-textarea";
 import { pastedAsFile } from "@/commons/lib/pasted-text";
+import { continueListOnNewLine } from "@/commons/lib/list-continue";
 
 
 /** One completion menu, from the composer's point of view. */
@@ -241,7 +242,7 @@ export function Composer(props: ComposerProps) {
               if (enterSends(e)) {
                 e.preventDefault();
                 submit();
-              }
+              } else continueListOnNewLine(e);
             }}
             onPaste={(e) => {
               // A screenshot on the clipboard is the most common attachment there is, and the

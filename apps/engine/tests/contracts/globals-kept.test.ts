@@ -91,7 +91,7 @@ describe("what differs between two readings", () => {
 
   test("each kind is said apart, a library's own name left out of what was set", () => {
     const before = reading({ fetch: value(1), Event: value(2) });
-    const now = reading({ fetch: value(3), window: value({}), __TSR_ROUTER__: value({}), injected: value({}) });
+    const now = reading({ fetch: value(3), window: value({}), __TSR_ROUTER__: value({}), Prism: value({}) });
     expect(globalsLeft(before, now)).toEqual(["set and not taken back: window", "changed and not put back: fetch", "removed, though they were there before: Event"]);
   });
 });

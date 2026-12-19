@@ -31,6 +31,14 @@ describe("a turn the daemon started", () => {
     expect(html).toContain("min-w-0 flex-1");
   });
 
+  test("a message the agent sent here from another chat: its own words, its own icon, and no agent said to have woken", () => {
+    const html = render({ via: "sent message" });
+    expect(html).toContain(">Sent from another chat</span>");
+    expect(html).toContain(">Nobody asked here · what it was told</span>");
+    expect(html).not.toContain("Woke the agent");
+    expect(/lucide-([a-z-]+)/.exec(html)?.[1]).toBe("send");
+  });
+
   test("each kind of reason has its own icon", () => {
     const icon = (cause?: TurnCause) => /lucide-([a-z-]+)/.exec(render(cause))?.[1];
     expect(icon({ via: "cli own words" })).toBe("square-terminal");

@@ -144,7 +144,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const place = (path = "artifacts/shop/index.html") => {
   const parts = path.split("/");
-  return { ok: true as const, agent: "nova", under: join(root, "workspace/private/nova"), path, folder: parts.slice(0, -1).join("/"), name: parts.at(-1)! };
+  return { ok: true as const, agent: "nova", under: join(root, "workspace/private/nova"), path, folder: parts.slice(0, -1).join("/"), name: parts.at(-1)!, kind: "html" as const };
 };
 const opened = (how: Opened["how"] = "preview", path?: string, by = "session:one"): Opened => ({ folder: agentFolder(place(path)), how, by, known: () => ({ SHOP_KEY: KEY }), ...(how === "edit" ? { channel: "c".repeat(24) } : {}) });
 const served = (rest: string, how: Opened["how"] = "preview", path?: string) => serveFile(opened(how, path), rest, FOLDER);

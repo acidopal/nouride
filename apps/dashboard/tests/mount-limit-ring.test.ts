@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { AgentCliLimits } from "@nouride/wire";
-import { answer, dom, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -132,5 +132,63 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     }
     expect(shown).toBeNull();
     expect(asked).toHaveLength(1);
+  });
+
+  test("a conversation opened by its address asks nothing until it knows its agent, then that agent's", async () => {
+    // The list of agents still on its way: until the conversation has loaded, nothing on the page names an agent.
+    answer({ "/agents/nouva/cli-limits": ok(limits(62)), "/status": { status: 200, body: null, hold: true } });
+    const asked: string[] = [];
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const url = String(typeof input === "string" ? input : (input as Request).url);
+      if (url.includes("/cli-limits")) asked.push(url.slice(url.indexOf("/agents/")));
+      return (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => ring(host) !== null, 3_000, "the ring");
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(asked).toEqual(["/agents/nouva/cli-limits"]);
+  });
+
+  test("another agent's conversation, still on its way, is not headed by the first agent and asks nothing of it", async () => {
+    const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+    const transcript = WIRE["/sessions/ses_1/turns"] as { session: Record<string, unknown> } & Record<string, unknown>;
+    const two = { ...status, orchestrator: "nouva", agents: [status.agents[0]!, { ...status.agents[0]!, id: "rina", displayName: "Rina" }] };
+    const theirs = { ...transcript, session: { ...transcript.session, agentId: "rina" } };
+    // Nothing running in it: a turn at work would name its agent before the conversation has loaded.
+    const rest = { "/status": ok(two), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }), "/agents/rina/cli-limits": ok(limits(40)), "/agents/nouva/cli-limits": ok(limits(62)) };
+    answer({ ...rest, "/sessions/ses_1/turns": { status: 200, body: null, hold: true } });
+    const asked: string[] = [];
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const url = String(typeof input === "string" ? input : (input as Request).url);
+      if (url.includes("/cli-limits")) asked.push(url.slice(url.indexOf("/agents/")));
+      return (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    const seen = { waiting: "unread", ring: true, box: "unread", loaded: "" };
+    try {
+      await renderPage("/chat/ses_1", async (host, app) => {
+        // The list of agents is there, the conversation is not: nobody's name, nobody's ring.
+        await eventually(() => host.querySelector('header button[aria-label$="conversations"]') !== null, 3_000, "the header while it loads");
+        await eventually(() => app.queryClient.getQueryData(["status"]) !== undefined, 3_000, "the agents");
+        seen.waiting = host.querySelector("header h2")?.textContent ?? "";
+        seen.ring = ring(host) !== null;
+        seen.box = host.querySelector("textarea")?.getAttribute("placeholder") ?? "";
+        answer({ ...rest, "/sessions/ses_1/turns": ok(theirs) });
+        // The request held above is let go of, and asked again: this time it is answered.
+        await app.queryClient.cancelQueries({ queryKey: ["transcript", "ses_1"] });
+        void app.queryClient.refetchQueries({ queryKey: ["transcript", "ses_1"] });
+        await eventually(() => ring(host) !== null, 3_000, "its own agent's ring");
+        seen.loaded = host.querySelector("header h2")?.textContent ?? "";
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(seen).toEqual({ waiting: "", ring: false, box: "Message agent…", loaded: "Rina" });
+    expect(asked).toEqual(["/agents/rina/cli-limits"]);
   });
 });

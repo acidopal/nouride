@@ -74,34 +74,28 @@ Gaya kurung: \( a^2 + b^2 = c^2 \) dan
 \begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}
 \]
 
-## 9. Mermaid
-```mermaid
-flowchart LR
-  A[Person] --> B[Gateway] --> C[Agent] --> D[LLM]
-```
-
-## 10. Gambar
+## 9. Gambar
 ![Google favicon](https://www.google.com/favicon.ico)
 
-## 11. Footnote
+## 10. Footnote
 Kalimat ini punya catatan kaki[^1].
 
 [^1]: Ini isi catatan kakinya.
 
-## 12. HTML collapsible
+## 11. HTML collapsible
 <details>
 <summary>Klik buat buka</summary>
 
 Isi yang tersembunyi.
 </details>
 
-## 13. Garis horizontal
+## 12. Garis horizontal
 ---
 
-## 14. Teks panjang tanpa spasi
+## 13. Teks panjang tanpa spasi
 a3f9c2e8b7d14f6a9e0c5b2d8f1a7e4c3b9d6f2a8e5c1b7d4f0a3e9c6b2d8f5a1e7c4b0d3f9a6e2c8b5d1f7a4e0c3b9d6f2a8e5c1
 
-## 15. Karakter di-escape
+## 14. Karakter di-escape
 \*bukan italic\*, \`bukan code\`, 1\. bukan list
 
 ---

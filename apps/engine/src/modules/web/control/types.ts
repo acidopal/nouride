@@ -79,7 +79,10 @@ import type { ArtifactShareStore } from "./artifact-share.store.ts";
  * handle that rather than assume an address is always there.
  */
 export interface ControlEnv {
+  /** Who sent it: the socket's peer, or behind a trusted proxy the address it was asked by (`client-address.ts`). */
   clientAddress: string | null;
+  /** The socket's peer itself, never read from a header: what a loopback-only route checks. */
+  peerAddress?: string | null;
   /** Keep this request's connection open past the idle timeout (`RequestInfo.keepOpen`); absent in a test. */
   keepOpen?: (seconds: number) => void;
 }

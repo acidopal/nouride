@@ -1,5 +1,5 @@
 /**
- * The chat over an artifact's page full screen (`PageChat`): which of its four states it is in, kept by this browser,
+ * The chat over what is open full screen (`PageChat`): which of its four states it is in, kept by this browser,
  * and, while it is closed, whether something came in it the person has not seen.
  *
  * - floating: a panel at the foot of the window over the page, the default from a tablet's width;

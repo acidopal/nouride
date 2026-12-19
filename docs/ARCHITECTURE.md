@@ -26,6 +26,7 @@ nouride/
 │   ├── runtime/                # @nouride/runtime   — the ONLY place `Bun.*`/`node:*` is used (TD-001)
 │   ├── llm/                    # @nouride/llm       — OpenAI + Anthropic clients, SSE, tokens, cost
 │   ├── queue/                  # @nouride/queue     — keyed work queue: ordered per key, parallel across
+│   ├── rate-limit/             # @nouride/rate-limit — every brake on a caller: rules per address, account, token, sender; backoff
 │   ├── persona/                # @nouride/persona   — agent pack loader (markdown + config.toml)
 │   ├── secrets/                # @nouride/secrets   — named credentials: env, or a writable store
 │   ├── policy/                 # @nouride/policy    — the exec decision: the fixed list, grants, approval levels
@@ -161,6 +162,7 @@ layer is one module inside it (`src/modules/web/`).
 | `packages/runtime` | `@nouride/runtime` | no |
 | `packages/llm` | `@nouride/llm` | no |
 | `packages/queue` | `@nouride/queue` | no |
+| `packages/rate-limit` | `@nouride/rate-limit` | no |
 | `packages/persona` | `@nouride/persona` | no |
 | `packages/secrets` | `@nouride/secrets` | no |
 | `packages/gateways` | `@nouride/gateways` | no |
@@ -269,6 +271,7 @@ apps/engine ──────┬──> packages/wire     ──> packages/shar
                   ├──> packages/acp      ──> (nothing)
                   ├──> packages/isolation ──> (nothing)
                   ├──> packages/queue    ──> packages/shared
+                  ├──> packages/rate-limit ──> (nothing)
                   ├──> packages/update, packages/system-packages, packages/wa-bridge ──> packages/runtime
                   ├──> packages/runtime  ──> packages/shared
                   └──> packages/shared   ──> (nothing)

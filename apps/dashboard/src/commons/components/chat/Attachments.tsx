@@ -17,9 +17,14 @@
  *
  * Two or more pictures and videos in one message are an album (`Album.tsx`), above its other files: a video plays in
  * the gallery then, where one alone plays in place.
+ *
+ * Where the page has a pane beside the conversation (`OpenPaneContext`, the Chats page), every file the dashboard can
+ * draw has **Open** and opens there as the pane's `file` kind (`chat-file.ts`): a picture and an album's tile by a
+ * press on it, a sound and a video by the Open beside their name, any other by its row. A file it cannot draw is a
+ * row that downloads it. Without a pane (the floating chat, a room) each opens as above, full screen.
  */
 
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { ChevronRight, Download, ImageOff, LoaderCircle, Video } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { TurnAttachment } from "@nouride/wire";
@@ -30,6 +35,8 @@ import { Leaving } from "@/commons/components/ui/OverPage";
 import { Lightbox } from "@/commons/components/ui/Lightbox";
 import { ToView } from "@/commons/components/ui/ToView";
 import { Album } from "./Album";
+import { OpenPaneContext } from "@/commons/components/pane/open";
+import { FILE_KIND, fileIdOf, opensInPane } from "@/commons/lib/chat-file";
 import { archiveName, archiveOf, saveAs } from "@/commons/lib/download-all";
 
 function isImage(file: TurnAttachment): boolean {
@@ -62,8 +69,24 @@ function isVideo(file: TurnAttachment): boolean {
  * A picture of a message, not one of an album: it opens on the preview page, as a PDF or any other file does. It opened a
  * lightbox first, and only that box's "open" reached the page with the picture's name, size and download.
  */
-function ImageTile({ src, file }: { src: string; file: TurnAttachment }) {
+function ImageTile({ src, file, onOpen }: { src: string; file: TurnAttachment; /** Opens it in the pane, where there is one. */ onOpen?: (() => void) | undefined }) {
   const [broken, setBroken] = useState(false);
+  const TILE = "group relative rounded-xl overflow-hidden border border-base-content/[0.12] bg-base-200/50 hover:border-primary/40 transition-colors";
+  const drawn = (
+    <>
+      <img src={src} alt={file.name} loading="lazy" onError={() => setBroken(true)} className="max-h-48 max-w-[260px] object-cover block" />
+      <span className="absolute inset-x-0 bottom-0 px-2 py-1 bg-black/55 text-white text-[10px] font-mono truncate opacity-0 group-hover:opacity-100 transition-opacity">
+        {file.name}
+      </span>
+    </>
+  );
+  if (onOpen && !broken) {
+    return (
+      <button type="button" onClick={onOpen} className={`${TILE} cursor-pointer`} title={`Open ${file.name}`} aria-label={`Open ${file.name}`} data-file-open>
+        {drawn}
+      </button>
+    );
+  }
 
   if (broken) {
     return (
@@ -75,28 +98,34 @@ function ImageTile({ src, file }: { src: string; file: TurnAttachment }) {
   }
 
   return (
-    <ToView
-      src={src}
-      name={file.name}
-      className="group relative rounded-xl overflow-hidden border border-base-content/[0.12] bg-base-200/50 hover:border-primary/40 transition-colors"
-      title={`${file.name}${file.bytes === undefined ? "" : ` · ${formatBytes(file.bytes)}`}`}
-    >
-      <img src={src} alt={file.name} loading="lazy" onError={() => setBroken(true)} className="max-h-48 max-w-[260px] object-cover block" />
-      <span className="absolute inset-x-0 bottom-0 px-2 py-1 bg-black/55 text-white text-[10px] font-mono truncate opacity-0 group-hover:opacity-100 transition-opacity">
-        {file.name}
-      </span>
+    <ToView src={src} name={file.name} className={TILE} title={`${file.name}${file.bytes === undefined ? "" : ` · ${formatBytes(file.bytes)}`}`}>
+      {drawn}
     </ToView>
   );
 }
 
-function AudioRow({ src, file }: { src: string; file: TurnAttachment }) {
+/** Open, beside the name of a file that plays where it stands. */
+function OpenBeside({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <button type="button" className="btn btn-ghost btn-xs max-sm:btn-sm ml-auto shrink-0 rounded-lg font-sans text-secondary" onClick={onOpen} title={`Open ${name}`} data-file-open>
+      Open
+    </button>
+  );
+}
+
+/**
+ * A width of its own, up to the reply's: with none the row was as wide as the file's name, and the browser's player in
+ * it had room for its play button alone, with no time and no line to move along.
+ */
+function AudioRow({ src, file, onOpen }: { src: string; file: TurnAttachment; onOpen?: (() => void) | undefined }) {
   const Icon = fileIconFor(file.mimeType);
   return (
-    <div className="flex flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80 max-w-[300px]">
+    <div className="flex w-[300px] max-w-full flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80" data-audio-row>
       <span className="flex items-center gap-1.5 text-[10px] font-mono text-base-content/65">
         <Icon size={11} className="shrink-0 text-base-content/40" />
         <span className="truncate">{file.name}</span>
         {file.kind === "voice" && <span className="text-primary/70 shrink-0">voice note</span>}
+        {onOpen ? <OpenBeside name={file.name} onOpen={onOpen} /> : null}
       </span>
       {/* `preload="metadata"` so the duration shows without pulling the whole file for every message
           in a long transcript. */}
@@ -105,12 +134,12 @@ function AudioRow({ src, file }: { src: string; file: TurnAttachment }) {
   );
 }
 
-function VideoTile({ src, file }: { src: string; file: TurnAttachment }) {
+function VideoTile({ src, file, onOpen }: { src: string; file: TurnAttachment; onOpen?: (() => void) | undefined }) {
   const [broken, setBroken] = useState(false);
 
   // A codec the browser does not have is the one failure a player cannot show for itself: the element
   // just sits there black. Falling back to the row at least says what the file is and opens it.
-  if (broken) return <FileRow src={src} file={file} />;
+  if (broken) return <FileRow src={src} file={file} onOpen={onOpen} />;
 
   return (
     <div className="flex flex-col gap-1.5 p-2 rounded-xl border border-base-content/[0.12] bg-base-100/80 max-w-[320px]">
@@ -120,6 +149,7 @@ function VideoTile({ src, file }: { src: string; file: TurnAttachment }) {
         {file.bytes !== undefined && (
           <span className="shrink-0 text-base-content/65">{formatBytes(file.bytes)}</span>
         )}
+        {onOpen ? <OpenBeside name={file.name} onOpen={onOpen} /> : null}
       </span>
       {/* `preload="metadata"` so the poster frame and duration appear without pulling the whole clip
           for every message in a long transcript — the daemon answers range requests, so this is one
@@ -136,8 +166,11 @@ function VideoTile({ src, file }: { src: string; file: TurnAttachment }) {
   );
 }
 
-/** `onRead`: a file read in place — markdown, shown rendered — rather than opened on the preview page. */
-function FileRow({ src, file, onRead }: { src: string | null; file: TurnAttachment; onRead?: () => void }) {
+/**
+ * `onRead`: a file read in place — markdown, shown rendered — rather than opened on the preview page. `onOpen`: opened
+ * in the pane, where there is one. `keeps`: a file the pane cannot draw, beside one: its row downloads it.
+ */
+function FileRow({ src, file, onRead, onOpen, keeps = false }: { src: string | null; file: TurnAttachment; onRead?: () => void; onOpen?: (() => void) | undefined; keeps?: boolean }) {
   const Icon = fileIconFor(file.mimeType);
   const body = (
     <>
@@ -151,13 +184,27 @@ function FileRow({ src, file, onRead }: { src: string | null; file: TurnAttachme
           {src ? "" : " · no longer on disk"}
         </span>
       </span>
-      {src && <ChevronRight size={12} className="shrink-0 text-base-content/35" />}
+      {src && onOpen ? <span className="shrink-0 font-semibold text-secondary">Open</span> : src && keeps ? <Download size={13} className="shrink-0 text-base-content/50" aria-hidden="true" /> : src ? <ChevronRight size={12} className="shrink-0 text-base-content/35" /> : null}
     </>
   );
 
   const className =
     "flex items-center gap-2 pl-1.5 pr-2 py-1.5 rounded-xl border border-base-content/[0.12] bg-base-100/80 text-[11px] max-w-[260px] text-base-content/80";
 
+  if (src && onOpen) {
+    return (
+      <button type="button" onClick={onOpen} className={`${className} text-left hover:border-primary/40 transition-colors`} title={`Open ${file.name}`} data-file-open>
+        {body}
+      </button>
+    );
+  }
+  if (src && keeps) {
+    return (
+      <a href={src} download={file.name} className={`${className} hover:border-primary/40 transition-colors`} title={`Download ${file.name}`} data-file-download>
+        {body}
+      </a>
+    );
+  }
   if (src && onRead) {
     return (
       <button type="button" onClick={onRead} className={`${className} text-left hover:border-primary/40 transition-colors`} title={`Read ${file.name}`}>
@@ -219,13 +266,16 @@ export function AttachmentList({
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   /** A markdown file read in place (0.8.11) — a mission's `report.md` above all — not a download. */
   const [reading, setReading] = useState<{ src: string; name: string } | null>(null);
+  const openPane = useContext(OpenPaneContext);
+  /** The way a file opens in the pane; none where there is no pane, or the file is not one it draws. */
+  const opens = (file: TurnAttachment) => (openPane && opensInPane(file) ? () => openPane({ kind: FILE_KIND, id: fileIdOf(file)! }) : undefined);
   // One object while the same picture is asked for: `Leaving` keeps what it was given, and the first picture is 0.
   const opened = useMemo(() => (open === null ? null : { at: open }), [open]);
 
   if (files.length === 0) return null;
   const media = files.flatMap((file) => {
     const src = api.attachmentUrl(sessionId, file);
-    return src && !broken.has(src) && (isImage(file) || isVideo(file)) ? [{ src, name: file.name, video: !isImage(file) }] : [];
+    return src && !broken.has(src) && (isImage(file) || isVideo(file)) ? [{ src, name: file.name, video: !isImage(file), file }] : [];
   });
   const album = media.length > 1;
   // The gallery is the album's: a picture alone opens on the preview page, and a video alone plays where it is.
@@ -246,26 +296,30 @@ export function AttachmentList({
         <Album
           items={media}
           align={align}
-          onOpen={setOpen}
+          // Beside the conversation where there is a pane, each a page of the message's files; else the gallery.
+          onOpen={(at) => (opens(media[at]!.file) ?? (() => setOpen(at)))()}
           onBroken={(src) => setBroken((now) => new Set(now).add(src))}
         />
       )}
       {below.length > 0 && (
+        // Each as tall as itself: stretched to the row's height, a file's row beside a tall picture was a tall empty box.
         <div
-          className={`flex flex-wrap gap-2 ${align === "end" ? "justify-end" : "justify-start"} max-w-[85%] sm:max-w-[75%]`}
+          className={`flex flex-wrap items-start gap-2 ${align === "end" ? "justify-end" : "justify-start"} max-w-[85%] sm:max-w-[75%]`}
+          data-file-rows
         >
           {below.map(({ file, index, src }) => {
             if (isImage(file) && src) {
               return (
-                <ImageTile key={`${file.name}-${index}`} src={src} file={file} />
+                <ImageTile key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />
               );
             }
             if (isAudio(file) && src) {
-              return <AudioRow key={`${file.name}-${index}`} src={src} file={file} />;
+              return <AudioRow key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />;
             }
             if (isVideo(file) && src) {
-              return <VideoTile key={`${file.name}-${index}`} src={src} file={file} />;
+              return <VideoTile key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} />;
             }
+            if (openPane) return <FileRow key={`${file.name}-${index}`} src={src} file={file} onOpen={opens(file)} keeps />;
             if (isMarkdownFile(file.name, file.mimeType) && src) {
               return <FileRow key={`${file.name}-${index}`} src={src} file={file} onRead={() => setReading({ src, name: file.name })} />;
             }

@@ -72,7 +72,7 @@ describe("the compact harness", () => {
   test("says where its files are, which directory is its own, what else it may reach, and that the rest is refused", () => {
     const said = compact();
     expect(said).toContain("- You are working in /data/workspace/shared: a relative path resolves there, and the other agents here share it. /data/workspace/private/nouva is yours alone, for drafts and scratch work.");
-    expect(said).toContain("- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by the `artifacts` skill and its kind's where you have them. A related ask continues that artifact. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.");
+    expect(said).toContain("- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by the `artifacts` skill and its kind's where you have them. A page of it may be markdown, a PDF, a picture, a video or a sound too. A related ask continues that artifact. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.");
     // In a chat app, said for the chat it is: told "elsewhere (your message's header names the platform)", an agent whose
     // messages carry no header took a Telegram group for the dashboard, and sent no picture of a mockup.
     const inTelegram = (tools?: string[]) => renderHarness({ ...ctx({ compact: true }, tools), gateway: "telegram" } as PromptContext);
@@ -81,6 +81,10 @@ describe("the compact harness", () => {
     // With the `nouride` tool the link is its own to send, and nothing is said of the daemon's.
     expect(inTelegram([...TOOLS, "nouride"])).toContain("This chat is Telegram, where no card is drawn: send its pictures (its skill says which) and its link (`nouride artifact link`).");
     expect(inTelegram([...TOOLS, "nouride"])).not.toContain("not yours to make");
+    // Where a file it sends opens, in the whole harness's words: on the dashboard, to an agent that can send one.
+    expect(compact({}, [...TOOLS, "send_file"])).toContain("On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.");
+    expect(said).not.toContain("opens beside the chat");
+    expect(inTelegram([...TOOLS, "send_file"])).not.toContain("opens beside the chat");
     expect(said).toContain("- You may also read and write under: /srv/projects. Use an absolute path for those.");
     expect(said).toContain("- Anything outside those directories is refused, however the path is spelled.");
     // A credential by its variable's name, never a value; and the rule about writing one down.

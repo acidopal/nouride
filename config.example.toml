@@ -449,6 +449,10 @@ port = 18254                        # $PORT overrides this
 # behind a reverse proxy, or a container port map. Webhook URLs and the OAuth
 # redirect URI are both built from it, and both reach nobody without it.
 # public_url = "https://agents.example.com"
+# The reverse proxies in front of the dashboard, by the address they connect from. A sign-in
+# through one is counted against the address it writes into X-Forwarded-For; without this,
+# everybody behind the proxy shares one allowance of sign-in attempts.
+# trusted_proxies = ["10.0.0.5"]
 
 # ── External sign-in (optional) ──────────────────────────────────────────────
 # "Continue with Nouverse" on the login page, instead of only a password.

@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand, whichBinary } from "@nouride/runtime";
-import { addLogSink, holdLines } from "@nouride/shared";
+import { addLogSink, holdLines, type LoadedAgent } from "@nouride/shared";
 import { PROTOCOL_LEVEL } from "@nouride/isolation";
 import { canHaveOwnUser, refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
 import { helperBehindSaid, noteHelperBehind } from "@/service/helper-drift.ts";
@@ -53,6 +53,20 @@ function world() {
   const users = { through: "socket" as const, binary: helper, socket: "/run/x.sock", folders: { workspace: config.daemon.workspaceDir, reads: [], credentials: "" } };
   return { root, config, log, users };
 }
+
+test("an agent on a coding CLI is readied in its own folder, where its CLI runs, not the shared one", async () => {
+  // An agent closed out of the shared folder on purpose was said at every start to have every command refused, while
+  // its CLI ran its commands in its own folder.
+  const { root, config, log, users } = world();
+  const nouva = fakeAgent({ config: { ...fakeAgent().config, id: "nouva" } });
+  const agp = fakeAgent({ config: { ...fakeAgent().config, id: "agp", external: { cli: "claude-code" } } as LoadedAgent["config"] });
+  const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, reason: "found" }) });
+  await boot.ready([nouva, agp]);
+  const asked = readFileSync(log, "utf-8");
+  expect(asked).toContain(`--agent agp --cwd ${join(root, "workspace/private/agp")} --landlock off -- true`);
+  expect(asked).not.toContain(`--agent agp --cwd ${join(root, "workspace/shared")}`);
+  expect(asked).toContain(`--agent nouva --cwd ${join(root, "workspace/shared")} --landlock off -- true`);
+});
 
 test("found, every agent's command goes through the helper; each agent is made ready with its grant and its own ssh", async () => {
   const { root, config, log, users } = world();

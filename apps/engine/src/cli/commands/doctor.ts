@@ -16,6 +16,7 @@ import { helperAnswers, INSTALLED_UNIT, systemdVersion, versionOf } from "@/serv
 import { procdScriptChecks, rootWrittenChecks } from "@/cli/commands/doctor-root.ts";
 import { PROCD_SCRIPT } from "@/service/procd.ts";
 import { softMemoryCeiling, tmpfsCeiling } from "@/cli/commands/service.ts";
+import { commandsStartIn } from "@nouride/persona";
 import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
@@ -246,11 +247,10 @@ export async function doctor(args: string[] = []): Promise<void> {
   if (users) {
     const [passwd, group] = await Promise.all(["/etc/passwd", "/etc/group"].map((path) => readTextFileIfExists(path).catch(() => null)));
     for (const check of agentUserChecks(running, readAccounts(passwd ?? "", group ?? ""))) add(check.level, check.message, check.hint);
-    const shared = join(config.daemon.workspaceDir, "shared");
     const probeOptions = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 15_000, maxOutputBytes: 4096 };
     for (const agent of running.filter((agent) => canHaveOwnUser(agent.id))) {
       const roots = (agent.workspaceRoots ?? []).filter((root) => root.exists && !root.readOnly).map((root) => root.path);
-      const line = clientPrefix(users, agent.id, { cwd: shared, landlock: config.security.exec.landlock ?? "auto", writable: roots });
+      const line = clientPrefix(users, agent.id, { cwd: commandsStartIn(config.daemon.workspaceDir, { id: agent.id, external: Boolean(agent.external) }), landlock: config.security.exec.landlock ?? "auto", writable: roots });
       const probe = await runCommand([...line, "id", "-un"], probeOptions).catch(() => null);
       const check = commandProbeCheck(agent.id, probe);
       if (check) add(check.level, check.message, check.hint);

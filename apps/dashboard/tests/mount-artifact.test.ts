@@ -32,8 +32,9 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
     seen.sandbox = frame()!.getAttribute("sandbox")!;
     seen.credentialless = frame()!.hasAttribute("credentialless");
     (host.querySelector('[data-width="phone"]') as HTMLButtonElement).click();
-    await eventually(() => frame()!.className.includes("w-[390px]"), 2_000, "the phone's width");
-    seen.phone = frame()!.className;
+    // The frame's box is a phone's width, and the frame fills it.
+    await eventually(() => frame()!.parentElement!.style.width === "390px", 2_000, "the phone's width");
+    seen.phone = `${frame()!.parentElement!.style.width} ${frame()!.style.width}`;
     await eventually(() => host.querySelector("[data-check-findings]") !== null, 2_000, "the check's findings");
     seen.findings = host.querySelector("[data-check-findings]")!.textContent ?? "";
   });
@@ -46,13 +47,14 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
   expect(seen.src).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
   expect(seen.sandbox).toBe("allow-scripts");
   expect(seen.credentialless).toBe(true);
+  expect(seen.phone).toBe("390px 100%");
   expect(seen.findings).toContain("1 thing the check found");
   expect(seen.findings).toContain("A <canvas> is drawn by a script.");
 });
 
 test("while the ids are being given, no address is asked and nothing is framed: the page loads with its ids", async () => {
   // Preview's markup is what Edit opens on, so a page framed before its ids were written would be edited without them.
-  answer({ "/artifacts/ids": { status: 200, body: {}, hold: true }, "/artifacts/about": ok({ title: "Shop front", sha256: "aaa", agent: "nova", path: "artifacts/shop/index.html" }) });
+  answer({ "/artifacts/ids": { status: 200, body: {}, hold: true }, "/artifacts/about": ok({ title: "Shop front", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/shop/index.html", kind: "html" }], agent: "nova", path: "artifacts/shop/index.html" }) });
   const record = recordPosts();
   const seen = { asked: [] as string[], framed: true };
   await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {

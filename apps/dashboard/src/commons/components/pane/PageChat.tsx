@@ -1,5 +1,5 @@
 /**
- * The chat of the conversation a page came from, over the page full screen (`ArtifactView`): the Chats page's own
+ * The chat of the conversation a page came from, over what is open full screen (an artifact's page, a pane on a phone): the Chats page's own
  * conversation (its turns, steps, approvals, files and stop), in a panel with four states (`use-page-chat.ts`). It was
  * a field at the page's foot that said one line of the answer and asked a yes on a card of its own; the person asked
  * for the chat itself, floating, to be minimized, expanded and closed, and moved along the foot.
@@ -7,7 +7,7 @@
  * Floating and minimized stand at the foot where the place puts them (`foot-place.ts`, one with the dashboard's own
  * floating chat) and are moved by a grip, from a tablet's width up; on a phone they are the window's width, a panel
  * along its foot and not a sheet: nothing shades the page, which stays in reach above it. Expanded is a column docked
- * on the side the panel stood nearer, from a laptop's width up, the page drawn in the rest (`ArtifactView` lays the two
+ * on the side the panel stood nearer, from a laptop's width up, the page drawn in the rest (what is open lays the two
  * out in a row), floating and docked one element whose classes change, so the conversation is not drawn again from
  * nothing between them; below a laptop's width it is the phone's one sheet (`Sheet`), the height of the screen, which a
  * swipe down on its head floats again.
@@ -34,7 +34,17 @@ import { PageChatMini } from "./PageChatMini";
 import { SideDivider } from "./SideDivider";
 import { sideWidthStyle, useSideWidth } from "./side-width";
 import type { PageChatState } from "./use-page-chat";
-import type { ChatFoot } from "./use-chat-covers";
+
+/**
+ * Where the chat stands at the window's foot: how tall from the window's end, and its left and right edges. A card
+ * (from a tablet's width) covers only what is under it; on a phone the chat is the foot, edge to edge.
+ */
+export interface ChatFoot {
+  height: number;
+  left: number;
+  right: number;
+  card: boolean;
+}
 
 /** The panel's width floating, and the field's minimized, as CSS: for where the place puts its left edge. */
 const PANEL_WIDTH = "min(36rem, 100vw - 2rem)";

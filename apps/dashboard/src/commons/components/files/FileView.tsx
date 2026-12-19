@@ -1,5 +1,6 @@
 /**
- * One file, shown as what it is: a page of markdown drawn as a page (with its source a press away), code in its
+ * One file, shown as what it is: a page of markdown drawn as a page (with its source a press away), a CSV or a TSV as
+ * a table (`TableShown.tsx`, with its text a press away), code in its
  * colours with a button that copies it, a picture drawn, a video and a sound played where they stand, a PDF drawn in
  * the page by the browser's own reader, and anything else said as what it is with a button in its middle that
  * downloads it (`Shown.tsx`, which the dashboard's preview page draws with too). Above it, what the file is and what can be done with it: a copy to keep, and, for what agents and
@@ -25,9 +26,11 @@ import { Spinner } from "@/commons/components/ui/Spinner";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago, formatBytes } from "@/commons/lib/format";
 import { isMarkdown, languageOf } from "@/commons/lib/files/paths";
+import { isTableFile } from "@/commons/lib/files/table";
 import { fileHtmlPreview, isHtmlFile } from "@/commons/lib/html-preview";
 import type { FileActions } from "@/commons/lib/files/use-file-actions";
 import { MediaShown } from "./Shown";
+import { TableShown } from "./TableShown";
 
 const NOTE = "flex items-start gap-2 rounded-xl bg-base-200/50 px-3 py-2 text-xs text-base-content/65";
 const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
@@ -116,6 +119,8 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
           <div className="rounded-xl border border-base-content/10 bg-base-100 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
             <Markdown source={read.text ?? ""} />
           </div>
+        ) : isTableFile(entry.name) ? (
+          <TableShown text={read.text ?? ""} cut={read.truncated} keep={keepable ? download : undefined} />
         ) : (
           <CodeBlock lang={page ? "markdown" : languageOf(entry.name)} text={read.text ?? ""} />
         )}

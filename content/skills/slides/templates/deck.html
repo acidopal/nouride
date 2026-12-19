@@ -11,11 +11,32 @@
   - Pictures: <img src="assets/photo.jpg" alt="..."> with the file beside this deck (a path relative to it). A credit
     line goes in <p class="source">.
   - Sizes are pixels on a 1280x720 slide. Do not make text smaller than 20px (sources and footers: 14px).
+  - On screen a slide is drawn at the width it is shown in (a panel beside a chat, a phone), never larger than 1280px:
+    the "fit" script and the "fit" rules below do it. Leave both as they are. Print, the PDF and the PowerPoint are 1280x720.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Presentation title</title>
+<script>
+  /* fit: how much smaller than 1280px a slide is drawn on screen, kept as --fit and measured again when the window's
+     width changes. It is held in a style sheet of this script's own, not on an element: a copy of the page made
+     where scripts do not run then has none of it, and the "fit" rules in the style below work the width out there. */
+  (function () {
+    var root = document.documentElement, sheet = null;
+    function fit() {
+      var rule = "html { --fit: " + Math.min(1, root.clientWidth / 1280) + "; }";
+      try {
+        if (!sheet) { sheet = new CSSStyleSheet(); document.adoptedStyleSheets = document.adoptedStyleSheets.concat(sheet); }
+        sheet.replaceSync(rule);
+      } catch (e) { root.style.setProperty("--fit", String(Math.min(1, root.clientWidth / 1280))); }
+    }
+    fit();
+    addEventListener("resize", fit);
+    addEventListener("load", fit);
+    document.addEventListener("DOMContentLoaded", fit);
+  })();
+</script>
 <style>
   :root {
     --bg: #FFFFFF;          /* slide background */
@@ -42,6 +63,21 @@
     page-break-after: always; break-after: page;
   }
   @media print { html, body { background: none; } .slide { margin: 0; } }
+  /* fit: on screen only, a slide is scaled down to the width it is shown in, from its left edge, and the room its
+     full height would leave under it is taken back, so the slides stay 24px apart. --fit comes from the script in the
+     head; where no script runs, from the width itself, in a browser that divides one length by another. Otherwise
+     the slide is 1280px wide. data-fit="off" on <html> draws every slide at 1280px (render.mjs sets it to measure). */
+  @media screen {
+    html:not([data-fit="off"]) body { display: flow-root; }
+    html:not([data-fit="off"]) .slide {
+      transform-origin: 0 0; transform: scale(var(--fit, 1));
+      margin-bottom: calc(24px - 720px * (1 - var(--fit, 1)));
+    }
+    @supports (width: calc(1px * (100cqi / 1280px))) {
+      html:not([data-fit="off"]) body { container-type: inline-size; }
+      html { --fit: min(1, 100cqi / 1280px); }
+    }
+  }
   .notes { display: none; }
 
   h1, h2, h3 { font-family: var(--font-head); margin: 0; line-height: 1.12; letter-spacing: -0.01em; }

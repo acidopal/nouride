@@ -1,12 +1,14 @@
 /**
- * An artifact's bar, thin, over the page: its name, and what a person does with it, in one order: Preview and Edit (two
- * modes of the page, Preview the one it opens in), Desktop/Phone, Sources, Share, its folder (an admin's), Reload, then
- * Full screen and Close. Full screen:
- * "← Chat" to the conversation it came from, the same, the way back beside the chat, and, while the page's chat is closed,
+ * An artifact's buttons, in one order: Preview and Edit (two modes of the page, Preview the one it opens in),
+ * Desktop/Phone, Zoom (out, the level, in: an HTML page's, `use-frame-zoom.ts`), Ask, Sources, Share, Download, its
+ * folder (an admin's), Reload, then Full screen. Beside a chat they
+ * stand in the pane's bar (`BesideButtons`, the pane's own title, its pages and Close around them); full screen they are the artifact's own
+ * bar: "← Chat" to the conversation it came from, ‹ 1 / n › through its pages, the same, the way back beside the chat, and, while the page's chat is closed,
  * the button that opens it again (`PageChat`). On a phone the bar is one row, so the page keeps a short phone's height:
- * the way back is its arrow, the modes their icons, and Sources, Share, the folder and Reload are lines of one More; the
- * width switch is not drawn, the window is the phone's width. Sources and Share are drawn only where the page gives
- * them; no button changes the page by itself.
+ * the way back is its arrow, the modes their icons, and Zoom, Ask, Sources, Share, Download, the folder and Reload are lines of one More; the
+ * width switch is not drawn, the window is the phone's width, and an artifact of several pages has them in a row of
+ * their own under the bar. Each button is drawn only where the page gives it (a page that is not HTML has no width to
+ * switch and nothing to reload, and only one that is not has a file to download); no button changes the page by itself.
  *
  * The bar is one row: its own width decides what its buttons draw (`@container/bar`), not the window's, since a chat
  * and a panel beside the page take theirs from it. Under 56rem Desktop, Phone, Sources and Share are their icons (a
@@ -16,12 +18,13 @@
 
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Database, Ellipsis, Maximize2, MessageCircle, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, X } from "lucide-react";
+import { ArrowLeft, Database, Download, Ellipsis, Maximize2, MessageCircle, MessageSquarePlus, Minimize2, Monitor, MousePointer2, Play, RotateCw, Share2, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactFolder } from "./ArtifactFolder";
-import { besideValue, type ArtifactAt } from "./beside";
+import { paneValue } from "@/commons/components/pane/address";
+import { artifactId, type ArtifactAt } from "./beside";
 
 const PILL = "btn btn-sm min-h-11 rounded-full border border-base-content/10 bg-base-100 font-medium sm:min-h-8";
 const ROUND = "btn btn-sm btn-square min-h-11 min-w-11 rounded-xl border border-base-content/10 bg-base-100 sm:min-h-8 sm:min-w-8";
@@ -32,9 +35,11 @@ const MODE_WORD = "@max-2xl/bar:sr-only";
 const FOR_WORD = "hidden @max-4xl/bar:block";
 
 export interface BarActions {
-  phone: boolean;
-  setPhone: (phone: boolean) => void;
-  /** Preview and Edit; absent for someone who only reads. */
+  /** Desktop and Phone: an HTML page's, laid out by the width of its frame. */
+  width?: { phone: boolean; setPhone: (phone: boolean) => void };
+  /** How large an HTML page is drawn, in percent; a step that is absent is past the last level that way. */
+  zoom?: { level: number; onOut?: () => void; onIn?: () => void; onReset: () => void };
+  /** Preview and Edit; absent for someone who only reads, and for a page with nothing to edit by hand. */
   mode?: {
     editing: boolean;
     onSelect: (editing: boolean) => void;
@@ -43,18 +48,22 @@ export interface BarActions {
     /** Preview waits (changes not saved), and why. */
     previewOff?: string;
   };
+  /** The page as a whole collected for the chat's box, where no element of it is picked: `off` is why it waits. */
+  ask?: { onPress: () => void; off?: string };
   /** The data files behind the page: the panel's button, with how many; absent where the page has none to show. */
   sources?: { count: number; open: boolean; onPress: () => void };
   /** Share's panel button, saying how it stands by its links that open: "Share", "Shared · 2". */
   share?: { live: number; open: boolean; onPress: () => void };
   /** Its folder in the agent's Workspace: an admin's. */
   folder?: boolean;
+  /** The page's own file to keep, by an address that gives it: a page that is not HTML. */
+  download?: { href: string; name: string };
   /** The page loaded again as its file has it now; `off` is why it waits (words not saved). */
-  reload: { onPress: () => void; off?: string };
+  reload?: { onPress: () => void; off?: string };
 }
 
 /** The page loaded again: a page whose own script stopped, or one changed outside the agent's turn. */
-function Reload({ reload }: Pick<BarActions, "reload">) {
+function Reload({ reload }: { reload: NonNullable<BarActions["reload"]> }) {
   return (
     <button type="button" className={ROUND} onClick={reload.onPress} disabled={Boolean(reload.off)} aria-label="Reload the artifact" title={reload.off ?? "Reload the artifact"} data-artifact-reload>
       <RotateCw size={14} aria-hidden="true" />
@@ -63,7 +72,7 @@ function Reload({ reload }: Pick<BarActions, "reload">) {
 }
 
 /** Desktop and Phone, one pressed. */
-function Widths({ phone, setPhone }: Pick<BarActions, "phone" | "setPhone">) {
+function Widths({ phone, setPhone }: NonNullable<BarActions["width"]>) {
   const seg = (on: boolean) => cn("inline-flex min-h-7 items-center rounded-full px-3 py-1 text-sm font-medium transition-colors", on ? "bg-base-300 text-base-content" : "text-base-content/65 hover:text-base-content");
   return (
     <div className="flex rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Width">
@@ -74,6 +83,25 @@ function Widths({ phone, setPhone }: Pick<BarActions, "phone" | "setPhone">) {
       <button type="button" className={seg(phone)} aria-pressed={phone} onClick={() => setPhone(true)} title="Phone" data-width="phone">
         <Smartphone size={16} className={FOR_WORD} aria-hidden="true" />
         <span className={WORD}>Phone</span>
+      </button>
+    </div>
+  );
+}
+
+/** Zoom out, the level, zoom in; the level pressed is 100% again. `roomy`: a finger's size, as a line of a phone's More. */
+function Zoom({ zoom, roomy = false }: { zoom: NonNullable<BarActions["zoom"]>; roomy?: boolean }) {
+  const size = roomy ? "min-h-11 min-w-11" : "min-h-7 min-w-7";
+  const step = cn("inline-flex items-center justify-center rounded-full text-base-content/65 transition-colors hover:text-base-content disabled:opacity-40 disabled:hover:text-base-content/65", size);
+  return (
+    <div className="flex items-center rounded-full border border-base-content/10 bg-base-100 p-0.5" role="group" aria-label="Zoom" data-zoom={zoom.level}>
+      <button type="button" className={step} onClick={zoom.onOut} disabled={!zoom.onOut} aria-label="Zoom out" title="Zoom out" data-zoom-out>
+        <ZoomOut size={14} aria-hidden="true" />
+      </button>
+      <button type="button" className={cn("w-12 rounded-full text-center text-sm font-medium tabular-nums text-base-content transition-colors hover:bg-base-300", roomy ? "min-h-11" : "min-h-7")} onClick={zoom.onReset} aria-label={`Zoom ${zoom.level}%`} title="Back to 100%" data-zoom-level>
+        {zoom.level}%
+      </button>
+      <button type="button" className={step} onClick={zoom.onIn} disabled={!zoom.onIn} aria-label="Zoom in" title="Zoom in" data-zoom-in>
+        <ZoomIn size={14} aria-hidden="true" />
       </button>
     </div>
   );
@@ -97,12 +125,18 @@ function Modes({ mode }: { mode: NonNullable<BarActions["mode"]> }) {
   );
 }
 
-/** Sources, then Share: the buttons of the panels beside the page. */
-function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
+/** Ask, then Sources and Share, the buttons of the panels beside the page, then Download. */
+function Panels({ ask, sources, share, download }: Pick<BarActions, "ask" | "sources" | "share" | "download">) {
   const pill = (open: boolean) => cn(PILL, open && "bg-base-300");
   const word = WORD;
   return (
     <>
+      {ask ? (
+        <button type="button" className={PILL} onClick={ask.onPress} disabled={Boolean(ask.off)} title={ask.off ?? "Ask about this page"} data-ask-page>
+          <MessageSquarePlus size={14} aria-hidden="true" />
+          <span className={word}>Ask</span>
+        </button>
+      ) : null}
       {sources ? (
         <button type="button" className={pill(sources.open)} aria-pressed={sources.open} onClick={sources.onPress} title="Sources" data-sources>
           <Database size={14} aria-hidden="true" />
@@ -117,32 +151,30 @@ function Panels({ sources, share }: Pick<BarActions, "sources" | "share">) {
           {share.live > 0 ? share.live : null}
         </button>
       ) : null}
+      {download ? (
+        <a href={download.href} download={download.name} className={PILL} title="Download" data-artifact-download>
+          <Download size={14} aria-hidden="true" />
+          <span className={word}>Download</span>
+        </a>
+      ) : null}
     </>
   );
 }
 
-/** The bar beside a chat: the page's name and where it is, and its buttons. */
-export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactAt; title: string; actions: BarActions; from?: string; onClose: () => void }) {
+/** The artifact's buttons in the pane's bar, beside a chat: the pane draws the page's name before them and Close after. */
+export function BesideButtons({ at, actions, from }: { at: ArtifactAt; actions: BarActions; from?: string }) {
   return (
-    <div className="@container/bar flex shrink-0 flex-wrap items-center gap-2 border-b border-base-content/[0.08] bg-base-200 px-3 py-2" data-artifact-bar="beside">
-      <div className="min-w-0 flex-1 basis-40" data-bar-name>
-        <p className="truncate text-sm font-semibold text-base-content">{title}</p>
-        <p className="truncate font-mono text-xs text-base-content/65">
-          {at.agentId} · {at.path.replace(/\/index\.html$/, "")}
-        </p>
-      </div>
+    <>
       {actions.mode ? <Modes mode={actions.mode} /> : null}
-      <Widths phone={actions.phone} setPhone={actions.setPhone} />
-      <Panels sources={actions.sources} share={actions.share} />
+      {actions.width ? <Widths {...actions.width} /> : null}
+      {actions.zoom ? <Zoom zoom={actions.zoom} /> : null}
+      <Panels ask={actions.ask} sources={actions.sources} share={actions.share} download={actions.download} />
       {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
-      <Reload reload={actions.reload} />
+      {actions.reload ? <Reload reload={actions.reload} /> : null}
       <Link to="/artifacts/$agentId/$" params={{ agentId: at.agentId, _splat: at.path }} search={from ? { from } : {}} className={ROUND} aria-label="Full screen" title="Full screen" data-full-screen>
         <Maximize2 size={14} aria-hidden="true" />
       </Link>
-      <button type="button" className={ROUND} onClick={onClose} aria-label="Close" title="Close" data-close>
-        <X size={14} aria-hidden="true" />
-      </button>
-    </div>
+    </>
   );
 }
 
@@ -167,13 +199,18 @@ function OpenChat({ who, unseen, onOpen }: ClosedChat) {
 
 const LINE = "min-h-11 gap-3 rounded-xl text-sm";
 
-/** A phone's More: Sources, Share, the folder and Reload, the bar's buttons it has no room for, each a line with its word. */
+/**
+ * A phone's More: Zoom, Ask, Sources, Share, Download, the folder and Reload, the bar's buttons it has no room for,
+ * each a line with its word. Zoom's line stays open while it is pressed: the page behind it is seen at each level.
+ * It is no button itself, so it is a `menu-title` to the menu, which then gives it no hover or pressed look (a touch
+ * screen keeps a hover after a press: the whole line stayed lit), and the menu is as wide as that line needs.
+ */
 function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
-  const { sources, share, reload } = actions;
+  const { zoom, ask, sources, share, download, reload } = actions;
   return (
-    <DropdownMenu trigger={<Ellipsis size={16} aria-hidden="true" />} triggerClassName={ROUND} ariaLabel="More" width={224} menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft">
+    <DropdownMenu trigger={<Ellipsis size={16} aria-hidden="true" />} triggerClassName={ROUND} ariaLabel="More" width={256} menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft">
       {(close) => {
-        const line = (word: ReactNode, Icon: typeof Database, onPress: () => void, data: "data-sources" | "data-share" | "data-artifact-reload", off?: string) => (
+        const line = (word: ReactNode, Icon: typeof Database, onPress: () => void, data: "data-ask-page" | "data-sources" | "data-share" | "data-artifact-reload", off?: string) => (
           <li>
             <button
               type="button"
@@ -194,8 +231,28 @@ function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
         );
         return (
           <>
+            {zoom ? (
+              <li>
+                <div className={cn(LINE, "menu-title flex items-center justify-between py-0 pr-1 pl-3 font-normal text-base-content")} data-zoom-line>
+                  <span className="flex items-center gap-3">
+                    <ZoomIn size={14} aria-hidden="true" />
+                    Zoom
+                  </span>
+                  <Zoom zoom={zoom} roomy />
+                </div>
+              </li>
+            ) : null}
+            {ask ? line("Ask about this page", MessageSquarePlus, ask.onPress, "data-ask-page", ask.off) : null}
             {sources ? line(sources.count > 0 ? `Sources · ${sources.count}` : "Sources", Database, sources.onPress, "data-sources") : null}
             {share ? line(share.live > 0 ? `Shared · ${share.live}` : "Share", Share2, share.onPress, "data-share") : null}
+            {download ? (
+              <li>
+                <a href={download.href} download={download.name} role="menuitem" className={LINE} onClick={close} data-artifact-download>
+                  <Download size={14} aria-hidden="true" />
+                  Download
+                </a>
+              </li>
+            ) : null}
             {actions.folder ? (
               <li>
                 <ArtifactFolder at={at} className={LINE} role="menuitem">
@@ -203,7 +260,7 @@ function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
                 </ArtifactFolder>
               </li>
             ) : null}
-            {line("Reload", RotateCw, reload.onPress, "data-artifact-reload", reload.off)}
+            {reload ? line("Reload", RotateCw, reload.onPress, "data-artifact-reload", reload.off) : null}
           </>
         );
       }}
@@ -211,8 +268,8 @@ function PhoneMore({ at, actions }: { at: ArtifactAt; actions: BarActions }) {
   );
 }
 
-/** The bar full screen: back to the chat it came from, the page's name and when it changed, and its buttons. */
-export function FullBar({ at, title, line, actions, from, chat }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat }) {
+/** The bar full screen: back to the chat it came from, the page's name and when it changed, its artifact's pages (`pager`), and its buttons. */
+export function FullBar({ at, title, line, actions, from, chat, pager }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat; pager?: ReactNode }) {
   const wide = useWide();
   const backWord = from ? "Chat" : "Back";
   const backInside = wide ? (
@@ -245,13 +302,15 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
         </div>
         {wide ? (
           <div className="flex items-center gap-2">
+            {pager}
             {actions.mode ? <Modes mode={actions.mode} /> : null}
-            <Widths phone={actions.phone} setPhone={actions.setPhone} />
-            <Panels sources={actions.sources} share={actions.share} />
+            {actions.width ? <Widths {...actions.width} /> : null}
+            {actions.zoom ? <Zoom zoom={actions.zoom} /> : null}
+            <Panels ask={actions.ask} sources={actions.sources} share={actions.share} download={actions.download} />
             {actions.folder ? <ArtifactFolder at={at} className={ROUND} /> : null}
-            <Reload reload={actions.reload} />
+            {actions.reload ? <Reload reload={actions.reload} /> : null}
             {from ? (
-              <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ artifact: besideValue(at) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
+              <Link to="/chat/$sessionId" params={{ sessionId: from }} search={{ pane: paneValue({ kind: "artifact", id: artifactId(at) }) }} className={ROUND} aria-label="Leave full screen" title="Leave full screen" data-leave-full>
                 <Minimize2 size={14} aria-hidden="true" />
               </Link>
             ) : null}
@@ -262,6 +321,8 @@ export function FullBar({ at, title, line, actions, from, chat }: { at: Artifact
         {chat ? <OpenChat {...chat} /> : null}
         {wide ? null : <PhoneMore at={at} actions={actions} />}
       </div>
+      {/* A phone's bar has no room for the pages beside its buttons: they stand under it, where the artifact has several. */}
+      {!wide && pager ? <div className="flex justify-center px-3 pb-2" data-bar-pages>{pager}</div> : null}
     </div>
   );
 }

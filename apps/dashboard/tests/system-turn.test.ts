@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { systemHeading } from "@/commons/lib/turn-display";
+import { systemHeading, systemOutcome } from "@/commons/lib/turn-display";
 
 describe("a turn the daemon started", () => {
   test("is headed by how the job that woke it ended", () => {
@@ -27,6 +27,13 @@ describe("a turn the daemon started", () => {
   test("its answer to another agent's ask, said in the room it was asked in, is headed by whose question it was", () => {
     expect(systemHeading({ via: "shown answer", asked: "nouva", parent: "turn_1" })).toBe("a question from nouva");
     expect(systemHeading({ via: "shown answer" })).toBe("a question from another agent");
+  });
+
+  test("what the agent sent here from another chat says so, and that nobody asked here: no agent was woken", () => {
+    expect(systemHeading({ via: "sent message" })).toBe("sent from another chat");
+    expect(systemOutcome({ via: "sent message" })).toBe("Nobody asked here · what it was told");
+    expect(systemOutcome({ via: "schedule", job: "job_1" })).toBe("Woke the agent · what it was told");
+    expect(systemOutcome(undefined)).toBe("Woke the agent · what it was told");
   });
 
   test("and one that gives no reason — from before 0.7.8, or a reason this page does not know — claims none", () => {

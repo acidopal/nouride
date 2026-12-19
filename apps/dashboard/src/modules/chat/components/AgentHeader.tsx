@@ -3,11 +3,13 @@
  * conversation is answered with (`ChatChoice`) and the artifacts it made (`ChatArtifacts`), its History, a new chat with
  * it, and a menu with what is done to this conversation as a whole. On a phone a way back to the list comes first, and
  * the bar keeps only the agent, its artifacts, its CLI's use once it is high, and More, whose sheet holds the rest
- * (`ConversationMore`); each button a finger's size and named for whoever cannot see it.
+ * (`ConversationMore`); each button a finger's size and named for whoever cannot see it. A bar too narrow in a wide
+ * window (the chat beside what is open) keeps its agent's name the same way: History and a new chat go to More.
  *
  * A private chat on a chat app says where it lives and that it is read here, in the words beside the name.
  */
 
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, History, Plus } from "lucide-react";
 import type { Look } from "@/commons/cat/look";
@@ -38,6 +40,31 @@ const NARROW_SQUARE = "@max-2xl/head:w-11 @max-2xl/head:px-0";
  */
 const WIDE_ONLY = "hidden shrink-0 items-center gap-1.5 @2xl/head:flex";
 const NARROW_ONLY = "@2xl/head:hidden";
+/**
+ * Under this, 36rem, the bar cannot hold every button and the agent's name: beside what is open the chat stands
+ * 28rem wide, and six buttons there left the name one letter.
+ */
+const PACKED_UNDER_PX = 576;
+
+/**
+ * Whether the bar itself is that narrow, by its own width and not the window's. A bar not laid out yet is not: its
+ * buttons stay where they are until it is measured.
+ */
+function usePacked(): [RefObject<HTMLElement | null>, boolean] {
+  const head = useRef<HTMLElement>(null);
+  const [packed, setPacked] = useState(false);
+  useLayoutEffect(() => {
+    const bar = head.current;
+    if (!bar) return undefined;
+    const measure = () => setPacked(bar.clientWidth > 0 && bar.clientWidth < PACKED_UNDER_PX);
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
+  return [head, packed];
+}
 
 export function AgentHeader({
   agentId,
@@ -77,9 +104,12 @@ export function AgentHeader({
 }) {
   // A phone's bar keeps the way back, the agent, its artifacts and More, which holds the rest (`ConversationMore`).
   const wide = useWide();
+  const [head, narrow] = usePacked();
+  /** A wide window's bar with no room for all of it: History and a new chat are rows of More. */
+  const packed = wide && narrow;
 
   return (
-    <header className="@container/head z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
+    <header ref={head} className="@container/head z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5" data-head-packed={packed ? "" : undefined}>
       <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
         <ChevronLeft size={22} aria-hidden="true" />
       </Link>
@@ -129,9 +159,9 @@ export function AgentHeader({
 
       {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} onlyHigh={!wide} /> : null}
       {sessionId ? <ChatArtifacts sessionId={sessionId} agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} wordClassName={NARROW_HIDDEN} /> : null}
-      {wide ? (
+      {wide && choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
+      {wide && !packed ? (
         <>
-          {choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
           <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
             <History size={17} aria-hidden="true" />
             <span className={NARROW_HIDDEN}>History</span>
@@ -151,6 +181,7 @@ export function AgentHeader({
         readOnly={Boolean(readOnly)}
         gone={gone}
         history={history}
+        packed={packed}
         {...(notes ? { notes } : {})}
         {...(choice ? { choice } : {})}
         onDelete={onDelete}

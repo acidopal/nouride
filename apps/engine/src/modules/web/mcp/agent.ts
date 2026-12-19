@@ -56,7 +56,7 @@ async function answer(deps: AgentMcpDeps, session: Session, message: Message): P
 export function mountAgentMcp(app: Hono, deps: AgentMcpDeps): void {
   app.all("/mcp/agent", async (c) => {
     // The socket's address, as the server hands it over (`web/server.ts`) — never a header a caller writes.
-    const address = (c.env as { clientAddress?: string | null } | undefined)?.clientAddress ?? "";
+    const address = (c.env as { peerAddress?: string | null } | undefined)?.peerAddress ?? "";
     if (!LOOPBACK.test(address)) return c.json({ error: "not_found", path: "/mcp/agent" }, 404);
     if (c.req.method !== "POST") return c.body(null, 405, { allow: "POST" });
     const token = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";

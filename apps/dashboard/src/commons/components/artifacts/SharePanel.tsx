@@ -147,7 +147,7 @@ function Form({ agentId, path, data, reload, onMade }: { agentId: string; path: 
   );
 }
 
-export function SharePanel({ agentId, path, version, canWrite, onClose }: { agentId: string; path: string; /** The page's own version: what a copy would carry is read again when it changes. */ version?: string | number; canWrite: boolean; onClose: () => void }) {
+export function SharePanel({ agentId, path, version, runs, canWrite, onClose }: { agentId: string; path: string; /** The page's own version: what a copy would carry is read again when it changes. */ version?: string | number; /** A page of HTML, whose copy still runs: a note, a PDF, a picture or a video only shows. */ runs: boolean; canWrite: boolean; onClose: () => void }) {
   const shares = useShares(agentId, path, version);
   const [made, setMade] = useState<ArtifactShareLink | null>(null);
   const { data } = shares;
@@ -166,7 +166,7 @@ export function SharePanel({ agentId, path, version, canWrite, onClose }: { agen
         {data ? (
           <>
             {made && data.links.some((one) => one.id === made.id) ? <Made link={made} /> : null}
-            <ShareGoes goes={data.goes} />
+            <ShareGoes goes={data.goes} runs={runs} />
             {canWrite ? <Form agentId={agentId} path={path} data={data} reload={() => void shares.reload()} onMade={setMade} /> : null}
             <ShareLinks links={data.links} canWrite={canWrite} reload={() => void shares.reload()} />
           </>

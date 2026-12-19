@@ -20,7 +20,7 @@ these, gated and audited as below.
 | **Web** | `web_search`, `web_fetch` |
 | **Memory** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write` |
 | **Attachments** | `attachment_read`, `send_file` |
-| **Other chats** | `send_message` (post into a chat it knows (a person's one-to-one or a group), and that chat's conversation keeps it; asks first) |
+| **Other chats** | `send_message` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
 | **People** | `person_record`, `person_notes` |
 | **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `plan`, `notes` (its work notes for the conversation) |
 | **Long work** | `mission` (hand long work to a mission), `work` (its own missions, jobs and approvals), `schedule` (propose work that runs later) |

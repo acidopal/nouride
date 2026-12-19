@@ -17,7 +17,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 /** The daemon with the page's file at `sha256`. */
-const fileAt = (sha256: string, title = "Pempek Cek Ayu") => ({ "/artifacts/about": ok({ ok: true, title, sha256 }), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+const fileAt = (sha256: string, title = "Pempek Cek Ayu") => ({ "/artifacts/about": ok({ ok: true, title, sha256, kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
 const EDIT_SRC = "/api/control/preview/artifact/edit?agent=nouva&n=1";
 const ANSWERS = { "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit-view": ok({ src: EDIT_SRC }), "/artifacts/edit": ok({ ok: true, saved: ["t1"], sha256: "mine", logged: true, note: "1 saved", plain: "Saved 1." }) };
 

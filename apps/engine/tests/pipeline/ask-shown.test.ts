@@ -103,7 +103,7 @@ function quietCli(workspaceDir: () => string, ends: "1" | "dot"): ExternalAgents
   const service = new ExternalAgents({ rows: () => [row], workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => (server ? `http://127.0.0.1:${server.port}/mcp/agent` : undefined) });
   const app = new Hono();
   mountAgentMcp(app, { lent: service.lent, version: "test" });
-  server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { clientAddress: info.address }) });
+  server = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (req, info) => app.fetch(req, { peerAddress: info.address }) });
   clis.push(async () => {
     await service.stopAll();
     await server!.stop(true);

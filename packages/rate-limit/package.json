@@ -1,0 +1,10 @@
+{
+  "name": "@nouride/rate-limit",
+  "description": "Nouride's brakes on what a caller may do: rules per address, account, token or sender, and a slow-down after wrong guesses. In memory, no dependencies.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

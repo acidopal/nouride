@@ -118,7 +118,8 @@ export interface TurnCause {
   /**
    * What pushed it: `job completion`, `job quiet`, `schedule` (`SCHEDULED` in the engine's `turns.store.ts`) — a cron
    * job's own run — or `edit` (`EDITED`). Or (0.7.26) `delegate` or `ask_agent`: a delegate's own turn, working in the
-   * background as the job `job`.
+   * background as the job `job`. Or `sent message` (`SENT_MESSAGE`): what the agent sent here with `send_message`
+   * from another chat, kept as its turn in a chat the dashboard draws.
    */
   via: string;
   job?: string;
@@ -279,6 +280,11 @@ export interface TurnAttachment {
   bytes?: number;
   direction: "in" | "out";
   url?: string;
+  /**
+   * For a file an agent sent from one of its artifact's pages: that page, as a step's `page` names one
+   * (`/artifacts/<agent>/<path>`). Where the same reply carries the artifact's card, the file is drawn there.
+   */
+  page?: string;
 }
 
 /**

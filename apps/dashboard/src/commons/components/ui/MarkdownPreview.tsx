@@ -5,7 +5,7 @@
  * **Save as PDF** prints the rendered file alone, black on white, where the browser's print dialog saves it as a PDF —
  * text a reader can select, and no PDF library in the dashboard.
  *
- * What the viewers drew prints as it shows: a picture (an `svg` block, a diagram) as its picture, a formula as the
+ * What the viewers drew prints as it shows: a picture (an `svg` block) as its picture, a formula as the
  * MathML KaTeX writes beside it, which the browser sets on its own with no stylesheet. A block's head (its language,
  * the switch, copy) is left out, and a block that could not be drawn prints as its code.
  */

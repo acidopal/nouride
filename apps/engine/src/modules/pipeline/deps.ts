@@ -99,7 +99,7 @@ export function peerSender(envelope: MessageEnvelope, registry: Pick<AgentRegist
  * hearing about it.
  */
 export const DROP_NOTICE_THROTTLE_MS = 60_000;
-/** Chats remembered for the throttle above. Cleared wholesale on overflow — see `noticeDropped`. */
+/** Chats remembered for the throttle above, and conversations for the wake chain's count. */
 export const DROP_NOTICE_CAP = 1000;
 
 export interface PipelineDeps {

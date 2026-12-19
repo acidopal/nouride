@@ -1,7 +1,7 @@
 /**
  * An SVG's root tag given what a picture needs, before the SVG is drawn as one: a size and its namespace.
  *
- * One that names only its `viewBox`, or a width in percent as Mermaid writes, has a shape and no size. As an `<img>`
+ * One that names only its `viewBox`, or a width in percent, has a shape and no size. As an `<img>`
  * inside a box that takes its width from the picture (the button a press opens it large with), the browser draws it
  * zero wide: the block was there, with its switch and its copy button, and nothing in it. Its `viewBox`'s width and
  * height are written as its size, so it is drawn that large and, by the picture's own classes, no wider than the page.

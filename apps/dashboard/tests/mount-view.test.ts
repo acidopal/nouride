@@ -88,7 +88,7 @@ describe("the page", () => {
     });
   });
 
-  test("markdown as a page with its source a press away, and a log, a CSV and JSON as their words", async () => {
+  test("markdown as a page with its source a press away, a log and JSON as their words, and a CSV as a table", async () => {
     answer(sent("text/markdown", "# Deploy notes\n\nShipped."));
     await renderPage(at("notes.md"), async (host) => {
       await opened(host, "text");
@@ -96,7 +96,7 @@ describe("the page", () => {
       press(host, "Show its source");
       await eventually(() => host.querySelector("main pre")?.textContent?.includes("# Deploy notes") === true, 2_000, "its source");
     });
-    for (const [name, type, words] of [["run.log", "text/plain", "step 1 ok\nstep 2 failed"], ["rows.csv", "text/csv", "name,count\nnova,3"], ["data.json", "application/json", '{"agents":5}']] as const) {
+    for (const [name, type, words] of [["run.log", "text/plain", "step 1 ok\nstep 2 failed"], ["data.json", "application/json", '{"agents":5}']] as const) {
       answer(sent(type, words));
       await renderPage(at(name), async (host) => {
         await opened(host, "text");
@@ -104,6 +104,12 @@ describe("the page", () => {
         expect(host.querySelector("main iframe, main img")).toBeNull();
       });
     }
+    answer(sent("text/csv", "name,count\nnova,3"));
+    await renderPage(at("rows.csv"), async (host) => {
+      await opened(host, "text");
+      await eventually(() => host.querySelector("main table") !== null, 2_000, "rows.csv as a table");
+      expect([...host.querySelectorAll("main thead th, main tbody td")].map((cell) => cell.textContent)).toEqual(["", "name", "count", "1", "nova", "3"]);
+    });
   });
 
   test("a page an agent wrote is in the preview's sandboxed frame; HTML from any other address is read as its source", async () => {

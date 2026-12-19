@@ -4,7 +4,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactFrame, ArtifactIds, ArtifactSaved, ArtifactShared, ArtifactShares, ArtifactSourceRows, ArtifactSources } from "@nouride/wire";
+import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactFrame, ArtifactIds, ArtifactSaved, ArtifactShared, ArtifactShares, ArtifactSourceRows, ArtifactSources, ArtifactText, ArtifactTextSaved } from "@nouride/wire";
 
 /** An element's words by slot, before and after a person's edit. */
 export interface ArtifactEdit {
@@ -14,8 +14,15 @@ export interface ArtifactEdit {
 }
 
 export const artifactsApi = {
-  /** The address Preview's frame loads: the page as it is, running, with the channel its messages carry. */
-  artifactView: (input: { agent: string; path: string; channel: string }) => request<ArtifactFrame>(`${control}/artifacts/view`, { method: "POST", body: JSON.stringify(input) }),
+  /**
+   * The address Preview's frame loads: the page as it is, running, with the channel its messages carry. For a page that
+   * is not HTML, the address of the file itself (its picture, its player, its reader), which carries none.
+   */
+  artifactView: (input: { agent: string; path: string; channel?: string }) => request<ArtifactFrame>(`${control}/artifacts/view`, { method: "POST", body: JSON.stringify(input) }),
+  /** A markdown page's or a table's own text, and the hash a save of it names. */
+  artifactText: (agent: string, path: string) => request<ArtifactText>(`${control}/artifacts/text?${new URLSearchParams({ agent, path })}`),
+  /** A markdown page's text saved over the bytes that were read (`sha256`): refused where the agent wrote it meanwhile. */
+  saveArtifactText: (input: { agent: string; path: string; text: string; sha256: string }) => request<ArtifactTextSaved>(`${control}/artifacts/text`, { method: "POST", body: JSON.stringify(input) }),
   /**
    * The page for editing as the person left it in Preview: `shown` is the page's markup Preview was showing, where it could
    * say it; without it the file's own is loaded.

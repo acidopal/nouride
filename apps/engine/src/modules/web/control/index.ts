@@ -73,6 +73,7 @@ import { registerTurnRoutes } from "./routes/turns.ts";
 import { registerPreviewRoutes } from "./routes/preview.ts";
 import { registerArtifactRoutes } from "./routes/artifacts.ts";
 import { registerArtifactAgentRoutes } from "./routes/artifact-agent.ts";
+import { registerArtifactTextRoutes } from "./routes/artifact-text.ts";
 import { registerArtifactSourcesRoutes } from "./routes/artifact-sources.ts";
 import { registerArtifactShareRoutes } from "./routes/artifact-shares.ts";
 import { registerActiveArtifactRoutes } from "./routes/active-artifact.ts";
@@ -186,6 +187,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerPreviewRoutes(control, deps);
   registerArtifactRoutes(control, deps);
   registerArtifactAgentRoutes(control, deps);
+  registerArtifactTextRoutes(control, deps);
   registerArtifactSourcesRoutes(control, deps);
   registerArtifactShareRoutes(control, deps);
   registerActiveArtifactRoutes(control, deps);

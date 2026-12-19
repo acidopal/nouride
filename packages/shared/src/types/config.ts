@@ -619,6 +619,12 @@ export interface DashboardSection {
    */
   publicUrl: string;
   /**
+   * The reverse proxies in front of the dashboard, by address. A request from one of them is counted against the
+   * address its `X-Forwarded-For` names (the sign-in's limit per address), not against the proxy's own, which every
+   * request through it shares. Empty: the socket's address alone, and the header is never read.
+   */
+  trustedProxies: string[];
+  /**
    * Signing in with an external identity provider, instead of only a local password.
    *
    * Off unless `issuer` is set, and that is the whole switch — there is no separate boolean.

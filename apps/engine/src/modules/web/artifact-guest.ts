@@ -3,7 +3,8 @@
  *
  *   GET  /s/artifacts/<id>                    the page around the artifact, or the page that asks for its password
  *   POST /s/artifacts/<id>   password=…       the password given: a visit begun, and sent back to the page
- *   GET  /s/artifacts/<id>/<visit>/<file>     a file of the link's copy, for the frame: the page and what it loads
+ *   GET  /s/artifacts/<id>/<visit>/<file>     a file of the link's copy: the page and what it loads; with `?drawn`,
+ *                                             a page that is markdown or a table, drawn for the frame
  *
  * Mounted outside `/api`, beside the webhooks, so it is never behind the session's check and never reads its cookie.
  *
@@ -22,10 +23,13 @@
 import type { Context, Hono } from "hono";
 import { base64Url, deriveKey, join, linkTarget, randomBytes, randomHex, readFileBytes, statFile, timingSafeEqual, verifyPassword, type ReadOne } from "@nouride/runtime";
 import { createLogger } from "@nouride/shared";
-import { GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
+import { backoff } from "@nouride/rate-limit";
+import { DRAWN, GONE_PAGE, GUEST_PATH, passwordPage, shellPage, shellPolicy } from "./artifact-guest-page.ts";
 import { guestSources } from "./artifact-guest-sources.ts";
+import { markdownPage, notDrawnPage, tablePage, wordsPolicy } from "./artifact-guest-words.ts";
+import { pageKind, type PageKind } from "./artifact-pages.ts";
 import { folderSources } from "./control/artifact-policy.ts";
-import { restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
+import { PAGE_MAX, partsOf, restOf, serveFile, type Folder } from "./control/artifact-folder.ts";
 import type { ArtifactShareStore, ShareRow } from "./control/artifact-share.store.ts";
 import { secureCookies } from "./control/guard.ts";
 
@@ -47,9 +51,8 @@ const CHECKS_WAITING = 8;
 const CHECKS_A_LINK = 2;
 /** What the files being sent to guests may hold in memory together: past it a file answers "busy" until one is sent. */
 const HELD_MOST = 64 * 1024 * 1024;
-/** After a wrong password a link's next check waits, longer each time, up to this: slowed, never locked. */
+/** After a wrong password a link's next check waits, from a quarter second doubling up to this: slowed, never locked. */
 const SLOWEST_MS = 4000;
-const FORGET_MS = 10 * 60 * 1000;
 
 /** What every page here carries, whatever it is. The policy is each answer's own. */
 const PAGE_HEADERS: Record<string, string> = {
@@ -101,6 +104,26 @@ function copyFolder(dir: string, take?: (bytes: number) => void): Folder {
   };
 }
 
+/** The page a link shares, by its file's name in the copy, and what it is drawn as. A row is made only of a page. */
+const pageOf = (row: ShareRow): { name: string; kind: PageKind } => {
+  const name = row.path.split("/").at(-1)!;
+  return { name, kind: pageKind(name) ?? "html" };
+};
+
+/**
+ * A page that is markdown or a table, drawn for the guest's frame from the file in the copy: a page that is too large
+ * to draw, or cannot be read, says so and leaves the band's Download.
+ */
+async function drawnPage(folder: Folder, row: ShareRow): Promise<Response> {
+  const { name, kind } = pageOf(row);
+  const nonce = randomHex(16);
+  const read = await folder.read([name], PAGE_MAX);
+  const words = "bytes" in read ? new TextDecoder("utf-8", { fatal: false }).decode(read.bytes) : null;
+  const large = "why" in read && read.why === "too-large";
+  const html = words === null ? notDrawnPage(nonce, row.title, large ? "This file is too large to show here. Download it to read it." : "This file could not be read.") : kind === "table" ? tablePage(nonce, row.title, words) : markdownPage(nonce, row.title, words);
+  return new Response(html, { status: words !== null ? 200 : large ? 413 : 404, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": wordsPolicy(nonce) } });
+}
+
 /** An answer whose body says when it has been sent or given up: until then its bytes are held. */
 function sentThen(answer: Response, done: () => void): Response {
   if (!answer.body) {
@@ -132,7 +155,7 @@ type Checked = "right" | "wrong" | "busy";
  */
 function passwordChecks(how: { now: () => number; verify: (password: string, hash: string) => Promise<boolean>; wait: (ms: number) => Promise<void> }): (row: ShareRow, password: string) => Promise<Checked> {
   const { now, verify, wait } = how;
-  const wrongs = new Map<string, { count: number; at: number }>();
+  const wrongs = backoff({ first: 250, most: SLOWEST_MS, forget: "10m", now });
   const inHand = new Map<string, number>();
   let checking = 0;
   let waiting = 0;
@@ -146,11 +169,8 @@ function passwordChecks(how: { now: () => number; verify: (password: string, has
       checking++;
       try {
         const right = await verify(password, row.passwordHash ?? "");
-        if (right) wrongs.delete(row.id);
-        else {
-          if (wrongs.size >= 5000) wrongs.clear();
-          wrongs.set(row.id, { count: (wrongs.get(row.id)?.count ?? 0) + 1, at: now() });
-        }
+        if (right) wrongs.cleared(row.id);
+        else wrongs.failed(row.id);
         return right ? "right" : "wrong";
       } finally {
         checking--;
@@ -165,10 +185,8 @@ function passwordChecks(how: { now: () => number; verify: (password: string, has
     if (mine >= CHECKS_A_LINK) return "busy";
     inHand.set(row.id, mine + 1);
     try {
-      const before = wrongs.get(row.id);
-      if (before && now() - before.at > FORGET_MS) wrongs.delete(row.id);
-      const earned = wrongs.get(row.id)?.count ?? 0;
-      if (earned > 0) await wait(Math.min(SLOWEST_MS, 250 * 2 ** (earned - 1)));
+      const earned = wrongs.delay(row.id);
+      if (earned > 0) await wait(earned);
       return await verified(row, password);
     } finally {
       const left = (inHand.get(row.id) ?? 1) - 1;
@@ -237,9 +255,9 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
   const shell = async (c: Context, row: ShareRow, visit: string) => {
     const nonce = randomHex(16);
     const prefix = `${GUEST_PATH}/${row.id}/${visit}/`;
-    const name = row.path.split("/").at(-1)!;
+    const { name, kind } = pageOf(row);
     const sources = await sourcesFor(row);
-    const html = shellPage({ nonce, title: row.title, expiresAt: row.expiresAt, frame: `${prefix}${encodeURIComponent(name)}`, ...(sources ? { sources } : {}) });
+    const html = shellPage({ nonce, title: row.title, expiresAt: row.expiresAt, frame: `${prefix}${encodeURIComponent(name)}`, kind, name, ...(sources ? { sources } : {}) });
     return new Response(html, { headers: { ...PAGE_HEADERS, "Content-Security-Policy": shellPolicy(nonce, folderSources(c.req.raw, deps.publicUrl(), prefix), false) } });
   };
   const asks = (id: string, wrong: boolean, status: 200 | 403) => {
@@ -297,8 +315,15 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
       took = 0;
     };
     try {
-      const answer = await serveFile({ folder: copyFolder(deps.shares.copyDir(row.id), take), how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), dest);
-      if (answer.status === 200 && (answer.headers.get("content-type") ?? "").startsWith("text/html")) count(row, visit);
+      const folder = copyFolder(deps.shares.copyDir(row.id), take);
+      const page = pageOf(row);
+      const isPage = partsOf(rest)?.join("/") === page.name;
+      const answer =
+        isPage && c.req.query(DRAWN) !== undefined && (page.kind === "markdown" || page.kind === "table")
+          ? await drawnPage(folder, row)
+          : await serveFile({ folder, how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), { dest, range: c.req.header("range") });
+      // The link's own page given, as what it is, or any HTML page of its copy: a visit that looked at the artifact.
+      if ((answer.status === 200 || answer.status === 206) && (isPage || (answer.headers.get("content-type") ?? "").startsWith("text/html"))) count(row, visit);
       // What only asks for the headers is sent no body: nothing is held for it.
       if (c.req.method === "HEAD") {
         give();

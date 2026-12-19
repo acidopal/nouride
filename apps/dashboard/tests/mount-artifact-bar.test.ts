@@ -17,8 +17,8 @@ import { eventually } from "./wait.ts";
 useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
-const BESIDE = "/chat/ses_1?artifact=nouva/artifacts/pempek/index.html";
-const AT_REST = { "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa" }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
+const BESIDE = "/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html";
+const AT_REST = { "/artifacts/about": ok({ ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] }), "/artifacts/check": ok({ ok: true, textElements: 4, findings: [], note: "0", plain: "" }), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
 /** Under these widths of the bar a word is read and not drawn: the modes keep theirs longest. */
 const WORD = "@max-4xl/bar:sr-only";
 const MODE_WORD = "@max-2xl/bar:sr-only";
@@ -43,7 +43,7 @@ async function fullBar(width: number, actions: Record<string, unknown>, read: (h
   page().body.appendChild(host);
   const root = createRoot(host);
   try {
-    root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions: { phone: false, setPhone: () => {}, reload: { onPress: () => {} }, ...actions } as never }));
+    root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions: { width: { phone: false, setPhone: () => {} }, reload: { onPress: () => {} }, ...actions } as never }));
     await eventually(() => host.querySelector("[data-artifact-bar]") !== null && host.querySelector("[data-modes]") !== null, 2_000, "the bar");
     await read(host);
   } finally {
@@ -57,8 +57,8 @@ test("beside a chat the bar asks its own width: the name gives way first, each w
   answer(AT_REST);
   const seen = { container: false, wraps: false, name: false, pushed: false, modes: [] as unknown[], widths: [] as unknown[], widthIcons: [] as boolean[], share: {} as unknown, round: [] as string[] };
   await renderPage(BESIDE, async () => {
-    await eventually(() => page().querySelector('[data-artifact-bar="beside"] [data-share]') !== null, 3_000, "the bar beside the chat");
-    const bar = page().querySelector('[data-artifact-bar="beside"]')!;
+    await eventually(() => page().querySelector('[data-pane-bar="beside"] [data-share]') !== null, 3_000, "the bar beside the chat");
+    const bar = page().querySelector('[data-pane-bar="beside"]')!;
     seen.container = has(bar, "@container/bar");
     seen.wraps = has(bar, "flex-wrap");
     // The name shrinks before the row breaks: a row is filled by what its parts ask for, and the name asks for little.

@@ -27,8 +27,10 @@ What the picture is laid out by:
   CSS**, §6, where a browser is already set up to draw and measure it. Where none is, the same steps are a Graphviz
   chain (`"kind": "step"`, `"direction": "LR"`).
 
-No mermaid, no chart or diagram library, no script in the page, no online renderer, and never SVG coordinates written
-by hand: Graphviz computes a graph's layout and a browser lays out a page's.
+**A diagram is drawn by this skill, never written as a text diagram in your reply**: a block of diagram code is read
+as its code, on the dashboard and in every chat app. No chart or diagram library, no script in the page, no online
+renderer, and never SVG coordinates written by hand: Graphviz computes a graph's layout and a browser lays out a
+page's.
 
 ## This machine: run this before anything else
 
@@ -240,8 +242,7 @@ to what, the steps it took, before and after), one picture says it faster than t
 
 ## Not this way
 
-- **No online renderers**: Mermaid.ink, Kroki or any site you paste the diagram into. They send the person's
-  architecture to someone else's server, and the PNGs come back with empty boxes and broken fonts often enough not to
-  rely on. Graphviz runs here.
+- **No online renderers**: no site you paste the diagram into. They send the person's architecture to someone else's
+  server, and the PNGs come back with empty boxes and broken fonts often enough not to rely on. Graphviz runs here.
 - **Not a picture of a chart.** Numbers over time, shares, comparisons are a chart (the `data-sheets` skill), not a
   diagram.

@@ -14,8 +14,8 @@
 
 import { afterAll } from "bun:test";
 
-/** A library's own by name: prismjs, and mermaid's bundle. */
-const LIBRARY_NAMES: ReadonlySet<string> = new Set(["Prism", "injected"]);
+/** A library's own by name: prismjs. */
+const LIBRARY_NAMES: ReadonlySet<string> = new Set(["Prism"]);
 /** Or by the two underscores such a name starts with: zod's, seroval's, the router's, tslib's helpers. */
 const aLibrarysOwn = (name: string): boolean => name.startsWith("__") || LIBRARY_NAMES.has(name);
 

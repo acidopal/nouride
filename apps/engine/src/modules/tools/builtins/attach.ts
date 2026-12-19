@@ -23,7 +23,7 @@
  * because "how big a file this install moves" is one question and two numbers would drift.
  */
 
-import { basename, closeBeneath, extname, movedWhileRead, openBeneath, readBeneath, resolveWithin, type Beneath } from "@nouride/runtime";
+import { basename, closeBeneath, dirname, extname, isAbsolute, join, movedWhileRead, openBeneath, readBeneath, resolveWithin, statFile, type Beneath } from "@nouride/runtime";
 import {
   createLogger,
   looksLikeHtml,
@@ -33,13 +33,45 @@ import {
   type Tool,
   type ToolContext,
   type ToolResult, formatBytes} from "@nouride/shared";
+import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { rootsFor } from "@/modules/tools/builtins/files.ts";
 import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
+import { EXTENSION_BY_MIME, MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
 import { captionWithPage, readsAsPage } from "@/modules/tools/builtins/file-page.ts";
 import { credentialKind, credentialSendRefusal, holdsCredential } from "@/modules/tools/credential-files.ts";
 import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 const log = createLogger("tools.attach");
+
+/**
+ * The chat a sent file goes to: the one its call came from, and for a run of a scheduled job the chat its job reports
+ * to (`ToolContext.sendsTo`), where the run's own words go. A run's own chat is one nobody reads, and for a job kept
+ * apart from its chat one no platform delivers to: asked to send a PDF to a group, a job made for that group sent it
+ * to the run's chat and said the group had it. The person who turned the job on named that chat, so this reaches no
+ * chat a person did not choose, and asks nobody as before. A mission's own conversation keeps what its turns send, a
+ * job's mission too: its files reach its person with its report.
+ */
+export function fileGoesTo(ctx: Pick<ToolContext, "gatewayId" | "chatId" | "sendsTo">): { gatewayId: string; chatId: string } {
+  return ctx.sendsTo && !isMissionChat(ctx) ? ctx.sendsTo : { gatewayId: ctx.gatewayId, chatId: ctx.chatId };
+}
+
+/**
+ * What a run inside the quiet hours is told of a file for its job's chat: the hours hold what an automation says
+ * there, and a file is no way past them. Its words are kept and said when the hours end, so they can name the file.
+ */
+const QUIET_NOW =
+  "Not sent: it is the quiet hours of the chat this job reports to, and nothing of a run goes there until they end. Say in your reply what the file is and where it lies: your reply is kept and said then.";
+
+/** Whether a file would go, now, into a chat whose quiet hours hold what the run says (`ToolContext.sendsTo`). */
+function heldByQuiet(ctx: ToolContext): boolean {
+  return ctx.sendsTo?.quiet === true && fileGoesTo(ctx) === ctx.sendsTo;
+}
+
+/** Where a file went, in the words of the call's result: a run is told its file is in its job's chat, not in "this" one. */
+function wentTo(ctx: ToolContext): string {
+  const to = fileGoesTo(ctx);
+  return to.gatewayId === ctx.gatewayId && to.chatId === ctx.chatId ? "to this conversation" : "to the chat this job reports to";
+}
 
 export interface SendFileOptions {
   /**
@@ -204,108 +236,6 @@ function checkBytes(
 }
 
 /**
- * Extension → what the platform should treat it as.
- *
- * Deliberately small, and everything unlisted is a `file`. The type only decides how a platform
- * *presents* the bytes — an image inline, a document as a download — so guessing wrong is cosmetic,
- * while a long table of media types is something nobody maintains and everybody trusts.
- */
-const TYPE_BY_EXTENSION: Record<string, AttachmentType> = {
-  ".png": "image",
-  ".jpg": "image",
-  ".jpeg": "image",
-  ".gif": "image",
-  ".webp": "image",
-  ".bmp": "image",
-  ".heic": "image",
-  ".mp4": "video",
-  ".mov": "video",
-  ".webm": "video",
-  ".mkv": "video",
-  ".mp3": "audio",
-  ".wav": "audio",
-  ".m4a": "audio",
-  ".flac": "audio",
-  /**
-   * The three spellings of an Opus voice note.
-   *
-   * `.ogg` was the only one, so a file a recorder named `.opus` — which is what most of them do —
-   * went out as a plain document. The container is the same; only the extension differs.
-   */
-  ".ogg": "voice",
-  ".opus": "voice",
-  ".oga": "voice",
-};
-
-const MIME_BY_EXTENSION: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
-  ".webm": "video/webm",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".opus": "audio/ogg",
-  ".oga": "audio/ogg",
-  ".m4a": "audio/mp4",
-  ".pdf": "application/pdf",
-  // Office formats, because "send me the report" means a docx or an xlsx more often than it means
-  // anything else. The long names are the actual registered types; a `.docx` sent as
-  // `application/octet-stream` still opens, but it arrives looking like an unknown blob.
-  ".doc": "application/msword",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xls": "application/vnd.ms-excel",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".ppt": "application/vnd.ms-powerpoint",
-  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  ".odt": "application/vnd.oasis.opendocument.text",
-  ".ods": "application/vnd.oasis.opendocument.spreadsheet",
-  ".rtf": "application/rtf",
-  ".epub": "application/epub+zip",
-  ".svg": "image/svg+xml",
-  ".bmp": "image/bmp",
-  ".tiff": "image/tiff",
-  ".heic": "image/heic",
-  ".flac": "audio/flac",
-  ".mkv": "video/x-matroska",
-  ".yaml": "application/yaml",
-  ".yml": "application/yaml",
-  ".xml": "application/xml",
-  ".html": "text/html",
-  ".sql": "application/sql",
-  ".7z": "application/x-7z-compressed",
-  ".tgz": "application/gzip",
-  ".json": "application/json",
-  ".csv": "text/csv",
-  ".txt": "text/plain",
-  ".md": "text/markdown",
-  ".log": "text/plain",
-  ".zip": "application/zip",
-  ".tar": "application/x-tar",
-  ".gz": "application/gzip",
-};
-
-/**
- * The reverse of `MIME_BY_EXTENSION`, for naming a download whose URL carries no extension.
- *
- * **First one wins**, which is why the table lists `.jpg` before `.jpeg`. Built the obvious way with
- * `Object.fromEntries` the last would win instead, and `image/jpeg` would name every download
- * `.jpeg` — correct, unusual, and decided by the order somebody happened to type two lines in.
- */
-const EXTENSION_BY_MIME: Record<string, string> = (() => {
-  const map: Record<string, string> = {};
-  for (const [extension, mime] of Object.entries(MIME_BY_EXTENSION)) {
-    map[mime] ??= extension;
-  }
-  return map;
-})();
-
-
-/**
  * Name and type a remote file.
  *
  * The URL's last path segment is the filename when it looks like one, because that is what the
@@ -384,7 +314,7 @@ async function sendRemote(
     bytes: fetched.bytes.byteLength,
   });
   return {
-    content: `Sent \`${named.filename}\` (${formatBytes(fetched.bytes.byteLength)}) to this conversation.`,
+    content: `Sent \`${named.filename}\` (${formatBytes(fetched.bytes.byteLength)}) ${wentTo(ctx)}.`,
     isError: false,
   };
 }
@@ -399,23 +329,47 @@ function captionOf(args: Record<string, unknown>): string | undefined {
  * directories the agent may read, there, not empty, under the install's limit, no credential file, none of the
  * agent's credentials in its text, and what its name says it is.
  */
-async function localFile(raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
+async function localFile(raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
   // The same sandbox and the same root list `read` uses — reached through `rootsFor` rather than
   // rebuilt here, so a change to what an agent may open cannot apply to reading and miss sending.
   // Read mode: putting a file on the wire is a read, and it must reach read-only roots such as
   // the background-job log directory, which is exactly where a long build log lives.
   const roots = rootsFor(ctx, "read");
-  let resolved: string | null = null;
-  for (const root of roots) {
+  const within = roots.flatMap((root) => {
     try {
-      resolved = resolveWithin(root, raw);
-      break;
+      return [resolveWithin(root, raw)];
     } catch {
-      // Not under this root — try the next.
+      return []; // Not under this root.
+    }
+  });
+  if (within.length === 0) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
+  // A relative path names the file in the first of the agent's folders that holds it. Read against the first folder
+  // alone, the path the daemon itself gives for a page of the agent's (`artifacts/menu/menu.pdf`, in its own folder)
+  // was a file that "does not exist" to an agent whose first folder is the one it shares.
+  const resolved = within.find((path) => statFile(path) !== null);
+  if (!resolved) return { error: `\`${raw}\` does not exist.${elsewhere(raw, roots)}` };
+  return await checkedFile(resolved, raw, ctx, options, roots);
+}
+
+/**
+ * For a relative path in none of the agent's folders: where the file is when the path was written from a folder above
+ * one of them (`private/<agent>/report.pdf`, as seen from the folder that holds every agent's), said with the path to
+ * give. An agent that named its PDF so was told only that it did not exist, and found the full path by trying.
+ */
+function elsewhere(raw: string, roots: readonly string[]): string {
+  if (isAbsolute(raw)) return "";
+  for (const above of roots.flatMap((root) => [dirname(root), dirname(dirname(root))])) {
+    const at = join(above, raw);
+    if (!statFile(at)) continue;
+    for (const root of roots) {
+      try {
+        return ` A relative path is looked for in each folder you work in, and that one is written from above them: the file is at \`${resolveWithin(root, at)}\`. Give that path.`;
+      } catch {
+        // Not in this folder: the next.
+      }
     }
   }
-  if (!resolved) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
-  return await checkedFile(resolved, raw, ctx, options, roots);
+  return "";
 }
 
 /**
@@ -426,7 +380,7 @@ async function checkedFile(
   resolved: string,
   raw: string,
   ctx: ToolContext,
-  options: SendFileOptions,
+  options: FileChecks,
   roots: readonly string[] = [resolved],
 ): Promise<{ file: Attachment; at: string } | { error: string }> {
   // Opened once and read through what was opened, beneath `roots` (the file itself where the daemon named it): a link
@@ -441,7 +395,7 @@ async function checkedFile(
   }
 }
 
-async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: SendFileOptions): Promise<{ file: Attachment; at: string } | { error: string }> {
+async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
   const stat = { size: opened.size };
   if (opened.isDirectory) return { error: `\`${raw}\` is a directory.` };
   if (stat.size === 0) {
@@ -477,7 +431,7 @@ async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx
   });
   if ("error" in checked) return { error: checked.error };
 
-  return { file: { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: checked.mimeType, filename, size: stat.size }, at: resolved };
+  return { file: { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: checked.mimeType, filename, size: stat.size, readFrom: resolved }, at: resolved };
 }
 
 /** A set through the port for one file, in order, stopping at the first that does not arrive. */
@@ -494,19 +448,34 @@ async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options:
 /** How many files one call sends together: two albums' worth where a platform shows ten as one. A choice, to keep a call from emptying a folder into a chat. */
 const TOGETHER_MAX = 20;
 
+/** What a file of the agent's folders is checked with before it leaves: the size cap, and the credentials looked for in it. */
+export type FileChecks = Pick<SendFileOptions, "maxBytes" | "childEnv" | "daemonValues">;
+
+/**
+ * Files of the agent's folders, each read through this tool's own checks (its folders, the size cap, a credential's
+ * file or value refused), in the order given, all of them or none. What a set is read with here, and what
+ * `send_message` reads the files it carries to another chat with: one reader, so no check can hold here and miss there.
+ */
+export async function filesToSend(paths: readonly string[], ctx: ToolContext, options: FileChecks): Promise<{ files: Attachment[] } | { error: string }> {
+  if (paths.length > TOGETHER_MAX) return { error: `\`paths\` holds ${paths.length} files, and one call sends ${TOGETHER_MAX} at most. Send them in two calls, or as one archive.` };
+  const files: Attachment[] = [];
+  for (const raw of paths) {
+    const read = await localFile(raw, ctx, options);
+    if ("error" in read) return { error: `Nothing was sent: ${read.error}` };
+    files.push(read.file);
+  }
+  return { files };
+}
+
 /**
  * Several files of the workspace, sent as one set in the order given: one album where the platform has albums, one
  * after another where it has none. Every file is read and checked before any is sent, so a set arrives whole or
  * not at all: half a carousel is not something to have in a chat.
  */
 async function sendSeveral(paths: readonly string[], args: Record<string, unknown>, ctx: ToolContext, options: SendFileOptions): Promise<ToolResult> {
-  if (paths.length > TOGETHER_MAX) return { content: `\`paths\` holds ${paths.length} files, and one call sends ${TOGETHER_MAX} at most. Send them in two calls, or as one archive.`, isError: true };
-  const files: Attachment[] = [];
-  for (const raw of paths) {
-    const read = await localFile(raw, ctx, options);
-    if ("error" in read) return { content: `Nothing was sent: ${read.error}`, isError: true };
-    files.push(read.file);
-  }
+  const read = await filesToSend(paths, ctx, options);
+  if ("error" in read) return { content: read.error, isError: true };
+  const files = read.files;
   const caption = captionOf(args);
   if (caption) files[0]!.caption = caption;
   // A caption for each, in order: not in the schema, and given by a mission's own delivery (`boot/missions.ts`), whose
@@ -527,7 +496,7 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   }
   const bytes = files.reduce((sum, file) => sum + (file.size ?? 0), 0);
   log.info("files sent to chat", { agent_id: ctx.agentId, chat_id: ctx.chatId, files: files.length, bytes });
-  return { content: `Sent ${files.length} files (${formatBytes(bytes)}) to this conversation, together and in this order: ${names}.`, isError: false };
+  return { content: `Sent ${files.length} files (${formatBytes(bytes)}) ${wentTo(ctx)}, together and in this order: ${names}.`, isError: false };
 }
 
 export function createSendFileTool(options: SendFileOptions): Tool {
@@ -556,7 +525,9 @@ export function createSendFileTool(options: SendFileOptions): Tool {
         properties: {
           path: {
             type: "string",
-            description: "A file in your workspace, relative to it. Give this or `url`, never both.",
+            // Which folder a relative path is read against was said as "your workspace, relative to it", and an agent
+            // with a folder it shares and one of its own wrote the path from the folder above both.
+            description: "A file in your folders: its full path, or relative to one of them.",
           },
           url: {
             type: "string",
@@ -582,6 +553,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
     },
 
     async execute(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+      if (heldByQuiet(ctx)) return { content: QUIET_NOW, isError: true };
       const raw = typeof args.path === "string" ? args.path.trim() : "";
       const remote = typeof args.url === "string" ? args.url.trim() : "";
       const several = Array.isArray(args.paths) ? args.paths.map((one) => (typeof one === "string" ? one.trim() : "")).filter(Boolean) : [];
@@ -621,7 +593,7 @@ export function createSendFileTool(options: SendFileOptions): Tool {
       });
       return {
         // Said so the agent does not write an address of its own under it.
-        content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} to this conversation${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
+        content: `Sent \`${filename}\` (${formatBytes(size)})${found ? `, the file kept as "${found.title}",` : ""} ${wentTo(ctx)}${page ? ", with the link that opens it as a page in the dashboard written under it" : ""}.`,
         isError: false,
       };
     },

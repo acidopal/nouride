@@ -9,6 +9,7 @@
 import { ArtifactCard } from "@/commons/components/artifacts/ArtifactCard";
 import { artifactOfPage } from "@/commons/components/artifacts/beside";
 import { artifactsIn } from "@/commons/lib/conversation-artifacts";
+import { useSentInCards } from "@/commons/hooks/use-sent-in-cards";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
@@ -233,10 +234,7 @@ export function TurnView({
         )}
         {/* What the agent sent back with `send_file`. Under the answer, because that is where the
             sentence about it is. */}
-        <AttachmentList
-          sessionId={turn.sessionId ?? sessionId}
-          files={(turn.attachments ?? []).filter((file) => file.direction === "out")}
-        />
+        <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
         <MadePages turn={turn} sessionId={turn.sessionId ?? sessionId} />
         {(turn.question?.text ?? content) && (
           <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
@@ -274,14 +272,20 @@ function ShowEdit({ id }: { id: string }) {
   );
 }
 
+/** What the agent sent back with `send_file`, each a row, but for a file the reply's own artifact card names. */
+function SentFiles({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "startedAt" | "endedAt" | "attachments">; sessionId: string }) {
+  return <AttachmentList sessionId={sessionId} files={useSentInCards(turn).rows} />;
+}
+
 /**
  * What the turn made or changed that has a page of its own (`tool_done.page`: an automation proposed, a mission
  * started), one press away under the answer. The page is the daemon's word, not read out of the agent's: an agent
  * that forgot to say where it put something still leaves a way to it. In the chat that floats over a page the link
  * opens under the chat, which stays.
  */
-function MadePages({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "startedAt" | "endedAt">; sessionId: string }) {
+function MadePages({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "startedAt" | "endedAt" | "attachments">; sessionId: string }) {
   const { steps } = turn;
+  const { named } = useSentInCards(turn);
   const all = [...new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.page ? [step.page] : [])))];
   // An artifact is a card of its own, one for its folder however many pages it has: what it is, made or changed, and
   // Open beside the chat (`ArtifactCard`). The header counts the same artifacts (`artifactsIn`).
@@ -295,7 +299,7 @@ function MadePages({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "starte
   return (
     <div className="flex w-full min-w-0 flex-wrap gap-2" data-made-pages>
       {artifacts.map((one) => (
-        <ArtifactCard key={one.key} at={one.at} how={one.how} when={one.when} sessionId={sessionId} />
+        <ArtifactCard key={one.key} at={one.at} how={one.how} when={one.when} sessionId={sessionId} sent={named.get(one.key) ?? []} />
       ))}
       {edit ? <ShowEdit id={edit} /> : null}
       {pages.map((page) => (
@@ -445,10 +449,7 @@ export function LiveTurnView({
                 <span className="inline-block w-1.5 h-4 bg-primary rounded-xs ml-1 animate-pulse align-middle" />
               )}
             </div>
-            <AttachmentList
-              sessionId={turn.sessionId ?? sessionId}
-              files={(turn.attachments ?? []).filter((file) => file.direction === "out")}
-            />
+            <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
           </>
         )}
         {/* As soon as the call that made it is done, before the answer says so. */}

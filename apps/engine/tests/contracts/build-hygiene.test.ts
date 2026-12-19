@@ -130,9 +130,10 @@ describe("every install a build or a release runs", () => {
 
   test("against the lockfile the image is given, and every build of a Pro edition refreshes its own", () => {
     expect(read(".dockerignore")).not.toContain("bun.lock");
-    const core = read("scripts/build/core.ts");
-    expect(core).toContain('  await run(["bun", "install", "--frozen-lockfile"], "internals/pro install", undefined, pro);');
-    expect(core).not.toContain('if (!existsSync(join(pro, "node_modules")))');
+    // Whether its node_modules is there or not. That the build finds the plugin and runs it: `build-setup-ui.test.ts`.
+    const steps = read("scripts/build/setup-ui.ts");
+    expect(steps).toContain('{ cmd: ["bun", "install", "--frozen-lockfile"], label: "internals/pro install", cwd: join(root, APPLIANCE.dir) },');
+    expect(steps).not.toMatch(/existsSync\([^)]*node_modules/);
   });
 });
 

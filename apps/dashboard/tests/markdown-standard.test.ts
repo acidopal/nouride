@@ -407,7 +407,7 @@ describe("the three replies, whole", () => {
     const html = draw(fixture("standard"));
     const text = words(html);
     for (const left of ["***", "~~", "<kbd>", "<sub>", "<sup>", "[x]", "[ ]", "[!NOTE]", "[!WARNING]", ":---", "![Google", "[^1]", "<details>", "</details>", "<summary>", "\\*", "\\`", "1\\."]) expect(text, left).not.toContain(left);
-    expect(html.match(/<h2/g)).toHaveLength(15);
+    expect(html.match(/<h2/g)).toHaveLength(14);
     expect(html.match(/<details/g)).toHaveLength(1);
     expect(html.match(/role="note"/g)).toHaveLength(2);
     expect(kinds(fixture("standard"))).toMatchObject({ mathInline: 3, mathBlock: 2, footnoteRef: 1, footnoteDef: 1, details: 1, table: 1, image: 1 });

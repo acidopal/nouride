@@ -14,6 +14,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
 import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
 import { envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -35,7 +36,7 @@ async function digestRun(o: { config?: Record<string, unknown> } = {}) {
     gateways: [telegram, whatsapp],
     deps: ({ db }) => ({ roomMessages: new RoomMessageStore(db) }),
   });
-  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool(bench.pipeline.messageSender())]]));
+  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   // The agent has talked in the group before: it is a chat it can reach.
   whatsapp.receive(envelope({ id: "wa-1", timestamp: Date.now(), gateway: "whatsapp", gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group", senderId: "62811@s.whatsapp.net", senderName: "Mira", text: "halo nouva", mentions: ["nouva"] }));

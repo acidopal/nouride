@@ -427,10 +427,33 @@ of this release: where an update left an older one, the page says to
 An artifact is a folder an agent writes in its own folder: `artifacts/<name>/index.html` is its first page, and its
 other pages, scripts, libraries (`lib/`), pictures and data files (`data/`) sit beside it. Its page on the dashboard,
 `/dashboard/artifacts/<agent>/<path>`, shows it in a sandboxed frame, at a desktop's width or a phone's (390 px) by a
-switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, **Sources**, **Share**,
-its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and close. Reload
-loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and it waits
-while words of yours are not saved.
+switch. The bar over the page holds, in this order, **Preview** and **Edit**, the width switch, the zoom, **Sources**,
+**Share**, its folder (for an admin: the agent's Workspace, opened at the artifact's folder), reload, full screen and
+close. Reload loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and
+it waits while words of yours are not saved.
+
+**The zoom** (0.8.69) is for a page wider than the room it is shown in, such as a page made at a fixed width opened
+beside the chat: zoom out draws it smaller until it is whole, zoom in draws it larger, from 25% to 200%, and a press on
+the level between them goes back to 100%. The page is laid out again for the new size and is not loaded again, in
+Preview and in Edit, where a press still lands on what is under the pointer. Your browser keeps the level for each
+page. On a phone the zoom is a line in the bar's own **More** (⋯). Only an HTML page has it.
+
+**A page may be other than HTML** (0.8.69). A markdown file, a PDF, a CSV or a TSV lying directly in the artifact's
+folder is a page of it too, and so is a picture, a video or a sound where the folder has no HTML page (beside an HTML
+page, those are what that page shows). The artifact's first page is `index.html`, else `index.md`, else the first file
+written there, and **‹ 1 / n ›** in the bar steps through its pages. The buttons follow the page that is open:
+
+| Page | Drawn as | Its buttons |
+|---|---|---|
+| HTML | the sandboxed frame | Preview and Edit, the width switch, the zoom, Sources, Share |
+| Markdown | a page, as the chat reads markdown | Preview and Edit, Ask, Share |
+| PDF | your browser's own reader | Share, Download |
+| Picture, video, sound | the picture, or a player | Share, Download |
+| CSV, TSV | a table, as Files draws one | Share, Download |
+
+A markdown page's **Edit** is the file's own text in a field, with **Save** and **Discard**; **Ask** there takes the
+page as a whole. Where the browser has no PDF reader, on most phones, the page offers **Open it** and **Download**, as
+Files does. Word, Excel and PowerPoint files are not drawn: an agent makes the PDF the page.
 
 **Preview** and **Edit** are two modes of the same page, and it opens in Preview. Someone who may only read has no
 Edit. Preview runs the page: its scripts run, and its links to other pages of its folder work.
@@ -477,6 +500,10 @@ and **Open**. The one the conversation points at (the page the agent last wrote 
 link`, or the one you opened) is marked "The page it is working on", and has **Let go** for whoever may write in the
 chat. The agent is told that page with each message, so "change the headline" needs no file named. Other chat apps have
 no header: `/status` names it. A page deleted or moved is dropped from the conversation by itself.
+
+While something is open beside the chat (0.8.69), the agent is told that instead with each message you write there: the
+artifact's page, or the file, and for a video or a sound the second it stands at. So "what is this?" or "cut it from
+here" needs nothing named. Once you close it, the agent is told the page the conversation points at again.
 
 Anything visual an agent makes for you (a mockup, a design, a diagram, a chart, slides) is such a page, with a card
 under its answer in the dashboard's chat. Where the page's skill drew a picture of it, `preview.png` beside the page
@@ -629,8 +656,15 @@ opens as what it is: a page of markdown as a page (**Show its source** for the t
 reader (0.8.64; it opened in a tab of its own). Where the browser has no reader, on most phones, **Open it** hands the
 PDF to the device. Anything else says what it is, with **Download** in its middle.
 
-**A file opens on a page of the dashboard, never in a new tab** (0.8.64). A file in a chat, a picture's **open**, and a
-page of HTML each open on one page: **Back**, the file's name, its size and **Download** at the top, and the file under
+**A CSV or a TSV is a table** (0.8.69), here, beside a chat and as a page of an artifact: its first row is a header that
+stays in view, each row has its number, and a wide table scrolls sideways, on a phone too. A field filters the rows,
+and **Table | Text** shows the file as it is written. The separator is read from the first line: a comma, a semicolon
+or a tab. The first 1,000 rows are drawn, with "1,000 of 2,400 rows" and **Download** for the rest. A file that does
+not read as a table (a row longer than its first, a quote left open) is shown as text, and says so.
+
+**A file opens on a page of the dashboard, never in a new tab** (0.8.64). A file in a chat (on the Chats page it opens
+beside the chat first, and **Open in a tab** there leads here), a picture's **open**, and a page of HTML each open on
+one page: **Back**, the file's name, its size and **Download** at the top, and the file under
 them as Files shows it. **Back** returns to where you were, or to Home when you opened the address by itself. In
 Nouride Home's desktop app, which keeps one window, a file used to take the window with no way back. A link to
 anywhere outside Nouride still opens in a new tab.
@@ -838,18 +872,16 @@ the drawing and **Code**, and **Copy** copies what the agent wrote, whichever sh
 
 - **A formula** is typeset: `$..$` or `\(..\)` inside a line, `$$..$$` or `\[..\]` on lines of their own, or a block
   named `math` or `latex`. A price stays text: "$5 and $10" is not a formula.
-- **A diagram**: a block named `mermaid` is its diagram, in the colours of the look you are on.
 - **A picture**: a block named `svg` is its picture, on a white card in both looks. An `<svg>` written straight into
   the text, with no block around it, is drawn the same way.
-- A diagram or a picture opens large on a press, and is saved from there.
+- A picture opens large on a press, and is saved from there.
 - **A wide table** scrolls sideways inside its box, each column keeping a readable width, and its edge is shaded on
   the side where it goes on.
-- What cannot be drawn (a diagram with a mistake in it) stays code, with no error.
+- What cannot be drawn (a picture with a mistake in it) stays code, with no error.
 
 It is the same wherever an agent's text is read: a mission's result, a job's report, notes, a file in Files and the
-Workspace, a memory document. **Save as PDF** on a Markdown file carries the pictures and the formulas. A picture and a
-diagram are shown as images, so a script written inside one does nothing. The diagram viewer is loaded the first time
-a page holds a diagram.
+Workspace, a memory document. **Save as PDF** on a Markdown file carries the pictures and the formulas. An `svg` block
+is shown as an image, so a script written inside it does nothing.
 
 **A page of HTML** (0.8.39). An `html` block of a reply is drawn in the chat as the page it is, once the reply is
 over: in the reply itself, as tall as the page up to a limit, with a switch between **Preview** and **Code** on its head
@@ -860,9 +892,28 @@ read your sign-in or the dashboard around it, cannot reach Nouride or the intern
 a form. A page that loads its pictures, fonts or scripts from the web is shown without them: what is shown is what
 is written in the page. A page larger than 2 MB is not drawn, and a mission's report keeps the block as code.
 
-**The files of one reply are one set** (0.8.39). Pictures sent in one reply open together: the arrow keys, a button on
-each side and a swipe go to the next, and "4 / 8" says where you are. Under a reply with two files or more,
-**Download all** saves them as one `.zip`.
+**A file opens beside the chat** (0.8.69). On the Chats page, every file of a conversation that the dashboard can draw
+(a picture, a video, a sound, a PDF, a markdown or a text file, a CSV or a TSV), sent by the agent or attached by you,
+has **Open**. It opens in a panel beside the conversation, where an artifact's page opens too: the line between the two
+sets how wide the chat stands. The panel's bar says the file's name, what it is, its size, who sent it and when, and
+holds **‹ 1 / n ›** through the files of that message, **Download**, **Open in a tab** (the dashboard's own page of
+the file) and close. A file the dashboard cannot draw stays a row that downloads it. When the agent sends a file of the
+same name again while it is open, the panel shows the new one and says "Changed by <agent> just now". The address names
+what is open (`?pane=file:…` or `?pane=artifact:…`), so a reload brings it back. On a phone the panel is the whole
+screen, with an arrow back to the chat in its bar and the chat's field at its foot; its bar has no **Open in a tab**
+there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
+they open opens on a page of its own, as before.
+
+**A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
+the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the
+file has no row of its own then. The card names it under its title, with how many pages the artifact holds
+("2 pages · report.pdf"), and its name opens the panel at that page. A file sent from anywhere else keeps its row, and
+so does one whose artifact has no card in that reply. In a chat app nothing changes: the file is an attachment there.
+
+**The files of one reply are one set** (0.8.39). On the Chats page they are the pages of the panel beside the chat.
+Where there is no panel, pictures sent in one reply open together: the arrow keys, a button on each side and a swipe go
+to the next, and "4 / 8" says where you are. Under a reply with two files or more, **Download all** saves them as one
+`.zip`.
 
 **Two or more pictures and videos in one message are an album** (0.8.50): a grid of square tiles, four at most, the
 last one saying how many more there are ("+4"). A tile opens the set where it is, and a video plays there. One
@@ -885,8 +936,9 @@ the arrow.
 
 **An agent's chat** opens its latest conversation, to carry on where you left off. **History**, in its header, lists
 only that agent's conversations: the ones in the dashboard, and its private chats on chat apps, each saying where it is
-from. **New chat** starts a fresh one. To delete a conversation, use the menu (**…**) on its row in History, or the
-chat's own menu while it is open; you are asked first, and nothing undoes it.
+from. **New chat** starts a fresh one. On a phone, and where the chat stands beside something open, both are in the
+header's own menu (**…**), which leaves the agent's name its room. To delete a conversation, use the menu (**…**) on
+its row in History, or the chat's own menu while it is open; you are asked first, and nothing undoes it.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,

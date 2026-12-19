@@ -21,3 +21,9 @@ export const EDITED = "edit";
  * conversation, unlike a delegate's own: it is what that agent said there.
  */
 export const SHOWN_ANSWER = "shown answer";
+
+/**
+ * The cause of the turn that keeps a message an agent sent with `send_message` into a chat the dashboard draws
+ * (`pipeline/send-message.ts`): nobody asked there, and what was sent is the turn's reply, with its files.
+ */
+export const SENT_MESSAGE = "sent message";

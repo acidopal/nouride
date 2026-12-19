@@ -10,11 +10,18 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { privateWorkspace } from "@nouride/persona";
+import { AttachmentStore } from "@/modules/attachments/store.ts";
+import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
+import { eventually } from "../wait.ts";
 import { messageText, type GatewayInstanceConfig, type ToolContext } from "@nouride/shared";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { recordSaid } from "@/modules/pipeline/send-message.ts";
 import type { TurnContext } from "@/modules/pipeline/turn-context.ts";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
 import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
 import { envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -23,6 +30,8 @@ let bench: Bench | undefined;
 afterEach(() => bench?.dispose());
 
 const GROUP = { agentId: "nouva", gatewayId: "whatsapp:main", chatId: "1203@g.us" };
+/** The first bytes of a PNG: a picture by its bytes, as the reader checks one. */
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 
 async function setUp(turns: Parameters<typeof pipelineBench>[0] extends infer O ? (O extends { turns?: infer T } ? T : never) : never) {
   const telegram = new FakeGateway("telegram:main", "telegram");
@@ -34,7 +43,7 @@ async function setUp(turns: Parameters<typeof pipelineBench>[0] extends infer O 
     gateways: [telegram, whatsapp],
     deps: ({ db }) => ({ roomMessages: new RoomMessageStore(db) }),
   });
-  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool(bench.pipeline.messageSender())]]));
+  bench.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   return { telegram, whatsapp, bench };
 }
@@ -163,6 +172,156 @@ describe("send_message, end to end", () => {
     expect(targets.chats.map((chat) => `${chat.gatewayId}:${chat.chatId}`)).toEqual(["telegram:main:814", "whatsapp:nouva:62811@s.whatsapp.net"]);
     expect(targets.chats[1]?.people).toEqual([{ key: "mira", name: "Mira" }]);
     expect(targets.othersGateways).toEqual(["telegram:nox"]);
+  });
+});
+
+/**
+ * A file goes where a message goes: through a real pipeline, from a Telegram one-to-one into the WhatsApp group. The
+ * platform is handed the bytes under the words as their caption; the group keeps a copy among its own files; and the
+ * line in front of the words in the group's conversation names the file, so the turn there knows what was sent.
+ */
+describe("send_message with a file, end to end", () => {
+  const PDF = "%PDF-1.4 laporan bulanan";
+  const send = (args: Record<string, unknown>) => ({ toolCalls: [{ id: "s1", name: "send_message", args: { to: "whatsapp:main:1203@g.us", ...args } }] });
+
+  async function setUpWithFiles(turns: Parameters<typeof setUp>[0]) {
+    const telegram = new FakeGateway("telegram:main", "telegram");
+    const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
+    const dashboard = new FakeGateway("web:dashboard", "web");
+    let index: ChatAttachmentIndex | undefined;
+    let store: AttachmentStore | undefined;
+    bench = await pipelineBench({
+      turns,
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send_message"]\n',
+      config: { agents: { groups_require_mention: false } },
+      gateways: [telegram, whatsapp, dashboard],
+      deps: ({ db, dataDir }) => ({
+        roomMessages: new RoomMessageStore(db),
+        attachments: (store = new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 })),
+        attachmentIndex: (index = new ChatAttachmentIndex(db)),
+      }),
+    });
+    const made = bench;
+    made.pipeline.setTools(new Map([["send_message", createSendMessageTool({ ...made.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1_000_000 }) })]]));
+    made.pipeline.attach();
+    const own = privateWorkspace(made.config.daemon.workspaceDir, "nouva");
+    mkdirSync(join(own, "laporan"), { recursive: true });
+    writeFileSync(join(own, "laporan/laporan.pdf"), PDF);
+    writeFileSync(join(own, "laporan/satu.png"), PNG);
+    writeFileSync(join(own, "laporan/dua.png"), PNG);
+    // Nouva has talked in the group before: it is a chat she knows.
+    whatsapp.receive(inGroup("halo nouva"));
+    await made.pipeline.idle();
+    const ask = async (text: string) => {
+      telegram.receive(envelope({ id: `tg-${Math.random()}`, timestamp: Date.now(), senderId: "814", senderName: "Gading", chatId: "814", text }));
+      await made.pipeline.idle();
+    };
+    /** The group's own files, as `attachment_read` lists them there. */
+    const inGroupFiles = () => index!.recent({ gateway: "whatsapp", gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group" }, 10);
+    return { telegram, whatsapp, dashboard, made, ask, inGroupFiles, index: index!, store: store! };
+  }
+
+  test("the file arrives under the words as its caption, in one message; the group keeps a copy and its conversation names it", async () => {
+    const { telegram, whatsapp, made, ask, inGroupFiles, index, store } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Sudah kukirim." }, { text: "Laporan bulanan, Mira." }]);
+    await ask("kirim laporan ke grup wa");
+
+    // One message there: the file, with the words on it. Never a path of this machine.
+    const arrived = whatsapp.sent.slice(1);
+    expect(arrived.map((sent) => ({ chatId: sent.chatId, text: sent.text, files: sent.attachments?.map((file) => `${file.filename}|${file.caption}|${new TextDecoder().decode(file.buffer)}`) }))).toEqual([
+      { chatId: "1203@g.us", text: "", files: [`laporan.pdf|Ini laporannya.|${PDF}`] },
+    ]);
+    expect(JSON.stringify(arrived.map((sent) => sent.attachments?.map(({ buffer: _bytes, ...file }) => file)))).not.toContain("readFrom");
+    expect(telegram.sent.at(-1)?.text).toBe("Sudah kukirim.");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Delivered to the whatsapp group (Mira), with `laporan.pdf`: the platform took it");
+
+    // Kept with the group's files, and listed there as Nouva's.
+    await eventually(() => inGroupFiles().length === 1, 4_000, "the copy kept in the group");
+    const [kept] = inGroupFiles();
+    expect(kept).toMatchObject({ name: "laporan.pdf", fromAgent: "nouva", gatewayId: "whatsapp:main", chatId: "1203@g.us" });
+    // Under the group's own folder of files, where its inbound files lie and its turns may read: not the asking chat's.
+    expect(kept!.localPath).toStartWith(`${store.rootFor(GROUP)}/`);
+    expect(store.rootFor(GROUP)).not.toBe(store.rootFor({ agentId: "nouva", gatewayId: "telegram:main", chatId: "814" }));
+    expect(readFileSync(kept!.localPath!, "utf8")).toBe(PDF);
+    // Not a file of the chat it was asked in: nothing was sent there.
+    expect(index.recent({ gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm" }, 10)).toEqual([]);
+    expect(made.turns.forChat("telegram:main", "814").flatMap((turn) => turn.attachments ?? [])).toEqual([]);
+
+    whatsapp.receive(inGroup("itu file apa?"));
+    await made.pipeline.idle();
+    const asked = (made.requests.at(-1)?.messages ?? []) as { role: string; content: unknown }[];
+    const said = asked.map((message) => `${message.role}: ${typeof message.content === "string" ? message.content : JSON.stringify(message.content)}`);
+    const sentAt = said.indexOf("assistant: Ini laporannya.");
+    expect(sentAt).toBeGreaterThan(0);
+    expect(said[sentAt - 1]).toBe(
+      `user: [system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file \`laporan.pdf\` (ref \`${kept!.ref}\`). It is part of this conversation now: anyone here may answer it. \`attachment_read\` opens a file by its ref.`,
+    );
+    expect(whatsapp.sent.at(-1)?.text).toBe("Laporan bulanan, Mira.");
+  });
+
+  test("into a chat of the dashboard it is kept as the agent's turn there, which is what that chat draws; a chat app's chat gets none", async () => {
+    const WEB = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "web-1" };
+    const { dashboard, made, ask, store } = await setUpWithFiles([
+      { text: "Halo semua!" },
+      { text: "Halo di dashboard." },
+      send({ to: "web:dashboard:web-1", text: "Ini laporannya.", path: "laporan/laporan.pdf" }),
+      { text: "Sudah." },
+      send({ text: "Ke grup juga.", path: "laporan/laporan.pdf" }),
+      { text: "Sudah juga." },
+    ]);
+    // Nouva has a conversation in the dashboard: a chat she knows.
+    dashboard.receive(envelope({ id: "web-m1", timestamp: Date.now(), gateway: "web", gatewayId: "web:dashboard", chatId: "web-1", chatType: "dm", senderId: "gading", senderName: "Gading", text: "halo" }));
+    await made.pipeline.idle();
+    await ask("kirim laporan ke chat dashboard");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("with `laporan.pdf`: the platform took it");
+
+    await eventually(() => made.turns.forChat("web:dashboard", "web-1").length === 2, 4_000, "the turn kept in the dashboard's chat");
+    const [asked, kept] = made.turns.forChat("web:dashboard", "web-1");
+    expect(asked).toMatchObject({ prompt: "halo", reply: "Halo di dashboard." });
+    expect(kept).toMatchObject({ agentId: "nouva", sessionId: "ses_nouva:web:dashboard:web-1", status: "done", reply: "Ini laporannya.", cause: { via: "sent message" } });
+    expect(kept!.prompt).toStartWith("[system] You sent the message below into this chat with send_message, from your telegram one-to-one, with the file `laporan.pdf` (ref `");
+    // Its file is the turn's, read from the copy that chat keeps.
+    expect(kept!.attachments).toHaveLength(1);
+    expect(kept!.attachments![0]).toMatchObject({ name: "laporan.pdf", mimeType: "application/pdf", direction: "out" });
+    expect(kept!.attachments![0]!.path).toStartWith(`${store.rootFor(WEB)}/`);
+    expect(readFileSync(kept!.attachments![0]!.path!, "utf8")).toBe(PDF);
+    // No turn of a model: memory's cut reads the person's exchange there and not this one, whose words the archive has.
+    expect(made.turns.exchangesBetween("web:dashboard", "web-1", 0, Date.now() + 1_000).map((exchange) => exchange.reply)).toEqual(["Halo di dashboard."]);
+
+    // A chat app shows what arrives in it: its chat gets the message, and no turn nobody ran.
+    await ask("ke grup wa juga");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Delivered to the whatsapp group (Mira), with `laporan.pdf`");
+    expect(made.turns.forChat("whatsapp:main", "1203@g.us").map((turn) => turn.reply)).toEqual(["Halo semua!"]);
+  });
+
+  test("several are one set, in order, the words on the first", async () => {
+    const { whatsapp, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Fotonya.", paths: ["laporan/satu.png", "laporan/dua.png"] }), { text: "Sudah." }, { text: "ok" }]);
+    await ask("kirim fotonya ke grup wa");
+    const arrived = whatsapp.sent.slice(1);
+    expect(arrived.map((sent) => ({ text: sent.text, together: sent.together, files: sent.attachments?.map((file) => `${file.filename}|${file.caption ?? ""}`) }))).toEqual([{ text: "", together: true, files: ["satu.png|Fotonya.", "dua.png|"] }]);
+    await eventually(() => inGroupFiles().length === 2, 4_000, "both copies kept in the group");
+    whatsapp.receive(inGroup("foto apa?"));
+    await bench!.pipeline.idle();
+    expect(JSON.stringify(bench!.requests.at(-1))).toContain("with 2 files: `satu.png` (ref `");
+  });
+
+  test("words too long for a caption go first as a message of their own, whole, and the file after them", async () => {
+    const long = "Laporan. ".repeat(140).trim();
+    const { whatsapp, ask } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: long, path: "laporan/laporan.pdf" }), { text: "Sudah." }]);
+    await ask("kirim laporan ke grup wa");
+    expect(whatsapp.sent.slice(1).map((sent) => ({ text: sent.text, files: sent.attachments?.map((file) => `${file.filename}|${file.caption ?? ""}`) }))).toEqual([
+      { text: long, files: undefined },
+      { text: "", files: ["laporan.pdf|"] },
+    ]);
+  });
+
+  test("a file the platform refused: nothing is said to have arrived, and the group's conversation is left as it was", async () => {
+    const { whatsapp, made, ask, inGroupFiles } = await setUpWithFiles([{ text: "Halo semua!" }, send({ text: "Ini laporannya.", path: "laporan/laporan.pdf" }), { text: "Gagal." }]);
+    const before = made.sessions.load(GROUP).messages.length;
+    whatsapp.failSend = new Error("file too large for this chat");
+    await ask("kirim laporan ke grup wa");
+    expect(JSON.stringify(made.requests.at(-1))).toContain("Not sent to the whatsapp group (Mira): whatsapp refused the file: file too large for this chat");
+    expect(made.sessions.load(GROUP).messages.length).toBe(before);
+    expect(inGroupFiles()).toEqual([]);
   });
 });
 

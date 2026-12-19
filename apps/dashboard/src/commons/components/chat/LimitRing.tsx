@@ -72,6 +72,8 @@ export function LimitRing({
   const limits = useQuery({
     queryKey: ["cli-limits", agentId],
     queryFn: () => api.agentCliLimits(agentId),
+    // A conversation opened by its address names its agent only once it has loaded: nothing is asked of no agent.
+    enabled: agentId !== "",
     retry: false,
     staleTime: 30_000,
     // An agent on a model, or a reader who may not see accounts, is asked once.

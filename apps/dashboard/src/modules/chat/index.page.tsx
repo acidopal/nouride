@@ -6,8 +6,10 @@
  * header and tab bar aside). An address with nothing open — `/chat` on a laptop — is a new chat with the orchestrator,
  * as it always was; `/chat?agent=…` is a new chat with that agent.
  *
- * An artifact a reply made opens beside the conversation from a laptop's width up (`?artifact=`), filling the rest of
- * the window, the list of chats put away while it is open; on a phone it opens full screen, on its own address.
+ * What a person opens from the conversation to look at (an artifact a reply made) opens in the pane beside it from a
+ * laptop's width up (`?pane=<kind>:<id>`, `commons/components/pane`), filling the rest of the window, the list of
+ * chats put away while it is open. Below that width the pane is the whole screen; an artifact opened from the chat on
+ * a phone goes to its own address, full screen.
  */
 
 import { useState } from "react";
@@ -15,10 +17,15 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
-import { ArtifactView } from "@/commons/components/artifacts/ArtifactView";
-import { besideOf, besideValue, OpenArtifactContext, type ArtifactAt } from "@/commons/components/artifacts/beside";
-import { SideDivider } from "@/commons/components/artifacts/SideDivider";
-import { sideWidthStyle, useSideWidth } from "@/commons/components/artifacts/side-width";
+import { ArtifactPane } from "@/commons/components/artifacts/ArtifactPane";
+import { ARTIFACT_KIND, artifactOfId } from "@/commons/components/artifacts/beside";
+import { paneOf, paneValue, type PaneOpen } from "@/commons/components/pane/address";
+import { OpenPaneContext } from "@/commons/components/pane/open";
+import { FilePane } from "@/commons/components/files/FilePane";
+import { FILE_KIND } from "@/commons/lib/chat-file";
+import { Pane, type PaneKind } from "@/commons/components/pane/Pane";
+import { SideDivider } from "@/commons/components/pane/SideDivider";
+import { sideWidthStyle, useSideWidth } from "@/commons/components/pane/side-width";
 import { useLaptop } from "@/commons/hooks/use-wide";
 import { ChatList } from "./components/ChatList";
 import { OpenConversation } from "./components/OpenConversation";
@@ -26,16 +33,19 @@ import { GroupConversation } from "./components/GroupConversation";
 import { useChatList } from "./hooks/use-chat-list";
 import { groupKey } from "./lib/chat-list";
 
+/** What the pane beside a conversation shows, each kind by its name in the address. */
+const KINDS: Readonly<Record<string, PaneKind>> = { [ARTIFACT_KIND]: ArtifactPane, [FILE_KIND]: FilePane };
+
 export default function ChatPage({
   sessionId,
   roomChatId,
   agent,
   draft,
   group,
-  artifact,
+  pane,
 }: {
-  /** An artifact open beside the conversation, as its address says it (`besideValue`). */
-  artifact?: string;
+  /** What is open in the pane beside the conversation, as its address says it (`paneValue`). */
+  pane?: string;
   sessionId?: string;
   roomChatId?: string;
   agent?: string;
@@ -53,26 +63,40 @@ export default function ChatPage({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const laptop = useLaptop();
-  const beside = sessionId && laptop ? besideOf(artifact) : null;
-  /** Open beside the conversation from a laptop's width up; on a phone, full screen with the way back here. */
-  const openArtifact = (at: ArtifactAt) => {
+  const shown = sessionId ? paneOf(pane) : null;
+  const beside = laptop ? shown : null;
+  /** In the pane: beside the conversation from a laptop's width up, the whole screen below it. */
+  const openPane = (next: PaneOpen) => {
     if (!sessionId) return;
-    // The page a person opens from the conversation is the one it is about from here on. Let go of, a page opened
-    // again from its card stayed let go: "add a line under its title" then had no page to mean, and the agent went
-    // looking for one. Refused quietly where it cannot be (a reader's account, another agent's page).
-    void api.pointArtifact(sessionId, at.path, at.agentId).then(
-      () => queryClient.invalidateQueries({ queryKey: ["active-artifact", sessionId] }),
-      () => undefined,
-    );
-    if (laptop) void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: { artifact: besideValue(at) } });
-    else void navigate({ to: "/artifacts/$agentId/$", params: { agentId: at.agentId, _splat: at.path }, search: { from: sessionId } });
+    const at = next.kind === ARTIFACT_KIND ? artifactOfId(next.id) : null;
+    if (at) {
+      // The page a person opens from the conversation is the one it is about from here on. Let go of, a page opened
+      // again from its card stayed let go: "add a line under its title" then had no page to mean, and the agent went
+      // looking for one. Refused quietly where it cannot be (a reader's account, another agent's page).
+      void api.pointArtifact(sessionId, at.path, at.agentId).then(
+        () => queryClient.invalidateQueries({ queryKey: ["active-artifact", sessionId] }),
+        () => undefined,
+      );
+      // On a phone an artifact is its own page, full screen, with the way back here.
+      if (!laptop) return void navigate({ to: "/artifacts/$agentId/$", params: { agentId: at.agentId, _splat: at.path }, search: { from: sessionId } });
+    }
+    void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: { pane: paneValue(next) } });
   };
-  const agentName = beside ? data.nameOf(beside.agentId) : undefined;
-  /** How wide the conversation stands beside a page: set by the line between them, its own 28rem until it is. */
+  const closePane = () => (sessionId ? void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: {} }) : undefined);
+  /** How wide the conversation stands beside the pane: set by the line between them, its own 28rem until it is. */
   const sized = useSideWidth("left");
 
+  // Below a laptop's width the pane is the whole screen, the conversation's chat over it; its bar leads back here.
+  if (shown && sessionId && !laptop) {
+    return (
+      <OpenPaneContext.Provider value={openPane}>
+        <Pane open={shown} kinds={KINDS} mode="full" from={sessionId} onOpen={openPane} onClose={closePane} />
+      </OpenPaneContext.Provider>
+    );
+  }
+
   return (
-    <OpenArtifactContext.Provider value={sessionId ? openArtifact : null}>
+    <OpenPaneContext.Provider value={sessionId ? openPane : null}>
     <div className="flex h-full min-h-0 w-full overflow-hidden" data-side-row="">
       <ChatList
         data={data}
@@ -107,18 +131,11 @@ export default function ChatPage({
       </div>
       {beside && sessionId ? <SideDivider sized={sized} /> : null}
       {beside && sessionId ? (
-        <div role="region" aria-label="The page beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          <ArtifactView
-            key={besideValue(beside)}
-            at={beside}
-            mode="beside"
-            from={sessionId}
-            {...(agentName ? { agentName } : {})}
-            onClose={() => void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: {} })}
-          />
+        <div role="region" aria-label="Open beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+          <Pane open={beside} kinds={KINDS} mode="beside" from={sessionId} onOpen={openPane} onClose={closePane} />
         </div>
       ) : null}
     </div>
-    </OpenArtifactContext.Provider>
+    </OpenPaneContext.Provider>
   );
 }

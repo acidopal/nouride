@@ -17,7 +17,7 @@ beforeEach(() => dom.localStorage.clear());
 
 const ok = (body: unknown) => ({ status: 200, body });
 const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
-const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa" };
+const ABOUT = { ok: true, title: "Pempek Cek Ayu", sha256: "aaa", kind: "html", bytes: 100, pages: [{ path: "artifacts/pempek/index.html", kind: "html" }] };
 const CHECKED = { ok: true, textElements: 4, findings: [], note: "0", plain: "" };
 const AT_REST = { "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) };
 const EDIT_SRC = "/api/control/preview/artifact/edit?agent=nova&n=1";
@@ -90,7 +90,7 @@ test("the bar reads Preview, Edit, Desktop, Phone, Sources, Share on a desktop, 
     const host = dom.document.createElement("div");
     dom.document.body.appendChild(host);
     const root = createRoot(host as unknown as HTMLElement);
-    const actions = { phone: false, setPhone: () => {}, mode: { editing: false, onSelect: () => {} }, sources: { count: 3, open: false, onPress: () => {} }, share: { live: 2, open: false, onPress: () => {} }, reload: { onPress: () => {} } };
+    const actions = { width: { phone: false, setPhone: () => {} }, mode: { editing: false, onSelect: () => {} }, sources: { count: 3, open: false, onPress: () => {} }, share: { live: 2, open: false, onPress: () => {} }, reload: { onPress: () => {} } };
     root.render(React.createElement(FullBar, { at: { agentId: "nouva", path: "artifacts/pempek/index.html" }, title: "Pempek", line: "Nouva", actions }));
     await eventually(() => host.querySelector("[data-modes]") !== null, 2_000, "the bar");
     seen[name] = [...host.querySelectorAll("[data-artifact-bar] button")].map((button) => button.textContent?.trim() ?? "");
@@ -416,8 +416,10 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
   // happy-dom lays nothing out: the chat is as tall as given here, floating 300 and as its field 76, and the frame
   // ends where the window does, 844 down, or higher by what is under it: a panel, or the room left for the field.
   const covered = (posted: unknown[]) => (posted as { kind: string; bottom: number }[]).filter((message) => message.kind === "covered").map((message) => message.bottom);
-  async function walked(width: number, frameEnds = 844) {
+  async function walked(width: number, frameEnds = 844, level = 100) {
     dom.happyDOM.setViewport({ width, height: 844 });
+    // The level the page was last zoomed to, as this browser keeps it.
+    if (level !== 100) dom.localStorage.setItem("nouride-artifact-zoom", JSON.stringify({ "nouva/artifacts/pempek/index.html": level }));
     const element = (dom.window as unknown as { HTMLElement: { prototype: object }; HTMLIFrameElement: { prototype: { getBoundingClientRect: () => DOMRect } } });
     // happy-dom's own measure is put back after: deleting it left every later file's elements with no offsetHeight.
     const tallness = Object.getOwnPropertyDescriptor(element.HTMLElement.prototype, "offsetHeight");
@@ -433,12 +435,13 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
       return { left: 352, right: 928, width: 576, top, bottom: top + tall, height: tall, x: 352, y: top, toJSON: () => ({}) } as DOMRect;
     };
     element.HTMLIFrameElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      const bottom = frameEnds - Number.parseFloat(this.parentElement?.style.paddingBottom || "0");
+      const bottom = frameEnds - Number.parseFloat(this.closest<HTMLElement>("[data-frame-room]")?.style.paddingBottom || "0");
       return { left: 0, right: width, width, top: 120, bottom, height: bottom - 120, x: 0, y: 120, toJSON: () => ({}) } as DOMRect;
     };
     answer(AT_REST);
     const seen = { floating: [] as number[], minimized: [] as number[], closed: [] as number[], channels: true, room: [] as string[], side: "", told: [] as unknown[] };
-    const room = () => `${frame()?.parentElement?.getAttribute("data-frame-room")} ${frame()?.parentElement?.style.paddingBottom || "none"}`;
+    const roomOf = () => frame()?.closest<HTMLElement>("[data-frame-room]");
+    const room = () => `${roomOf()?.getAttribute("data-frame-room")} ${roomOf()?.style.paddingBottom || "none"}`;
     const record = recordPosts(ANSWERS);
     try {
       await renderPage(FULL, async () => {
@@ -512,6 +515,49 @@ describe("the chat tells the page's frame how much of its foot it covers", () =>
     expect(seen.told.at(-1)).toEqual({ bottom: 0 });
     expect([...new Set([...seen.room, seen.side])]).toEqual(["0 none"]);
   });
+
+  test("drawn at a zoom level the frame is told in its own pixels: at 50% the window's 300 are its 600", async () => {
+    // The script lays its bar by the frame's own height, which at 50% is twice what the window shows of it.
+    const seen = await walked(390, 844, 50);
+    expect(seen.floating.at(-1)).toBe(600);
+    expect(seen.closed.at(-1)).toBe(0);
+  });
+
+  test("at 50% a card's columns are twice as far in the frame", async () => {
+    const seen = await walked(1280, 844, 50);
+    expect(seen.told).toContainEqual({ bottom: 632, left: 704, right: 1856 });
+  });
+
+  test("at 200% the window's 300 are the frame's 150", async () => {
+    const seen = await walked(390, 844, 200);
+    expect(seen.floating.at(-1)).toBe(150);
+  });
+});
+
+test("Edit's frame is told the scale it is drawn at, once its script runs and again when the zoom changes", async () => {
+  // What the script draws over the page keeps its size on the screen by it: untold, the bar shrank with the page.
+  dom.happyDOM.setViewport({ width: 1440, height: 900 });
+  dom.localStorage.setItem("nouride-artifact-zoom", JSON.stringify({ "nouva/artifacts/pempek/index.html": 50 }));
+  answer(AT_REST);
+  const record = recordPosts(ANSWERS);
+  const scales = (posted: unknown[]) => (posted as { kind: string; scale: number; nrArtifact: string }[]).filter((message) => message.kind === "drawn");
+  const seen = { first: [] as number[], next: [] as number[], channels: true };
+  try {
+    await renderPage(FULL, async () => {
+      const page = await openEdit(record);
+      await eventually(() => scales(page.posted).length > 0, 2_000, "the frame told its scale");
+      seen.first = scales(page.posted).map((message) => message.scale);
+      press("[data-zoom-in]");
+      await eventually(() => scales(page.posted).length > seen.first.length, 2_000, "told again");
+      seen.next = scales(page.posted).slice(seen.first.length).map((message) => message.scale);
+      seen.channels = scales(page.posted).every((message) => message.nrArtifact === page.channel);
+    });
+  } finally {
+    record.restore();
+  }
+  expect(seen.first).toEqual([0.5]);
+  expect(seen.next).toEqual([0.67]);
+  expect(seen.channels).toBe(true);
 });
 
 describe("Share on a phone is the phone's one sheet, beside the page from a laptop's width", () => {
@@ -543,35 +589,45 @@ describe("Share on a phone is the phone's one sheet, beside the page from a lapt
 });
 
 describe("Preview and Edit are two loads of the frame", () => {
+  /**
+   * Preview's frame says it is on the folder's second page; Edit is pressed and opens that page, and a word of it is
+   * changed, ready to save. Gives Preview's first address and what the dashboard posted into Preview's frame.
+   */
+  async function changedOnSecond(host: HTMLElement, record: ReturnType<typeof recordPosts>): Promise<{ preview: string; posted: unknown[] }> {
+    await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
+    const preview = frame()!.getAttribute("src")!;
+    const channel = viewsAsked(record.posts)[0]!.channel;
+    const win = frame()!.contentWindow as unknown as Win;
+    const posted = listen(win);
+    // The frame's script says it is on the folder's second page; asked, it says that page's markup.
+    tell(win, { kind: "shown", page: "second.html", nrArtifact: channel });
+    const answering = setInterval(() => {
+      if ((posted as { kind: string }[]).some((message) => message.kind === "snapshot?")) tell(win, { kind: "snapshot", page: "second.html", html: "<p data-mid=\"t1\">Second screen</p>", scroll: [0, 12], nrArtifact: channel });
+    }, 20);
+    try {
+      await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
+      press('[data-mode="edit"]');
+      await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "Edit's frame");
+    } finally {
+      clearInterval(answering);
+    }
+    const page = { channel: edited(record.posts)[0]!.channel, win: () => frame()!.contentWindow as unknown as Win };
+    await toldUntil(page.win, { kind: "ready", count: 1, nrArtifact: page.channel }, () => host.querySelector("[data-edit-ready]")?.getAttribute("data-edit-ready") === "1", "ready");
+    await toldUntil(page.win, { kind: "edit", id: "t1", before: ["Second screen"], after: ["Second, edited"], computed: null, nrArtifact: page.channel }, () => host.querySelector("[data-save]") !== null, "a change");
+    return { preview, posted };
+  }
+
   test("Edit asks Preview what it shows, and opens the page Preview is on as it shows it; saving goes to that page", async () => {
     answer(AT_REST);
     const record = recordPosts(ANSWERS);
     const seen = { preview: "", asked: [] as unknown[], opened: undefined as unknown, ids: [] as unknown[], back: "" };
     try {
       await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
-        await eventually(() => frame()?.getAttribute("data-artifact-frame") === "view", 3_000, "Preview");
-        seen.preview = frame()!.getAttribute("src")!;
-        const channel = viewsAsked(record.posts)[0]!.channel;
-        const win = frame()!.contentWindow as unknown as Win;
-        const posted = listen(win);
-        // The frame's script says it is on the folder's second page; asked, it says that page's markup.
-        tell(win, { kind: "shown", page: "second.html", nrArtifact: channel });
-        const answering = setInterval(() => {
-          if ((posted as { kind: string }[]).some((message) => message.kind === "snapshot?")) tell(win, { kind: "snapshot", page: "second.html", html: "<p data-mid=\"t1\">Second screen</p>", scroll: [0, 12], nrArtifact: channel });
-        }, 20);
-        try {
-          await eventually(() => host.querySelector('[data-mode="edit"]:not([disabled])') !== null, 3_000, "Edit");
-          press('[data-mode="edit"]');
-          await eventually(() => frame()?.getAttribute("data-artifact-frame") === "edit", 4_000, "Edit's frame");
-        } finally {
-          clearInterval(answering);
-        }
+        const { preview, posted } = await changedOnSecond(host, record);
+        seen.preview = preview;
         seen.asked = posted;
         seen.opened = edited(record.posts)[0];
         seen.ids = record.posts.filter((post) => post.path === "/artifacts/ids").map((post) => post.body);
-        const page = { channel: edited(record.posts)[0]!.channel, win: () => frame()!.contentWindow as unknown as Win };
-        await toldUntil(page.win, { kind: "ready", count: 1, nrArtifact: page.channel }, () => host.querySelector("[data-edit-ready]")?.getAttribute("data-edit-ready") === "1", "ready");
-        await toldUntil(page.win, { kind: "edit", id: "t1", before: ["Second screen"], after: ["Second, edited"], computed: null, nrArtifact: page.channel }, () => host.querySelector("[data-save]") !== null, "a change");
         (host.querySelector("[data-save]") as HTMLElement).click();
         await eventually(() => record.posts.some((post) => post.path === "/artifacts/edit"), 2_000, "the save");
         // Saved: back in Preview, on the page Edit was on.
@@ -593,6 +649,27 @@ describe("Preview and Edit are two loads of the frame", () => {
     expect(seen.preview).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
     expect(seen.back).toMatch(/^\/artifact\/[0-9a-f]{64}\/second\.html$/);
     expect(seen.back).not.toBe(seen.preview);
+  });
+
+  test("back from Edit on another page, Preview waits for that page's address: the page it was loaded from is not loaded again meanwhile", async () => {
+    answer(AT_REST);
+    const record = recordPosts(ANSWERS);
+    const seen = { meanwhile: "" as string | null, waits: false };
+    try {
+      await renderPage("/artifacts/nouva/artifacts/pempek/index.html", async (host) => {
+        await changedOnSecond(host, record);
+        // The address of the page Edit was on is asked for, and does not come yet.
+        answer({ ...AT_REST, "/artifacts/view": { status: 200, body: null, hold: true } });
+        (host.querySelector("[data-save]") as HTMLElement).click();
+        await eventually(() => viewsAsked(record.posts).length === 2 && frame()?.getAttribute("data-artifact-frame") !== "edit", 3_000, "Edit left, the page's address asked for");
+        seen.meanwhile = frame()?.getAttribute("src") ?? null;
+        seen.waits = host.querySelector("[data-frame-room] .loading") !== null;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(viewsAsked(record.posts).map((view) => view.path)).toEqual(["artifacts/pempek/index.html", "artifacts/pempek/second.html"]);
+    expect(seen).toEqual({ meanwhile: null, waits: true });
   });
 
   test("with no answer from Preview in time, Edit opens the page without `shown`, on the page last told", async () => {

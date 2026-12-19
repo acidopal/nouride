@@ -27,8 +27,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
-    lines: 503,
-    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the tiers' two efforts, now), and splitting it would hide the list it is",
+    lines: 508,
+    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
     lines: 448,
@@ -47,8 +47,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the job table, whose a job is, the daemon turning one off with why, where `next_run_at` moves and a lasting job's end is written, a job checked and not written (+3); rules are `validate.ts`",
   },
   "apps/engine/src/modules/cron/scheduler.ts": {
-    lines: 409,
-    why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted, its notice waited for), a step run's hands. Step runs are `step-runs.ts`, a job's end `ending.ts`, quiet `quiet.ts`",
+    lines: 412,
+    why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted; +3: a run told its words are kept), a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
     lines: 472,
@@ -80,8 +80,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 517,
-    why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on, marks, a running call's line",
+    lines: 518,
+    why: "the turn record, its question, causes, files (+1: a sent file's artifact page), the clause leaving a delegate's turns out of a chat, queries, asks and answers handed on, marks, a running call's line",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 636,

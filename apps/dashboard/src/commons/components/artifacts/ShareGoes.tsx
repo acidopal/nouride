@@ -1,6 +1,7 @@
 /**
  * What a guest link of an artifact carries, in the Share panel (`SharePanel`): a copy of the page as it is now, which
- * still runs and fetches nothing outside its own files; its data files, each with its size, readable by whoever has the
+ * still runs and fetches nothing outside its own files where it is a page of HTML (`runs`: said of a PDF or a picture,
+ * it described a page that was not there); its data files, each with its size, readable by whoever has the
  * link; and the files that stay behind, each with why. The files and sizes are the daemon's answer; the one line for
  * the files that are not data adds their sizes as the daemon gave them. A reason more than three files share is said
  * once, its first two files named and the rest counted: a check's twelve pictures were twelve lines of one sentence.
@@ -29,15 +30,15 @@ function restWords(count: number, after: boolean): string {
   return others === 0 ? page : `${page} and ${others} other ${others === 1 ? "file" : "files"}`;
 }
 
-export function ShareGoes({ goes }: { goes: ArtifactShares["goes"] }) {
+export function ShareGoes({ goes, runs }: { goes: ArtifactShares["goes"]; runs: boolean }) {
   const data = goes.files.filter((file) => file.path.startsWith("data/"));
   const rest = goes.files.filter((file) => !file.path.startsWith("data/"));
   const name = (path: string) => <span className="font-mono text-[12px] break-all">{path}</span>;
   return (
     <section data-share-part="goes" className="flex flex-col gap-2.5">
       <h3 className="text-sm font-semibold">What goes</h3>
-      <p className="text-[13px] leading-snug text-base-content/80">
-        A copy of this page as it is now. What you change after this is not in it. It still runs, and it fetches nothing from outside its own files.
+      <p className="text-[13px] leading-snug text-base-content/80" data-share-copy="">
+        A copy of this page as it is now. What you change after this is not in it.{runs ? " It still runs, and it fetches nothing from outside its own files." : ""}
       </p>
       <p className="text-[13px] text-base-content/65" data-share-total="">
         {goes.files.length} {goes.files.length === 1 ? "file" : "files"}, {formatBytes(goes.bytes)} in all.

@@ -45,6 +45,14 @@ export function privateWorkspace(workspaceDir: string, agentId: string): string 
   return join(workspaceDir, "private", agentId);
 }
 
+/**
+ * Where an agent's commands start: a coding CLI's in its own folder, which its CLI runs from, any other's in the shared
+ * one. Asked before a first command, so a folder an agent was closed out of on purpose is not taken for one it fails in.
+ */
+export function commandsStartIn(workspaceDir: string, agent: { id: string; external: boolean }): string {
+  return agent.external ? privateWorkspace(workspaceDir, agent.id) : sharedWorkspace(workspaceDir);
+}
+
 /** The disposable corner of an agent's private directory. */
 export function scratchpadFor(privateDir: string): string {
   return join(privateDir, SCRATCHPAD_DIRNAME);

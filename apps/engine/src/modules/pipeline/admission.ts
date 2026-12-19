@@ -13,6 +13,7 @@
 import { createLogger, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
+import { rateLimiter, type RateLimiter } from "@nouride/rate-limit";
 import { pairMessage } from "@/modules/access/access.store.ts";
 import { pairAlert, pairButtons } from "@/modules/access/pair-asks.ts";
 import { senderIsAdmin } from "@/modules/people/match.ts";
@@ -35,12 +36,12 @@ const log = createLogger("pipeline.admission");
 const OWN_COPY_FIRST_MS = 750;
 
 export class Admission {
-  /** Sender → recent message timestamps, for the per-sender rate limit (§10.1 SPEC). */
-  private readonly recentBySender = new Map<string, number[]>();
-  /** Sender → when they were last told to slow down: once a minute, not once a message (`tellsSlowDown`). */
-  private readonly toldSlowDown = new Map<string, number>();
-  /** Chat → when it was last told a message of theirs was dropped. See `noticeDropped`. */
-  private readonly lastDropNotice = new Map<string, number>();
+  /** The per-sender rate limit (§10.1 SPEC), made at its first use from `[security.rate_limit]`. */
+  private bySender?: RateLimiter<"sender">;
+  /** A sender over that limit is told so once a minute, not once a message (`tellsSlowDown`). */
+  private readonly toldSlowDown = rateLimiter([{ by: "sender", limit: 1, window: "1m" }]);
+  /** A chat is told a message of theirs was dropped once per `DROP_NOTICE_THROTTLE_MS`. See `noticeDropped`. */
+  private readonly dropNotices = rateLimiter([{ by: "chat", limit: 1, window: DROP_NOTICE_THROTTLE_MS }], { maxKeys: DROP_NOTICE_CAP });
   /**
    * Consecutive job wake-ups per conversation, with no person having spoken.
    *
@@ -76,11 +77,6 @@ export class Admission {
     /** Which agent wrote the message this one replies to, if one of ours did — the outbound record. */
     private readonly repliedTo: (envelope: MessageEnvelope) => string | undefined = () => undefined,
   ) {}
-
-  /** Rate-limit table size. Exposed so a test can catch the map growing without bound. */
-  rateLimitEntries(): number {
-    return this.recentBySender.size;
-  }
 
   /** Wake-chain table size, exposed for the same reason. */
   wakeChainEntries(): number {
@@ -263,29 +259,10 @@ export class Admission {
     // sender writing: all are `nouride:system` on one connection, so a few at once shared one budget, and one refused
     // here never reached what it was for — a mission stayed `running` for good, a job's report was lost.
     if (isSystemEvent(envelope) || this.operatorWrites(envelope)) return true;
-    const { rateLimit } = this.deps.config.security;
-    const now = Date.now();
-    const key = `${envelope.gatewayId}:${envelope.senderId}`;
-    const recent = (this.recentBySender.get(key) ?? []).filter((at) => now - at < 60_000);
-
-    if (recent.length >= rateLimit.messagesPerMinute) {
-      this.recentBySender.set(key, recent);
-      log.info("sender rate limited", { sender: envelope.senderId, in_last_minute: recent.length });
-      return false;
-    }
-
-    recent.push(now);
-    this.recentBySender.set(key, recent);
-
-    // Drop rows that have aged out entirely, so the map does not keep an entry for every
-    // person who has ever spoken to the daemon.
-    for (const [otherKey, timestamps] of this.recentBySender) {
-      if (otherKey !== key && timestamps.every((at) => now - at >= 60_000)) {
-        this.recentBySender.delete(otherKey);
-      }
-    }
-
-    return true;
+    this.bySender ??= rateLimiter([{ by: "sender", limit: this.deps.config.security.rateLimit.messagesPerMinute, window: "1m" }]);
+    const verdict = this.bySender.check({ sender: `${envelope.gatewayId}:${envelope.senderId}` });
+    if (!verdict.ok) log.info("sender rate limited", { sender: envelope.senderId, retry_after_ms: verdict.retryAfterMs });
+    return verdict.ok;
   }
 
   /**
@@ -305,12 +282,7 @@ export class Admission {
    * a WhatsApp number that answers many it does not know may be closed for it.
    */
   tellsSlowDown(envelope: MessageEnvelope): boolean {
-    const now = Date.now();
-    for (const [key, at] of this.toldSlowDown) if (now - at >= 60_000) this.toldSlowDown.delete(key);
-    const key = `${envelope.gatewayId}:${envelope.senderId}`;
-    if (this.toldSlowDown.has(key)) return false;
-    this.toldSlowDown.set(key, now);
-    return true;
+    return this.toldSlowDown.check({ sender: `${envelope.gatewayId}:${envelope.senderId}` }).ok;
   }
 
   /** Whether a copy of this message was already claimed for this agent: asked without claiming it. */
@@ -469,16 +441,7 @@ export class Admission {
     const text = droppedNotice(reason);
     if (!text) return null;
 
-    const key = `${envelope.gatewayId}:${envelope.chatId}`;
-    const now = Date.now();
-    const last = this.lastDropNotice.get(key) ?? 0;
-    if (now - last < DROP_NOTICE_THROTTLE_MS) return null;
-
-    // Bounded the same way the read-path set is: one entry per chat that has ever overflowed is small,
-    // but "small" over months of uptime is still a leak with no upper bound.
-    if (this.lastDropNotice.size >= DROP_NOTICE_CAP) this.lastDropNotice.clear();
-    this.lastDropNotice.set(key, now);
-    return text;
+    return this.dropNotices.check({ chat: `${envelope.gatewayId}:${envelope.chatId}` }).ok ? text : null;
   }
 }
 

@@ -91,7 +91,8 @@ describe("the Models page's asks", () => {
   });
 
   test("about coding CLIs writes a general question in the chat over the page, for the person to send: nothing is sent", async () => {
-    answer(CLIS);
+    // Its conversation still on its way: the chat over the page knows whose it opened, and its box says so meanwhile.
+    answer({ ...CLIS, "/sessions/ses_1/turns": { status: 200, body: null, hold: true } });
     const posted = recordPosts();
     try {
       await renderPage("/models?tab=clis", async (host, app) => {

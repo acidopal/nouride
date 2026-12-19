@@ -214,7 +214,7 @@ describe("how much a link may hold", () => {
 
   test("a file that grew after it was weighed is not read past that weight: nothing is written of it, and nothing is shared", async () => {
     const it = setup();
-    const place = { ok: true as const, agent: "nova", under: realpathSync(join(root, "workspace/private/nova")), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html" };
+    const place = { ok: true as const, agent: "nova", under: realpathSync(join(root, "workspace/private/nova")), path: "artifacts/shop/index.html", folder: "artifacts/shop", name: "index.html", kind: "html" as const };
     // The files are weighed, and the first of them read, before this call gives its promise back: the last one grows
     // while the others are copied.
     const making = it.shares.create({ place, title: "Shop", days: 7, by: "gading", known: () => ({}) });
@@ -275,6 +275,7 @@ describe("a guest opens a link", () => {
         "img-src 'self' data:",
         "font-src 'self'",
         "connect-src 'none'",
+        `media-src http://box.example.com${visit} https://box.example.com${visit}`,
         `frame-src http://box.example.com${visit} https://box.example.com${visit}`,
         "frame-ancestors 'none'",
         "base-uri 'none'",
@@ -296,7 +297,7 @@ describe("a guest opens a link", () => {
   });
 
   test("a title an agent wrote is never markup there, and is cut to a length", () => {
-    const html = shellPage({ nonce: "0".repeat(32), title: `</title><script>alert(1)</script><img src=x onerror=alert(2)>"'&${"x".repeat(500)}`, expiresAt: clock, frame: `${GUEST_PATH}/x/y/"><script>alert(3)</script>` });
+    const html = shellPage({ nonce: "0".repeat(32), title: `</title><script>alert(1)</script><img src=x onerror=alert(2)>"'&${"x".repeat(500)}`, expiresAt: clock, frame: `${GUEST_PATH}/x/y/"><script>alert(3)</script>`, kind: "html", name: "index.html" });
     expect(html).not.toContain("<script>");
     expect(html).not.toContain("<img");
     expect(html.match(/<iframe/g)).toHaveLength(1);
