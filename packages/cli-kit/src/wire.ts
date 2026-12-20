@@ -299,14 +299,14 @@ export interface GrantsResponse {
 
 /** `GET /agents/:id/mcp/:name/tools` (0.7.21): a server's tools for one agent, and whether it has each. */
 export interface McpToolsResponse {
-  tools: { name: string; description: string; bytes?: number; on: boolean }[];
+  tools: { name: string; description: string; bytes?: number; whole: boolean; on: boolean }[];
   /** No `tools` list: the agent has every one. */
   all: boolean;
   /** Names its list gives that the server does not offer. */
   unknown?: string[];
 }
 
-/** `GET /mcp` — which servers connected, how many tools each offered, and what their schemas cost every request. */
+/** `GET /mcp` — which servers connected, how many tools each offered, their size, and the part sent whole with every request. */
 export interface McpResponse {
   /** `schemaBytes` is absent from a daemon before 0.7.9, `needsLogin` from one before 0.7.19. */
   servers: {
@@ -315,10 +315,13 @@ export interface McpResponse {
     connected: boolean;
     tools: number;
     schemaBytes?: number;
+    /** The tools marked `core`, sent whole with every request, and their size. Absent: none, all are behind `use_tool`. */
+    wholeTools?: number;
+    wholeBytes?: number;
     needsLogin?: boolean;
     /** Why its last start failed, while it is not connected and a login would not fix it. */
     error?: string;
-    /** Set when the agent chose the server's tools (0.7.21): every tool it offers, and what the ones left out cost. */
+    /** Set when the agent chose the server's tools (0.7.21): every tool it offers, and the size of the ones left out. */
     toolsTotal?: number;
     withheldBytes?: number;
     /** Names the agent's `tools` list gives that the server does not offer. */

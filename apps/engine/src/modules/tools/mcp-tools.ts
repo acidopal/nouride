@@ -304,7 +304,7 @@ function describe(server: string, remote: McpTool): string {
   ].join("\n");
 }
 
-/** What a server's tools add to every request an agent makes: their definitions, as JSON, in bytes. */
+/** The size of a server's tool definitions, as JSON, in bytes. Only the ones sent whole (`wholeOf`) ride on every request. */
 export function schemaBytesOf(tools: Iterable<Tool>): number {
   const encoder = new TextEncoder();
   let bytes = 0;
@@ -317,13 +317,32 @@ export function* offered(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
   for (const tool of tools.values()) if (!tool.withheld) yield tool;
 }
 
+/** The tools an agent is sent whole, not behind `use_tool`: the library marked their server `core`, or named them in `core_tools`. */
+export function* wholeOf(tools: ReadonlyMap<string, Tool>): Generator<Tool> {
+  for (const tool of offered(tools)) if (tool.definition.origin?.core) yield tool;
+}
+
+/** What of a server's offered tools is sent whole, as the manager's state says it: nothing when all stand behind `use_tool`. */
+export function wholeStatus(tools: ReadonlyMap<string, Tool>): { wholeTools?: number; wholeBytes?: number } {
+  const whole = [...wholeOf(tools)];
+  return whole.length === 0 ? {} : { wholeTools: whole.length, wholeBytes: schemaBytesOf(whole) };
+}
+
+/** A server whose agent chose its tools, as the manager's state says it: how many there are, the size of the rest, and what is not there. */
+export function chosenStatus(tools: ReadonlyMap<string, Tool>, chosen: readonly string[], listed: readonly McpTool[]): { toolsTotal: number; withheldBytes: number; unknownTools?: string[] } {
+  const unknown = unknownChosenTools(chosen, listed);
+  return { toolsTotal: tools.size, withheldBytes: schemaBytesOf([...tools.values()].filter((tool) => tool.withheld)), ...(unknown.length > 0 ? { unknownTools: unknown } : {}) };
+}
+
 /** One of a server's tools as the page and the command that choose them show it. */
 export interface McpToolRow {
   /** The server's own name for it — what an agent's `tools` list names. */
   name: string;
   description: string;
-  /** What it adds to every request while the agent has it, measured as `schemaBytes` is. Absent: a name no provider takes. */
+  /** The size of its definition, measured as `schemaBytes` is. Absent: a name no provider takes. */
   bytes?: number;
+  /** Sent whole with every request while the agent has it (`core`), not behind `use_tool`. */
+  whole: boolean;
   /** Whether the agent has it. */
   on: boolean;
 }
@@ -334,6 +353,6 @@ export function toolRows(listed: readonly McpTool[], built: ReadonlyMap<string, 
     const tool = built.get(qualifiedName(server, remote.name));
     // First line only: a server's description is often a page, and the list is for choosing.
     const description = remote.description?.trim().split("\n")[0]?.slice(0, 200) ?? "";
-    return { name: remote.name, description, ...(tool ? { bytes: schemaBytesOf([tool]) } : {}), on: Boolean(tool && !tool.withheld) };
+    return { name: remote.name, description, ...(tool ? { bytes: schemaBytesOf([tool]) } : {}), whole: tool?.definition.origin?.core === true, on: Boolean(tool && !tool.withheld) };
   });
 }

@@ -1258,9 +1258,10 @@ prompt, never taken on the command line. The tokens go to the secret store and r
 stops taking is said once through `[alerts]` and the server is listed as needing one again. Admin only, and an agent
 running `login` or `logout` through its `nouride` tool or `exec` is asked about it every time.
 
-The list says what each server's tools add to every request that agent makes — their definitions, in bytes, which
-the built-ins' budget never covered (since 0.7.10). Past 16KB a server is said at warn when it connects and by
-`nouride doctor`. A server's name is its tools' prefix (`<name>__<tool>`), so a second server of one name, or a name
+The list says, for each agent, how many of a server's tools are sent whole and what their definitions add to every
+request that agent makes, in bytes, and how many stand behind `use_tool` (the tools of a server are behind it unless
+`agents/mcp.toml` marks the server `core = true` or names tools in `core_tools`). Past 16KB of tools sent whole, a server
+is said at warn when it connects and by `nouride doctor`, which names `core` and `core_tools` as the way out. A server's name is its tools' prefix (`<name>__<tool>`), so a second server of one name, or a name
 that holds `__` or ends in `_`, is refused when the library loads, naming the entries.
 
 ### `nouride mcp-server`

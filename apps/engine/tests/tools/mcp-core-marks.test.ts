@@ -11,7 +11,7 @@ import { removePath } from "@nouride/runtime";
 import { addLogSink, type LogEntry } from "@nouride/shared";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
 import { McpManager } from "@/modules/tools/mcp.ts";
-import { buildMcpTools, type McpToolCaller } from "@/modules/tools/mcp-tools.ts";
+import { buildMcpTools, schemaBytesOf, type McpToolCaller } from "@/modules/tools/mcp-tools.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { fakeAgent, tempDir } from "../helpers.ts";
 
@@ -87,6 +87,31 @@ describe("a connected server of the library", () => {
       expect(lines.find((entry) => entry.message.includes("core_tools"))?.data).toMatchObject({ server: "notion", unknown: ["renamed"] });
     } finally {
       await manager.close();
+    }
+  });
+
+  test("its state says how many tools are sent whole and their size, and nothing when all stand behind use_tool", async () => {
+    const behind = await connect({});
+    try {
+      const [status] = behind.status();
+      expect(status).toMatchObject({ tools: 3 });
+      expect(status?.schemaBytes).toBeGreaterThan(0);
+      expect(status).not.toHaveProperty("wholeTools");
+      expect(status).not.toHaveProperty("wholeBytes");
+      expect(behind.toolList("nox", "notion")?.map((row) => row.whole)).toEqual([false, false, false]);
+    } finally {
+      await behind.close();
+    }
+    const marked = await connect({ coreTools: ["fetch"] });
+    try {
+      const [status] = marked.status();
+      const fetch = [...marked.toolsFor("nox").values()].filter((tool) => tool.definition.origin?.tool === "fetch");
+      expect(status?.wholeTools).toBe(1);
+      expect(status?.wholeBytes).toBe(schemaBytesOf(fetch));
+      expect(status!.wholeBytes!).toBeLessThan(status!.schemaBytes);
+      expect(marked.toolList("nox", "notion")?.map((row) => row.whole)).toEqual([false, true, false]);
+    } finally {
+      await marked.close();
     }
   });
 

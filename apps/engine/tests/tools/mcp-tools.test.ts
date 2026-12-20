@@ -500,7 +500,7 @@ describe("connecting at boot", () => {
       return {
         client: { connected: true, onPeerLost: () => {}, close: async () => void seen.closed.push(config.name) },
         config,
-        tools: new Map([[`${config.name}__ping`, {}]]),
+        tools: new Map([[`${config.name}__ping`, { definition: { name: `${config.name}__ping`, description: "", parameters: {} } }]]),
         approvalRequired,
         attempt: 0,
       };

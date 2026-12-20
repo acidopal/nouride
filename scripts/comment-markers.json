@@ -726,7 +726,7 @@
   "apps/engine/src/modules/web/control/routes/mcp-catalog.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/mcp-oauth.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/mcp-server.ts": { "version": 1 },
-  "apps/engine/src/modules/web/control/routes/mcp.ts": { "version": 4 },
+  "apps/engine/src/modules/web/control/routes/mcp.ts": { "version": 3 },
   "apps/engine/src/modules/web/control/routes/memory-documents.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/memory-tags.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/routes/mission-settings.ts": { "version": 2 },

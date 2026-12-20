@@ -328,7 +328,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    Switch it on or off for one agent, or give that agent its own credential
                                    (--library-credential goes back to the library's). The agent is reloaded at once.
   nouride mcp tools <name> --agent <id> [--only <tool,…> | --all]
-                                   The server's tools for one agent, each with what it adds to every request;
+                                   The server's tools for one agent, each with its size and whether it is sent whole;
                                    --only gives the agent just those (the rest are not sent, nor callable),
                                    --all gives it every one again
   nouride mcp header add <server> <name>=<value|secret:<secret>> [--agent <id>]

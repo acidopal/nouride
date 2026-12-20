@@ -263,6 +263,7 @@ transport = "streamable-http"
 url = "https://mcp.example.com/mcp"
 auth_secret = "example-mcp-token"      # NAMA sebuah secret, bukan nilainya
 headers = { "X-Client" = "nouride" }
+core_tools = ["search"]                # dikirim utuh di tiap request; sisanya di balik use_tool (atau `core = true` untuk semua)
 header_secrets = { "x-app-key" = "example-app-key" }   # header = NAMA sebuah secret
 
 [servers.identity]                     # mati kecuali ditulis: untuk siapa tiap panggilan
@@ -288,10 +289,19 @@ orang lain. `per_agent = true` pada sebuah server berarti tidak ada yang dibagi:
 dan pesannya menyuruh menambahkan server itu ke library (`nouride mcp add` atau halaman Connectors), menyalakannya
 untuk agent itu, lalu menghapus blok tersebut.
 
-**Memilih tool-nya.** Semua tool yang ditawarkan sebuah server ikut di setiap request yang dibuat agent: 65 tool milik
-Notion itu sekitar 250 KB definisi, terkirim tiap kali. Supaya agent hanya dapat tool yang dipakainya, buka **Tools** di
-baris server itu pada tab Connectors milik agent, centang yang dibutuhkan (tiap tool menunjukkan berapa yang
-ditambahkannya ke satu request) lalu **Save**, atau dari shell:
+**Apa yang dibawa sebuah request.** Tool sebuah server gak dikirim satu per satu. Agent dikirimi satu baris per server di
+dalam entri `use_tool`-nya ("notion: 65 tools, found by words"); ia memanggil `use_tool` dengan kata-kata, dijawab dengan
+tool yang cocok (paling banyak lima), lalu membuka satu lewat namanya untuk membaca skemanya seperti yang ditulis server.
+Jadi 65 tool Notion, sekitar 250 KB definisi, gak ikut terkirim di tiap request. Yang ikut adalah yang ditandai library:
+`core = true` pada sebuah server mengirim semua tool-nya utuh, dan `core_tools = ["notion-search"]` mengirim hanya yang
+disebut, dengan nama dari server itu sendiri. Tool yang dikirim utuh ada di setiap request agent, jadi tandai hanya yang
+dipakai hampir di setiap langkah. Keduanya sekaligus ditolak saat library dimuat. Di window kecil (profil compact) semua
+tool MCP ada di balik `use_tool`, ditandai atau tidak. `nouride mcp` dan tab Connectors agent menyebut, untuk tiap
+server, berapa tool yang dikirim utuh beserta yang ditambahkannya ke tiap request, dan berapa yang ada di balik
+`use_tool`.
+
+**Memilih tool-nya.** Supaya agent hanya dapat tool yang dipakainya, buka **Tools** di baris server itu pada tab
+Connectors milik agent, centang yang dibutuhkan (tiap tool menunjukkan ukuran definisinya) lalu **Save**, atau dari shell:
 
 ```bash
 nouride mcp tools notion --agent nox                                   # tool-nya, ukuran masing-masing, mana yang dipunya nox
@@ -401,8 +411,9 @@ dan tool-nya.
 Nama server adalah awalan nama tool-nya, jadi tiap server butuh nama sendiri, dan nama
 itu gak boleh memuat `__` atau diakhiri `_`: keduanya bisa memberi tool dua server satu nama yang sama.
 Library-nya ditolak saat dimuat, dengan menyebut entri-entrinya, alih-alih menawarkan server mana pun
-yang terhubung terakhir. Berapa biaya tool sebuah server di setiap permintaan agent ditampilkan
-`nouride mcp` dan tab Connectors agent itu; lewat dari 16KB ia disebut di level warn dan oleh `nouride doctor`.
+yang terhubung terakhir. Berapa yang ditambahkan tool sebuah server yang dikirim utuh ke setiap permintaan agent ditampilkan
+`nouride mcp` dan tab Connectors agent itu; lewat dari 16KB ia disebut di level warn dan oleh `nouride doctor`, yang
+menyebut `core` dan `core_tools` sebagai jalan keluarnya.
 
 Tool MCP berjalan **tanpa bertanya**, persis seperti tool bawaan yang gak didaftarkan siapa pun.
 Untuk menahannya, sebutkan di `approval_required` dengan nama lengkapnya.

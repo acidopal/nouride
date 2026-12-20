@@ -1,5 +1,6 @@
 /**
- * Past this, one server's tool schemas are said at warn when it connects, and by `nouride doctor`.
+ * Past this, the tools of one server that are sent whole (marked `core` in the library) are said at warn when it
+ * connects, and by `nouride doctor`. The rest stand behind `use_tool` and cost no request their schemas.
  *
  * Half of what every built-in tool together comes to — `tool-schema-budget.test.ts` holds them under 33,900
  * characters — so a server past it costs the agent holding it more of the window than most of its built-ins, on every

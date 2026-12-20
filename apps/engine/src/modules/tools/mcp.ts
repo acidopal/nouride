@@ -35,7 +35,7 @@ import { contained, createLogger, MCP_SCHEMA_WARN_BYTES, type LoadedAgent, type 
 import { McpAuthRequiredError, McpClient, McpError, type McpAuth, type McpTool, type McpTransportFactory } from "@nouride/mcp";
 import type { ReadImages } from "./builtins/read-image.ts";
 import { audited } from "./audited.ts";
-import { buildMcpTools, offered, schemaBytesOf, toolRows, unknownChosenTools, type McpToolCaller, type McpToolRow } from "./mcp-tools.ts";
+import { buildMcpTools, chosenStatus, offered, schemaBytesOf, toolRows, unknownChosenTools, wholeOf, wholeStatus, type McpToolCaller, type McpToolRow } from "./mcp-tools.ts";
 import { transportFor, withAgentSocket } from "./mcp-transport.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 
@@ -104,7 +104,11 @@ export interface McpServerStatus {
   server: string;
   connected: boolean;
   tools: number;
+  /** The size of the definitions of every tool it offers this agent. Only the ones sent whole ride on its requests. */
   schemaBytes: number;
+  /** How many of those the library marks `core`, so they are sent whole and not behind `use_tool`, and their size. Absent: none. */
+  wholeTools?: number;
+  wholeBytes?: number;
   /** It waits for a person to log in — `nouride mcp login`, or Connect on the MCP page. */
   needsLogin?: boolean;
   /**
@@ -415,7 +419,7 @@ export class McpManager {
     }
     const schemaBytes = schemaBytesOf(offered(after));
     log.info("mcp server's tools changed: the next turn has the new list", { ...where, added, removed, changed, tools: after.size, schema_bytes: schemaBytes });
-    this.warnIfLarge(agentId, slot.config.name, [...offered(after)].length, schemaBytes);
+    this.warnIfLarge(agentId, slot.config.name, after);
   }
 
   /** The tools this agent's servers offer, already named and gated. */
@@ -428,7 +432,7 @@ export class McpManager {
   }
 
   /**
-   * What `/status` and the dashboard report — with what each server's tools cost every request, and which wait
+   * What `/status` and the dashboard report — with what each server's tools weigh and which of them every request carries, and which wait
    * for a person to log in: seated ones whose login stopped working, and ones that never connected for want of one.
    */
   status(): McpServerStatus[] {
@@ -440,7 +444,8 @@ export class McpManager {
         connected: connection.client.connected,
         tools: [...offered(connection.tools)].length,
         schemaBytes: schemaBytesOf(offered(connection.tools)),
-        ...(connection.config.tools ? chosenStatus(connection) : {}),
+        ...wholeStatus(connection.tools),
+        ...(connection.config.tools ? chosenStatus(connection.tools, connection.config.tools, connection.listed) : {}),
         ...(waiting.delete(`${agentId}\u0000${connection.config.name}`) ? { needsLogin: true } : {}),
       })),
     );
@@ -536,7 +541,7 @@ export class McpManager {
         tools: [...tools].filter(([, tool]) => !tool.withheld).map(([name]) => name),
         schema_bytes: schemaBytes,
       });
-      this.warnIfLarge(agentId, config.name, [...offered(tools)].length, schemaBytes);
+      this.warnIfLarge(agentId, config.name, tools);
       const connection: Connection = { client, config, tools, listed: discovered, approvalRequired, attempt: 0 };
       // With nothing awaited since the listing above, so no change the server announces after it can be missed.
       client.onToolsChanged((listed) => this.retool(agentId, client, connection, listed));
@@ -565,14 +570,16 @@ export class McpManager {
     }
   }
 
-  private warnIfLarge(agentId: string, server: string, toolCount: number, schemaBytes: number): void {
-    if (schemaBytes <= MCP_SCHEMA_WARN_BYTES) return;
-    log.warn("an MCP server's tool schemas are large, and every request this agent makes carries them", {
+  private warnIfLarge(agentId: string, server: string, tools: ReadonlyMap<string, Tool>): void {
+    const whole = [...wholeOf(tools)];
+    const wholeBytes = schemaBytesOf(whole);
+    if (wholeBytes <= MCP_SCHEMA_WARN_BYTES) return;
+    log.warn("an MCP server's tool schemas are large, and every request this agent makes carries the ones sent whole", {
       agent_id: agentId,
       server,
-      tool_count: toolCount,
-      schema_bytes: schemaBytes,
-      hint: `Give this agent only the tools it needs: nouride mcp tools ${server} --agent ${agentId} --only <tool,…> (or the agent's MCP tab in the dashboard), or give the server only to the agent that does.`,
+      tool_count: whole.length,
+      schema_bytes: wholeBytes,
+      hint: `Take core off ${server} in agents/mcp.toml, or name fewer core_tools, so they stand behind use_tool; or give this agent only the tools it needs: nouride mcp tools ${server} --agent ${agentId} --only <tool,…> (or the agent's MCP tab in the dashboard), or give the server only to the agent that does.`,
     });
   }
 
@@ -621,11 +628,4 @@ export class McpManager {
     const audit = this.options.audit;
     return audit ? new Map([...built].map(([name, tool]) => [name, audited(name, tool, audit)])) : built;
   }
-}
-
-/** A server whose agent chose its tools, as `status()` adds it: how many there are, what the rest cost, and what is not there. */
-function chosenStatus(connection: Connection): Pick<McpServerStatus, "toolsTotal" | "withheldBytes" | "unknownTools"> {
-  const held = [...connection.tools.values()].filter((tool) => tool.withheld);
-  const unknown = unknownChosenTools(connection.config.tools, connection.listed);
-  return { toolsTotal: connection.tools.size, withheldBytes: schemaBytesOf(held), ...(unknown.length > 0 ? { unknownTools: unknown } : {}) };
 }

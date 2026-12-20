@@ -207,10 +207,13 @@ async function list(client: Client): Promise<void> {
     for (const agent of on) {
       const state = live.find((entry) => entry.agentId === agent.id && entry.server === server.name);
       const mark = state?.needsLogin ? `${YELLOW}◐${RESET}` : state?.connected ? `${GREEN}●${RESET}` : `${RED}○${RESET}`;
-      const schema = state?.schemaBytes === undefined ? "" : ` · ${formatBytes(state.schemaBytes)} of schema per request`;
-      const large = (state?.schemaBytes ?? 0) > MCP_SCHEMA_WARN_BYTES ? ` ${YELLOW}(large, see nouride doctor)${RESET}` : "";
+      const whole = state?.wholeTools ?? 0;
+      const behind = (state?.tools ?? 0) - whole;
+      const sent = whole > 0 ? ` · ${whole} sent whole, ${formatBytes(state?.wholeBytes ?? 0)} per request` : "";
+      const stood = behind > 0 ? ` · ${behind} behind \`use_tool\`` : "";
+      const large = (state?.wholeBytes ?? 0) > MCP_SCHEMA_WARN_BYTES ? ` ${YELLOW}(large, see nouride doctor)${RESET}` : "";
       const count = state?.toolsTotal === undefined ? `${state?.tools ?? 0} tool(s)` : `${state.tools} of ${state.toolsTotal} tools`;
-      say(`  ${mark} ${agent.id} ${DIM}· ${count}${schema}${agent.own ? " · its own credential" : ""}${RESET}${large}`);
+      say(`  ${mark} ${agent.id} ${DIM}· ${count}${sent}${stood}${agent.own ? " · its own credential" : ""}${RESET}${large}`);
       // Why it is not up, where a login would not fix it: the server's own answer, or the secret or key it lacks.
       if (state?.error && !state.connected) say(`    ${RED}${state.error}${RESET}`);
     }
@@ -220,7 +223,7 @@ async function list(client: Client): Promise<void> {
 }
 
 /**
- * `nouride mcp tools <name> --agent <id>` — the server's tools for that agent, with what each adds to every request;
+ * `nouride mcp tools <name> --agent <id>` — the server's tools for that agent, with the size of each and which are sent whole;
  * `--only a,b` gives it just those, `--all` every one again. The names are the server's own, as listed here.
  */
 async function tools(client: Client, name: string, agent: string, choice: { only: string | undefined; all: boolean }): Promise<void> {
@@ -246,9 +249,17 @@ async function tools(client: Client, name: string, agent: string, choice: { only
     say(`${mark} ${tool.name.padEnd(width)} ${DIM}${size.padStart(8)}  ${tool.description.slice(0, 100)}${RESET}`);
   }
   const on = answer.tools.filter((tool) => tool.on);
-  const sent = on.reduce((sum, tool) => sum + (tool.bytes ?? 0), 0);
-  const held = answer.tools.filter((tool) => !tool.on).reduce((sum, tool) => sum + (tool.bytes ?? 0), 0);
-  say(`${DIM}${answer.all ? "all" : `${on.length} of ${answer.tools.length}`} tools · ${formatBytes(sent)} of schema per request${held > 0 ? ` · ${formatBytes(held)} left out` : ""}${RESET}`);
+  const bytesOf = (rows: typeof on) => rows.reduce((sum, tool) => sum + (tool.bytes ?? 0), 0);
+  const whole = on.filter((tool) => tool.whole);
+  const behind = on.filter((tool) => !tool.whole);
+  const held = bytesOf(answer.tools.filter((tool) => !tool.on));
+  const parts = [
+    `${answer.all ? "all" : `${on.length} of ${answer.tools.length}`} tools`,
+    ...(whole.length > 0 ? [`${whole.length} sent whole, ${formatBytes(bytesOf(whole))} per request`] : []),
+    ...(behind.length > 0 ? [`${behind.length} behind \`use_tool\`, ${formatBytes(bytesOf(behind))} of schema`] : []),
+    ...(held > 0 ? [`${formatBytes(held)} left out`] : []),
+  ];
+  say(`${DIM}${parts.join(" · ")}${RESET}`);
   if (answer.unknown?.length) say(`${YELLOW}its tools list names ${answer.unknown.join(", ")}, which ${name} does not offer${RESET}`);
   say(`${DIM}choose: nouride mcp tools ${name} --agent ${agent} --only <tool,…>   all again: --all${RESET}`);
 }
