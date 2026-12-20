@@ -10,6 +10,7 @@ import { missingFor, missingToolsFor } from "@nouride/persona";
 import { cutAtWord } from "@nouride/shared";
 import type { PromptContext } from "./types.ts";
 import { installedLine } from "./harness-toolchain.ts";
+import { foldDefinitions } from "@/modules/tools/fold.ts";
 import { bySection } from "./recall.ts";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 
@@ -122,7 +123,9 @@ export function renderRuntime(ctx: PromptContext): string {
   }
 
   if (ctx.tools.length > 0) {
-    lines.push(`Tools available: ${ctx.tools.map((t) => t.name).join(", ")}`);
+    // The names the model is sent: a tool behind `use_tool` or `skill` named here on its own was called by that name,
+    // with no arguments, and refused as no tool.
+    lines.push(`Tools available: ${foldDefinitions(ctx.tools, ctx.harness?.compact === true).map((t) => t.name).join(", ")}`);
   } else {
     lines.push("Tools available: none. Say so rather than describing what you would run.");
   }
