@@ -260,7 +260,9 @@ const PER_TOOL = 5_090;
 // 51,620 with two sentences that left the harness for the tool they are about (measured at 51,615): `web_fetch` says
 // when a page is fetched as HTML (a scraper needs the class and id attributes the Markdown drops), and `skill_write`
 // that a skill is never for one task. Each was a line every request carried; here it is read with its tool.
-const TOTAL = 51_620;
+// 51,660 with `edit` saying it is for every change to a file instead of `sed` or a script (measured at 51,651): Sonnet
+// wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
+const TOTAL = 51_660;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -295,16 +297,18 @@ const TOTAL = 51_620;
  * agent needs least (measured at 34,196 against 51,507; this same set, every conditional tool built, measured 41,359
  * against 58,863 before, which the numbers above understate as their set built fewer of them). 34,310 with the two
  * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
- * here for about 3,000 fewer in the harness.
+ * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
+ * reason is at `TOTAL`.
  */
-const SENT = 34_310;
+const SENT = 34_350;
 /**
  * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
  * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
  * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
  * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
+ * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says.
  */
-const SENT_WITH_MCP = 34_360;
+const SENT_WITH_MCP = 34_400;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

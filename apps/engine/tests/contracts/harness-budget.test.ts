@@ -98,9 +98,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * how a page for a person is made and answered (the `artifacts` skill's), a visual bug read from the source (the
  * `mockup-design` and `browser-automation` skills'), a page fetched as HTML before a scraper (`web_fetch`'s schema) and
  * no scraping of a search engine (`research`'s), setting the daemon up the first time (the `nouride` skill's), and what
- * the `nouride` tool's answer says of the other agents and of editing config.
+ * the `nouride` tool's answer says of the other agents and of editing config. 28,210 with a change to a file named as
+ * `edit`'s in the one-`exec` rule (28,206 on this bench): its "write a multi-line script" read to Sonnet as the way to
+ * change a line, and the bench measured 1 of 5 runs using `edit` before and 6 of 8 after.
  */
-const HARNESS = 28_170;
+const HARNESS = 28_210;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added

@@ -602,9 +602,10 @@ export const editTool: Tool = {
   definition: {
     name: "edit",
     description:
-      "Replace exact text in a file. One change: `old_string` and `new_string`. Several changes to the same file: " +
-      "`edits`, in ONE call, applied in order, each to the result of the one before, and nothing is written unless " +
-      "every one applies. Fails if a string is absent, or appears more than once and replace_all is not set.",
+      "Change a file: replace one exact string with another (`old_string`, `new_string`). Use it for every change " +
+      "to a file instead of `sed` or a script. Several changes to the same file: `edits`, in ONE call, applied in " +
+      "order, and nothing is written unless every one applies. Fails if a string is absent, or appears more than " +
+      "once and replace_all is not set.",
     parameters: {
       type: "object",
       properties: {

@@ -135,11 +135,13 @@ export function renderTools(view: HarnessView): string[] {
        *
        * The batching rule only covers independent calls, so a branch → commit → push still went out as
        * three round trips, each re-sending the whole conversation. A chain in one `exec` stops at the
-       * first failure and returns its error, which is everything the next turn needs.
+       * first failure and returns its error, which is everything the next turn needs. "Write a multi-line script" read
+       * to Sonnet as the way to change one line of a file (a Python replace in 4 of 5 bench runs), so a change to a file
+       * is named here as `edit`'s.
        */
       ...(toolNames.includes("exec")
         ? [
-            "- **Whenever you already know the next commands, run them in ONE `exec`**, whatever the shell task: setup, builds, tests, git, deploys, ssh, docker. Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script: `docker build -t app . && docker run --rm app npm test`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
+            "- **Whenever you already know the next commands, run them in ONE `exec`**, whatever the shell task: setup, builds, tests, git, deploys, ssh, docker (a change to a file is `edit`, not a script). Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script: `docker build -t app . && docker run --rm app npm test`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
           ]
         : []),
       /**
