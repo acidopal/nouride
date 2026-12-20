@@ -1,13 +1,13 @@
 /**
  * The harness for a window the whole one does not fit.
  *
- * The whole harness is about 30,000 characters, and with the tool schemas an agent that holds every tool starts a
- * request at about 17,000 tokens: on a 32,000-token window that left nothing for a conversation, so its turns were
- * cut to nothing and summarized at every step. This one is what an agent cannot work without, in about a fifth of
- * the characters: who is speaking and where that is said, what it must check before it answers, where its files are
- * and what is refused, how its tools are called and which ask a person first, where its other tools are, what its
- * memory is, and how it speaks. What the whole harness says besides is how to do the same work in fewer round trips,
- * and what to do in cases a small model seldom reaches.
+ * The whole harness is about 28,000 characters, and with the tool schemas an agent that holds every tool starts a
+ * request at about 15,000 tokens: on a 32,000-token window that leaves too little for a conversation, so its turns
+ * were cut to nothing and summarized at every step. This one is what an agent cannot work without, in about a
+ * quarter of the characters: who is speaking and where that is said, what it must check before it answers, where
+ * its files are and what is refused, how its tools are called and which ask a person first, where its other tools
+ * are, what its memory is, and how it speaks. What the whole harness says besides is how to do the same work in
+ * fewer round trips, and what to do in cases a small model seldom reaches.
  *
  * Nothing about a gate is written here: what asks a person comes from the lines the whole harness uses
  * (`approvalLines`), and so does the one refusal about Nouride itself, so the two cannot say different things.

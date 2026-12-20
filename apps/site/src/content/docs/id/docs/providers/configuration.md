@@ -255,7 +255,7 @@ dianggap punya 32k, dan riwayatnya dipangkas jauh lebih keras dari yang perlu; l
 per model. `context_window` di `[llm]` milik agent itu obatnya, dan mengalahkan keduanya.
 
 **Model dengan jendela kecil.** Instruksi dan tool sebuah agent ikut utuh di setiap request, sekitar
-17.000 token untuk agent yang memegang semua tool bawaan. Kalau itu menyisakan kurang dari 4.000 token
+15.000 token untuk agent yang memegang semua tool bawaan. Kalau itu menyisakan kurang dari 4.000 token
 jendela model untuk percakapan, agent itu bekerja dengan instruksi pendek: aturan yang pokok, sembilan tool
 yang dipakainya di setiap langkah, dan satu entri (`use_tool`) untuk membuka tool lain yang dipegangnya
 saat perlu. Itu sekitar 6.000 token, jadi model 32k tetap menjawab dan percakapannya gak hilang. Ia

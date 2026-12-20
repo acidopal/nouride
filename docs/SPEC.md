@@ -791,13 +791,13 @@ When the last resort fires it is logged as a warning naming the model, the budge
 **A window the prompt does not fit in.** Three cases, decided when a turn is planned, from the numbers its request is
 sent with. Where the system prompt, the tool schemas as sent and the room planned for a reply leave the window at
 least 4,000 tokens for the conversation, the turn gets the whole prompt. Where they do not, it gets the compact
-profile (`llm/executor/profile.ts`): the compact harness (`prompt/harness-compact.ts`, about a fifth of the whole
+profile (`llm/executor/profile.ts`): the compact harness (`prompt/harness-compact.ts`, about a quarter of the whole
 one: who is speaking, what to check before answering, where its files are, how its tools are called and what asks a
 person first in the whole harness's own lines, its memory, how it speaks), each skill by its first sentence, and nine
 tools sent whole (`read`, `write`, `edit`, `glob`, `grep`, `exec`, `web_search`, `web_fetch`, `memory`) with every
 other the agent holds behind `use_tool` or, for the skill tools, `skill`, where it costs a round trip to open the first
 time it is needed. An agent with every built-in tool starts a request at about 6,000 tokens on it, where the whole
-is about 17,000. Where even that is over what a request may use of the window, the turn is refused before any model
+is about 15,000. Where even that is over what a request may use of the window, the turn is refused before any model
 is asked, and the person is told why with the numbers (`llm/window-fit.ts`). Refused only over a window somebody
 stated, in the pack, by the gateway or in the table: one that is the 32k guess refuses nothing, and is planned on the
 compact profile like any other window that small. `/status` carries what each agent's last turn measured and which

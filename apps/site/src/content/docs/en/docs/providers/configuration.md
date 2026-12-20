@@ -251,7 +251,7 @@ than it needs to be; the log says so once per model. `context_window` in the age
 and wins over both.
 
 **A model with a small window.** An agent's instructions and tools go whole with every request, about
-17,000 tokens for one that holds every built-in tool. Where that leaves a model's window under 4,000
+15,000 tokens for one that holds every built-in tool. Where that leaves a model's window under 4,000
 tokens for the conversation, the agent works on short instructions instead: the essential rules, the nine
 tools it works with at every step, and one entry (`use_tool`) through which it opens any other tool it
 holds when it needs it. That is about 6,000 tokens, so a 32k model answers and keeps its conversation.
