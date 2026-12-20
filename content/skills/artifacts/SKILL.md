@@ -54,6 +54,8 @@ long note, **a picture, a video or a sound** you made, **a CSV or TSV**, shown a
 - **It is a page where it lies directly in `artifacts/<name>/`**: `artifacts/ujian/soal.pdf`. The person steps to it
   from the first page, shares it and downloads it. What an HTML page loads stays in `assets/`, `lib/` and `data/`, and
   a picture, a video or a sound directly beside an HTML page is that page's own: neither is a page.
+- **A page may save a file**: a link with `download` to a file of its folder, wherever the file lies, or a file its
+  script makes (a table exported as CSV). It works in the panel and in a shared link alike.
 - **The first page** is `index.html`, else `index.md`, else the file written first. One subject is one artifact: an
   exam paper is its outline `index.html`, its summary `ringkas.html` and the paper `soal.pdf`, never three.
 - **Word, Excel and PowerPoint files are not drawn**: make the PDF the page.

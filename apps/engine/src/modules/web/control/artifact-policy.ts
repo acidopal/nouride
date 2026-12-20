@@ -13,14 +13,16 @@
  * directive ignores one). So what a page holds, a script in it can send out a little at a time: a page holds its own
  * folder and nothing of the daemon's.
  *
- * - **preview**: the page runs: its own scripts, inline and from its folder, and its fetches of its folder.
+ * - **preview**: the page runs: its own scripts, inline and from its folder, and its fetches of its folder. It may
+ *   save a file to the person's computer (`allow-downloads`): one of its folder, or one its script made (a table it
+ *   exports). Saved is all: the browser opens nothing it saves, and the page reads nothing back.
  * - **edit**: only the engine's script runs, by its nonce; the page's own do not, so nothing moves under an edit and
  *   nothing is fetched. Its styles, pictures, fonts and sound still come from its folder: it looks as it did.
  * - **guest**: a shared copy, opened by somebody with no account. The preview's, to the letter: a guest is given no
  *   more than a member, and the page that ran for the one runs for the other.
  *
  * A page with no folder (an `html` block of a reply, a file of Nouride's files) is the preview's with no source but
- * the page itself: it loads and fetches nothing.
+ * the page itself: it loads and fetches nothing, and saves nothing.
  */
 
 export type Served = "preview" | "edit" | "guest";
@@ -32,7 +34,7 @@ export function pagePolicy(how: Served, folder: readonly string[] = [], nonce?: 
   if (how === "edit" && !(nonce && NONCE.test(nonce))) throw new Error("a page is served for editing with a nonce");
   const from = (...always: string[]) => [...always, ...folder].join(" ") || "'none'";
   return [
-    "sandbox allow-scripts",
+    how !== "edit" && folder.length > 0 ? "sandbox allow-scripts allow-downloads" : "sandbox allow-scripts",
     "default-src 'none'",
     `script-src ${how === "edit" ? `'nonce-${nonce}'` : from("'unsafe-inline'")}`,
     `style-src ${from("'unsafe-inline'")}`,

@@ -448,6 +448,11 @@ folder-nya (untuk admin: Workspace agent itu, terbuka di folder artifact-nya), m
 ulang memuat halamannya lagi, script-nya dari awal; di Edit ia membuka halamannya lagi seperti digambar Preview, dan
 menunggu selama ada kata-katamu yang belum disimpan.
 
+**Halaman bisa menyimpan file** (0.8.70): link dengan `download` ke file di folder artifact, di mana pun letaknya, atau
+file yang dibuat script halamannya (tabel yang diekspor jadi CSV), tersimpan ke komputermu, di Preview maupun di link
+yang dibagikan. Di Edit gak ada yang tersimpan. Browser gak membuka file yang disimpannya, dan halamannya tetap gak bisa
+membaca apa pun milik dashboard.
+
 **Zoom** (0.8.69) dipakai untuk halaman yang lebih lebar dari tempat ia ditampilkan, misalnya halaman berlebar tetap
 yang dibuka di sebelah chat: zoom out menggambarnya lebih kecil sampai kelihatan utuh, zoom in menggambarnya lebih
 besar, dari 25% sampai 200%, dan menekan angka di antara keduanya mengembalikannya ke 100%. Halamannya ditata ulang

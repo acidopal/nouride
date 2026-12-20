@@ -69,7 +69,7 @@ function shown(kind: PageKind, title: string, frame: string): string {
   const [named, src] = [`title="${text(title)}"`, text(frame, FRAME_MOST)];
   switch (kind) {
     case "html":
-      return `<iframe sandbox="allow-scripts" credentialless referrerpolicy="no-referrer" ${named} src="${src}"></iframe>`;
+      return `<iframe sandbox="allow-scripts allow-downloads" credentialless referrerpolicy="no-referrer" ${named} src="${src}"></iframe>`;
     case "markdown":
     case "table":
       return `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" credentialless referrerpolicy="no-referrer" ${named} src="${src}?${DRAWN}"></iframe>`;

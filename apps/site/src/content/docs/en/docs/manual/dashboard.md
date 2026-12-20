@@ -432,6 +432,10 @@ switch. The bar over the page holds, in this order, **Preview** and **Edit**, th
 close. Reload loads the page again, its scripts from the start; in Edit it opens the page again as Preview draws it, and
 it waits while words of yours are not saved.
 
+**A page may save a file** (0.8.70): a link with `download` to a file of the artifact's folder, wherever it lies in it,
+or a file the page's script makes (a table exported as CSV), is saved to your computer, in Preview and on a shared link.
+Under Edit nothing is saved. The browser opens nothing it saves, and the page still reads nothing of the dashboard's.
+
 **The zoom** (0.8.69) is for a page wider than the room it is shown in, such as a page made at a fixed width opened
 beside the chat: zoom out draws it smaller until it is whole, zoom in draws it larger, from 25% to 200%, and a press on
 the level between them goes back to 100%. The page is laid out again for the new size and is not loaded again, in

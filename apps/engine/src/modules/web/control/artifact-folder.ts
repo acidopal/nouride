@@ -246,8 +246,12 @@ function page(opened: Opened, name: string, html: string, sources: readonly stri
  *
  * A file that is not words answers a part of itself where one is asked for (`range`), and says it does: a player
  * moves in a video by asking for the part it needs, and a phone's plays nothing from an address that gives no parts.
+ *
+ * A file the page itself sent its frame to (`site` is `cross-site`: the page has no origin, the dashboard's frames are
+ * this address's own) is sent to be saved. That is a page's link to a file of its folder, `download` or not: a frame
+ * with no origin follows such a link instead of saving it, and a file is framed by no page, so it drew a refusal.
  */
-export async function serveFile(opened: Opened, rest: string, sources: readonly string[], asked: { dest?: string | undefined; range?: string | undefined } = {}): Promise<Response> {
+export async function serveFile(opened: Opened, rest: string, sources: readonly string[], asked: { dest?: string | undefined; site?: string | undefined; range?: string | undefined } = {}): Promise<Response> {
   const { dest } = asked;
   const parts = partsOf(rest);
   const type = parts ? typeOf(parts.at(-1)!) : undefined;
@@ -258,7 +262,8 @@ export async function serveFile(opened: Opened, rest: string, sources: readonly 
   if ("why" in read) return notRead(read.why, isPage);
   if (isPage) return page(opened, parts.join("/"), text(read.bytes), sources);
   // A stored secret by its value alone: a rule that knows a credential's shape would rewrite a library's own code.
-  const headers = { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Security-Policy": type === "application/pdf" ? PDF_POLICY : FILE_POLICY, "Access-Control-Allow-Origin": "*" };
+  const headers: Record<string, string> = { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Security-Policy": type === "application/pdf" ? PDF_POLICY : FILE_POLICY, "Access-Control-Allow-Origin": "*" };
+  if (dest === "iframe" && asked.site === "cross-site") headers["Content-Disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(parts.at(-1)!)}`;
   if (holdsWords(parts.at(-1)!)) return new Response(maskSecrets(text(read.bytes), egressValues(opened.known()), { whole: true }), { headers });
   const bytes = new Uint8Array(read.bytes);
   const part = parseRange(asked.range, bytes.length);
@@ -280,6 +285,6 @@ export function mountArtifactFiles(app: Hono, publicUrl: () => string): void {
     const prefix = `${FOLDER_PATH}/${ticket}/`;
     const rest = restOf(c.req.url, prefix);
     if (!opened || rest === null) return refused(404, NOT_THERE);
-    return await serveFile(opened, rest, folderSources(c.req.raw, publicUrl(), prefix), { dest: c.req.header("sec-fetch-dest"), range: c.req.header("range") });
+    return await serveFile(opened, rest, folderSources(c.req.raw, publicUrl(), prefix), { dest: c.req.header("sec-fetch-dest"), site: c.req.header("sec-fetch-site"), range: c.req.header("range") });
   });
 }

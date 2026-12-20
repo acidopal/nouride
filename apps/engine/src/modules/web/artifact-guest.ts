@@ -321,7 +321,7 @@ export function mountArtifactGuest(app: Hono, deps: GuestDeps): void {
       const answer =
         isPage && c.req.query(DRAWN) !== undefined && (page.kind === "markdown" || page.kind === "table")
           ? await drawnPage(folder, row)
-          : await serveFile({ folder, how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), { dest, range: c.req.header("range") });
+          : await serveFile({ folder, how: "guest", by: `share:${row.id}`, known: () => ({}) }, rest, folderSources(c.req.raw, deps.publicUrl(), prefix), { dest, site: c.req.header("sec-fetch-site"), range: c.req.header("range") });
       // The link's own page given, as what it is, or any HTML page of its copy: a visit that looked at the artifact.
       if ((answer.status === 200 || answer.status === 206) && (isPage || (answer.headers.get("content-type") ?? "").startsWith("text/html"))) count(row, visit);
       // What only asks for the headers is sent no body: nothing is held for it.

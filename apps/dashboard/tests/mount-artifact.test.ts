@@ -45,7 +45,7 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
   expect(viewsAsked(seen.posts)).toEqual([{ agent: "nova", path: "artifacts/shop/index.html", channel: expect.stringMatching(/^[a-z0-9]{24}$/) }]);
   expect(seen.posts.findIndex((post) => post.path === "/artifacts/view")).toBeGreaterThan(0);
   expect(seen.src).toMatch(/^\/artifact\/[0-9a-f]{64}\/index\.html$/);
-  expect(seen.sandbox).toBe("allow-scripts");
+  expect(seen.sandbox).toBe("allow-scripts allow-downloads");
   expect(seen.credentialless).toBe(true);
   expect(seen.phone).toBe("390px 100%");
   expect(seen.findings).toContain("1 thing the check found");
@@ -110,7 +110,7 @@ test("editing: a change is heard only from the frame with its channel; a second 
     seen.channels.push(again, channelsOpened(record.posts)[2]!);
   });
   record.restore();
-  expect(seen.sandbox).toBe("allow-scripts");
+  expect(seen.sandbox).toBe("allow-scripts allow-downloads");
   expect(seen.counted).toEqual(["1", "none"]);
   expect(new Set(seen.channels).size).toBe(3);
   for (const channel of seen.channels) expect(channel).toMatch(/^[a-z0-9]{24}$/);
