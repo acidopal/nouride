@@ -54,7 +54,8 @@ describe("a server's tool schemas", () => {
     const manager = await connected("docs", 3, 100);
     try {
       const [status] = manager.status();
-      const definitions = [...manager.toolsFor("nouva").values()].map((tool) => JSON.stringify(tool.definition));
+      // Without `origin`: the daemon's own mark on a definition is not sent to a provider.
+      const definitions = [...manager.toolsFor("nouva").values()].map(({ definition: { origin: _origin, ...sent } }) => JSON.stringify(sent));
       expect(status?.schemaBytes).toBe(definitions.reduce((sum, json) => sum + new TextEncoder().encode(json).byteLength, 0));
       expect(lines.find((entry) => entry.message === "mcp server ready")?.data?.schema_bytes).toBe(status!.schemaBytes);
       // Small: said, and nothing more.

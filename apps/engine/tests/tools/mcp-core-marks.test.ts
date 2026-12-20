@@ -36,6 +36,14 @@ describe("what a built tool says of where it came from", () => {
     expect(origins(built({ tools: ["fetch"] }))).toEqual([["search", false], ["fetch", true], ["create", false]]);
   });
 
+  test("a tool's size is the definition a provider is sent: the mark the daemon keeps on it is not counted", () => {
+    const size = (core?: { all?: boolean }) => schemaBytesOf(built(core).values());
+    const sent = [...built().values()].map(({ definition: { origin: _origin, ...rest } }) => rest);
+    const bytes = (definition: object) => new TextEncoder().encode(JSON.stringify(definition)).byteLength;
+    expect(size()).toBe(sent.reduce((sum, definition) => sum + bytes(definition), 0));
+    expect(size({ all: true })).toBe(size());
+  });
+
   test("the list a provider is sent follows the marks, through a toolset", () => {
     const sent = (core?: { all?: boolean; tools?: string[] }) => {
       const agent = fakeAgent({ config: { id: "nox", tools: { enabled: ["read"], approvalRequired: [], blocked: [] } } as never });

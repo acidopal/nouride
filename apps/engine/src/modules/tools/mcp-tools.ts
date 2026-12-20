@@ -304,11 +304,14 @@ function describe(server: string, remote: McpTool): string {
   ].join("\n");
 }
 
-/** The size of a server's tool definitions, as JSON, in bytes. Only the ones sent whole (`wholeOf`) ride on every request. */
+/**
+ * The size of a server's tool definitions as a provider is sent them, as JSON, in bytes: without `origin`, which is the
+ * daemon's own mark and never leaves it. Only the ones sent whole (`wholeOf`) ride on every request.
+ */
 export function schemaBytesOf(tools: Iterable<Tool>): number {
   const encoder = new TextEncoder();
   let bytes = 0;
-  for (const tool of tools) bytes += encoder.encode(JSON.stringify(tool.definition) ?? "").byteLength;
+  for (const { definition: { origin: _origin, ...sent } } of tools) bytes += encoder.encode(JSON.stringify(sent)).byteLength;
   return bytes;
 }
 
