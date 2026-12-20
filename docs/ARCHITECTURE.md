@@ -862,7 +862,7 @@ parsing it explicitly has no cache to defeat.
 **Dev (`./run-dev.sh`)** — one container, one supervisor:
 
 ```
-┌─ nouride-dev (oven/bun:1.4.4-alpine) ───────────────────┐
+┌─ nouride-dev (oven/bun:1.5.0-alpine) ───────────────────┐
 │  scripts/dev-watch.sh                                  │
 │    ├─ bun apps/engine/src/index.ts     :18254        │
 │    └─ poll → SIGTERM+restart / vite build → dist       │

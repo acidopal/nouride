@@ -60,7 +60,7 @@ describe("what a file is shown as", () => {
     const short = await openFile(FILE, "short.log", (async () => new Response("all of it", { headers: { "content-type": "text/plain" } })) as unknown as typeof fetch);
     expect({ text: short.text, cut: short.cut, bytes: short.bytes }).toEqual({ text: "all of it", cut: false, bytes: null });
     const gone = openFile(FILE, "a.png", (async () => new Response(JSON.stringify({ error: "that file is no longer on disk: attachments are swept by retention" }), { status: 410, headers: { "content-type": "application/json" } })) as unknown as typeof fetch);
-    expect(gone).rejects.toThrow("that file is no longer on disk: attachments are swept by retention");
+    await expect(gone).rejects.toThrow("that file is no longer on disk: attachments are swept by retention");
   });
 });
 

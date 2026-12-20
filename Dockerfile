@@ -60,14 +60,14 @@ ARG EDITION=basic
 # The Bun this image builds and runs on: `.bun-version`, the one CI tests on and the tarballs embed. A Dockerfile cannot
 # read a file into a `FROM`, so the default is a copy, and `apps/engine/tests/contracts/build-hygiene.test.ts` holds it to the file.
 # It was the floating `1.4-alpine`, so an image ran whichever 1.4.x was newest the day it was built.
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.5.0
 # And the exact image, by digest beside the tag: a tag can be pushed again with other bytes under it — a rebuild on a
 # newer Alpine — and a digest cannot, so a release is built from the base CI's image build was. The digest is the
 # multi-platform index's, so amd64 and arm64 each still resolve their own image from it. Bumping `.bun-version` means
 # reading the new one (`docker buildx imagetools inspect oven/bun:<version>-alpine`) and moving both lines together:
 # the test holds the version this line names to the file, and each stage below refuses a Bun that is not `BUN_VERSION`.
-# BUN_DIGEST is oven/bun:1.4.4-alpine's index digest, read on 2026-10-22.
-ARG BUN_DIGEST=sha256:4cf82f5686b196504fe119db3fcd9185b191f82ece82c40680e597228ec6070a
+# BUN_DIGEST is oven/bun:1.5.0-alpine's index digest, read on 2026-12-19.
+ARG BUN_DIGEST=sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645
 
 # ---- Stage 1: dependencies ----
 FROM --platform=$BUILDPLATFORM oven/bun:${BUN_VERSION}-alpine@${BUN_DIGEST} AS deps

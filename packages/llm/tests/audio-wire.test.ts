@@ -58,7 +58,7 @@ describe("OpenAI", () => {
       role: "user",
       content: [{ type: "audio_ref", ref: "f1", localPath: "/x.ogg", format: "ogg" }],
     };
-    expect(openaiBody([pending])).rejects.toThrow("unresolved audio_ref");
+    await expect(openaiBody([pending])).rejects.toThrow("unresolved audio_ref");
   });
 });
 

@@ -41,7 +41,7 @@ Restarts go through SIGTERM, so every dev reload also exercises the graceful shu
 
 ### `node_modules` are named volumes, not bind mounts
 
-Bun (1.4.4, `.bun-version`) uses the **isolated linker**: the root `node_modules` holds the package store under
+Bun (1.5.0, `.bun-version`) uses the **isolated linker**: the root `node_modules` holds the package store under
 `.bun/`, and every workspace member gets its own `node_modules` of relative symlinks into
 it. There is no `node_modules/@nouride/` directory at the root at all.
 
