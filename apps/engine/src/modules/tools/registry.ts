@@ -397,6 +397,8 @@ export interface ToolsetDeps {
   folderTool?: Tool;
   /** And the same ask raised by its file tools themselves, where one is refused at a folder outside its own. */
   folderAsks?: FolderAsks;
+  /** Where a call of a tool this turn is given, which the registry does not hold, is recorded as the registry's are. */
+  audit?: Pick<AuditPort, "record">;
   /** A mission's turn in a worktree of its own (0.8.1): `delegate` offers `isolated`. Absent: its schema has none. */
   helperWorktrees?: boolean;
 }
@@ -578,16 +580,18 @@ export function resolveToolset(
   // What this turn has to give (a mission's own turn has its actions, a scheduled one no `schedule`), where the list
   // names it. None confers authority: a mission's turns run through the same gate as the person who started it, `work`
   // reaches the agent's own items, `schedule` proposes, and `persona` and `skill_root` ask an admin at every level.
+  // Recorded in the audit log as the registry's tools are: built outside it, their calls left no row at all.
+  const asGiven = (name: string, tool: Tool): Tool => (deps?.audit ? audited(name, tool, deps.audit) : tool);
   const given = { mission: deps?.missionTool, work: deps?.workTool, schedule: deps?.scheduleTool, persona: deps?.personaTool, skill_root: deps?.skillRootTool };
   for (const [name, tool] of Object.entries(given)) {
-    if (tool && (named(name) || (name === "mission" && deps?.ownMission))) resolved.set(name, tool);
+    if (tool && (named(name) || (name === "mission" && deps?.ownMission))) resolved.set(name, asGiven(name, tool));
     else resolved.delete(name);
   }
 
   // `folder` follows the daemon, to every agent that holds a file tool or `exec`, or is answered by a coding CLI: it only
   // asks, and an admin decides. A list that had to name it would leave the agent asked for a folder writing instructions.
   const reaches = ASKING_TOOLS.some((name) => resolved.has(name)) || resolved.has("exec") || agent.config.external !== undefined;
-  if (deps?.folderTool && reaches) resolved.set("folder", deps.folderTool);
+  if (deps?.folderTool && reaches) resolved.set("folder", asGiven("folder", deps.folderTool));
   // And a file tool refused at a folder outside the agent's own asks for it itself.
   for (const name of deps?.folderAsks ? ASKING_TOOLS : []) {
     const tool = resolved.get(name);

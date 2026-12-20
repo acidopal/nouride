@@ -570,6 +570,7 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.skillRootTool ? { skillRootTool: this.deps.skillRootTool } : {}),
       ...(this.deps.folderTool ? { folderTool: this.deps.folderTool } : {}),
       ...(this.deps.folderAsks ? { folderAsks: this.deps.folderAsks } : {}),
+      ...(this.deps.audit ? { audit: this.deps.audit } : {}),
       ...(this.deps.jobs
         ? {
             startJob: startJobFor(this.deps.jobs),

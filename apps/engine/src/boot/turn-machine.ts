@@ -389,6 +389,7 @@ export async function buildTurnMachine(
     skillRootTool: createSkillRootTool({ roots: skillRoots }),
     folderTool: createFolderTool(folderAsks),
     folderAsks,
+    audit,
     externalAgents,
     // `/effort … lock` writes the agent's own effort the way its Brain tab does, audited.
     agentEffort: (agentId, effort, actor) => setEffort({ registry, audit }, { agentId, effort, actor }),
