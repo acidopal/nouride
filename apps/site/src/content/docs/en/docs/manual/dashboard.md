@@ -776,7 +776,9 @@ documents close in meaning.
 who answers a message in it that tags nobody: a tag is needed, one of the agents (the orchestrator is marked), or
 **Default**, which follows the connection and the server. It is the same setting `/mention` changes from inside the
 group, so a change in either place shows in the other ([Talking to an agent → Groups](/en/docs/manual/chatting/#groups)).
-A room made in the dashboard has no list: its members answer.
+A room made in the dashboard has no list: its members answer. A WhatsApp group also has a switch, off until an admin
+turns it on, that tells its agent when someone joins or leaves, so it can welcome them
+([WhatsApp → Groups](/en/docs/gateways/whatsapp/#groups)).
 
 [Memory →](/en/docs/architecture/memory/)
 

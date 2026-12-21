@@ -15,7 +15,7 @@ import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouri
 import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
 import type { DaemonContext } from "@/commons/context.ts";
-import { alertCooldownsState, spendAlertsState } from "@/commons/daemon-state.ts";
+import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
 import { Notifier } from "@/commons/notify.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import { boxFull } from "@/commons/box-full.ts";
@@ -38,6 +38,8 @@ import type { Memory } from "@/modules/memory/index.ts";
 import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
+import { RoomPeople } from "@/modules/pipeline/group-people.ts";
+import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
 import { DraftCards } from "@/modules/reflection/draft-cards.ts";
@@ -265,6 +267,11 @@ export function buildTurnParts(
   return { linkFor, missions, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
+/** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */
+function roomSettings(stores: Pick<MachineStores, "db" | "state">): Pick<PipelineDeps, "roomMention" | "roomPeople" | "roomNames"> {
+  return { roomMention: new RoomMentionStore(stores.db), roomPeople: new RoomPeople(groupsToldPeopleState(stores.state)), roomNames: new RoomNameStore(stores.db) };
+}
+
 /** What the machine reads of the stores. */
 type MachineStores = Pick<
   Stores,
@@ -396,9 +403,8 @@ export async function buildTurnMachine(
     usage,
     mcp,
     autoApprove: stores.autoApprove,
-    roomMention: new RoomMentionStore(stores.db),
+    ...roomSettings(stores),
     workDone: new WorkDoneStore(stores.db),
-    roomNames: new RoomNameStore(stores.db),
     childEnv: stores.childEnv,
     heldSecrets: stores.heldSecrets,
     ownSecrets: stores.ownSecrets,

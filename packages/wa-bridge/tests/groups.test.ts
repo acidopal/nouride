@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { aboutSelf, Membership } from "../src/groups.ts";
+import { aboutSelf, Membership, takePeopleChange, type PeopleChange } from "../src/groups.ts";
 
 const SELF = ["628111000111@s.whatsapp.net", "99887766@lid"];
 
@@ -42,5 +42,43 @@ describe("the groups, as the daemon is told them", () => {
     groups.left("g1@g.us");
     groups.left("g1@g.us");
     expect(told).toEqual([["g1@g.us", "g2@g.us"], ["g1@g.us", "g2@g.us", "g3@g.us"], ["g2@g.us", "g3@g.us"]]);
+  });
+});
+
+describe("a change to a group's people, taken in", () => {
+  /** What one change did: what the daemon was told of other people, and what its own place in groups became. */
+  function taken(update: Parameters<typeof takePeopleChange>[0]): { said: PeopleChange[]; groups: string[][] } {
+    const said: PeopleChange[] = [];
+    const groups: string[][] = [];
+    const membership = new Membership((ids) => groups.push(ids));
+    membership.fetched(["g1@g.us"]);
+    groups.length = 0;
+    takePeopleChange(update, SELF, membership, (change) => said.push(change));
+    return { said, groups };
+  }
+
+  test("another person added or gone is said to the daemon, by the address a tag takes and the name WhatsApp gave", () => {
+    const added = taken({ id: "g1@g.us", action: "add", participants: [{ id: "4455@lid", phoneNumber: "628222000222:7@s.whatsapp.net", notify: " Dhani " }, "628333000333@s.whatsapp.net"] });
+    expect(added.said).toEqual([
+      { type: "participants", chatId: "g1@g.us", action: "add", people: [{ id: "628222000222@s.whatsapp.net", name: "Dhani" }, { id: "628333000333@s.whatsapp.net" }] },
+    ]);
+    // Somebody else's coming is not this number's: the groups it is in are as they were.
+    expect(added.groups).toEqual([]);
+    const gone = taken({ id: "g1@g.us", action: "remove", participants: [{ id: "4455@lid" }] });
+    expect(gone.said).toEqual([{ type: "participants", chatId: "g1@g.us", action: "remove", people: [{ id: "4455@lid" }] }]);
+  });
+
+  test("its own place in a group still goes to the groups it is in, and is not said as a person's", () => {
+    const joined = taken({ id: "g7@g.us", action: "add", participants: ["628111000111:3@s.whatsapp.net"] });
+    expect(joined).toEqual({ said: [], groups: [["g1@g.us", "g7@g.us"]] });
+    const left = taken({ id: "g1@g.us", action: "remove", participants: [{ id: "99887766@lid" }] });
+    expect(left).toEqual({ said: [], groups: [[]] });
+  });
+
+  test("a promotion or a demotion is neither", () => {
+    for (const action of ["promote", "demote", "modify"]) {
+      expect(taken({ id: "g1@g.us", action, participants: ["628222000222@s.whatsapp.net"] })).toEqual({ said: [], groups: [] });
+      expect(taken({ id: "g1@g.us", action, participants: ["628111000111@s.whatsapp.net"] })).toEqual({ said: [], groups: [] });
+    }
   });
 });

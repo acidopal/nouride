@@ -203,6 +203,17 @@ koneksi itu, JID telepon dan LID, dinormalkan lintas sufiks perangkat.
 **Pengirim di grup adalah partisipannya.** Di DM, chat-nya *adalah* pengirimnya; menyatukan keduanya
 bakal memberi setiap anggota grup satu identitas yang sama.
 
+**Agent bisa diberi tahu siapa yang masuk dan keluar.** Di halaman **Groups** dashboard, admin
+menyalakan **Tell the agent when someone joins or leaves** untuk satu grup. Sejak itu, orang yang
+ditambahkan ke grup itu, atau yang keluar atau dikeluarkan, jadi satu baris di percakapan grup,
+misalnya `[Dhani (@628123456789) joined the group]`, dan agent yang menjawab di sana dapat satu giliran
+untuk baris itu, jadi dia bisa menulis sambutan. Tag di baris itu adalah tag yang dipakai balasan
+untuk menyapa orangnya; WhatsApp cuma memberi nama untuk sedikit orang yang ditambahkan, jadi sering
+kali baris itu cuma berisi tag. Naik jadi admin atau turun dari admin gak diberitahukan. Setelan ini
+mati untuk semua grup sampai kamu nyalakan, karena tiap baris adalah satu giliran dan giliran itu
+ada biayanya: pikir dua kali untuk grup besar yang orangnya keluar masuk seharian. Agent yang gak
+punya apa-apa untuk dikatakan mengakhiri gilirannya tanpa pesan.
+
 ## Satu orang, dua id
 
 Manusia yang sama muncul dengan dua alamat, `…@s.whatsapp.net` dan `…@lid`. Cantumkan keduanya di satu

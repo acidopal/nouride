@@ -11,7 +11,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BridgeCommand, BridgeEvent, MessageEnvelope } from "@nouride/shared";
+import type { BridgeCommand, BridgeEvent, GatewayEvent, MessageEnvelope } from "@nouride/shared";
 import { BRIDGE_PROTOCOL_VERSION } from "@nouride/shared";
 import { WhatsAppGateway, type BridgeChannel } from "../src/channels/whatsapp/gateway.ts";
 import { eventually } from "./wait.ts";
@@ -350,3 +350,25 @@ describe("one number's trouble is its own", () => {
     expect(await sent).toBeDefined();
   });
 });
+
+describe("people who come to a group one number is in, or go from it", () => {
+  test("are that number's to say, each with the tag a message there addresses them by: a phone's digits, a hidden id whole", async () => {
+    const shop = await number("shop", "nora");
+    const home = await number("home", "nouva");
+    shop.linkedAs("62822@s.whatsapp.net");
+    home.linkedAs("62811@s.whatsapp.net");
+    await eventually(() => shop.gateway.isLinked() && home.gateway.isLinked());
+    const said: GatewayEvent[] = [];
+    for (const one of [shop, home]) one.gateway.onEvent((event) => void (event.type === "group_people" && said.push(event)));
+
+    shop.fake.push({ type: "participants", chatId: "g1@g.us", action: "add", people: [{ id: "628222000222@s.whatsapp.net", name: "Dhani" }, { id: "4455@lid" }] });
+    shop.fake.push({ type: "participants", chatId: "g1@g.us", action: "remove", people: [{ id: "628333000333@s.whatsapp.net" }] });
+    await eventually(() => said.length === 2);
+
+    expect(said).toEqual([
+      { type: "group_people", gatewayId: "whatsapp:shop", chatId: "g1@g.us", action: "joined", people: [{ name: "Dhani", tag: "@628222000222" }, { tag: "@4455@lid" }] },
+      { type: "group_people", gatewayId: "whatsapp:shop", chatId: "g1@g.us", action: "left", people: [{ tag: "@628333000333" }] },
+    ]);
+  });
+});
+

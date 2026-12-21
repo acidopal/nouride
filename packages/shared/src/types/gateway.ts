@@ -118,7 +118,12 @@ export type GatewayEvent =
       reason: string;
       /** True when retrying makes the situation worse rather than better. */
       terminal: boolean;
-    };
+    }
+  /**
+   * Other people came to a group this connection is in, or went from it, as WhatsApp says: each by the name it gave,
+   * where it gave one, and the tag a message there addresses them by. Told to the group's agent where the group asked.
+   */
+  | { type: "group_people"; gatewayId: string; chatId: string; action: "joined" | "left"; people: { name?: string; tag?: string }[] };
 
 /**
  * Implemented once per platform, instantiated once per connection.

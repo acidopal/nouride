@@ -815,7 +815,8 @@ ruangan di sana, dan memilih siapa yang menjawab pesan di dalamnya yang gak men-
 satu agent (orchestrator diberi tanda), atau **Default**, yang mengikuti koneksi dan server. Ini setelan yang sama
 dengan yang diubah `/mention` dari dalam grup, jadi perubahan di satu tempat terlihat di tempat lainnya
 ([Ngobrol dengan agent → Grup](/id/docs/manual/chatting/#grup)). Room yang dibuat di dashboard gak punya daftar ini:
-anggotanya yang menjawab.
+anggotanya yang menjawab. Grup WhatsApp juga punya satu tombol, mati sampai admin menyalakannya, yang memberi tahu
+agent-nya saat ada yang masuk atau keluar, jadi dia bisa menyambut ([WhatsApp → Grup](/id/docs/gateways/whatsapp/#grup)).
 
 [Memori →](/id/docs/architecture/memory/)
 

@@ -27,6 +27,7 @@ import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { TellsPeople } from "./components/TellsPeople";
 import { WhoAnswers } from "./components/WhoAnswers";
 
 /** A room nobody named, by a short form of its id: what there is to tell two of them apart. */
@@ -201,6 +202,7 @@ function GroupRow({
         ) : (
           <span className="text-base-content/65">Nobody yet</span>
         )}
+        <TellsPeople group={group} editable={editable} onChanged={onChanged} />
       </td>
       <td className={cn("align-top sm:py-3 sm:pr-6 sm:pl-3 sm:text-right", FOLD.whole)}>
         {editable && !editing ? (

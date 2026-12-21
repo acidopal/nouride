@@ -76,6 +76,12 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
   return { load: () => row.load()?.paused ?? [], save: (ids) => row.save({ paused: [...ids] }) };
 }
 
+/** The groups whose agent is told who comes and goes (`pipeline/group-people.ts`), each as `<platform>:<chat id>`. */
+export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
+  const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));
+  return { load: () => row.load() ?? [], save: (rooms) => row.save([...rooms]) };
+}
+
 /** A JSON object of strings, its other entries dropped: what four of the states below hold. */
 function stringsOf(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;

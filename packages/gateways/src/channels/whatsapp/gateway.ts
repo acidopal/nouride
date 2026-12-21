@@ -26,7 +26,7 @@ import {
 import { parseMarkdown } from "../../commons/markdown.ts";
 import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
-import { whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
+import { groupPeople, whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
 import { NumberItself } from "./number.ts";
 import { clearLogin } from "./login-folder.ts";
@@ -760,6 +760,10 @@ export class WhatsAppGateway extends BaseGateway {
       case "groups":
         this.itself.isIn(event.ids);
         this.log.debug("the groups this number is in", { groups: event.ids.length });
+        return;
+
+      case "participants":
+        this.emitEvent(groupPeople(event, this.id));
         return;
 
       case "delivery_refused": {

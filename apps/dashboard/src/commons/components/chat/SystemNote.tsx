@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal } from "lucide-react";
+import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal, Users } from "lucide-react";
 import type { TurnCause } from "@nouride/wire";
 import { systemHeading, systemOutcome } from "@/commons/lib/turn-display";
 
@@ -30,6 +30,8 @@ function causeIcon(cause: TurnCause | undefined): typeof Cog {
       return SquareTerminal;
     case "cli stopped":
       return RotateCw;
+    case "group people":
+      return Users;
     case "schedule":
       return CalendarClock;
     case "shown answer":
