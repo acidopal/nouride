@@ -80,6 +80,8 @@ export interface NourideCliOptions {
    * Absent: no give is noted, and no answer is given from here.
    */
   approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy" | "hardlineClass"> | null;
+  /** A scheduled job as kept, for `cron rm`: whether it is a proposal still waiting, and whose. */
+  cronJob?: (id: string) => { proposal?: { by: string } | undefined } | null;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -181,12 +183,27 @@ function schedulesDirectly(argv: readonly string[]): boolean {
   return false;
 }
 
+/**
+ * `cron rm` of an automation a person turned on, or of another agent's proposal: a person's. Changing one waits for a
+ * person's yes, so removing it, which ends it, did not wait for less. An agent's own waiting proposal is its to withdraw.
+ */
+function removesAutomation(argv: readonly string[], ctx: ToolContext, job: NourideCliOptions["cronJob"]): string | null {
+  if (argv[0] !== "cron" || (argv[1] !== "rm" && argv[1] !== "remove") || !argv[2] || !job) return null;
+  const kept = job(argv[2]);
+  if (!kept || kept.proposal?.by === ctx.agentId) return null;
+  return kept.proposal
+    ? `That is ${kept.proposal.by}'s proposal: a person discards it from its card`
+    : "An agent does not remove an automation a person turned on: say why, and a person removes it from its page. To change it, propose the change with `schedule` and `replaces`, and it keeps running until that is turned on";
+}
+
 export function createNourideCliTool(options: NourideCliOptions): Tool {
   const refused = (args: Record<string, unknown>, ctx: ToolContext): string | null => {
     const argv = cliArgv(args);
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
+    const removes = removesAutomation(argv, ctx, options.cronJob);
+    if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);
     if (answer) return answer;
     if (options.ownCli?.(ctx.agentId) !== undefined && (argv[0] === "restart" || argv[0] === "update") && argv.includes("--now")) return NOT_UNDER_YOUR_TURN;

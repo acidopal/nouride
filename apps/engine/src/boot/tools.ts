@@ -45,6 +45,8 @@ import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 const log = createLogger("daemon");
 
 export function buildTools(deps: {
+  /** A scheduled job as kept, for the `nouride` tool's `cron rm`. */
+  cronJob?: NourideCliOptions["cronJob"];
   /** A worktree for a writing helper of a mission in one (`delegate` `isolated`). */
   isolateHelper?: (ctx: ToolContext) => Promise<{ path: string; branch: string } | { refused: string }>;
   /** In a mission's turn, the chat that mission reports to (`boot/missions.ts` `reportsTo`). */
@@ -218,6 +220,7 @@ export function buildTools(deps: {
       (agentId) => registry.get(agentId)?.config.external?.cli,
       (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
       (id) => approvals.get(id),
+      deps.cronJob,
     ) ?? {}),
     runSubagent: pipeline.subagentRunner(),
     // A helper as a job of its own (0.7.15): its turn ends at once, and its end wakes the agent — `background-helper.ts`.
@@ -272,11 +275,12 @@ function nourideCli(
   ownCli: (agentId: string) => string | undefined,
   secretHolders: (name: string) => readonly string[],
   approval: NonNullable<NourideCliOptions["approval"]>,
+  cronJob: NourideCliOptions["cronJob"],
 ): { nourideCli: Omit<NourideCliOptions, "exec"> } | null {
   const binary = join(installDir, "nouride");
   if (!statFile(binary)) {
     log.info("the `nouride` tool is not offered", { reason: "no binary in the install directory", looked_for: binary });
     return null;
   }
-  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders, approval } };
+  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders, approval, ...(cronJob ? { cronJob } : {}) } };
 }

@@ -284,6 +284,27 @@ describe("what it refuses", () => {
   });
 });
 
+describe("removing an automation", () => {
+  // Changing one waits for a person's yes; removing it ended it with none, and an agent once removed the job a change
+  // of its own was waiting to replace.
+  const kept: Record<string, { proposal?: { by: string } }> = { cron_on: {}, cron_mine: { proposal: { by: "nouva" } }, cron_theirs: { proposal: { by: "rex" } } };
+  const tool = () =>
+    createNourideCliTool({ exec: createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } }), installDir: install, command: binary, cronJob: (id) => kept[id] ?? null });
+
+  test("one a person turned on, or another agent's proposal, is a person's to remove", () => {
+    for (const args of [["cron", "rm", "cron_on"], ["--json", "cron", "remove", "cron_on"]]) {
+      expect({ args, gate: tool().gate!({ args }, ctx) }).toMatchObject({ args, gate: { action: "refuse", reason: expect.stringContaining("does not remove an automation a person turned on") } });
+    }
+    expect(tool().gate!({ args: ["cron", "rm", "cron_theirs"] }, ctx)).toMatchObject({ action: "refuse", reason: expect.stringContaining("rex's proposal") });
+  });
+
+  test("its own waiting proposal, or a job not there, goes on as before", () => {
+    for (const args of [["cron", "rm", "cron_mine"], ["cron", "rm", "cron_gone"], ["cron", "disable", "cron_on"]]) {
+      expect({ args, gate: tool().gate!({ args }, ctx) }).not.toMatchObject({ args, gate: { action: "refuse" } });
+    }
+  });
+});
+
 describe("an answer to a question put to a person", () => {
   // At `trusted` an answer is never put to a person, and the CLI's own check is read from the environment: an agent
   // could answer its own folder question with `approvals allow-once` and take the folder.

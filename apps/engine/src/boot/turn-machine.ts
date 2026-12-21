@@ -454,6 +454,7 @@ export async function buildTurnMachine(
     isolateHelper: missions.isolateHelper,
     commandLeft: missions.commandLeft,
     missionReportsTo: missions.reportsTo,
+    cronJob: (id) => stores.cron.get(id),
     // Fresh each time: a CLI installed a minute ago is one an agent can be made on now.
     clis: () => externalAgents.scan(true),
     cliModels: (agentId, cli) => ({ name: externalAgents.row(cli)?.name ?? cli, offered: externalAgents.models.of(agentId), runsOn: externalAgents.models.runsOn(agentId) }),
