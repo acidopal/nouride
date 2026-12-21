@@ -407,17 +407,20 @@ const PRESET_WORDS: Record<CliPreset, string> = { folder: "Free in its folder", 
 /**
  * This server will not let the CLI start its own sandbox (`ScannedCli.sandboxRefused`): an agent on it set to one of
  * those presets fails every command. On Ubuntu 24.04 an agent on Codex failed them all, and nothing on its page said why.
+ *
+ * Nothing is said where the sandbox is one of the CLI's own modes and the limit is Nouride's own service: the agent
+ * runs in another mode, its preset decides each command, and nobody has anything to change. That is how an agent on a
+ * CLI with no sandbox of its own runs, with no warning; a yellow box there read as a fault on every install the
+ * installer makes.
  */
 function SandboxRefused({ name, refused }: { name: string; refused: { presets: CliPreset[]; said: string; needs?: "namespace"; by?: "service" } }) {
+  if (refused.needs === "namespace" && refused.by === "service") return null;
   const presets = refused.presets.map((preset) => `"${PRESET_WORDS[preset]}"`).join(" or ");
-  // A sandbox one of its own modes runs (Antigravity's `auto`): Nouride sets those presets to another of its modes.
-  const without = `An agent on ${name} set to ${presets} runs its commands in a mode without that sandbox, and its preset still decides each one.`;
   const said =
     refused.needs !== "namespace"
       ? `An agent on ${name} set to ${presets} cannot run a command. Set it to "${PRESET_WORDS.folder}" on its Brain tab, or ask whoever runs the server to allow it.`
-      : refused.by === "service"
-        ? `${without} The limit is Nouride's own service (RestrictNamespaces=true), not the server: nothing needs changing.`
-        : `${without} For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).`;
+      : // A sandbox one of its own modes runs (Antigravity's `auto`): Nouride sets those presets to another of its modes.
+        `An agent on ${name} set to ${presets} runs its commands in a mode without that sandbox, and its preset still decides each one. For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).`;
   return (
     <p className="text-warning flex items-start gap-1.5 text-xs break-words" data-sandbox-refused={refused.said}>
       <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" />

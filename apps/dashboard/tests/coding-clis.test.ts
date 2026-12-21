@@ -253,20 +253,36 @@ describe("Coding CLIs on the Models page", () => {
     }
   });
 
-  test("a sandbox one of its own modes runs says the agent runs without it, and which limit refuses it", async () => {
+  /** The card of the CLI whose sandbox is refused as `refused` says, as a person reads it: its note, and whether the card is there. */
+  const refusedCard = async (name: string, refused: { presets: ("folder" | "risky" | "all")[]; said: string; needs?: "namespace"; by?: "service" }) => {
+    serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name, sandboxRefused: refused } : cli)));
+    const { host, unmount } = await mount();
+    try {
+      return { note: host.querySelector("[data-sandbox-refused]")?.textContent?.replace(/\s+/g, " ").trim(), card: host.querySelector('[data-cli-row="codex"]') !== null, text: plainText(host) };
+    } finally {
+      unmount();
+    }
+  };
+
+  test("a sandbox one of its own modes runs, refused by the server, says the agent runs without it and who can allow it", async () => {
     // Antigravity's `auto`: under the box's unit each command failed once at its own start, on "Free in its folder".
-    const said = "unshare: unshare failed: Operation not permitted";
-    const shown = async (by?: "service") => {
-      serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name: "Antigravity", sandboxRefused: { presets: ["folder" as const], said, needs: "namespace" as const, ...(by ? { by } : {}) } } : cli)));
-      const { host, unmount } = await mount();
-      try {
-        return host.querySelector("[data-sandbox-refused]")?.textContent?.replace(/\s+/g, " ").trim();
-      } finally {
-        unmount();
-      }
-    };
-    const without = `This server does not let Antigravity start its own sandbox. An agent on Antigravity set to "Free in its folder" runs its commands in a mode without that sandbox, and its preset still decides each one.`;
-    expect(await shown("service")).toBe(`${without} The limit is Nouride's own service (RestrictNamespaces=true), not the server: nothing needs changing.`);
-    expect(await shown()).toBe(`${without} For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).`);
+    const shown = await refusedCard("Antigravity", { presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace" });
+    expect(shown.note).toBe(
+      'This server does not let Antigravity start its own sandbox. An agent on Antigravity set to "Free in its folder" runs its commands in a mode without that sandbox, and its preset still decides each one. For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).',
+    );
+  });
+
+  test("where Nouride's own service is what refuses such a sandbox, the page says nothing: there is nothing to change", async () => {
+    // The installer's unit refuses namespaces on every box it makes, and the yellow box read as a fault there.
+    const shown = await refusedCard("Antigravity", { presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace", by: "service" });
+    expect(shown.card).toBe(true);
+    expect(shown.note).toBeUndefined();
+    expect(shown.text).not.toContain("sandbox");
+    expect(shown.text).not.toContain("RestrictNamespaces");
+  });
+
+  test("a CLI that cannot run a command says so whoever refuses its sandbox, the service too", async () => {
+    const shown = await refusedCard("Codex", { presets: ["risky", "all"], said: "unshare: write failed /proc/self/uid_map: Operation not permitted", by: "service" });
+    expect(shown.note).toContain('An agent on Codex set to "Ask when risky" or "Ask for everything" cannot run a command.');
   });
 });
