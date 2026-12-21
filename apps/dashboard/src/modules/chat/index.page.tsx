@@ -9,7 +9,8 @@
  * What a person opens from the conversation to look at (an artifact a reply made) opens in the pane beside it from a
  * laptop's width up (`?pane=<kind>:<id>`, `commons/components/pane`), filling the rest of the window, the list of
  * chats put away while it is open. Below that width the pane is the whole screen; an artifact opened from the chat on
- * a phone goes to its own address, full screen.
+ * a phone goes to its own address, full screen. A chat not begun has the pane too, for the one thing there is to open
+ * in it: a file picked for its first message.
  */
 
 import { useState } from "react";
@@ -37,6 +38,8 @@ import { groupKey } from "./lib/chat-list";
 
 /** What the pane beside a conversation shows, each kind by its name in the address. */
 const KINDS: Readonly<Record<string, PaneKind>> = { [ARTIFACT_KIND]: ArtifactPane, [FILE_KIND]: FilePane, [DRAFT_KIND]: DraftPane };
+/** Beside a chat not begun: only what is the browser's own. The other kinds are read from a conversation, and there is none yet. */
+const NEW_CHAT_KINDS: Readonly<Record<string, PaneKind>> = { [DRAFT_KIND]: DraftPane };
 
 export default function ChatPage({
   sessionId,
@@ -65,13 +68,22 @@ export default function ChatPage({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const laptop = useLaptop();
-  const shown = sessionId ? paneOf(pane) : null;
+  // A conversation with one agent has a pane, begun or not: a file picked for a new chat's first message opened
+  // nothing, its row drawn with no way to. A room and a group have none.
+  const paned = !roomChatId && !group;
+  const shown = paned ? paneOf(pane) : null;
   const beside = laptop ? shown : null;
+  const kinds = sessionId ? KINDS : NEW_CHAT_KINDS;
+  /** This conversation's address with what its pane has open; a chat not begun is the agent it starts with. */
+  const withPane = (next: PaneOpen | null) => {
+    const search = next ? { pane: paneValue(next) } : {};
+    if (sessionId) return void navigate({ to: "/chat/$sessionId", params: { sessionId }, search });
+    void navigate({ to: "/chat", search: { ...(agent ? { agent } : {}), ...search } });
+  };
   /** In the pane: beside the conversation from a laptop's width up, the whole screen below it. */
   const openPane = (next: PaneOpen) => {
-    if (!sessionId) return;
     const at = next.kind === ARTIFACT_KIND ? artifactOfId(next.id) : null;
-    if (at) {
+    if (at && sessionId) {
       // The page a person opens from the conversation is the one it is about from here on. Let go of, a page opened
       // again from its card stayed let go: "add a line under its title" then had no page to mean, and the agent went
       // looking for one. Refused quietly where it cannot be (a reader's account, another agent's page).
@@ -82,23 +94,23 @@ export default function ChatPage({
       // On a phone an artifact is its own page, full screen, with the way back here.
       if (!laptop) return void navigate({ to: "/artifacts/$agentId/$", params: { agentId: at.agentId, _splat: at.path }, search: { from: sessionId } });
     }
-    void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: { pane: paneValue(next) } });
+    withPane(next);
   };
-  const closePane = () => (sessionId ? void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: {} }) : undefined);
+  const closePane = () => withPane(null);
   /** How wide the conversation stands beside the pane: set by the line between them, its own 28rem until it is. */
   const sized = useSideWidth("left");
 
   // Below a laptop's width the pane is the whole screen, the conversation's chat over it; its bar leads back here.
-  if (shown && sessionId && !laptop) {
+  if (shown && !laptop) {
     return (
       <OpenPaneContext.Provider value={openPane}>
-        <Pane open={shown} kinds={KINDS} mode="full" from={sessionId} onOpen={openPane} onClose={closePane} />
+        <Pane open={shown} kinds={kinds} mode="full" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} />
       </OpenPaneContext.Provider>
     );
   }
 
   return (
-    <OpenPaneContext.Provider value={sessionId ? openPane : null}>
+    <OpenPaneContext.Provider value={paned ? openPane : null}>
     <div className="flex h-full min-h-0 w-full overflow-hidden" data-side-row="">
       <ChatList
         data={data}
@@ -131,10 +143,10 @@ export default function ChatPage({
           />
         )}
       </div>
-      {beside && sessionId ? <SideDivider sized={sized} /> : null}
-      {beside && sessionId ? (
+      {beside ? <SideDivider sized={sized} /> : null}
+      {beside ? (
         <div role="region" aria-label="Open beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          <Pane open={beside} kinds={KINDS} mode="beside" from={sessionId} onOpen={openPane} onClose={closePane} />
+          <Pane open={beside} kinds={kinds} mode="beside" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} />
         </div>
       ) : null}
     </div>

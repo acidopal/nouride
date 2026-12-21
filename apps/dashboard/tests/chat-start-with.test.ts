@@ -37,4 +37,10 @@ describe("what /chat takes from its URL", () => {
     expect(parseChatSearch({ draft: ["a"] })).toEqual({});
     expect(parseChatSearch({ draft: "x".repeat(5_000) }).draft).toHaveLength(2_000);
   });
+
+  test("what the pane beside a chat not begun has open, as it is written; nothing when it is not words", () => {
+    expect(parseChatSearch({ agent: "nouva", pane: "draft:file-1" })).toEqual({ agent: "nouva", pane: "draft:file-1" });
+    expect(parseChatSearch({ pane: "" })).toEqual({});
+    expect(parseChatSearch({ pane: 3 })).toEqual({});
+  });
 });
