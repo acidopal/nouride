@@ -8,20 +8,6 @@ export function orchestratorFirst<T extends { id: string }>(agents: readonly T[]
   return [...agents].sort((a, b) => Number(b.id === orchestrator) - Number(a.id === orchestrator));
 }
 
-/** What an agent is doing, in a few words, and the dot's colour for it: Home's chips and a chat's header say the same. */
-export function doingNow(agent: AgentSummary): { words: string; tone: "success" | "accent" | "muted" } {
-  if (!agent.enabled || agent.state !== "running") return { words: agent.enabled ? "Not running" : "Switched off", tone: "muted" };
-  const activity = agent.activity;
-  if (!activity) return { words: "Ready", tone: "success" };
-  if (activity.unavailable) return { words: activity.unavailable, tone: "muted" };
-  if (activity.activity === "waiting") return { words: "Waiting for you", tone: "accent" };
-  const missions = activity.missions ?? 0;
-  if (missions > 0) return { words: missions === 1 ? "1 mission running" : `${missions} missions running`, tone: "success" };
-  if (activity.activity === "working") return { words: "Working", tone: "success" };
-  if (activity.activity === "asleep") return { words: "Asleep", tone: "muted" };
-  return { words: "Idle", tone: "muted" };
-}
-
 /** "Working", and how many helpers are at it in the background: a chat's row in the list and the bar over it say the same. */
 export function workingWords(working: boolean, helpers: number): string | undefined {
   const help = helpers === 1 ? "1 helper" : `${helpers} helpers`;

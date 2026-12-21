@@ -271,6 +271,8 @@ describe("the conversation in it", () => {
         expect(card()!.textContent).toContain("3 steps");
         // Its bar says so too, and the plan it keeps is over the box.
         expect(card()!.querySelector('button[aria-label^="Chatting with Nouva"]')?.textContent).toContain("Working");
+        // Said with the pill every place draws an agent's state with, a size down for this bar.
+        expect([...card()!.querySelectorAll<HTMLElement>('button[aria-label^="Chatting with Nouva"] [data-agent-state]')].map((pill) => [pill.dataset.agentState, pill.className.includes("h-5")])).toEqual([["working", true]]);
         expect(card()!.textContent).toContain("2 of 4");
         // The approval it waits on, with what it would run, answered here.
         await eventually(() => card()!.textContent?.includes("rm -rf build/cache") === true, 3_000, "the approval");

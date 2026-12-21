@@ -1,12 +1,14 @@
 /**
- * The Agents pages show what an agent is doing (0.7.18), from `/status`'s `activity`; a daemon before that sends
- * only the pack's state, shown as it was.
+ * The one pill an agent's state is drawn with: which of the five it says for what `/status` says of the agent, the
+ * line a pointer's rest reads, and the same dot and word whichever place draws it.
  */
 
 import { describe, expect, test } from "bun:test";
-import { statusBadge } from "@/commons/components/agents/agent-status-badge";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AGENT_STATES, agentState, AgentStatusBadge, STATE_WORDS, StatusDot, StatusPill } from "@/commons/components/agents/agent-status-badge";
 
-const activity = (over: Partial<NonNullable<Parameters<typeof statusBadge>[0]["activity"]>>) => ({
+const activity = (over: Partial<NonNullable<Parameters<typeof agentState>[0]["activity"]>>) => ({
   activity: "idle" as const,
   working: [],
   jobs: 0,
@@ -15,25 +17,65 @@ const activity = (over: Partial<NonNullable<Parameters<typeof statusBadge>[0]["a
   ...over,
 });
 
-describe("an agent's badge", () => {
-  test("says what it is doing, waiting for you in the colour that asks for attention", () => {
-    expect(statusBadge({ state: "running", activity: activity({}) })).toMatchObject({ label: "idle", tone: "success" });
-    expect(statusBadge({ state: "running", activity: activity({ activity: "waiting", waiting: 1 }) })).toMatchObject({ label: "waiting for you", tone: "warning", title: "1 approval waiting on a person" });
-    expect(statusBadge({ state: "running", activity: activity({ activity: "working", working: [{ gatewayId: "g", chatId: "1" }], jobs: 2 }) })).toMatchObject({ label: "working", title: "in 1 chat, 2 background jobs" });
-    expect(statusBadge({ state: "paused", activity: activity({ activity: "asleep" }) })).toMatchObject({ label: "asleep", title: "Takes no work from anywhere until someone wakes it" });
+describe("an agent's state", () => {
+  test("is one of five, each with its word", () => {
+    expect(AGENT_STATES.map((state) => STATE_WORDS[state])).toEqual(["Working", "Waiting for you", "Idle", "Asleep", "Unavailable"]);
   });
 
-  test("from an older daemon, the pack's state as before", () => {
-    expect(statusBadge({ state: "running" })).toMatchObject({ label: "running", tone: "success" });
-    expect(statusBadge({ state: "error" })).toMatchObject({ label: "error", tone: "error" });
+  test("says what it is doing, and more of it on a pointer's rest", () => {
+    expect(agentState({ state: "running", activity: activity({}) })).toEqual({ state: "idle", title: "Awake, nothing running" });
+    expect(agentState({ state: "running", activity: activity({ activity: "waiting", waiting: 1 }) })).toEqual({ state: "waiting", title: "1 approval waiting on a person", detail: "1 approval waiting on a person" });
+    expect(agentState({ state: "running", activity: activity({ activity: "working", working: [{ gatewayId: "g", chatId: "1" }], jobs: 2 }) })).toEqual({ state: "working", title: "In 1 chat, 2 background jobs", detail: "In 1 chat, 2 background jobs" });
+    expect(agentState({ state: "paused", activity: activity({ activity: "asleep" }) })).toEqual({ state: "asleep", title: "Takes no work from anywhere until someone wakes it" });
+  });
+
+  test("one that could not work if asked is unavailable, whatever else it is doing", () => {
+    for (const doing of ["idle", "working", "waiting", "asleep"] as const) {
+      expect(agentState({ state: "running", activity: activity({ activity: doing, unavailable: "Codex is not signed in" }) })).toEqual({ state: "unavailable", title: "Could not work if asked: Codex is not signed in", detail: "Codex is not signed in" });
+    }
+  });
+
+  test("missions are said with the chats and the jobs, at work and waiting", () => {
+    expect(agentState({ state: "running", activity: activity({ activity: "working", missions: 1 }) })).toMatchObject({ state: "working", title: "On 1 mission" });
+    expect(agentState({ state: "running", activity: activity({ activity: "working", jobs: 1 }) })).toMatchObject({ title: "1 background job" });
+    expect(agentState({ state: "running", activity: activity({ activity: "waiting", missionsWaiting: 1 }) })).toMatchObject({ state: "waiting", title: "1 mission waiting on a person" });
+    expect(agentState({ state: "running", activity: activity({ activity: "waiting", waiting: 2, missionsWaiting: 1 }) })).toMatchObject({ title: "2 approvals, 1 mission waiting on a person" });
+  });
+
+  test("a row whose activity is not read yet says its pack's state alone", () => {
+    expect(agentState({ state: "running" })).toMatchObject({ state: "idle" });
+    expect(agentState({ state: "paused" })).toMatchObject({ state: "asleep" });
+    expect(agentState({ state: "error" })).toMatchObject({ state: "unavailable" });
   });
 });
 
-describe("missions in the badge (0.8.15)", () => {
-  test("an agent working on a mission between its turns says so, and an older daemon's status reads as before", () => {
-    expect(statusBadge({ state: "running", activity: activity({ activity: "working", missions: 1 }) })).toMatchObject({ label: "working", title: "on 1 mission" });
-    expect(statusBadge({ state: "running", activity: activity({ activity: "working", jobs: 1 }) })).toMatchObject({ title: "1 background job" });
-    expect(statusBadge({ state: "running", activity: activity({ activity: "waiting", missionsWaiting: 1 }) })).toMatchObject({ label: "waiting for you", title: "1 mission waiting on a person" });
-    expect(statusBadge({ state: "running", activity: activity({ activity: "waiting", waiting: 2, missionsWaiting: 1 }) })).toMatchObject({ title: "2 approvals, 1 mission waiting on a person" });
+describe("the pill", () => {
+  const drawn = (element: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(element);
+
+  test("is a dot and the state's word, named by its state, the same for an agent as for a legend", () => {
+    for (const state of AGENT_STATES) {
+      const html = drawn(createElement(StatusPill, { state, title: "more" }));
+      expect(html).toContain(`data-agent-state="${state}"`);
+      expect(html).toContain(`title="more"`);
+      expect(html).toContain(`>${STATE_WORDS[state]}</span>`);
+      // The dot is drawing, not words: the word says the state to whoever cannot see a colour.
+      expect(html.match(/aria-hidden="true"/g)).toHaveLength(1);
+    }
+    const waiting = { state: "running", activity: activity({ activity: "waiting", waiting: 1 }) };
+    expect(drawn(createElement(AgentStatusBadge, { agent: waiting }))).toBe(drawn(createElement(StatusPill, { state: "waiting", title: "1 approval waiting on a person" })));
+  });
+
+  test("a size down for a small bar, with the same dot, word and colours", () => {
+    const [full, compact] = [drawn(createElement(StatusPill, { state: "working" })), drawn(createElement(StatusPill, { state: "working", compact: true }))];
+    expect(full).toContain("h-[26px]");
+    expect(compact).toContain("h-5");
+    for (const html of [full, compact]) expect(html).toContain("bg-primary/12 text-primary");
+  });
+
+  test("its dot alone, where a chip has no room for the word, still says the word", () => {
+    const html = drawn(createElement(StatusDot, { agent: { state: "running", activity: activity({ unavailable: "No key set" }) } }));
+    expect(html).toContain('data-agent-state="unavailable"');
+    expect(html).toContain('<span class="sr-only">Unavailable</span>');
+    expect(html).toContain('title="Unavailable: Could not work if asked: No key set"');
   });
 });

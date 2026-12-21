@@ -13,6 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Crown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/commons/lib/api";
+import { AGENT_STATES, StatusPill, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { looksOf } from "@/commons/cat/look";
 import { layoutOffice, scaleFor, STACK_BELOW, type Status } from "@/commons/office/lib/layout";
@@ -26,8 +27,16 @@ const POLL_MS = 5_000;
 /** A dozen frames a second is pixel art's pace, and a small box's browser's. */
 const FRAME_MS = 80;
 
-
 const WORDS: Record<Status, string> = { working: "working", waiting: "waiting for you", idle: "idle", asleep: "asleep" };
+
+/** How the office draws each of the pill's five states: the legend's pills say it on a pointer's rest. */
+const SHOWN_AS: Record<AgentState, string> = {
+  working: "At a desk, with three dots over it",
+  waiting: "A hand up, with a question mark over it",
+  idle: "On the sofa",
+  asleep: "In bed, with a z over it",
+  unavailable: "In bed: it could not work if asked",
+};
 
 export function OfficeView({ selected, onSelect }: { selected: string | null; onSelect: (agentId: string | null) => void }) {
   const visible = useVisible();
@@ -114,9 +123,6 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
   // Who in the other office is waiting for you: a status nobody can see there must still be said.
   const awayWaiting = away.filter((agent) => statusOf(agent) === "waiting").length;
 
-  // What the bubbles over the cats mean, said once under the office, in the order a person would look for them.
-  const legend: [symbol: string, words: string][] = [["…", "working"], ["?", "waiting for you"], ["", "idle, on the sofa"], ["z", "asleep, or cannot work"]];
-
   return (
     <div className="space-y-3" data-office>
       {/* Said only where this office does not hold everyone: how many are elsewhere, and who there waits for you. */}
@@ -182,11 +188,11 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
         </div>
         {agents.length === 0 && status.data ? <p className="text-base-content/70 mt-4 text-sm">No agents yet: the office is empty.</p> : null}
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-base-content/70" aria-label="What the office shows">
-        {legend.map(([symbol, words]) => (
-          <li key={words} className="flex items-center gap-1.5">
-            {symbol ? <span className="badge badge-xs badge-ghost font-mono">{symbol}</span> : null}
-            {words}
+      {/* The five states an agent is in, as the pill every list draws them with, in the order a person would look for them. */}
+      <ul className="flex flex-wrap gap-2" aria-label="What the office shows" data-office-legend>
+        {AGENT_STATES.map((state) => (
+          <li key={state}>
+            <StatusPill state={state} title={SHOWN_AS[state]} />
           </li>
         ))}
       </ul>

@@ -136,6 +136,8 @@ describe("the Office", () => {
       const labels = [...host.querySelectorAll("button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
       // The orchestrator first, then the rest in the order they were made — undated here, so by id.
       expect(labels).toEqual(["Nouva, working", "Codey, asleep, cannot work: Codex is not signed in", "Sleepy, asleep", "Wren, waiting for you"]);
+      // Under it, the five states as the one pill, in the order a person looks for them.
+      expect([...host.querySelectorAll<HTMLElement>("[data-office-legend] [data-agent-state]")].map((pill) => [pill.dataset.agentState, pill.textContent])).toEqual([["working", "Working"], ["waiting", "Waiting for you"], ["idle", "Idle"], ["asleep", "Asleep"], ["unavailable", "Unavailable"]]);
       // Each button over its cat, where the scene has it — the same place it follows a walking cat to, frame by frame.
       const { layoutOffice } = await import("@/commons/office/lib/layout");
       // The orchestrator at the front desk, the others after it by id — none of them dated.

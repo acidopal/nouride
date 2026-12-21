@@ -245,17 +245,25 @@ describe("what a page draws only once it has something to show", () => {
   test("a chat's header: its agent's name and what it is doing, cut short on a narrow phone, are whole on a pointer's rest", async () => {
     let name = { said: "", whole: "" };
     let doing = { said: "", whole: "" };
+    let pill: string[] = [];
+    // Its agent could not work if asked and nothing runs here: the state's pill, and why beside it.
+    const status = RESPONSES["/status"] as { agents: { activity: Record<string, unknown> }[] } & Record<string, unknown>;
+    const cannot = { ...status, agents: status.agents.map((agent) => ({ ...agent, activity: { ...agent.activity, unavailable: "Its model's account has no key set yet" } })) };
+    answer({ "/status": { status: 200, body: cannot }, "/sessions/ses_1/live": { status: 200, body: { turn: null, jobs: [] } } });
     await renderPage("/chat/ses_1", async (host) => {
-      await eventually(() => host.querySelector("header h2.truncate") !== null && host.querySelector("header p.truncate") !== null, 3_000, "the chat's header");
+      await eventually(() => host.querySelector("header h2.truncate") !== null && host.querySelector("header [data-chat-status] span.truncate") !== null, 3_000, "the chat's header");
       const heading = host.querySelector("header h2.truncate")!;
-      const line = host.querySelector("header p.truncate")!;
+      const line = host.querySelector("header [data-chat-status] span.truncate")!;
       name = { said: heading.textContent ?? "", whole: heading.getAttribute("title") ?? "" };
       doing = { said: line.textContent ?? "", whole: line.getAttribute("title") ?? "" };
+      pill = classes(host.querySelector("header [data-chat-status] [data-agent-state]"));
     });
     expect(name.said.length).toBeGreaterThan(0);
     expect(name.whole).toBe(name.said);
-    expect(doing.whole.length).toBeGreaterThan(0);
-    expect(doing.said).toContain(doing.whole);
+    expect(doing.whole).toBe("Its model's account has no key set yet");
+    expect(doing.said).toBe(doing.whole);
+    // The pill itself is never the part cut: the words beside it give way.
+    expect(pill).toEqual(expect.arrayContaining(["shrink-0", "whitespace-nowrap"]));
   });
 });
 
