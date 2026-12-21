@@ -6,7 +6,7 @@
  * is the whole reason they are files.
  */
 
-import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, privacyAsks, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
+import { expandHome, folderReach, isAbsolute, join, listDir, loadTomlIfExists, parseToml, privacyAsks, readTextFileIfExists, resolve, statFile } from "@nouride/runtime";
 import {
   ConfigError,
   createLogger,
@@ -96,6 +96,17 @@ export interface LoadAgentOptions {
    * refused and would be undone by the next upgrade anyway.
    */
   skillsOffGlobally?: readonly string[] | (() => readonly string[]);
+  /**
+   * The pack's `config.toml` text as the next start leaves it, for a command that judges packs before that start writes
+   * them (`config check`). Absent, the file is read as it is.
+   */
+  packText?: (source: string) => string;
+}
+
+async function readPackConfig(path: string, packText: LoadAgentOptions["packText"]): Promise<RawAgentConfig | null> {
+  if (!packText) return await loadTomlIfExists<RawAgentConfig>(path);
+  const source = await readTextFileIfExists(path);
+  return source === null ? null : parseToml<RawAgentConfig>(packText(source));
 }
 
 export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<LoadedAgent> {
@@ -111,7 +122,7 @@ export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<Loa
     throw new ConfigError(`agents/${id}/IDENTITY.md is missing or empty`);
   }
 
-  const raw = await loadTomlIfExists<RawAgentConfig>(join(dir, "config.toml"));
+  const raw = await readPackConfig(join(dir, "config.toml"), opts.packText);
   // Said as the daemon's config says its own, and the agent still loads: a word nothing reads changes nothing.
   for (const key of unknownPackKeys(raw)) log.warn("unknown pack config key ignored", { key: `agents/${id}/config.toml ${key}` });
   const parseOptions: ParseAgentOptions = {

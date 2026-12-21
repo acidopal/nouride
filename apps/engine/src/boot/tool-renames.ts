@@ -22,7 +22,8 @@
  * Nothing is left to find afterwards, which is what makes it once. A file that cannot be written is said and tried again
  * at the next start; it never stops this one.
  *
- * The release that deletes old forms deletes this file and its call: an install reaches it through one that ran this.
+ * The release that deletes old forms deletes this file, its call and `config check`'s use of it: an install reaches it
+ * through one that ran this.
  */
 
 import { toolGrantKey } from "@nouride/policy";
@@ -137,6 +138,16 @@ function sayChanges(agent: string, changes: readonly Change[]): void {
     if (to !== null) log.info("a tool list named a tool by its old name: written with the new one", { agent, list, from, to });
     else log.warn("a tool list named a tool that is not a name in a list any more: taken out", { agent, list, from, why });
   }
+}
+
+/** The agents whose `config.toml` the next start writes the new tool names onto, read without writing (`config check`). */
+export async function packsWithOldToolNames(agentsDir: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const { name } of dirExists(agentsDir) ? listDir(agentsDir).filter((entry) => entry.isDirectory) : []) {
+    const source = await readTextFileIfExists(join(agentsDir, name, "config.toml"));
+    if (source !== null && withNewToolNames(source).changes.length > 0) found.push(name);
+  }
+  return found;
 }
 
 /** Bring every pack's lists forward. Answers the agents whose file was written. */

@@ -8,6 +8,7 @@ import { openAgentChecks, unusedWhileOpen, type OpenAgentFacts } from "./open-ag
 import { profilesBehind } from "@/modules/config/known-endpoints.ts";
 import { commandSecretLookup } from "@/boot/secret-store.ts";
 import { assertUpgradeFloor, loadConfigPastTheFloor } from "@/boot/upgrade-floor.ts";
+import { packsWithOldToolNames, withNewToolNames } from "@/boot/tool-renames.ts";
 import { configJsonSchema, describeConfig, fieldsIn, findField, lintConfig } from "@/modules/config/schema.ts";
 import { AgentRegistry, readMcpLibrary } from "@nouride/persona";
 import { BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, fail, say, usageError, helpFor, unknownAction } from "@nouride/cli-kit";
@@ -60,6 +61,9 @@ async function loadForCheck(target: string | undefined) {
     // The coding CLIs a pack may name, as the daemon holds a pack to them: the built-in rows and the install's own.
     // Left out, a pack naming a CLI that is not there passed this check and did not load at the start after it.
     knownClis: cliRows(config.externalClis).map((row) => row.id),
+    // Each pack as the start leaves it: a list naming a tool by its old name is written with the new one before the
+    // packs load (`boot/tool-renames.ts`). Read as it is, every such agent was a ✗ here and loaded at the start.
+    packText: (source) => withNewToolNames(source).text,
   });
   // The MCP library, by the reader the packs load it with: a file that does not load leaves every agent without its
   // servers, said otherwise only in the log of the next reload.
@@ -87,6 +91,7 @@ function providersLine(providers: GlobalConfig["providers"]): string {
 /** What the next start writes into a profile on a known endpoint (`boot/endpoint-keys.ts`), said before it does. */
 async function broughtForward(source: string, config: GlobalConfig): Promise<ConfigNote[]> {
   const text = (await readTextFileIfExists(source)) ?? "";
+  const renamed = await packsWithOldToolNames(config.daemon.agentsDir);
   const login = sharedLoginNote(config, text);
   return [
     // An install's one WhatsApp login, from before each connection kept its own folder (`boot/whatsapp-login.ts`).
@@ -97,6 +102,7 @@ async function broughtForward(source: string, config: GlobalConfig): Promise<Con
     })),
     // An install open to everyone, from before one agent could be: what the next start does with it (`boot/open-mode.ts`).
     ...(holdsOpenMode(text) ? [OPEN_MODE_NOTE] : []),
+    ...(renamed.length > 0 ? [{ message: `the tool lists of ${renamed.join(", ")} name tools by their old names: the next start writes the new ones` }] : []),
   ];
 }
 
