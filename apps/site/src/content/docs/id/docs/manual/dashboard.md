@@ -953,6 +953,12 @@ mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di 
 bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
 dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
 
+**File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
+yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
+sent yet": gambar, video, suara, PDF, markdown, teks atau tabel. Chat baru juga membukanya, sebelum pesan pertamanya
+dikirim. Di HP file itu tetap berupa baris, karena panelnya akan mengambil seluruh layar beserta pesan yang sedang
+ditulis.
+
 **File yang dikirim dari artifact di balasan yang sama ditampilkan sekali.** Agent yang membuat dokumen lalu mengirim
 PDF-nya menaruh file yang sama dua kali di balasan itu: sebagai file kiriman, dan sebagai halaman artifact yang dibuka
 kartunya. Di halaman Chats file itu lalu gak punya baris sendiri. Kartunya menyebut file itu di bawah judulnya, beserta

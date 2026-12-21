@@ -910,6 +910,11 @@ screen, with an arrow back to the chat in its bar and the chat's field at its fo
 there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
 they open opens on a page of its own, as before.
 
+**A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
+you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent
+yet": a picture, a video, a sound, a PDF, markdown, text or a table. A new chat opens it too, before its first message
+is sent. On a phone the file stays a row, since the panel would take the screen and the message with it.
+
 **A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
 the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the
 file has no row of its own then. The card names it under its title, with how many pages the artifact holds
