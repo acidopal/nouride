@@ -59,6 +59,8 @@ const page = (host: HTMLElement) => {
     heading: (part: "pinned" | "others") => host.querySelector(`[data-agents-${part}] h2`)?.textContent?.replace(/\s+/g, " ").trim(),
     pin: (id: string) => host.querySelector<HTMLButtonElement>(`[data-pin="${id}"]`)!,
     grip: (id: string) => host.querySelector<HTMLButtonElement>(`[data-grip="${id}"]`)!,
+    /** The office's cats, in their seats' order, by name. */
+    cats: () => [...host.querySelectorAll<HTMLButtonElement>("[data-office] button[aria-pressed]")].map((cat) => cat.getAttribute("aria-label")?.split(",")[0]),
     pins: () => [...host.querySelectorAll<HTMLButtonElement>("[data-pin]")].map((button) => [button.dataset.pin, button.getAttribute("aria-pressed"), button.getAttribute("aria-label"), button.disabled]),
   };
 };
@@ -102,6 +104,8 @@ describe("the Agents page's pins", () => {
         // Not answered yet, and Kuro is where it was put.
         expect([at.heading("pinned"), at.pinned(), at.others()]).toEqual(["Pinned 3 of 11", ["nouva", "zed", "milo", "kuro"], ["abe", "nix", "wren"]]);
         expect(at.pin("kuro").getAttribute("aria-label")).toBe("Unpin Kuro");
+        // The office over the list seats in the same order at once: Kuro before Abe, whose name sorts first.
+        expect(at.cats()).toEqual(["Nouva", "Zed", "Milo", "Kuro", "Abe", "Nix", "Wren"]);
         answer({ "/status": ok(box(["zed", "milo", "kuro"])) });
         posts.held[0]!.release(200, { ok: true, pins: ["zed", "milo", "kuro"] });
         await eventually(() => at.grip("kuro") !== null && !at.pin("zed").disabled, 2_000, "the daemon's list");

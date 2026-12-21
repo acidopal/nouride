@@ -19,6 +19,12 @@ export function pinSections<Agent extends Listed>(agents: readonly Agent[], orch
   return { lead, pinned, others };
 }
 
+/** `agents` as the daemon lists them once `pins` are the pinned: what the office and the pickers draw until it has answered. */
+export function listedWith<Agent extends Listed>(agents: readonly Agent[], orchestrator: string | null, pins: readonly string[]): Agent[] {
+  const { lead, pinned, others } = pinSections(agents, orchestrator, pins);
+  return [...(lead ? [lead] : []), ...pinned, ...others];
+}
+
 /**
  * `items` in the box's order: as `order` lists the agent of each, and one it does not list after them, as it came.
  * For a list of agents that came from somewhere other than `/status` (who holds a skill, who uses a server).

@@ -13,7 +13,7 @@ import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
-import { moved, pinSections } from "@/commons/lib/agent-order";
+import { listedWith, moved, pinSections } from "@/commons/lib/agent-order";
 import { agentModel } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
@@ -73,7 +73,8 @@ export function AgentsListed({
     onMutate: async (ids) => {
       // A reading of the list still on its way holds the pins from before this press: it would draw them back.
       await queryClient.cancelQueries({ queryKey: ["status"] });
-      queryClient.setQueryData<StatusPayload>(["status"], (was) => (was ? { ...was, pins: { ...was.pins, ids } } : was));
+      // The agents in the order these pins give, too: the office and every list read that, and follow at once.
+      queryClient.setQueryData<StatusPayload>(["status"], (was) => (was ? { ...was, pins: { ...was.pins, ids }, agents: listedWith(was.agents, was.orchestrator, ids) } : was));
     },
     // What the daemon says is what stays: a pin it refused goes back where it was. Read once the last press has been
     // answered: read after an earlier one, the list would be drawn without the presses still on their way.
