@@ -254,6 +254,31 @@ describe("answering", () => {
     expect((await propose({ replaces: "cron_gone" })).content).toContain("There is no job cron_gone");
   });
 
+  test("a change to its own proposal still waiting rewrites that one: its id, one card, one yes", async () => {
+    expect((await propose({ name: "report", text: undefined, prompt: "first", when: "cron 0 7 * * *" })).isError).toBe(false);
+    const waiting = only();
+    const answer = await propose({ name: "report", text: undefined, prompt: "second", when: "cron 0 8 * * *", replaces: waiting.id });
+    expect(answer).toMatchObject({ isError: false, content: expect.stringContaining(`Your proposal ${waiting.id} is changed, and still waits.`) });
+    expect(store.list({ includeDisabled: true })).toHaveLength(1);
+    expect(store.get(waiting.id)).toMatchObject({ enabled: false, payload: { kind: "agentTurn", message: "second" }, trigger: { kind: "cron", expr: "0 8 * * *" }, proposal: { by: "nouva" } });
+    expect((await cards.press(press(`job:on:${waiting.id}`))).notice).toBe("Turned on.");
+    expect(store.get(waiting.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "second" } });
+  });
+
+  test("another agent's proposal is not changed, and is named as one", async () => {
+    expect((await propose({ name: "report", text: undefined, prompt: "first", when: "cron 0 7 * * *" })).isError).toBe(false);
+    const theirs = only();
+    const answer = await propose({ name: "report", text: undefined, prompt: "second", replaces: theirs.id }, { ...DM, agentId: "nox" } as ToolContext);
+    expect(answer).toMatchObject({ isError: true, content: `${theirs.id} is nouva's proposal, still waiting: only nouva changes it.` });
+    expect(store.get(theirs.id)?.payload).toMatchObject({ message: "first" });
+  });
+
+  test("a change to a job that runs says the job keeps running until the change is turned on", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    const answer = await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id });
+    expect(answer.content).toContain(`${live.id} keeps running as it is until then, and this change then replaces it: never remove it.`);
+  });
+
   test("a change whose automation was removed before the yes is turned on as an automation of its own", async () => {
     const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
     expect((await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id })).isError).toBe(false);

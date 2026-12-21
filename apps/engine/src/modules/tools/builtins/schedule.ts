@@ -492,14 +492,21 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           createdBy: `agent:${ctx.agentId}`,
           proposal: proposalFor(ctx.agentId, { gatewayId: ctx.gatewayId, chatId: ctx.chatId, senderId: ctx.senderId }, now(), replaces),
         };
-        const job = options.store.create(input);
+        // A change to a proposal still waiting rewrites it: one card, one yes, its id kept.
+        const waiting = replaces ? options.store.get(replaces) : null;
+        const job = waiting?.proposal
+          ? options.store.update(waiting.id, { agentId, name, trigger, payload, target: input.target, delivery: input.delivery ?? { mode: "announce" } }, input.createdBy)!
+          : options.store.create(input);
         const posted = await options.post(job);
         const page = options.linkFor?.(ctx, { kind: "schedule", job: job.id });
+        const what = waiting?.proposal ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
+        // Read once as "the old one is a duplicate now", the job was removed and the change had nothing left to change.
+        const runs = replaces && !waiting?.proposal ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
         return {
           content:
-            `Proposed as ${job.id}, an automation, not a mission.${elsewhere ? ` Each run's result goes to ${describeAddress(options.chats(agentId), elsewhere)}, not here.` : ""} It stays off until a person turns it on ` +
+            `${what}${elsewhere ? ` Each run's result goes to ${describeAddress(options.chats(agentId), elsewhere)}, not here.` : ""} It stays off until a person turns it on ` +
             (posted ? "from its card here" : "from the Automations page (its card could not be posted here)") +
-            `. Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
+            `.${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
           isError: false,
           page: pagePath({ kind: "schedule", job: job.id }),
         };
