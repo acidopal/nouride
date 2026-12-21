@@ -1,7 +1,7 @@
 /**
  * The chat list's order and the Groups tab's, as `lib/chat-list.ts` decides them: the orchestrator always first and
  * pinned, then agents, rooms and pinned groups mixed by when they last moved, then the agents nobody has talked to here
- * yet; Groups newest first, narrowed by an app's chip that counts it, with a group quiet for two weeks folded away;
+ * yet, in the box's own order; Groups newest first, narrowed by an app's chip that counts it, with a group quiet for two weeks folded away;
  * and a group read here as one conversation across the agents in it.
  */
 
@@ -44,6 +44,15 @@ describe("Chats", () => {
     expect(chats.pinned?.key).toBe("agent:nouva");
     expect(keys(chats.recent)).toEqual(["agent:nestor", "room:room-1", "agent:nix", "agent:nero"]);
     expect(keys(chats.untouched)).toEqual(["agent:kuro", "agent:nox"]);
+  });
+
+  test("nobody talked to yet is in the box's order, as the agents came: a pinned one before a name that sorts first", () => {
+    // Zed is pinned on this box, so the daemon lists it before Abe and Kuro, who are not.
+    const box = [agent("nouva"), agent("zed"), agent("nix"), agent("abe"), agent("kuro")];
+    const chats = view({ agents: box, list: { ...LIST, agents: LIST.agents.filter((entry) => entry.agentId === "nouva" || entry.agentId === "nix") } });
+    expect(keys(chats.untouched)).toEqual(["agent:zed", "agent:abe", "agent:kuro"]);
+    // Narrowed by a search, the same order.
+    expect(keys(view({ agents: box, list: undefined, query: "e" }).untouched)).toEqual(["agent:zed", "agent:abe"]);
   });
 
   test("an agent and a room are one order: a room that moved after an agent comes before it", () => {

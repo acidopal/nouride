@@ -1,0 +1,131 @@
+/**
+ * The agents under the Office with what narrows and orders them: the tabs by state, the search, and the pins. A tab
+ * and a search leave the list in its order; a pin, an unpin and a drag each send the whole list of pinned agents as
+ * it stands after, drawn where it lands before the daemon has answered.
+ */
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import type { AgentSummary, StatusPayload } from "@nouride/wire";
+import type { Look } from "@/commons/cat/look";
+import { agentState, STATE_WORDS } from "@/commons/components/agents/agent-status-badge";
+import { SearchInput } from "@/commons/components/ui/SearchInput";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { moved, pinSections } from "@/commons/lib/agent-order";
+import { agentModel } from "@/commons/lib/agents";
+import { api } from "@/commons/lib/api";
+import { useTextFilter } from "@/commons/lib/use-text-filter";
+import { AgentList } from "./AgentList";
+
+type AgentFilter = "all" | "working" | "idle" | "asleep" | "unavailable";
+/** The tabs say the states in the pill's own words. */
+const AGENT_FILTERS: { id: AgentFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "working", label: STATE_WORDS.working },
+  { id: "idle", label: STATE_WORDS.idle },
+  { id: "asleep", label: STATE_WORDS.asleep },
+  { id: "unavailable", label: STATE_WORDS.unavailable },
+];
+
+/**
+ * Which tab an agent is under: the one its pill says (`agentState`), so the counts add up to All. One that waits for
+ * you is at work, held by a person's answer: it is under Working.
+ */
+function inFilter(agent: AgentSummary, filter: AgentFilter): boolean {
+  if (filter === "all") return true;
+  const { state } = agentState(agent);
+  return (state === "waiting" ? "working" : state) === filter;
+}
+
+/** The presses that change the pins, as the page counts those not answered yet. */
+const PINS = ["agent-pins"];
+
+export function AgentsListed({
+  agents,
+  orchestrator,
+  pins,
+  admin,
+  looks,
+  platformsOf,
+  open,
+  onOpen,
+  sheet,
+}: {
+  /** Every agent, in the box's order. */
+  agents: AgentSummary[];
+  orchestrator: string | null;
+  pins: StatusPayload["pins"];
+  admin: boolean;
+  looks: Map<string, Look>;
+  platformsOf: (agentId: string) => string[];
+  open: string | null;
+  onOpen: (agentId: string | null) => void;
+  sheet: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const pin = useMutation({
+    mutationKey: PINS,
+    // One after another, in the order they were pressed: each is the whole list, so the last to arrive is what stays.
+    scope: { id: "agent-pins" },
+    mutationFn: (ids: string[]) => api.setAgentPins(ids),
+    onMutate: async (ids) => {
+      // A reading of the list still on its way holds the pins from before this press: it would draw them back.
+      await queryClient.cancelQueries({ queryKey: ["status"] });
+      queryClient.setQueryData<StatusPayload>(["status"], (was) => (was ? { ...was, pins: { ...was.pins, ids } } : was));
+    },
+    // What the daemon says is what stays: a pin it refused goes back where it was. Read once the last press has been
+    // answered: read after an earlier one, the list would be drawn without the presses still on their way.
+    onSettled: () => (queryClient.isMutating({ mutationKey: PINS }) === 1 ? queryClient.invalidateQueries({ queryKey: ["status"] }) : undefined),
+  });
+  const [filter, setFilter] = useState<AgentFilter>("all");
+  const counts = Object.fromEntries(AGENT_FILTERS.map((entry) => [entry.id, agents.filter((agent) => inFilter(agent, entry.id)).length])) as Record<AgentFilter, number>;
+  // By its name, its id, what answers it or what it is for: with many agents, the one wanted is typed, not looked for.
+  const [query, setQuery] = useState("");
+  const listed = useTextFilter(agents.filter((agent) => inFilter(agent, filter)), query, (agent) => [agent.displayName, agent.id, agent.headline, agentModel(agent)]);
+  // The two lists, whole, and what of each the tab and the search leave.
+  const sections = pinSections(agents, orchestrator, pins.ids);
+  const rowOf = (agent: AgentSummary) => ({ agent, platforms: platformsOf(agent.id) });
+  const shownOf = (list: AgentSummary[]) => list.filter((agent) => listed.includes(agent)).map(rowOf);
+  const pinnedIds = sections.pinned.map((agent) => agent.id);
+
+  return (
+    <>
+      {/* The filter and the search stay at the top of the window while the list scrolls under them. */}
+      <StickyBar label="Which agents" tools={agents.length > 5 ? <SearchInput value={query} onChange={setQuery} placeholder="Find an agent" className="w-48" /> : undefined}>
+        <SegmentedTabs
+          tabs={AGENT_FILTERS.map((entry) => ({ value: entry.id, label: entry.label, after: <Count n={counts[entry.id]} highlight={entry.id === "unavailable" && counts.unavailable > 0} /> }))}
+          value={filter}
+          onChange={setFilter}
+        />
+      </StickyBar>
+      {listed.length === 0 ? (
+        <EmptyState pose="searching" title={query.trim() ? `Nothing matches “${query}”` : filter === "all" ? "No agents" : `No agent is ${STATE_WORDS[filter].toLowerCase()}`} />
+      ) : (
+        // Keyed by the filter, so the list it narrows is drawn anew and fades in.
+        <div key={filter} className="space-y-3">
+          {pin.error ? <ErrorNote error={pin.error} /> : null}
+          <AgentList
+            lead={sections.lead && listed.includes(sections.lead) ? rowOf(sections.lead) : undefined}
+            pinned={shownOf(sections.pinned)}
+            others={shownOf(sections.others)}
+            pinning={{
+              count: pinnedIds.length,
+              limit: pins.limit,
+              locked: admin ? null : "Only an admin changes which agents are pinned and their order.",
+              narrowed: listed.length !== agents.length,
+              onPin: (agentId, pinned) => pin.mutate(pinned ? [...pinnedIds, agentId] : pinnedIds.filter((id) => id !== agentId)),
+              onMove: (from, to) => pin.mutate(moved(pinnedIds, from, to)),
+            }}
+            orchestrator={orchestrator}
+            looks={looks}
+            open={open}
+            onOpen={onOpen}
+            sheet={sheet}
+          />
+        </div>
+      )}
+    </>
+  );
+}

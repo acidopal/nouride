@@ -7,7 +7,6 @@
  * arrive before.
  */
 
-import type { AgentsSeen } from "@/commons/agents-seen.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
@@ -163,8 +162,6 @@ export async function startControlPlane(deps: {
   externalAgents?: ExternalAgents;
   /** The agents' users on the machine, for deleting an agent (`web/control/agent-delete.ts`). */
   agentAccounts?: Pick<AgentUsersBoot, "remove" | "own">;
-  /** When each agent was first seen (0.8.1): `/status` carries it, for Nouride Office's order. */
-  agentsSeen?: Pick<AgentsSeen, "since">;
   /** The daemon's own state rows (0.8.18): what the last boot advised, which the Overview lists. */
   state?: StateRows;
   turns: TurnsPort;
@@ -426,7 +423,6 @@ export async function startControlPlane(deps: {
               ...(notes ? { notes } : {}),
               ...(deps.missions ? { missions: deps.missions } : {}),
               ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
-              ...(deps.agentsSeen ? { agentsSeen: deps.agentsSeen } : {}),
               ...(deps.state ? { state: deps.state } : {}),
               turns,
               turnInspector: new TurnInspector(db),

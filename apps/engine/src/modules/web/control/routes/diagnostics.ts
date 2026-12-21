@@ -9,6 +9,7 @@ import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent, type
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { folderReach } from "@nouride/runtime";
+import { PINS_MAX } from "@nouride/persona";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
 import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusPayload } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -186,14 +187,15 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
       dataDir: deps.ctx.config.daemon.dataDir,
       // Who answers a message that names no agent, and is the front desk of rooms (`default_agent` before 0.7.18).
       orchestrator: deps.ctx.config.daemon.orchestrator ?? null,
+      // Who is pinned, in their order, and how many may be. `agents` below is already in the box's order: the
+      // orchestrator, these, then the rest by name.
+      pins: { ids: deps.registry.pins(), limit: PINS_MAX },
       agents: deps.registry.all().map((agent) => ({
         id: agent.config.id,
         displayName: agent.config.displayName,
         // What it is for, as its peers read it: the `Headline:` line of its IDENTITY.md, or the line standing in for one.
         headline: identityLine(agent.persona.identity) ?? null,
         enabled: agent.config.enabled,
-        // When the daemon first saw it (0.8.1): the order agents were made in, for Nouride Office's first few.
-        since: deps.agentsSeen?.since(agent.config.id) ?? null,
         state: deps.registry.status(agent.config.id),
         // What it is doing now: waiting for you, working, paused or idle, and why it could not work if asked (0.7.18).
         activity: deps.pipeline.agentStatus(agent.config.id),

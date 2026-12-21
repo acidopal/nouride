@@ -14,6 +14,7 @@ import {
   type LoadedAgent,
 } from "@nouride/shared";
 import { join, readTextFileSync, statFile } from "@nouride/runtime";
+import { AgentOrder } from "./agent-order.ts";
 import { discoverAgents, loadAgent, MEMORY_FILE, reloadSkills } from "./loader.ts";
 
 const log = createLogger("agents.registry");
@@ -47,6 +48,13 @@ export interface RegistryOptions {
    */
   pauses?: { load(): readonly string[]; save(ids: readonly string[]): void };
   /**
+   * Where the pinned agents are kept, in their order (`agent-order.ts`), so the order agents are listed in is the same
+   * after a restart. Absent, nothing is pinned for longer than this process.
+   */
+  pins?: { load(): readonly string[]; save(ids: readonly string[]): void };
+  /** Who the orchestrator is now, first in every list. A function: the setting changes while the daemon runs. */
+  orchestrator?: () => string | null | undefined;
+  /**
    * Why the daemon will not take a pack that loads, or null — what the pack alone cannot know is wrong: the daemon's
    * orchestrator answered by a coding CLI (0.8.1). Asked on a reload of one pack, which every save of a pack ends in,
    * so the save is put back and this is its reason; the running agent stays as it was.
@@ -63,9 +71,11 @@ export class AgentRegistry {
   private agents = new Map<string, LoadedAgent>();
   private paused: Set<string>;
   private failures: AgentFailure[] = [];
+  private readonly order: AgentOrder;
 
   private constructor(private readonly options: RegistryOptions) {
     this.paused = new Set(options.pauses?.load() ?? []);
+    this.order = new AgentOrder(options.pins, options.orchestrator ?? (() => null));
   }
 
   /** Options with `knownProviders` resolved now, rather than whenever the registry was built. */
@@ -187,6 +197,7 @@ export class AgentRegistry {
       forgot = true;
     }
     if (forgot) this.savePauses();
+    this.order.forget((id) => this.agents.has(id) || failures.some((failure) => failure.id === id));
 
     for (const failure of failures) {
       log.error("agent pack failed to load", { agent_id: failure.id, error: failure.error });
@@ -263,13 +274,29 @@ export class AgentRegistry {
     const failed = this.failures.length;
     this.failures = this.failures.filter((failure) => failure.id !== id);
     if (this.paused.delete(id)) this.savePauses();
+    this.order.forget((pinned) => pinned !== id);
     if (had) log.info("agent removed", { agent_id: id });
     return had || this.failures.length !== failed;
   }
 
-  /** Every loaded pack, including disabled ones — the dashboard shows those too. */
+  /**
+   * Every loaded pack, including disabled ones — the dashboard shows those too. In the box's one order
+   * (`agent-order.ts`), so whatever lists agents lists them the same way.
+   */
   all(): LoadedAgent[] {
-    return [...this.agents.values()].map((agent) => this.withOwnMemory(agent));
+    return this.order.of([...this.agents.values()]).map((agent) => this.withOwnMemory(agent));
+  }
+
+  /** The pinned agents, in their order. */
+  pins(): string[] {
+    return this.order.pins((id) => this.agents.has(id));
+  }
+
+  /** Pins these agents, in this order, in place of what was pinned; or why they cannot be, with nothing changed. */
+  setPins(ids: readonly string[]): string | null {
+    const refused = this.order.set(ids, (id) => this.agents.has(id));
+    if (!refused) log.info("agents pinned", { agent_ids: [...ids] });
+    return refused;
   }
 
   /**

@@ -14,7 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { api } from "@/commons/lib/api";
 import type { BackgroundJob } from "@nouride/wire";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
@@ -76,7 +76,7 @@ export default function JobsPage({ agent }: { agent?: string }) {
     refetchInterval: (query) => (anyRunning(query.state.data?.jobs ?? []) ? RUNNING_MS : SETTLED_MS),
     retry: false,
   });
-  const agents = useOrchestratorFirst(status.data?.agents ?? [], (entry) => entry.id);
+  const agents = useAgentOrder(status.data?.agents ?? [], (entry) => entry.id);
   const jobs = (list.data?.jobs ?? []).filter((job) => kind === "all" || kindOf(job) === kind);
   const found = useTextFilter(jobs, filter, searchedIn);
 

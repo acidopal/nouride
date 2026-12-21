@@ -4,7 +4,7 @@
  */
 
 import { Spinner } from "@/commons/components/ui/Spinner";
-import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { AgentName, useOrchestrator, useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { KeyRound, Trash2, Users } from "lucide-react";
@@ -34,7 +34,7 @@ const DOT: Record<ReturnType<typeof agentState>, string> = {
 
 export function LibraryServerCard({ server, admin, onChanged }: { server: McpLibraryServer; admin: boolean; onChanged: () => void }) {
   const orchestrator = useOrchestrator();
-  const users = useOrchestratorFirst(server.agents, (agent) => agent.id);
+  const users = useAgentOrder(server.agents, (agent) => agent.id);
   const [editing, setEditing] = useState(false);
   const saved = useSaved();
   const { ask, dialog } = useConfirm();

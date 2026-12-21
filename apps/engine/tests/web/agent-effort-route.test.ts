@@ -26,7 +26,7 @@ function app() {
   mountControlRoutes(scoped, {
     ctx: { config: { daemon: {}, gateways: [], llm: { defaults: { effort: "medium" } }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
     token: TOKEN,
-    registry: { get: (id: string) => (id === "nova" ? nova : undefined), all: () => [nova], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
+    registry: { get: (id: string) => (id === "nova" ? nova : undefined), all: () => [nova], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
     setup: { availableTools: () => [], setEffort: async (input: { agentId: string; effort: string }) => (written.push(`${input.agentId} ${input.effort}`), { ok: true as const }) },
     pipeline: anything,
     providers: anything,

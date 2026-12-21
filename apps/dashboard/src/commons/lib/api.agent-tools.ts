@@ -11,6 +11,8 @@ export const agentToolsApi = {
   setAgentName: (id: string, name: string) => post<{ ok: true; name: string }>(`${control}/agents/${id}/name`, { name }),
   /** Operator: what this agent is for, said to its peers — the `Headline:` line of its IDENTITY.md. */
   setAgentHeadline: (id: string, headline: string) => post<{ ok: true; headline: string }>(`${control}/agents/${id}/headline`, { headline }),
+  /** The pinned agents, whole and in their order: a pin, an unpin and a drag each send the list as it stands after. */
+  setAgentPins: (pins: readonly string[]) => post<{ ok: true; pins: string[] }>(`${control}/agents/pins`, { pins }),
   /** Admin only: a tool switched on is a capability granted. */
   setAgentTools: (id: string, tools: string[]) => post<{ ok: true }>(`${control}/agents/${id}/tools`, { tools }),
   /** Admin only: whether this agent's connections take new senders, or follow the daemon. */

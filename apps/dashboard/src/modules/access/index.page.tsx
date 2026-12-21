@@ -17,7 +17,7 @@
  */
 
 import { AgentFilter } from "@/commons/components/agents/AgentFilter";
-import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Lock, Shield } from "lucide-react";
@@ -73,7 +73,7 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
     refetchInterval: 15_000,
     retry: false,
   });
-  const agents = useOrchestratorFirst([...new Set((gateways.data?.gateways ?? []).map((gateway) => gateway.agent).filter((agent): agent is string => Boolean(agent) && !open.has(agent!)))].sort(), (id) => id);
+  const agents = useAgentOrder([...new Set((gateways.data?.gateways ?? []).map((gateway) => gateway.agent).filter((agent): agent is string => Boolean(agent) && !open.has(agent!)))].sort(), (id) => id);
   const senders = opened.known ? (access.data?.senders ?? []).filter((sender) => inScope(sender.gatewayId)) : [];
   const by = (status: string) => senders.filter((sender) => sender.status === status);
   const [pending, approved, denied, blocked] = [by("pending"), by("approved"), by("denied"), by("blocked")];

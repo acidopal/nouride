@@ -185,7 +185,7 @@ describe("the New Agent form", () => {
     // so a button that opened a form ending in "admin only" would be one more thing to be told no by.
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], activity: { state: "idle" } }] });
+      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", pins: { ids: [], limit: 11 }, agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], activity: { state: "idle" } }] });
       if (path === "/api/control/gateways") return json({ gateways: [] });
       return json({});
     }) as typeof fetch;

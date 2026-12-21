@@ -1329,13 +1329,16 @@
     "configSource": "/srv/nouride/data/config.toml",
     "dataDir": "/srv/nouride/data",
     "orchestrator": null,
+    "pins": {
+      "ids": [],
+      "limit": 11
+    },
     "agents": [
       {
         "id": "nouva",
         "displayName": "Nouva",
         "headline": null,
         "enabled": true,
-        "since": null,
         "state": "running",
         "activity": {
           "activity": "idle",

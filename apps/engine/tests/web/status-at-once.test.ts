@@ -28,7 +28,7 @@ async function atOnce(machine: Machine, agents: number, configure: (config: type
   mountControlRoutes(app, {
     ctx: { config, machine, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
     token: TOKEN,
-    registry: { all: () => [], status: () => "running", loadFailures: () => [], enabled: () => on, get: () => undefined } as unknown as AgentRegistry,
+    registry: { all: () => [], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => on, get: () => undefined } as unknown as AgentRegistry,
     pipeline: anything,
     providers: anything,
     approvals: anything,

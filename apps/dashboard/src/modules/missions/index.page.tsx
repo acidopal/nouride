@@ -20,7 +20,7 @@ import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { Elsewhere, elsewhereWords, ShowEveryone } from "@/commons/components/people/Elsewhere";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
@@ -88,7 +88,7 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
   const writable = canWrite(me.data ?? null);
   // On a phone "+ New" stands beside the title, as the mockup the owner signed off draws it.
   const wide = useWide();
-  const agents = useOrchestratorFirst(status.data?.agents ?? [], (entry) => entry.id);
+  const agents = useAgentOrder(status.data?.agents ?? [], (entry) => entry.id);
   // What the page holds: the list asked for, or the one before it while that is on its way, which is not drawn.
   const held = list.data?.missions ?? [];
   const arriving = list.isPlaceholderData;

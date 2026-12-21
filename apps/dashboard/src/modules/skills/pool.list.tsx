@@ -10,7 +10,7 @@
  */
 
 import { Spinner } from "@/commons/components/ui/Spinner";
-import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { AgentName, useOrchestrator, useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, ChevronRight, CircleCheck, Package, Power, PowerOff, Trash2, TriangleAlert, Wrench } from "lucide-react";
@@ -211,7 +211,7 @@ function SkillRow({
 }) {
   const on = skill.agents.filter(ticked);
   const orchestrator = useOrchestrator();
-  const agents = useOrchestratorFirst(skill.agents, (agent) => agent.id);
+  const agents = useAgentOrder(skill.agents, (agent) => agent.id);
   const Icon = skill.scope === "builtin" ? Package : BookOpen;
 
   return (

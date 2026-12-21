@@ -98,11 +98,10 @@ describe("the star on the agent's row of /status", () => {
     mountControlRoutes(app, {
       ctx: { config: { daemon: {}, gateways: [], llm: { defaults: {} }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
       token,
-      registry: { all: () => [agent], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
+      registry: { all: () => [agent], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
       pipeline: anything,
       providers: anything,
       approvals: anything,
-      agentsSeen: { since: () => 1 },
     } as unknown as ControlDeps);
     const response = await app.request("/api/control/status", { headers: { "x-nouride-token": token } }, { clientAddress: "203.0.113.10" });
     return ((await response.json()) as { agents: { everyTool?: unknown; tools: string[] }[] }).agents[0]!;

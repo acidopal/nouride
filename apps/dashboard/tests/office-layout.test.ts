@@ -63,22 +63,26 @@ describe("the Office's layout", () => {
 });
 
 describe("who is in this office", () => {
-  const agent = (id: string, since: number | null) => ({ id, since });
+  const agent = (id: string) => ({ id });
 
-  test("is the orchestrator and then the agents made first — twelve at most — the rest in another office", () => {
-    const many = Array.from({ length: 49 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`, 1_000 + i));
-    // Made last, it is here all the same, at the front.
-    const { here, away } = roster([...many, agent("nouva", 9_999)], "nouva");
+  test("is the first twelve of the box's order, the orchestrator among them, the rest in another office", () => {
+    // As the daemon lists them: the orchestrator, two pinned whose names sort last, then the others A to Z.
+    const others = Array.from({ length: 47 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`));
+    const box = [agent("nouva"), agent("zed"), agent("yan"), ...others];
+    const { here, away } = roster(box, "nouva");
     expect(IN_OFFICE).toBe(12);
-    expect(here.map((a) => a.id)).toEqual(["nouva", ...many.slice(0, 11).map((a) => a.id)]);
-    // Fifty in all: twelve here, thirty-eight in another office.
+    // The pinned have a seat before any of the others, and in their order: the office sorts nothing of its own.
+    expect(here.map((a) => a.id)).toEqual(["nouva", "zed", "yan", ...others.slice(0, 9).map((a) => a.id)]);
+    // Fifty in all: twelve here, thirty-eight in another office, the next of the order first.
     expect(away).toHaveLength(38);
-    expect(away[0]!.id).toBe("a11");
+    expect(away[0]!.id).toBe("a09");
   });
 
-  test("puts agents the daemon never dated last, and breaks a tie by id", () => {
-    const { here } = roster([agent("zed", null), agent("bob", 5), agent("amy", 5), agent("cat", 1)], null);
-    expect(here.map((a) => a.id)).toEqual(["cat", "amy", "bob", "zed"]);
+  test("seats the orchestrator first whatever the list says, and keeps the rest as they came", () => {
+    const { here } = roster([agent("zed"), agent("bob"), agent("nouva"), agent("amy")], "nouva");
+    expect(here.map((a) => a.id)).toEqual(["nouva", "zed", "bob", "amy"]);
+    // With no orchestrator, the list as it came.
+    expect(roster([agent("zed"), agent("bob")], null).here.map((a) => a.id)).toEqual(["zed", "bob"]);
   });
 });
 

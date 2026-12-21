@@ -1,7 +1,8 @@
 /**
- * The agents as a list of rows under the Office: each agent a line (its cat, its name, what it is doing, what answers
- * it, where it is reached). A press anywhere on the line opens a part under it with what a person does with that agent,
- * its page first (Details). And the card of the cat picked in the Office, which holds the same line and the same part.
+ * An agent as a line under the Office (its cat, its name, what it is for, what answers it, where it is reached, what
+ * it is doing), and the two cards that hold that line away from the list: the cat picked in the Office, and a phone's
+ * sheet. The list itself, pinned and in order, is `AgentList.tsx`: a press anywhere on a line there opens a part under
+ * it with what a person does with that agent, its page first (Details).
  *
  * They were cards, two across and five lines tall, so seven agents ran past the window and the page under the Office
  * would have been all scroll. A row is one line; opened, it shows the agent's actions in the one place they are.
@@ -17,7 +18,7 @@
  * (`AgentSheet`), as every panel a phone draws over the page is, closed by its button, a swipe down, Escape or the shade.
  */
 
-import { ChevronDown, Crown, KeyRound, Radio, X } from "lucide-react";
+import { KeyRound, Radio, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Sheet } from "@/commons/components/ui/Sheet";
 import type { AgentSummary } from "@nouride/wire";
@@ -27,7 +28,6 @@ import { OpenBadge } from "@/commons/components/agents/AgentName";
 import { AgentStatusBadge } from "@/commons/components/agents/agent-status-badge";
 import { agentModel } from "@/commons/lib/agents";
 import { statusOf } from "@/commons/office/lib/status";
-import { cn } from "@/commons/lib/utils";
 import { AgentActions } from "./AgentActions";
 
 export interface AgentRow {
@@ -36,28 +36,30 @@ export interface AgentRow {
   platforms: string[];
 }
 
-/** An agent in one line: its cat, its name, what answers it, where it is reached, why it cannot answer, and its state. */
-function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & { look: Look | undefined; orchestrator: string | null }) {
+/**
+ * An agent in one line: its cat, its name, its tag, what it is for, what answers it and where it is reached, why it
+ * cannot answer, and its state. On a phone the state sits under the name, where the row has no width for it beside.
+ */
+export function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & { look: Look | undefined; orchestrator: string | null }) {
   const name = agent.displayName || agent.id;
   return (
     <>
       {look ? <AgentAvatar look={look} name={name} size="sm" className="shrink-0 rounded-full" /> : null}
       <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="truncate text-sm font-semibold text-base-content transition-colors group-hover:text-primary">{name}</span>
-          {agent.id === orchestrator ? (
-            <span className="badge badge-xs badge-primary shrink-0 gap-1 px-2 py-1 font-mono font-semibold">
-              <Crown size={10} aria-hidden="true" /> orchestrator
-            </span>
-          ) : null}
+          {agent.id === orchestrator ? <span className="shrink-0 rounded-full bg-secondary/15 px-2 py-0.5 text-[11px] font-semibold text-secondary" data-orchestrator-chip>Orchestrator</span> : null}
           {agent.access === "open" ? <OpenBadge /> : null}
+          <span className="shrink-0 font-mono text-xs text-base-content/65">@{agent.id}</span>
         </span>
+        <AgentStatusBadge agent={agent} className="mt-1 sm:hidden" />
+        {agent.headline ? <span className="mt-0.5 block truncate text-xs text-base-content/70">{agent.headline}</span> : null}
         {/* What answers it, then where it is reached: an external agent's model is its CLI's, on its account. */}
-        <span className="mt-0.5 flex min-w-0 items-center gap-x-3 font-mono text-[11px] text-base-content/65">
+        <span className="mt-0.5 hidden min-w-0 items-center gap-x-3 font-mono text-[11px] text-base-content/65 sm:flex">
           <span className="truncate" title={agentModel(agent)}>
             {agent.external ? `${agentModel(agent)} · account ${agent.external.profile}` : agentModel(agent)}
           </span>
-          <span className="hidden shrink-0 items-center gap-1 sm:flex">
+          <span className="flex shrink-0 items-center gap-1">
             <Radio size={11} aria-hidden="true" /> {platforms.length === 0 ? "no connections" : platforms.join(", ")}
           </span>
         </span>
@@ -68,54 +70,8 @@ function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & { look: 
           </span>
         ) : null}
       </span>
-      <AgentStatusBadge agent={agent} />
+      <AgentStatusBadge agent={agent} className="max-sm:hidden" />
     </>
-  );
-}
-
-export function AgentRows({
-  rows,
-  orchestrator,
-  looks,
-  open,
-  onOpen,
-  sheet = false,
-}: {
-  rows: AgentRow[];
-  orchestrator: string | null;
-  looks: Map<string, Look>;
-  open: string | null;
-  onOpen: (agentId: string | null) => void;
-  /** A press opens the agent's sheet (a phone), not a part under the row. */
-  sheet?: boolean;
-}) {
-  return (
-    <ul className="divide-y divide-base-content/[0.06] overflow-hidden rounded-2xl border border-base-content/[0.08] bg-base-100 shadow-xs" data-agent-rows>
-      {rows.map(({ agent, platforms }) => {
-        const name = agent.displayName || agent.id;
-        const isOpen = open === agent.id;
-        return (
-          <li key={agent.id} data-agent-row={agent.id} className={cn(isOpen && "bg-secondary/[0.04]")}>
-            {/* The line itself is the button, read as what it shows: a name of its own would hide the agent's state. */}
-            <button
-              type="button"
-              className="group flex w-full min-w-0 items-center gap-3 px-3 py-2.5 text-left sm:px-4"
-              {...(sheet ? { "aria-haspopup": "dialog" as const } : { "aria-expanded": isOpen })}
-              title={agent.headline ? `${name}: ${agent.headline}` : name}
-              onClick={() => onOpen(isOpen ? null : agent.id)}
-            >
-              <AgentLine agent={agent} platforms={platforms} look={looks.get(agent.id)} orchestrator={orchestrator} />
-              <ChevronDown size={16} className={cn("shrink-0 text-base-content/50 transition-transform group-hover:text-primary", sheet ? "-rotate-90" : isOpen && "rotate-180")} aria-hidden="true" />
-            </button>
-            {isOpen && !sheet ? (
-              <div className="px-3 pb-3 sm:px-4 sm:pl-[4.25rem]">
-                <AgentActions agent={agent} status={statusOf(agent)} />
-              </div>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

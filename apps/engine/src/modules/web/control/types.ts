@@ -169,8 +169,6 @@ export interface ControlDeps {
   local?: LocalGateway;
   /** Asks the daemon to stop; the supervisor is expected to bring it back. */
   requestRestart?: (reason: string) => void;
-  /** When each agent was first seen (0.8.1): its row's `since` in `/status`. Absent: null for every agent. */
-  agentsSeen?: { since(id: string): number | null };
   /** The daemon's own state rows (`daemon_state`, 0.8.18): what the last boot advised, for `/advisories`. Absent: none. */
   state?: Pick<StateRows, "get">;
   /** Who, if anyone, will respawn this process — so `/restart` can refuse to be a stop button. */

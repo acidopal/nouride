@@ -14,7 +14,6 @@ import { migrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { DaemonStateStore, STATE_FILES, type StateName } from "@/commons/daemon-state.store.ts";
 import {
-  agentsSeenState,
   alertCooldownsState,
   cliAccountsState,
   cliLeftRunningState,
@@ -76,7 +75,8 @@ function readBack(rows: DaemonStateStore) {
     "spend-alerts": spendAlertsState(rows).load(),
     "alert-cooldowns": alertCooldownsState(rows).load(),
     "morning-lines": morningLinesState(rows).load(),
-    "agents-seen": agentsSeenState(rows).load(),
+    // Moved in with the rest, and read by nothing now: the office seats by the pins, not by who was made first.
+    "agents-seen": JSON.parse(rows.get("agents-seen") ?? "{}") as Record<string, number>,
     "external-sessions": externalSessionsState(rows).load(),
     "external-instructions": externalInstructionsState(rows).load(),
     "external-versions": externalVersionsState(rows).load(),

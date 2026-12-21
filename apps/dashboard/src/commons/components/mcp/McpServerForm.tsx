@@ -3,7 +3,7 @@
  * (`McpExplore`) — and, while adding, which agents to switch it on for.
  */
 
-import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { AgentName, useOrchestrator, useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { api } from "@/commons/lib/api";
@@ -47,7 +47,7 @@ export function McpServerForm({
   onSaved: () => void;
 }) {
   const orchestrator = useOrchestrator();
-  const pickable = useOrchestratorFirst(agents, (id) => id);
+  const pickable = useAgentOrder(agents, (id) => id);
   const start = existing ?? draft;
   const signsIn = asksNoKey(draft);
   const [useToken, setUseToken] = useState(false);
