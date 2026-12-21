@@ -5,9 +5,12 @@
  *   bun run scripts/test-run.ts bun test --isolate … [what the caller adds: --shard=2/4]
  *
  * The command after this script's name is run as it is written and its output passed on as it comes, so a run reads
- * as bun wrote it. Three things are added, the same on a machine of one's own, in a part of the suite on a GitHub
+ * as bun wrote it. Four things are added, the same on a machine of one's own, in a part of the suite on a GitHub
  * runner and in the Pro checks:
  *
+ * - The run has a folder of its own under the temp folder, which the command and everything it starts are given as
+ *   theirs, and which is removed when the command ends, however it ended. Each test file removes its own folder as it
+ *   ends (`apps/engine/tests/temp-dirs.ts`); this one holds what is made outside those.
  * - Every failed test is named again at the end, with its file and the error bun gave (its `Expected` and `Received`
  *   among it). bun names a failed test once more at its end without its file, and its error is tens of thousands of
  *   lines above.
@@ -21,7 +24,9 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type Failure, FailureReader, countedIn, isAnnotation } from "./test-failures.ts";
 import { QUARANTINE, type Quarantined, lapsed, listProblems, quarantineOf, verdict } from "./test-quarantine.ts";
 
@@ -57,10 +62,11 @@ function annotate(failure: Failure, held: Quarantined | null): void {
  * The command with its two streams as one, in the order it wrote them: bun writes a test's results to one and what
  * the test printed to the other, and read apart a result is no longer under the lines that led to it.
  */
+const temp = mkdtempSync(join(tmpdir(), "nrt-run-"));
 const child = spawn("sh", ["-c", 'exec "$@" 2>&1', "sh", ...command], {
   stdio: ["inherit", "pipe", "inherit"],
   // A pipe is not a terminal: asked for, where this run is on one, so a run by hand keeps bun's colours.
-  env: process.stdout.isTTY && !process.env.NO_COLOR ? { ...process.env, FORCE_COLOR: "1" } : process.env,
+  env: { ...process.env, TMPDIR: temp, ...(process.stdout.isTTY && !process.env.NO_COLOR ? { FORCE_COLOR: "1" } : {}) },
 });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => child.kill(signal));
 
@@ -104,9 +110,11 @@ function told(failure: Failure, mark: string, held: Quarantined | null): void {
 
 child.on("error", (err) => {
   console.error(`could not start ${command.join(" ")}: ${String(err)}`);
+  rmSync(temp, { recursive: true, force: true });
   process.exitCode = 1;
 });
 child.on("close", (status) => {
+  rmSync(temp, { recursive: true, force: true });
   if (rest) read(rest);
   for (const kept of annotations) say(kept);
   const code = status ?? 1;

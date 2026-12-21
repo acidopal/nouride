@@ -1116,7 +1116,7 @@
   "apps/engine/tests/storage/retention-windows.test.ts": { "version": 1 },
   "apps/engine/tests/storage/room-names.test.ts": { "version": 1 },
   "apps/engine/tests/system-packages/external.test.ts": { "version": 1 },
-  "apps/engine/tests/temp-dirs.ts": { "version": 1, "date": 1 },
+  "apps/engine/tests/temp-dirs.ts": { "date": 1 },
   "apps/engine/tests/tools/admin-copies.test.ts": { "version": 1 },
   "apps/engine/tests/tools/agent-configure-cli.test.ts": { "version": 1 },
   "apps/engine/tests/tools/agent-create.test.ts": { "version": 2 },
