@@ -198,6 +198,9 @@ export interface AgentSummary {
     missionsWaiting?: number;
     waiting: number;
     unavailable: string | null;
+    /** When the oldest of its running turns began and when its last turn ended, in milliseconds; absent from an older daemon. */
+    workingSince?: number | null;
+    lastWorkedAt?: number | null;
   };
   provider: string;
   model: string;

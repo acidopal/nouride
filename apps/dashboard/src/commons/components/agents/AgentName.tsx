@@ -40,6 +40,15 @@ export function AgentName({ id, orchestrator, size = 11 }: { id: string; orchest
   );
 }
 
+/** The orchestrator's chip beside its name, in the colour of where a person is: the Agents list and an agent's card. */
+export function OrchestratorChip() {
+  return (
+    <span className="shrink-0 rounded-full bg-secondary/15 px-2 py-0.5 text-[11px] font-semibold text-secondary" data-orchestrator-chip>
+      Orchestrator
+    </span>
+  );
+}
+
 /** Beside an agent's name where there is room for words — the Agents list, Home, Memory's notes. */
 export function OrchestratorBadge() {
   return (

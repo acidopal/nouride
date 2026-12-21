@@ -10,6 +10,7 @@
 
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AgentCardButton } from "@/commons/components/agents/AgentCard";
 import { PlainWords } from "@/commons/components/ui/Markdown";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { api } from "@/commons/lib/api";
@@ -65,19 +66,19 @@ function useTagNames(): TagName[] {
 /**
  * One tag, in its agent's colour: the tint its name wears over its replies, already drawn towards the text so it reads
  * on a person's lilac bubble and on the page alike, on a pill of the same colour faintly behind it. Drawn further
- * towards the text, a lilac tag read as near black on a light page.
+ * towards the text, a lilac tag read as near black on a light page. In words it is a button that opens its agent's
+ * card (`AgentCard`).
  */
 export function AgentTag({ agentId, bare = false, children, className }: { agentId: string; /** The colour alone, inside a chip of its own. */ bare?: boolean; children: ReactNode; className?: string }) {
   const face = useAgentFace(agentId);
   const style = face?.tint ? ({ "--tag": face.tint } as CSSProperties) : undefined;
+  const look = cn("font-semibold text-[color:var(--tag,currentColor)]", !bare && "rounded-md px-1 py-px [background:color-mix(in_oklab,var(--tag,transparent)_14%,transparent)]", className);
+  // In a chip of its own (a room's member, the menu of who to tag) the chip is what is pressed, and the tag is its words.
+  if (bare) return <span data-agent-tag={agentId} style={style} className={look}>{children}</span>;
   return (
-    <span
-      data-agent-tag={agentId}
-      style={style}
-      className={cn("font-semibold text-[color:var(--tag,currentColor)]", !bare && "rounded-md px-1 py-px [background:color-mix(in_oklab,var(--tag,transparent)_14%,transparent)]", className)}
-    >
+    <AgentCardButton agentId={agentId} tag style={style} className={cn("inline", look)}>
       {children}
-    </span>
+    </AgentCardButton>
   );
 }
 

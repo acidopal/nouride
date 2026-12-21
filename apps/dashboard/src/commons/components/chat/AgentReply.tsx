@@ -9,10 +9,13 @@
  *
  * Only the orchestrator's cat is ringed, in its colour: the one a message that names nobody goes to, marked as the
  * signed-off mockup marks it. A ring on every cat said nothing, and a charcoal one sat heavy on the light theme.
+ *
+ * The cat and the name are each a button that opens the agent's card (`AgentCard`).
  */
 
 import type { CSSProperties, ReactNode } from "react";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
+import { AgentCardButton } from "@/commons/components/agents/AgentCard";
 import { TagsInMarkdown } from "@/commons/components/chat/AgentTag";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 
@@ -40,18 +43,22 @@ export function AgentReply({
       data-agent={agentId}
       style={face?.tint ? ({ "--agent-tint": face.tint } as CSSProperties) : undefined}
     >
-      {face?.look ? (
-        // The name says who beside it; the cat is the picture of the same thing, not a second label to read out.
-        <span aria-hidden="true" className="shrink-0">
+      {face?.look && agentId ? (
+        // The cat and the name beside it each open the agent's card: a press on either is a press on the agent.
+        <AgentCardButton agentId={agentId} label={`About ${face.name}`} className="shrink-0 rounded-[10px]">
           <AgentAvatar look={face.look} name="" size="xs" className={`${face.orchestrator ? "ring-2 ring-[color:var(--agent-tint)] " : ""}max-sm:size-7 max-sm:rounded-[9px]`} />
-        </span>
+        </AgentCardButton>
       ) : (
         <span aria-hidden="true" className="size-7 shrink-0 sm:size-8" />
       )}
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
         {face || aside ? (
           <div className="flex min-h-5 max-w-full items-center gap-2">
-            {face ? <span className="truncate font-display text-[13px] font-medium text-[color:var(--agent-tint,var(--color-base-content))]">{face.name}</span> : null}
+            {face && agentId ? (
+              <AgentCardButton agentId={agentId} className="truncate rounded-sm font-display text-[13px] font-medium text-[color:var(--agent-tint,var(--color-base-content))] hover:underline">
+                {face.name}
+              </AgentCardButton>
+            ) : null}
             {aside}
           </div>
         ) : null}

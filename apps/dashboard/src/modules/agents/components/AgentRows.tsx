@@ -24,7 +24,7 @@ import { Sheet } from "@/commons/components/ui/Sheet";
 import type { AgentSummary } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
-import { OpenBadge } from "@/commons/components/agents/AgentName";
+import { OpenBadge, OrchestratorChip } from "@/commons/components/agents/AgentName";
 import { AgentStatusBadge } from "@/commons/components/agents/agent-status-badge";
 import { agentModel } from "@/commons/lib/agents";
 import { statusOf } from "@/commons/office/lib/status";
@@ -48,7 +48,7 @@ export function AgentLine({ agent, platforms, look, orchestrator }: AgentRow & {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="truncate text-sm font-semibold text-base-content transition-colors group-hover:text-primary">{name}</span>
-          {agent.id === orchestrator ? <span className="shrink-0 rounded-full bg-secondary/15 px-2 py-0.5 text-[11px] font-semibold text-secondary" data-orchestrator-chip>Orchestrator</span> : null}
+          {agent.id === orchestrator ? <OrchestratorChip /> : null}
           {agent.access === "open" ? <OpenBadge /> : null}
           <span className="shrink-0 font-mono text-xs text-base-content/65">@{agent.id}</span>
         </span>

@@ -27,7 +27,7 @@ describe("an agent's reply", () => {
       const row = reply()!;
       const [face, column] = [...row.children];
       seen.face = face?.querySelector("canvas") != null;
-      seen.faceHidden = face?.getAttribute("aria-hidden");
+      seen.faceSaid = [face?.tagName, face?.getAttribute("aria-label"), face?.getAttribute("aria-haspopup")];
       seen.ring = classes(face?.firstElementChild);
       seen.tint = (row as HTMLElement).style.getPropertyValue("--agent-tint");
       seen.name = column?.firstElementChild?.textContent;
@@ -36,7 +36,8 @@ describe("an agent's reply", () => {
       seen.copy = classes(column?.lastElementChild?.querySelector("button"));
     });
     expect(seen.face).toBe(true);
-    expect(seen.faceHidden).toBe("true");
+    // The cat is a button that opens the agent's card, named for whoever cannot see it.
+    expect(seen.faceSaid).toEqual(["BUTTON", "About Nouva", "dialog"]);
     expect(seen.ring).toEqual(expect.arrayContaining(["ring-2", "size-8", "max-sm:size-7"]));
     expect(seen.tint).toContain("color-mix");
     expect(seen.name).toBe("Nouva");

@@ -128,7 +128,7 @@ export class TurnControl {
 
   /** What this agent is doing now — `agent-status.ts`. */
   agentStatus(agentId: string): AgentStatus {
-    return statusOf(this.o.deps, this.o.turnContext.running(), agentId);
+    return statusOf(this.o.deps, this.o.turnContext.running(), agentId, this.o.turnContext.lastWorked(agentId));
   }
 
   /** What one conversation has running or waiting, and what this agent runs from other chats, as `/status` lists it (`running-here.ts`). */

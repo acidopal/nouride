@@ -393,6 +393,11 @@ export abstract class TurnStore {
       );
   }
 
+  /** When this agent's last turn ended, or null with none ended. Not indexed: asked once for an agent (`ActiveTurns.lastWorked`). */
+  lastEndedFor(agentId: string): number | null {
+    return this.db.prepare<{ at: number | null }>("SELECT MAX(ended_at) AS at FROM turn_records WHERE agent_id = ?").get(agentId)?.at ?? null;
+  }
+
   get(id: string): TurnRecord | null {
     const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE id = ?").get(id);
     return row ? toRecord(row) : null;
