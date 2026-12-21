@@ -3,23 +3,30 @@
  * (`side-menu-fold.ts`): Chats, for its list beside the conversation, and an automation's canvas. Each page keeps its icon
  * and a short name under it, and Expand gives the menu back — a choice kept in this browser for that place, so it opens
  * the way it was left. Every other page keeps the whole menu, and a phone keeps its tab bar.
+ *
+ * On a short window (`useShort`) it shows five, as that tab bar does: Home, Chats, Work and Agents, then Expand and,
+ * always under it, one More. More is one menu beside the rail: the other pages, each with what waits there, and under
+ * a line the look, Reload, Sign out and Exit. Nine tiles and four buttons did not fit such a window, and the pages
+ * scrolled under the mark. A dot on More says a page in it has something waiting; a number there would be three
+ * pages' counts summed, which is no page's.
  */
 
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Ellipsis, LogOut, Moon, PanelLeftOpen, RotateCw, Sun, type LucideIcon } from "lucide-react";
 import { Mascot } from "@/commons/components/brand/Mascot";
-import { SidebarNav } from "@/commons/components/layout/nav";
+import { isCurrent, pagesInMore, SidebarNav, useWaitsInMore } from "@/commons/components/layout/nav";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useShort } from "@/commons/hooks/use-wide";
 import { HOME_APP_BACK, inHomeApp } from "@/commons/lib/home-app";
 import { reloadPage } from "@/commons/lib/reload";
 import type { Theme } from "@/commons/lib/theme";
+import { cn } from "@/commons/lib/utils";
 
 /** The folded menu's buttons, the same tile as its links. */
 const TILE = "flex w-16 flex-col items-center gap-1 rounded-[14px] py-2 text-[10px] font-medium text-base-content/70 transition-colors hover:bg-base-content/[0.05] hover:text-base-content outline-none focus-visible:ring-2 focus-visible:ring-secondary/60";
 
-/** A line of More, the foot folded on a short window. */
-const LINE = "min-h-10 gap-3 rounded-xl text-sm";
+/** A line of More, a finger's height: a page, or one of the foot's buttons. */
+const LINE = "min-h-11 gap-3 rounded-xl text-sm";
 
 type FootButton = { name: string; label: string; icon: LucideIcon; act: () => void; reload?: true } | { name: string; label: string; icon: LucideIcon; href: string };
 
@@ -43,6 +50,10 @@ export function CompactSidebar({
   reload?: () => void;
 }) {
   const short = useShort();
+  const pages = pagesInMore(where);
+  const waits = useWaitsInMore();
+  // The page you are on is one of More's: More is where you are, as a tile is.
+  const inMore = pages.some((item) => isCurrent(item, pathname));
   const foot: FootButton[] = [
     { name: theme === "dark" ? "Day" : "Night", label: theme === "dark" ? "Switch to the day look" : "Switch to the night look", icon: theme === "dark" ? Sun : Moon, act: toggleTheme },
     { name: "Reload", label: "Reload the dashboard", icon: RotateCw, act: reload, reload: true },
@@ -61,23 +72,37 @@ export function CompactSidebar({
           <PanelLeftOpen size={18} aria-hidden="true" />
           <span aria-hidden="true">Expand</span>
         </button>
-        {/* On a short window the rest of the foot is one More, and the pages above keep the room. */}
+        {/* On a short window the other pages and the rest of the foot are one More, always under Expand. */}
         {short ? (
           <DropdownMenu
             trigger={
               <>
                 <Ellipsis size={18} aria-hidden="true" />
                 <span aria-hidden="true">More</span>
+                {waits ? <span className="absolute top-1.5 left-1/2 ml-1.5 size-2 rounded-full bg-accent ring-2 ring-base-200" title="Something waits on a page in More" data-more-dot /> : null}
               </>
             }
-            triggerClassName={TILE}
+            triggerClassName={cn(TILE, "relative aria-expanded:bg-secondary/10 aria-expanded:text-secondary", inMore && "font-semibold text-secondary")}
             ariaLabel="More"
-            width={208}
-            align="start"
-            menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft"
+            width={236}
+            beside
+            menuClassName="rounded-[18px] border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft"
           >
-            {(close) =>
-              foot.map((one) => (
+            {(close) => [
+              <li key="pages" role="presentation" className="px-2.5 pt-2 pb-1 font-mono text-[11px] font-semibold tracking-wider text-base-content/65 uppercase">
+                Pages
+              </li>,
+              ...pages.map((item) => (
+                <li key={item.to}>
+                  <Link to={item.to} role="menuitem" aria-current={isCurrent(item, pathname) ? "page" : undefined} className={cn(LINE, isCurrent(item, pathname) && "font-semibold text-secondary")} onClick={close}>
+                    <item.icon size={16} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.badge ? <item.badge /> : null}
+                  </Link>
+                </li>
+              )),
+              <li key="line" role="separator" className="mx-1 my-1.5 h-px bg-base-content/[0.08]" />,
+              ...foot.map((one) => (
                 <li key={one.name}>
                   {"href" in one ? (
                     <a href={one.href} className={LINE} role="menuitem" aria-label={one.label}>
@@ -101,8 +126,8 @@ export function CompactSidebar({
                     </button>
                   )}
                 </li>
-              ))
-            }
+              )),
+            ]}
           </DropdownMenu>
         ) : (
           foot.map((one) =>

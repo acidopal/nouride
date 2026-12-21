@@ -41,6 +41,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { NavHighlight } from "@/commons/components/layout/NavHighlight";
 import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
+import { useShort } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 
 export interface NavItem {
@@ -159,6 +160,24 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
 /** Where the Settings page itself lives. */
 export const SETTINGS_HOME = "/settings";
 
+/** Settings as one line of a folded menu: a request to talk to the agents is counted on it, as on Access once open. */
+const SETTINGS_LINE: NavItem = { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge };
+
+/**
+ * The pages the folded menu's More holds on a short window, where the menu itself keeps the daily four as a phone's
+ * tab bar does: the pages opened now and then, and Settings, which is the page you are on while any of its own is.
+ */
+export function pagesInMore(where: { admin: boolean; onBox: boolean }): NavItem[] {
+  const settings = SETTINGS.flatMap((group) => visible(group.items, where)).flatMap((item) => [item.to, ...(item.holds ?? [])]);
+  return [...visible(OCCASIONAL, where), { ...SETTINGS_LINE, holds: settings }];
+}
+
+/** Whether something waits on a page More holds: said by a dot on More, never by a number summed from three pages. */
+export function useWaitsInMore(): boolean {
+  const { skills, facts, documents, requests } = useNeedsYou();
+  return skills + facts + documents.reduce((sum, one) => sum + one.count, 0) + requests > 0;
+}
+
 /** Whether `item` is the page you are on: its own address or one under it, or a page its section holds. */
 export function isCurrent(item: Pick<NavItem, "to" | "holds">, pathname: string): boolean {
   const under = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
@@ -219,6 +238,7 @@ function NavLink({ item, pathname, small = false, compact = false, className }: 
  */
 export function SidebarNav({ pathname, where, compact = false }: { pathname: string; where: { admin: boolean; onBox: boolean }; compact?: boolean }) {
   const nav = useRef<HTMLElement>(null);
+  const short = useShort();
   const settings = SETTINGS.map((group) => ({ ...group, items: visible(group.items, where) })).filter((group) => group.items.length > 0);
   const inSettings = pathname === SETTINGS_HOME || settings.some((group) => group.items.some((item) => isCurrent(item, pathname)));
   /** Every address among Settings' pages: what a phone's one Settings line is marked on. */
@@ -227,7 +247,8 @@ export function SidebarNav({ pathname, where, compact = false }: { pathname: str
     return (
       <nav ref={nav} aria-label="Menu" className="relative isolate flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <NavHighlight nav={nav} />
-        {[...DAILY, ...visible(OCCASIONAL, where), { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge }].map((item) => (
+        {/* On a short window the four of every day, as a phone's tab bar: the others are in More at the foot (`CompactSidebar`). */}
+        {(short ? DAILY : [...DAILY, ...visible(OCCASIONAL, where), SETTINGS_LINE]).map((item) => (
           <NavLink key={item.to} item={item} pathname={pathname} compact />
         ))}
       </nav>
