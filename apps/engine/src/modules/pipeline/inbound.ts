@@ -543,7 +543,11 @@ export class InboundRouter {
       ? this.ctx.deps.registry.enabled().filter((agent) => reachable.includes(agent.config.id))
       : this.ctx.deps.registry.enabled();
     const mentioned = mentionedAgents(envelope, candidates);
-    if (mentioned.length <= 1) return [routed];
+    // Never widened in a one-to-one chat, which is one agent's conversation with one person: nobody else is there to
+    // be addressed, so a tag in it is something the person said, as routing reads it. Widened, the agent tagged ran
+    // too, in a conversation the person never opened with it, and both turns kept the name the page had addressed
+    // the message with.
+    if (envelope.chatType === "dm" || mentioned.length <= 1) return [routed];
 
     const shared = mentioned.filter(
       (agent) =>
