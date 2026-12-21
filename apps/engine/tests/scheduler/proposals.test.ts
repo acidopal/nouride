@@ -260,6 +260,8 @@ describe("answering", () => {
     const answer = await propose({ name: "report", text: undefined, prompt: "second", when: "cron 0 8 * * *", replaces: waiting.id });
     expect(answer).toMatchObject({ isError: false, content: expect.stringContaining(`Your proposal ${waiting.id} is changed, and still waits.`) });
     expect(store.list({ includeDisabled: true })).toHaveLength(1);
+    // Its first card would turn on what the second says: it loses its buttons.
+    expect(settled).toEqual([{ messageId: "m1", text: "✏️ **report** was changed: its card is below." }]);
     expect(store.get(waiting.id)).toMatchObject({ enabled: false, payload: { kind: "agentTurn", message: "second" }, trigger: { kind: "cron", expr: "0 8 * * *" }, proposal: { by: "nouva" } });
     expect((await cards.press(press(`job:on:${waiting.id}`))).notice).toBe("Turned on.");
     expect(store.get(waiting.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "second" } });
