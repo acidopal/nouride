@@ -124,8 +124,8 @@ describe("the note a step carries", () => {
     expect(note).not.toContain("Prices are kept in cents.");
   });
 
-  test("its skills under the project's name, each with its own line of when to open it and the file it is in", () => {
-    const skills = [skill("pricing"), skill("release", { when: "Read before a tag." }), skill("bare", { description: "" })];
+  test("its skills under the project's name, each with its description and the file it is in", () => {
+    const skills = [skill("pricing"), skill("release", { description: "Read before a tag." }), skill("bare", { description: "" })];
     const note = conventionsNote({ project, root, nearest: null, skills, reader: "`read`" })!;
     expect(note).toContain(
       "This project's skills. Each is a file: read it with `read` when the task fits one.\n" +

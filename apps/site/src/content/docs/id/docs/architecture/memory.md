@@ -22,7 +22,7 @@ mengenal kamu. Empat gagasan menopangnya:
                                                         └─► proposals ─► shared.md (after approval)
 
  every turn ◄── recall: profile · the week ahead · follow-ups · recent summaries
- on request ◄── memory_search · memory_read · memory_analyze
+ on request ◄── memory · memory_analyze
 ```
 
 ## Vault-nya
@@ -52,8 +52,8 @@ Tiap jenis hal punya satu tempat, dan agent diberi tahu yang mana:
 
 | Apa | Di mana | Ditulis oleh |
 |---|---|---|
-| Siapa seseorang, dan yang tidak berubah: dipanggil apa, siapa dia bagi rumah tangga, ulang tahun, alergi | **Notes**-nya di People | Kamu, untuk siapa saja. Lewat agent, orang hanya bisa mengubah notes-nya sendiri, per baris (`person_notes`) |
-| Yang dipelajari tentang dia dan bisa berubah: kerja, selera, rencana | Profilnya, `people/<key>.md` | Nightly pass, dan `memory_write` dengan `about=person` |
+| Siapa seseorang, dan yang tidak berubah: dipanggil apa, siapa dia bagi rumah tangga, ulang tahun, alergi | **Notes**-nya di People | Kamu, untuk siapa saja. Lewat agent, orang hanya bisa mengubah notes-nya sendiri, per baris (`person` dengan `note`) |
+| Yang dipelajari tentang dia dan bisa berubah: kerja, selera, rencana | Profilnya, `people/<key>.md` | Nightly pass, dan `person` dengan `fact` |
 | Yang perlu diketahui semua agent | `shared.md` | Nightly pass, lewat Proposals |
 | Cara kerja agent, dan apa yang sedang dia kerjakan | `MEMORY.md` miliknya sendiri | Agent itu, dengan `memory_write` |
 
@@ -66,7 +66,7 @@ yang terlalu panjang untuk satu panggilan model dipecah di batas giliran.
 
 Sebelum dipotong, obrolan sehari terakhir sebuah chat dibaca langsung dari tempatnya (sejak 0.8.48): di
 chat pribadi seseorang, agent diberi tahu percakapan orang itu di chat lain sejak potongan terakhirnya,
-paling jauh sampai kemarin, bisa menemukannya dengan `memory_search`, dan membukanya dengan `memory_read`,
+paling jauh sampai kemarin, bisa menemukannya dengan `memory` dan `query`, dan membukanya dengan `memory` dan `id`,
 dengan aturan yang sama seperti episode yang sudah dipotong; kalau recall dimatikan, untuk orang itu atau
 untuk seluruh install, percakapan itu tidak dibaca. Ditanya di chat pribadi soal apa yang diputuskan di grup sejam
 lalu, ia gak perlu lagi ditanya ulang di grup itu.
@@ -254,10 +254,10 @@ agent tetap bisa membuka memori lewat tool di bawah.
 
 | Tool | Fungsinya |
 |---|---|
-| `memory_search` | Mencari percakapan dan fakta yang boleh dilihat chat ini. |
-| `memory_read` | Membuka satu percakapan: transkripnya selama masih disimpan, kalau gak ringkasannya. Dengan `related`, juga percakapan di sebelahnya. |
+| `memory` | Dengan `query`, mencari percakapan dan fakta yang boleh dilihat chat ini. Dengan `id`, membuka satu percakapan: transkripnya selama masih disimpan, kalau gak ringkasannya. Dengan `related`, juga percakapan di sebelahnya. |
 | `memory_analyze` | Hitungan, bukan prosa: tanggal sesuatu muncul, per hari/minggu/bulan, tag atau orang teratas, aktivitas per agent, tingkat kepentingan. Tanpa panggilan model. |
-| `memory_write` | `MEMORY.md` milik agent sendiri, atau (`about=person`) menambah, mengoreksi atau membuang fakta tentang orang yang sedang diajaknya bicara. |
+| `memory_write` | `MEMORY.md` milik agent sendiri. |
+| `person` | Entri orang itu sendiri: namanya, satu baris notes-nya, atau (`fact`) menambah, mengoreksi atau membuang fakta tentang orang yang sedang diajaknya bicara. |
 
 ### Cara pencarian mengurutkan
 
@@ -284,7 +284,7 @@ yang terdekat, diurutkan ulang menurut kemiripan ringkasannya kalau pencarian se
 **Mengikuti satu urusan.** Satu urusan sering berupa beberapa percakapan di hari yang berbeda: Senin
 "NAS-nya penuh", Rabu "sekarang lambat", Jumat "disk-nya sudah diganti". Pencarian menemukan salah
 satunya; `related` membuat yang lain ikut terbawa tanpa agent harus menebak kata lain: langkah satu
-lompatan melakukannya di setiap pencarian, dan `memory_read` dengan `related` melakukannya dengan
+lompatan melakukannya di setiap pencarian, dan `memory` dengan `id` dan `related` melakukannya dengan
 sengaja: untuk "lanjutkan yang kemarin", untuk masalah yang kambuh ("dulu kita benerinnya gimana?"),
 dan untuk percakapan panjang yang terpotong di tengah malam. Ini ide `build_context` dari Basic Memory,
 dibatasi pada tautan yang sudah ada di indeks: tanpa model, tanpa database graph, dan setiap tetangga
@@ -413,7 +413,7 @@ ekstensi full-text, tanpa ekstensi vektor.
 
 Dokumen yang disimpan seseorang sebagai rujukan (SOP, manual, kebijakan) bukan memory: dokumen disimpan utuh dalam koleksi
 di `.nouride/knowledge/`, tidak pernah dirangkum dan tidak pernah dijadikan fakta. Bagian-bagiannya ada di indeks kata
-dan vektor yang sama dengan memory, jadi `memory_search` memeringkatnya bersama percakapan dan fakta, disaring dengan
+dan vektor yang sama dengan memory, jadi `memory` memeringkatnya bersama percakapan dan fakta, disaring dengan
 aturan yang sama: sebuah koleksi hanya dicari kalau setiap orang di percakapan boleh dijawab darinya. RECALL menyebut
 koleksi yang boleh dicari agent di sana, bukan dokumennya. Halaman [knowledge base](/id/docs/manual/knowledge/)
 menjelaskan cara menyimpannya.

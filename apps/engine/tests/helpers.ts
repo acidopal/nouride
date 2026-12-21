@@ -26,6 +26,10 @@ import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts"
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
+import type { FactDeps } from "@/modules/tools/builtins/person-fact.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
+import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
@@ -415,16 +419,26 @@ export function userMessage(content: string): ChatMessage {
   return { role: "user", content };
 }
 
+/** `send` that reaches another chat and has no file to put in this one: for a test of what goes with `to`. */
+export function sendTo(message: SendMessageOptions) {
+  return createSendTool({ send: async () => ({ ids: [], delivered: true }), maxBytes: 1024 * 1024 }, message);
+}
+
+/** `person` over a memory, for a test that keeps a fact through it: a household of nobody, so no name or note is written. */
+export function factTool(memory: FactDeps) {
+  return createPersonTool({ deps: { config: { people: [] } } as never, facts: memory });
+}
+
 /**
  * Every tool name the daemon can build, with every optional dependency present.
  *
  * One source, deliberately. There were two, and the difference is why a real omission went unseen:
  * a test asserting "the wizard gets every tool the daemon can offer" built its comparison registry
- * without `reflection`, so `skill_improve` was absent from *both* sides and the assertion passed
+ * without `reflection`, so `skill_search` was absent from *both* sides and the assertion passed
  * while the first agent on every fresh install could not raise a skill draft.
  *
  * Every option below gates a tool's inclusion rather than its behaviour — `web_search` needs a
- * backend, `skill_improve` needs the reflection loop, `person_record` needs the people writer — so
+ * backend, `skill_search` needs the reflection loop, `person` needs the people writer — so
  * this is the widest set that exists. Stubs, because nothing is called: only the keys are read.
  */
 export function everyBuiltinToolName(): string[] {
@@ -433,7 +447,6 @@ export function everyBuiltinToolName(): string[] {
     ...createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       web: { search: { backend: "brave", apiKey: "x" } } as never,
-      sessionStatus: stub,
       runSubagent: stub,
       askAgent: { run: stub } as never,
       harness: { registry: stub, providers: () => [], agentsDir: "/tmp/agents" } as never,

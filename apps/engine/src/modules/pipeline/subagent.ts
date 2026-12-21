@@ -21,6 +21,7 @@ import { brainFor } from "./brain.ts";
 import { resolveToolset, writesWhatPromptsRead, type AgentToolset } from "@/modules/tools/registry.ts";
 import { helperRole, MOVED_NOTE, type SubagentRequest, type SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { renderBrief } from "@/modules/tools/builtins/delegate-brief.ts";
+import { planOnly } from "@/modules/tools/builtins/notes.ts";
 import { buildHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -249,7 +250,7 @@ export function helperAgent(parent: LoadedAgent, mode: { budget: number; backgro
  * What a helper may not do, of what its parent may: speak as the parent.
  *
  * `delegate` is removed, which keeps the tree one level deep — recursion would be an unbounded fan-out of provider calls
- * started by a model. `send_file` and `send_message` are removed: a file posted into the chat, or a message into another,
+ * started by a model. `send` is removed: a file posted into the chat, or a message into another,
  * is the parent speaking, and what reaches anybody is the parent's call, from the handoff. And it writes no memory, by
  * the same test that holds such a write after outside content (`writesWhatPromptsRead`): the tools that only write are
  * not offered, and a write through one that also reads — a change to a person's notes — is refused at the gate. The
@@ -259,7 +260,8 @@ function helperToolset(toolset: AgentToolset, mode: HelperMode, reportsInto: Cha
   const withheld = (name: string): boolean => WITHHELD.has(name) || toolset.get(name)?.keepsInPrompt === true;
   // Without `delegate` there is nothing to start in the background, and its prompt says nothing of it.
   const { backgroundHelpers: _none, ...rest } = toolset;
-  const shown = (definition: ToolDefinition) => (definition.name === "exec" ? inTheForeground(definition, mode) : definition);
+  // `notes` is its plan alone: the conversation's notes are its parent's to write, and it is handed a copy.
+  const shown = (definition: ToolDefinition) => (definition.name === "exec" ? inTheForeground(definition, mode) : definition.name === "notes" ? planOnly(definition) : definition);
   return {
     ...rest,
     definitions: toolset.definitions.filter((definition) => !withheld(definition.name)).map(shown),
@@ -279,7 +281,7 @@ function helperToolset(toolset: AgentToolset, mode: HelperMode, reportsInto: Cha
   };
 }
 
-const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send_file", "send_message", "notes"]);
+const WITHHELD: ReadonlySet<string> = new Set(["delegate", "send"]);
 
 /** `exec`'s options that start a job outliving the call — none of which a helper is given. */
 const JOB_OPTIONS: ReadonlySet<string> = new Set(["background", "keep_working", "service", "on_complete"]);

@@ -13,7 +13,7 @@
  */
 
 import { whichBinary } from "@nouride/runtime";
-import type { Skill } from "@nouride/shared";
+import { type Skill, toolNow } from "@nouride/shared";
 
 /** Long enough to make polling free, short enough that `apt install graphviz` shows up. */
 const TTL_MS = 60_000;
@@ -64,5 +64,6 @@ export function clearSoftwareCache(): void {
 export function missingToolsFor(skill: Skill, agentTools: readonly string[]): string[] {
   if (!skill.needsTools || skill.needsTools.length === 0) return [];
   const held = new Set(agentTools);
-  return skill.needsTools.filter((tool) => !held.has(tool));
+  // A skill a hub or a project wrote may still name a tool by the name it had: it asks for the tool that does the work now.
+  return [...new Set(skill.needsTools.map(toolNow).filter((tool) => !held.has(tool)))];
 }

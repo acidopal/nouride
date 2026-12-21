@@ -10,6 +10,7 @@
 import { assertSecretName } from "@nouride/secrets";
 import { accessOf } from "./access.ts";
 import { headerSecretTable, headerTable, identityHeader, oneHeaderEach } from "./mcp-headers.ts";
+import { parseMcpCore } from "./mcp-core.ts";
 import { effortOf, tierEffortOf } from "./effort.ts";
 import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
@@ -29,16 +30,10 @@ import {
   type LLMDefaultsSection,
   type McpServerConfig,
   oneLine,
+  RETIRED_TOOLS,
   toolIterationsRefusal,
   turnSecondsRefusal,
 } from "@nouride/shared";
-
-/**
- * Tools that were renamed, old name → new: `memory_recent` (until 0.6) and `task_plan` (until 0.7.16). 0.7.x rewrote
- * them in every pack; in 0.8.0 a list that names one is refused for that agent, naming the new name — read as nothing,
- * it would take memory search or the plan away without a word, and in `blocked` it would unblock the tool.
- */
-const RENAMED_TOOLS: Readonly<Record<string, string>> = { memory_recent: "memory_search", task_plan: "plan" };
 
 /**
  * Every built-in tool, by name — what `enabled = ["*"]` means.
@@ -47,17 +42,16 @@ const RENAMED_TOOLS: Readonly<Record<string, string>> = { memory_recent: "memory
  * the registry can build by the engine's `setup-tools.test.ts`, in both directions.
  */
 export const BUILTIN_TOOLS: readonly string[] = [
-  "read", "glob", "grep", "plan", "notes", "delegate",
-  "write", "edit", "multi_edit",
+  "read", "glob", "grep", "notes", "delegate",
+  "write", "edit",
   "web_fetch", "web_search",
-  "memory_read", "memory_write", "memory_search", "memory_analyze",
-  "person_record", "person_notes",
-  "send_file", "send_message", "ask_choice", "session_status",
+  "memory", "memory_write", "memory_analyze",
+  "person",
+  "send", "ask_choice",
   "attachment_read",
   "exec", "session", "secret_save",
-  "nouride", "update",
-  "skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install",
-  "mcp_search",
+  "nouride",
+  "skill_write", "skill_search", "skill_install",
   "agent_create", "agent_configure",
   "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
 ];
@@ -71,12 +65,24 @@ export const BUILTIN_TOOLS: readonly string[] = [
  */
 const EVERY_TOOL = "*";
 
+/**
+ * A list that names a tool by a name it no longer has (`RETIRED_TOOLS`) is refused for that agent, naming the tool it
+ * is now: read as nothing, it would take the tool away without a word, and in `blocked` it would unblock it. A start
+ * rewrites the lists an older build left before any pack is read, so this meets a name a person wrote since. One
+ * that became a command of another tool has no new name to write: the other tool's name there would give all of it.
+ */
 function currentToolNames(names: string[], where: string): string[] {
-  const renamed = names.filter((name) => name in RENAMED_TOOLS);
-  if (renamed.length > 0) {
-    throw new ConfigError(`${where} names ${renamed.map((name) => `${name} (renamed ${RENAMED_TOOLS[name]})`).join(", ")}: write the new name`);
-  }
-  return names;
+  const old = names.filter((name) => name in RETIRED_TOOLS);
+  if (old.length === 0) return names;
+  const renamed = old.filter((name) => !RETIRED_TOOLS[name]!.command);
+  const commands = old.filter((name) => RETIRED_TOOLS[name]!.command);
+  const said = [
+    ...(renamed.length > 0 ? [`names ${renamed.map((name) => `${name} (now ${RETIRED_TOOLS[name]!.now})`).join(", ")}: write the new name`] : []),
+    ...(commands.length > 0
+      ? [`names ${commands.map((name) => `${name} (now \`${RETIRED_TOOLS[name]!.command}\`, through the ${RETIRED_TOOLS[name]!.now} tool)`).join(", ")}: take ${commands.length === 1 ? "it" : "them"} out`]
+      : []),
+  ];
+  throw new ConfigError(`${where} ${said.join("; it ")}`);
 }
 
 export interface RawAgentConfig {
@@ -145,9 +151,6 @@ const DEFAULT_TOOLS = [
   "read",
   "glob",
   "grep",
-  // Read-only in every sense that matters — it changes nothing outside the turn it belongs to — and
-  // the work it helps with is exactly the work an agent gets wrong without it.
-  "plan",
   // Read-only in itself: everything a helper then does is gated exactly as it would be in the
   // parent's own turn, so offering it widens nothing.
   "delegate",
@@ -166,12 +169,10 @@ const DEFAULT_TOOLS = [
   // what it improvised was a `python3` scraper run through `exec`. Slower, needs an approval, and puts
   // a hand-written parser inside a shell command. Read-only, like the rest of this list.
   "web_search",
-  "memory_read",
+  // Read-only, and filtered by the chat it is called from: a pack that did not name it would never reach
+  // anything older than the few conversations in the prompt.
+  "memory",
   "memory_write",
-  // Read-only like the two above, and filtered by the chat it is called from. Offered only where the
-  // daemon keeps memory; a pack that did not name it would never reach anything older than the few
-  // conversations in the prompt.
-  "memory_search",
   // Counts over the same conversations, for the questions a search answers badly ("how often", "when
   // did it come up"). Read-only and filtered the same way.
   "memory_analyze",
@@ -188,20 +189,17 @@ const DEFAULT_TOOLS = [
    * same toolset whether they are named there or not — so this widens what the agent *remembers*,
    * not what anyone may do.
    */
-  "person_record",
-  // Its other half: what does not change about the person speaking, kept in their notes at their word —
-  // theirs only. Without it, "I'm allergic to shrimp" has nowhere to go but memory.
-  "person_notes",
+  // And what does not change about the person speaking, kept in their notes at their word, theirs only: without
+  // it, "I'm allergic to shrimp" has nowhere to go but memory.
+  "person",
   // Read-only in the only sense that matters here: it discloses nothing `read` does not, to nobody
   // `read` would not already have reached. The bytes go to the conversation the agent is already
   // speaking in, and an agent that wanted to leak the same file could paste it as text today,
   // ungated. What it changes is whether a 4000-line log arrives as a file or as an apology.
-  "send_file",
-  // Not read-only: it speaks to people outside the conversation. Here because a household's agent is asked to "tell
-  // Mira" or "post it in the family group" as a matter of course — and without it, it digs the chat's id out of the
-  // daemon's database and schedules a job to post it (0.7.23). Its own gate asks at the agent's approval level.
-  "send_message",
-  "session_status",
+  // With a `to` it is not read-only: it speaks to people outside the conversation. A household's agent is asked to
+  // "tell Mira" or "post it in the family group" as a matter of course — and without it, it digs the chat's id out of
+  // the daemon's database and schedules a job to post it (0.7.23). Its own gate asks then, at the agent's approval level.
+  "send",
   /**
    * The daemon's own CLI — and the one entry here that is not a read.
    *
@@ -241,12 +239,9 @@ export const DEFAULT_APPROVAL_REQUIRED = [
   "session",
   "write",
   "edit",
-  "multi_edit",
   "agent_create",
   "agent_configure",
-  "skill_create",
-  "skill_toggle",
-  "skill_improve",
+  "skill_write",
 ];
 
 export function parseAgentConfig(
@@ -645,6 +640,7 @@ export function parseMcpServers(value: unknown, where: string, block = "[[server
       ...(server.auth === undefined ? {} : { auth: oauthLogin(server, transport, at) }),
       ...(server.parallel_safe === undefined ? {} : { parallelSafe: parallelSafe(server.parallel_safe, at) }),
       ...(server.per_agent === undefined ? {} : { perAgent: perAgent(server.per_agent, at) }),
+      ...parseMcpCore(server, at),
       ...(server.tools === undefined ? {} : { tools: mcpToolList(server.tools, `${at} tools`) }),
     };
     oneHeaderEach(parsed, at);

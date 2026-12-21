@@ -2,7 +2,7 @@
  * A file a scheduled job's run sends goes to the chat its job reports to.
  *
  * The live case: asked in the dashboard to send a PDF to a WhatsApp group, an agent made a one-off job that reports to
- * the group. The run's `send_file` put the file in the run's own chat, `cron:<job>`, which nobody reads and no platform
+ * the group. The run's `send` put the file in the run's own chat, `cron:<job>`, which nobody reads and no platform
  * delivers to, and the run said the group had it. Through a real pipeline: a run's file arrives in its job's delivery
  * chat, or in its job's own chat where no other was named; a copy is kept with that chat's files while the run's turn
  * keeps the record; and the call says where it went. A turn that is no job's run sends to its own chat, and so does a
@@ -24,7 +24,8 @@ import { Quiet } from "@/modules/cron/quiet.ts";
 import { CronScheduler, type CronExecutors, type JobTurnRequest } from "@/modules/cron/scheduler.ts";
 import { WatchStore } from "@/modules/cron/watch.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
-import { createSendFileTool, fileGoesTo } from "@/modules/tools/builtins/attach.ts";
+import { fileGoesTo } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
@@ -41,8 +42,8 @@ async function runOf(delivery: Partial<JobDelivery>, kept = false) {
   let index: ChatAttachmentIndex | undefined;
   let store: AttachmentStore | undefined;
   bench = await pipelineBench({
-    turns: [{ toolCalls: [{ id: "f1", name: "send_file", args: { path: "grafik/harga.png", caption: "Harga minggu ini." } }] }, { text: "Sent." }],
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send_file"]\n',
+    turns: [{ toolCalls: [{ id: "f1", name: "send", args: { path: "grafik/harga.png", text: "Harga minggu ini." } }] }, { text: "Sent." }],
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["send"]\n',
     gateways: [telegram, whatsapp],
     deps: ({ db, dataDir }) => ({
       attachments: (store = new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 })),
@@ -50,7 +51,7 @@ async function runOf(delivery: Partial<JobDelivery>, kept = false) {
     }),
   });
   const made = bench;
-  made.pipeline.setTools(new Map([["send_file", createSendFileTool({ send: (ctx, file) => made.pipeline.sendAttachment(ctx, file), maxBytes: 1_000_000 })]]));
+  made.pipeline.setTools(new Map([["send", createSendTool({ send: (ctx, file) => made.pipeline.sendAttachment(ctx, file), maxBytes: 1_000_000 })]]));
   made.pipeline.attach();
   const own = privateWorkspace(made.config.daemon.workspaceDir, "nouva");
   mkdirSync(join(own, "grafik"), { recursive: true });
@@ -82,8 +83,8 @@ describe("a file a scheduled job's run sends", () => {
     expect(files(telegram)).toEqual([]);
     expect(result.text).toBe("Sent.");
     expect(JSON.stringify(made.requests.at(-1))).toContain("Sent `harga.png` (16B) to the chat this job reports to.");
-    // Told before its own instructions, since `send_file` is the tool it knows as "into this chat" and it is in none.
-    expect(JSON.stringify(made.requests.at(-1))).toContain("is delivered as-is and recorded. `send_file` sends a file to the chat this job reports to. Do not");
+    // Told before its own instructions, since a file with no `to` is what it knows as "into this chat" and it is in none.
+    expect(JSON.stringify(made.requests.at(-1))).toContain("is delivered as-is and recorded. `send` with no `to` sends a file to the chat this job reports to. Do not");
 
     // The group's file now, for whoever is asked about it there; and the run's turn keeps the record of what it sent.
     const inGroup = () => index.recent({ gateway: "whatsapp", ...GROUP, chatType: "group" }, 10);

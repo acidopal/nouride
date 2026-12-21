@@ -42,7 +42,7 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe("the harness sets the working language", () => {
   test("in CONVERSATION, once, with the words that carry it", () => {
-    const text = harness(["exec", "read", "write", "plan", "notes", "delegate", "ask_agent", "memory_write"]);
+    const text = harness(["exec", "read", "write", "notes", "delegate", "ask_agent", "memory_write"]);
     expect(count(text, WORKING_LANGUAGE)).toBe(1);
     const conversation = text.slice(text.indexOf("\nCONVERSATION\n"));
     expect(conversation).toContain(`- ${WORKING_LANGUAGE}`);
@@ -106,7 +106,7 @@ describe("the dashboard links: the one a tool's result carries, never one writte
   test("in TOOLS, once, to an agent with `work`, `mission` or `schedule`; not to one with none of them", () => {
     for (const name of ["work", "mission", "schedule"]) expect(count(harness(["exec", name]), `- ${DASHBOARD_LINKS}`)).toBe(1);
     expect(count(harness(["exec", "work", "mission", "schedule"]), DASHBOARD_LINKS)).toBe(1);
-    expect(harness(["exec", "read", "send_file"])).not.toContain(DASHBOARD_LINKS);
+    expect(harness(["exec", "read", "send"])).not.toContain(DASHBOARD_LINKS);
   });
 
   test("in a coding CLI's block when it is lent one of them; not when it is lent none", async () => {

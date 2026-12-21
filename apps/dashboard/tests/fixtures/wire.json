@@ -1384,7 +1384,6 @@
           "read",
           "glob",
           "grep",
-          "plan",
           "delegate",
           "ask_agent",
           "attachment_read",
@@ -1396,15 +1395,11 @@
           "skill_root",
           "web_fetch",
           "web_search",
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
           "memory_analyze",
-          "person_record",
-          "person_notes",
-          "send_file",
-          "send_message",
-          "session_status",
+          "person",
+          "send",
           "nouride"
         ],
         "everyTool": false,
@@ -1499,36 +1494,26 @@
           "read",
           "glob",
           "grep",
-          "plan",
           "notes",
           "delegate",
           "write",
           "edit",
-          "multi_edit",
           "web_fetch",
           "web_search",
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
           "memory_analyze",
-          "person_record",
-          "person_notes",
-          "send_file",
-          "send_message",
+          "person",
+          "send",
           "ask_choice",
-          "session_status",
           "attachment_read",
           "exec",
           "session",
           "secret_save",
           "nouride",
-          "update",
-          "skill_create",
-          "skill_toggle",
-          "skill_improve",
+          "skill_write",
           "skill_search",
           "skill_install",
-          "mcp_search",
           "agent_create",
           "agent_configure",
           "ask_agent",
@@ -1549,18 +1534,14 @@
           "read",
           "glob",
           "grep",
-          "plan",
           "notes",
           "web_fetch",
           "web_search",
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
           "memory_analyze",
-          "person_record",
-          "person_notes",
-          "send_file",
-          "session_status",
+          "person",
+          "send",
           "attachment_read",
           "ask_agent",
           "mission",
@@ -1577,18 +1558,14 @@
         "headline": "Everyday help: reminders, plans, remembering things, looking things up",
         "soul": "You are a warm, practical personal assistant. You make everyday life a little easier.\n\n- Be friendly and brief.\n- Remember what people tell you (preferences, plans, dates) and use it later.\n- Offer a reminder when a date or a promise comes up.\n- Answer in the language and the tone you are spoken to in: casual to someone who writes casually, formal to someone who writes formally.",
         "tools": [
-          "plan",
           "notes",
           "web_fetch",
           "web_search",
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
           "memory_analyze",
-          "person_record",
-          "person_notes",
-          "send_file",
-          "session_status",
+          "person",
+          "send",
           "attachment_read",
           "nouride",
           "ask_agent",
@@ -1609,19 +1586,15 @@
           "read",
           "glob",
           "grep",
-          "plan",
           "notes",
           "delegate",
           "write",
           "edit",
-          "multi_edit",
           "web_fetch",
           "web_search",
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
-          "send_file",
-          "session_status",
+          "send",
           "attachment_read",
           "exec",
           "session",
@@ -1660,8 +1633,7 @@
           "grep",
           "write",
           "edit",
-          "multi_edit",
-          "send_file",
+          "send",
           "attachment_read"
         ]
       },
@@ -1683,18 +1655,15 @@
       {
         "label": "Memory",
         "tools": [
-          "memory_read",
+          "memory",
           "memory_write",
-          "memory_search",
           "memory_analyze",
-          "person_record",
-          "person_notes"
+          "person"
         ]
       },
       {
         "label": "Planning and other agents",
         "tools": [
-          "plan",
           "notes",
           "delegate",
           "ask_agent",
@@ -1711,22 +1680,17 @@
         ]
       },
       {
-        "label": "Skills and MCP",
+        "label": "Skills",
         "tools": [
-          "skill_create",
-          "skill_toggle",
-          "skill_improve",
+          "skill_write",
           "skill_search",
-          "skill_install",
-          "mcp_search"
+          "skill_install"
         ]
       },
       {
         "label": "This daemon",
         "tools": [
-          "nouride",
-          "session_status",
-          "update"
+          "nouride"
         ]
       },
       {
@@ -1739,7 +1703,6 @@
       {
         "label": "Other",
         "tools": [
-          "send_message",
           "ask_choice"
         ]
       }
@@ -1748,10 +1711,9 @@
       "ask_agent": "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
       "mission": "Off, no mission can be started for this agent.",
       "secret_save": "Comes with exec. An agent on a coding CLI always holds it.",
-      "skill_search": "Comes with skill_create.",
-      "skill_install": "Comes with skill_create.",
-      "send_message": "Comes with send_file.",
-      "ask_choice": "Comes with send_file."
+      "skill_search": "Comes with skill_write.",
+      "skill_install": "Comes with skill_write.",
+      "ask_choice": "Comes with send."
     }
   },
   "/web-search": {

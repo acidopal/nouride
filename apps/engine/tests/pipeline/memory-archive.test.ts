@@ -15,8 +15,7 @@ import { entriesOf } from "@/modules/memory/cut.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { filesToSend } from "@/modules/tools/builtins/attach.ts";
-import { createSendMessageTool } from "@/modules/tools/builtins/send-message.ts";
-import { envelope, eventually, FakeGateway } from "../helpers.ts";
+import { envelope, eventually, FakeGateway, sendTo } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { sleep } from "../wait.ts";
 
@@ -45,7 +44,7 @@ async function daemon(turns: Parameters<typeof pipelineBench>[0] extends infer O
   const whatsapp = new FakeGateway("whatsapp:main", "whatsapp");
   const bench = await pipelineBench({
     turns,
-    agents: [{ id: "nouva", configToml: `[agent]\ndisplay_name = "Nouva"\n${options.open ? 'access = "open"\n\n[open]\nmax_daily_tokens = 1000000\nmax_daily_messages_per_person = 100\n' : ""}\n[llm]\nprovider = "test"\n\n[tools]\nenabled = ["slow", "send_message"]\napproval_required = []\n` }],
+    agents: [{ id: "nouva", configToml: `[agent]\ndisplay_name = "Nouva"\n${options.open ? 'access = "open"\n\n[open]\nmax_daily_tokens = 1000000\nmax_daily_messages_per_person = 100\n' : ""}\n[llm]\nprovider = "test"\n\n[tools]\nenabled = ["slow", "send"]\napproval_required = []\n` }],
     config: {
       daemon: { orchestrator: "nouva" },
       people: [{ ids: ["telegram:814"], name: "Gading", key: "gading" }],
@@ -64,7 +63,7 @@ async function daemon(turns: Parameters<typeof pipelineBench>[0] extends infer O
   });
   benches.push(bench);
   let began = false;
-  bench.pipeline.setTools(new Map<string, Tool>([["slow", slow(() => void (began = true))], ["send_message", createSendMessageTool({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
+  bench.pipeline.setTools(new Map<string, Tool>([["slow", slow(() => void (began = true))], ["send", sendTo({ ...bench.pipeline.messageSender(), readFiles: (paths, ctx) => filesToSend(paths, ctx, { maxBytes: 1024 * 1024 }) })]]));
   bench.pipeline.attach();
   const archive = new MemoryMessagesStore(bench.db);
   /** Every row of a chat, as `who: text`. */
@@ -98,7 +97,7 @@ test("a message of 20,000 characters is kept whole", async () => {
 test("a group's talk nobody answered is kept, and what an agent sends into the group lands there", async () => {
   const { bench, telegram, whatsapp, rows } = await daemon([
     { text: "Halo Mira." },
-    { toolCalls: [{ id: "s1", name: "send_message", args: { to: "whatsapp:main:1203@g.us", text: "Rapat keluarga jam 7 malam." } }] },
+    { toolCalls: [{ id: "s1", name: "send", args: { to: "whatsapp:main:1203@g.us", text: "Rapat keluarga jam 7 malam." } }] },
     { text: "Sent." },
   ]);
   // Two messages: the agent answers the first, and the group goes on.

@@ -162,7 +162,7 @@ export function editPackFile(input: {
 
 /**
  * A pack's `skills.toml` with `changes` merged into what it holds when the write lands, the agent reloaded — the one
- * way to it for the Skills Workshop and `skill_toggle`. Merged under the lock rather than sent whole: two tabs each
+ * way to it for the Skills Workshop and `nouride skills on|off`. Merged under the lock rather than sent whole: two tabs each
  * sending their own copy of the map was a last write that quietly undid the first one's switch.
  */
 export function editSkillStates(input: {

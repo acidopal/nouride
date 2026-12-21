@@ -329,7 +329,7 @@ dimuat.
 | Telegram `mode = "webhook"` | tanpa `mode`: Telegram pakai polling | `config.toml` |
 | `bridge_transport = "stdio"`, `bridge_command` | gak usah dua-duanya: bridge jalan di dalam daemon | `config.toml` |
 | `exec_secrets = ["NAMA"]` | `[security.exec_secrets] NAMA = ["perintah yang memakainya"]` | pack |
-| `memory_recent`, `task_plan` di daftar tool | `memory_search`, `plan` | pack |
+| Tool dengan nama lamanya di daftar tool (`memory_recent` dan `task_plan`, dan sejak 0.8.70 `multi_edit`, `memory_search`, `memory_read`, `person_record`, `person_notes`, `send_file`, `send_message`, `plan`, `session_status`, `skill_create`, `skill_improve`) | tool yang mengerjakannya: `memory`, `notes`, `edit`, `person`, `send`, `work`, `skill_write`. `update`, `mcp_search` dan `skill_toggle` jadi perintah tool `nouride`: hapus dari daftar. Daemon menulis ulang daftar tiap agent saat start pertama setelah upgrade, jadi ini cuma ketemu di daftar yang kamu edit sendiri belakangan | pack |
 | `[[mcp_servers]]` | library: `nouride mcp add` | pack |
 | `[llm] fallback_model = "x"` | `fallbacks = [{ provider = "…", model = "x" }]` | pack |
 | `--isolated` | `--session isolated` | CLI |
@@ -408,7 +408,7 @@ memakan satu sore.
 
 ## Agent-nya bisa melakukannya
 
-Agent yang memegang tool `update` bisa mengecek tanpa diminta dan meminta izin untuk memasang:
+Agent yang memegang tool `nouride` bisa mengecek tanpa diminta (`nouride update`) dan meminta izin untuk memasang (`nouride update --start`):
 
 - **`check` sama sekali gak digerbangi.** Membaca nomor versi gak mengubah apa pun, dan agent
   yang harus menginterupsi kamu untuk menjawab "kita sudah paling baru belum?" adalah agent yang

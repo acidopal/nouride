@@ -7,9 +7,6 @@
  * use.
  */
 
-import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
-import type { LinkFor } from "@/modules/web/links.ts";
-import { createMcpSearchTool } from "@/modules/tools/builtins/mcp-search.ts";
 import {
   createLogger,
   isOpenAgent,
@@ -40,10 +37,9 @@ import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
 import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
-import { createReadTool, editTool, multiEditTool, writeTool } from "@/modules/tools/builtins/files.ts";
+import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
 import { globTool, grepTool } from "@/modules/tools/builtins/search.ts";
-import { createPlanTool } from "@/modules/tools/builtins/plan.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import {
@@ -52,27 +48,25 @@ import {
   type HarnessToolOptions,
 } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
-import { createUpdateTool, type UpdateToolOptions } from "@/modules/tools/builtins/update.ts";
-import { createPersonNotesTool, createPersonRecordTool } from "@/modules/tools/builtins/people.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import type { PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import {
-  createMemoryReadTool,
   createMemoryWriteTool,
   speakerOf,
   type MemoryToolsDeps,
 } from "@/modules/tools/builtins/memory.ts";
 import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
-import { createSkillCreateTool, createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
-import { createSkillImproveTool } from "@/modules/tools/builtins/skill-improve.ts";
+import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import type { SkillHub } from "@/modules/skills-hub/index.ts";
 import { createSkillHubTools } from "@/modules/tools/builtins/skill-hub.ts";
 import { createWebFetchTool, createWebSearchTool, type WebToolOptions } from "@/modules/tools/builtins/web/index.ts";
-import { createSendFileTool, type SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import type { SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { createAskChoiceTool, type AskChoiceOptions } from "@/modules/tools/builtins/ask-choice.ts";
-import { createSendMessageTool, type SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
+import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
 import { withSecretMask } from "@/modules/tools/secret-mask.ts";
 import { audited } from "@/modules/tools/audited.ts";
 import { openToolset } from "@/modules/tools/open-agent.ts";
@@ -86,24 +80,9 @@ import {
 
 const log = createLogger("tools.registry");
 
-export interface SessionStatus {
-  agent: string;
-  model: string;
-  provider: string;
-  gateway: string;
-  chatId: string;
-  turns: number;
-  contextTokens: number;
-  toolNames: string[];
-  /** When the current conversation began — reset by `/new` and the rollover. */
-  startedAt?: number;
-}
-
 export interface ToolRegistryOptions extends ToolsetDeps {
   security: SecuritySection;
   web?: WebToolOptions;
-  /** Supplies live session facts for `session_status`. */
-  sessionStatus?: (ctx: { agentId: string; chatId: string; gatewayId: string }) => SessionStatus;
   /**
    * Runs a subagent. Absent means `delegate` is not offered.
    *
@@ -134,26 +113,24 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * Omitted in tests that do not need them, so a test's tool surface stays the small set it is
    * actually asserting on.
    */
-  harness?: HarnessToolOptions & Pick<SkillToolOptions, "builtinSkillsDir" | "skillsOffGlobally">;
+  harness?: HarnessToolOptions;
   /**
-   * The self-improvement loop, for `skill_improve`.
+   * The self-improvement loop, for the `why` of `skill_write`.
    *
-   * Absent means the tool is not offered at all rather than offered and broken — an agent told it
+   * Absent means `skill_write` has no `why` rather than one that is broken — an agent told it
    * can propose a correction, whose proposal goes nowhere, is worse than one that was never told.
    */
   reflection?: ReflectionEngine;
   /** `skill_search` / `skill_install`. Absent means neither is offered. */
   skillHub?: SkillHub;
-  /** `mcp_search`: Nouverse's MCP catalog, and where the dashboard is, for the link it gives. Absent: not offered. */
-  mcpCatalog?: { catalog: McpCatalog; linkFor: LinkFor };
   /**
-   * Enables `send_file`. Absent where there is no gateway to send through — a test harness, or a
+   * Enables `send`. Absent where there is no gateway to send through — a test harness, or a
    * one-shot tool run — and then the tool is not offered rather than offered and failing.
    */
   sendFile?: SendFileOptions;
   /** Enables `ask_choice`, for the same reason and in the same cases as `sendFile`. */
   askChoice?: AskChoiceOptions;
-  /** Enables `send_message`, for the same reason and in the same cases as `sendFile`. */
+  /** Gives `send` its `to`, a message into another chat, in the same cases as `sendFile`. */
   sendMessage?: SendMessageOptions;
   /**
    * Enables `attachment_read`. Absent means no attachment index — a test harness, or a daemon
@@ -161,13 +138,13 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    */
   attachmentRead?: AttachmentReadOptions;
   /**
-   * What is remembered about people and conversations: `memory_search`, `memory_analyze`, and the
-   * conversation and person halves of `memory_read` / `memory_write`. Absent in a harness without
-   * memory, and then those two reach the agent's own `MEMORY.md` only.
+   * What is remembered about people and conversations: `memory`, `memory_analyze`, and the person and
+   * knowledge halves of `memory_write`. Absent in a harness without memory, and then `memory_write`
+   * reaches the agent's own `MEMORY.md` only.
    */
   memory?: MemoryToolsDeps;
   /**
-   * The turn log, so `memory_read` can read back what compaction archived. Absent means that half of the
+   * The turn log, so `memory` can read back what compaction archived. Absent means that part of the
    * tool is not offered.
    */
   earlierTurns?: EarlierTurns;
@@ -179,16 +156,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    */
   nourideCli?: { installDir: string; command: string; changesSharedTools?: (agentId: string) => boolean; ownCli?: (agentId: string) => string | undefined };
   /**
-   * Checking for a newer release, and taking it. Absent means the tool is not offered.
-   *
-   * Absent in a test harness and in any build whose update provider did not resolve — and then the
-   * tool is not offered rather than offered and failing, for the same reason `nourideCli` is not:
-   * an agent told it can update the daemon, whose call comes back "not available in this build",
-   * has spent an iteration learning the harness lied.
-   */
-  update?: UpdateToolOptions;
-  /**
-   * Where `person_record` and `person_notes` write. Absent means neither is offered.
+   * Where `person` writes a name and a line of notes. Absent means it is not offered.
    *
    * Only a test harness is without one in practice; the daemon always has a config path. Optional for
    * the same reason `sendFile` is — a tool that is present and cannot write is worse than one never
@@ -200,7 +168,7 @@ export interface ToolRegistryOptions extends ToolsetDeps {
   secretKeeping?: Pick<SecretKeeping, "has" | "keep" | "bind" | "changeFields">;
   /** Every credential the daemon holds itself: a printed credential file's value that is one keeps its mask (`exec`). */
   ownSecrets?: () => Record<string, string>;
-  /** Where each conversation's work notes are kept (0.7.26): `notes`, and `plan` past the turn. Absent, neither keeps. */
+  /** Where each conversation's work notes are kept: `notes`, a task's plan with it. Absent, a plan lasts its turn and nothing else is kept. */
   notes?: NotesPort;
 }
 
@@ -224,10 +192,9 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
     createReadTool(options.attachmentRead ? readImagesFrom(options.attachmentRead) : undefined),
     writeTool,
     editTool,
-    multiEditTool,
     globTool,
     grepTool,
-    createPlanTool(options.notes),
+    createNotesTool(options.notes),
     execTool,
     // The same sandbox as `exec`, by construction rather than by copy: one description of what may
     // run and where, so the two cannot drift into disagreeing.
@@ -240,7 +207,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       ...(options.heldSecrets ? { heldSecrets: options.heldSecrets } : {}),
       known: (ctx) => ({ ...options.ownSecrets?.(), ...options.childEnv?.(ctx.agentId) }),
     }),
-    createMemoryReadTool(options.memory, options.earlierTurns),
     createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling),
     createWebFetchTool({
       ...options.web,
@@ -255,14 +221,12 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // stop searching, it writes a scraper and runs it through `exec`.
   else log.info("web_search not offered", { reason: "the configured backend is unusable" });
 
-  if (options.memory) tools.push(createMemorySearchTool(options.memory), createMemoryAnalyzeTool(options.memory));
-  if (options.notes) tools.push(createNotesTool(options.notes));
+  if (options.memory) tools.push(createMemoryTool(options.memory, options.earlierTurns), createMemoryAnalyzeTool(options.memory));
   // A file kept in the knowledge base is sent by the id search gave it, where there is one: memory says which collections
   // the chat it is asked from may be answered from, so the tool never reads the knowledge folder by a path.
   const fileOf = options.memory?.knowledge?.enabled?.() ? options.memory.knowledge.fileOf : undefined;
   if (options.askChoice) tools.push(createAskChoiceTool(options.askChoice));
-  if (options.sendFile) tools.push(createSendFileTool({ ...options.sendFile, ...(fileOf ? { documentFile: (ctx, item) => fileOf(speakerOf(ctx), item) } : {}) }));
-  if (options.sendMessage) tools.push(createSendMessageTool(options.sendMessage));
+  if (options.sendFile) tools.push(createSendTool({ ...options.sendFile, ...(fileOf ? { documentFile: (ctx, item) => fileOf(speakerOf(ctx), item) } : {}) }, options.sendMessage));
   if (options.attachmentRead) tools.push(createAttachmentReadTool(options.attachmentRead));
   /**
    * Offered only when the binary is actually there.
@@ -275,12 +239,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   if (options.nourideCli) {
     tools.push(createNourideCliTool({ exec: execTool, ...options.nourideCli }));
   }
-  if (options.update) tools.push(createUpdateTool(options.update));
-  if (options.people) {
-    tools.push(createPersonRecordTool({ deps: options.people, memory: Boolean(options.memory) }));
-    tools.push(createPersonNotesTool({ deps: options.people, memory: Boolean(options.memory) }));
-  }
-  if (options.sessionStatus) tools.push(createSessionStatusTool(options.sessionStatus));
+  if (options.people) tools.push(createPersonTool({ deps: options.people, ...(options.memory ? { facts: options.memory } : {}) }));
   if (options.heldSecrets && options.secretKeeping) tools.push(createSecretSaveTool({ held: options.heldSecrets, keeping: options.secretKeeping }));
   if (options.runSubagent) {
     tools.push(
@@ -302,16 +261,12 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       createAgentCreateTool(options.harness),
       createAgentConfigureTool(options.harness),
       // Skill authoring shares the harness options: same registry, same agents directory.
-      createSkillCreateTool(options.harness),
-      createSkillToggleTool(options.harness),
+      // `why` (a correction, which raises a draft) is in its schema only where the loop is wired.
+      createSkillWriteTool(options.harness, options.reflection),
     );
-    // Only when the loop is wired: `skill_improve` raises a draft, and without somewhere for drafts
-    // to go the tool would report success for a proposal nobody could ever see.
-    if (options.reflection) tools.push(createSkillImproveTool({ reflection: options.reflection }));
     // Same condition and the same reason: an install only ever queues a draft.
     if (options.reflection && options.skillHub) tools.push(...createSkillHubTools(options.skillHub));
   }
-  if (options.mcpCatalog) tools.push(createMcpSearchTool(options.mcpCatalog));
 
   const registry = new Map(tools.map((tool) => [tool.definition.name, tool]));
 
@@ -319,37 +274,6 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // a tool added later cannot forget to record itself. Its waiting form too (`wrapBoth`), or a turn that may hold no work
   // in the background would be offered the form that moves it there.
   return options.audit ? new Map([...registry].map(([name, tool]) => [name, wrapBoth(tool, (form) => audited(name, form, options.audit!))])) : registry;
-}
-
-function createSessionStatusTool(
-  provide: NonNullable<ToolRegistryOptions["sessionStatus"]>,
-): Tool {
-  return {
-    requiresApproval: false,
-    definition: {
-      name: "session_status",
-      description:
-        "Report your current session: model, provider, chat, turn count and context size.",
-      parameters: { type: "object", properties: {} },
-    },
-    async execute(_args, ctx) {
-      const status = provide({
-        agentId: ctx.agentId,
-        chatId: ctx.chatId,
-        gatewayId: ctx.gatewayId,
-      });
-      return {
-        content: [
-          `Agent: ${status.agent}`,
-          `Model: ${status.model} (${status.provider})`,
-          `Chat: ${status.gateway}:${status.chatId}`,
-          `Turns in context: ${status.turns} (~${status.contextTokens} tokens)`,
-          `Tools: ${status.toolNames.join(", ") || "none"}`,
-        ].join("\n"),
-        isError: false,
-      };
-    },
-  };
 }
 
 export interface AgentToolset {
@@ -461,7 +385,7 @@ export interface ToolsetDeps {
   missionTool?: Tool;
   /** This is a mission's own turn: it holds the mission's actions whatever the list says now, so work that started can end. */
   ownMission?: boolean;
-  /** `work` (0.8.7): the agent's own missions, jobs and approvals, read and acted on through the daemon. */
+  /** `work`: the agent's own jobs and approvals and the session it answers in, read and acted on through the daemon. */
   workTool?: Tool;
   /** `schedule`, in a chat's turn (0.8.0): work that runs later, proposed for a person to turn on. Absent elsewhere. */
   scheduleTool?: Tool;
@@ -473,6 +397,8 @@ export interface ToolsetDeps {
   folderTool?: Tool;
   /** And the same ask raised by its file tools themselves, where one is refused at a folder outside its own. */
   folderAsks?: FolderAsks;
+  /** Where a call of a tool this turn is given, which the registry does not hold, is recorded as the registry's are. */
+  audit?: Pick<AuditPort, "record">;
   /** A mission's turn in a worktree of its own (0.8.1): `delegate` offers `isolated`. Absent: its schema has none. */
   helperWorktrees?: boolean;
 }
@@ -540,12 +466,12 @@ function warnIfGateNarrowed(agent: LoadedAgent): void {
  * tools only search and queue a draft, so an agent trusted to write a skill may look for one.
  */
 const IMPLIED_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  skill_create: ["skill_search", "skill_install"],
+  skill_write: ["skill_search", "skill_install"],
   // An agent that may use a credential sent in chat may keep one: a new name asks at its level, a replaced one always.
   exec: ["secret_save"],
-  // An agent that may put a file in its chat may put a message in another (0.7.23): asked at its approval level, every time.
-  // And a question with buttons in its own chat, which asks nobody: it is said where its answer would be.
-  send_file: ["send_message", "ask_choice"],
+  // An agent that may put a file in its chat may put a question with buttons there, which asks nobody: it is said
+  // where its answer would be.
+  send: ["ask_choice"],
 };
 
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
@@ -581,7 +507,7 @@ export function resolveToolset(
     if (!tool) {
       // One this turn is given below, or this daemon did not build: a pack that names it made no mistake.
       if (NEVER_UNKNOWN.has(name)) continue;
-      // `"*"` names every built-in, and a build may lack one (`update`, where it cannot update itself):
+      // `"*"` names every built-in, and a build may lack one (`nouride`, where it has no install to run it from):
       // nothing the operator wrote is wrong.
       if (!agent.config.tools.everyTool || !BUILTIN_TOOLS.includes(name)) unknown.push(name);
       continue;
@@ -654,16 +580,18 @@ export function resolveToolset(
   // What this turn has to give (a mission's own turn has its actions, a scheduled one no `schedule`), where the list
   // names it. None confers authority: a mission's turns run through the same gate as the person who started it, `work`
   // reaches the agent's own items, `schedule` proposes, and `persona` and `skill_root` ask an admin at every level.
+  // Recorded in the audit log as the registry's tools are: built outside it, their calls left no row at all.
+  const asGiven = (name: string, tool: Tool): Tool => (deps?.audit ? audited(name, tool, deps.audit) : tool);
   const given = { mission: deps?.missionTool, work: deps?.workTool, schedule: deps?.scheduleTool, persona: deps?.personaTool, skill_root: deps?.skillRootTool };
   for (const [name, tool] of Object.entries(given)) {
-    if (tool && (named(name) || (name === "mission" && deps?.ownMission))) resolved.set(name, tool);
+    if (tool && (named(name) || (name === "mission" && deps?.ownMission))) resolved.set(name, asGiven(name, tool));
     else resolved.delete(name);
   }
 
   // `folder` follows the daemon, to every agent that holds a file tool or `exec`, or is answered by a coding CLI: it only
   // asks, and an admin decides. A list that had to name it would leave the agent asked for a folder writing instructions.
   const reaches = ASKING_TOOLS.some((name) => resolved.has(name)) || resolved.has("exec") || agent.config.external !== undefined;
-  if (deps?.folderTool && reaches) resolved.set("folder", deps.folderTool);
+  if (deps?.folderTool && reaches) resolved.set("folder", asGiven("folder", deps.folderTool));
   // And a file tool refused at a folder outside the agent's own asks for it itself.
   for (const name of deps?.folderAsks ? ASKING_TOOLS : []) {
     const tool = resolved.get(name);
@@ -735,7 +663,8 @@ export function resolveToolset(
       // A tool with its own gate owns the whole decision, including whether the agent's
       // `approval_required` list applies — `exec`'s policy already expresses "never ask" as
       // `ask = "off"`, and honouring both would mean two knobs for one question.
-      if (tool.gate) return tool.gate(args, ctx);
+      const own = tool.gateApplies?.(args, ctx) === false ? undefined : tool.gate?.(args, ctx);
+      if (own) return own;
 
       // The fixed list, before anything this agent's own list says: asked every time, never granted.
       const listed = tool.fixedList?.(args, ctx);

@@ -1,11 +1,11 @@
 /**
  * What Nouride's MCP server offers external clients — Claude Code, Zed — is an API: a parameter renamed or a
  * description reworded for the agents' prompt changes it for every client calling it, with no version to say so. Two
- * drifts shipped that way: `persona_read` said `user` after USER.md had left the persona, and `memory_read` offered
+ * drifts shipped that way: `persona_read` said `user` after USER.md had left the persona, and the read of a conversation offered
  * `earlier` and `query`, which read back the calling chat's archive and mean nothing to a client.
  *
  * So the surface is pinned in `docs/contracts/mcp-surface.json`: built the way the daemon builds it
- * (`boot/control-plane.ts` hands the surface `createBuiltinTools`' map, `memory_read` made with the turn log), for each
+ * (`boot/control-plane.ts` hands the surface `createBuiltinTools`' map, `memory` made with the turn log), for each
  * scope alone and all of them. A change is made on purpose —
  *
  *   NOURIDE_WRITE_CONTRACTS=1 bun test apps/engine/tests/contracts/mcp-surface.test.ts
@@ -54,10 +54,10 @@ describe("the MCP server's surface", () => {
   });
 
   test("offers no parameter that reads the calling chat's own archive", () => {
-    const read = (served()["memory"] as { tools: { name: string; parameters: { properties: Record<string, unknown> } }[] }).tools.find((tool) => tool.name === "memory_read")!;
-    // `document` opens a knowledge section: the knowledge base, not the calling chat's archive. `page` is a page of the
-    // conversation `conversation` names, read through the same rule as the whole of it.
-    expect(Object.keys(read.parameters.properties).sort()).toEqual(["agent", "conversation", "document", "page", "related"]);
+    const read = (served()["memory"] as { tools: { name: string; parameters: { properties: Record<string, unknown> } }[] }).tools.find((tool) => tool.name === "memory")!;
+    // `id` opens a conversation or a knowledge section, and `page` is a page of that conversation, read through the
+    // same rule as the whole of it: neither is the calling chat's archive, which `earlier` is.
+    expect(Object.keys(read.parameters.properties).sort()).toEqual(["agent", "agents", "id", "kind", "limit", "page", "people", "query", "related", "since", "until"]);
   });
 
   test("names in persona_read's description exactly the files it can read", () => {

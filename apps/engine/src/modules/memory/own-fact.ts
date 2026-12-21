@@ -1,6 +1,6 @@
 /**
- * A fact about the person speaking, kept, corrected or dropped by the agent they are talking to: `memory_write` with
- * about=person. Its own file since a fact can be kept to its person's direct chats: what is written, which facts a
+ * A fact about the person speaking, kept, corrected or dropped by the agent they are talking to: `person` with a
+ * `fact`. Its own file since a fact can be kept to its person's direct chats: what is written, which facts a
  * turn may touch, and what the agent is told about where the fact is read are one decision.
  *
  * What is written is stamped with this chat's audience, so it is readable where this conversation is, and where its
@@ -29,7 +29,7 @@ export type OwnFactChange =
   | { op: "update"; current: string; text: string; direct?: boolean }
   | { op: "remove"; current: string };
 
-const NO_PROFILE = "The person you are talking to has no profile yet. If you know their name, record them with `person_record` first, then call this again. If you do not, keep it only for this conversation: do not put it in MEMORY.md.";
+const NO_PROFILE = "The person you are talking to has no profile yet. If you know their name, call `person` again with their `name` and this fact. If you do not, keep it only for this conversation: do not put it in MEMORY.md.";
 const SAID_IN_A_GROUP = "This was said in a group, so the group has read it: a fact is kept to someone's direct chats from a direct chat with them. Say so, and do it there when they write to you.";
 
 export async function noteOwnFact(

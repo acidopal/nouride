@@ -1,5 +1,5 @@
 /**
- * `memory_search` with meaning at 1k, 10k and 50k items — by hand, skipped otherwise:
+ * `memory` searching with meaning at 1k, 10k and 50k items — by hand, skipped otherwise:
  *
  *   NOURIDE_BENCH_SEARCH=1 bun test apps/engine/tests/memory/search-bench.test.ts
  *
@@ -148,7 +148,7 @@ async function search(size: number, sections = 0) {
 }
 
 describe.skipIf(!process.env.NOURIDE_BENCH_SEARCH)("memory at scale", () => {
-  test("memory_search with meaning at 1k, 10k, 50k items", async () => {
+  test("a search with meaning at 1k, 10k, 50k items", async () => {
     const results = [];
     for (const size of SIZES) results.push(await search(size));
     console.table(results);

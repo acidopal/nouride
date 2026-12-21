@@ -408,7 +408,7 @@ describe("who the agent is told it is talking to", () => {
     expect(text).toContain("MEMORY.md does not");
   });
 
-  test("an agent holding person_record is told to call it, not to run the CLI", () => {
+  test("an agent holding `person` is told to call it, not to run the CLI", () => {
     /**
      * The CLI line was there and was ignored. On 2026-09-02 somebody introduced themselves on
      * Telegram and the turn's only tool call was `memory_write` — the agent had the `nouride` tool,
@@ -423,13 +423,13 @@ describe("who the agent is told it is talking to", () => {
         peopleConfigured: true,
         tools: [
           { name: "nouride", description: "cli", parameters: { type: "object", properties: {} } },
-          { name: "person_record", description: "record", parameters: { type: "object", properties: {} } },
+          { name: "person", description: "record", parameters: { type: "object", properties: {} } },
           { name: "memory_write", description: "memory", parameters: { type: "object", properties: {} } },
         ],
       }),
     );
 
-    expect(text).toContain("person_record");
+    expect(text).toContain("call `person`**: that one call, with their `name`");
     // Not both. Two ways to do the same thing is how it picked the third way.
     expect(text).not.toContain("nouride people set");
     // And it must say the two are not interchangeable, since `memory_write` is right there.
@@ -699,14 +699,14 @@ describe("the prompt tells the agent where its files are", () => {
 describe("what the agent is told about its own memory", () => {
   /**
    * The whole of `MEMORY.md` is rendered into the prompt. Nothing said so, so an agent wanting to be
-   * sure called `memory_read` and spent a round trip — re-sending the entire conversation — to receive
+   * sure read it again and spent a round trip — re-sending the entire conversation — to receive
    * text it already held.
    */
   test("it is told the memory is already in the prompt, and when the tool is still worth calling", () => {
     const prompt = buildSystemPrompt(
       context({
         tools: [
-          { name: "memory_read", description: "r", parameters: {} },
+          { name: "memory", description: "r", parameters: {} },
           { name: "memory_write", description: "w", parameters: {} },
         ],
       }),
@@ -756,29 +756,17 @@ describe("the install ladder follows the host", () => {
 describe("a command that is not installed", () => {
   /**
    * Watched twice on the live box, on the same PDF: `pdftotext` is not installed there, and both times
-   * the agent answered the failure by writing a `python3 -c` parser from memory. It worked both times.
-   * What the operator never got was the line that would have fixed it for good.
+   * the agent answered the failure by writing a `python3 -c` parser from memory. The install steps are what `exec`
+   * answers a missing program with (`exec-missing-program.test.ts`), not a line of every request.
    */
-  test("the agent is told to name the install line rather than improvise", () => {
+  test("the harness of an agent with a shell does not carry the install steps", () => {
     const prompt = buildSystemPrompt(
       context({ tools: [{ name: "exec", description: "run", parameters: {} }] }),
     ).text;
 
-    expect(prompt).toContain("Executable not found in $PATH");
-    // The install fallback chain: user-space bin dir first, then system package manager.
-    // An absolute directory: `.nouride/bin/` was relative and resolved to the shared workspace.
-    expect(prompt).not.toContain("`.nouride/bin/`");
-    // Step 2 follows this host's package manager and sudo, so it is pinned in its own tests below.
-    expect(prompt).toContain("3. Report:");
-    // The same ladder SKILLS gives, so the two cannot disagree.
-    expect(prompt).toContain("1. Into your own bin, with no root");
-  });
-
-  test("not said to an agent with no shell", () => {
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "read", description: "r", parameters: {} }] }),
-    ).text;
     expect(prompt).not.toContain("Executable not found in $PATH");
+    expect(prompt).not.toContain("1. Into your own bin, with no root");
+    expect(prompt).not.toContain("3. Report:");
   });
 });
 
@@ -855,10 +843,10 @@ describe("changing its own configuration", () => {
 });
 
 describe("reaching for the right tool", () => {
-  test("an agent with both a shell and a search tool is told which to use", () => {
+  test("an agent with both a shell and a search tool is not told on every request not to scrape a search engine", () => {
     // It has happened: asked for a current price with no search tool available, the model wrote
-    // `python3 -c "import urllib.request …"` and ran it through `exec`. A shell is always *available*,
-    // which makes it what a model reaches for when the right tool is not obvious.
+    // `python3 -c "import urllib.request …"` and ran it through `exec`. The rule is the `research` skill's now
+    // (`harness-lines-moved.test.ts`), read when something is looked up on the web.
     const prompt = buildSystemPrompt(
       context({
         tools: [
@@ -868,16 +856,7 @@ describe("reaching for the right tool", () => {
       }),
     ).text;
 
-    expect(prompt).toContain("Do not write a script to scrape a search engine");
-  });
-
-  test("it is not said to an agent that has no shell to misuse", () => {
-    // Prompt space is finite, and a warning about a tool the agent does not have is noise.
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "web_search", description: "search", parameters: {} }] }),
-    ).text;
-
-    expect(prompt).not.toContain("Do not write a script to scrape");
+    expect(prompt).not.toContain("scrape a search engine");
   });
 
   /**
@@ -950,12 +929,11 @@ describe("reaching for the right tool", () => {
     expect(prompt).toContain("It is not a way around anything");
   });
 
-  test("plan is explained by what truncation does to a plan held in the conversation", () => {
-    const prompt = buildSystemPrompt(
-      context({ tools: [{ name: "plan", description: "d", parameters: {} }] }),
-    ).text;
-
-    expect(prompt).toContain("rendered back to you on every call");
+  test("a plan is explained by what truncation does to one held in the conversation, with the tool that keeps it", () => {
+    const prompt = buildSystemPrompt(context({ tools: [{ name: "notes", description: "d", parameters: {} }] })).text;
+    expect(prompt).toContain("write the steps with `notes` (`steps`) first and mark each one done as you go. The list is rendered back to you on every call");
+    // Held for a plan alone (a helper, another agent's ask): nothing sends it to work notes it does not write.
+    expect(prompt).not.toContain("work notes");
   });
 
   test("an agent with both shells is told which one answers a prompt", () => {
@@ -1050,54 +1028,42 @@ describe("reaching for the right tool", () => {
    * realised it was in a situation where the default is the wrong answer — and this default fails
    * without an error, which is the case the other harness lines do not have to cover.
    */
-  test("web_fetch's html format is named by the task that needs it, not by the parameter", () => {
+  test("web_fetch's html format is not a line of every request: the tool's own description names the task that needs it", () => {
     const prompt = buildSystemPrompt(
       context({ tools: [{ name: "web_fetch", description: "d", parameters: {} }] }),
     ).text;
 
-    // The trigger is the task shape — writing a scraper — because that is what the model is holding
-    // when it decides, and "there is a format parameter" is not something it goes looking for.
-    expect(prompt).toContain("write a scraper or a parser");
-    expect(prompt).toContain('format: "html"');
-    // And the reason, which is the half that makes it act: the reduced page looks complete.
-    expect(prompt).toContain("reads like the complete page");
-    // The metadata half is now a clause, not a trigger: the common `<head>` questions are answered
-    // in the default output, so the line says to read that first and re-fetch only past it.
-    expect(prompt).toContain("frontmatter answers the ordinary `<head>` questions");
-    expect(prompt).toContain("re-fetch only for a tag it does not list");
-  });
-
-  test("and it is absent for an agent that cannot fetch", () => {
-    const prompt = buildSystemPrompt(context()).text;
+    // Named by the task, writing a scraper, in `web_fetch`'s description (`harness-lines-moved.test.ts`).
+    expect(prompt).not.toContain("write a scraper or a parser");
     expect(prompt).not.toContain('format: "html"');
   });
 
-  test("send_file and session_status are named where they exist and nowhere else", () => {
+  test("send and `work`'s session are named where they exist and nowhere else", () => {
     const withThem = buildSystemPrompt(
       context({
         tools: [
-          { name: "send_file", description: "d", parameters: {} },
-          { name: "session_status", description: "d", parameters: {} },
+          { name: "send", description: "d", parameters: {} },
+          { name: "work", description: "d", parameters: {} },
         ],
       }),
     ).text;
 
-    expect(withThem).toContain("goes out with `send_file` as a real attachment");
-    expect(withThem).toContain("call `session_status`");
+    expect(withThem).toContain("goes out with `send` as a real attachment");
+    expect(withThem).toContain("call `work` (action `status`)");
 
     const without = buildSystemPrompt(context()).text;
-    expect(without).not.toContain("`send_file`");
-    expect(without).not.toContain("`session_status`");
+    expect(without).not.toContain("`send`");
+    expect(without).not.toContain("action `status`");
   });
 
-  test("send_message is named where it exists, with the database and a scheduled job ruled out as ways to reach a chat", () => {
+  test("send is named where it exists, with the database and a scheduled job ruled out as ways to reach a chat", () => {
     // Found live (0.7.23): asked to post into a WhatsApp group, an agent read the daemon's SQLite with python for the
     // group's id and scheduled a job to post it.
-    const withIt = buildSystemPrompt(context({ tools: [{ name: "send_message", description: "d", parameters: {} }] })).text;
-    expect(withIt).toContain("post into another chat (a person's one-to-one, a group): `send_message`");
+    const withIt = buildSystemPrompt(context({ tools: [{ name: "send", description: "d", parameters: {} }] })).text;
+    expect(withIt).toContain("post into another chat (a person's one-to-one, a group): `send`");
     expect(withIt).toContain("Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went.");
 
-    expect(buildSystemPrompt(context()).text).not.toContain("`send_message`");
+    expect(buildSystemPrompt(context()).text).not.toContain("`send`");
   });
 });
 
@@ -1199,7 +1165,7 @@ describe("what the agent is told about the CLI it can run", () => {
     /**
      * The opener used to list domains — "agents, gateways, approvals, grants, scheduled jobs,
      * webhooks, **people**, access, logs, audit and config" — and two of those have dedicated tools.
-     * So the section that exists to teach the CLI was also advertising it for `person_record` and
+     * So the section that exists to teach the CLI was also advertising it for `person` and
      * `agent_configure`'s jobs, with nothing anywhere saying which to reach for. "Prefer the command"
      * was a reading the prompt permitted rather than one it ruled out.
      */
@@ -1207,12 +1173,12 @@ describe("what the agent is told about the CLI it can run", () => {
     const base = withCli();
     const prompt = buildSystemPrompt({
       ...base,
-      tools: [...base.tools, { name: "person_record", description: "p", parameters: {} }],
+      tools: [...base.tools, { name: "person", description: "p", parameters: {} }],
     }).text;
 
     expect(prompt).toContain("the things nothing else can answer");
     expect(prompt).toContain("that tool is the way and the command is not");
-    expect(prompt).toContain("person_record");
+    expect(prompt).toContain("a person goes to `person`");
   });
 
   test("what the CLI already prints is not written out here as well", () => {
@@ -1453,14 +1419,14 @@ describe("the agent is told how to look a config field up", () => {
       }),
     ).text;
 
-  test("the introspection commands are named where config is discussed", () => {
+  test("the harness does not carry them: they come with the `nouride` tool's answer to a config command", () => {
+    // `nouride-rules.test.ts` holds the words where they are said now.
     const prompt = withCli();
-    expect(prompt).toContain("nouride config explain");
-    expect(prompt).toContain("nouride config schema");
-  });
-
-  test("doctor is named as the half that catches what boots and then fails", () => {
-    expect(withCli()).toContain("nouride doctor");
+    expect(prompt).not.toContain("Look the field up before writing it");
+    expect(prompt).not.toContain("nouride config schema");
+    expect(prompt).not.toContain("nouride config check");
+    expect(prompt).not.toContain("nouride doctor");
+    expect(prompt).not.toContain("CHANGING YOUR OWN CONFIGURATION");
   });
 
   test("an agent with no exec is not told about a CLI it cannot run", () => {
@@ -1478,7 +1444,7 @@ describe("the agent is told how to look a config field up", () => {
 /**
  * Notes and memory, told apart.
  *
- * `person_notes` gives what does not change about the person speaking a place of its own, and the line
+ * `person` gives what does not change about the person speaking a place of its own, and the line
  * that says so has to carry its limit: the request that tests it is the ordinary one — "put on Sam's
  * notes that she is allergic" — and the answer is no, whoever asks.
  */
@@ -1486,22 +1452,22 @@ describe("the person's notes", () => {
   const tool = (name: string) => ({ name, description: name, parameters: { type: "object", properties: {} } });
 
   test("are named where they can be changed, with whose they are", () => {
-    const prompt = buildSystemPrompt(context({ tools: [tool("person_record"), tool("person_notes"), tool("memory_write")] })).text;
-    expect(prompt).toContain("change it with `person_notes`, a line at a time");
+    const prompt = buildSystemPrompt(context({ tools: [tool("person"), tool("memory_write")] })).text;
+    expect(prompt).toContain("change it with `person` (`note`), a line at a time");
     expect(prompt).toContain("nobody's notes change at another person's request");
   });
 
   test("are not mentioned to an agent that cannot change them", () => {
-    const prompt = buildSystemPrompt(context({ tools: [tool("person_record"), tool("memory_write")] })).text;
-    expect(prompt).not.toContain("person_notes");
+    const prompt = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory")] })).text;
+    expect(prompt).not.toContain("`person`");
   });
 
   test("leave memory what changes over time", () => {
-    const tools = [tool("person_notes"), tool("memory_write"), tool("memory_search")];
-    expect(buildSystemPrompt(context({ tools })).text).toContain("that changes over time (work, plans, tastes) goes in with `about: \"person\"`");
-    // Without notes to hold the rest, memory still takes every fact about them.
-    const memoryOnly = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory_search")] })).text;
-    expect(memoryOnly).toContain("What you learn about the person you are talking to goes in with `about: \"person\"`");
+    const tools = [tool("person"), tool("memory_write"), tool("memory")];
+    expect(buildSystemPrompt(context({ tools })).text).toContain("that changes over time (work, plans, tastes) is a `fact` of `person`");
+    // An agent that holds no `person` is not sent to it: its MEMORY.md is still not where a person's facts go.
+    const memoryOnly = buildSystemPrompt(context({ tools: [tool("memory_write"), tool("memory")] })).text;
+    expect(memoryOnly).toContain("- `memory_write` keeps your own MEMORY.md by default: how you work, never what you learned about a person.\n");
   });
 });
 

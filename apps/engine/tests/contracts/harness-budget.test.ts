@@ -17,8 +17,8 @@
  * direct message to an agent that holds every built-in tool. Not from a rendering with no turn behind it: that one
  * leaves out what only a turn knows (the model tiers a helper runs on, the dashboard's links, the tools the daemon
  * hands a turn itself) and read 2,107 characters under what a request carried. The test's own folders are written as
- * one letter and the three lines that differ by machine are left out (the install ladder, which names this platform's
- * package manager, the system, and the machine's size), so the number is the same on a laptop and on the runner.
+ * one letter and the two lines that differ by machine are left out (the system, and the machine's size), so the number
+ * is the same on a laptop and on the runner.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -40,7 +40,7 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * The harness of an agent with every built-in tool, one-to-one. 35,369 measured when this was written. 35,776 with
  * four things said under MEMORY (~390): what someone told it in private is theirs alone in a group, what one person
  * asks for each time is a fact of theirs and not a line of MEMORY.md, a file handed over goes to the knowledge base
- * and never a folder of its own, and a kept file comes back with `send_file`. Unsaid, an agent kept a person's photo
+ * and never a folder of its own, and a kept file comes back with `send`. Unsaid, an agent kept a person's photo
  * in its own folder and their standing request in the file every chat reads. 36,144 with one line under CHECK BEFORE
  * YOU ANSWER (~330) for an agent that can read the web: the manual's index on the site, and that it may be ahead of
  * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory. 36,218
@@ -85,9 +85,24 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * a PDF, and one subject ended as three artifacts. Still 30,712 with what a page of an artifact may be beside HTML
  * (30,686 on this bench, 72 more, inside the ceiling): told only of `index.html`, an agent sent a paper's PDF as a loose
  * file beside its summary page. Where a file sent on the dashboard opens is said on the dashboard alone, whose line is
- * shorter than the chat app's this bench measures.
+ * shorter than the chat app's this bench measures. 31,110 with the line for a message into another chat in the measure
+ * (31,108 on this bench): this bench built `send` without its `to`, so the line every real agent is sent beside it was
+ * never counted. It is 511 characters, 109 fewer than it was with the sentence that said which of two tools a file
+ * for another chat goes with: one tool sends both now. 31,120 with a plan written through `notes` (31,119 on this
+ * bench, 11 more): the line names the tool and its `steps`, where it named a tool of the plan's own. 31,190 with a
+ * helper and a file sent earlier named as the model is sent their tools (31,189 on this bench, 70 more than the
+ * lines were): `delegate` and `attachment_read` are behind `use_tool` now, which took 3,287 characters of schema off
+ * every request, and a line that named either by a name the model cannot call would send it nowhere. 28,170 with nine
+ * lines moved to where they are read when needed (28,161 on this bench, 3,028 fewer): how to install a missing program
+ * (`exec`'s answer to one; about 1,360, and not in this measure), what to say asked what it can do (one line for three),
+ * how a page for a person is made and answered (the `artifacts` skill's), a visual bug read from the source (the
+ * `mockup-design` and `browser-automation` skills'), a page fetched as HTML before a scraper (`web_fetch`'s schema) and
+ * no scraping of a search engine (`research`'s), setting the daemon up the first time (the `nouride` skill's), and what
+ * the `nouride` tool's answer says of the other agents and of editing config. 28,210 with a change to a file named as
+ * `edit`'s in the one-`exec` rule (28,206 on this bench): its "write a multi-line script" read to Sonnet as the way to
+ * change a line, and the bench measured 1 of 5 runs using `edit` before and 6 of 8 after.
  */
-const HARNESS = 30_712;
+const HARNESS = 28_210;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -101,33 +116,27 @@ const HARNESS = 30_712;
  * named as the page's skill's to say, as the whole harness says it (7,598, 23 more): a diagram one, a mockup two.
  * 7,711 with a document and a report, a related ask and the `artifacts` skill in that line, as the whole harness has
  * them (7,693 on this bench, 101 more). 7,770 with what a page of an artifact may be beside HTML, in the whole
- * harness's words (7,765, 72 more).
+ * harness's words (7,765, 72 more). 7,420 with that line cut to the folder and the skill to read (7,415, 334 fewer on
+ * this bench): the rest of it is the `artifacts` skill's.
  */
-const HARNESS_COMPACT = 7_770;
+const HARNESS_COMPACT = 7_420;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry
  * an automation, never a mission (17,431). 17,470 with `exec`'s `timeout_ms` saying that more than its most is a
- * background job (17,465).
+ * background job (17,465). 17,580 with the search and the read of memory one tool, `memory` (17,577, 112 more): this
+ * profile sent the search whole and kept the read behind the entry, and one tool carries the read's `id`, `page` and
+ * `related` with it, so a conversation found is opened without a round trip through the entry.
  */
-const SENT_COMPACT = 17_470;
+const SENT_COMPACT = 17_580;
 /**
- * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
- * own line of when to open it now, where it has one, and the description is read with the file (what the list carries
- * has its ceiling in `builtin-skills-shipped.test.ts`). 7,996 measured: 65 of them
- * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
- * every request of every agent. 8,066 with 70 more in `browser-automation`'s: read before an agent says a link
- * cannot be opened or needs a login, or answers about signing in. An agent sent such a link never opened the skill
- * and reported a fetch a site had refused as a login; another, asked to sign in, answered from its own head. 8,559
- * with `api-calls`, 493 of its own: what brings an agent to it before its first call to a service (one handed a
- * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
- * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
- * 9,04x with `voice-over`, 486 of its own: the kinds of ask it answers and the three ways it picks between.
- * 9,375 with `artifacts`, 375 of its own (the rules every artifact follows, in one place for every skill that makes
- * one), 16 more in `mockup-design`'s, which names a landing page, and 41 fewer between `documents` and `data-sheets`,
- * where the change of a workbook moved. An agent's list carries its shorter `when` line.
+ * The 21 built-in skills' descriptions together, which are what every agent's list of skills carries, whole, beside
+ * each name and path: a skill has no other line for the list. 9,375 measured while each carried a long description
+ * beside a short line of when to open it; 4,889 with each description rewritten to what the skill does and when to
+ * open it, 260 characters at most. A new skill adds its own; the same sum is held as the list's size in
+ * `builtin-skills-shipped.test.ts`.
  */
-const SKILL_DESCRIPTIONS = 9_380;
+const SKILL_DESCRIPTIONS = 4_890;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });
@@ -138,17 +147,17 @@ function everyTool() {
     startJob: (() => ({})) as never,
     memory: stub as never,
     sendFile: stub as never,
+    sendMessage: stub as never,
     askChoice: stub as never,
     attachmentRead: stub as never,
     nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
-    update: stub as never,
     people: stub as never,
-    sessionStatus: stub as never,
     runSubagent: stub as never,
     askAgent: stub as never,
     harness: stub as never,
     reflection: stub as never,
-    mcpCatalog: { catalog: stub as never, linkFor: () => null },
+    // The skill hub's two tools: with them an agent's skill tools are sent as one entry, as on any install.
+    skillHub: stub as never,
     notes: stub as never,
   });
   return tools;
@@ -191,7 +200,7 @@ async function firstRequest(window: number): Promise<{ request: Sent; harness: s
       .replaceAll(bench.agentsDir, "/A")
       .replaceAll(tmpdir(), "/T")
       .split("\n")
-      .filter((line) => !line.startsWith("- `Executable not found in $PATH`") && !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
+      .filter((line) => !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
       .join("\n");
     return { request, harness: same };
   } finally {
@@ -204,8 +213,8 @@ describe("what rides on every request", () => {
     const { request, harness } = await firstRequest(200_000);
     // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's,
     // two of them by name and two behind `use_tool`, where the tools needed least are sent (`tools/fold.ts`).
-    expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "use_tool", "work"]));
-    expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["persona", "schedule"]));
+    expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["send", "mission", "use_tool", "work"]));
+    expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["persona", "schedule", "ask_choice", "delegate"]));
     // It is the whole block that was measured: each of its sections is there.
     for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "YOUR CLI", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);
     expect({ characters: harness.length, under: harness.length <= HARNESS }).toEqual({ characters: harness.length, under: true });
@@ -217,8 +226,8 @@ describe("what rides on every request", () => {
     const { request, harness } = await firstRequest(32_000);
     // The same agent: every tool it holds is there, the ones it works with at each step whole and the rest named by one entry.
     const names = request.tools.map((tool) => tool.function.name);
-    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "skill", "use_tool"]));
-    expect(names).toHaveLength(12);
+    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory", "skill", "use_tool"]));
+    expect(names).toHaveLength(11);
     expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["mission", "work", "ask_choice", "persona", "schedule", "delegate", "memory_write"]));
     for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);
     expect({ characters: harness.length, under: harness.length <= HARNESS_COMPACT }).toEqual({ characters: harness.length, under: true });

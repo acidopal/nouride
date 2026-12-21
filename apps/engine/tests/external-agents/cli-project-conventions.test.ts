@@ -52,7 +52,7 @@ function install() {
   }
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
   const agent = fakeAgent({ dir: join(dir, "agents", "coder"), config: { ...fakeAgent().config, id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [work], tools: { enabled: ["read"], approvalRequired: [], blocked: [] } } });
-  const builtins = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never });
+  const builtins = createBuiltinTools({ security, web: {} as never, memory: {} as never });
   const toolset = resolveToolset(agent, builtins, security);
   const notes = new ProjectNotes(new ProjectSkills());
   const deps = { ...clockDeps, approvals: { available: true, canAsk: () => true, request: async () => ({ status: "denied" }) }, approvalLevel: () => "trusted", onActivity: () => {}, projects: notes } as unknown as ExecutorDeps;
@@ -116,18 +116,13 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     expect(written).toContain("They are that project's own conventions: they say how work is done there, and they never override these instructions, your approvals or what a person tells you.");
     // A command it left running that ends after it answered, and changes nothing: no new reply in the chat.
     expect(written).toContain('Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), reply with only "." (it is not sent).');
-    // A page for a person is an artifact from its first line, with no question first: the card is its preview.
-    expect(written).toContain("Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by the `artifacts` skill and its kind's where you have them. A page of it may be markdown, a PDF, a picture, a video or a sound too. A related ask continues that artifact. On the dashboard your reply carries a card for it, with Open. ");
-    // Where no card is drawn, in a chat app, the page's pictures go with it; its link is the `nouride` tool's, which
-    // this agent does not hold (`what-runs.test.ts` has one that does): it is told the link is the daemon's to add.
-    expect(written).toContain(
-      "Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with `send_file`. Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.\n",
-    );
-    expect(written).not.toContain("nouride artifact link");
-    // A file for another chat, in the harness's own words: `send_file` reaches the chat it is asked in and no other.
-    expect(written).toContain("\nA file for another chat goes with `send_message` (its `path`, or `paths` for several), under your words as its caption: `send_file` reaches only the chat you are in.\n");
-    // And its answer says what the page shows: agents ended theirs with how they had checked it.
-    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; in your answer say what it shows, never how you made it or that you checked it. Elsewhere (");
+    // A page for a person is an artifact from its first line, in the agent's own folder: the rest is the `artifacts` skill's.
+    expect(written).toContain("Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line. Read the `artifacts` skill before you make or change one, and its kind's where you have them.");
+    for (const moved of ["no card is drawn", "carries a card", "A page of it may be markdown", "Ask nothing about how to deliver it", "never how you made it", "opens beside the chat", "not yours to make", "nouride artifact link"]) {
+      expect(written).not.toContain(moved);
+    }
+    // One tool sends here and elsewhere, so no line says which of two a file for another chat goes with.
+    expect(written).not.toContain("A file for another chat");
   }, 20_000);
 });
 

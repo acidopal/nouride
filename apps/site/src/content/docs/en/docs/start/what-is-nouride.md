@@ -75,13 +75,13 @@ on per agent, and the dangerous ones ask you before they run.
 
 | | |
 |---|---|
-| **Read and write** | `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`: inside directories you allow |
+| **Read and write** | `read`, `write`, `edit`, `glob`, `grep`: inside directories you allow |
 | **Run things** | `exec` for one-shot commands, `session` for something interactive, background jobs for anything long. Programs an agent installs go into its own bin directory, with no root |
 | **Code** | Hands a feature, a refactor or a failing test suite to a coding agent CLI (Claude Code, Codex, OpenCode and others) through the built-in `coding-agents` skill, then checks its work, or is one: an [external agent](/en/docs/manual/external-agents/) is a coding CLI with a channel, missions and approvals of its own |
 | **The web** | `web_search`, `web_fetch` |
-| **Remember** | `memory_search`, `memory_read`, `memory_analyze`, `memory_write`: with memory on, every conversation filed nightly into a summary and facts about the people in it, plus a `MEMORY.md` the agent keeps itself |
-| **Work with others** | `delegate` to a subagent, `ask_agent` to another persona, `plan` for multi-step work |
-| **Learn** | `skill_create` for a new skill; `skill_improve` and `skill_install` leave a draft you approve |
+| **Remember** | `memory`, `memory_analyze`, `memory_write`: with memory on, every conversation filed nightly into a summary and facts about the people in it, plus a `MEMORY.md` the agent keeps itself |
+| **Work with others** | `delegate` to a subagent, `ask_agent` to another persona, `notes` with `steps` for multi-step work |
+| **Learn** | `skill_write` for a new skill; a correction to one and `skill_install` leave a draft you approve |
 | **Anything else** | Model Context Protocol servers, declared per agent |
 
 ## What it costs to run

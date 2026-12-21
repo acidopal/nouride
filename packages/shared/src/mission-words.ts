@@ -1,4 +1,4 @@
-/** A mission's time and turns in the words its page, `show`, `work` and `nouride mission` all use. */
+/** A mission's time and turns in the words its page, `show`, `mission` and `nouride mission` all use. */
 
 import { cutAtWord, oneLine, plural } from "./text.ts";
 
@@ -34,7 +34,7 @@ export function hoursLimit(limit: number): string {
 }
 
 /**
- * Its turns against its limit, as the page, `show` and `work` say them — and `nouride mission show`. An ended mission none
+ * Its turns against its limit, as the page, `show` and `mission` say them — and `nouride mission show`. An ended mission none
  * of whose turns finished — stopped in the first, or a draft dropped — read "0 turns ran", and the CLI
  * "turn 0 of 100".
  */

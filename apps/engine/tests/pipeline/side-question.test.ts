@@ -7,7 +7,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { sessionIdFor, type Tool } from "@nouride/shared";
+import { addLogSink, sessionIdFor, type Tool } from "@nouride/shared";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { stepsOf } from "@/modules/pipeline/aside-context.ts";
 import { isSideAnswer, isSideQuestion, sideQuestionMessage, SIDE_ROUNDS, SIDE_SAYS, withinTheMinute } from "@/modules/pipeline/side-question.ts";
 import { envelope, scriptedOpenAI } from "../helpers.ts";
@@ -21,7 +22,7 @@ afterEach(() => {
 
 const SIDE = "[A side question, asked with /btw";
 type Turns = Parameters<typeof scriptedOpenAI>[0];
-type Body = { messages?: { role: string; content: unknown }[]; tools?: { function: { name: string } }[]; reasoning_effort?: string };
+type Body = { model?: string; messages?: { role: string; content: unknown }[]; tools?: { function: { name: string } }[]; reasoning_effort?: string };
 
 const fakeTool = (name: string, run: () => Promise<string>, parallelSafe = false): Tool => ({
   requiresApproval: false,
@@ -31,14 +32,14 @@ const fakeTool = (name: string, run: () => Promise<string>, parallelSafe = false
 });
 
 /** The main conversation on `main`, side questions on `side`; `sideGate` holds each side request until it opens. */
-async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<string>; sideGate?: Promise<void>; people?: Record<string, unknown>[] }) {
+async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<string>; sideGate?: Promise<void>; people?: Record<string, unknown>[]; agentToml?: string }) {
   const side = scriptedOpenAI(options.side);
   const sideBodies: Body[] = [];
   const mainBodies: Body[] = [];
   const counts = { read: 0, exec: 0 };
   const made = await pipelineBench({
     turns: options.main,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "exec", "probe"]\n',
+    agentToml: options.agentToml ?? '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "exec", "probe"]\n',
     ...(options.people ? { config: { people: options.people } } : {}),
     fetch: (scripted) =>
       (async (url: string | URL | Request, init?: RequestInit) => {
@@ -234,6 +235,23 @@ describe("/btw", () => {
 
   test("the daemon's own words never send the question to the chat: that is the agent's to say", () => {
     for (const said of [SIDE_SAYS.late, SIDE_SAYS.empty, SIDE_SAYS.failed("the model is down")]) expect(said).not.toContain("as a message");
+  });
+
+  // A side question is answered by a model of Nouride's, beside the CLI. The pack's `[llm]` is the model that answered
+  // the agent before its CLI did: shown nowhere as this call's, and one its gateway stopped serving failed every `/btw`.
+  test("for an agent a coding CLI answers it is asked of the install's model: never of the `[llm]` its pack kept", async () => {
+    const h = await bench({ main: [], side: [{ text: "Port 18390." }], agentToml: '[llm]\nprovider = "test"\nmodel = "left-over"\nsmall_model = "left-small"\n\n[external]\ncli = "claude-code"\n' });
+    expect(await h.say("/btw what port was that?")).toBe("btw: Port 18390.");
+    expect(h.sideBodies.map((body) => body.model)).toEqual(["test-model"]);
+  });
+
+  // The person is told each time, having asked. That it will fail the next time too is said on the agent's page.
+  test("one refused for a reason that will not pass is written down for the agent's page", async () => {
+    const noted: unknown[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push([entry.message, entry.agent_id, entry.data?.job, entry.data?.model])));
+    const h = await bench({ main: [], side: [{ refuse: 401 }] });
+    expect(await h.say("/btw what port was that?")).toStartWith("I could not answer that one");
+    expect(noted).toEqual([[SIDE_CALL_FAILED, "nouva", "side question", "test-model"]]);
   });
 
   test("no question: says how to ask one", async () => {

@@ -1,6 +1,6 @@
 /**
  * A person's one-to-one on Discord, addressed by their account (0.8.0): their user id names no channel, so the gateway
- * opens their DM and sends there. The morning line and `send_message` address a person by account, and Discord answered
+ * opens their DM and sends there. The morning line and `send` address a person by account, and Discord answered
  * Unknown Channel — on the live box the owner's morning line fell through to Telegram. An id that is nobody's is still
  * refused, in Discord's own words.
  */

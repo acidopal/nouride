@@ -12,7 +12,7 @@ import { isModelTier } from "@nouride/shared";
  * **The read views are the operator's.** `episodes`, `show` and `proposals` print conversations from
  * every chat, unfiltered, which is right in a terminal and wrong in a group chat. So they refuse when
  * run from inside an agent's turn (the daemon sets `NOURIDE_CHAT_ID` there) and point at
- * `memory_search`, which answers only what that chat may see.
+ * `memory`, which answers only what that chat may see.
  */
 
 interface MemorySettingsView {
@@ -202,7 +202,7 @@ function sayRuns(pass: PassRunsView): void {
 function refuseInsideChat(): boolean {
   if (!process.env.NOURIDE_CHAT_ID) return false;
   say(`${YELLOW}!${RESET} This prints every chat's memory, and you are inside a chat.`);
-  say(`${DIM}  Use the memory_search tool: it answers only what this chat may see.${RESET}`);
+  say(`${DIM}  Use the memory tool: it answers only what this chat may see.${RESET}`);
   return true;
 }
 

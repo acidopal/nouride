@@ -4,7 +4,7 @@
  *
  * A collection of named people was never searched in a group, "even one its reader is in": a person who had an agent
  * keep a photo asked for it in a family group and was told there was no such thing. It is reached now on their own
- * turn, by search, by reading and by `send_file`; on anyone else's turn it is as it was; and a result that held any of
+ * turn, by search, by reading and by `send`; on anyone else's turn it is as it was; and a result that held any of
  * it is marked so the conversation keeps a line in its place (`ToolResult.turnOnly`).
  */
 
@@ -16,9 +16,9 @@ import type { BuiltPrompt, HarnessFacts } from "@/modules/llm/prompt/index.ts";
 import { buildSystemPrompt } from "@/modules/llm/prompt/index.ts";
 import type { Audience } from "@/modules/memory/access.ts";
 import { goesWithItsReader, mayUse, parseSettings, renderSettings, type CollectionSettings } from "@/modules/memory/knowledge/collections.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
-import { createMemoryReadTool, OWN_FOR_THE_TURN, OWN_NOTE, speakerOf } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
+import { OWN_FOR_THE_TURN, OWN_NOTE, speakerOf } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { fakeAgent } from "../helpers.ts";
 import { FAMILY, GADING_DM, TZ, at, household, speaker, type Household } from "./fixture.ts";
 
@@ -134,7 +134,7 @@ describe("through the memory service, as a turn asks it", () => {
 
 describe("the tools, and what the conversation keeps of what they found", () => {
   test("a search that found his own says whose it is, and is the turn's alone; one that found the group's is kept as ever", async () => {
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const own = await search.execute({ query: "subsidy" }, ctx(GADING_HERE));
     expect(own.isError).toBe(false);
     expect(String(own.content)).toContain(OWN_NOTE);
@@ -153,7 +153,7 @@ describe("the tools, and what the conversation keeps of what they found", () => 
 
   test("a fact he told in private is found by search on his turn there, marked and the turn's alone", async () => {
     await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Vehicles", text: "The spare key of the BR-V is in the top drawer." });
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const own = await search.execute({ query: "spare key" }, ctx(GADING_HERE));
     expect(String(own.content)).toContain("- gading (theirs) · Vehicles: The spare key of the BR-V is in the top drawer.");
     expect(own.turnOnly).toBe(OWN_FOR_THE_TURN);
@@ -164,19 +164,19 @@ describe("the tools, and what the conversation keeps of what they found", () => 
   });
 
   test("a document of his read there is the turn's alone; hers is refused as a document that is not there", async () => {
-    const read = createMemoryReadTool(h.memory);
-    const own = await read.execute({ document: ITEM }, ctx(GADING_HERE));
+    const read = createMemoryTool(h.memory);
+    const own = await read.execute({ id: ITEM }, ctx(GADING_HERE));
     expect(own.isError).toBe(false);
     expect(String(own.content)).toContain("Car (theirs) · Fuel code (fuel-code.md)");
     expect(String(own.content)).toContain("renewed every October");
     expect(own.turnOnly).toBe(OWN_FOR_THE_TURN);
-    expect(await read.execute({ document: ITEM }, ctx(SAM_HERE))).toMatchObject({ isError: true, content: `no document "${ITEM}" that this chat may read` });
-    expect((await read.execute({ document: "knowledge:family/rules.md#0" }, ctx(SAM_HERE))).turnOnly).toBeUndefined();
+    expect(await read.execute({ id: ITEM }, ctx(SAM_HERE))).toMatchObject({ isError: true, content: `no document "${ITEM}" that this chat may read` });
+    expect((await read.execute({ id: "knowledge:family/rules.md#0" }, ctx(SAM_HERE))).turnOnly).toBeUndefined();
   });
 
-  test("`send_file` hands his kept file to the group on his turn, and refuses on hers; a CLI's own call is refused", async () => {
+  test("`send` hands his kept file to the group on his turn, and refuses on hers; a CLI's own call is refused", async () => {
     const sent: Attachment[] = [];
-    const send = createSendFileTool({ send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024 * 1024, documentFile: (toolCtx, item) => h.memory.knowledge.fileOf(speakerOf(toolCtx), item) });
+    const send = createSendTool({ send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }), maxBytes: 1024 * 1024, documentFile: (toolCtx, item) => h.memory.knowledge.fileOf(speakerOf(toolCtx), item) });
     expect((await send.execute({ document: ITEM }, ctx(GADING_HERE))).isError).toBe(false);
     expect(sent.map((file) => file.filename)).toEqual(["fuel-code.md"]);
     expect(await send.execute({ document: ITEM }, ctx(SAM_HERE))).toMatchObject({ isError: true, content: `no document "${ITEM}" that this chat may read` });
@@ -187,18 +187,18 @@ describe("the tools, and what the conversation keeps of what they found", () => 
 
 describe("an answer that somebody else's conversation keeps", () => {
   test("an agent asked by another, on his turn in the group, finds none of his own: its answer goes into the asker's conversation", async () => {
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const asked = await search.execute({ query: "subsidy" }, ctx(GADING_HERE, { askedBy: "nix" }));
     expect(asked.content).toContain("Nothing found");
     expect(asked.turnOnly).toBeUndefined();
-    expect((await createMemoryReadTool(h.memory).execute({ document: ITEM }, ctx(GADING_HERE, { askedBy: "nix" }))).isError).toBe(true);
+    expect((await createMemoryTool(h.memory).execute({ id: ITEM }, ctx(GADING_HERE, { askedBy: "nix" }))).isError).toBe(true);
     // What the group reads is found as ever.
     expect(String((await search.execute({ query: "quiet" }, ctx(GADING_HERE, { askedBy: "nix" }))).content)).toContain("Family rules");
   });
 
   test("a helper started from the group reads as the group reads, though its own turn is built as a direct chat's", async () => {
     await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Vehicles", text: "The spare key of the BR-V is in the top drawer." });
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     // As the daemon hands a helper its calls: the group's chat, the one who spoke, a direct chat's kind, and where it reports.
     const helper = (reportsInto?: "dm" | "group") => ctx({ ...GADING_HERE, chatType: "dm" as const }, reportsInto ? { reportsInto } : {});
     const fromGroup = await search.execute({ query: "spare key" }, helper("group"));
@@ -211,7 +211,7 @@ describe("an answer that somebody else's conversation keeps", () => {
 
   test("a helper started from his direct chat reads what that chat reads, as before", async () => {
     await h.memory.noteAboutSpeaker(speaker(GADING_DM), { op: "add", section: "Vehicles", text: "The spare key of the BR-V is in the top drawer." });
-    const found = await createMemorySearchTool(h.memory).execute({ query: "spare key" }, ctx(GADING_DM, { reportsInto: "dm" }));
+    const found = await createMemoryTool(h.memory).execute({ query: "spare key" }, ctx(GADING_DM, { reportsInto: "dm" }));
     expect(String(found.content)).toContain("gading · Vehicles: The spare key of the BR-V is in the top drawer.");
     expect(found.turnOnly).toBeUndefined();
   });
@@ -222,7 +222,7 @@ describe("in the prompt", () => {
   const promptFor = (where: typeof GADING_DM, person: string): BuiltPrompt =>
     buildSystemPrompt({
       agent: fakeAgent({ persona: { identity: "# IDENTITY\n- Name: Nouva" } }),
-      tools: [{ name: "memory_search", description: "search", parameters: { type: "object" } }],
+      tools: [{ name: "memory", description: "search", parameters: { type: "object" } }],
       harness: HARNESS,
       gateway: "whatsapp",
       chatId: FAMILY.chatId,
@@ -239,7 +239,7 @@ describe("in the prompt", () => {
     const asGading = promptFor(GADING_HERE, "Gading");
     const asSam = promptFor(SAM_HERE, "Kak Sam");
     expect(asSam.blocks).toEqual(asGading.blocks);
-    expect(asGading.situation).toContain("Gading's own collections, which `memory_search`, `memory_read` and `send_file` reach on this turn because Gading is the one speaking:\n- Car: The car and its papers.\n");
+    expect(asGading.situation).toContain("Gading's own collections, which `memory` and `send` reach on this turn because Gading is the one speaking:\n- Car: The car and its papers.\n");
     expect(asGading.situation).toContain("It is theirs, and the others here have not been told it.");
     expect(`${asSam.text}\n${asSam.situation}`).not.toContain("The car and its papers.");
   });

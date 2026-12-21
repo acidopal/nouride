@@ -48,7 +48,7 @@ describe("onReloaded", () => {
     reg.onReloaded((agent) => seen.push(agent));
 
     // The edit a reload is supposed to pick up.
-    await writeTextFile(join(agentsDir, "nouva", "config.toml"), '[llm]\nprovider = "test"\nmodel = "fresh-model"\n\n[tools]\nenabled = ["read", "plan"]\n');
+    await writeTextFile(join(agentsDir, "nouva", "config.toml"), '[llm]\nprovider = "test"\nmodel = "fresh-model"\n\n[tools]\nenabled = ["read", "glob"]\n');
 
     await reg.reload("nouva");
 
@@ -56,7 +56,7 @@ describe("onReloaded", () => {
     // The *new* config, not the one the registry booted with. A listener handed the stale pack would
     // keep exactly what the reload was meant to replace.
     expect(seen[0]?.config.llm.model).toBe("fresh-model");
-    expect(seen[0]?.config.tools.enabled).toEqual(["read", "plan"]);
+    expect(seen[0]?.config.tools.enabled).toEqual(["read", "glob"]);
   });
 
   test("fires for every pack on reloadAll", async () => {

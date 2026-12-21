@@ -104,7 +104,7 @@ had ever touched the list, with nothing to say why. A map also keeps `false` and
 the dashboard can tell "on by default" from "on because somebody chose it".
 
 Three things write that file and nothing else does: the **Skills Workshop** (`/skills` in the
-dashboard), the agent's own `skill_toggle` tool, and a hand edit. It is deliberately not a table in
+dashboard), the agent's own `nouride skills on` / `off` command (through the `nouride` tool), and a hand edit. It is deliberately not a table in
 `config.toml` — a botched write costs a skill, not a booting agent.
 
 **`builtin` ships rather than seeds.** Copying these into the pool at first run would be less code and
@@ -862,7 +862,7 @@ parsing it explicitly has no cache to defeat.
 **Dev (`./run-dev.sh`)** — one container, one supervisor:
 
 ```
-┌─ nouride-dev (oven/bun:1.4.4-alpine) ───────────────────┐
+┌─ nouride-dev (oven/bun:1.5.0-alpine) ───────────────────┐
 │  scripts/dev-watch.sh                                  │
 │    ├─ bun apps/engine/src/index.ts     :18254        │
 │    └─ poll → SIGTERM+restart / vite build → dist       │
@@ -1319,7 +1319,7 @@ Rooms are flat.
 No server, guild or workspace is modelled above them, and no room has a parent.
 A thread has a chat id of its own, so it is a room of its own.
 
-What a room gets, with nothing per platform in the engine: its own conversation per agent, its background chatter (the room log), its `/mention` setting, its memory file, a row on the dashboard's Groups page, and a name `send_message` takes.
+What a room gets, with nothing per platform in the engine: its own conversation per agent, its background chatter (the room log), its `/mention` setting, its memory file, a row on the dashboard's Groups page, and a name `send` takes.
 
 A room's name is read in one place, `roomName` (`apps/engine/src/modules/rooms/room-names.store.ts`): a dashboard room's own title; otherwise the operator's rename from the Groups page; otherwise the platform's name, asked of the adapter (`Gateway.roomTitle`) when a group message arrives and the name is missing or a day old, never awaited by the message.
 Names are kept by the room as the platform sees it (platform + chat id), like `/mention`: several of our bots in one group read one name.

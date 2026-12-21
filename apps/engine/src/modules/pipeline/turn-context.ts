@@ -9,7 +9,7 @@
  * The table of turns running now — what is busy, what to stop, what waits — is `ActiveTurns` (`active-turns.ts`), which
  * this extends: its callers ask one object, and the table's state and rules are in a file of their own.
  *
- * Holds the live tool map because it is replaced after construction: `session_status` needs facts
+ * Holds the live tool map because it is replaced after construction: `work` (its `status`) needs facts
  * from the pipeline while the pipeline needs the tool map, so the map arrives second — see
  * `Pipeline.setTools`.
  */
@@ -338,7 +338,7 @@ export class TurnContext extends ActiveTurns {
   }
 
   /**
-   * Put a file in the conversation, and say whether it got there — for `send_file`.
+   * Put a file in the conversation, and say whether it got there — for `send`.
    *
    * The target comes from `ctx` and not from an argument: a tool holding the gateway map could send
    * anywhere, to any conversation, and the whole point of this one is that it can only reach the chat
@@ -360,7 +360,7 @@ export class TurnContext extends ActiveTurns {
     /**
      * Kept a copy, and written onto the turn that sent it (`keepSentCopy`).
      *
-     * Done in this funnel rather than in a gateway because every `send_file` passes through here — and
+     * Done in this funnel rather than in a gateway because every `send` passes through here — and
      * because the local gateway has nowhere to put a file at all. Its `send` keeps only text, so
      * before this an agent that sent a report in the dashboard produced *nothing* visible: the tool
      * reported success and the chat showed neither the file nor a note about it.
@@ -410,7 +410,7 @@ export class TurnContext extends ActiveTurns {
    *
    * Read-only rather than a workspace root, deliberately. Every skill in the pool belongs to every
    * agent now, so one of them rewriting a file silently changes how the others behave. Authoring
-   * goes through `skill_create`, which is approval-gated and audited; `write` on the same path is
+   * goes through `skill_write`, which is approval-gated and audited; `write` on the same path is
    * neither.
    */
   readOnlyRoots(agent: LoadedAgent, sessionId: string): string[] {
@@ -429,7 +429,7 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.builtinSkillsDir ? [this.deps.builtinSkillsDir] : []),
       // A project's skills, for every root the pack named. Readable and never writable: one agent
       // rewriting a project skill would silently change how everyone working in that repository
-      // behaves, and `skill_create` writes into the agent's own pack, which is where a skill an
+      // behaves, and `skill_write` writes into the agent's own pack, which is where a skill an
       // agent authored belongs.
       //
       // This line was written once before and lost — the edit that added it sat in a block that
@@ -570,6 +570,7 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.skillRootTool ? { skillRootTool: this.deps.skillRootTool } : {}),
       ...(this.deps.folderTool ? { folderTool: this.deps.folderTool } : {}),
       ...(this.deps.folderAsks ? { folderAsks: this.deps.folderAsks } : {}),
+      ...(this.deps.audit ? { audit: this.deps.audit } : {}),
       ...(this.deps.jobs
         ? {
             startJob: startJobFor(this.deps.jobs),

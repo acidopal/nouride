@@ -1,6 +1,6 @@
 /**
  * A path a coding CLI gives a lent tool is its own: relative to the folder it works in, as its own file tools read it.
- * Read from the shared folder a model of ours is told of, `send_file` refused `personal/car/brv-pertalite-qr.jpg` and
+ * Read from the shared folder a model of ours is told of, `send` refused `personal/car/brv-pertalite-qr.jpg` and
  * `scratch/ktp.jpg` as missing, three times on the box, while the file sat in the agent's own folder.
  */
 
@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Attachment } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { fakeAgent } from "../helpers.ts";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01]);
@@ -30,13 +30,13 @@ function setup() {
   writeFileSync(join(own, "personal", "car", "brv-pertalite-qr.jpg"), JPEG);
   writeFileSync(join(mission, "out", "chart.jpg"), JPEG);
   const sent: Attachment[] = [];
-  const sendFile = createSendFileTool({ send: async (_ctx, file) => (sent.push(file), { ids: ["m1"], delivered: true }), maxBytes: 1_000_000, urlPolicy: { allowPrivate: false } });
+  const sendFile = createSendTool({ send: async (_ctx, file) => (sent.push(file), { ids: ["m1"], delivered: true }), maxBytes: 1_000_000, urlPolicy: { allowPrivate: false } });
   const toolset = { definitions: [sendFile.definition], get: () => sendFile, requiresApproval: () => false, parallelSafe: () => false, gate: () => ({ action: "allow" }), blockedPatterns: [] };
   const caller = new ToolCaller({} as never);
   const agent = fakeAgent();
   const run = (path: string, extra: { workdir?: string; lent?: boolean } = {}) => {
     const req = { toolset, agent, sessionId: "s", chatId: "c", gateway: "telegram", gatewayId: "telegram:nouva", senderId: "u", chatType: "dm", workspaceDir: shared, privateDir: own, ...(extra.workdir ? { workdir: extra.workdir } : {}) };
-    return caller.run(req as never, { id: "c1", name: "send_file", arguments: { path } }, 4_000, undefined, extra.lent === false ? undefined : { lent: true });
+    return caller.run(req as never, { id: "c1", name: "send", arguments: { path } }, 4_000, undefined, extra.lent === false ? undefined : { lent: true });
   };
   return { run, sent, mission, shared };
 }

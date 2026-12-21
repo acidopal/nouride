@@ -23,6 +23,8 @@ import { paneOf, paneValue, type PaneOpen } from "@/commons/components/pane/addr
 import { OpenPaneContext } from "@/commons/components/pane/open";
 import { FilePane } from "@/commons/components/files/FilePane";
 import { FILE_KIND } from "@/commons/lib/chat-file";
+import { DRAFT_KIND } from "@/commons/lib/draft-file";
+import { DraftPane } from "@/commons/components/files/DraftPane";
 import { Pane, type PaneKind } from "@/commons/components/pane/Pane";
 import { SideDivider } from "@/commons/components/pane/SideDivider";
 import { sideWidthStyle, useSideWidth } from "@/commons/components/pane/side-width";
@@ -34,7 +36,7 @@ import { useChatList } from "./hooks/use-chat-list";
 import { groupKey } from "./lib/chat-list";
 
 /** What the pane beside a conversation shows, each kind by its name in the address. */
-const KINDS: Readonly<Record<string, PaneKind>> = { [ARTIFACT_KIND]: ArtifactPane, [FILE_KIND]: FilePane };
+const KINDS: Readonly<Record<string, PaneKind>> = { [ARTIFACT_KIND]: ArtifactPane, [FILE_KIND]: FilePane, [DRAFT_KIND]: DraftPane };
 
 export default function ChatPage({
   sessionId,

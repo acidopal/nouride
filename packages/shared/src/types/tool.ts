@@ -55,8 +55,8 @@ export interface ToolContext {
    */
   liveEdit?: LiveEdit;
   /**
-   * The name the sender goes by in this chat, as the platform says it — for words a tool records as theirs (`work`'s
-   * `tell`, 0.8.10) where People names nobody. Absent where the turn has none.
+   * The name the sender goes by in this chat, as the platform says it — for words a tool records as theirs (`mission`'s
+   * `tell`) where People names nobody. Absent where the turn has none.
    */
   senderName?: string;
   /**
@@ -107,6 +107,13 @@ export interface ToolContext {
    * evening it stopped mid-work. On the context, not in the arguments, for the reason `ownCliTool` is.
    */
   askedBy?: string;
+  /**
+   * Set only by the daemon: how this agent installs a program that is not there, as it is true on this host and at its
+   * approval level. `exec` says it with the answer to a command that was not found, and nowhere else (`exec-hints.ts`).
+   * A function, so the host is looked at only when a program is missing. On the context, not in the arguments, for the
+   * reason `ownCliTool` is.
+   */
+  installSteps?: () => string;
   /**
    * Set only by the daemon for a helper's call (`delegate`): the kind of chat the turn it reports to is in. A helper's
    * own turn is built as a direct chat's, and its report is kept in the conversation of the turn that started it. Read
@@ -336,6 +343,11 @@ export interface Tool {
    */
   gate?(args: Record<string, unknown>, ctx: ToolContext): GateDecision;
   /**
+   * Whether this call is the gate's to decide. False leaves it to the agent's `approval_required` list, as for a tool
+   * with no gate: `send` answers so for a file into the chat it is in, which asks only where the list names it.
+   */
+  gateApplies?(args: Record<string, unknown>, ctx: ToolContext): boolean;
+  /**
    * What is wrong with these arguments, in words the model can correct the call from — or nothing.
    *
    * Asked by the executor before the gate, the way arguments that are not one JSON object are answered: a call that
@@ -347,7 +359,7 @@ export interface Tool {
    * What this tool writes is read by every later prompt — `MEMORY.md`, a person's record and notes. After a turn has
    * read outside content (`ToolContext.untrustedRead`), a call to it waits for a person's yes, as a change to this
    * daemon's own state does, instead of being written in silence — at every approval level but `trusted`. A function
-   * when only some calls write: `person_notes` without `change` reads.
+   * when only some calls write: `person` with no arguments reads.
    */
   keepsInPrompt?: true | ((args: Record<string, unknown>) => boolean);
   /**
@@ -377,7 +389,7 @@ export interface Tool {
   withheld?: string;
   /**
    * What the audit log keeps of a call's arguments, in place of them — for a tool whose argument is somebody's words
-   * rather than an instruction: `send_message` keeps where it went and how long it was, not the message, which lives
+   * rather than an instruction: `send` keeps where it went and how long it was, not the message, which lives
    * in the conversation it was sent to and goes when that does. Absent: the arguments, redacted (`auditableArgs`).
    */
   auditArgs?(args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown>;

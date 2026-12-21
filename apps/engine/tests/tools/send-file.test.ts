@@ -1,5 +1,5 @@
 /**
- * `send_file`, and the outbound path it exists to make real.
+ * `send`, and the outbound path it exists to make real.
  *
  * `OutboundMessage.attachments` was declared in the first envelope, read by no adapter, and set by
  * nothing in the engine. It type-checked and did nothing — so the test that matters most here is
@@ -11,7 +11,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import type { Attachment, ToolContext } from "@nouride/shared";
-import { createSendFileTool, sendTextFile } from "@/modules/tools/builtins/attach.ts";
+import { sendTextFile } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 
 /**
  * A fresh directory per run, like the rest of the suite.
@@ -38,7 +39,7 @@ let refused: string | undefined;
 
 function tool(maxBytes = 1024 * 1024, fetchImpl?: typeof fetch) {
   sent = [];
-  return createSendFileTool({
+  return createSendTool({
     send: async (_ctx, attachment) => {
       sent.push(attachment);
       return { ids, delivered, ...(refused ? { refused } : {}) };
@@ -125,7 +126,7 @@ describe("sending", () => {
 
   test("a caption travels with the file", async () => {
     writeFileSync(join(DIR, "report.md"), "# Report");
-    await tool().execute({ path: "report.md", caption: "last night's run" }, context());
+    await tool().execute({ path: "report.md", text: "last night's run" }, context());
     expect(sent[0]!.caption).toBe("last night's run");
   });
 
@@ -137,7 +138,7 @@ describe("sending", () => {
   });
 
   test("documents go as plain files — a PDF, a Word file, a spreadsheet, an archive", async () => {
-    // The expectation this pins: `send_file` is not an image feature. Anything that is not media
+    // The expectation this pins: `send` is not an image feature. Anything that is not media
     // presents as a document, which is what every platform does best with a file it cannot preview.
     const cases: [string, string][] = [
       ["report.pdf", "application/pdf"],
@@ -265,7 +266,7 @@ describe("the path an agent gives", () => {
     // Several, each found in its folder: one from the folder it shares, one from its own.
     writeFileSync(join(ctx.workspaceDir, "catatan.txt"), "shared notes");
     let together: Attachment[] = [];
-    const set = createSendFileTool({ send: async () => ({ ids: [], delivered: true }), sendTogether: async (_ctx, files) => ((together = [...files]), { ids: ["1"], delivered: true }), maxBytes: 1024 * 1024 });
+    const set = createSendTool({ send: async () => ({ ids: [], delivered: true }), sendTogether: async (_ctx, files) => ((together = [...files]), { ids: ["1"], delivered: true }), maxBytes: 1024 * 1024 });
     expect((await set.execute({ paths: ["catatan.txt", "artifacts/tes-pdf/tes.pdf"] }, ctx)).isError).toBe(false);
     expect(together.map((file) => file.filename)).toEqual(["catatan.txt", "tes.pdf"]);
   });
@@ -469,7 +470,7 @@ describe("sending from a URL", () => {
   });
 
   test("a daemon with no URL policy says so instead of fetching", async () => {
-    const t = createSendFileTool({
+    const t = createSendTool({
       send: async (_c, a) => {
         sent.push(a);
         return { ids, delivered };
@@ -588,7 +589,7 @@ describe("a file that is not what its name says", () => {
 });
 
 /**
- * A file the daemon writes from text (0.8.11): a mission's `report.md`, with no file on disk — sent as `send_file` sends
+ * A file the daemon writes from text (0.8.11): a mission's `report.md`, with no file on disk — sent as `send` sends
  * one, held to the same size, and refused the same way when it holds one of the agent's credentials.
  */
 describe("a file from text", () => {
@@ -627,7 +628,7 @@ describe("a markdown file goes with the link that opens it as a page", () => {
   const withPage = (link: string | null = LINK) => {
     sent = [];
     asked = [];
-    return createSendFileTool({
+    return createSendTool({
       send: async (_ctx, attachment) => (sent.push(attachment), { ids, delivered }),
       maxBytes: 1024 * 1024,
       pageOf: (ctx, file) => (asked.push({ chatId: ctx.chatId, file }), link),
@@ -636,7 +637,7 @@ describe("a markdown file goes with the link that opens it as a page", () => {
 
   test("the link's line is under the agent's caption, or alone with none, and the agent is told it went", async () => {
     writeFileSync(join(DIR, "report.md"), "# The week\n");
-    const result = await withPage().execute({ path: "report.md", caption: "The week's report." }, context());
+    const result = await withPage().execute({ path: "report.md", text: "The week's report." }, context());
     expect(sent[0]!.caption).toBe(`The week's report.\n\nOpen it as a page: ${LINK}`);
     expect(result).toEqual({ content: "Sent `report.md` (11B) to this conversation, with the link that opens it as a page in the dashboard written under it.", isError: false });
     // Asked for the file where it really is, links followed, for the chat it goes to.
@@ -650,17 +651,17 @@ describe("a markdown file goes with the link that opens it as a page", () => {
   test("a long caption goes under the link: a platform that cuts a caption cuts its end", async () => {
     writeFileSync(join(DIR, "NOTES.MARKDOWN"), "notes\n");
     const long = "A long word about the file. ".repeat(30).trim();
-    await withPage().execute({ path: "NOTES.MARKDOWN", caption: long }, context());
+    await withPage().execute({ path: "NOTES.MARKDOWN", text: long }, context());
     expect(sent[0]!.caption).toBe(`Open it as a page: ${LINK}\n\n${long}`);
     // At the length itself it is still under: only a longer one moves.
     const edge = "x".repeat(600);
-    await withPage().execute({ path: "NOTES.MARKDOWN", caption: edge }, context());
+    await withPage().execute({ path: "NOTES.MARKDOWN", text: edge }, context());
     expect(sent[0]!.caption).toBe(`${edge}\n\nOpen it as a page: ${LINK}`);
   });
 
   test("where its reader gets no link the file goes as it always did, and the agent is told nothing of one", async () => {
     writeFileSync(join(DIR, "report.md"), "# The week\n");
-    const result = await withPage(null).execute({ path: "report.md", caption: "The week's report." }, context());
+    const result = await withPage(null).execute({ path: "report.md", text: "The week's report." }, context());
     expect(sent[0]!.caption).toBe("The week's report.");
     expect(result.content).toBe("Sent `report.md` (11B) to this conversation.");
     await withPage(null).execute({ path: "report.md" }, context());
@@ -673,9 +674,9 @@ describe("a markdown file goes with the link that opens it as a page", () => {
     writeFileSync(join(DIR, "b.md"), "b\n");
     writeFileSync(join(DIR, "readme.md.txt"), "not one\n");
     const tool = withPage();
-    await tool.execute({ path: "build.log", caption: "The log." }, context());
+    await tool.execute({ path: "build.log", text: "The log." }, context());
     await tool.execute({ path: "readme.md.txt" }, context());
-    await tool.execute({ paths: ["a.md", "b.md"], caption: "Both." }, context());
+    await tool.execute({ paths: ["a.md", "b.md"], text: "Both." }, context());
     expect(asked).toEqual([]);
     expect(sent.map((file) => file.caption)).toEqual(["The log.", undefined, "Both.", undefined]);
   });

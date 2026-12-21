@@ -294,6 +294,8 @@ export interface TurnRequest {
    * stops here returns with `paused` set; its caller closes it from the journal.
    */
   pause?: () => boolean;
+  /** Whether the daemon is stopping: what `pause` then says is a restart, not the agent put to sleep. */
+  restarting?: () => boolean;
   /**
    * Asked at the end of a round that will be followed by another: what the person sent while it ran, as one
    * user message, or null — `pipeline/steering.ts`. Read there and not mid-step, so nothing running is cut.
@@ -386,10 +388,10 @@ export interface TurnResult {
   /**
    * Every tool call this turn, in order: what ran and whether it worked.
    *
-   * Two fields per call and no arguments — plus `path`, for the three tools that write to disk. The
+   * Two fields per call and no arguments — plus `path`, for the tools that write to disk. The
    * refusal to carry arguments stands: keeping every path, URL and command line of every turn in
    * memory to answer the reflection trigger's question about booleans is not a trade worth making.
-   * One short string from `write`, `edit` and `multi_edit` is a different bargain, and it buys the
+   * One short string from `write` and `edit` is a different bargain, and it buys the
    * thing a delegated turn cannot get any other way — an honest list of what it changed, rather than
    * the list the model remembers writing. See `tools/handoff.ts`.
    *

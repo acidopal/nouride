@@ -87,6 +87,16 @@ describe("the mission's page", () => {
     expect(page).toContain("The summary and the report are written formally, as a document is, in the standard form of that language, whatever register the person chats in.");
   });
 
+  test("the checklist is a plan written with `notes`: said where there is none yet, in how a mission works, and in why the first turn runs", async () => {
+    // Each named a tool of the plan's own, which is gone: a mission told to start with it would call a name nobody holds.
+    const h = await missionsHarness();
+    const mission = await h.start("fix the parser");
+    const page = missionPage({ mission, why: "the mission starts.", plan: undefined, parked: [], now: h.now() });
+    expect(page).toContain("Checklist: none yet. Start with `notes` (`steps`): the steps to the goal, each with a result you can check.");
+    expect(page).toContain("- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).");
+    expect(h.queued.at(-1)!.text).toContain("the mission starts. Write the checklist with `notes` (`steps`) first, then begin.");
+  });
+
   test("quotes what its person last wrote in the chat it reports to, so their language is on it — no language named (0.8.8)", async () => {
     // msn_2fa88b: a goal in English, nothing else on the page, and its report reached a person writing Indonesian in English.
     const asked: string[] = [];

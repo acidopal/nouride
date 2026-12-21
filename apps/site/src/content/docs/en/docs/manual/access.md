@@ -418,7 +418,7 @@ nouride people set telegram:123456789 --name "Sam" --note "Alex's sister"   # wh
 nouride people remove sam                             # by key, or by an account they hold; their memory stays
 ```
 
-Or the **People** page in the dashboard, or the agent's own `person_record` tool.
+Or the **People** page in the dashboard, or the agent's own `person` tool.
 
 **Add somebody by name; attach their accounts when they pair.** On the People page only the name is
 needed. The **Person Key** fills itself in from it (`Kak Sam` → `sam`) and can be changed before you
@@ -430,7 +430,7 @@ lists everybody in People, so their account lands on the person you already adde
 Notes are markdown, as long as they need to be. On the People page,
 **Notes** on a row opens them to read and edit, the same dialog as in Memory. An admin edits anyone's there.
 Through an agent, somebody changes only their own: tell an agent "my birthday is 12 May" and
-`person_notes` adds that line to your notes, never to anybody else's, whoever asks. `person_record`
+`person` with `note` adds that line to your notes, never to anybody else's, whoever asks. `person` with `name`
 writes only a first line, for somebody nobody has described yet, and what changes over time (work,
 plans, tastes) goes to their memory profile instead.
 

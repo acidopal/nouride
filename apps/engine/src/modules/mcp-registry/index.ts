@@ -1,6 +1,6 @@
 /**
  * The MCP catalog as the daemon offers it (0.7.19): a search, and for each entry the form that would add it to an
- * agent. Built once at boot and handed to the control API, the CLI's routes and the agents' `mcp_search`.
+ * agent. Built once at boot and handed to the control API and the CLI's routes.
  *
  * Nouverse keeps the catalog — a mirror of the official MCP registry, ranked (`GET /mcp-catalog`) — so no install
  * copies the registry's forty-five thousand servers. This asks it: a search as someone types, an entry when someone

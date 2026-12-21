@@ -45,7 +45,7 @@ down this page.
 | When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
 | What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
 | A mission | Held to its hours, turns and tokens | Held to its hours and tokens |
-| Restarting or updating Nouride | The `update` tool and the command line, where switched on | The command line, where switched on, and a restart waits for its turn to end |
+| Restarting or updating Nouride | The `nouride` tool and the command line, where switched on | The command line, where switched on, and a restart waits for its turn to end |
 | Memory search | By keywords, and by meaning where an embedding model is set | The same. A coding app serves no embedding model, so by meaning needs a provider for one |
 | On the server | Nouride alone | The app's own memory on top: idle, about 330 MB for Claude Code and 190 MB for Codex |
 
@@ -319,8 +319,18 @@ folder as its HOME.
 A session that begins new in a conversation that already has turns is told what was said (0.8.55): the session could
 not be reopened, the agent's persona changed, the agent moved to another CLI or from a model to one. Its first message
 opens with the newest turns, what came in and what the agent answered, about ten of them, said as earlier talk and not
-as messages to answer; what did not fit is counted, and the agent can search it with `memory_search`. Nothing is asked
+as messages to answer; what did not fit is counted, and the agent can search it with `memory`. Nothing is asked
 of a model to pick them. A conversation started over with `/new` begins with nothing, as before.
+
+From 0.8.70 it is also told where its work is: the folder it worked in, and its steps in that conversation that wrote a
+file, as the turn records name them (the newest twenty), so it looks at what is there before it does a step again. And
+an update of Nouride that changes only Nouride's own lines in the instruction file starts no new session: the session
+is kept, and its next message says the lines changed and where to read them. A change to the agent's own persona files
+still opens a new one, as does `nouride agent reload`.
+
+A restart that stops a CLI in the middle of a command is said to it as well (0.8.70). The CLI ends the command in its
+own words, and Claude Code's read as a person's refusal, so the session's next message opens with a note from Nouride:
+the daemon restarted, which step was cut off, and that nobody refused it.
 
 What the CLI says by itself between turns reaches the chat. Claude Code goes on with no message when a command it
 left running in the background ends: it reads the output and says what came of it. That arrives as the agent's own
@@ -371,7 +381,19 @@ each agent is its own user, and *Ask when risky* elsewhere. A changed preset or 
 going at its next message.
 
 Below them, folded, is Nouride's own model for the agent, with its fallbacks: the one that answers a message the CLI
-cannot.
+cannot, and runs a mission's review and the helpers the agent starts. Nouride's side jobs for the agent are not on
+it: the nightly memory pass, the learning of skills, reading an image, the quick reply to a message sent while it
+works, `/btw` and a conversation's name run on the install's default model and its lighter and stronger ones, set on
+**Models**, and through the CLI where the install names none. Before 0.8.70 they ran on this folded model, which
+could still be the one that answered the agent before it moved to a coding CLI: one its provider had stopped serving
+failed every one of them, and nothing on the page said so.
+
+When one of those side jobs cannot be answered for a reason that will not pass by itself (a credential refused, a
+model its provider no longer serves, credit gone), the top of the agent's **Brain** tab says so (0.8.70), for an
+agent on a model too: once for the job, with how often in the last 24 hours, when last and on which model, however
+many messages met it, and `nouride doctor` lists the same with the provider's words. It clears when the job is next
+answered, at the latest 24 hours after its last failure. A timeout or a busy provider is not listed. The nightly
+memory pass is said where it was before: under **Memory**, **Settings**, and by `nouride doctor`.
 
 ```toml
 [external]
@@ -423,10 +445,10 @@ the one before), as a rollover and a delete from the dashboard do.
 
 ### Nouride's tools, lent
 
-While a turn runs, and only then, the CLI is lent Nouride's tools over MCP: `ask_agent`, `delegate`, `memory_search`,
-`memory_read`, `memory_analyze`, `memory_write`, `person_notes`, `person_record`, `plan`, `notes`, `schedule`,
-`mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, the skill tools
-(`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save` and
+While a turn runs, and only then, the CLI is lent Nouride's tools over MCP: `ask_agent`, `delegate`, `memory`,
+`memory_analyze`, `memory_write`, `person`, `notes`, `schedule`,
+`mission`, `work`, `send`, `ask_choice`, `folder`, `agent_configure`, `persona`, `skill_root`, `agent_create`, the skill tools
+(`skill_write`, `skill_search`, `skill_install`), `secret_save` and
 `attachment_read`, and the agent's own MCP servers from the library, their credentials staying in Nouride. It gets
 only those its agent's tool switches give it, and one more: `secret_save`, which an agent on a coding CLI holds
 whatever its switches say (0.8.63), since a credential sent in chat reaches its own shell only once it is kept. Each
@@ -440,7 +462,7 @@ question is still yours. Claude Code's claude.ai connectors, the Gmail, Drive an
 claude.ai sign-in brings, are switched off: they reached outside the gate.
 
 Since 0.8.61 Nouride's own shell, file and web tools are lent the same way, beside the ones the CLI has itself:
-`exec`, `session`, `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `web_fetch` and `web_search`, each where the
+`exec`, `session`, `read`, `write`, `edit`, `glob`, `grep`, `web_fetch` and `web_search`, each where the
 agent's Tools tab (or `[tools] enabled`) turns it on. Before, they were held back because the CLI has its own, and an
 agent moved from a model to a coding CLI lost what only Nouride's do. The CLI's own stay the ones for everyday work,
 and the agent is told so. Nouride's are for the rest:
@@ -455,7 +477,7 @@ seconds at most: one given longer, by what the call asks or by what the command 
 its end wakes the agent. A `session` wait comes back at 45 seconds saying the program still runs. The time a call
 waits for your answer to a question counts too: the whole call answers within 55 seconds, so after a slow answer a
 command is waited on for what is left, or started as a job. Each schema a CLI is lent is part of what it reads when a
-conversation starts: all ten together are about 12,000 characters. Switch off on the Tools tab what an agent does not
+conversation starts: all nine together are about 12,000 characters. Switch off on the Tools tab what an agent does not
 need.
 
 Each conversation's session reaches these tools with a key of its own, which stays the same when Nouride restarts. A
@@ -487,9 +509,7 @@ What each of those does for a CLI that it could not do itself:
 
 A helper started with `delegate` runs on the agent's own model, or, for an agent on a
 [subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model
-where the helper was started on that tier and the Brain tab names one (0.8.52). `update` and `session_status` stay a Nouride agent's: the
-first restarts the daemon, and the CLI with it, mid-turn; the second reports the Nouride model's session, none of which
-is the CLI's. `nouride`, Nouride's own command line, is lent like any other tool: to an agent that has it switched on
+where the helper was started on that tier and the Brain tab names one (0.8.52). Of `work`, the action `status` is a Nouride model's alone: it reports that model's session, none of which is the CLI's, so a lent call is refused with that said. `nouride`, Nouride's own command line, is lent like any other tool: to an agent that has it switched on
 on its Tools tab (0.8.54). From 0.8.50 it was lent to the orchestrator alone, and switched on for any other
 agent on a coding CLI it did nothing. A restart or an update of Nouride such an agent asks for waits for its turn to
 end, as for any agent; asked to do either at once it is refused, since that would stop its own CLI in the middle of
@@ -607,8 +627,10 @@ the one the agent's coding CLI runs, the one you picked for it.
   answers again once the CLI can: the CLI is its only model. [Several accounts](#when-an-account-reaches-its-limit)
   keep it answering past one plan's limit.
 
-**Models** says this where its list of providers is empty. A provider added there later is given to an agent under
-**Nouride's own model** on its **Brain** tab: that work then runs on it, and it answers when the CLI cannot.
+**Models** says this where its list of providers is empty. A provider added there later takes the side jobs (the
+memory pass, learning, the weekly review) once one of its models is the install's default on **Models**. Given to an
+agent under **Nouride's own model** on its **Brain** tab, it answers when the CLI cannot and runs the helpers the
+agent starts.
 
 **One subscription answers everyone.** The orchestrator takes every message that names no agent, a group's and a
 room's among them, so whoever you let reach it is answered from the plan of the one account its CLI is signed in with,

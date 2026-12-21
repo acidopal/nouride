@@ -271,7 +271,7 @@ export const AUTHOR_INSTRUCTION = [
   "  the check is a local PATH lookup and nothing else. Leave it empty if the procedure needs nothing.",
   "- `needs_tools` names the Nouride tools the procedure calls: `exec` if it runs any shell command,",
   "  plus every other Nouride tool it calls by name (for example `read`, `write`, `edit`, `grep`,",
-  "  `send_file`, `web_fetch`, `delegate`). This is a different question from `requires` (one is about the machine, the other",
+  "  `send`, `web_fetch`, `delegate`). This is a different question from `requires` (one is about the machine, the other",
   "  about what the agent is allowed to do), and an agent without the tool fails partway through.",
   "- **Read the nearest skill before you argue against it.** `read_skill` returns any existing skill",
   "  in full. You are about to say a subject is not covered; a one-line description is not enough to",

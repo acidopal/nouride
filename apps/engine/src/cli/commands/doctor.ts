@@ -2,12 +2,11 @@ import type { ExternalClisResponse, McpResponse, SkillCatalogResponse, StatusRes
 import { openAgentChecks, openFromStatus } from "./open-agents.ts";
 import { cliPartsChecks, cliSandboxChecks, cliVersionChecks, BOLD, DIM, GREEN, RED, RESET, YELLOW, emit, say, hasFlag } from "@nouride/cli-kit";
 import { formatBytes, type GlobalConfig } from "@nouride/shared";
-import { MCP_SCHEMA_WARN_BYTES } from "@/modules/tools/mcp.ts";
 import { lintConfig } from "@/modules/config/schema.ts";
 import { connect } from "@/cli/connect.ts";
 import { startHint } from "@/service/hints.ts";
 import { loadConfig } from "@/cli/load-config.ts";
-import { atOnceChecks, commandsCheck, credentialChecks, databaseCheck, diskCheck, guardedFiles, guessedWindows, healthIssues, helperChecks, memoryCheck, modeChecks, packagesCheck, packFailureCheck, passBacklogCheck, plainCopiesCheck, secretStoreChecks, skillToolsCheck, smallWindows, sshReuseCheck } from "@/cli/commands/doctor-checks.ts";
+import { atOnceChecks, commandsCheck, credentialChecks, databaseCheck, diskCheck, guardedFiles, guessedWindows, healthIssues, helperChecks, mcpWholeChecks, memoryCheck, modeChecks, packagesCheck, packFailureCheck, passBacklogCheck, plainCopiesCheck, secretStoreChecks, skillToolsCheck, smallWindows, sshReuseCheck } from "@/cli/commands/doctor-checks.ts";
 import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
@@ -342,10 +341,11 @@ export async function doctor(args: string[] = []): Promise<void> {
   }
 
   /**
-   * What each MCP server's tools cost every request of the agent that holds it.
+   * What each MCP server's tools that are sent whole cost every request of the agent that holds it.
    *
    * The built-ins' schemas are held to a budget by a test; a server's are somebody else's and arrive when it connects,
-   * so they can only be said. Past `MCP_SCHEMA_WARN_BYTES` a server costs its agent more of the window than most of its
+   * so they can only be said. A server's tools stand behind `use_tool` unless the library marks them `core`: only the
+   * ones sent whole count here. Past `MCP_SCHEMA_WARN_BYTES` they cost their agent more of the window than most of its
    * built-ins, on every request of every tool iteration. Soft: a daemon too old to measure them answers without.
    */
   const mcp = await client?.softGet<McpResponse>("/mcp").catch(() => null);
@@ -354,14 +354,7 @@ export async function doctor(args: string[] = []): Promise<void> {
     const total = measured.reduce((sum, server) => sum + (server.schemaBytes ?? 0), 0);
     add("ok", `MCP: ${measured.length} server(s), ${formatBytes(total)} of tool schemas in all`, "`nouride mcp` lists each server's.");
   }
-  for (const server of measured) {
-    if ((server.schemaBytes ?? 0) <= MCP_SCHEMA_WARN_BYTES) continue;
-    add(
-      "warn",
-      `MCP server "${server.server}" (${server.agentId}): its ${server.tools} tools' schemas are ${formatBytes(server.schemaBytes ?? 0)}, sent with every request that agent makes`,
-      `Give ${server.agentId} only the tools it needs: \`nouride mcp tools ${server.server} --agent ${server.agentId}\` lists them, \`--only <tool,…>\` keeps those (or Tools on the agent's MCP tab), or give the server only to the agent that does.`,
-    );
-  }
+  for (const check of mcpWholeChecks(mcp?.servers ?? [])) add(check.level, check.message, check.hint);
   // A name the agent's `tools` list gives that its server does not offer: renamed upstream, or mistyped. The rest work.
   for (const server of mcp?.servers ?? []) {
     if (!server.unknownTools?.length) continue;

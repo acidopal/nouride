@@ -120,6 +120,7 @@ again when you are typing. Its last lines say how to start what it set up, `dock
 ```bash
 nouride status                    # one screen: agents, gateways, queue
 nouride doctor [--fix]            # diagnose a setup that is not working; --fix narrows a secret's file mode
+nouride doctor --heap [--snapshot] # what the daemon's memory holds by kind of object (admin); --snapshot also writes a private heap file
 nouride logs [-n N] [-f] [--level <level>] [--component <name>]   # the daemon's own log: works with no journal, and remotely
 nouride audit [limit]             # recent audited actions
 nouride sessions [limit]          # stored conversations

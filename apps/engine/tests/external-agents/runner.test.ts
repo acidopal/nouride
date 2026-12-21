@@ -131,19 +131,19 @@ function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: P
   return { service, agent, runner: service.runnerFor(agent, deps)!, req, asks, steps, deltas, plans, usages, audits, folder: privateWorkspace(dir, "coder") };
 }
 
-/** What a new session in the setup's conversation is told first: its one earlier message (`earlier-talk.ts`). */
-const EARLIER =
-  "[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.]\n\nTo you: earlier\n\n[End of what was said before. The message to answer now follows.]\n\n";
+/** What a new session in the setup's conversation is told first: its one earlier message, and where its work is (`earlier-talk.ts`). */
+const earlier = (folder: string) =>
+  `[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.]\n\nTo you: earlier\n\n[What you did then is not in these words: the commands you ran and the files you made. Your work is on disk as you left it, in the folder you worked in: ${folder}. Look at what is there before you do a step again.]\n\n[End of what was said before. The message to answer now follows.]\n\n`;
 
 describe("a turn of an external agent", () => {
   test("its work lands as a model's would — steps, reply, plan — and Nouride keeps the transcript", async () => {
-    const { runner, req, steps, deltas, plans, asks } = setup();
+    const { runner, req, steps, deltas, plans, asks, folder } = setup();
     // Where it came from, as a model's prompt says it: the platform, a DM, the agents `ask_agent` reaches (0.8.1).
     const asked = req("push the fix", { chatType: "dm", otherAgents: { names: ["nouva", "nox"], about: {}, mentions: {}, maxHops: 3, channel: "bus" }, toolset: { definitions: [], get: (name: string) => (name === "ask_agent" ? {} : undefined) } } as unknown as Partial<TurnRequest>);
     const result = await runner.run(asked);
     // Opened with what was said before the session began (`earlier-talk.ts`), then who is here (`situation.ts`): each
     // has a test of its own.
-    const opening = `${EARLIER}${untold(situationOf(asked), undefined)}`;
+    const opening = `${earlier(folder)}${untold(situationOf(asked), undefined)}`;
     expect(steps).toEqual([
       "reasoning:Looking first.",
       "tool:echo hi",
@@ -151,7 +151,7 @@ describe("a turn of an external agent", () => {
       "tool:git push",
       "waiting:waiting for approval: fake:Bash",
       "tool_done:Bash ok",
-      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns",
+      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns, and where its work is: its folder",
     ]);
     // The turn's notes after its words, the clock first (0.8.10).
     expect(deltas.join("")).toBe(`Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`);
@@ -171,7 +171,7 @@ describe("a turn of an external agent", () => {
     const { runner, req, asks } = setup({ mode: "byid", permissions: "all" });
     await runner.run(req("search your memory"));
     expect(asks).toHaveLength(1);
-    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory_search" });
+    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory" });
   });
 
   test("a helper's turn runs in a session of its own beside the chat's, let go when it ends; the chat's is kept", async () => {
@@ -581,7 +581,7 @@ describe("a turn of an external agent", () => {
     expect(first.text).toContain("You are talking to Gading. Owns this install.");
     expect(first.text).toContain("What you know about Gading:\nWork:\n- 2026-10-27 · Builds Nouride.");
     expect(first.text).toEndWith(`[telegram · DM] Gading: hi\n\n${CLOCK}`);
-    // The conversations of the last days change with every one the household has; `memory_search` reaches them.
+    // The conversations of the last days change with every one the household has; `memory` reaches them.
     expect(first.text).not.toContain("Talked about the Box.");
 
     const second = await runner.run(as("again", "Builds Nouride."));
@@ -620,7 +620,8 @@ describe("a turn of an external agent", () => {
     await runner.run(req("two", { toolset: mission } as unknown as Partial<TurnRequest>));
     const written = readFileSync(join(folder, "AGENTS.md"), "utf8");
     expect(written).toContain("Long work, more than about an hour, that goes on with little from the person goes to a mission: long development");
-    expect(written).toContain('A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.');
+    // "A mission asked for, however small, is `mission`" is `schedule`'s own description (`harness-lines-moved.test.ts`), read where the tool is looked up.
+    expect(written).not.toMatch(/"misi"|proposes an automation, never a mission/);
     expect(written).toContain('With the `mission` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. Who signs it off: the person in this chat following the work');
   });
 
@@ -632,33 +633,33 @@ describe("a turn of an external agent", () => {
     expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("may keep a memory of its own");
     await runner.run(req("two", { toolset: memory } as unknown as Partial<TurnRequest>));
     expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).toContain(
-      "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.",
+      "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write`, and what you learn about the person you are talking to with `person`.",
     );
   });
 
-  test("its instructions say where what was said before is found, today's talk in other chats with it, where memory_search is lent", async () => {
+  test("its instructions say where what was said before is found, today's talk in other chats with it, where memory is lent", async () => {
     // The search was lent and worked, and an agent on a coding CLI did not use it once in 822 turns: its file said how
     // to write memory and nothing of reading it. A CLI's prompt never holds what other chats said today, so this is its way to it.
-    const search = { definitions: [{ name: "memory_search", description: "", parameters: {} }], get: () => undefined };
+    const search = { definitions: [{ name: "memory", description: "", parameters: {} }], get: () => undefined };
     const { runner, req, folder } = setup();
     await runner.run(req("one"));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("memory_search");
+    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("memory");
     await runner.run(req("two", { toolset: search } as unknown as Partial<TurnRequest>));
     const written = readFileSync(join(folder, "AGENTS.md"), "utf8");
-    expect(written).toContain("What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that).");
-    expect(written).toContain("`memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.");
+    expect(written).toContain("What was said before is found with `memory`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty `query` lists that).");
+    expect(written).toContain("With `id` it opens one. Search before you say you do not recall: in English keywords first, then in the words as they were said.");
     // The line on its own memory is the write tool's, and is not said for the search alone.
     expect(written).not.toContain("may keep a memory of its own");
   });
 
-  test("its instructions name the work tool where the turn holds it", async () => {
+  test("its instructions name the work tool where the turn holds it, and `mission` for its missions where it holds that", async () => {
     // Its tools deferred, an agent answered by Claude Code did not find `work` and tried the `nouride` CLI instead.
-    const work = { definitions: [{ name: "work", description: "", parameters: {} }], get: () => undefined };
+    const held = (...names: string[]) => ({ toolset: { definitions: names.map((name) => ({ name, description: "", parameters: {} })), get: () => undefined } }) as unknown as Partial<TurnRequest>;
     const { runner, req, folder } = setup();
-    await runner.run(req("one"));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("`work`");
-    await runner.run(req("two", { toolset: work } as unknown as Partial<TurnRequest>));
-    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).toContain("The `work` tool shows your own missions, background jobs and approvals.");
+    const written = async (id: string, tools?: Partial<TurnRequest>) => (await runner.run(req(id, tools)), readFileSync(join(folder, "AGENTS.md"), "utf8"));
+    expect(await written("one")).not.toContain("`work`");
+    expect(await written("two", held("work"))).toContain("The `work` tool shows your own background jobs and approvals.\n");
+    expect(await written("three", held("work", "mission"))).toContain('The `work` tool shows your own background jobs and approvals, and `mission` (action "list") your missions.');
   });
 
   test("an agent's instructions say it holds the `nouride` tool, where the turn holds it: the orchestrator in its own words, any other in theirs", async () => {
@@ -748,7 +749,7 @@ describe("a turn of an external agent", () => {
       expect(await service.syncSkills(skilled, service.row("fake")!)).toEqual([]);
       return existsSync(join(profile, ".fake", "skills", "nouride", "SKILL.md"));
     };
-    expect([await copied("coder", ["nouride"]), await copied("someone-else", ["nouride"]), await copied("someone-else", ["send_file"])]).toEqual([true, true, false]);
+    expect([await copied("coder", ["nouride"]), await copied("someone-else", ["nouride"]), await copied("someone-else", ["send"])]).toEqual([true, true, false]);
   });
 
   test("the idle sweep leaves a CLI whose turn is still opening its session (0.8.1)", async () => {

@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { sessionIdFor, type ToolContext } from "@nouride/shared";
 import { NotesStore } from "@/modules/notes/store.ts";
-import { createPlanTool } from "@/modules/tools/builtins/plan.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
 import { createAskAgentTool, type PeerTurnRequest } from "@/modules/tools/builtins/ask-agent.ts";
 import { createDelegateTool, type SubagentRequest } from "@/modules/tools/builtins/delegate.ts";
@@ -37,7 +36,7 @@ function store(): NotesStore {
 describe("plan", () => {
   test("a step, its note or its reason not in English is refused, and the plan kept is the one before", async () => {
     const notes = store();
-    const tool = createPlanTool(notes);
+    const tool = createNotesTool(notes);
     await tool.execute({ steps: ["Survey the code", "Write the fix"] }, ctx());
     for (const steps of [
       [{ text: "Survey the code", state: "done" }, { text: "Commit dan push ke branch", state: "active" }],
@@ -55,17 +54,17 @@ describe("plan", () => {
   test("a step is judged before it is cut to length, and a task named for it is judged too", async () => {
     // Cut at 200 characters first, a quote lost its closing mark and the person's words were counted as the step's.
     const notes = store();
-    const tool = createPlanTool(notes);
+    const tool = createNotesTool(notes);
     const long = `Reply to Mira's question: "${"tolong cek dulu semua log di server yang lama ya, ".repeat(4)}" with the list of errors found`;
     expect((await tool.execute({ steps: [{ text: long, state: "active" }] }, ctx())).isError).toBe(false);
-    const task = await tool.execute({ steps: ["Survey the code"], task: "Pindahan NAS ke rak yang baru" }, ctx());
+    const task = await tool.execute({ steps: ["Survey the code"], title: "Pindahan NAS ke rak yang baru" }, ctx());
     expect(task.isError).toBe(true);
     expect(task.content).toStartWith('The task "Pindahan NAS ke rak yang baru" is not in English.');
   });
 
   test("short technical steps, paths and commands are English", async () => {
     const notes = store();
-    const result = await createPlanTool(notes).execute(
+    const result = await createNotesTool(notes).execute(
       { steps: [{ text: "du -sh /var/lib", state: "done", note: "Fixed the non-empty check in config.ini" }, { text: "Merge --no-ff into releases/v0.8.8", state: "active" }] },
       ctx(),
     );

@@ -1,9 +1,8 @@
 /**
- * `skill_create` and `skill_toggle` — the agent's own half of the skill pool.
+ * `skill_write` — the agent's own half of the skill pool.
  *
- * The invariant these guard: there is **one** pool every agent can see, an agent's switch lands in
- * `agents/<id>/skills.toml` and touches nothing else, and a skill an agent writes is on for that agent
- * (0.7.27) and checked like a draft.
+ * The invariant these guard: there is **one** pool every agent can see, and a skill an agent writes is on for that
+ * agent (0.7.27) and checked like a draft.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -11,7 +10,7 @@ import { join } from "node:path";
 import { readTextFileIfExists, removePath, writeTextFile } from "@nouride/runtime";
 import { AgentRegistry } from "@nouride/persona";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { createSkillCreateTool, createSkillToggleTool } from "@/modules/tools/builtins/skills.ts";
+import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 import { tempDir, writeAgentPack } from "../helpers.ts";
 import { holdLines, type LogEntry, type ToolContext } from "@nouride/shared";
 
@@ -58,21 +57,11 @@ afterEach(() => {
   removePath(builtinDir);
 });
 
-/** `[skills] off`, as the operator has it — read by the toggle tool when it is called. */
-let offGlobally: string[] = [];
-beforeEach(() => {
-  offGlobally = [];
-});
-
 function tools() {
-  const options = { registry, agentsDir, builtinSkillsDir: builtinDir, skillsOffGlobally: () => offGlobally };
-  return {
-    create: createSkillCreateTool(options),
-    toggle: createSkillToggleTool(options),
-  };
+  return { create: createSkillWriteTool({ registry, agentsDir }) };
 }
 
-describe("skill_create", () => {
+describe("skill_write", () => {
   test("writes into the shared pool, on for the agent that wrote it — another switches it on itself", async () => {
     const result = await tools().create.execute(
       {
@@ -97,7 +86,8 @@ describe("skill_create", () => {
     // One pool, not one prompt: nix can see it and switch it on, with no restart, but does not carry it unasked.
     expect(registry.get("nouva")?.skills.map((s) => s.name)).toContain("release-checklist");
     expect(registry.get("nix")?.skills.map((s) => s.name)).not.toContain("release-checklist");
-    await tools().toggle.execute({ name: "release-checklist", enabled: true }, ctx("nix"));
+    await writeTextFile(join(agentsDir, "nix", "skills.toml"), "[skills]\nrelease-checklist = true\n");
+    await registry.reload("nix");
     expect(registry.get("nix")?.skills.map((s) => s.name)).toContain("release-checklist");
   });
 
@@ -173,124 +163,6 @@ describe("skill_create", () => {
     expect(registry.get("nouva")?.skills.find((s) => s.name === "multi")?.description).toBe(
       "first line second line",
     );
-  });
-});
-
-describe("skill_toggle", () => {
-  test("lists everything, including what this agent is not carrying", async () => {
-    await pooled("github", "Talk to GitHub");
-    await pooled("web-research", "How to research");
-    await writeTextFile(
-      join(agentsDir, "nouva", "skills.toml"),
-      "[skills]\nweb-research = false\n",
-    );
-    await registry.reload("nouva");
-
-    const result = await tools().toggle.execute({}, ctx());
-    expect(result.isError).toBe(false);
-    // The listing is the only way an agent can learn the name of a skill it does not have: the
-    // prompt names the ones that are on.
-    expect(result.content).toContain("[on] github");
-    expect(result.content).toContain("[off] web-research");
-  });
-
-  test("switching off writes skills.toml and drops it from the prompt", async () => {
-    await pooled("github");
-    await registry.reload("nouva");
-
-    const result = await tools().toggle.execute({ name: "github", enabled: false }, ctx());
-    expect(result.isError).toBe(false);
-    // Its own Skills tab, where the switch is.
-    expect(result.page).toBe("/agents/nouva/skills");
-    expect(await readTextFileIfExists(join(agentsDir, "nouva", "skills.toml"))).toContain(
-      "github = false",
-    );
-    expect(registry.get("nouva")?.skills.map((s) => s.name)).not.toContain("github");
-  });
-
-  test("one agent's decision leaves the others alone", async () => {
-    await pooled("github");
-    await registry.reloadAll();
-
-    await tools().toggle.execute({ name: "github", enabled: false }, ctx("nouva"));
-    // The failure this guards is a toggle written to a shared file: switching a skill off for one
-    // agent must not take it from its siblings.
-    expect(registry.get("nix")?.skills.map((s) => s.name)).toContain("github");
-    expect(await readTextFileIfExists(join(agentsDir, "nix", "skills.toml"))).toBeNull();
-  });
-
-  test("switching one back on restores it", async () => {
-    await pooled("github");
-    await writeTextFile(join(agentsDir, "nouva", "skills.toml"), "[skills]\ngithub = false\n");
-    await registry.reload("nouva");
-
-    const result = await tools().toggle.execute({ name: "github", enabled: true }, ctx());
-    expect(result.isError).toBe(false);
-    expect(registry.get("nouva")?.skills.map((s) => s.name)).toContain("github");
-  });
-
-  test("a built-in skill can be switched off too", async () => {
-    await writeTextFile(
-      join(builtinDir, "documents", "SKILL.md"),
-      "---\nname: documents\ndescription: d\n---\nb\n",
-    );
-    await registry.reload("nouva");
-
-    await tools().toggle.execute({ name: "documents", enabled: false }, ctx());
-    expect(registry.get("nouva")?.skills.map((s) => s.name)).not.toContain("documents");
-  });
-
-  test("refuses a skill that does not exist, and says what does", async () => {
-    await pooled("github");
-    const result = await tools().toggle.execute({ name: "ghost", enabled: true }, ctx());
-    expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/no skill called "ghost"/);
-    expect(result.content).toContain("github");
-  });
-
-  test("naming a skill without `enabled` is refused rather than guessed", async () => {
-    await pooled("github");
-    const result = await tools().toggle.execute({ name: "github" }, ctx());
-    expect(result.isError).toBe(true);
-    expect(result.content).toMatch(/`enabled` is required/);
-  });
-
-  /**
-   * The listing follows the prompt's rules. It concatenated both pools with neither: an overridden built-in was listed
-   * twice, and a skill switched off for everyone read `[on]`.
-   */
-  test("lists an overridden built-in once, and a globally-off skill as off", async () => {
-    await pooled("documents", "the operator's copy");
-    await writeTextFile(join(builtinDir, "documents", "SKILL.md"), "---\nname: documents\ndescription: shipped\n---\nb\n");
-    await pooled("github");
-    offGlobally = ["github"];
-
-    const result = await tools().toggle.execute({}, ctx());
-    expect(result.content.match(/documents/g)).toHaveLength(1);
-    expect(result.content).toContain("[on] documents: the operator's copy");
-    expect(result.content).toContain("[off] github (off for every agent)");
-  });
-
-  test("switching on a skill that is off for everyone is refused, and nothing is written", async () => {
-    await pooled("github");
-    await writeTextFile(join(agentsDir, "nouva", "skills.toml"), "[skills]\ngithub = false\n");
-    offGlobally = ["github"];
-
-    const result = await tools().toggle.execute({ name: "github", enabled: true }, ctx());
-    expect(result.isError).toBe(true);
-    expect(result.content).toContain("[skills] off");
-    expect(await readTextFileIfExists(join(agentsDir, "nouva", "skills.toml"))).toBe("[skills]\ngithub = false\n");
-  });
-
-  test("switching to the state it already has changes nothing", async () => {
-    await pooled("github");
-    await registry.reload("nouva");
-
-    const result = await tools().toggle.execute({ name: "github", enabled: true }, ctx());
-    expect(result.isError).toBe(false);
-    expect(result.content).toMatch(/already on/);
-    // No file written: a no-op must not leave a diff in the pack.
-    expect(await readTextFileIfExists(join(agentsDir, "nouva", "skills.toml"))).toBeNull();
   });
 });
 

@@ -37,6 +37,12 @@ describe("what the dashboard may load", () => {
     expect(directive("img-src").split(" ").slice(1)).toEqual(["'self'", "data:", "blob:", "https:"]);
   });
 
+  test("a picked PDF, video or sound, opened before it is sent: its blob in a frame and a player", () => {
+    // Both fell back to `default-src 'self'`, which refuses a blob: Chrome drew "This content is blocked" for the PDF.
+    expect(directive("frame-src")).toBe("frame-src 'self' blob:");
+    expect(directive("media-src")).toBe("media-src 'self' blob:");
+  });
+
   test("scripts and connections stay same-origin", () => {
     // The dashboard is a static SPA talking to same-origin JSON. Nothing it does needs a third party,
     // and `blob:` above is deliberately *not* extended to either of these — a blob script is a script.

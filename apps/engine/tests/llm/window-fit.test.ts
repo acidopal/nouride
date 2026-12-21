@@ -101,7 +101,7 @@ describe("through the pipeline", () => {
     const soul = `Be brief. ${"You look after a household's machines, and you say what you did in plain words. ".repeat(160)}`;
     bench = await pipelineBench({ turns: [{ text: "here I am" }], agents: [{ id: "nouva", soul }], agentToml: `[llm]\nprovider = "test"\n${window ? `context_window = ${window}\n` : ""}\n[tools]\nenabled = ["*"]\n` });
     const stub = new Proxy({}, { get: () => () => ({}) });
-    bench.pipeline.setTools(createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, update: stub as never, people: stub as never, sessionStatus: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, mcpCatalog: { catalog: stub as never, linkFor: () => null }, notes: stub as never }));
+    bench.pipeline.setTools(createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, people: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, notes: stub as never }));
     bench.pipeline.attach();
     bench.gateway.receive(envelope({ text: "are you there?", timestamp: Date.now() }));
     await bench.pipeline.idle();
@@ -143,8 +143,8 @@ describe("through the pipeline", () => {
     const names = sent.tools.map((tool) => tool.function.name);
     expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "glob", "grep", "exec", "use_tool"]));
     // Held all the same, a round trip away: named by the one entry, not sent whole.
-    for (const behind of ["delegate", "memory_write", "send_file", "plan", "notes"]) expect(names).not.toContain(behind);
-    expect(sent.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["delegate", "memory_write", "send_file", "plan", "notes"]));
+    for (const behind of ["delegate", "memory_write", "send", "notes"]) expect(names).not.toContain(behind);
+    expect(sent.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["delegate", "memory_write", "send", "notes"]));
 
     // Whoever runs the daemon reads that it is on it, with the numbers of what was sent.
     const fit = await fitOf(b);
@@ -184,7 +184,7 @@ describe("through the pipeline", () => {
     const sent = b.requests[0] as Sent;
     expect(sent.messages[0]!.content).toContain(WHOLE_LINE);
     expect(sent.messages[0]!.content).not.toContain(COMPACT_LINE);
-    expect(sent.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["delegate", "memory_write", "send_file", "plan", "notes"]));
+    expect(sent.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["exec", "memory_write", "send", "notes"]));
     const fit = await fitOf(b);
     expect(fit).toMatchObject({ usable: 160_000, refused: false });
     expect(fit).not.toHaveProperty("compact");

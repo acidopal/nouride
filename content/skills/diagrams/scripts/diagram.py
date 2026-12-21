@@ -293,7 +293,7 @@ def report(made, warnings):
         print(f"warning: {w}")
     print("next: `read` the PNG and check every label is whole, the arrows point the right way and nothing overlaps."
           + (" The page shows the same layout: on the dashboard it is on a card under your answer; in a chat app send the"
-             " PNG with send_file, and the page's link." if any(p.endswith(".html") for p in made) else ""))
+             " PNG with send, and the page's link." if any(p.endswith(".html") for p in made) else ""))
 
 
 def outside(out, page):

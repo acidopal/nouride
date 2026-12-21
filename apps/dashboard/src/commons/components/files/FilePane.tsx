@@ -91,7 +91,11 @@ export function FilePane({ id }: { id: string }) {
   // The conversation's own turns, as it holds them: read again when a turn ends, which is when a file sent is there.
   const transcript = useQuery({ queryKey: ["transcript", pane.from], queryFn: () => api.transcript(pane.from), staleTime: 30_000 });
   const turns = transcript.data?.turns;
-  const found = turns ? fileIn(turns, id) : null;
+  const ended = turns ? fileIn(turns, id) : null;
+  // The transcript holds finished turns only: what the person attached to the turn still running is in `/live`, and
+  // its file was not there to open until that turn ended.
+  const running = useQuery({ queryKey: ["file-pane-live", pane.from], queryFn: () => api.live(pane.from, 0), enabled: turns !== undefined && !ended, staleTime: 5_000 });
+  const found = ended ?? (running.data?.turn ? fileIn([running.data.turn], id) : null);
   const again = turns ? sentAgain(turns, id) : null;
   /** The newest file of this name when this one was opened: a person who opens an older one is left looking at it. */
   const newest = useRef<string | null | undefined>(undefined);
@@ -108,7 +112,7 @@ export function FilePane({ id }: { id: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- by the newest file's id alone: `pane` and `agents` are new each render
   }, [turns, again?.id]);
 
-  if (transcript.isPending) {
+  if (transcript.isPending || (!found && running.isPending)) {
     return (
       <PaneFrame title="Opening…">
         <span className="loading loading-spinner loading-sm m-auto" />

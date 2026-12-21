@@ -95,22 +95,23 @@ describe("content/agents/example", () => {
     // agent simply cannot do the thing the file said it could.
     const agent = await load();
     // Every optional dependency supplied, so the set is "tools that can exist" rather than "tools this
-    // configuration happens to offer". `web_search`, `session_status` and `delegate` are registered
+    // configuration happens to offer". `web_search` and `delegate` are registered
     // conditionally — the first version of this test read their absence as a dead name and failed on a
     // template that was perfectly correct.
     const real = new Set(
       createBuiltinTools({
         security: DEFAULT_CONFIG.security,
         web: { searchKind: "brave", searchApiKey: "test-key-not-used" },
-        sessionStatus: () => ({}) as never,
         runSubagent: (async () => ({ text: "", toolCalls: 0 })) as never,
         // Registered only when a gateway exists to send through. It belongs in "can exist": leaving
         // it out reports a correct template as naming a dead tool, which is the false positive this
         // comment already warns about.
         sendFile: { send: (async () => []) as never, maxBytes: 1 },
-        // Same reason as `sendFile`: `person_record` is registered only where there is a config file
+        // Same reason as `sendFile`: `person` is registered only where there is a config file
         // to write people into, so leaving it out would report the template as naming a dead tool.
         people: { config: DEFAULT_CONFIG, configPath: "/tmp/nouride-test-config.toml" },
+        // And `memory` only where the daemon keeps memory, which every running one does.
+        memory: {} as never,
       }).keys(),
     );
 

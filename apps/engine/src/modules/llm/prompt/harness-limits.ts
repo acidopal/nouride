@@ -6,7 +6,6 @@
  * truncated history looks exactly like a conversation that never happened.
  */
 
-import type { GatewayName } from "@nouride/shared";
 import type { HarnessView } from "./types.ts";
 
 /**
@@ -18,67 +17,11 @@ export const DASHBOARD_LINKS =
   "When the person asks about a mission, a schedule, an approval or anything else with a page on the dashboard, give the link your tool's result carries. Never write a dashboard address yourself; when a result has no link, there is none.";
 
 /**
- * What the answer about something visual says: what it shows. Agents ended theirs with how the page got right ("two
- * contrast findings fixed, the render found nothing measurable", "I checked the picture: no arrows cross"), in a
- * diagram's answer after its skill said not to: the checks are their skills' way of working, and a person who asked
- * for a picture reads a report of it. Said to every agent, in a model's harness, whole and compact, and a coding
- * CLI's instruction. "That you checked it" is said outright: told "never how you made or checked it", an agent on a
- * coding CLI still ended with "I checked the page at a desktop's and a phone's width, and it is tidy at both".
- */
-export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made it or that you checked it";
-
-/**
- * What a page of an artifact may be beside HTML, said wherever the artifact's line is: a model's harness, whole and
- * compact, and a coding CLI's instruction. Told only of `index.html`, an agent asked for a paper to hand in sent its
- * PDF as a loose file and wrote a summary page in an artifact: two places for one piece of work. When each kind is the
- * right one is the `artifacts` skill's to say.
- */
-export const PAGE_OF_ANY_KIND = "A page of it may be markdown, a PDF, a picture, a video or a sound too.";
-
-/**
- * What becomes of a file sent in the dashboard's chat: it opens beside the chat, drawn as what it is, so the file is
- * what is sent, never its content pasted into the answer or its path written out. "Any other file": the artifact's
- * line before it says an artifact's own page is never sent. Said to a model whose turn is on the dashboard and holds
- * the tool that sends one, and in a coding CLI's instruction, which is one text for every chat.
- */
-export const SENT_FILE_OPENS = "Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.";
-
-/**
- * Where a file for another chat goes. `send_file` reaches the chat its call is in and no other, so asked to send a PDF
- * to a group from the dashboard an agent scheduled a job to carry it, and the job's run put the file in its own chat.
- * Said to a model that holds `send_message`, and in a coding CLI's instruction, in the same words.
- */
-export const FILE_TO_ANOTHER_CHAT = "A file for another chat goes with `send_message` (its `path`, or `paths` for several), under your words as its caption: `send_file` reaches only the chat you are in.";
-
-const CHAT_APPS: Record<Exclude<GatewayName, "web">, string> = { telegram: "Telegram", whatsapp: "WhatsApp", discord: "Discord" };
-
-/**
- * Where a page's card is, said for the chat the turn is in: only the dashboard draws one, and elsewhere its pictures
- * and its link go with the answer. Told "elsewhere (your message's header names the platform)", a model's agent, whose
- * messages carry no such header, took a Telegram group for the dashboard: it sent no picture of a mockup, and said its
- * card was under its answer. A coding CLI's messages do carry one (`external-agents/instruction.ts`). `sends`: the
- * agent holds the tool that sends a file, and on the dashboard is told where one it sends opens.
- */
-export function pageShown(gateway: GatewayName, nouride: boolean, sends: boolean): string {
-  const app = gateway === "web" ? undefined : CHAT_APPS[gateway];
-  if (!app) return `On the dashboard your reply carries a card for it.${sends ? ` ${SENT_FILE_OPENS}` : ""}`;
-  return `This chat is ${app}, where no card is drawn: send its pictures (its skill says which)${nouride ? " and its link (`nouride artifact link`)." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
-}
-
-/**
  * How an agent gets a folder of this machine's outside its own, in one line: the ask, and what it never asks of a
  * person. Before it, an agent refused at a person's folder wrote paragraphs on changing its permissions with sudo.
  */
 export const FOLDER_ASK =
   "A folder outside these you need is asked for with `folder` (your file tools ask by themselves): a person answers once, and you go on. Never tell a person to run sudo, change its permissions or edit a file for it.";
-
-/**
- * Whose a page's link is in a chat app, said to an agent that cannot make one (no `nouride` tool): the daemon's, under
- * the reply (`pipeline/page-links.ts`). Told nothing, an agent wrote that it could not get the page's link from there,
- * right over the daemon's own button for it. One wording for a model's harness, whole and compact, and a coding CLI's
- * instruction.
- */
-export const DAEMON_LINKS_PAGE = "the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.";
 
 /**
  * The language an agent works in, said once, in CONVERSATION and in a coding CLI's instructions (`external-agents/
@@ -129,7 +72,7 @@ export function renderLimits({ ctx, toolNames }: HarnessView): string[] {
     "- History is per chat and survives restarts.",
     ...(harness.truncates
       ? [
-          `- The oldest turns are dropped once the context window fills. A decision, preference or unfinished task that matters beyond this conversation goes in MEMORY.md${toolNames.includes("memory_write") ? " with `memory_write`" : ""} rather than trusting that you will still see it${toolNames.includes("memory_search") ? ". A person's own preference goes in their profile, with about=person. What was said is filed each night without you." : "."}`,
+          `- The oldest turns are dropped once the context window fills. A decision, preference or unfinished task that matters beyond this conversation goes in MEMORY.md${toolNames.includes("memory_write") ? " with `memory_write`" : ""} rather than trusting that you will still see it${toolNames.includes("memory") ? `.${toolNames.includes("person") ? " A person's own preference goes in their profile, with `person`." : ""} What was said is filed each night without you.` : "."}`,
         ]
       : []),
     "- Write normal markdown (see Formatting below). Long replies are split for you; do not paginate or ask whether to continue.",

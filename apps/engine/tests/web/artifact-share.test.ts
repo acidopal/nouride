@@ -260,7 +260,7 @@ describe("a guest opens a link", () => {
     expect(html).toContain("This link ends 23 Dec 2026.");
     expect(html).not.toContain("<script");
     const frame = /<iframe[^>]*>/.exec(html)![0];
-    expect(frame).toContain('sandbox="allow-scripts"');
+    expect(frame).toContain('sandbox="allow-scripts allow-downloads"');
     expect(frame).toContain(" credentialless ");
     expect(frame).toContain('referrerpolicy="no-referrer"');
     expect(frame).not.toContain("allow=");
@@ -315,7 +315,7 @@ describe("a guest opens a link", () => {
     const page = await it.open(frame, { "sec-fetch-dest": "iframe" });
     expect(page.status).toBe(200);
     const policy = page.headers.get("content-security-policy")!;
-    expect(policy).toStartWith("sandbox allow-scripts;");
+    expect(policy).toStartWith("sandbox allow-scripts allow-downloads;");
     // Only the page around it, which is the daemon's own, frames it: `'self'` is in no other place.
     expect(policy).toContain("frame-ancestors 'self'");
     expect(policy.replace("frame-ancestors 'self'", "")).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|'self'/);
@@ -862,7 +862,7 @@ describe("a guest link on the daemon's own server", () => {
     const page = await answer(frame, { "sec-fetch-dest": "iframe" });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain("Fresh bread");
-    expect(page.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts; default-src 'none';");
+    expect(page.headers.get("content-security-policy")).toStartWith("sandbox allow-scripts allow-downloads; default-src 'none';");
     expect(page.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     const file = await answer(frame.replace(/index\.html$/, "lib/app.js"));
     expect(file.status).toBe(200);

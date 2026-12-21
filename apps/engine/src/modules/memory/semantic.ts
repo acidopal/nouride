@@ -1,5 +1,5 @@
 /**
- * Search by meaning — the vectors half of `memory_search` (`docs/SPEC.md` §12.3).
+ * Search by meaning — the vectors half of `memory`'s search (`docs/SPEC.md` §12.3).
  *
  * What is embedded: every filed episode's summary and tags, and every fact. Not raw transcripts: they
  * are long, short-lived, and the keyword index already reaches them until they are filed.

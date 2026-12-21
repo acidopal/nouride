@@ -167,3 +167,19 @@ nouride config check [file]     # would this configuration start? Nothing is lau
 nouride status                  # agents, gateways, queue
 nouride update                  # version, edition, install directory and supervisor; changes nothing
 ```
+
+## Where the memory goes
+
+```bash
+nouride doctor --heap
+nouride doctor --heap --snapshot
+```
+
+`--heap` asks the running daemon what its memory is made of and prints it instead of the checks above:
+the resident size, the JavaScript heap in use and its capacity, and the 25 kinds of object that hold the
+most objects. It names kinds (`Function`, `string`, `Promise`) and counts, never what an object contains.
+It needs the daemon up and an admin's token.
+
+`--snapshot` also writes a heap snapshot to `heap/` in the data folder (readable by the daemon's user
+only) and prints its path and size. The file holds everything that was in memory, conversations among
+it, so treat it as private. Open it in the memory tab of a Chromium browser's developer tools.

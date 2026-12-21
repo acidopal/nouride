@@ -233,7 +233,6 @@ async function harness(options: {
   const registryTools = createBuiltinTools({
     security: config.security,
     ...(memory ? { memory } : {}),
-    sessionStatus: (ctx) => pipeline.sessionStatus(ctx),
     runSubagent: pipeline.subagentRunner(),
     // Mirrors `boot/tools.ts`. Offered here for the same reason it is there: `resolveToolset` withdraws
     // it per turn when there is nobody to ask, so a single-agent test is unaffected by its presence.
@@ -1046,20 +1045,20 @@ describe("tool calls", () => {
   test("runs a tool and feeds the result back for a final answer", async () => {
     const h = await harness({
       turns: [
-        { toolCalls: [{ id: "c1", name: "memory_read", args: {} }] },
-        { text: "Your memory is empty." },
+        { toolCalls: [{ id: "c1", name: "glob", args: { pattern: "*.absent" } }] },
+        { text: "There is no such file." },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["glob"]\n',
     });
 
-    h.gateway.receive(envelope({ text: "what do you remember?" }));
+    h.gateway.receive(envelope({ text: "is there such a file?" }));
     await h.pipeline.idle();
 
-    expect(h.gateway.lastText()).toBe("Your memory is empty.");
+    expect(h.gateway.lastText()).toBe("There is no such file.");
     // Second request must contain the tool result, keyed to the call it answers.
     const toolMessage = h.requests[1]?.messages?.find((m: any) => m.role === "tool");
     expect(toolMessage?.tool_call_id).toBe("c1");
-    expect(toolMessage?.content).toContain("memory is empty");
+    expect(toolMessage?.content).toContain("No files matched `*.absent`");
   });
 
   test("writes memory to the agent's own directory", async () => {
@@ -1129,7 +1128,7 @@ describe("tool calls", () => {
         { toolCalls: [{ id: "c1", name: "search_the_internet", args: {} }] },
         { text: "I don't have that." },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["glob"]\n',
     });
 
     h.gateway.receive(envelope({ text: "search for something" }));
@@ -1137,15 +1136,15 @@ describe("tool calls", () => {
 
     const toolResult = h.requests[1]?.messages?.find((m: any) => m.role === "tool");
     expect(toolResult?.content).toContain('Unknown tool "search_the_internet"');
-    expect(toolResult?.content).toContain("memory_read");
+    expect(toolResult?.content).toContain("Available: glob");
   });
 
   test("stops at the iteration cap and still answers", async () => {
     // A model that keeps asking for tools must not leave the user with silence.
     const h = await harness({
       // A different read each round: the same one answered the same ends the turn on its own (`SameAnswers`).
-      turns: Array.from({ length: 30 }, (_, i) => ({ toolCalls: [{ id: `c${i}`, name: "memory_read", args: { query: `q${i}` } }] })),
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["memory_read"]\n',
+      turns: Array.from({ length: 30 }, (_, i) => ({ toolCalls: [{ id: `c${i}`, name: "read", args: { path: `absent-${i}.md` } }] })),
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n',
       configOverrides: {
         ...PROVIDER_TOML,
         llm: { defaults: { provider: "test", model: "test-model" }, limits: { max_tool_iterations: 2 } },
@@ -1428,7 +1427,8 @@ describe("hooks", () => {
     await h.pipeline.idle();
 
     const names = (h.requests[0]?.tools ?? []).map((t: any) => t.function?.name ?? t.name);
-    expect(names).toEqual(expect.arrayContaining(["memory_read", "memory_write", "memory_search", "memory_analyze"]));
+    // By name, and the one of the three an agent needs least behind the entry of such tools.
+    expect([...names, JSON.stringify(h.requests[0]?.tools).includes('"memory_analyze"')]).toEqual(expect.arrayContaining(["memory", "memory_write", "use_tool", true]));
     expect(names).not.toContain("memory_recent");
   });
 
@@ -2084,7 +2084,7 @@ describe("routing", () => {
         // 2. Nox's turn: it does something, which is what puts a progress line in the chat.
         {
           toolCalls: [
-            { id: "c2", name: "plan", args: { steps: [{ state: "in_progress", text: "benerin build" }] } },
+            { id: "c2", name: "notes", args: { steps: [{ state: "in_progress", text: "benerin build" }] } },
           ],
         },
         // 3. Nox's answer. It goes back to Nouva as the tool result, not into the chat.
@@ -3389,16 +3389,16 @@ describe("a tool that outgrows the context", () => {
  * been said one line earlier.
  */
 /**
- * The real `plan`, slowed down. A progress line is written on a timer, and every provider call in this harness resolves
+ * A plan written, slowed down. A progress line is written on a timer, and every provider call in this harness resolves
  * without yielding to one: with an instant tool the turn is over before the first tick and the line is never posted. A
  * tool that takes a moment is what the timer exists for, and the only way to see the line from a test.
  */
 const SLOW_PLAN = new Map<string, Tool>([
   [
-    "plan",
+    "notes",
     {
       requiresApproval: false,
-      definition: { name: "plan", description: "tracks a plan", parameters: { type: "object", properties: {} } },
+      definition: { name: "notes", description: "tracks a plan", parameters: { type: "object", properties: {} } },
       async execute() {
         await sleep(20);
         return { content: "plan noted", isError: false };
@@ -3451,7 +3451,7 @@ describe("job wake-ups", () => {
     expect(release().map((line) => line.message)).not.toContain("turn produced no text");
   });
 
-  const looked = { toolCalls: [{ id: "c1", name: "plan", args: { steps: [{ state: "in_progress", text: "look at the helper" }] } }] };
+  const looked = { toolCalls: [{ id: "c1", name: "notes", args: { steps: [{ state: "in_progress", text: "look at the helper" }] } }] };
 
   // On a live box: the daemon looked in on a helper still at work, the agent checked its status and answered ".",
   // and the person's chat got "[nouva] ✓ 2 steps · 42s" as a message of its own, three times in forty minutes.
@@ -5165,7 +5165,7 @@ describe("memory, end to end", () => {
     expect(prompt).toContain("RECALL");
     expect(prompt).toContain("Going on holiday to Bali in December, before the 20th.");
     expect(prompt).toContain("Gading is planning a holiday to Bali");
-    expect(prompt).toContain('"name":"memory_search"');
+    expect(prompt).toContain('"name":"memory"');
     expect(h.gateway.lastText()).toContain("Sebelum tanggal 20.");
   });
 });

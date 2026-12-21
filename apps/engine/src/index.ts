@@ -110,7 +110,7 @@ export async function runDaemon(): Promise<void> {
   if (source) await bringConfigForward({ configPath: source, config, carried: GATEWAY_CARRIED, edition: EDITION });
   ensureDir(config.daemon.agentsDir);
   // The skill pool, so a fresh install has the directory a human is told to drop skills into. Created
-  // rather than left to `skill_create`: an empty directory answers "where do these go", and a missing
+  // rather than left to `skill_write`: an empty directory answers "where do these go", and a missing
   // one makes the documented path look wrong on every new box.
   ensureDir(skillsDirFor(config.daemon.agentsDir));
   // The shared directory has to exist before the first turn, not on first write: the prompt names it
@@ -147,7 +147,7 @@ export async function runDaemon(): Promise<void> {
   // share the scan rather than each paying for it.
   const projectSkills = new ProjectSkills();
   // `agentsOn` reads the registry, which loads below: it is asked only once a CLI's new version is checked.
-  const externalAgents = startExternalAgents({ config, state, childEnv, notes: () => notes, port: () => web?.server.port, commands, machine, secrets, knownSecrets, audit, projectSkills, agentsOn: (cliId) => registry.all().flatMap((agent) => (agent.config.external?.cli === cliId ? [agent.config.id] : [])) });
+  const externalAgents = startExternalAgents({ config, state, events, childEnv, notes: () => notes, port: () => web?.server.port, commands, machine, secrets, knownSecrets, audit, projectSkills, agentsOn: (cliId) => registry.all().flatMap((agent) => (agent.config.external?.cli === cliId ? [agent.config.id] : [])) });
   progress.phase = "loading agents";
   const registry = await AgentRegistry.create({
     agentsDir: config.daemon.agentsDir,

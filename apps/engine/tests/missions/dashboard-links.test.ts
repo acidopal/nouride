@@ -32,32 +32,33 @@ const ROOM = { agentId: "nova", gatewayId: "telegram:nova", chatId: "-100team", 
 async function workTool(linkFor?: LinkFor) {
   const h = await missionsHarness();
   const tool = createWorkTool({
-    missions: h.missions,
+    now: () => h.missions.now(),
     jobs: { list: () => [], get: () => null, tail: async () => "", kill: () => false },
     approvals: new SqliteApprovalGate({ db: h.db, timeoutMs: 60_000 }),
     ...(linkFor ? { linkFor } : {}),
   });
-  return { h, tool };
+  const { chat } = createMissionTools(h.missions, linkFor ? { linkFor } : {});
+  return { h, tool, chat };
 }
 
-describe("`work` mission: the page, for whom it opens", () => {
+describe("`mission` show: the page, for whom it opens", () => {
   test("a DM's person who holds a dashboard account, and a group: `Page:` under the first line", async () => {
-    const { h, tool } = await workTool(rule());
+    const { h, chat } = await workTool(rule());
     const mission = await h.start("write the report");
     const link = `${BASE}/dashboard/missions/${mission.id}`;
     for (const ctx of [dm("8142"), ROOM]) {
-      const lines = (await tool.execute({ action: "mission", id: mission.id }, ctx)).content.split("\n");
+      const lines = (await chat.execute({ action: "show", id: mission.id }, ctx)).content.split("\n");
       expect(lines[1]).toBe(`Page: ${link}`);
     }
   });
 
   test("none for a DM's person who holds no account, and none without `public_url`", async () => {
-    const { h, tool } = await workTool(rule());
+    const { h, chat } = await workTool(rule());
     const mission = await h.start("write the report");
-    expect((await tool.execute({ action: "mission", id: mission.id }, dm("555"))).content).not.toContain("Page:");
+    expect((await chat.execute({ action: "show", id: mission.id }, dm("555"))).content).not.toContain("Page:");
     const unset = await workTool(rule(""));
     const other = await unset.h.start("write the report");
-    expect((await unset.tool.execute({ action: "mission", id: other.id }, dm("8142"))).content).not.toContain("Page:");
+    expect((await unset.chat.execute({ action: "show", id: other.id }, dm("8142"))).content).not.toContain("Page:");
   });
 });
 

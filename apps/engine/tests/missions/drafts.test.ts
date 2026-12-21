@@ -13,9 +13,7 @@ import { ActionPresses } from "@/modules/missions/actions.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { longTurnHelperNote } from "@/modules/llm/executor/nudges.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
-import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { createMissionTools, OWN_LIMITS } from "@/modules/tools/builtins/mission.ts";
-import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { missionsHarness, STARTERS_CTX } from "./harness.ts";
 
 type Audited = { action: string; actor: string; agentId?: string; details?: Record<string, unknown> };
@@ -27,14 +25,11 @@ async function setup(settings: Parameters<typeof missionsHarness>[0] = {}) {
   const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...settings });
   const audited: Audited[] = [];
   const audit = { record: (entry: Audited) => void audited.push(entry) };
-  const tools = createMissionTools(h.missions, { audit });
-  const work = createWorkTool({
-    missions: h.missions,
-    jobs: { list: () => [], get: () => null, tail: async () => "", kill: () => false },
-    approvals: new SqliteApprovalGate({ db: h.db, timeoutMs: 60_000 }),
-    speaker: (who) => ({ name: who.senderId === "8142" ? "Gading" : who.senderId === "777" ? "Sam" : undefined, admin: who.senderId === "777" }),
+  const tools = createMissionTools(h.missions, {
     audit,
+    speaker: (who) => ({ name: who.senderId === "8142" ? "Gading" : who.senderId === "777" ? "Sam" : undefined, admin: who.senderId === "777" }),
   });
+  const work = tools.chat;
   const draft = async (args: Record<string, unknown> = {}, ctx: ToolContext = person()) => {
     const before = new Set(h.store.open().map((one) => one.id));
     const answer = await tools.chat.execute({ action: "start", title: "A test mission", goal: "Revise the RFC to the owner's answers", checks: ["test -s RFC.md"], ...args }, ctx);
@@ -255,7 +250,7 @@ describe("a draft's own limits", () => {
   test("started, the mission stops at its own limit and not the settings'", async () => {
     const { h, work, draft } = await setup();
     const { mission } = await draft({ limit_turns: 2, accept: true, no_review: true });
-    await work.execute({ action: "start", id: mission!.id, text: "go, start it" }, person());
+    await work.execute({ action: "run", id: mission!.id, text: "go, start it" }, person());
     await h.settle();
     const running = h.store.get(mission!.id)!;
     expect(running).toMatchObject({ status: "running", limits: { hours: 8, turns: 2, tokens: 50_000_000 } });
@@ -339,7 +334,7 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
   test("from the drafter's own turn: started, recorded with their words and who passed them on", async () => {
     const { h, work, draft, audited } = await setup();
     const { mission } = await draft();
-    const answer = await work.execute({ action: "start", id: mission!.id, text: "go, start it" }, person());
+    const answer = await work.execute({ action: "run", id: mission!.id, text: "go, start it" }, person());
     expect(answer.content).toBe(`Mission ${mission!.id.slice(0, 10)} started on Gading's word: "go, start it". It runs on its own and reports to this chat; do not do the work here as well.`);
     expect(h.store.get(mission!.id)!.status).toBe("running");
     expect(audited.at(-1)).toEqual({ action: "mission_started", actor: "Gading", agentId: "nova", details: { mission: mission!.id, via: "agent nova", said: "go, start it" } });
@@ -349,10 +344,10 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     const { h, work, draft } = await setup();
     const { mission } = await draft();
     for (const ctx of [person({ gatewayId: MISSION_GATEWAY_ID }), person({ askedBy: "nox" }), person({ unattended: { goal: "x", level: "balanced" } as never }), person({ senderId: SYSTEM_SENDER })]) {
-      const answer = await work.execute({ action: "start", id: mission!.id, text: "go" }, ctx);
+      const answer = await work.execute({ action: "run", id: mission!.id, text: "go" }, ctx);
       expect(answer.content).toStartWith("A draft starts on a person's word");
     }
-    expect((await work.execute({ action: "start", id: mission!.id }, person())).content).toStartWith("`start` needs `text`");
+    expect((await work.execute({ action: "run", id: mission!.id }, person())).content).toStartWith("`run` needs `text`");
     expect(h.store.get(mission!.id)!.status).toBe("waiting");
   });
 
@@ -360,15 +355,15 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     const { h, work, draft } = await setup();
     const room = (senderId: string) => person({ chatId: "-100team", chatType: "group", senderId });
     const { mission } = await draft({}, room("8142"));
-    expect((await work.execute({ action: "start", id: mission!.id, text: "go" }, room("555"))).content).toBe("Only the person who started this mission, or an admin, can answer it.");
-    expect((await work.execute({ action: "start", id: mission!.id, text: "go" }, room("777"))).isError).toBe(false);
+    expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, room("555"))).content).toBe("Only the person who started this mission, or an admin, can answer it.");
+    expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, room("777"))).isError).toBe(false);
     expect(h.store.get(mission!.id)!.status).toBe("running");
   });
 
   test("a mission already started is not a draft", async () => {
     const { h, work } = await setup();
     const running = await h.start("already going", { byAgent: "nova" });
-    expect((await work.execute({ action: "start", id: running.id, text: "go" }, person())).content).toBe(`Mission ${running.id.slice(0, 10)} is not a draft waiting to start: it is running.`);
+    expect((await work.execute({ action: "run", id: running.id, text: "go" }, person())).content).toBe(`Mission ${running.id.slice(0, 10)} is not a draft waiting to start: it is running.`);
   });
 });
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { indonesianRoots } from "@/modules/memory/stemmer/id.ts";
 import { ftsDoc } from "@/modules/memory/terms.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { GADING_DM, at, household, scripted, type Household } from "./fixture.ts";
 
 describe("indonesianRoots", () => {
@@ -49,9 +49,9 @@ beforeEach(async () => {
 
 afterEach(() => h.close());
 
-describe("memory_search in Indonesian, without semantic search", () => {
+describe("a search in Indonesian, without semantic search", () => {
   test("a query word finds a conversation that used another form of it", async () => {
-    const search = createMemorySearchTool(h.memory);
+    const search = createMemoryTool(h.memory);
     const ctx = { agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "s", signal: new AbortController().signal, ...GADING_DM } as never;
     expect((await search.execute({ query: "liburan" }, ctx)).content).toContain("Gading is going to Lombok");
   });

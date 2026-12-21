@@ -33,7 +33,7 @@ beforeEach(() => {
   writeFileSync(join(dir, "README.md"), "# demo\n");
 });
 
-const exec = createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never }).get("exec")!;
+const exec = createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, memory: {} as never }).get("exec")!;
 const ctx = (): ToolContext => ({ agentId: "nouva", sessionId: "s", chatId: "c", gateway: "telegram", gatewayId: "telegram:nouva", senderId: "u", chatType: "dm", workspaceDir: dir, agentDir: dir, workspaceRoots: [dir], turnId: "t", signal: new AbortController().signal });
 const run = async (command: string) => (await exec.execute({ command }, ctx())).content;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@e", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@e" } }).toString();

@@ -2,7 +2,7 @@
  * Recognising a file by its bytes, which is the one thing nothing upstream of it does.
  *
  * The bug that put this here: an agent asked to find a photo of a Shiba Inu searched, picked a URL
- * ending in `.jpg`, and fetched a Cloudflare `Just a moment...` interstitial. `send_file` named the
+ * ending in `.jpg`, and fetched a Cloudflare `Just a moment...` interstitial. `send` named the
  * file from the extension and sent 5,430 bytes of HTML as `image/jpeg`. The chat showed a broken
  * image, the operator was told it had been sent, and the next agent to open it got
  * `400 Unable to process input image` from the provider — and reported that its *vision model* could

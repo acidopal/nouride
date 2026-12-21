@@ -10,15 +10,15 @@ import type { TurnStatus, TurnStep } from "@nouride/wire";
 
 const TOOL_MARKS: [RegExp, string][] = [
   [/^exec\b/, "💻"],
-  [/^(read|memory_read|read_file)\b/, "📖"],
+  [/^(read|memory|memory_read|read_file)\b/, "📖"],
   [/^(write|edit|multi_edit|memory_write|write_file|edit_file)\b/, "✏️"],
   [/^(glob|grep|search|find_path)\b/, "🔍"],
   [/^web_/, "🌐"],
   [/^(delegate|ask_agent)\b/, "👥"],
-  [/^plan\b/, "📋"],
+  [/^(plan|notes)\b/, "📋"],
   [/^session/, "💬"],
   [/^skill_/, "🧩"],
-  [/^send_file\b/, "📎"],
+  [/^send(_file)?\b/, "📎"],
   [/^nouride\b/, "⚙️"],
   [/^(agent_|harness_|provider_)/, "⚙️"],
   [/^[a-z0-9-]+__/i, "🔌"],

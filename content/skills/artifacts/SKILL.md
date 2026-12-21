@@ -1,7 +1,6 @@
 ---
 name: artifacts
-description: "Read before you make or change an artifact, whatever it is (a mockup, a document, a report, a dashboard, a diagram, slides, a small app to click through): the rules every artifact follows. What an artifact is and where it lives, when a request continues the one there is, what its pages may load, the corrections and the sources it keeps, its card and picture, and its check."
-when: Read before you make or change an artifact (a page for a person on the dashboard), whatever kind it is.
+description: "Read before you make or change an artifact, a page for a person on the dashboard. A mockup, document, report, dashboard, diagram, slides or small app to click through: the rules every artifact follows, and when a request continues one."
 needs_tools: read, write
 author: Nouride
 ---
@@ -55,6 +54,8 @@ long note, **a picture, a video or a sound** you made, **a CSV or TSV**, shown a
 - **It is a page where it lies directly in `artifacts/<name>/`**: `artifacts/ujian/soal.pdf`. The person steps to it
   from the first page, shares it and downloads it. What an HTML page loads stays in `assets/`, `lib/` and `data/`, and
   a picture, a video or a sound directly beside an HTML page is that page's own: neither is a page.
+- **A page may save a file**: a link with `download` to a file of its folder, wherever the file lies, or a file its
+  script makes (a table exported as CSV). It works in the panel and in a shared link alike.
 - **The first page** is `index.html`, else `index.md`, else the file written first. One subject is one artifact: an
   exam paper is its outline `index.html`, its summary `ringkas.html` and the paper `soal.pdf`, never three.
 - **Word, Excel and PowerPoint files are not drawn**: make the PDF the page.
@@ -120,8 +121,13 @@ file named there.
 
 **The dashboard shows it for you.** The step that writes a page puts a card for the artifact under your answer in the
 dashboard's chat, with Open, whatever you say: nothing is sent, run or checked for it. Say what you made, in a
-sentence or two. Never send the person its path, the file to download, or a server or a tunnel of your own to see
-their own work, and never the words of a command that failed (`nouride: command not found`): it is on the card.
+sentence or two. **Ask nothing about how to deliver it**: an agent once asked, wrote the page in a folder of its own and
+sent pictures, and it reached the dashboard only when the person asked where it was. **In your answer say what it shows,
+never how you made it or that you checked it** ("I checked the page at a desktop's and a phone's width, and it is tidy
+at both" is a report of your work, not of the page). Never send the person its path, the file to download, or a server
+or a tunnel of your own to see their own work, and never the words of a command that failed (`nouride: command not
+found`): it is on the card. **A file you send on the dashboard** (any other than the artifact's own page) opens beside
+the chat, drawn as what it is: send the file, never paste its content or its path.
 
 **Its picture on the card** is `preview.png` beside `index.html`: the skill for its kind writes it each round. A page
 with none keeps the card's mark.
@@ -129,8 +135,10 @@ with none keeps the card's mark.
 **In a chat app**, where no card is drawn and none is to be named, send its pictures as the skill for its kind says,
 and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints it. Never
 write a dashboard address yourself. Where the dashboard has no public address it says so and prints the page's path:
-tell the person where it is. Without the `nouride` tool, say the page is on the dashboard, in your chat there. A PDF
-meant to be sent on is also sent there with `send_file`.
+tell the person where it is. Without the `nouride` tool the link is not yours to make: the daemon adds it under your
+reply, a button or a line, where it can, so never say you cannot link the page. Only the dashboard draws a card: the platform
+is named in your context (`Platform:`) or in your message's header, and never say a card is under your answer in Telegram,
+WhatsApp or Discord. A PDF meant to be sent on is also sent there with `send`.
 
 **Shared with someone outside** is the person's own press of **Share** on the artifact's page: a link at Nouride's
 own address, with an end date and an optional password. You make no link and start no server for it. Only when they

@@ -1,6 +1,6 @@
 /**
  * What other parts of the daemon ask of a mission's turn (`missions/gate-side.ts`): the chat that mission reports to,
- * for the approval prompts of its turn and for `send_message`'s list. A mission's own conversation is its work log, and
+ * for the approval prompts of its turn and for `send`'s list. A mission's own conversation is its work log, and
  * its person is somewhere else.
  */
 

@@ -57,7 +57,7 @@ describe("UserStore", () => {
     // The unique index cannot see the difference either, so without normalising this fails as a
     // constraint error at some later date instead of a clear message now.
     await users.create({ username: "gading", password: GOOD, role: "admin", createdBy: "t" });
-    expect(
+    await expect(
       users.create({ username: "GADING", password: GOOD, role: "viewer", createdBy: "t" }),
     ).rejects.toThrow("already exists");
     expect(normalizeUsername("  GaDiNg ")).toBe("gading");

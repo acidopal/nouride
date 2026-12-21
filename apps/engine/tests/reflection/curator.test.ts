@@ -37,7 +37,7 @@ const procedure = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}. 
  * `rewritten`, or as a list one rewrite after another, its last from then on. `watchedSince`: when the skills' reads
  * began to be kept — long ago unless a test says otherwise.
  */
-async function library(options: { merge?: unknown; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown> } = {}) {
+async function library(options: { merge?: unknown; rewritten?: string | string[]; read?: Record<string, number>; watchedSince?: number; agent?: Record<string, unknown>; install?: { provider: string; model: string } } = {}) {
   const db: SqliteDb = openDatabase(join(tempDir(), "nouride.db"));
   migrate(db);
   const agentsDir = tempDir();
@@ -79,6 +79,7 @@ async function library(options: { merge?: unknown; rewritten?: string | string[]
     registry: { get: (id: string) => (id === agent.config.id ? agent : undefined), enabled: () => [agent], reloadAll: async () => {} } as unknown as AgentRegistry,
     providers: { get: () => provider, throughCli: () => ({ ...provider, chat: async (request: never) => ((asked.throughCli += 1), provider.chat(request)) }) } as unknown as ProviderRegistry,
     agentsDir,
+    ...(options.install ? { llmDefaults: options.install } : {}),
     audit: { record: (entry: AuditEntry) => void audited.push(entry) } as unknown as AuditPort,
     now: () => clock.now,
   });
@@ -97,11 +98,19 @@ describe("the review on an install with no model of Nouride's, every agent on a 
     expect(h.asked).toMatchObject({ rewrite: 1, throughCli: 1 });
   });
 
-  test("an agent on a coding CLI that has a model is asked of that model, not of its CLI", async () => {
-    const h = await library({ agent: { external: { cli: "claude-code" } } });
+  test("where the install names a model, an agent on a coding CLI is asked of the install's, not of its CLI", async () => {
+    const h = await library({ agent: { external: { cli: "claude-code" } }, install: { provider: "main", model: "m-default" } });
     await h.skill("home-pc-ops", procedure(300));
     expect(await h.engine.library.run()).toMatchObject({ tighten: ["home-pc-ops"] });
     expect(h.asked).toMatchObject({ rewrite: 1, throughCli: 0 });
+  });
+
+  // The `[llm]` its pack kept is not a model of the review: with none named by the install, its CLI is asked.
+  test("a model its pack alone names does not take the review from its CLI", async () => {
+    const h = await library({ agent: { external: { cli: "claude-code" } } });
+    await h.skill("home-pc-ops", procedure(300));
+    expect(await h.engine.library.run()).toMatchObject({ tighten: ["home-pc-ops"] });
+    expect(h.asked).toMatchObject({ rewrite: 1, throughCli: 1 });
   });
 });
 

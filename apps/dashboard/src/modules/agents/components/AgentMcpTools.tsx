@@ -1,8 +1,8 @@
 /**
  * Which of a server's tools one agent gets (0.7.21): "Tools: all" or "N of M", opening a checklist of the server's
- * tools — each with its one-line description and what it adds to every request — with Select all / none and Save.
+ * tools — each with its one-line description and the size of its definition — with Select all / none and Save.
  *
- * A server's whole tool list goes into every request the agent makes; leaving out what it never uses is the saving.
+ * Only the tools the library marks `core` go into every request the agent makes; the rest stand behind `use_tool`.
  * The sizes are the daemon's own measure of each tool's definition (`schemaBytes`), never an estimate made here.
  */
 
@@ -51,7 +51,8 @@ export function AgentMcpTools({ agentId, server, admin, onChanged }: { agentId: 
   const bytes = useMemo(() => {
     const on = tools.filter((tool) => picked?.has(tool.name));
     const sum = (rows: typeof tools) => rows.reduce((total, tool) => total + (tool.bytes ?? 0), 0);
-    return { sent: sum(on), left: sum(tools.filter((tool) => !picked?.has(tool.name))) };
+    const whole = on.filter((tool) => tool.whole);
+    return { sent: sum(whole), behind: on.length - whole.length, left: sum(tools.filter((tool) => !picked?.has(tool.name))) };
   }, [tools, picked]);
 
   const everything = picked !== null && tools.length > 0 && tools.every((tool) => picked.has(tool.name));
@@ -81,7 +82,7 @@ export function AgentMcpTools({ agentId, server, admin, onChanged }: { agentId: 
           {open ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
         </button>
         {server.chosenTools && server.withheldBytes ? (
-          <span className="text-base-content/65">{formatBytes(server.withheldBytes)} per request left out</span>
+          <span className="text-base-content/65">{formatBytes(server.withheldBytes)} of schema left out</span>
         ) : null}
         {server.unknownTools?.length ? (
           <span className="text-warning">Not offered by the connector: {server.unknownTools.join(", ")}</span>
@@ -104,7 +105,9 @@ export function AgentMcpTools({ agentId, server, admin, onChanged }: { agentId: 
                   Select none
                 </button>
                 <span className="grow text-base-content/65 text-right">
-                  {picked?.size ?? 0} of {tools.length} · {formatBytes(bytes.sent)} per request
+                  {picked?.size ?? 0} of {tools.length}
+                  {bytes.sent > 0 ? ` · ${formatBytes(bytes.sent)} per request` : ""}
+                  {bytes.behind > 0 ? ` · ${bytes.behind} on request` : ""}
                   {bytes.left > 0 ? ` · ${formatBytes(bytes.left)} left out` : ""}
                 </span>
               </div>

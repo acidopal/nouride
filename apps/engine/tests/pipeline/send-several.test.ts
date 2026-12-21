@@ -1,5 +1,5 @@
 /**
- * Several files sent into a conversation as one set (`send_file` with `paths`): one message to the gateway that says
+ * Several files sent into a conversation as one set (`send` with `paths`): one message to the gateway that says
  * its files belong together, so a platform with albums shows them as one. A single file is the message it always was.
  */
 

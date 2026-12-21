@@ -16,16 +16,22 @@
 
 import { plural } from "@nouride/shared";
 import { MISSION_IS_FOR } from "@/modules/tools/builtins/mission.ts";
+import { asCalled } from "@/modules/tools/fold.ts";
 import type { HarnessFacts, HarnessView } from "./types.ts";
 
 /**
  * What a toolset was resolved with that this block says, for a turn's prompt and for `/prompt` alike: gathered apart,
  * the diagnostic showed neither the background lines nor the machine an agent was in fact told about.
  */
-export function workFacts(toolset: Pick<HarnessFacts, "backgroundHelpers" | "machine">): Pick<HarnessFacts, "backgroundHelpers" | "machine"> {
+export function workFacts(
+  toolset: Pick<HarnessFacts, "backgroundHelpers" | "machine"> & { definitions: readonly { name: string; parameters: unknown }[] },
+): Pick<HarnessFacts, "backgroundHelpers" | "machine" | "keepsNotes"> {
+  // By what `notes` takes here: a helper and another agent's ask hold it for the plan of their job alone.
+  const keepsNotes = toolset.definitions.some((tool) => tool.name === "notes" && "body" in ((tool.parameters as { properties?: object } | undefined)?.properties ?? {}));
   return {
     ...(toolset.backgroundHelpers ? { backgroundHelpers: toolset.backgroundHelpers } : {}),
     ...(toolset.machine ? { machine: toolset.machine } : {}),
+    ...(keepsNotes ? { keepsNotes: true } : {}),
   };
 }
 
@@ -65,14 +71,16 @@ export function renderWork(view: HarnessView): string[] {
   // The machine and the rule matter to whoever can load it: a turn that hands work over, or runs commands itself.
   const loads = hands || toolNames.includes("exec");
   if (!loads) return [];
-  const inBackground = [delegates && "`delegate` with `background: true` for yours", asks && "`ask_agent` with `background: true` for theirs"].filter(Boolean).join(", ");
+  // As the model is sent it: a helper named by a tool it cannot call by that name is a helper it never starts.
+  const helper = asCalled("delegate", ctx.tools);
+  const inBackground = [delegates && `\`${helper}\` (\`background: true\`) for yours`, asks && "`ask_agent` (`background: true`) for theirs"].filter(Boolean).join(", ");
   return [
     ...machineLine(view),
     ...(hands
       ? [
           "- **Who does the work** is two questions: whose work is it, and how long will it take? Decide before your first call, not halfway through.",
           // The wait has an end only where a helper may move to the background: a minute, then one still working goes there.
-          `  - A few minutes, and yours: do it here.${delegates ? ` Several independent questions you need before you can answer (four hosts to check, three logs to read): \`delegate\` them in one call; up to four run at once and you wait${background ? ", up to a minute: a helper still working then moves to the background" : ""}.` : ""}`,
+          `  - A few minutes, and yours: do it here.${delegates ? ` Several independent questions you need before you can answer (four hosts to check, three logs to read): one call of \`${helper}\` takes them all; up to four run at once and you wait${background ? ", up to a minute: a helper still working then moves to the background" : ""}.` : ""}`,
           // Several in one call: asked a reply apart, three agents were three waits one after another.
           ...(asks ? ["  - Another agent's (their skills, tools or access; OTHER AGENTS says what each is for): `ask_agent`, and you report their answer. Work for several agents goes in one call, with `asks`: they work at the same time."] : []),
           ...(background

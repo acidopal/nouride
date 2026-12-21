@@ -51,7 +51,7 @@ What works:
   format**, and stores it: `/secret set cal_ics_url <that address>`. Then `python3 CAL events` reads it (the feed can
   lag behind the calendar by some hours; Google refreshes it on its own schedule). It is read-only, and anyone
   with the address can read the calendar: if it leaks, *Reset* on the same page makes a new one.
-- *Adding*: `python3 CAL add … --ics-out "$TMPDIR/event.ics"`, then send the file with `send_file`, or mail it to
+- *Adding*: `python3 CAL add … --ics-out "$TMPDIR/event.ics"`, then send the file with `send`, or mail it to
   their Gmail address (`python3 MAIL send --to <their address> --subject "<title>" --body "…" --attach
   "$TMPDIR/event.ics"`). Gmail shows the event with an *Add to calendar* button. With `--attendee`, the file is an
   invitation the attendee can accept.

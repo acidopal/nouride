@@ -6,7 +6,7 @@
  * could kill anything. What each one gets is the narrowest call it needs — send to *this* chat,
  * start a job for *this* agent, save *one* person.
  *
- * Built after the pipeline and handed back to it (`pipeline.setTools`), because `session_status`
+ * Built after the pipeline and handed back to it (`pipeline.setTools`), because `work` (its `status`)
  * needs live session facts while the pipeline needs the tool map. The cycle is broken by passing a
  * closure rather than the object.
  */
@@ -15,7 +15,6 @@ import { everyDaemonValue } from "@/modules/tools/credential-files.ts";
 import { filesRoot } from "@/modules/web/control/system-files.ts";
 import { workspaceFileLink, type LinkFor } from "@/modules/web/links.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
-import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import { dirname, join, statFile } from "@nouride/runtime";
 import { createLogger, memoryMaxCharsFor, type GlobalConfig, type Tool, type ToolContext } from "@nouride/shared";
 import type { SecretStore, TransientSecrets } from "@nouride/secrets";
@@ -40,7 +39,6 @@ import type { HarnessToolOptions } from "@/modules/tools/builtins/harness.ts";
 import { changesSharedTools } from "@/modules/toolchain/shared-tools.ts";
 import type { McpManager } from "@/modules/tools/mcp.ts";
 import { readImagesFrom } from "@/modules/tools/builtins/read-image.ts";
-import type { UpdateToolOptions } from "@/modules/tools/builtins/update.ts";
 import type { TurnStore } from "@/modules/turns/turns.store.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
@@ -69,20 +67,18 @@ export function buildTools(deps: {
   reflection?: ReflectionEngine;
   /** Told how a picture is shown, once the pipeline can say — `read` is told the same, below. */
   mcp?: McpManager;
-  /** Nouverse's MCP catalog, for `mcp_search` (0.7.19). Undefined when `NOURIDE_MCP_CATALOG_URL` turns it off. */
-  mcpCatalog?: McpCatalog | undefined;
   /** Nouverse's skills catalog, asked first by `skill_search`. Undefined when `NOURIDE_SKILLS_CATALOG_URL` turns it off. */
   skillsCatalog?: SkillsCatalog | undefined;
   grants: GrantsPort;
   toolGrants: ToolGrantsPort;
   jobs: JobsPort;
-  /** What is remembered — `memory_search`, `memory_analyze`, and the conversation and person halves of the memory tools. */
+  /** What is remembered — `memory`, `memory_analyze`, and the person and knowledge halves of `memory_write`. */
   memory: Memory;
-  /** The turn log — what `memory_read` reads an archived part of a conversation back from. */
+  /** The turn log — what `memory` reads an archived part of a conversation back from. */
   turns: Pick<TurnStore, "exchangesBetween">;
   audit: AuditPort;
   /**
-   * This daemon's `config.toml`, already resolved — where `person_record` writes.
+   * This daemon's `config.toml`, already resolved — where `person` writes.
    *
    * Passed in rather than derived, because the control plane's `SettingsService` writes the same file
    * and two answers to "which file is this daemon's config" is one too many: the loser writes people
@@ -96,16 +92,7 @@ export function buildTools(deps: {
   ownSecrets?: () => Record<string, string>;
   /** `skills/` beside the executable, when this build ships any — see `resolveBuiltinSkillsDir`. */
   builtinSkillsDir?: string;
-  /**
-   * Checking for a newer release, and taking it.
-   *
-   * Prepared by the caller rather than assembled here, because taking an update is three steps in a
-   * fixed order — schedule the follow-up, swap the files, end the process — and two of those need
-   * things `buildTools` has no business holding: the cron store and the restart hook. See
-   * `modules/update/self-update.ts`.
-   */
-  update?: UpdateToolOptions;
-  /** Each conversation's work notes: `notes`, and `plan` kept past the turn. */
+  /** Each conversation's work notes: `notes`, a task's plan kept with it past the turn. */
   notes?: NotesPort;
 }): Map<string, Tool> {
   const {
@@ -126,7 +113,6 @@ export function buildTools(deps: {
     heldSecrets,
     ownSecrets,
     builtinSkillsDir,
-    update,
     notes,
   } = deps;
 
@@ -137,7 +123,7 @@ export function buildTools(deps: {
   const fallbackKeys = resolveFallbackKeys(config.security.web, (name) => secrets.resolve(name));
   const attachmentRead = pipeline.attachmentReader();
   /**
-   * What a file is checked with before it leaves, for `send_file` and for the files `send_message` carries: one set,
+   * What a file is checked with before it leaves, into this chat or carried to another by `send`: one set,
    * so the two cannot drift.
    */
   const fileChecks: FileChecks = {
@@ -212,7 +198,7 @@ export function buildTools(deps: {
       pageOf: (toolCtx, file) => workspaceFileLink(deps.linkFor, { root: filesRoot(configPath, config.daemon.dataDir), workspace: config.daemon.workspaceDir }, toolCtx, file),
     },
     // Into another chat this agent knows, and that chat's conversation (`pipeline/send-message.ts`); in a mission's
-    // turn, knowing which chat is the mission's. A file it carries is read as `send_file` reads one.
+    // turn, knowing which chat is the mission's. A file it carries is read as one sent into this chat is.
     sendMessage: {
       ...pipeline.messageSender(),
       readFiles: (paths, toolCtx) => filesToSend(paths, toolCtx, fileChecks),
@@ -233,8 +219,6 @@ export function buildTools(deps: {
       (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
       (id) => approvals.get(id),
     ) ?? {}),
-    ...(update ? { update } : {}),
-    sessionStatus: (toolCtx) => pipeline.sessionStatus(toolCtx),
     runSubagent: pipeline.subagentRunner(),
     // A helper as a job of its own (0.7.15): its turn ends at once, and its end wakes the agent — `background-helper.ts`.
     startHelper: pipeline.backgroundHelpers(),
@@ -256,16 +240,10 @@ export function buildTools(deps: {
       ...peersFrom(registry, () => config.agents.mentionsEnabled),
     },
     ...(deps.reflection ? { reflection: deps.reflection } : {}),
-    ...(deps.mcpCatalog ? { mcpCatalog: { catalog: deps.mcpCatalog, linkFor: deps.linkFor } } : {}),
     ...(deps.reflection ? { skillHub: createSkillHub({ config, secrets: deps.secrets, reflection: deps.reflection, builtinSkillsDir, catalog: deps.skillsCatalog }) } : {}),
     harness: {
       registry,
       agentsDir: config.daemon.agentsDir,
-      // So `skill_toggle` can list and switch a built-in skill too. Absent in a build without them,
-      // which the tool reads as "there are none" rather than failing.
-      ...(builtinSkillsDir ? { builtinSkillsDir } : {}),
-      // Read live: the Workshop's global switch edits `config.skills.off` in place.
-      skillsOffGlobally: () => config.skills.off,
       providers: () => providers.available(),
       audit,
       ...(deps.clis ? { clis: deps.clis } : {}),

@@ -21,22 +21,17 @@ const dir = resolveBuiltinSkillsDir();
  * (§6.3 SPEC). A generous ceiling rather than a style rule: the point is to fail before a
  * description grows into a paragraph, not to argue about a sentence.
  */
-// 500 since network-reach, whose description has to name the kinds of device it reaches for the
-// model to pick it — a camera or a phone is not "another machine" to it otherwise.
-const MAX_DESCRIPTION = 500;
+// The description is the whole line an agent's list shows, and what a coding CLI picks the skill by: what it does and
+// when to open it, with the words a person would ask in. Anything that is only read once the file is open is in the body.
+const MAX_DESCRIPTION = 260;
 
 /**
- * What an agent's list of skills carries of the skills we ship, added up: each skill's line of when to open it
- * (`when:`), or its whole description where it has none. What the list costs each request.
+ * What an agent's list of skills carries of the skills we ship, added up: each skill's description, which is the whole
+ * line. What the list costs each request. 5,682 measured for the 21 when a skill had a line of its own for the list
+ * beside a description; 4,889 now that the description is the line and there is no other field, and the ceiling is that
+ * rounded up to the next 5. A skill added raises it with its own description; a description grown past a sentence or two fails here.
  */
-const LISTED_TOTAL = 5_685;
-/**
- * The skills listed by their whole description. A shorter line was written for each and tried on the bench, and the
- * skill was opened in fewer runs with it (`api-calls` asked for a picture, `research` asked for a figure with
- * sources): what the description names besides when to read it is what it is picked by. A line for one of these comes
- * with the runs that show it is opened as often.
- */
-const BY_DESCRIPTION: readonly string[] = ["api-calls", "research"];
+const LISTED_TOTAL = 4_890;
 
 describe("the skills we ship", () => {
   test("the directory is found from a checkout", () => {
@@ -63,13 +58,10 @@ describe("the skills we ship", () => {
   });
 
   test("what an agent's list of skills carries of them stays under a ceiling", () => {
-    // 5,301 measured for nineteen skills, where their descriptions together are 8,558; 5,608 with `voice-over`, whose line
-    // names the three ways a voice is made so that it is opened before a key is asked for. A skill added raises it with its own
-    // line, and so does a kind of work a skill gains that its line has to name to be picked for it (a browser set up for
-    // a person to sign in on); a line grown into a description again fails here. 5,682 with `artifacts`, 103 of its own (read
-    // before an artifact is made or changed, whatever its kind), 16 more in `mockup-design`'s, which names a landing page,
-    // 70 more in `data-sheets`', picked now for a change in a workbook, and 110 fewer in `documents`', which lost that work.
-    const listed = names.map((name) => parseFrontmatter(readFileSync(join(dir as string, name, "SKILL.md"), "utf8")).fields).map((fields) => fields.when ?? fields.description ?? "");
+    // A kind of work a skill gains that its description has to name to be picked for it raises this by that much; a
+    // description grown into a paragraph fails here. `voice-over` names its three ways of making a voice so that it is
+    // opened before a key is asked for, and `browser-automation` a browser set up for a person to sign in on.
+    const listed = names.map((name) => parseFrontmatter(readFileSync(join(dir as string, name, "SKILL.md"), "utf8")).fields.description ?? "");
     const total = listed.reduce((sum, line) => sum + line.length, 0);
     expect({ characters: total, under: total <= LISTED_TOTAL }).toEqual({ characters: total, under: true });
   });
@@ -91,11 +83,13 @@ describe("the skills we ship", () => {
         expect((fields.description ?? "").length).toBeLessThanOrEqual(MAX_DESCRIPTION);
       });
 
-      test("says when to open it in a line of its own, shorter than its description, unless it is listed by that", () => {
-        // What an agent's list of skills shows of it on every request; the description is read with the file.
-        if (BY_DESCRIPTION.includes(name)) return void expect(fields.when).toBeUndefined();
-        expect(fields.when ?? "").not.toBe("");
-        expect((fields.when ?? "").length).toBeLessThan((fields.description ?? "").length);
+      test("is listed by its description alone: no field says when to open it, and its first sentence stands alone", () => {
+        // The compact profile and a prompt made to fit keep the first sentence, up to 110 characters, and a coding CLI
+        // picks the skill by the description as it is.
+        expect(fields).not.toHaveProperty("when");
+        const first = /^(.*?[.!?])(\s|$)/.exec(fields.description ?? "")?.[1] ?? "";
+        expect(first.length).toBeGreaterThan(30);
+        expect(first.length).toBeLessThanOrEqual(110);
       });
 
       test("has a body", () => {
@@ -180,8 +174,8 @@ describe("the skills we ship", () => {
        * A ceiling, not a ban. Two flags change what a command *means* — `--help` turns a command into
        * its own reference, `--then` is the one `restart` is refused without — and a procedure cannot be
        * written without naming them. A file that names a dozen has stopped being a procedure and become
-       * a reference, which is the thing that goes stale. (Upgrading names none since 0.8.12: it is the
-       * `update` tool's.)
+       * a reference, which is the thing that goes stale. (A flag inside a whole command, as upgrading's
+       * is, is the procedure's own step and is not counted.)
        */
       const flags = [...new Set(source.match(/`--[a-z][a-z-]*`/g) ?? [])];
       expect(flags.filter((flag) => !["`--help`", "`--then`"].includes(flag))).toEqual([]);
@@ -195,17 +189,27 @@ describe("the skills we ship", () => {
     });
 
     /**
-     * Updating goes through the `update` tool (0.8.12): `check`, then `apply` with a `then` it refuses to go without.
-     * The skill sent the agent to the `nouride` tool's `update` and its `--then`, which the tool's own description
-     * says not to use — and the tool is what schedules the way back before the restart.
+     * Updating is the `nouride` tool's `update`: alone it looks, and `--start` with a `--then` takes it. A tool of
+     * its own did the same two things and is gone, so the skill is where the order is said: look, say what it found,
+     * then take it with what to check on the way back.
      */
-    test("upgrades with the update tool: check, then apply with then", () => {
+    test("upgrades with the nouride tool: update alone looks, and --start takes it with --then", () => {
       const upgrading = source.slice(source.indexOf("## Upgrading"), source.indexOf("## Restarting")).replace(/\s+/g, " ");
-      expect(upgrading).toContain("Do it with the `update` tool, not with the `nouride` tool's `update`");
-      expect(upgrading).toContain("`update` with action `check` reports what is available and changes nothing");
-      expect(upgrading).toContain("Action `apply` is the one that replaces the binary");
-      expect(upgrading).toContain("`apply` needs `then`, what you will check when you are back");
-      expect(upgrading).not.toContain("--then");
+      expect(upgrading).toContain("with the `nouride` tool's `update`");
+      expect(upgrading).toContain("`update` alone reports what is available and changes nothing");
+      expect(upgrading).toContain('`update --start --then "<what you check when you are back>"` is the one that replaces the binary');
+      expect(upgrading).toContain("the command is refused without it");
+      expect(upgrading).not.toContain("`update` tool");
+    });
+
+    /**
+     * A skill switched for one agent and a server looked up in the registry were tools of their own; both are
+     * commands now, and no entry of the prompt names them. This section is where an agent reads which.
+     */
+    test("names the commands that switch a skill for one agent and look an MCP server up", () => {
+      const section = source.slice(source.indexOf("## A skill for one agent"), source.indexOf("## Search by meaning")).replace(/\s+/g, " ");
+      for (const command of ["`skills --all`", "`skills on <skill> <agent>`", "`skills off <skill> <agent>`", "`mcp search <words>`"]) expect(section).toContain(command);
+      expect(section).toContain("turned back on in the Skills Workshop first");
     });
   });
 

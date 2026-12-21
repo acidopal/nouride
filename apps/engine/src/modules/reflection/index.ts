@@ -22,9 +22,10 @@
  *   deny()     →  the row is deleted, transcript and all
  */
 
-import { createLogger, helperModel, type ChatMessage, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
+import { createLogger, helperModel, type ChatMessage, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
-import { providerOf, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf, type InstallModels, type ProviderRegistry } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
@@ -69,7 +70,7 @@ export interface ReflectionDeps {
   /** `[skills.learning]`, read on every turn: a mode changed on the dashboard applies to the next one. */
   config: SkillLearningSection;
   /** `[llm.defaults]`, for a `model` that names a tier (0.8.0). Absent, a tier is the agent's own — a test's. */
-  llmDefaults?: InstallTiers;
+  llmDefaults?: InstallModels;
   /** The pass's dials over `TUNING` — for a test; the daemon leaves them alone. */
   tuning?: Partial<Tuning>;
   drafts: DraftsPort;
@@ -310,7 +311,7 @@ export class ReflectionEngine {
      * The agent already wrote it down itself.
      *
      * Found live on 2026-09-01, on the very first explicit request. An agent that holds
-     * `skill_create` hears "catet jadi skill ya" and calls the tool — which raises a *tool approval*
+     * `skill_write` hears "catet jadi skill ya" and calls the tool — which raises a *tool approval*
      * with the whole skill in it. The reflection pass then proposed the same skill through the drafts
      * gate, so one sentence produced two things for the operator to answer, about one skill, in two
      * different queues with two different lifecycles.
@@ -320,10 +321,10 @@ export class ReflectionEngine {
      * person was answering when they asked, and it did not cost a second provider call. So the loop
      * yields.
      *
-     * Only on *success*: a `skill_create` that was denied or that failed leaves nothing written, and
+     * Only on *success*: a `skill_write` that was denied or that failed leaves nothing written, and
      * that is precisely a turn worth reflecting on.
      */
-    if (turn.steps.some((step) => step.name === "skill_create" && step.ok)) {
+    if (turn.steps.some((step) => step.name === "skill_write" && step.ok)) {
       // Counted as looked-at: the lesson was captured, through the other gate. Leaving the counter
       // high would have the loop re-propose the same thing on the very next turn.
       this.cooldowns.spend(turn.sessionId);
@@ -384,8 +385,9 @@ export class ReflectionEngine {
     asked: { named?: SkillCandidate; said?: (why: string) => void } = {},
   ): Promise<SkillDraft | null> {
     const explicit = trigger.kind === "user_request";
-    const agent = this.deps.registry.get(turn.agentId);
-    if (!agent) return null;
+    const loaded = this.deps.registry.get(turn.agentId);
+    if (!loaded) return null;
+    const agent = forSideCalls(loaded, this.deps.llmDefaults);
 
     // After every check that costs nothing, before the calls that cost: the turn that crossed the cap has answered.
     const verdict = this.deps.spend?.();
@@ -396,10 +398,8 @@ export class ReflectionEngine {
 
     let provider: LLMProvider;
     try {
-      provider = metered(
-        providerOf(this.deps.providers, agent),
-        meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection", ...(turn.turnId ? { turnId: turn.turnId } : {}) }),
-      );
+      const learning = watched(providerOf(this.deps.providers, agent), "learning", agent);
+      provider = metered(learning, meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection", ...(turn.turnId ? { turnId: turn.turnId } : {}) }));
     } catch (err) {
       // A profile that cannot be resolved is the operator's problem, not this turn's, and it has
       // already been reported by everything that actually needed it.
@@ -424,8 +424,7 @@ export class ReflectionEngine {
     if (!explicit) this.cooldowns.missed(turn.sessionId);
 
     const { text: transcript, redactions } = buildTranscript(source);
-    const tiers = this.deps.llmDefaults ?? { provider: "" };
-    const model = helperModel(this.deps.config.model, tiersOf(agent.config), tiers) || agent.config.llm.model;
+    const model = helperModel(this.deps.config.model, tiersOf(agent.config), this.deps.llmDefaults ?? { provider: "" }) || agent.config.llm.model;
     /**
      * Deciding runs on the model that writes, and it was measured before it was left there.
      *
@@ -680,7 +679,7 @@ export class ReflectionEngine {
 
   // --- the two decisions a human makes ------------------------------------------------------
 
-  /** `skill_improve`, in `propose.ts` — the deps it needs, and nothing more of this class. */
+  /** `skill_write` with `why`, in `propose.ts` — the deps it needs, and nothing more of this class. */
   async propose(input: Parameters<typeof proposeImprovement>[1]) {
     return await proposeImprovement(
       {

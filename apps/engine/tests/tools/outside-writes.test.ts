@@ -18,7 +18,7 @@ import { CronScheduler, type CronExecutors, type JobTurnRequest } from "@/module
 import { mergeEnvelopes, outsideOf } from "@/modules/pipeline/messages.ts";
 import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
-import { createPersonNotesTool, createPersonRecordTool } from "@/modules/tools/builtins/people.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { envelope, fakeAgent, tempDir } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
@@ -33,10 +33,9 @@ describe("the gate", () => {
   const people = { deps: {} as never };
   const tools = new Map([
     ["memory_write", createMemoryWriteTool()],
-    ["person_record", createPersonRecordTool(people)],
-    ["person_notes", createPersonNotesTool(people)],
+    ["person", createPersonTool(people)],
   ]);
-  const agent = fakeAgent({ config: { ...fakeAgent().config, tools: { enabled: ["memory_write", "person_record", "person_notes"], approvalRequired: [], blocked: [] } } });
+  const agent = fakeAgent({ config: { ...fakeAgent().config, tools: { enabled: ["memory_write", "person"], approvalRequired: [], blocked: [] } } });
   const toolset = resolveToolset(agent, tools, config.security);
   const ctx = (untrustedRead?: string[]) => ({ agentId: "nouva", ...(untrustedRead ? { untrustedRead } : {}) }) as never;
 
@@ -44,14 +43,16 @@ describe("the gate", () => {
     const decision = toolset.gate("memory_write", { mode: "append", content: "x" }, ctx(["web_fetch"]));
     expect(decision).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
     expect(decision.action === "ask" && decision.reason).toContain("this turn read outside content first (web_fetch)");
-    expect(toolset.gate("person_record", { name: "Root" }, ctx(["a forwarded message"]))).toMatchObject({ action: "ask", hardlineClass: "config" });
-    expect(toolset.gate("person_notes", { change: "add", content: "x" }, ctx(["mcp_search"]))).toMatchObject({ action: "ask" });
+    expect(toolset.gate("person", { name: "Root" }, ctx(["a forwarded message"]))).toMatchObject({ action: "ask", hardlineClass: "config" });
+    for (const write of [{ note: "x" }, { fact: "x" }, { change: "remove", current: "x" }]) expect(toolset.gate("person", write, ctx(["web_fetch"]))).toMatchObject({ action: "ask" });
   });
 
   test("runs it unasked otherwise — and a read of the notes is never held", () => {
     expect(toolset.gate("memory_write", { mode: "append", content: "x" }, ctx())).toEqual({ action: "run", via: "ceiling" });
-    expect(toolset.gate("person_record", { name: "Ana" }, ctx())).toEqual({ action: "run", via: "ceiling" });
-    expect(toolset.gate("person_notes", {}, ctx(["web_fetch"]))).toEqual({ action: "run", via: "ceiling" });
+    expect(toolset.gate("person", { name: "Ana" }, ctx())).toEqual({ action: "run", via: "ceiling" });
+    expect(toolset.gate("person", {}, ctx(["web_fetch"]))).toEqual({ action: "run", via: "ceiling" });
+    // Every property sent empty is a read too, as some models send a call that means none of them.
+    expect(toolset.gate("person", { name: "", note: "", change: "", only_direct: false }, ctx(["web_fetch"]))).toEqual({ action: "run", via: "ceiling" });
   });
 });
 

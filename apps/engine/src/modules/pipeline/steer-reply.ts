@@ -41,7 +41,8 @@ import { isSystemEvent } from "./deps.ts";
 import { unaddressed } from "./steering.ts";
 import type { ActiveTurn, TurnContext } from "./turn-context.ts";
 import type { TurnStep } from "@/modules/turns/turns.store.ts";
-import { providerOf } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 
 const log = createLogger("pipeline.steering");
 
@@ -181,8 +182,9 @@ function senderOf(ctx: TurnContext, envelope: MessageEnvelope): { sender: string
 export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: MessageEnvelope, answer: (line: string) => Promise<unknown>, missed?: () => void): boolean {
   const queue = ctx.deps.config.queue;
   if (!queue.steerReply || turn.replying) return false;
-  const agent = ctx.deps.registry.get(turn.agentId);
-  if (!agent) return false;
+  const loaded = ctx.deps.registry.get(turn.agentId);
+  if (!loaded) return false;
+  const agent = forSideCalls(loaded, ctx.deps.config.llm.defaults);
   turn.replying = true;
   const abort = new AbortController();
   turn.replyAbort = abort;
@@ -196,7 +198,7 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
       const open = stillRunning(steps);
       const reply = await steerReply(
         {
-          provider: providerOf(ctx.deps.providers, agent),
+          provider: watched(providerOf(ctx.deps.providers, agent), "steering reply", agent),
           // A model, or a tier of the agent's (0.8.0); empty is the agent's own.
           model: helperModel(queue.steerReplyModel, tiersOf(agent.config), ctx.deps.config.llm.defaults) || agent.config.llm.model,
           agentName: agent.config.displayName || agent.config.id,

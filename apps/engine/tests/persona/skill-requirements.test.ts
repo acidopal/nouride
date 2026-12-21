@@ -7,7 +7,7 @@
 
 import { beforeEach, describe, expect, test } from "bun:test";
 import type { Skill } from "@nouride/shared";
-import { checkSkillSoftware, checkSoftware, clearSoftwareCache, missingFor } from "@nouride/persona";
+import { checkSkillSoftware, checkSoftware, clearSoftwareCache, missingFor, missingToolsFor } from "@nouride/persona";
 
 function skill(name: string, requires?: string[]): Skill {
   return { name, description: "d", path: `/pool/${name}/SKILL.md`, scope: "shared", ...(requires ? { requires } : {}) };
@@ -66,5 +66,24 @@ describe("what a skill is missing", () => {
     // Deduplicated: four skills wanting graphviz is one missing package, and the Workshop says it
     // once rather than putting the same warning on four rows.
     expect(checks.map((entry) => entry.name)).toEqual(["nouride-definitely-not-installed", "sh"]);
+  });
+});
+
+describe("needs_tools written with a name a tool had", () => {
+  const needing = (...needsTools: string[]): Skill => ({ ...skill("s"), needsTools });
+
+  test("shows the skill to an agent that holds the tool that took the work over, and hides it from one that does not", () => {
+    expect(missingToolsFor(needing("exec", "send_file", "multi_edit"), ["exec", "send", "edit"])).toEqual([]);
+    // What is missing is named as the tool to turn on now, once.
+    expect(missingToolsFor(needing("exec", "send_file", "send_message"), ["exec"])).toEqual(["send"]);
+  });
+
+  test("one that became a command of `nouride` asks for `nouride`", () => {
+    expect(missingToolsFor(needing("update", "mcp_search", "skill_toggle"), ["nouride"])).toEqual([]);
+    expect(missingToolsFor(needing("update", "skill_toggle"), ["exec"])).toEqual(["nouride"]);
+  });
+
+  test("a name that was never retired is read as it is", () => {
+    expect(missingToolsFor(needing("exec", "web_fetch"), ["exec"])).toEqual(["web_fetch"]);
   });
 });

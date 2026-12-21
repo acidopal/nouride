@@ -31,7 +31,7 @@ agents/skills/<name>/SKILL.md     the pool — one copy, every agent draws from 
 
 There is no `USER.md` since 0.7.0: who a person is lives in `[[people]]` (the People page), and a
 person's notes reach the prompt only while they are the one speaking. An admin edits anyone's notes
-there; through an agent a person changes only their own, a line at a time (`person_notes` — the
+there; through an agent a person changes only their own, a line at a time (`person` with `note` — the
 speaker is found from the context, never named in an argument). A `USER.md` left in a pack is
 logged at load and not read.
 
@@ -54,7 +54,7 @@ means **on**. Default-on because an opt-in list cannot name a skill that does no
 skill added later would arrive switched off with nothing to say why.
 
 Three things write that file: the dashboard's Skills Workshop (`/skills`), the agent's own
-`skill_toggle` tool, and a hand edit. The first two render it with `renderSkillStates`
+`nouride skills on` / `off` command (through the `nouride` tool), and a hand edit. The first two render it with `renderSkillStates`
 (`@nouride/persona`) — one shape, so "what does an empty file mean" has one answer — and write it through
 `editPackFile` (`modules/config/config-file.ts`), the one locked, reloaded and rolled-back write for any file of
 a pack. Never write skills into `config.toml`; a botched toggle there costs a booting agent.
@@ -271,7 +271,7 @@ that trimmed away its own tool output every iteration and eventually answered no
 `keepRecent × the per-result cap` is a floor no pass can remove, and at 3 × 25k that is three quarters of
 a 128k model's budget and more than all of a 200k one once the knob is raised to 6. `trimToolResults`
 trims candidates first, then shortens the file text old answered calls carried (`Tool.bulkArguments`:
-`write`, `edit`, `multi_edit`; never the latest round), and squeezes the protected ones only if the set
+`write`, `edit`; never the latest round), and squeezes the protected ones only if the set
 still does not fit; the last resort logs a warning naming the model, the budget and both knobs, because
 the cause is configuration. A trim goes down to `TurnCeilings.trimTo`, a share of the line, in one go:
 stopping the moment the set fit trimmed one result a round, and every round rewrote the cached prefix. A tool whose arguments carry a file's text declares them, or a long turn of

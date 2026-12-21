@@ -37,6 +37,8 @@ export interface RegistryOptions {
   knownClis?: string[] | (() => string[]);
   /** `[skills] off` — see `LoadAgentOptions.skillsOffGlobally`. A function, so a reload sees a change. */
   skillsOffGlobally?: readonly string[] | (() => readonly string[]);
+  /** See `LoadAgentOptions.packText`. */
+  packText?: (source: string) => string;
   /**
    * Where the pause marks are kept, so a restart does not resume an agent somebody stopped.
    *

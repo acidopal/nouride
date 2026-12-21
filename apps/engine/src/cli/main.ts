@@ -28,6 +28,7 @@ import { keepStoreKeyAside } from "@/boot/secret-store.ts";
 import { configCmd } from "@/cli/commands/config.ts";
 import { db } from "@/cli/commands/db.ts";
 import { doctor } from "@/cli/commands/doctor.ts";
+import { heapAsked, showHeap } from "@/cli/commands/doctor-heap.ts";
 import { gatewayRename } from "@/cli/commands/gateway-rename.ts";
 import { pkg } from "@/cli/commands/pkg.ts";
 import { retry } from "@/cli/commands/retry.ts";
@@ -103,7 +104,7 @@ await runCli({
   // Imported when asked for: it is the one command that makes the install the others read.
   setup: async (args) => (await import("@/cli/setup.ts")).setup(args),
   service,
-  doctor,
+  doctor: (args) => (heapAsked(args) ? showHeap(args) : doctor(args)),
   pkg,
   tools,
   config: configCmd,

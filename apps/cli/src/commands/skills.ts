@@ -170,7 +170,7 @@ async function catalog(client: Client, args: string[]): Promise<void> {
 
   say(`${BOLD}skill pool${RESET} ${DIM}${poolDir}${RESET}`);
   if (!entries || entries.length === 0) {
-    say(`  ${DIM}empty: an agent writes the first one with skill_create${RESET}`);
+    say(`  ${DIM}empty: an agent writes the first one with skill_write${RESET}`);
     return;
   }
 

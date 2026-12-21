@@ -1,5 +1,5 @@
 /**
- * `skill_improve` — an agent correcting a skill it is using, mid-turn.
+ * `skill_write` with `why` — an agent correcting a skill it is using, mid-turn.
  *
  * Split out of `index.ts` when that file went over its line budget, and the seam is the one that was
  * already there: the loop answers "the daemon looked back at a finished turn", this answers "an
@@ -87,7 +87,7 @@ input: {
    * A draft is already waiting for this skill, and this body was not written on top of it.
    *
    * The reflection pass solves this by *reading* the pending draft and revising from it. Nothing
-   * can do that for `skill_improve`: the body arrives from an agent that wrote it against whatever
+   * can do that for `skill_write` with `why`: the body arrives from an agent that wrote it against whatever
    * it happened to read, so accepting it would overwrite a lesson nobody has decided on yet — and
    * `updateExistingSkill` overwrites the body whole, so approving both keeps the last one only.
    * That is the loss that put four competing rewrites of `infrastructure-ops` in the live queue.

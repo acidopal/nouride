@@ -12,13 +12,16 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { ToolDefinition } from "@nouride/shared";
 import { foldDefinitions } from "@/modules/tools/fold.ts";
+import { filesystemServer } from "../tools/mcp-folded-fixture.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { createPersonaTool } from "@/modules/tools/builtins/persona.ts";
+import { createSkillRootTool } from "@/modules/tools/builtins/skill-root.ts";
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });
@@ -28,17 +31,18 @@ const tools = createBuiltinTools({
   startJob: (() => ({})) as never,
   memory: stub as never,
   sendFile: stub as never,
+  sendMessage: stub as never,
   askChoice: stub as never,
   attachmentRead: stub as never,
   nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
-  update: stub as never,
   people: stub as never,
-  sessionStatus: stub as never,
   runSubagent: stub as never,
   askAgent: stub as never,
   harness: stub as never,
   reflection: stub as never,
-  mcpCatalog: { catalog: stub as never, linkFor: () => null },
+  skillHub: stub as never,
+  heldSecrets: stub as never,
+  secretKeeping: stub as never,
   notes: stub as never,
 });
 
@@ -50,6 +54,8 @@ tools.set("work", createWorkTool(stub as never));
 tools.set("schedule", createScheduleTool({ chats: () => ({ chats: [], othersGateways: [] }), store: stub as never, timezone: () => "UTC", agentExists: () => true, post: async () => true }));
 // `persona` the same way (0.8.8).
 tools.set("persona", createPersonaTool({ files: stub as never }));
+// `skill_root` the same way: every agent may ask for a project's skills.
+tools.set("skill_root", createSkillRootTool({ roots: stub as never }));
 
 const size = (name: string) => JSON.stringify(tools.get(name)!.definition).length;
 
@@ -112,7 +118,7 @@ const PER_TOOL = 5_090;
 // handle there is replaced by its value (0.7.26): the model that saved two bots' tokens as `$TMP_SECRET_…` said in its
 // reasoning it could not tell whether stdin would expand one. 37,150 since `notes` says a task's progress goes in its own
 // section (0.7.26): one audit became six tasks, a new one per status update, until a write was refused at the cap.
-// 37,200 since `skill_create` is checked like a draft and on for its author (0.7.27): an agent asked to save one task's
+// 37,200 since `skill_write` is checked like a draft and on for its author (0.7.27): an agent asked to save one task's
 // steps wrote a skill named after the task, with the host's address in it, on for six agents — the tool has to say what
 // it refuses and who has the result. 37,470 since `tier` on `delegate` and `ask_agent` (0.8.0): which of three models the
 // work it starts runs on — the enum and one line each; what each tier is for and costs is said once, in TOOLS. 38,790
@@ -181,10 +187,10 @@ const PER_TOOL = 5_090;
 // writes a list the daemon refuses, or leaves the branch to a prompt, which is what a list of steps is there to replace.
 // 50,020 for a job that watches (~480): `schedule`'s `only_changed` and `once`, with when to reach for each. Unsaid, a
 // model asked "tell me when the disk is full" proposes a check that tells every fifteen minutes, for ever.
-// 50,260 for where a job's results go (~240): `schedule`'s `to`, and that a run needs no `send_message` for its own
+// 50,260 for where a job's results go (~240): `schedule`'s `to`, and that a run needs no `send` for its own
 // result. Unsaid, a model asked for a digest "on my WhatsApp" proposed a job that reported where it was made and told
 // its run to send the digest itself: the chat looked up and a message sent on every run, and the report made twice.
-// 50,570 for several files in one send (~310): `send_file`'s `paths`, and that files which belong together go in ONE
+// 50,570 for several files in one send (~310): `send`'s `paths`, and that files which belong together go in ONE
 // call. Unsaid, the slides of a carousel are a call each: eight steps, eight messages, and no album where a chat has one.
 // 50,730 for steps at the same time (~160): `schedule`'s `together`, a step of 2 to 5 prompts or commands begun at once
 // with their words joined. Unsaid, a model asked to have three agents each look at something writes three steps in a
@@ -246,7 +252,17 @@ const PER_TOOL = 5_090;
 // page after it was drafted, and an effort nowhere, so "run it on the big model, thinking hard" had no field to go in.
 // Each says it is for when the person asks and what holds when it is left out, since a model that fills every field it
 // is offered would move each draft off its agent's stronger model.
-const TOTAL = 55_200;
+// 51,510 with the tools that said one thing twice made one (measured at 51,507, where this same set, every conditional
+// tool built, measured 58,863 before; the numbers above were taken on a set that built fewer of them): `multi_edit`
+// into `edit`, the three memory readers into `memory`, the two person tools into `person`, the two senders into `send`,
+// `plan` into `notes`, the two skill writers into `skill_write`, `session_status` into `work` with a mission's own
+// actions moved to `mission`, and `update`, `mcp_search` and `skill_toggle` done through `nouride`.
+// 51,620 with two sentences that left the harness for the tool they are about (measured at 51,615): `web_fetch` says
+// when a page is fetched as HTML (a scraper needs the class and id attributes the Markdown drops), and `skill_write`
+// that a skill is never for one task. Each was a line every request carried; here it is read with its tool.
+// 51,660 with `edit` saying it is for every change to a file instead of `sed` or a script (measured at 51,651): Sonnet
+// wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
+const TOTAL = 51_660;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -276,13 +292,30 @@ const TOTAL = 55_200;
  * at 39,396 against 54,607). 39,430 with `schedule`'s first sentence, its folded entry, an automation, never a
  * mission (measured at 39,428). 39,580 with `ask_agent`'s task asking for English back (measured at 39,571 against
  * 54,804). 39,610 with `exec`'s `timeout_ms` saying what makes it a background job (measured at 39,605 against 54,838).
- * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191).
+ * 39,960 with `mission`'s `model` and `effort` (measured at 39,958 against 55,191). 34,200 with the tools that said
+ * one thing twice made one, and `delegate`, `attachment_read` and `ask_choice` behind `use_tool` with the other tools an
+ * agent needs least (measured at 34,196 against 51,507; this same set, every conditional tool built, measured 41,359
+ * against 58,863 before, which the numbers above understate as their set built fewer of them). 34,310 with the two
+ * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
+ * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
+ * reason is at `TOTAL`.
  */
-const SENT = 39_960;
+const SENT = 34_350;
+/**
+ * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
+ * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
+ * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
+ * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
+ * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says.
+ */
+const SENT_WITH_MCP = 34_400;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
-    expect(tools.size).toBeGreaterThanOrEqual(28);
+    expect(tools.size).toBeGreaterThanOrEqual(31);
+    // The ones built only where a dependency is handed in. Without the skill hub's two, `skill_write` is the only skill
+    // tool held, no entry stands for it, and the number sent is not what an agent on a real install is sent.
+    for (const name of ["skill_write", "skill_search", "skill_install", "skill_root", "secret_save", "nouride", "delegate", "ask_agent"]) expect(tools.has(name)).toBe(true);
   });
 
   test(`no tool is over ${PER_TOOL} characters`, () => {
@@ -299,11 +332,27 @@ describe("tool schema budget", () => {
     const sent = foldDefinitions([...tools.values()].map((tool) => tool.definition));
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
     expect(sent.map((definition) => definition.name).filter((name) => ["skill", "use_tool"].includes(name))).toEqual(["skill", "use_tool"]);
-    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save"].includes(name))).toEqual([]);
     // `session` is sent by its own name: a program that asks cannot wait for a tool to be opened first.
     expect(sent.map((definition) => definition.name)).toContain("session");
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
+  });
+});
+
+describe("what an MCP server's tools add to what is sent", () => {
+  const builtIn = [...tools.values()].map((tool) => tool.definition);
+  const characters = (definitions: ToolDefinition[]) => definitions.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
+
+  test(`every built-in tool and the 18 tools of one MCP server are sent in under ${SENT_WITH_MCP} characters`, () => {
+    const alone = characters(foldDefinitions(builtIn));
+    const whole = characters(foldDefinitions([...builtIn, ...filesystemServer(true)]));
+    const behind = characters(foldDefinitions([...builtIn, ...filesystemServer()]));
+    // Sent whole, as a server marked core is: the 18 add about 20,000 characters to the agent's own.
+    expect(whole - alone).toBeGreaterThan(19_000);
+    expect(behind).toBeLessThanOrEqual(SENT_WITH_MCP);
+    // Behind `use_tool` they add a line to its entry and nothing else.
+    expect(behind - alone).toBeLessThan(150);
   });
 });
 

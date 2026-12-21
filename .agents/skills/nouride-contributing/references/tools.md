@@ -115,7 +115,7 @@ guard existed: `web_fetch` read a loopback service and handed the body to the mo
 the check resolved the name and `fetch` resolved it again, so a resolver answering with a TTL of 0 could give the
 check a public address and the connection a private one (S12). `fetchJudged` connects to one of the verdict's
 `addresses` through `fetchAt` in `@nouride/runtime`, which keeps the host's name in the `Host` header, the TLS server
-name and the certificate check, and never follows a redirect itself. `web_fetch` (and its `robots.txt`), `send_file`,
+name and the certificate check, and never follows a redirect itself. `web_fetch` (and its `robots.txt`), `send`,
 the skills hub and a scheduled run's webhook all go through it; a new tool that fetches a URL a model chose does too,
 and a test's fetch double is passed to `judgedFetch` rather than replacing it.
 
@@ -188,12 +188,12 @@ turn.
 **Registering a tool costs nothing.** Only the *toolset* is serialized: `resolveToolset` builds
 `definitions` from the names the pack's `[tools] enabled` lists, so a tool sitting in the registry
 that no agent enables appears in no request. Deleting one to save tokens saves zero — the knob is the
-pack's list, and on the live box `agent_create` and `skill_create` are
+pack's list, and on the live box `agent_create` and `skill_write` are
 already unlisted and already free.
 
 What an *enabled* tool costs is real, and it is paid on every request of every tool iteration.
-Measured with `estimateToolsTokens`: `web_fetch` 265, `agent_create` 256, `send_file` 235, down to
-`agent_list` 29.
+Measured with `estimateToolsTokens`: `schedule` 1,260, `mission` 1,255, `exec` 653, down to
+`skill_install` 86.
 
 **It is paid in window, not always in price, and the two get confused.** An earlier version of this
 paragraph said the `tools` array "carries no `cache_control`" and concluded it was billed in full every
@@ -219,7 +219,7 @@ before it was written down. Ask these in order; the first `yes` decides it.
 
 **1. Is an argument a document rather than a flag?**
 
-`skill_create.body` is a whole skill in markdown. `agent_create.soul` is a whole SOUL.md. Those cannot
+`skill_write.body` is a whole skill in markdown. `agent_create.soul` is a whole SOUL.md. Those cannot
 go through a command, and not because it would be ugly — `tools/grants.store.ts` stores the full argv as
 `command_text` and the audit log keeps it, both permanently, so a durable grant would carry the
 document forever. The approval preview becomes a wall of prose, and a prompt nobody reads is a gate
@@ -238,7 +238,7 @@ default, because a CLI verb needs no prompt text, no schema tokens, and grows on
 
 | | document arg | current-scoped | |
 |---|---|---|---|
-| `skill_create`, `skill_toggle` | yes | yes | tool |
+| `skill_write` | yes | yes | tool |
 | `agent_create` | yes | — | tool |
 | `agent_configure` | — | yes | tool |
 | `cron_manage`, `person_manage` | no | yes | **moved to CLI anyway** |
@@ -250,7 +250,7 @@ doing there because the arguments were short flags and the CLI verbs already exi
 doing where question 1 also says tool, because then you lose the scope *and* put a document in a
 permanent grant.
 
-Neither `skill_create` nor `agent_create` has a CLI verb, and neither should get one: it would be an
+Neither `skill_write` nor `agent_create` has a CLI verb, and neither should get one: it would be an
 operator surface whose only caller is an agent. An operator makes the first agent with `nouride setup`
 or the dashboard.
 

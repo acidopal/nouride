@@ -90,9 +90,6 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "apps/engine/src/modules/tools/builtins/sessions.ts": {
     activeSessionCount: "the live sub-sessions are module state; the tests read how many are left",
   },
-  "apps/engine/src/modules/tools/builtins/plan.ts": {
-    planTool: "the tool with nowhere to keep a plan past the turn — the refusals are tested on it, apart from any store",
-  },
   "packages/persona/src/skill-requirements.ts": {
     clearSoftwareCache: "which programs are installed is cached for the process; a test that changes PATH clears it",
   },
@@ -121,7 +118,7 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "packages/persona/src/index.ts": {
     effectiveMcpServers: "the loader's MCP step without the rest of a pack; the engine's fold and login tests ask what an agent runs after a write, as the loader would read it",
     readAgentMcp: "an agent's mcp.toml read as the loader reads it; the engine's fold and library-save tests check what a write left, through the loader's own reading",
-    loadAgent: "one pack, loaded as the registry loads each; the example pack's and person_record's tests load theirs",
+    loadAgent: "one pack, loaded as the registry loads each; the example pack's and the person tool's tests load theirs",
     listSkills: "a pack's skills as the loader reads them; reflection's tests read back what a pass wrote",
     CANDIDATES: "where the built-in skills are looked for; builtin-skills-shipped.test.ts holds the release layout to it",
     checkSoftware: "which programs a skill needs, by name; skill-requirements.test.ts checks it against a PATH it builds",

@@ -1,5 +1,5 @@
 /**
- * What an agent sent into a chat of the dashboard with `send_message`, from another chat, is the agent's turn there
+ * What an agent sent into a chat of the dashboard with `send`, from another chat, is the agent's turn there
  * (`SENT_MESSAGE`): the chat draws a note saying where it came from, the words as the agent's, and the file as a row
  * to open. Nobody asked there, so no bubble of a person's is drawn for what the agent was told.
  */
@@ -18,7 +18,7 @@ const words = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " 
 const transcript = WIRE["/sessions/ses_1/turns"] as { turns: ChatTurn[] } & Record<string, unknown>;
 const live = WIRE["/sessions/ses_1/live"] as Record<string, unknown>;
 
-const TOLD = "[system] You sent the message below into this chat with send_message, from a telegram group, with the file `laporan.pdf` (ref `abc123`).";
+const TOLD = "[system] You sent the message below into this chat with send, from a telegram group, with the file `laporan.pdf` (ref `abc123`).";
 const FILE: TurnAttachment = { name: "laporan.pdf", mimeType: "application/pdf", kind: "document", bytes: 2048, direction: "out", url: "turns/turn_sent/files/0" };
 const SENT: ChatTurn = { ...transcript.turns[0]!, id: "turn_sent", system: true, cause: { via: "sent message" }, prompt: TOLD, reply: "Ini laporannya.", steps: [], attachments: [FILE], startedAt: Date.now() - 60_000, endedAt: Date.now() - 60_000 };
 

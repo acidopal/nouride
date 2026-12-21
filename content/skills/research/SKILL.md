@@ -1,8 +1,8 @@
 ---
 name: research
-description: "Read first whenever the person wants something found out and backed up (find out, research, fact-check, the latest rule, a current figure or price, with sources, compare, review, report), before the first web_search. It holds what search alone gets wrong (answers from snippets, laws cited unread, old figures) and how to get it right: pages read, primary sources first, sources in the topic's own language, a quote ledger a script checks."
+description: "Read first whenever the person wants something found out and backed up, before the first web_search. Research, fact-check, the latest rule, a current figure or price, compare, review, report, with sources: pages read, primary sources first."
 requires: python3
-needs_tools: web_search, web_fetch, exec, read, write, send_file
+needs_tools: web_search, web_fetch, exec, read, write, send
 author: Nouride
 ---
 
@@ -67,6 +67,10 @@ The same shape works anywhere: the place sets the language of the sources and th
 
 `web_search` takes `queries` (up to 3 run at once), and you can put several `web_search` calls in one reply. Search
 every sub-question in the first round, not one after the other.
+
+Never write a script that scrapes a search engine: `web_search` and `web_fetch` already do it, without an approval and
+without a parser you have to maintain. Asked about the web with no search tool at hand, an agent once wrote a
+`urllib` script through `exec` for a price; a shell is always there, which is why it is the habit to avoid.
 
 ```text
 web_search queries: ["Photovoltaik Einfamilienhaus Kosten pro kWp 2026", "Einspeisevergütung 2026 EEG aktuell", "Strompreis Haushalt 2026 Destatis"]  lang: "de"  recent: true
@@ -244,7 +248,7 @@ Deliver:
   from a source's host: a source is a link the person presses. The dashboard puts its card under your answer; in a
   chat app, send the Markdown or the PDF with the page's link. Before you write the page again, read `changes.jsonl`
   beside it and keep the words a person changed by hand.
-- **A Markdown report**: `report.final.md` with `send_file`.
+- **A Markdown report**: `report.final.md` with `send`.
 - **A PDF**: through the `documents` skill. The report as a page is printed by that skill's `print.mjs`, which draws
   the pages to look at. A Markdown report converts directly when `pandoc` and `tectonic` are there:
   `pandoc report.final.md -o report.pdf --pdf-engine=tectonic -V geometry:margin=2.5cm` (add

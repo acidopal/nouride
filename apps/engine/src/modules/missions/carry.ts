@@ -51,7 +51,7 @@ export async function carryBack(notes: NotesPort, mission: Mission): Promise<voi
 /**
  * A mission done by its checks closes the step it was on (0.8.7). Its last step is calling `done`, which ends the turn
  * before the step can be ticked, so every finished mission read "2 of 3 steps done", its last step still at work — on
- * the page, in `nouride mission show` and in `work`, where its own agent took it for a fault. Only when the checks or the
+ * the page, in `nouride mission show` and in `mission`, where its own agent took it for a fault. Only when the checks or the
  * person after them said it is done (`reason` null): accepted as it stood, the step it stopped on stays where it was.
  */
 export async function closePlan(notes: NotesPort, mission: Mission): Promise<void> {

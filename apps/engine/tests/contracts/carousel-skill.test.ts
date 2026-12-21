@@ -98,7 +98,7 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("`sheet.png` and the check pictures, all in **one** `read` call");
     expect(flat).toContain("Read a single `slide-NN.png` only when the sheet leaves a question about that slide: each picture you read is carried by every step after it.");
     expect(flat).toContain("**Four rounds is the limit**");
-    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `multi_edit`");
+    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `edit` (its `edits`)");
     expect(flat).toContain("- they are one set: the same margin, the same heading, the same place for the page mark");
     expect(flat).toContain("- a slide is used: nothing crowded into its top with the rest of it empty");
     expect(flat).toContain("**The rounds are the plan.** Drawing a carousel is one turn's work");
@@ -111,10 +111,10 @@ describe("what the skill tells an agent", () => {
   });
 
   test("the set is sent in ONE call, in order, and the caption as text to copy", () => {
-    expect(flat).toContain("- **The slides, as one set**: ONE `send_file` call with every slide in `paths`, in order");
+    expect(flat).toContain("- **The slides, as one set**: ONE `send` call with every slide in `paths`, in order");
     expect(flat).toContain("Never a call a slide: that is eight messages, and no album.");
     expect(flat).toContain("- **The caption**, when they wanted it: in your message, as text they can copy, not on a picture and not as the album's caption.");
-    expect(flat).toContain("the round's command with `--pdf`, then `send_file` `carousel.pdf`");
+    expect(flat).toContain("the round's command with `--pdf`, then `send` `carousel.pdf`");
     expect(flat).toContain("You do not post it: where it goes is theirs to do");
   });
 

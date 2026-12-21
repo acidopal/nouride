@@ -41,6 +41,9 @@ export function sectionItem(collection: string, path: string, n: number): string
   return `knowledge:${collection}/${path}#${n}`;
 }
 
+/** Whether an id is a document section's, as a search writes it: any other id a search gives is a conversation's. */
+export const isDocumentId = (id: string): boolean => /^knowledge:/.test(id.trim());
+
 /** A `knowledge:` item read back: one section, or (`#all`) the whole document. Null for anything else. */
 export function parseItem(item: string): { collection: string; path: string; n: number | "all" } | null {
   const match = /^knowledge:([^/]+)\/(.+)#(all|\d+)$/.exec(item.trim());

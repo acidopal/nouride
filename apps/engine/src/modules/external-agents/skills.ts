@@ -23,10 +23,10 @@ const KEPT_MAX_BYTES = 256 * 1024;
 /** A skill's folder name: what a CLI shows it as, and nothing a shell or a path could read otherwise. */
 const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /**
- * Nouride's tools a CLI has its own of: its files, its shell, the web — and `multi_edit` and `session`, the same files
- * and shell (0.8.13: a skill naming them was marked missing on every coding CLI's agent).
+ * Nouride's tools a CLI has its own of: its files, its shell, the web — and `session`, the same shell (0.8.13: a skill
+ * naming it was marked missing on every coding CLI's agent).
  */
-const CLI_OWN = new Set(["exec", "read", "write", "edit", "multi_edit", "glob", "grep", "session", "web_fetch", "web_search"]);
+const CLI_OWN = new Set(["exec", "read", "write", "edit", "glob", "grep", "session", "web_fetch", "web_search"]);
 /**
  * The tools a skill can count on where a coding CLI answers: the CLI's own files, shell and web, and the agent's tools
  * Nouride lends it. Read for the copy, and by the Skills page — which counted an external agent's Nouride toolset, and
@@ -37,8 +37,7 @@ export function toolsOfCli(enabled: readonly string[]): string[] {
 }
 
 /**
- * A tool a coding CLI's agent is never given — neither its own nor lent: `update` and `session_status` (`lent-tools.ts`
- * says why). A skill needing one is not copied to the CLI (`syncSkills`), and no pack edit changes that — so the Skills
+ * A tool a coding CLI's agent is never given, neither its own nor lent (`lent-tools.ts`): no built-in is one now, a name no tool has still is. A skill needing one is not copied to the CLI (`syncSkills`), and no pack edit changes that — so the Skills
  * page says so (0.8.13) rather than warning that the agent lacks it and telling the person to add it, which nothing
  * could clear. A tool that is lent and that the agent's pack leaves out is not one of these: switching it on gives it.
  */

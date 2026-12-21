@@ -402,7 +402,7 @@ describe("an agent nothing is kept of", () => {
   const open = () => new ToolOutputSpill(root, (agentId) => agentId === "nora");
 
   test("a long result is an excerpt and no file, with no path in it; another agent's is kept as ever", async () => {
-    const of = (agentId: string) => open().keep({ agentId, sessionId: "s1", callId: "call_1", toolName: "memory_search", content: lines(5_000), maxTokens: 100 });
+    const of = (agentId: string) => open().keep({ agentId, sessionId: "s1", callId: "call_1", toolName: "memory", content: lines(5_000), maxTokens: 100 });
     const noras = await of("nora");
     expect(noras.path).toBeNull();
     expect(noras.content).toContain("line 0");

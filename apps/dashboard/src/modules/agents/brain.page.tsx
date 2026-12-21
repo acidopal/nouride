@@ -5,11 +5,12 @@
  *
  * In order: what answers it, with the way to change that; for a coding app, the app, its version and its account; how
  * it runs (its model, its lighter and its stronger one, each with its effort, saved together); who answers when it
- * cannot; and for a coding app, folded, the model Nouride's own work around it runs on, drawn with the same form.
+ * cannot; and for a coding app, folded, the model that answers when the app cannot, drawn with the same form.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
+import { Link } from "@tanstack/react-router";
 import type { AgentSummary } from "@nouride/wire";
 import { CardLoading } from "@/commons/components/ui/Skeleton";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
@@ -25,14 +26,21 @@ import { CodingCliCard } from "./components/CodingCliCard";
 import { HowItRuns } from "./components/HowItRuns";
 import { NextAccounts } from "./components/NextAccounts";
 import { NougateHidden, nougateStanding, ProviderWays } from "./components/NougateStanding";
+import { SideJobTrouble } from "./components/SideJobTrouble";
 
 export default function AgentBrainPage({ agentId }: { agentId: string }) {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const me = useMe();
   const agent = status.data?.agents.find((one) => one.id === agentId);
   if (status.isPending) return <CardLoading lines={4} />;
   // An agent that is not there is the layout's to say, over this tab.
   if (!agent) return null;
-  return agent.external ? <CliBrain agent={agent} /> : <ModelBrain agent={agent} />;
+  return (
+    <div className="space-y-6">
+      <SideJobTrouble agentId={agentId} helpers={status.data?.helpers} details={isAdmin(me.data ?? null)} />
+      {agent.external ? <CliBrain agent={agent} /> : <ModelBrain agent={agent} />}
+    </div>
+  );
 }
 
 /** An agent's own model and who answers when it cannot: an agent on a model, and a coding app's agent's fold. */
@@ -137,8 +145,9 @@ function CliBrain({ agent }: { agent: AgentSummary }) {
         await queryClient.invalidateQueries({ queryKey: ["cli-accounts"] });
       }} />
 
-      {/* The model of Nouride's own work around it, and of a turn the coding app cannot answer, folded: it is not what
-          answers. With no model of its own and no provider to pick one from, there is nothing to set: said, where an
+      {/* The model of a turn the coding app cannot answer and of the helpers it starts, folded: it is not what answers.
+          Nouride's side jobs for it are said to run elsewhere: they ran on this one, which nobody looked at once the app
+          answered, and a model its provider stopped serving failed each of them with nothing shown. With no model of its own and no provider to pick one from, there is nothing to set: said, where an
           empty form with a guessed reading size and a fallback with nothing to choose stood. */}
       {data.noModel && !canPick ? (
         <Card title={`Everything ${agentName} does runs through ${cliName}`} description={`Its helpers, its memory and its reviews use the models chosen above. To give that side work a model of its own, ${standing === "off" ? "turn on Nougate and sign in to an account there, or add a model provider" : standing === "no-account" ? "sign in to an account on Nougate, or add a model provider" : "add a model provider"}.`}>
@@ -151,7 +160,10 @@ function CliBrain({ agent }: { agent: AgentSummary }) {
           <summary className="cursor-pointer text-sm font-semibold">Nouride's own model for {agentName}</summary>
           <div className="mt-4 space-y-6">
             <p className="text-base-content/65 max-w-2xl text-sm leading-relaxed">
-              It runs Nouride's own work around {cliName} (a mission's review, the memory pass, helpers it hands work to), and answers a turn {cliName} cannot, signed out or at its account's limit, saying so.
+              It answers a turn {cliName} cannot, signed out or at its account's limit, saying so, and runs a mission's review and the helpers {agentName} hands work to.
+            </p>
+            <p className="text-base-content/65 max-w-2xl text-sm leading-relaxed" data-side-jobs>
+              Nouride's side jobs for {agentName} do not run on it: the memory pass, learning a skill, reading an image, the quick reply while it works and a side question run on the default model, set on the <Link to="/models" className="link">Models</Link> page, and through {cliName} where none is set.
             </p>
             <OwnModel agent={agent} own />
           </div>

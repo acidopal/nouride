@@ -5,8 +5,9 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ChatParams, ChatResponse, LLMProvider, LoadedAgent } from "@nouride/shared";
+import { addLogSink, type ChatParams, type ChatResponse, type LLMProvider, type LoadedAgent } from "@nouride/shared";
 import type { ExecutorDeps, TurnBrain } from "@/modules/llm/executor/types.ts";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { asName, NAME_CHARS, NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
 import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -53,6 +54,20 @@ describe("a person's private conversation", () => {
     await bench.pipeline.idle();
     expect(answers(bench)).toEqual(["Done."]);
     expect(named(bench)).toBeUndefined();
+  });
+
+  test("a name refused for a reason that will not pass is written down for the agent's page; one that may pass is not", async () => {
+    const noted: unknown[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push([entry.message, entry.agent_id, entry.data?.job, entry.data?.model])));
+    for (const refuse of [401, 500]) {
+      bench?.dispose();
+      bench = await pipelineBench({ turns: [{ text: "Done." }], names: [{ refuse }], maxAttempts: 1 });
+      bench.pipeline.attach();
+      await said(bench, "m1", "cek disk dong");
+      await eventually(() => bench!.namings.length === 1, 4_000, "the naming call");
+      await bench.pipeline.idle();
+    }
+    expect(noted).toEqual([[SIDE_CALL_FAILED, "nouva", "name", "test-model"]]);
   });
 
   test("starting again (/new) takes its name away, and its next first answer names it again", async () => {
@@ -106,6 +121,21 @@ describe("an agent a coding CLI answers, with no model provider", () => {
     await said(bench, "m1", "cek disk dong");
     await eventually(() => named(bench!) === "Disk di box", 4_000, "the name");
     expect(asked.map((params) => params.model)).toEqual(["haiku"]);
+  });
+
+  // Its pack kept the model that answered it before its CLI did. Nothing is set for it anywhere a person looks, and
+  // one its gateway stopped serving left every new conversation unnamed with a line in the log.
+  test("on an install that names a model, the name is asked of the install's small model: never of the `[llm]` its pack kept", async () => {
+    bench = await pipelineBench({
+      config: { providers: { test: { kind: "openai", base_url: "https://fake.test/v1", api_key: "testkey" } }, llm: { defaults: { provider: "test", model: "test-model", small_model: "test-small" } } },
+      agents: [{ id: "nouva", configToml: '[llm]\nprovider = "test"\nmodel = "left-over"\nsmall_model = "left-small"\n\n[external]\ncli = "claude-code"\n' }],
+      names: [{ text: "Disk di box" }],
+      deps: { externalAgents: cli },
+    });
+    bench.pipeline.attach();
+    await said(bench, "m1", "cek disk dong");
+    await eventually(() => named(bench!) === "Disk di box", 4_000, "the name");
+    expect(bench.namings.map((naming) => naming.model)).toEqual(["test-small"]);
   });
 
   /** A CLI that never answers the name and never reads the signal it was handed, as a stuck one does. */

@@ -25,9 +25,8 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
     // Each dedicated tool named only when held; otherwise the CLI verb is the way, and naming the
     // missing tool would send the model after a tool it does not have.
     const dedicated = [
-      ["person_record", "a person"],
+      ["person", "a person"],
       ["agent_configure", "your own provider and model"],
-      ["skill_toggle", "a skill"],
     ].filter(([tool]) => toolNames.includes(tool!));
     lines.push("", "YOUR CLI");
     lines.push(
@@ -35,7 +34,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
        * Framed as *what only this can answer*, not as a list of domains.
        *
        * The list used to include `people` and `agents` — both of which have dedicated tools
-       * (`person_record`, `agent_create`, `agent_configure`). So the section that exists to teach the
+       * (`person`, `agent_create`, `agent_configure`). So the section that exists to teach the
        * CLI was also, quietly, advertising it for two jobs a tool already does better. Nothing
        * anywhere said which to reach for, which made "prefer the command" a reading the prompt
        * permitted rather than one it ruled out.
@@ -43,7 +42,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
       "- You run inside a Nouride daemon, and the `nouride` tool is how you ask it the things nothing else can answer: its own logs, audit trail and status; connections and gateways; scheduled jobs and webhooks; grants, access and config. Never through `exec`, which refuses it.",
       ...(dedicated.length > 0
         ? [
-            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, toolNames)}\``).join(", ")}.`,
+            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, ctx.tools)}\``).join(", ")}.`,
           ]
         : []),
       // The whole command set used to be written out here — ~1,500 tokens on every request, uncached,

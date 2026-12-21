@@ -9,7 +9,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { GlobalConfig, LoadedAgent, MessageEnvelope, Tool } from "@nouride/shared";
+import { addLogSink, type GlobalConfig, type LoadedAgent, type MessageEnvelope, type Tool } from "@nouride/shared";
 import {
   busyNotice,
   STEER_ACK,
@@ -24,6 +24,7 @@ import { mentionedAgents } from "@/modules/router/index.ts";
 import { renderTools } from "@/modules/llm/prompt/harness-tools.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
 import type { ActiveTurn } from "@/modules/pipeline/turn-context.ts";
+import { SIDE_CALL_FAILED } from "@/modules/llm/side-trouble.ts";
 import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { AutoApprovalGate, envelope, eventually, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
@@ -92,6 +93,8 @@ async function bench(
     noEdits?: boolean;
     /** What the model says when asked for a steering reply; `null` for a call that fails. */
     steerReply?: string | null;
+    /** What a failing call is answered with; a 400 with no reason when unsaid. */
+    steerReplyFails?: { status: number; body: string };
     /** How long that call takes. */
     steerReplyMs?: number;
     /** `[queue] steer_reply`. */
@@ -123,7 +126,7 @@ async function bench(
           await Promise.race([sleep(options.steerReplyMs), new Promise((resolve) => init?.signal?.addEventListener("abort", resolve))]);
           if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
         }
-        if (options.steerReply === null) return new Response("upstream down", { status: 400 });
+        if (options.steerReply === null) return new Response(options.steerReplyFails?.body ?? "upstream down", { status: options.steerReplyFails?.status ?? 400 });
         const content = options.steerReply ?? "Siap, abis step ini gw pindah ke staging.";
         return new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 50, completion_tokens: 9 } }), {
           headers: { "content-type": "application/json" },
@@ -516,6 +519,29 @@ describe("a reply in the agent's own words, in place of 'Got it'", () => {
 
       expect(shown(b.gateway).some((text) => text.includes(REPLY))).toBe(false);
     }
+  });
+
+  // The person reads "Got it" either way. Why no line of the agent's followed was a `warn` per message and nothing a
+  // person looks at: a credential refused, or a model not served, fails the next one the same way.
+  test("a line that fails for a reason that will not pass is written down for the agent's page, each time; one that may pass is not", async () => {
+    const noted: Record<string, unknown>[] = [];
+    addLogSink((entry) => void (entry.component === "llm.side-call" && entry.level === "warn" && noted.push({ message: entry.message, agent_id: entry.agent_id, ...entry.data })));
+    const steered = async (fails?: { status: number; body: string }) => {
+      const b = await bench([{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "done" }], { steerReply: null, ...(fails ? { steerReplyFails: fails } : {}) });
+      b.say("m1", "migrate the database");
+      await b.stepStarted();
+      b.say("m2", "use the staging DB");
+      await b.pipeline.idle();
+      expect(b.gateway.posted).toContain(STEER_ACK);
+    };
+    await steered({ status: 401, body: '{"error":{"message":"invalid api key"}}' });
+    expect(noted).toHaveLength(1);
+    expect(noted[0]).toMatchObject({ message: SIDE_CALL_FAILED, agent_id: "nouva", job: "steering reply", provider: "test", model: "test-model" });
+    expect(String(noted[0]!.error)).toContain("401");
+    // A bad request, or an upstream that is down for now, is not kept.
+    await steered();
+    await steered({ status: 503, body: "overloaded" });
+    expect(noted).toHaveLength(1);
   });
 
   test("`[queue] steer_ack = false`: the line alone on every platform, and nothing where there is none", async () => {

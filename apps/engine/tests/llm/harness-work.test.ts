@@ -17,6 +17,7 @@ const BOX: { words: string; missions: { atOnce: number; own: number }; system?: 
 function harness(toolNames: string[], opts: { missions?: boolean; background?: number; machine?: typeof BOX; helper?: boolean } = {}): string {
   return renderTools({
     ctx: {
+      tools: toolNames.map((name) => ({ name })),
       harness: {
         maxToolIterations: 8,
         approvalAvailable: true,
@@ -41,10 +42,19 @@ describe("who does the work", () => {
 
   test("a few minutes and yours: here; independent questions to helpers at once, waited for up to a minute", () => {
     expect(all()).toContain(
-      "  - A few minutes, and yours: do it here. Several independent questions you need before you can answer (four hosts to check, three logs to read): `delegate` them in one call; up to four run at once and you wait, up to a minute: a helper still working then moves to the background.",
+      "  - A few minutes, and yours: do it here. Several independent questions you need before you can answer (four hosts to check, three logs to read): one call of `delegate` takes them all; up to four run at once and you wait, up to a minute: a helper still working then moves to the background.",
     );
     // Where none may move — the background off — the wait has no end to name.
-    expect(harness(["delegate"], { background: 0 })).toContain("`delegate` them in one call; up to four run at once and you wait.");
+    expect(harness(["delegate"], { background: 0 })).toContain("one call of `delegate` takes them all; up to four run at once and you wait.");
+  });
+
+  test("a helper is named as the model is sent it: through the entry, where its tool is behind one", () => {
+    // Sent behind `use_tool`, the tool has no name of its own to call: "`delegate` them" named a tool the model was
+    // never sent, which is how a helper went unused for months before the harness named it at all.
+    const folded = harness(["delegate", "ask_choice", "ask_agent"], { background: 2 });
+    expect(folded).toContain("one call of `use_tool` with tool `delegate` takes them all; up to four run at once");
+    expect(folded).toContain("`use_tool` with tool `delegate` (`background: true`) for yours, `ask_agent` (`background: true`) for theirs.");
+    expect(folded).not.toContain("one call of `delegate`");
   });
 
   test("another agent's work: ask_agent, and the answer reported; several agents in one call, at the same time", () => {
@@ -54,7 +64,7 @@ describe("who does the work", () => {
   });
 
   test("under an hour: the background, a helper for yours and the other agent for theirs; past it, a mission", () => {
-    expect(all()).toContain("  - Longer, but under an hour, with nothing to decide midway: in the background, so the person can keep talking to you: `delegate` with `background: true` for yours, `ask_agent` with `background: true` for theirs. The result comes to you as a message; report it when it arrives. A helper has the hour a reply has, so work that may run past it is a mission's.");
+    expect(all()).toContain("  - Longer, but under an hour, with nothing to decide midway: in the background, so the person can keep talking to you: `delegate` (`background: true`) for yours, `ask_agent` (`background: true`) for theirs. The result comes to you as a message; report it when it arrives. A helper has the hour a reply has, so work that may run past it is a mission's.");
   });
 
   test("more than about an hour, with little from the person: a mission, which keeps going on its own; another agent's too", () => {
@@ -73,11 +83,11 @@ describe("who does the work", () => {
 
   test("each line only where the agent holds what it names", () => {
     const helperOnly = harness(["delegate"], { background: 2 });
-    expect(helperOnly).toContain("`delegate` with `background: true` for yours.");
+    expect(helperOnly).toContain("`delegate` (`background: true`) for yours.");
     expect(helperOnly).not.toContain("ask_agent");
     expect(helperOnly).not.toContain("a mission's");
     const askOnly = harness(["ask_agent"], { background: 1 });
-    expect(askOnly).toContain("`ask_agent` with `background: true` for theirs.");
+    expect(askOnly).toContain("`ask_agent` (`background: true`) for theirs.");
     expect(askOnly).not.toContain("`delegate`");
     const noBackground = harness(["delegate", "ask_agent", "mission"], { missions: true, background: 0 });
     expect(noBackground).not.toContain("Longer, but under an hour");

@@ -1,7 +1,6 @@
 ---
 name: document-reading
-description: Look inside any document (PDF, Word, Excel/CSV, PowerPoint, ODF, EPUB, scanned) with one helper script that names its real type, lists sheets/headings/slides/pages and their traps, pulls any part out to a file, and answers SQL over a big sheet without loading it. Use when asked what a document says, to summarise or quote one, to find figures in a spreadsheet, before editing one, or when `read` says a file is a binary document.
-when: Look inside any document (PDF, Word, Excel/CSV, PowerPoint, ODF, EPUB, scanned). Use when asked what a document says, to summarise or quote one, to find figures in a spreadsheet, before editing one, or when `read` says a file is a binary document.
+description: "Look inside any document: PDF, Word, Excel or CSV, PowerPoint, ODF, EPUB, scanned. Use when asked what a document says, to summarise or quote one, to find figures in a spreadsheet, before editing one, or when `read` says a file is binary."
 requires: python3, pdftotext
 needs_tools: exec, read, grep
 author: Nouride
@@ -132,4 +131,4 @@ If `python3` is missing and cannot be installed, the old ladder still works: `pd
 `pandoc in.docx -t markdown -o out.md`, `libreoffice --headless --convert-to csv --outdir "$TMPDIR" in.xlsx`, each
 to a file, then `read`/`grep` it. Install the missing program rather than writing a parser from memory:
 `nouride pkg install poppler-utils` on a Nouride host, `brew install poppler`, `apt install poppler-utils`,
-`apk add poppler-utils`; follow the install steps in your TOOLS section for who approves it.
+`apk add poppler-utils`; the install steps `exec` gives when a command is not found say who approves it.

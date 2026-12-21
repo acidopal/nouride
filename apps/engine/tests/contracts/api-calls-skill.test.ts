@@ -34,10 +34,10 @@ describe("what the skill tells an agent", () => {
   test("its description brings an agent here before its first call and before it says it cannot make one, and lets one with its own tool pass", () => {
     const description = parseFrontmatter(source).fields.description ?? "";
     // An agent handed a service's reference and its key can make the call without this file, and then keeps nothing.
-    expect(description).toContain("Read it before your first call to such a service, which it keeps as a script and a skill of its own");
-    expect(description).toContain("and before you say you cannot make a picture, a video, a voice or music");
-    expect(description).toContain("or cannot reach a service that has an API");
-    expect(description).toContain("skip it where a tool of your own does it");
+    expect(description).toStartWith("Read before calling a service's HTTP API with a key, or saying you cannot make a picture.");
+    expect(description).toContain("a picture, video, voice or song");
+    expect(description).toContain("any service with an API");
+    expect(description).toContain("Skip it where a tool of yours does the job.");
   });
 
   test("a tool of its own comes first, then a skill made earlier: the setup is the last of three", () => {
@@ -111,9 +111,9 @@ describe("what the skill tells an agent", () => {
   });
 
   test("it becomes a skill of its own, which carries the script: that is what the next conversation finds, and no memory line", () => {
-    expect(skill).toContain("A skill is in your SKILLS list in every conversation, so that is where it goes, in the same turn the script first made the file: `skill_create`");
+    expect(skill).toContain("A skill is in your SKILLS list in every conversation, so that is where it goes, in the same turn the script first made the file: `skill_write`");
     // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
-    expect(skill).toContain("(where your skill tools are one `skill` entry, its `create` action)");
+    expect(skill).toContain("(where your skill tools are one `skill` entry, its `write` action)");
     expect(skill).toContain("**name**: the job, not the service (`image-generation`)");
     expect(skill).toContain('**description**: starts with "Use when"');
     expect(skill).toContain("the secret's name (never its value)");

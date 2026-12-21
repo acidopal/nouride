@@ -16,7 +16,7 @@ import { serveHttp } from "@nouride/runtime";
 import type { Attachment, ToolContext } from "@nouride/shared";
 import { postWebhook } from "@/modules/cron/webhook.ts";
 import { hubBytes } from "@/modules/skills-hub/fetch.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { createWebFetchTool } from "@/modules/tools/builtins/web/fetch.ts";
 import type { checkUrl } from "@/modules/tools/url-safety.ts";
 
@@ -79,10 +79,10 @@ describe("web_fetch", () => {
   });
 });
 
-describe("send_file", () => {
+describe("send", () => {
   test("downloads from the judged address", async () => {
     const sent: Attachment[] = [];
-    const tool = createSendFileTool({
+    const tool = createSendTool({
       send: async (_ctx, attachment) => (sent.push(attachment), { ids: ["m1"], delivered: true }),
       maxBytes: 1024 * 1024,
       urlPolicy: { allowPrivate: false },

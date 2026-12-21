@@ -191,7 +191,7 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `secret`: secret tersimpan diganti atau dihapus | ✔ | `nouride secret set` / `rm`, `secret_save` atas nama yang sudah ada |
 | `credential-out`: kredensial keluar | ✔ | `scp .env host:`, perintah yang diberi secret oleh entri `exec_secrets`, [secret guard](#secret-guard) |
 | `shared-delete`: hapus rekursif di luar workspace, di tempat agent berbagi user daemon | ✔ | `rm -rf /srv/data`, `rm -r ~/old`, `sudo rm -rf /opt/x` di Docker, macOS atau instalasi tanpa helper. Di tempat setiap agent berjalan sebagai user-nya sendiri ia `delete`, dan permission file yang menahannya; lewat `ssh` ia `delete` di mana pun |
-| `replace`: daemon ini diganti | | `nouride update --start`, apply di tool `update` |
+| `replace`: daemon ini diganti | | `nouride update --start`, juga saat agent menjalankannya lewat tool `nouride` |
 | `database`: database daemon | | `sqlite3 …/nouride.db`, `nouride db restore` |
 | `delete`: dihapus permanen di luar workspace | | `rm` dengan path absolut, `~`, glob atau `..`, apa pun yang di-`rm` lewat ssh; `mkfs`, `dd`, `shred`; `docker volume rm`, `dropdb`, `redis-cli FLUSHALL`; `find … -delete`, `crontab -r`, `apt purge` |
 | `teardown`: infrastruktur dibongkar | | `terraform destroy`, `kubectl delete`, `helm uninstall`, `pct destroy`, `lxc delete` |
@@ -279,13 +279,13 @@ perintah mana pun yang memuatnya sebagai teks, jadi buat polanya spesifik: `rm` 
 
 ```toml
 [tools]
-enabled = ["read", "write", "edit", "exec", "web_search", "web_fetch", "send_file"]
+enabled = ["read", "write", "edit", "exec", "web_search", "web_fetch", "send"]
 approval_required = ["exec", "write", "edit"]
 blocked = ["git push --force", "curl"]
 ```
 
 Tanpa baris `approval_required`, tool yang mengubah sesuatu akan bertanya: `exec`, `nouride`,
-`session`, `write`, `edit`, `multi_edit`, dan yang membuat atau mengubah agent dan skill. Menulis baris
+`session`, `write`, `edit`, dan yang membuat atau mengubah agent dan skill. Menulis baris
 itu **mengganti** daftar tersebut, bukan menambahinya, dan daemon mencatat peringatan yang menyebut apa
 yang berhenti ditahan karena daftarnya lebih pendek. Yang gak ada di daftar jalan tanpa bertanya.
 Termasuk tool MCP, untuk menahannya, sebut nama lengkapnya, `"nouva-mcp__memory_query"`, sama seperti
@@ -350,7 +350,7 @@ sebagai `$NOURIDE_CREDENTIALS_DIR`, dan ditolak untuk `read`.
 File kredensial yang ditemui agent saat bekerja dibaca dengan nilainya disembunyikan. `read` dan `grep`
 menampilkan `.env`, `.npmrc`, `.netrc`, login CLI cloud, atau private key dengan key apa saja yang
 diset dan bagaimana susunannya, gak pernah nilainya; perintah tetap bisa memakainya tanpa mencetaknya.
-`send_file` gak akan mengirimnya sama sekali, juga file apa pun yang memuat nilai salah satu secret
+`send` gak akan mengirimnya sama sekali, juga file apa pun yang memuat nilai salah satu secret
 agent itu, karena file di platform chat gak bisa disamarkan. Keduanya gak menanyakan apa pun, jadi
 keduanya berlaku di semua tingkat approval, termasuk `trusted`.
 

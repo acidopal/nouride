@@ -2,7 +2,7 @@
  * Which skills an agent has — decided once, in `agentSkillPool`, for the prompt and for every listing of it.
  *
  * Two rules: a pool skill overrides a built-in of the same name, and `[skills] off` takes a skill from every agent
- * whatever its own switch says. The prompt applied both; an agent's Skills tab and its `skill_toggle` listing applied
+ * whatever its own switch says. The prompt applied both; an agent's Skills tab and its own listing of them applied
  * neither, so they showed a globally-off skill as on and an overridden built-in twice.
  */
 

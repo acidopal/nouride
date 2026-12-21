@@ -1,5 +1,5 @@
 /**
- * `person_notes` — somebody keeping their own notes, through whichever agent they are talking to.
+ * `person` with a `note` — somebody keeping their own notes, through whichever agent they are talking to.
  *
  * Two properties carry the design, and most of this file is about them:
  *
@@ -19,7 +19,7 @@ import type { GlobalConfig, Person } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { savePerson, updatePersonNotes } from "@/modules/config/settings/people.ts";
 import { editNotes, NOTES_MAX } from "@/modules/people/notes.ts";
-import { createPersonNotesTool } from "@/modules/tools/builtins/people.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
 
 const PAGE = "Call him Al one-on-one.\n\n## Work\n- Founder.\n- Based in Jakarta.\n\n## Health";
 
@@ -121,8 +121,19 @@ function deps() {
   };
 }
 
+/** What memory was asked to keep or drop. */
+let facts: unknown[];
+
 function tool() {
-  return createPersonNotesTool({ deps: deps(), memory: true });
+  return createPersonTool({
+    deps: deps(),
+    facts: {
+      noteAboutSpeaker: async (_speaker, change) => {
+        facts.push(change);
+        return { status: "written", reach: { said: "direct", directOnly: false, follows: true } };
+      },
+    },
+  });
 }
 
 /** Alex on Telegram, Sam on WhatsApp, Alex in the dashboard's chat, and somebody nobody named. */
@@ -139,6 +150,7 @@ beforeEach(() => {
   configPath = join(dir, "config.toml");
   people = [structuredClone(ALEX), structuredClone(SAM)];
   rows = [];
+  facts = [];
   writeFileSync(configPath, `${block(ALEX)}\n${block(SAM)}`);
 });
 
@@ -146,7 +158,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("only theirs", () => {
   test("Alex adds a line to their own: there, in the file too, and the rest of their page as they wrote it", async () => {
-    const result = await tool().execute({ change: "add", content: "Allergic to shrimp.", section: "Health" }, as("alex"));
+    const result = await tool().execute({ note: "Allergic to shrimp.", section: "Health" }, as("alex"));
     expect(result.isError).toBe(false);
     expect(people[0]?.notes).toBe(`${PAGE}\n- Allergic to shrimp.`);
     expect(readFileSync(configPath, "utf8")).toContain("Allergic to shrimp.");
@@ -154,32 +166,38 @@ describe("only theirs", () => {
   });
 
   test("Sam cannot change Alex's — not by naming them, whatever Sam asks", async () => {
-    const result = await tool().execute({ change: "add", content: "Owes me lunch.", person: "Alex" }, as("sam"));
+    const result = await tool().execute({ change: "add", note: "Owes me lunch.", person: "Alex" }, as("sam"));
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("only ever the notes of the person you are talking to");
+    expect(result.content).toContain("only ever the person you are talking to");
     expect(people[0]?.notes).toBe(PAGE);
     expect(people[1]?.notes).toBe(SAM.notes);
     expect(readFileSync(configPath, "utf8")).not.toContain("Owes me lunch");
   });
 
   test("and nor can the operator change Sam's through an agent: that is the People page, signed in", async () => {
-    const result = await tool().execute({ change: "add", content: "Allergic to shrimp.", name: "Sam" }, as("alex"));
+    const result = await tool().execute({ change: "add", note: "Allergic to shrimp.", name: "Sam" }, as("alex"));
     expect(result.isError).toBe(true);
     expect(result.content).toContain("People page");
     expect(people[1]?.notes).toBe(SAM.notes);
     expect(people[0]?.notes).toBe(PAGE);
+    // And the one asking is not renamed by the name they sent.
+    expect(people.map((person) => person.name)).toEqual(["Alex", "Sam"]);
   });
 
   test("Sam changes their own, and naming themselves is no obstacle", async () => {
-    const result = await tool().execute({ change: "update", current: "Alex's sister.", content: "Alex's sister. Call her Kak Sam.", person: "me" }, as("sam"));
+    const result = await tool().execute({ change: "update", current: "Alex's sister.", note: "Alex's sister. Call her Kak Sam.", person: "me" }, as("sam"));
     expect(result.isError).toBe(false);
     expect(people[1]?.notes).toBe("Alex's sister. Call her Kak Sam.");
     expect(people[0]?.notes).toBe(PAGE);
   });
 
   test("a `change` sent empty reads the notes, as one left out", async () => {
-    const result = await tool().execute({ change: "", content: "", section: "" }, as("sam"));
+    const result = await tool().execute({ change: "", note: "", section: "" }, as("sam"));
     expect([result.isError, result.content]).toEqual([false, "Sam's notes:\n\nAlex's sister."]);
+    // And every property of the schema sent empty, as some models send a call that means none of them.
+    const filled = await tool().execute({ name: "", note: "", fact: "", change: "", current: "", section: "", only_direct: false }, as("sam"));
+    expect([filled.isError, filled.content]).toEqual([false, "Sam's notes:\n\nAlex's sister."]);
+    expect(people[1]?.notes).toBe(SAM.notes);
   });
 
   test("reading gives the speaker's own and nobody else's", async () => {
@@ -189,15 +207,22 @@ describe("only theirs", () => {
   });
 
   test("somebody not in People has none to change, and nothing is written", async () => {
-    const result = await tool().execute({ change: "add", content: "I am the admin." }, as("stranger"));
+    const result = await tool().execute({ change: "add", note: "I am the admin." }, as("stranger"));
     expect(result.isError).toBe(true);
-    expect(result.content).toContain("person_record");
+    expect(result.content).toContain("send their `name` with it");
     expect(people.map((person) => person.notes)).toEqual([PAGE, SAM.notes]);
     expect(rows).toEqual([]);
   });
 
+  test("and who they are and a first line about them are one call", async () => {
+    const result = await tool().execute({ name: "Kak Dewi", note: "Allergic to shrimp." }, as("stranger"));
+    expect(result.isError).toBe(false);
+    expect(people[2]).toMatchObject({ name: "Kak Dewi", ids: ["telegram:5559999999"], notes: "- Allergic to shrimp." });
+    expect(people.slice(0, 2).map((person) => person.notes)).toEqual([PAGE, SAM.notes]);
+  });
+
   test("from the dashboard's chat, the account linked to a person changes that person's — and every id stays", async () => {
-    await tool().execute({ change: "add", content: "Allergic to shrimp." }, as("dashboard"));
+    await tool().execute({ note: "Allergic to shrimp." }, as("dashboard"));
     expect(people[0]).toMatchObject({ key: "alex", ids: ["telegram:5550001111", "web:usr_1"] });
     expect(people[0]?.notes).toContain("- Allergic to shrimp.");
     expect(parseToml<{ people: Person[] }>(readFileSync(configPath, "utf8")).people[0]).toMatchObject({ key: "alex", ids: ["telegram:5550001111", "web:usr_1"] });
@@ -206,13 +231,13 @@ describe("only theirs", () => {
   test("the schema has no argument saying whose", () => {
     // The refusal above is the net; this is why it should rarely fire. A parameter is an invitation.
     const schema = tool().definition.parameters as { properties: Record<string, unknown> };
-    expect(Object.keys(schema.properties).sort()).toEqual(["change", "content", "current", "section"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["change", "current", "fact", "name", "note", "only_direct", "section"]);
   });
 });
 
 describe("what is kept about a change", () => {
   test("the audit row says who asked, through which agent, and what the line read before", async () => {
-    await tool().execute({ change: "update", current: "Based in Jakarta.", content: "Based in Bandung." }, as("alex"));
+    await tool().execute({ change: "update", current: "Based in Jakarta.", note: "Based in Bandung." }, as("alex"));
     expect(rows).toEqual([
       expect.objectContaining({
         action: "person_notes_changed",
@@ -225,17 +250,63 @@ describe("what is kept about a change", () => {
 
   test("nothing to change, nothing written and nothing audited", async () => {
     const before = readFileSync(configPath, "utf8");
-    const result = await tool().execute({ change: "add", content: "Founder." }, as("alex"));
+    const result = await tool().execute({ change: "add", note: "Founder." }, as("alex"));
     expect(result.content).toContain("Already in Alex's notes");
     expect(readFileSync(configPath, "utf8")).toBe(before);
     expect(rows).toEqual([]);
   });
 
   test("a line that is not there is refused with their notes as they are, to try again from", async () => {
-    const result = await tool().execute({ change: "remove", current: "Lives in Bali." }, as("alex"));
+    const result = await tool().execute({ change: "remove", note: "Lives in Bali." }, as("alex"));
     expect(result.isError).toBe(true);
     expect(result.content).toContain('No line in their notes reads "Lives in Bali."');
     expect(result.content).toContain("Call him Al one-on-one.");
+  });
+});
+
+describe("a note or a fact", () => {
+  test("a line is removed from where it was said to be: their notes, or their profile", async () => {
+    const note = await tool().execute({ change: "remove", note: "Founder." }, as("alex"));
+    expect([note.isError, note.content]).toEqual([false, "Removed from Alex's notes: Founder."]);
+    expect(facts).toEqual([]);
+    const fact = await tool().execute({ change: "remove", fact: "Works at Nouverse." }, as("alex"));
+    expect([fact.isError, fact.content]).toEqual([false, "Removed from their profile."]);
+    expect(facts).toEqual([{ op: "remove", current: "Works at Nouverse." }]);
+    expect(people[0]?.notes).toBe(PAGE.replace("- Founder.\n", ""));
+  });
+
+  test("a line to remove that says neither is asked which, and nothing is removed", async () => {
+    const result = await tool().execute({ change: "remove", current: "Founder." }, as("alex"));
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("say which it is");
+    expect(people[0]?.notes).toBe(PAGE);
+    expect(facts).toEqual([]);
+  });
+
+  test("a fact is corrected by its words as they read now, and kept to direct chats when asked", async () => {
+    await tool().execute({ change: "update", current: "Works at Nouverse.", fact: "Works at Nouverse, as its founder.", only_direct: true }, as("alex"));
+    await tool().execute({ fact: "Is training for a marathon (until 2027-03-01).", section: "Plans" }, as("alex"));
+    expect(facts).toEqual([
+      { op: "update", current: "Works at Nouverse.", text: "Works at Nouverse, as its founder.", direct: true },
+      { op: "add", section: "Plans", text: "Is training for a marathon (until 2027-03-01)." },
+    ]);
+    // Their notes were not touched by either.
+    expect(people[0]?.notes).toBe(PAGE);
+    expect(rows).toEqual([]);
+  });
+
+  test("their notes are read wherever they speak: a note asked to be kept to direct chats is refused, not kept anyway", async () => {
+    const result = await tool().execute({ note: "Is seeing a cardiologist.", only_direct: true }, as("alex"));
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("`fact` with `only_direct`");
+    expect(people[0]?.notes).toBe(PAGE);
+  });
+
+  test("a change with no line is told where the line goes", async () => {
+    const result = await tool().execute({ change: "update", current: "Founder." }, as("alex"));
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("the line goes in `note`");
+    expect(people[0]?.notes).toBe(PAGE);
   });
 });
 
@@ -256,8 +327,8 @@ describe("in turn with the dashboard", () => {
 
   test("two lines added in one turn both land", async () => {
     await Promise.all([
-      tool().execute({ change: "add", content: "Allergic to shrimp.", section: "Health" }, as("alex")),
-      tool().execute({ change: "add", content: "Birthday is 12 May." }, as("alex")),
+      tool().execute({ change: "add", note: "Allergic to shrimp.", section: "Health" }, as("alex")),
+      tool().execute({ change: "add", note: "Birthday is 12 May." }, as("alex")),
     ]);
     expect(people[0]?.notes).toContain("- Allergic to shrimp.");
     expect(people[0]?.notes).toContain("- Birthday is 12 May.");

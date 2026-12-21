@@ -215,7 +215,6 @@ describe("what carries the turn's id", () => {
     const tools = createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       audit: { record: (entry: { action: string; turnId?: string }) => void recorded.push(entry) } as never,
-      sessionStatus: (() => { throw new Error("no session here"); }) as never,
       runSubagent: (() => undefined) as never,
       askAgent: { run: () => undefined } as never,
       harness: { registry: () => undefined, providers: () => [], agentsDir: "/tmp/agents" } as never,
@@ -229,7 +228,7 @@ describe("what carries the turn's id", () => {
     });
     const ctx = { agentId: "ren", sessionId: "ses_1", chatId: "web-1", gatewayId: "web:dashboard", senderId: "u1", turnId: "turn_abc" } as unknown as ToolContext;
 
-    await tools.get("session_status")!.execute({}, ctx).catch(() => undefined);
+    await tools.get("glob")!.execute({}, ctx).catch(() => undefined);
 
     expect(recorded).toEqual([expect.objectContaining({ action: "tool_exec", turnId: "turn_abc", chatId: "web-1" })]);
   });

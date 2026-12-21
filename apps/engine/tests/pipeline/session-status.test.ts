@@ -1,5 +1,5 @@
 /**
- * `session_status` reads the conversation as it stands (`ToolPorts.sessionStatus`): which agent, the model it answers
+ * `work`'s `status` reads the conversation as it stands (`ToolPorts.sessionStatus`): which agent, the model it answers
  * on — the chat's `/model` when it has one — and how many times the person has spoken there. Read through the
  * pipeline, as `boot/tools.ts` hands it to the tool.
  */
@@ -11,7 +11,7 @@ import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 let bench: Bench | undefined;
 afterEach(() => bench?.dispose());
 
-describe("session_status", () => {
+describe("a session's state, as `work` says it", () => {
   test("after two turns in a chat: two of the person's messages, on the agent's own model", async () => {
     const h = (bench = await pipelineBench({ turns: [{ text: "One." }, { text: "Two." }] }));
     h.pipeline.setTools(new Map());

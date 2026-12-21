@@ -58,6 +58,7 @@ import { checkMemoryVault } from "./memory.ts";
 import { openSecretStore } from "./secret-store.ts";
 import { carryRenamedSkills } from "./skill-names.ts";
 import { moveStateFiles } from "./state-files.ts";
+import { renameRetiredTools } from "./tool-renames.ts";
 import { nameHandedTools } from "./tools-by-name.ts";
 
 /** What the daemon keeps, opened — read by the steps after this one. */
@@ -89,6 +90,8 @@ export async function openStores(input: {
   await nameHandedTools({ agentsDir: config.daemon.agentsDir, state });
   // A switch set on a built-in skill's old name, written over to its new one, before the packs load (`boot/skill-names.ts`).
   await carryRenamedSkills({ agentsDir: config.daemon.agentsDir, configPath: input.configPath, config });
+  // A tool merged into another or moved behind `nouride`, written by its new name on each list, and its standing grants brought along, before the packs load (`boot/tool-renames.ts`).
+  await renameRetiredTools({ agentsDir: config.daemon.agentsDir, db });
   // What agents' commands read, beside `data/` rather than in it, moved once with the rows that name it; then whether
   // each agent's commands run as its own user — before anything is handed a path in them (`boot/kept-folders.ts`,
   // `boot/agent-users.ts`).
@@ -236,7 +239,7 @@ export async function openStores(input: {
   // Where a tool result too big for the context goes. Beside the jobs' logs because it is the same kind of
   // thing — a file the daemon wrote and handed the agent a path to — and swept by the same pass.
   const spill = new ToolOutputSpill(kept.toolOutput, (agentId) => isOpenAgent(input.agent(agentId)));
-  // Each conversation's work notes (0.7.26): read at every step of a turn, written by `notes` and `plan`, shown on the
+  // Each conversation's work notes (0.7.26): read at every step of a turn, written by `notes` (a task's plan with it), shown on the
   // dashboard, cleared by `/reset` — one store for all of them, so every write meets the same checks.
   const notes = new NotesStore(join(config.daemon.dataDir, "notes"));
   // The dashboard's accounts, read for a role and for who holds one.

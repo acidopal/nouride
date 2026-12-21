@@ -233,7 +233,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     });
     if (!written.ok) return c.json({ error: written.error, plain: NOT_SAVED, name }, 400);
 
-    // Every agent, as `DELETE` and `skill_create` do: a pooled skill is in all of their prompts, so
+    // Every agent, as `DELETE` and `skill_write` do: a pooled skill is in all of their prompts, so
     // reloading one pack would leave the rest serving the old body.
     try {
       await deps.registry.reloadAll();
@@ -362,7 +362,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
    * Remove one support file — any kind, including a script or a binary.
    *
    * Deleting is the operation the pool most needed and had none of: the only remover was the
-   * `skill_improve` tool's `remove_files`, which is an agent's verb. `wasReferenced` comes back so
+   * `skill_write` tool's `remove_files`, which is an agent's verb. `wasReferenced` comes back so
    * the caller can say that the body now points at nothing — that is a real state, not a
    * hypothetical: `x-twitter-poster` already names a `tools/.env` that does not exist.
    */
@@ -429,7 +429,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     if (!removed.ok) return c.json({ error: removed.error, plain: NOT_CHANGED, name }, 400);
 
     /**
-     * Every agent, like `skill_create` — and for the mirror-image reason.
+     * Every agent, like `skill_write` — and for the mirror-image reason.
      *
      * A pooled skill is in all of their prompts, so reloading one pack would leave the other five
      * advertising a file that is no longer on disk. The agent would read the path it was given and
@@ -466,14 +466,15 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
     const agent = deps.registry.get(agentId);
     if (!agent) return c.json({ error: `no agent "${agentId}"` }, 404);
 
-    const known = await pool(deps);
-    if (!known.some((skill) => skill.name === name)) {
-      return c.json({ error: "no such skill", name }, 404);
-    }
+    const skill = (await pool(deps)).find((one) => one.name === name);
+    if (!skill) return c.json({ error: "no such skill", name }, 404);
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
-    if (typeof body.enabled !== "boolean") {
-      return c.json({ error: "enabled must be true or false" }, 400);
+    if (typeof body.enabled !== "boolean") return c.json({ error: "enabled must be true or false" }, 400);
+    // One agent's switch cannot bring back a skill that is off for every agent: saved, it would promise a prompt the
+    // skill never reaches. An agent switches its own skills with this route, through `nouride skills on`.
+    if (body.enabled && skill.offGlobally) {
+      return c.json({ error: `"${name}" is off for every agent ([skills] off in config.toml), and one agent's switch does not override that. Nothing changed.`, plain: `${name} is off for every agent. Turn it back on in the Skills Workshop first.`, name }, 409);
     }
 
     const result = await deps.settings.saveAgentSkills({

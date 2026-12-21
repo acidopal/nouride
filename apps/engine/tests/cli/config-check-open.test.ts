@@ -50,7 +50,7 @@ describe("an agent open to everyone", () => {
   test("is said with where anyone reaches it and the numbers that bound it, and that its pack's other tools are not used", async () => {
     // Its own bot, another agent's, and one of its own that is switched off: anyone reaches it on the first alone.
     install(`${BOT}\n[gateways.telegram.nouva]\nenabled = true\ntoken = "telegram_nouva"\nagent = "nouva"\n\n[gateways.discord.nora]\nenabled = false\ntoken = "discord_nora"\nagent = "nora"\n`);
-    pack("nora", `[agent]\naccess = "open"\n${LIMITS}[tools]\nenabled = ["exec", "read", "memory_search", "send_file"]\n\n`);
+    pack("nora", `[agent]\naccess = "open"\n${LIMITS}[tools]\nenabled = ["exec", "read", "memory", "send"]\n\n`);
     const run = await check();
     expect(run.code).toBe(0);
     expect(run.out).toContain("✓ this configuration would start");
@@ -113,7 +113,7 @@ describe("a file that still says the whole install is open", () => {
 
 describe("the lines themselves", () => {
   test("what the running daemon counted of its day is said with it, in the singular where it is one", () => {
-    const [line] = openAgentChecks([{ id: "nora", connections: ["telegram:nora", "whatsapp:shop"], limits: { maxDailyTokens: 5_000, maxDailyMessagesPerPerson: 1 }, packTools: ["memory_search"], today: { tokens: 1_250, people: 1 } }]);
+    const [line] = openAgentChecks([{ id: "nora", connections: ["telegram:nora", "whatsapp:shop"], limits: { maxDailyTokens: 5_000, maxDailyMessagesPerPerson: 1 }, packTools: ["memory"], today: { tokens: 1_250, people: 1 } }]);
     expect(line).toEqual({
       level: "ok",
       message: "nora is open to everyone on telegram:nora, whatsapp:shop: at most 5,000 tokens a day, and 1 message a person (today: 1,250 tokens, 1 person)",
@@ -129,7 +129,7 @@ describe("the lines themselves", () => {
   });
 
   test("the tools of a pack an open agent does not hold are every one but the daemon's four", () => {
-    expect(unusedWhileOpen(["exec", "memory_search", "memory_read", "attachment_read", "send_file", "nouride", "memory_write"])).toEqual(["exec", "nouride", "memory_write"]);
+    expect(unusedWhileOpen(["exec", "memory", "attachment_read", "send", "nouride", "memory_write"])).toEqual(["exec", "nouride", "memory_write"]);
     expect(unusedWhileOpen([])).toEqual([]);
   });
 });

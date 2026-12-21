@@ -2,7 +2,7 @@
  * A mission's question, from the moment it is asked (`missions/asking.ts`).
  *
  * It used to be kept until the turn's end, and a coding CLI's mission is one turn of hours: a mission with work left that
- * did not depend on the answer sent its question with `send_message` instead, to a chat nobody had open, and stayed
+ * did not depend on the answer sent its question with `send` instead, to a chat nobody had open, and stayed
  * "running" with nothing to say it had asked. So the question leaves at the call. As before the turn then ends and the
  * mission waits; with `keep_working` it goes on, and the answer is handed to the turn at work.
  */
@@ -19,9 +19,7 @@ import { OptionPresses } from "@/modules/missions/options.ts";
 import type { SteerOutcome } from "@/modules/missions/tell.ts";
 import type { Mission, Told } from "@/modules/missions/types.ts";
 import { missionQuestions } from "@/modules/pipeline/mission-questions.ts";
-import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { createMissionTools, keepsWorking } from "@/modules/tools/builtins/mission.ts";
-import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, STARTERS_CTX } from "./harness.ts";
 
@@ -469,7 +467,7 @@ describe("`mission` ask, as the agent calls it", () => {
       description: "ask: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer.",
     });
     expect(h.turn(mission)!.text).toContain(
-      '- Need the person? `mission` action "ask", one question, never `send_message`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
     );
   });
 });
@@ -501,16 +499,10 @@ describe("the ways an answer comes in, to a mission at work", () => {
     expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBe("ya, masukin");
   });
 
-  test("the agent passes the answer on with `work`, and is told where it went to say so", async () => {
+  test("the agent passes the answer on with `mission`, and is told where it went to say so", async () => {
     const { h, mission } = await asking();
-    const work = createWorkTool({
-      missions: h.missions,
-      plan: () => undefined,
-      jobs: { list: () => [], get: () => null, tail: async () => "", kill: () => false },
-      approvals: new SqliteApprovalGate({ db: h.db, timeoutMs: 60_000 }),
-      speaker: () => ({ name: "Gading", admin: false }),
-    });
-    const passed = await work.execute({ action: "answer", id: mission.id, text: "ya, masukin" }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
+    const { chat } = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }) });
+    const passed = await chat.execute({ action: "answer", id: mission.id, text: "ya, masukin" }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
     expect(passed.isError).toBe(false);
     expect(passed.content).toBe("Answered. It reads this before its next step.");
     expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBe("ya, masukin");
@@ -557,10 +549,10 @@ describe("the ways an answer comes in, to a mission at work", () => {
 
   test("the agent in its chat is told its mission asks and works on, with how to pass the answer on", async () => {
     const { h, mission } = await asking();
-    expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "work" }])).toEqual([
-      `[Your mission ${mission.id} asked this person a question and works on meanwhile: "${QUESTION}" If this message answers it, pass the answer on with work (action "answer", id ${mission.id}) and say that you did: it is the answer the mission asked for, not a repeat.]`,
+    expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([
+      `[Your mission ${mission.id} asked this person a question and works on meanwhile: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id ${mission.id}) and say that you did: it is the answer the mission asked for, not a repeat.]`,
     ]);
     h.missions.answer(mission.id, "ya", "Gading");
-    expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "work" }])).toEqual([]);
+    expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([]);
   });
 });

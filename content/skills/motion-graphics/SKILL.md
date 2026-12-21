@@ -1,9 +1,8 @@
 ---
 name: motion-graphics
-description: Make a motion graphic or short video from code with Remotion (animated titles, explainers, intros, lower thirds, social clips, animated charts) and render it to MP4. Checks first whether this machine can render at all, and moves the render to another device through network-reach when it cannot. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
-when: Make a motion graphic or short video from code with Remotion and render it to MP4. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
+description: "Make a motion graphic or short video from code with Remotion and render it to MP4. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move."
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -382,7 +381,7 @@ Duration, width × height and frame count match the storyboard. `read` a frame f
 end the way you read the stills: they show what was encoded, which is where a fallback font, a black
 frame or the wrong composition turns up.
 
-Send `out/video.mp4` and the contact sheet in ONE `send_file` call, both in `paths`, the video first: they
+Send `out/video.mp4` and the contact sheet in ONE `send` call, both in `paths`, the video first: they
 arrive together. With them, one line per scene and the last round's list from step 5. In a mission they go
 with `mission` done instead: the video and the sheet as its files, the list in its report. Chat apps cap
 uploads (a Telegram bot at 50 MB): over that, render again with `--crf=28`, or shorter.

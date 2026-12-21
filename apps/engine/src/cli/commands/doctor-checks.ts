@@ -10,7 +10,8 @@
  */
 
 import { dirname, join } from "@nouride/runtime";
-import { formatBytes, plural } from "@nouride/shared";
+import type { McpResponse } from "@nouride/cli-kit";
+import { formatBytes, MCP_SCHEMA_WARN_BYTES, plural } from "@nouride/shared";
 import { atOnceWords, type AtOnce } from "@/commons/machine.ts";
 import { RERUN_INSTALLER } from "@/service/helper-drift.ts";
 
@@ -283,6 +284,20 @@ export function skillToolsCheck(skill: { name: string; agents?: readonly { id: s
     message: `skill "${skill.name}" needs ${gaps.join(", ")}, which ${short.map((agent) => agent.id).join(", ")} ${short.length === 1 ? "does" : "do"} not have`,
     hint: `Add the tool to that agent's \`[tools] enabled\`, or switch the skill off for it: \`nouride skills off ${skill.name} <agent>\`.`,
   };
+}
+
+/**
+ * A server whose tools sent whole (marked `core` in the library) weigh past `MCP_SCHEMA_WARN_BYTES`: they ride on every
+ * request of the agent holding them. The tools behind `use_tool` are not counted, whatever their size.
+ */
+export function mcpWholeChecks(servers: McpResponse["servers"]): Check[] {
+  return servers
+    .filter((server) => (server.wholeBytes ?? 0) > MCP_SCHEMA_WARN_BYTES)
+    .map((server): Check => ({
+      level: "warn",
+      message: `MCP server "${server.server}" (${server.agentId}): ${server.wholeTools} of its ${server.tools} tools are sent whole, ${formatBytes(server.wholeBytes ?? 0)} with every request that agent makes`,
+      hint: `Take \`core\` off ${server.server} in agents/mcp.toml, or name fewer \`core_tools\`, so they stand behind \`use_tool\`. Or give ${server.agentId} only the tools it needs: \`nouride mcp tools ${server.server} --agent ${server.agentId}\` lists them, \`--only <tool,…>\` keeps those (or Tools on the agent's MCP tab), or give the server only to the agent that does.`,
+    }));
 }
 
 /**

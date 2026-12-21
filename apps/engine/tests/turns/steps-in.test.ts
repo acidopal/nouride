@@ -18,10 +18,10 @@ test("calls and waits, as the turns' own lines count them; a turn without steps 
   // Five calls and three waits on a person: eight, as its line says — though only five were tool calls.
   const first = begin("msn_1");
   for (let n = 0; n < 5; n += 1) {
-    turns.step(first, "tool", "send_message", { callId: `c${n}`, name: "send_message" });
-    turns.step(first, "tool_done", "send_message ok", { callId: `c${n}`, name: "send_message", error: false, outcome: "ok" });
+    turns.step(first, "tool", "send", { callId: `c${n}`, name: "send" });
+    turns.step(first, "tool_done", "send ok", { callId: `c${n}`, name: "send", error: false, outcome: "ok" });
   }
-  for (let n = 0; n < 3; n += 1) turns.step(first, "waiting", "waiting for approval: send_message", { callId: `c${n}` });
+  for (let n = 0; n < 3; n += 1) turns.step(first, "waiting", "waiting for approval: send", { callId: `c${n}` });
   turns.step(first, "reasoning", "thinking it over");
   turns.finish(first, { status: "done", toolCalls: 5 });
   // Steps not kept: its tool calls stand in.

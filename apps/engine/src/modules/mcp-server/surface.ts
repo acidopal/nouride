@@ -5,7 +5,7 @@
  * Three limits, every call: the token's **person** (memory is what they would see), its **agents**
  * (a narrower list from the client is kept, a wider one cut back), and its **scopes**:
  *
- * - `memory` — `memory_search`, `memory_read`, `memory_analyze`: the agents' own tools, called with a
+ * - `memory` — `memory`, `memory_analyze`: the agents' own tools, called with a
  *   context that is the token's person in a DM, so a client gets what that person would get asking
  *   the agent, filtered by the same rule, with no second implementation to drift.
  * - `memory:write` — `memory_save_conversation`: the client's conversation, condensed by its model to
@@ -18,30 +18,24 @@
  */
 
 import type { LoadedAgent, Tool, ToolContext, ToolDefinition, GatewayName } from "@nouride/shared";
-import { SAVED_MAX_CHARS, type Memory, type SavedTurn } from "@/modules/memory/index.ts";
+import { isDocumentId, SAVED_MAX_CHARS, type Memory, type SavedTurn } from "@/modules/memory/index.ts";
 import type { Scope } from "./scopes.ts";
 import type { McpToken } from "./tokens.store.ts";
 
 /** The agents' tools that are offered, all of them reads. */
-const READ_TOOLS = ["memory_search", "memory_read", "memory_analyze"] as const;
+const READ_TOOLS = ["memory", "memory_analyze"] as const;
 type ReadTool = (typeof READ_TOOLS)[number];
 
 /**
- * The parameters a client is offered, per tool — what a call means with no conversation around it. `memory_read`'s
- * `earlier` and `query` read back archived parts of the calling chat, which a client does not have: offered, they were
- * two parameters that answered nothing. A parameter the agents' tool gains is not offered until it is named here, for
+ * The parameters a client is offered, per tool — what a call means with no conversation around it. `memory`'s
+ * `earlier` reads back archived parts of the calling chat, which a client does not have: offered, it was a
+ * parameter that answered nothing. A parameter the agents' tool gains is not offered until it is named here, for
  * this is a contract with MCP clients (`docs/contracts/mcp-surface.json`), not a mirror of the agents' prompt.
  */
 const PARAMETERS: Record<ReadTool, readonly string[]> = {
-  memory_search: ["query", "since", "until", "people", "limit", "agents", "kind"],
-  memory_read: ["conversation", "page", "related", "document"],
+  memory: ["query", "id", "page", "related", "since", "until", "people", "limit", "agents", "kind"],
   memory_analyze: ["intent", "field", "value", "period", "since", "until", "limit", "agents"],
 };
-const MEMORY_READ =
-  "Read a whole past conversation by its id (from `memory_search`): its transcript while it is kept, else its summary. " +
-  "With `document`, a section of a document kept for reference, or the whole document. " +
-  "Without an id, returns the agent's own MEMORY.md.";
-
 const FILES = { identity: "IDENTITY.md", soul: "SOUL.md", agents: "AGENTS.md", memory: "MEMORY.md" } as const;
 type PersonaFile = keyof typeof FILES;
 
@@ -73,15 +67,27 @@ function turnsOf(value: unknown): SavedTurn[] | null {
   return turns;
 }
 
-/** A tool's definition with only the parameters a client is offered. */
+/**
+ * A parameter as a client is told of it, where the agents' own words speak of what a client has not: a prompt that
+ * holds the agent's notes, an archived part of the calling chat.
+ */
+const CLIENT_WORDS: Record<string, Record<string, string>> = {
+  memory: {
+    query: "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back. Empty lists the last day's talk in other chats, then the newest conversations.",
+    id: "Instead of `query`, what to open: a conversation's id, e.g. 2026-09-25-0459-nouva, or a document section's, e.g. knowledge:homelab/runbook.md#3; end it with #all instead of the number for the whole document. Or MEMORY.md, the agent's own notes.",
+  },
+};
+
+/** A tool's definition with only the parameters a client is offered, each in a client's words. */
 function offeredOf(definition: ToolDefinition, names: readonly string[]): ToolDefinition {
   const parameters = definition.parameters as { properties?: Record<string, unknown>; required?: string[] };
   const kept = (name: string) => names.includes(name);
+  const told = (name: string, schema: unknown) => (CLIENT_WORDS[definition.name]?.[name] ? { ...(schema as object), description: CLIENT_WORDS[definition.name]![name] } : schema);
   return {
     ...definition,
     parameters: {
       ...parameters,
-      properties: Object.fromEntries(Object.entries(parameters.properties ?? {}).filter(([name]) => kept(name))),
+      properties: Object.fromEntries(Object.entries(parameters.properties ?? {}).filter(([name]) => kept(name)).map(([name, schema]) => [name, told(name, schema)])),
       ...(parameters.required ? { required: parameters.required.filter(kept) } : {}),
     },
   };
@@ -154,9 +160,7 @@ export function createSurface(deps: SurfaceDeps) {
       const tools = (can(token, "memory") ? READ_TOOLS : []).flatMap((name) => {
         const tool = deps.tools.get(name);
         if (!tool) return [];
-        // The chat description speaks of "your prompt" and a `memory_write` this turn; a client has neither.
-        const definition = name === "memory_read" ? { ...tool.definition, description: MEMORY_READ } : tool.definition;
-        return [withAgent(offeredOf(definition, PARAMETERS[name]), agents)];
+        return [withAgent(offeredOf(tool.definition, PARAMETERS[name]), agents)];
       });
       if (personas) {
         tools.push(
@@ -250,9 +254,10 @@ export function createSurface(deps: SurfaceDeps) {
       if (!tool || !ctx) return { text: `${name} is not available.`, isError: true };
 
       // A conversation outside the token's agents is not the token's to read, whoever took part in it.
-      if (name === "memory_read" && typeof given.conversation === "string") {
-        const episode = await deps.memory.read({ agentId: agent.config.id, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: "dm" }, given.conversation);
-        if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return { text: `No conversation "${given.conversation}" this token may read.`, isError: true };
+      const conversation = name === "memory" && typeof given.id === "string" && given.id.trim() !== FILES.memory && !isDocumentId(given.id) ? given.id.trim() : "";
+      if (conversation) {
+        const episode = await deps.memory.read({ agentId: agent.config.id, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: "dm" }, conversation);
+        if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return { text: `No conversation "${conversation}" this token may read.`, isError: true };
       }
       const asked = Array.isArray(given.agents) ? given.agents.filter((id): id is string => typeof id === "string" && agents.includes(id)) : [];
       const result = await tool.execute({ ...given, agents: asked.length ? asked : agents }, ctx);

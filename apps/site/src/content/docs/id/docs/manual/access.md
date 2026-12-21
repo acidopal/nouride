@@ -447,7 +447,7 @@ nouride people set telegram:123456789 --name "Sam" --note "Adiknya Alex"   # sia
 nouride people remove sam                             # lewat key, atau lewat akun yang dia pegang; memorinya tetap
 ```
 
-Atau halaman **People** di dashboard, atau tool `person_record` milik agent sendiri.
+Atau halaman **People** di dashboard, atau tool `person` milik agent sendiri.
 
 **Tambahkan orang dengan namanya; sambungkan akunnya saat dia pairing.** Di halaman People cukup isi
 nama. **Person Key** terisi sendiri dari nama itu (`Kak Sam` → `sam`) dan bisa diubah sebelum disimpan:
@@ -459,8 +459,8 @@ menampilkan semua orang di People, jadi akunnya masuk ke orang yang sudah kamu t
 Notes berupa markdown, sepanjang yang diperlukan. Di halaman People,
 **Notes** di tiap baris membukanya untuk dibaca dan diedit, dialog yang sama dengan di Memory. Admin
 bisa mengedit notes siapa saja di sana. Lewat agent, orang hanya bisa mengubah notes-nya sendiri:
-bilang ke agent "ulang tahunku 12 Mei" dan `person_notes` menambahkan baris itu ke notes-mu, tidak
-pernah ke notes orang lain, siapa pun yang meminta. `person_record` cuma menulis baris pertama, untuk
+bilang ke agent "ulang tahunku 12 Mei" dan `person` dengan `note` menambahkan baris itu ke notes-mu, tidak
+pernah ke notes orang lain, siapa pun yang meminta. `person` dengan `name` cuma menulis baris pertama, untuk
 orang yang belum dideskripsikan siapa pun, dan yang berubah seiring waktu (kerjaan, rencana, selera)
 masuk ke profil memory orang itu.
 

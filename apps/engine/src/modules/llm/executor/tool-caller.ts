@@ -24,7 +24,7 @@ import { statFile } from "@nouride/runtime";
 import { autoApprovable, skipsApproval, type HardlineVerdict } from "@nouride/policy";
 import { resolveToolPath } from "@/modules/tools/builtins/files.ts";
 import { coerceArguments } from "@/modules/tools/arguments.ts";
-import { inFoldedWords, openFolded, unfoldCall } from "@/modules/tools/fold.ts";
+import { inFoldedWords, openFolded, retiredToolAnswer, unfoldCall } from "@/modules/tools/fold.ts";
 import { logToolThrow } from "@/modules/tools/audited.ts";
 import { resultCharsFor } from "@/modules/llm/spill.ts";
 import { keepsNothing, withinRoom } from "./turn-only.ts";
@@ -34,6 +34,7 @@ import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
+import { installStepsFor } from "./install-steps.ts";
 import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import type { CallRan } from "@/modules/llm/project-notes.ts";
@@ -71,6 +72,17 @@ interface LentCall {
 
 /** A call whose lookup before its gate failed: refused in words, the detail in the log. */
 const LOOKUP_FAILED = "Not run: what this call needs looked up before it is asked could not be found out. Make the same call again.";
+
+/**
+ * The answer to a call of a tool the agent does not hold. A name a tool had before (a session's own history, a skill a
+ * person wrote) is said with how it is called now. Any other gets the list: models invent tool names, especially ones
+ * they have seen elsewhere, and naming what is there turns a dead end into a mistake to recover from.
+ */
+function unknownTool(name: string, toolset: TurnRequest["toolset"], lent: boolean): ToolResult {
+  const names = toolset.definitions.map((definition) => definition.name);
+  const retired = retiredToolAnswer(name, toolset.definitions, lent ? false : toolset.compact);
+  return { content: retired ?? `Unknown tool "${name}". Available: ${names.join(", ") || "none"}.`, isError: true };
+}
 
 export class ToolCaller {
   constructor(private readonly deps: ExecutorDeps) {}
@@ -210,8 +222,8 @@ export class ToolCaller {
     const seen: CallRan = {};
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
-    const names = req.toolset.definitions.map((definition) => definition.name);
-    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, names, req.toolset.compact).name, ran.content, names, req.toolset.compact) };
+    const { definitions, compact } = req.toolset;
+    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, definitions, compact).name, ran.content, definitions, compact) };
     if (cutAt !== undefined && result.isError && arrivedEmpty(call)) return withCutNote(result, cutAt);
     // A project's own conventions, under the result of the first call that works in it (`project-notes.ts`).
     return this.deps.projects ? await this.deps.projects.noted(req, seen, result) : result;
@@ -231,19 +243,12 @@ export class ToolCaller {
     const { toolset, agent } = req;
     // The entry several tools are sent as (`tools/fold.ts`): its call is the call of the tool it names, and asked
     // with an action alone it answers with what that action takes. Here too, for a caller that did not unfold it.
-    call = unfoldCall(call, toolset.definitions.map((definition) => definition.name), toolset.compact);
+    call = unfoldCall(call, toolset.definitions, toolset.compact);
     const opened = openFolded(call, toolset.definitions, toolset.compact);
     if (opened) return opened;
     const tool = toolset.get(call.name);
 
-    if (!tool) {
-      // Models invent tool names, especially ones they have seen elsewhere. Naming what is
-      // actually available turns a dead end into a recoverable mistake.
-      return {
-        content: `Unknown tool "${call.name}". Available: ${toolset.definitions.map((d) => d.name).join(", ") || "none"}.`,
-        isError: true,
-      };
-    }
+    if (!tool) return unknownTool(call.name, toolset, from?.lent === true);
 
     // Arguments that are not one JSON object are answered with what went wrong, before any gate or approval: run,
     // the tool said a field was missing, and the model resent the same call to the iteration cap (`argumentsError`).
@@ -288,6 +293,7 @@ export class ToolCaller {
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.
       ...(req.privateDir ? { privateDir: req.privateDir, scratchpadDir: scratchpadFor(req.privateDir) } : {}),
+      installSteps: installStepsFor(this.deps, agent.config.id, req.privateDir),
       // Not for an agent open to everyone: nothing of its conversations is written to a file (`keepsNothing`).
       ...(this.deps.spill && !keepsNothing(agent) ? keptFor(this.deps.spill, { agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) : {}),
       ...(this.deps.spill ? { resultChars: resultCharsFor(maxResultTokens) } : {}),

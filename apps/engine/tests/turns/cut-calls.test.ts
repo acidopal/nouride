@@ -10,7 +10,7 @@ describe("a cut-off call", () => {
   test("that only read is a read; a send and a fixed-list command ask; anything else may have changed something", () => {
     expect(cutKind({ name: "read", arguments: { path: "a.txt" } })).toBe("read");
     expect(cutKind({ name: "web_fetch", arguments: { url: "https://example.com" } })).toBe("read");
-    expect(cutKind({ name: "send_message", arguments: { text: "hi" } })).toBe("asks");
+    expect(cutKind({ name: "send", arguments: { text: "hi" } })).toBe("asks");
     expect(cutKind({ name: "exec", arguments: { command: "rm -rf /srv/data" } })).toBe("asks");
     expect(cutKind({ name: "exec", arguments: { command: "touch made.txt" } })).toBe("changed");
     expect(cutKind({ name: "write", arguments: { path: "a.txt", content: "x" } })).toBe("changed");

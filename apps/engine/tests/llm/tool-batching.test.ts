@@ -19,7 +19,7 @@ const call = (name: string, id = name): ToolCall => ({ id, name, arguments: {} }
 const names = (groups: ToolCall[][]) => groups.map((g) => g.map((c) => c.name));
 
 /** Everything read-only is safe; everything else is not. The executor's real predicate also checks approvals. */
-const safe = (c: ToolCall) => ["read", "glob", "grep", "web_fetch", "memory_read"].includes(c.name);
+const safe = (c: ToolCall) => ["read", "glob", "grep", "web_fetch", "memory"].includes(c.name);
 
 describe("grouping a batch", () => {
   test("consecutive safe calls become one group", () => {

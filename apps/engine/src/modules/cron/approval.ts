@@ -31,7 +31,7 @@ export class UnattendedApprovalGate implements ApprovalGate {
     if (ask.jobGrant) this.onHeld?.({ keys: ask.jobGrant.keys, label: ask.jobGrant.label, reason: ask.reason });
     return {
       // Nobody said no: there was nobody to ask. A denial reached the model as "A human denied this call", which the live
-      // box showed on a scheduled run's refused send_message — the small lie that has a model tell a person they refused.
+      // box showed on a scheduled run's refused send to another chat — the small lie that has a model tell a person they refused.
       status: "unavailable",
       reason:
         `"${ask.tool}" needs approval and this is a scheduled run, so there is nobody to ask. ` +

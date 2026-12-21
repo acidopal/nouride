@@ -654,6 +654,10 @@ export function bundleFlags(edition: EditionSpec): string[] {
 export function compileFlags(edition: EditionSpec): string[] {
   return [
     "--compile",
+    // Bun 1.5's runtime carries a type checker, a linter, a formatter and its own compiler, none of which the daemon
+    // calls: compiled whole, the Linux x64 binary grew from 119 MB to 171 MB. Trimmed to what the code calls it is 99.
+    // Bun calls the flag experimental, so the release gate runs the binary itself, every part on, before a tag.
+    "--trim",
     // Nothing from the directory it runs in: Bun reads a `.env` and a `bunfig.toml` from the cwd unless told not to,
     // and a `bunfig.toml` preload is code — one an agent wrote into the install directory ran inside the daemon at
     // its next start. `nouride start` reads the install's own `.env` itself (`config/global/dotenv.ts`).

@@ -23,7 +23,7 @@ import type { ToolDefinition, ToolResult } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/modules/llm/executor/types.ts";
 import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
-import { foldDefinitions, openFolded, unfoldCall } from "@/modules/tools/fold.ts";
+import { foldDefinitions, openFolded, retiredToolAnswer, unfoldCall } from "@/modules/tools/fold.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
 import { maskedArguments } from "./kept-masked.ts";
 
@@ -36,30 +36,26 @@ import { maskedArguments } from "./kept-masked.ts";
  * what it hands back and is held to the roots, the blocked patterns and the approval level the agent's pack names. An
  * agent moved from a model to a coding CLI kept its bindings and its switches, and none of them did anything.
  */
-const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep", "web_fetch", "web_search"];
+const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "grep", "web_fetch", "web_search"];
 
 /**
- * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Two stay a
- * Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its turn
- * (the lent `nouride` tool's update waits for that turn to end instead), and `session_status`, which reports the
- * Nouride model's session, none of it the CLI's.
+ * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Every one, since
+ * the daemon's own update is a command of the lent `nouride` tool (which waits for the CLI's turn to end). Of `work`,
+ * its `status` stays a Nouride agent's: it reports the Nouride model's session, none of it the CLI's, so a lent call
+ * is told so (`work.ts`).
  */
 const LENT = new Set([
   "ask_agent",
   "delegate",
-  "memory_search",
-  "memory_read",
+  "memory",
   "memory_analyze",
   "memory_write",
-  "person_notes",
-  "person_record",
-  "plan",
+  "person",
   "notes",
   "schedule",
   "mission",
   "work",
-  "send_message",
-  "send_file",
+  "send",
   "ask_choice",
   // Its own model and effort (0.8.7): asked to think harder, a CLI agent had no way to — its config is not its user's.
   "agent_configure",
@@ -71,16 +67,12 @@ const LENT = new Set([
   "folder",
   // What a Nouride agent did that a CLI could not (0.8.11, §C.5). A new agent's pack and a skill in the one pool are the
   // daemon's files: a skill a CLI wrote in its own skills folder was its alone — not on the Skills tab, not checked as a
-  // draft, in no other agent's pool. The hubs' queue is the daemon's; `mcp_search`'s add link names the dashboard and the
-  // agent, which a CLI is not told; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of
+  // draft, in no other agent's pool. The hubs' queue is the daemon's; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of
   // the conversation's files is the daemon's. Each is lent only where the agent's own toolset holds it.
   "agent_create",
-  "skill_create",
-  "skill_toggle",
-  "skill_improve",
+  "skill_write",
   "skill_search",
   "skill_install",
-  "mcp_search",
   "secret_save",
   "attachment_read",
   // Nouride's own command line, lent as the rest are: where the agent's own toolset holds it. It was the orchestrator's
@@ -156,7 +148,7 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16)
  * which its CLI's own shell and file tools write the same. Every other tool keeps or sends the words it is handed, and
  * is handed them masked (`maskedArguments`).
  */
-const AS_GIVEN = new Set(["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep"]);
+const AS_GIVEN = new Set(["exec", "session", "read", "write", "edit", "glob", "grep"]);
 
 export class LentTools {
   /**
@@ -325,12 +317,17 @@ export class LentTools {
       // The entry's call is the call of the tool it names, by what this CLI was listed: asked with the tool alone it
       // is answered with what that tool takes, and a tool that is not lent is no more reached through it than by name.
       const lent = this.definitions(session);
-      call = unfoldCall(call, lent.map((definition) => definition.name), "lent");
+      call = unfoldCall(call, lent, "lent");
       const opened = openFolded(call, lent, "lent");
       if (opened) return opened;
     }
     const { name } = call;
-    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
+    if (!lends(name)) {
+      // A name a tool had before (a CLI's own memory of a session, a skill a person wrote) is answered with what does
+      // its work now, as this CLI is listed it: "not lent" alone reads as a tool taken away, and the CLI stops there.
+      const listed = this.definitions(session);
+      return { content: retiredToolAnswer(name, listed, running.folded ? "lent" : false) ?? `${name} is not one of the tools Nouride lends`, isError: true };
+    }
     if (!AS_GIVEN.has(name)) call = { ...call, arguments: maskedArguments(call.arguments, this.known?.(session.agentId) ?? {}) };
     const conversation = `${session.agentId}|${session.key}`;
     const result = await running.caller.run(running.req, call, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });

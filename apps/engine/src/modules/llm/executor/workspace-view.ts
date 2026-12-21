@@ -86,7 +86,7 @@ export function workspaceView(req: TurnRequest): {
 /**
  * The folders a tool call's context carries: the turn's view, or for a call a coding CLI made over MCP
  * (`ToolContext.lent`) the folder it works in first — a mission's, else the agent's own — so a relative path is read
- * there, as its own file tools read it. Read from the shared folder a model of ours is told of, `send_file` with
+ * there, as its own file tools read it. Read from the shared folder a model of ours is told of, `send` with
  * `scratch/ktp.jpg` looked for a file that was never there.
  */
 export function folderContext(req: TurnRequest, lent: boolean): Pick<ToolContext, "workspaceDir" | "workspaceRoots" | "ownFolders"> {

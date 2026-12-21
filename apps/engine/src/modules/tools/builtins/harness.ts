@@ -141,7 +141,7 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
             type: "array",
             items: { type: "string" },
             description:
-              "Tool names the new agent may use. Omit for the default set: read, glob, grep, plan, delegate, ask_agent, web_fetch, web_search, memory tools, person_record, send_file, session_status and the `nouride` CLI (no exec, write or edit).",
+              "Tool names the new agent may use. Omit for the default set: read, glob, grep, delegate, ask_agent, web_fetch, web_search, memory tools, person, send and the `nouride` CLI (no exec, write or edit).",
           },
           enable: { type: "boolean", description: "Start it immediately (default false)" },
           external: {
@@ -346,11 +346,11 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
       const effort = !given(args.effort) ? undefined : isEffortChoice(args.effort) ? args.effort : null;
       if (effort === null) return fail(`\`effort\` is one of ${EFFORT_CHOICES.join(", ")}.`);
       if (!provider && !model && !effort) return fail("Give at least one of `provider`, `model` or `effort`.");
-      // A coding CLI's model is its CLI's (`[external]`); `[llm]`'s is the one Nouride answers its reviews and memory
-      // with, and stays the dashboard's. "Use opus" sets the CLI's, to one it offers on the account (0.8.8).
+      // A coding CLI's model is its CLI's (`[external]`); `[llm]`'s is the one Nouride answers its reviews with, and a
+      // turn its CLI cannot, and stays the dashboard's. "Use opus" sets the CLI's, to one it offers on the account (0.8.8).
       const agent = options.registry.get(ctx.agentId);
       const external = agent?.config.external;
-      if (external && provider) return fail("Your provider is Nouride's own, for its reviews and memory: a person sets it on the dashboard. `model` here is your coding CLI's.");
+      if (external && provider) return fail("Your provider is Nouride's own, for its reviews and for a turn your coding CLI cannot answer: a person sets it on the dashboard. `model` here is your coding CLI's.");
       const cli = external && model ? cliModelChange(model, external, options.cliModels?.(ctx.agentId, external.cli)) : null;
       if (cli && "refused" in cli) return fail(cli.refused);
 

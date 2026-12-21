@@ -1,9 +1,9 @@
 /**
  * What the first agent is given, and why it is not a list somebody has to remember.
  *
- * It *was* a list. `skill_improve` shipped, `[rsi] mode` defaults to proposing, and the first agent on
+ * It *was* a list. `skill_write`'s `why` shipped, `[rsi] mode` defaults to proposing, and the first agent on
  * every fresh install turned out to be the one agent that could not raise a skill draft — while
- * `skill_create`, which writes a skill straight into the shared pool with no approval at all, was
+ * `skill_write`, which writes a skill straight into the shared pool with no approval at all, was
  * granted. The safer of the two was the one withheld and nothing anywhere said so, because nothing
  * was comparing the list to the registry.
  *
@@ -13,6 +13,7 @@
  */
 
 import { TransientSecrets } from "@nouride/secrets";
+import { RETIRED_TOOLS } from "@nouride/shared";
 import { describe, expect, test } from "bun:test";
 import { FALLBACK_TOOLS } from "@/modules/setup/service.ts";
 import { createBuiltinTools, TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
@@ -21,8 +22,8 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 /**
  * The registry with every optional dependency present.
  *
- * Every one of them gates a tool's *inclusion* — `web_search` needs a backend, `skill_improve` needs
- * the reflection loop, `person_record` needs the people writer — so this is the widest set the daemon
+ * Every one of them gates a tool's *inclusion* — `web_search` needs a backend, `skill_search` needs
+ * the reflection loop, `person` needs the people writer — so this is the widest set the daemon
  * can ever offer. Stubs, because nothing here is called: only the names are read.
  */
 function everyBuiltin(): string[] {
@@ -31,7 +32,6 @@ function everyBuiltin(): string[] {
     ...createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       web: { search: { backend: "brave", apiKey: "x" } } as never,
-      sessionStatus: stub,
       runSubagent: stub,
       askAgent: { run: stub } as never,
       harness: {
@@ -41,14 +41,12 @@ function everyBuiltin(): string[] {
       } as never,
       reflection: {} as never,
       skillHub: {} as never,
-      mcpCatalog: { catalog: {} as never, linkFor: () => null },
       sendFile: { send: stub } as never,
       sendMessage: { targets: stub, post: stub, readFiles: stub },
       askChoice: { ask: stub } as never,
       attachmentRead: { find: stub, list: stub, open: stub, describe: stub } as never,
       memory: {} as never,
       nourideCli: { installDir: "/srv/nouride", command: "nouride" },
-      update: {} as never,
       people: {} as never,
       heldSecrets: new TransientSecrets(),
       secretKeeping: { has: stub, keep: stub, bind: stub, changeFields: stub },
@@ -59,7 +57,7 @@ function everyBuiltin(): string[] {
 
 describe("the tools the first agent is created with", () => {
   test("the fallback list covers every tool the registry can produce", () => {
-    // The assertion that would have caught `skill_improve`. No exception: `ask_agent` and `attachment_read` are names
+    // The assertion that would have caught `skill_search`. No exception: `ask_agent` and `attachment_read` are names
     // on an agent's list like every other tool.
     const missing = everyBuiltin().filter((name) => !FALLBACK_TOOLS.includes(name));
 
@@ -74,17 +72,27 @@ describe("the tools the first agent is created with", () => {
     expect(FALLBACK_TOOLS.filter((name) => !real.has(name))).toEqual([]);
   });
 
+  test("a name a tool no longer has is no tool, and what its answer names is one", () => {
+    // The answer to a call by an old name sends the model to the new one: a row pointing at nothing is a dead end.
+    const real = new Set([...everyBuiltin(), ...TURN_GIVEN_TOOLS]);
+    for (const [old, { now, how }] of Object.entries(RETIRED_TOOLS)) {
+      expect([old, real.has(old)]).toEqual([old, false]);
+      expect([old, now, real.has(now)]).toEqual([old, now, true]);
+      expect(how).toContain(`\`${now}\``);
+    }
+  });
+
   test("it includes the pair that stops names landing in the wrong file", () => {
-    // An agent with `memory_write` and no `person_record` writes people into MEMORY.md, which was
-    // observed before `person_record` was added to this set.
+    // An agent with `memory_write` and no `person` writes people into MEMORY.md, which was
+    // observed before a tool that records a person was in this set.
     expect(FALLBACK_TOOLS).toContain("memory_write");
-    expect(FALLBACK_TOOLS).toContain("person_record");
+    expect(FALLBACK_TOOLS).toContain("person");
   });
 
   test("it includes the safer half of skill authoring, not only the outright one", () => {
-    // `skill_create` writes into the shared pool. `skill_improve` proposes a draft that waits for a
-    // human. Granting the first without the second is backwards, and was the state for weeks.
-    expect(FALLBACK_TOOLS).toContain("skill_create");
-    expect(FALLBACK_TOOLS).toContain("skill_improve");
+    // `skill_write` writes into the shared pool, and with `why` proposes a draft that waits for a
+    // human. Granting a way to write without the way to propose is backwards, and was the state for weeks.
+    expect(FALLBACK_TOOLS).toContain("skill_write");
+    expect(FALLBACK_TOOLS).toContain("skill_search");
   });
 });

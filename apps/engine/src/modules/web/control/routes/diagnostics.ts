@@ -16,6 +16,7 @@ import { jsonBody } from "../payloads.ts";
 import { openOf } from "../agent-open.ts";
 import { contextWindowFor } from "@/modules/llm/executor/context-window.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
+import { sideCallTrouble } from "@/modules/llm/side-trouble.ts";
 import { cachedShare, cacheWarnings, usdPerMillion } from "@/modules/llm/cache-routes.ts";
 import { INCOMPLETE, NO_SETTINGS, notSaved } from "../plain.ts";
 import { atOnceBy, backgroundInForce, machineAtBoot, machineWords, type AtOnce } from "@/commons/machine.ts";
@@ -275,7 +276,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
       pendingApprovals: deps.approvals.pending().length,
       // What compaction and the memory pass ran into with their models in the last day, the provider's own words
       // included — doctor says each with its fix. `/health` says them without those words: anybody reaches it.
-      helpers: deps.logStore ? helperTrouble(deps.logStore, deps.ctx.config, Date.now()) : [],
+      helpers: deps.logStore ? [...helperTrouble(deps.logStore, deps.ctx.config, Date.now()), ...sideCallTrouble(deps.logStore, Date.now())] : [],
       // How much work runs at once and who decided it, a setting or the machine: `doctor` says it.
       atOnce: atOnceNow(deps),
     };

@@ -45,7 +45,7 @@ di bagian bawah halaman ini.
 | Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
 | Biayanya | Dihitung per token, di dalam batas harian kamu | Dibayar dari paketnya. Token chat di luar batas harian dan gak ada harga yang ditampilkan; yang dipakai kerjaan malam ikut dihitung |
 | Misi | Dibatasi jam, giliran dan token | Dibatasi jam dan token |
-| Restart atau update Nouride | Tool `update` dan command line, kalau dinyalakan | Command line, kalau dinyalakan, dan restart menunggu gilirannya selesai |
+| Restart atau update Nouride | Tool `nouride` dan command line, kalau dinyalakan | Command line, kalau dinyalakan, dan restart menunggu gilirannya selesai |
 | Pencarian memory | Dengan kata kunci, dan dengan makna kalau model embedding diatur | Sama. Coding app gak menyediakan model embedding, jadi pencarian dengan makna butuh provider untuk itu |
 | Di server | Nouride saja | Ditambah memori app-nya sendiri: saat diam, sekitar 330 MB untuk Claude Code dan 190 MB untuk Codex |
 
@@ -336,8 +336,18 @@ itu, dengan folder agent sebagai HOME-nya.
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
 tidak bisa dibuka lagi, persona agent berubah, agent pindah ke CLI lain atau dari model ke CLI. Pesan pertamanya diawali
 giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, disebut sebagai obrolan sebelumnya, bukan
-pesan untuk dijawab; yang tidak muat dihitung, dan agent bisa mencarinya dengan `memory_search`. Tidak ada model yang
+pesan untuk dijawab; yang tidak muat dihitung, dan agent bisa mencarinya dengan `memory`. Tidak ada model yang
 ditanya untuk memilihnya. Percakapan yang dimulai ulang dengan `/new` tetap mulai kosong, seperti sebelumnya.
+
+Mulai 0.8.70 sesi itu juga diberi tahu di mana hasil kerjanya: folder tempat ia bekerja, dan langkah-langkahnya di
+percakapan itu yang menulis file, seperti tercatat di catatan giliran (dua puluh yang terbaru), supaya ia melihat dulu
+apa yang sudah ada sebelum mengulang langkah. Update Nouride yang hanya mengubah baris milik Nouride sendiri di file
+instruksi juga gak memulai sesi baru: sesinya dipertahankan, dan pesan berikutnya memberi tahu bahwa barisnya berubah
+dan di mana membacanya. Perubahan pada file persona agent tetap membuka sesi baru, begitu juga `nouride agent reload`.
+
+Restart yang memutus CLI di tengah perintah juga diberi tahu ke sesinya (0.8.70). CLI menutup perintah itu dengan
+kata-katanya sendiri, dan kata-kata Claude Code terbaca seperti penolakan dari orang, jadi pesan berikutnya di sesi itu
+diawali catatan dari Nouride: daemon restart, langkah mana yang terputus, dan gak ada yang menolaknya.
 
 Yang dibilang CLI sendiri di antara giliran sampai ke chat. Claude Code lanjut tanpa pesan saat perintah yang ia
 tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu datang sebagai pesan agent sendiri,
@@ -390,7 +400,20 @@ preset dapat *Free in its folder* kalau tiap agent punya user sendiri, dan *Ask 
 model yang diubah berlaku di percakapan yang sedang jalan mulai pesan berikutnya.
 
 Di bawahnya, terlipat, ada model Nouride sendiri untuk agent itu, beserta fallback-nya: model yang menjawab pesan yang
-gak bisa dijawab CLI.
+gak bisa dijawab CLI, dan yang menjalankan review sebuah misi serta helper yang dimulai agent itu. Kerja sampingan
+Nouride untuk agent itu gak jalan di sana: proses memori malam, belajar skill, membaca gambar, balasan cepat untuk
+pesan yang dikirim saat dia bekerja, `/btw`, dan nama percakapan jalan di model default install beserta model ringan
+dan kuatnya, yang diatur di **Models**, dan lewat CLI-nya kalau install gak menyebut satu pun. Sebelum 0.8.70
+semuanya jalan di model terlipat ini, yang bisa saja masih model yang menjawab agent itu sebelum dia pindah ke coding
+CLI: kalau provider-nya sudah gak melayani model itu, semuanya gagal, dan halaman ini gak bilang apa-apa.
+
+Kalau salah satu kerja sampingan itu gak bisa dijawab karena sebab yang gak akan hilang sendiri (kredensial ditolak,
+model yang sudah gak dilayani provider-nya, kredit habis), bagian atas tab **Brain** agent itu bilang begitu
+(0.8.70), juga untuk agent di model: sekali per kerja, dengan berapa kali dalam 24 jam terakhir, kapan terakhir, dan
+di model mana, berapa pun pesan yang kena, dan `nouride doctor` menampilkan hal yang sama beserta kata-kata dari
+provider-nya. Catatan itu hilang begitu kerjanya dijawab lagi, paling lambat 24 jam setelah gagal terakhir. Timeout
+atau provider yang sedang sibuk gak dicatat. Proses memori malam tetap dibilang di tempat lamanya: di **Memory**,
+**Settings**, dan oleh `nouride doctor`.
 
 ```toml
 [external]
@@ -444,9 +467,9 @@ percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset
 ### Tool Nouride yang dipinjamkan
 
 Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat MCP: `ask_agent`, `delegate`,
-`memory_search`, `memory_read`, `memory_analyze`, `memory_write`, `person_notes`, `person_record`, `plan`, `notes`,
-`schedule`, `mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, tool skill
-(`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save`, dan
+`memory`, `memory_analyze`, `memory_write`, `person`, `notes`,
+`schedule`, `mission`, `work`, `send`, `ask_choice`, `folder`, `agent_configure`, `persona`, `skill_root`, `agent_create`, tool skill
+(`skill_write`, `skill_search`, `skill_install`), `secret_save`, dan
 `attachment_read`, juga server MCP milik agent itu dari library, dengan kredensial yang tetap di Nouride. Yang
 dipinjamkan cuma yang diizinkan saklar tool agent-nya, plus satu lagi: `secret_save`, yang dipegang agent di coding CLI
 apa pun isi saklarnya (0.8.63), karena kredensial yang dikirim di chat baru sampai ke shell-nya sendiri setelah
@@ -460,7 +483,7 @@ Di **Ask for everything** pertanyaan itu tetap milikmu. Connector claude.ai mili
 yaitu tool Gmail, Drive, dan Docs yang ikut terbawa login claude.ai, dimatikan: tool itu menjangkau keluar gate.
 
 Sejak 0.8.61 tool shell, file, dan web milik Nouride dipinjamkan dengan cara yang sama, di samping tool yang sudah
-dimiliki CLI: `exec`, `session`, `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `web_fetch`, dan `web_search`,
+dimiliki CLI: `exec`, `session`, `read`, `write`, `edit`, `glob`, `grep`, `web_fetch`, dan `web_search`,
 masing-masing kalau tab Tools agent-nya (atau `[tools] enabled`) menyalakannya. Sebelumnya tool itu ditahan karena CLI
 punya sendiri, dan agent yang dipindah dari model ke coding CLI kehilangan hal yang cuma bisa dilakukan tool Nouride.
 Tool milik CLI tetap dipakai untuk kerja sehari-hari, dan agent-nya diberi tahu begitu. Tool Nouride untuk sisanya:
@@ -476,7 +499,7 @@ Nouride ditunggu paling lama 45 detik: yang diberi waktu lebih lama, karena pang
 jenis perintahnya (push), dimulai sebagai job dan selesainya membangunkan agent. `session` yang menunggu kembali di
 detik ke-45 dan bilang programnya masih jalan. Waktu menunggu jawabanmu atas sebuah pertanyaan ikut dihitung: seluruh
 panggilan menjawab dalam 55 detik, jadi setelah jawaban yang lama, perintahnya ditunggu selama sisa waktunya, atau
-dimulai sebagai job. Tiap skema tool yang dipinjamkan ikut dibaca CLI saat percakapan dimulai: sepuluh tool itu
+dimulai sebagai job. Tiap skema tool yang dipinjamkan ikut dibaca CLI saat percakapan dimulai: sembilan tool itu
 bersama-sama kira-kira 12.000 karakter. Matikan di tab Tools yang gak dibutuhkan agent-nya.
 
 Session tiap percakapan menjangkau tool ini dengan kunci miliknya sendiri, yang tetap sama saat Nouride restart.
@@ -511,8 +534,7 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
 
 Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, atau, untuk agent yang
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau
-lebih kuat kalau helper itu dimulai di tingkat tersebut dan tab Brain menyebutnya (0.8.52). `update` dan `session_status` tetap milik agent Nouride: yang pertama me-restart daemon, dan CLI ikut mati di
-tengah giliran; yang kedua melaporkan sesi model Nouride, yang bukan milik CLI. `nouride`, command line milik Nouride
+lebih kuat kalau helper itu dimulai di tingkat tersebut dan tab Brain menyebutnya (0.8.52). Dari `work`, aksi `status` cuma milik agent di model Nouride: ia melaporkan sesi model itu, yang bukan milik CLI, jadi panggilan yang dipinjamkan ditolak dengan alasan itu. `nouride`, command line milik Nouride
 sendiri, dipinjamkan seperti tool lain: ke agent yang menyalakannya di tab Tools-nya (0.8.54). Sejak 0.8.50
 dia cuma dipinjamkan ke orchestrator, dan dinyalakan untuk agent lain di coding CLI gak berefek apa-apa. Restart atau
 update Nouride yang diminta agent seperti itu menunggu gilirannya selesai, seperti agent lain; kalau diminta langsung
@@ -640,8 +662,9 @@ adalah model yang dijalankan coding CLI agent itu, yang kamu pilih untuknya.
   [Beberapa akun](#kalau-sebuah-akun-kena-limit) membuatnya tetap menjawab setelah limit satu paket.
 
 Halaman **Models** bilang begitu saat daftar provider-nya kosong. Provider yang ditambahkan di sana belakangan
-diberikan ke agent lewat **Nouride's own model** di tab **Brain**-nya: pekerjaan itu lalu jalan di sana, dan ia yang
-menjawab saat CLI-nya gak bisa.
+mengambil kerja sampingan itu (proses memori, belajar skill, review mingguan) begitu salah satu modelnya jadi default
+install di **Models**. Kalau diberikan ke agent lewat **Nouride's own model** di tab **Brain**-nya, ia menjawab saat
+CLI-nya gak bisa dan menjalankan helper yang dimulai agent itu.
 
 **Satu langganan menjawab semua orang.** Orchestrator mengambil setiap pesan yang gak menyebut agent, termasuk dari
 grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket satu akun tempat CLI-nya login, dan

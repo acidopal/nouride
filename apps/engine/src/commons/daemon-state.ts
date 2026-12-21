@@ -93,8 +93,8 @@ export function externalSessionsState(rows: StateRows): { load(): Record<string,
 
 /**
  * The fingerprint of the instructions each external agent's kept session opened on, by the same key (0.8.8,
- * `external-agents/instruction.ts`): a session whose instructions changed while the daemon was down — an upgrade's
- * harness text — is let go at its next turn rather than reopened.
+ * `external-agents/instruction.ts`): what changed while the daemon was down is seen at the session's next turn, a
+ * person's edit of the agent's files and an update's own lines each for what it is (`external-agents/instructed.ts`).
  */
 export function externalInstructionsState(rows: StateRows): { load(): Record<string, string>; save(instructions: Record<string, string>): void } {
   const row = new StateRow<Record<string, string>>(rows, "external-instructions", "what the external agents' sessions opened on", stringsOf);
@@ -117,6 +117,15 @@ export function cliLeftRunningState(rows: StateRows): { load(): Record<string, {
     return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, Chat] => chat(entry[1])));
   });
   return { load: () => row.load() ?? {}, save: (left) => row.save(left) };
+}
+
+/**
+ * The CLI sessions a restart stopped at work, by session key, each with the steps it was cut off in
+ * (`external-agents/restart-cuts.ts`): written as the daemon stops, read by the next one, which tells the session.
+ */
+export function cliRestartCutsState(rows: StateRows): { load(): Record<string, string>; save(cuts: Record<string, string>): void } {
+  const row = new StateRow<Record<string, string>>(rows, "cli-restart-cuts", "the CLI sessions a restart stopped at work", stringsOf);
+  return { load: () => row.load() ?? {}, save: (cuts) => row.save(cuts) };
 }
 
 /** The version of each external agent's CLI that last passed its check (0.8.1): a new one is checked before work. */

@@ -1,9 +1,8 @@
 ---
 name: carousel
-description: "Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. The form taken, not asked, an outline with sources for a yes, every slide in one HTML file drawn at the platform's exact size, measured for a phone (small text, cut, off the edge, contrast, a missing glyph) and looked at in rounds, then sent in order as one album, or as a PDF. It has no look of its own: colours and fonts come from the person, their brand, or the request."
-when: Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat.
+description: "Read before making a carousel or a set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. Slides drawn at the platform's size, checked for a phone, sent in order as an album or a PDF."
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -233,10 +232,10 @@ Round 2, 7 slides, 4:5
 
 A check kept in your head is the one that gets skipped. A line that is not `none` is fixed, then **render again and
 read again**: a fix on one slide can move another, since they share their rules. **A fix is an edit**: every fix of
-a round in ONE `multi_edit`, at the lines the findings name, and never the whole file written a second time. To see
+a round in ONE `edit` (its `edits`), at the lines the findings name, and never the whole file written a second time. To see
 a few lines before you change them, `read` that slice (`offset`, `limit`), once.
 
-**The rounds are the plan.** Drawing a carousel is one turn's work: it needs no `plan` and no notes of its own. **Four
+**The rounds are the plan.** Drawing a carousel is one turn's work: it needs no plan and no notes of its own. **Four
 rounds is the limit**: then send what you have with your list and ask what to change. A finding you decide to keep,
 because it is what they asked for, is named in your message, not left for them to find. If your model cannot see
 images, say so: fix what is measured, and send the pictures for the person to judge.
@@ -247,13 +246,13 @@ With it, a short message, not a tour of the slides, which they can see: what you
 the look when nothing was said and why, and anything you kept on purpose. The rounds are yours, never part of the
 message: what they measured, found and fixed is how the slides got right, not something to report.
 
-- **The slides, as one set**: ONE `send_file` call with every slide in `paths`, in order
+- **The slides, as one set**: ONE `send` call with every slide in `paths`, in order
   (`<work>/carousel/out/slide-01.png`, `slide-02.png`, ...). They arrive together and in order, as one album where
   the chat has albums. Never a call a slide: that is eight messages, and no album. More than twenty slides go in two
   calls.
 - **The caption**, when they wanted it: in your message, as text they can copy, not on a picture and not as the
   album's caption. The hashtags on a line of their own.
-- **A document** (LinkedIn): the round's command with `--pdf`, then `send_file` `carousel.pdf`.
+- **A document** (LinkedIn): the round's command with `--pdf`, then `send` `carousel.pdf`.
 - **On the dashboard** the slides are shown already, on their card under your answer, where they open them and
   change the words: never a path, a download or a tunnel of your own for them to see them.
 - **A link** for someone outside the dashboard is the person's own press of **Share** on the page.
@@ -270,7 +269,7 @@ You do not post it: where it goes is theirs to do, unless they gave you a way to
   what you write, and a copy of what they saw is kept before you write over it, as for any artifact.
 - A change of words is a change of the outline first: say the new line back in your message when it is not theirs
   word for word.
-- The change itself is an `edit` or a `multi_edit` of the file, as a fix is. Then step 4 again, the sheet read
+- The change itself is an `edit` of the file, as a fix is. Then step 4 again, the sheet read
   again: the slides share their rules, so a change to one is a change to look for on all. Send the whole set again,
   in one call, so the album they keep is the right one.
 - **Another shape of the same carousel** (the feed's 4:5 as a 9:16 story): copy the file, change the one size rule,

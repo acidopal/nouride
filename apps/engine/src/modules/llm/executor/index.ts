@@ -322,8 +322,7 @@ export class TurnExecutor {
 
         // Each call under its own tool's name, where the model was sent several as one entry (`tools/fold.ts`): what
         // is announced, gated, run and written down is the tool, as it would be had the model named it.
-        const held = req.toolset.definitions.map((definition) => definition.name);
-        const calls = response.toolCalls.map((call) => unfoldCall(call, held, req.toolset.compact));
+        const calls = response.toolCalls.map((call) => unfoldCall(call, req.toolset.definitions, req.toolset.compact));
 
         for (const group of groupParallelCalls(calls, canParallelise)) {
           // Between groups is a step boundary too. The calls left never start, and the journal says so.
@@ -390,7 +389,7 @@ export class TurnExecutor {
            * why, and it is right: keeping every path, URL and command line of every turn in memory to
            * answer a question about booleans is not a trade worth making.
            *
-           * This is not that. It is one short string, only for the three tools that write to disk, and
+           * This is not that. It is one short string, only for the tools that write to disk, and
            * it exists because a *delegated* turn has to report what it touched to the agent that asked
            * — and asking the model to list its own files gets a list of the ones it remembers. See
            * `tools/handoff.ts`.
@@ -400,7 +399,7 @@ export class TurnExecutor {
           if (times >= SAME_ANSWER_END_AT) finishTurn ??= SAME_ANSWER;
           const habit =
             sameAnswerNote(times) ??
-            repeatedEditNote(toolSteps, { name: call.name, ok: !result.isError, ...(path ? { path } : {}) }) ??
+            repeatedEditNote(toolSteps, { name: call.name, ok: !result.isError, ...(path ? { path } : {}), several: Array.isArray(call.arguments.edits) }) ??
             (result.isError ? null : chainNote);
           // Told once it was actually said; a failed call carries no note and leaves the tool untold.
           if (habit && habit === chainNote) chainTold.add(call.name);
@@ -413,8 +412,9 @@ export class TurnExecutor {
               ? null
               : longWorkNotesNote({
                   calls: toolSteps.length + 1,
-                  offered: req.toolset.get("notes") !== undefined,
-                  wrote: [...toolSteps, { name: call.name, ok: !result.isError }].some((step) => step.ok && (step.name === "notes" || step.name === "plan")),
+                  // Its own notes to write: a helper and another agent's ask hold `notes` for a plan alone, and read none.
+                  offered: req.notes !== undefined && req.toolset.get("notes") !== undefined,
+                  wrote: [...toolSteps, { name: call.name, ok: !result.isError }].some((step) => step.ok && step.name === "notes"),
                   told: notesTold,
                   // Read only when it would decide the ask: the notes file, once a turn.
                   empty: () => req.notes?.() === undefined,

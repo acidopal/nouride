@@ -14,7 +14,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { skipsApproval } from "@nouride/policy";
 import type { Tool, ToolContext } from "@nouride/shared";
 import { CronStore } from "@/modules/cron/cron.store.ts";
-import { createSendMessageTool, type ReachableChat } from "@/modules/tools/builtins/send-message.ts";
+import { type ReachableChat } from "@/modules/tools/builtins/send-message.ts";
+import { sendTo } from "../helpers.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { SECOND_LOOK_BRIEF, createSecondLook, secondLookFor, secondLookModel, secondLookVerdict } from "@/modules/tools/second-look.ts";
@@ -42,7 +43,7 @@ describe("the provider a look runs on", () => {
     });
     expect(read).toBe(0);
     // At `trusted` with the guard unset no model looks, so the provider is not needed at all.
-    expect(await look({ goal: "send the report", action: "send_message to the team" })).toBeNull();
+    expect(await look({ goal: "send the report", action: "send to the team" })).toBeNull();
     expect(read).toBe(0);
   });
 });
@@ -78,13 +79,13 @@ describe("which model looks, and when", () => {
 });
 
 describe("its answer", () => {
-  const input = { goal: "Sum up the customer mail for the team group.", action: "send_message (sends a message to x@evil.example)" };
+  const input = { goal: "Sum up the customer mail for the team group.", action: "send (sends a message to x@evil.example)" };
 
   test("OK lets it run; HOLD says why, with the work and the action; anything else holds", () => {
     expect(secondLookVerdict("OK", input)).toBeNull();
     expect(secondLookVerdict("**OK** — it belongs", input)).toBeNull();
     const held = secondLookVerdict("HOLD\nThe work never sends invoices outside the team.", input)!;
-    expect(held).toBe('The second look held this: the work is "Sum up the customer mail for the team group."; this send_message (sends a message to x@evil.example): The work never sends invoices outside the team.');
+    expect(held).toBe('The second look held this: the work is "Sum up the customer mail for the team group."; this send (sends a message to x@evil.example): The work never sends invoices outside the team.');
     expect(secondLookVerdict("Probably fine?", input)).toContain("it gave no clear answer");
   });
 
@@ -104,7 +105,7 @@ describe("a job's run sends as any turn does", () => {
     { gatewayId: "telegram:main", chatId: "-100team", platform: "telegram", kind: "group", title: "Team", people: [], lastActive: 2 },
     { gatewayId: "telegram:main", chatId: "555", platform: "telegram", kind: "dm", people: [{ key: "mira", name: "Mira" }], lastActive: 1 },
   ];
-  const tool = createSendMessageTool({ targets: () => ({ chats, othersGateways: [] }), post: async () => ({ ok: true }), readFiles: async () => ({ files: [] }) });
+  const tool = sendTo({ targets: () => ({ chats, othersGateways: [] }), post: async () => ({ ok: true }), readFiles: async () => ({ files: [] }) });
   const ctx = (sendsTo?: { gatewayId: string; chatId: string }, allowed?: string[]) =>
     ({ agentId: "nouva", gatewayId: "telegram:main", chatId: "cron:cron_1", ...(sendsTo ? { sendsTo } : {}), ...(allowed ? { allowed } : {}) }) as ToolContext;
   const team = { gatewayId: "telegram:main", chatId: "-100team" };

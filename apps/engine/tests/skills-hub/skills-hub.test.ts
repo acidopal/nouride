@@ -87,6 +87,13 @@ describe("the auto adjust", () => {
     expect(notes).toContain(".hidden/x.md (path)");
   });
 
+  test("a skill that names another harness's plan tool needs `notes`, where a plan is written here", () => {
+    const candidate = normalizeSkill(fetched({ "SKILL.md": "---\nname: release-steps\ndescription: Release steps\nallowed-tools: TodoWrite Read\n---\nWrite the steps first.\n" }));
+    if ("error" in candidate) throw new Error(candidate.error);
+    expect(candidate.needsTools).toBe("notes, read");
+    expect(candidate.notes.join("\n")).not.toContain("no counterpart here");
+  });
+
   test("ClawHub's requires.bins, and a skill with nothing declared", () => {
     const clawhub = normalizeSkill(
       fetched({ "SKILL.md": '---\nname: gh-ops\ndescription: GitHub chores\nmetadata: {"openclaw": {"requires": {"bins": ["gh", "jq"]}}}\n---\nRun `gh`.\n' }),
@@ -321,11 +328,11 @@ describe("agents know where to look", () => {
     const { resolveToolset } = await import("@/modules/tools/registry.ts");
     const { fakeAgent } = await import("../helpers.ts");
     const stub = (name: string) => [name, { definition: { name, description: "", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) }] as const;
-    const registry = new Map([stub("read"), stub("skill_create"), stub("skill_search"), stub("skill_install")]) as never;
+    const registry = new Map([stub("read"), stub("skill_write"), stub("skill_search"), stub("skill_install")]) as never;
     const security = { toolTimeoutMs: 1, toolMaxOutputBytes: 1, exec: { mode: "full", ask: "off", allowed: [], blocked: [], ceiling: "full" } } as never;
     const pack = (enabled: string[]) => fakeAgent({ config: { tools: { enabled, approvalRequired: [], blocked: [] } } as never });
 
-    const writer = resolveToolset(pack(["read", "skill_create"]), registry, security).definitions.map((d) => d.name);
+    const writer = resolveToolset(pack(["read", "skill_write"]), registry, security).definitions.map((d) => d.name);
     expect(writer).toEqual(expect.arrayContaining(["skill_search", "skill_install"]));
     const reader = resolveToolset(pack(["read"]), registry, security).definitions.map((d) => d.name);
     expect(reader).not.toContain("skill_search");

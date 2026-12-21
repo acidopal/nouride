@@ -140,7 +140,8 @@ export function ArtifactHtml({ at, mode, from, agentName, pages }: { at: Artifac
                 src={src}
                 onLoad={editing.onLoad}
                 title={`Artifact ${title}`}
-                sandbox="allow-scripts"
+                // A page may save a file (a link to one of its folder, a table it exports); its policy holds Edit to none.
+                sandbox="allow-scripts allow-downloads"
                 // The frame holds no cookie or storage of the dashboard's, whatever origin the page is served from.
                 {...{ credentialless: "" }}
                 referrerPolicy="no-referrer"

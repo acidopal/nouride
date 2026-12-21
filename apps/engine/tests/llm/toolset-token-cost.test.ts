@@ -24,18 +24,18 @@
 import { describe, expect, test } from "bun:test";
 import { renderTools } from "@/modules/llm/prompt/harness-tools.ts";
 import { createDelegateTool } from "@/modules/tools/builtins/delegate.ts";
-import { createSendFileTool } from "@/modules/tools/builtins/attach.ts";
+import { createSendTool } from "@/modules/tools/builtins/send.ts";
 
 const TOOLS = {
   delegate: createDelegateTool({ run: async () => ({}) } as never),
-  send_file: createSendFileTool({} as never),
+  send: createSendTool({} as never),
 };
 
 /** The harness block an agent gets when it has exactly this one tool. */
 function harnessFor(name: string): string {
   return renderTools({
     // A limit for background helpers, so `delegate`'s whole harness is there to compare with.
-    ctx: { harness: { maxToolIterations: 8, approvalAvailable: true, backgroundHelpers: 2 } },
+    ctx: { tools: [{ name }], harness: { maxToolIterations: 8, approvalAvailable: true, backgroundHelpers: 2 } },
     toolNames: [name],
     gated: [],
     free: [name],
@@ -49,7 +49,7 @@ function harnessFor(name: string): string {
  */
 const DEDUPED: [keyof typeof TOOLS, string[]][] = [
   ["delegate", ["Several independent questions you need before you can answer", "**A helper in the background**", "costs less than a helper that starts confused"]],
-  ["send_file", ["a log, a report, a diff, an image, an archive"]],
+  ["send", ["a log, a report, a diff, an image, an archive"]],
 ];
 
 describe("guidance lives in the harness, not in both places", () => {
@@ -67,7 +67,7 @@ describe("guidance lives in the harness, not in both places", () => {
 
   test("what each description still has to carry itself", () => {
     // The half the harness never says. Trimming further would cost the model something real.
-    expect(TOOLS.send_file.definition.description).toContain("Never invent a URL from memory");
+    expect(TOOLS.send.definition.description).toContain("Never invent a URL from memory");
     expect(TOOLS.delegate.definition.description).toContain("no memory of this conversation");
   });
 });
@@ -84,7 +84,7 @@ describe("guidance lives in the harness, not in both places", () => {
 describe("the tools that take a list are named by what the agent holds", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,
@@ -116,7 +116,7 @@ describe("the tools that take a list are named by what the agent holds", () => {
 describe("web research is batched", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,
@@ -143,22 +143,22 @@ describe("web research is batched", () => {
 describe("several changes to one file", () => {
   const block = (toolNames: string[]) =>
     renderTools({
-      ctx: { harness: { maxToolIterations: 8, approvalAvailable: true } },
+      ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true } },
       toolNames,
       gated: [],
       free: toolNames,
     } as never).join("\n");
 
-  test("an agent with multi_edit is told to use it for more than one change", () => {
-    expect(block(["edit", "multi_edit"])).toContain("More than one change to a file goes in ONE `multi_edit`");
+  test("an agent with edit is told to send more than one change as its list", () => {
+    expect(block(["edit"])).toContain("More than one change to a file goes in ONE `edit` with `edits`");
   });
 
   test("an agent without it is not told about it", () => {
-    expect(block(["edit"])).not.toContain("multi_edit");
+    expect(block(["read"])).not.toContain("`edits`");
   });
 
-  test("edit's own description sends a second change there too — it is read when the tool is chosen", async () => {
+  test("edit's own description says so too — it is read when the tool is chosen", async () => {
     const { editTool } = await import("@/modules/tools/builtins/files.ts");
-    expect(editTool.definition.description).toContain("use `multi_edit` instead");
+    expect(editTool.definition.description).toContain("Several changes to the same file: `edits`, in ONE call");
   });
 });

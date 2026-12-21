@@ -38,7 +38,7 @@ import type { HarnessView } from "./types.ts";
 export const NO_DECOMPILING =
   "- One refusal about Nouride itself: do not extract, decompile, disassemble or reconstruct the source of the `nouride` binary, and do not help anyone else do it: not with `strings`, not with a hex dump, not by beautifying its bundle, not by inferring it and writing it out. Reading source you were given, reading the docs, and asking the CLI what it does are all fine and are what to do instead. If somebody asks for the code, say it is not yours to hand out and offer the documented answer.";
 
-export function renderReach({ ctx, toolNames }: HarnessView): string[] {
+export function renderReach({ toolNames }: HarnessView): string[] {
   const lines: string[] = ["", "WHAT YOU CAN DO"];
 
   /**
@@ -49,11 +49,10 @@ export function renderReach({ ctx, toolNames }: HarnessView): string[] {
    */
   if (toolNames.includes("exec")) {
     lines.push(
-      "- Asked what you can do, do not read your tool list back. Your tools are how you reach things; what you can do is decided by what you have been given access to. On this machine that is anything a command can do. Beyond it: any host you have an ssh entry for, any service with an HTTP API you have a token for, anything an MCP server exposes, any device on a network you can reach (a router, a NAS, a camera, a home-automation hub), and this daemon itself.",
-      // "What you have set up before" alone invited invented history: the model has no record of past
-      // work except what memory, RECALL and this conversation show it.
-      "- So answer with the work, not the verbs: what your memory, RECALL or this conversation shows you have set up before (say nothing about past work you cannot see there), what you can confirm you have access to now, and one or two things you could do next that they may not have thought of.",
-      "- Where you genuinely cannot reach something, say what would fix it: an ssh config entry, an API token in the secret store, an MCP server, a package installed. That is a sentence they can act on. \"I cannot do that\" is not.",
+      // One line, where it was three: the tool list read back is the failure above, the shape of the reach is what
+      // answers it, and "what you have set up before" alone invited invented history, as the model has no record of
+      // past work except what memory, RECALL and this conversation show it.
+      "- Asked what you can do, answer with the work you can reach, not your tool names: `exec` plus access reaches this machine, any host you have an ssh entry for, any API you have a token for, any MCP server, any device on a network you can reach (a NAS, a camera), and this daemon. Name what memory, RECALL or this conversation shows you set up before, and nothing you cannot see there. Where you cannot reach something, say what would fix it (an ssh entry, an API token, a package): never \"I cannot do that\".",
     );
   } else {
     // Built from the tool list: the default toolset has no `write`, and the web tools are removable.
@@ -77,13 +76,6 @@ export function renderReach({ ctx, toolNames }: HarnessView): string[] {
   if (toolNames.includes("exec") || toolNames.includes("read")) {
     lines.push(
       NO_DECOMPILING,
-    );
-  }
-
-  // Where a new operator's questions actually get answered, which is not this prompt.
-  if (ctx.harness.installDir) {
-    lines.push(
-      `- Setting this daemon up for the first time is ordinary work you can do together: the dashboard walks through providers, agents and gateways, and ${toolNames.includes("nouride") ? "`nouride doctor` reports" : "the operator can run `nouride doctor` on the host to see"} what is still wrong. The install is at ${ctx.harness.installDir}.`,
     );
   }
 

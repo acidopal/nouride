@@ -19,9 +19,7 @@ import { startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
 import { titleRefusal } from "@/modules/missions/start.ts";
-import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
-import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, STARTERS_CTX } from "./harness.ts";
 
@@ -211,16 +209,10 @@ describe("every place that names a mission to a person", () => {
     const shown = await typed(`/mission show ${id}`);
     expect(shown).toStartWith(`The viewers for 0.8.39 · ${id} · nova · running\nGoal: ${LONG}`);
 
-    const work = createWorkTool({
-      missions: h.missions,
-      plan: () => undefined,
-      jobs: { list: () => [], get: () => null, tail: async () => "", kill: () => false },
-      approvals: new SqliteApprovalGate({ db: h.db, timeoutMs: 60_000 }),
-      speaker: () => ({ name: "Gading", admin: false }),
-    });
+    const work = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }) }).chat;
     const ctx = { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext;
-    expect((await work.execute({ action: "missions" }, ctx)).content).toContain(`${id} · nova · running · The viewers for 0.8.39`);
-    expect((await work.execute({ action: "mission", id: mission.id }, ctx)).content).toContain(`Title: The viewers for 0.8.39\nGoal: ${LONG}`);
+    expect((await work.execute({ action: "list" }, ctx)).content).toContain(`${id} · nova · running · The viewers for 0.8.39`);
+    expect((await work.execute({ action: "show", id: mission.id }, ctx)).content).toContain(`Title: The viewers for 0.8.39\nGoal: ${LONG}`);
 
     // The approval prompt of its turn names it by its title too.
     expect(gateSide(h.store, new SimilarAllowed()).missionOf({ gateway: "web:mission", chatId: mission.id })).toEqual({ id, title: "The viewers for 0.8.39" });

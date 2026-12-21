@@ -49,7 +49,7 @@ export interface Told {
   by: string;
   at: number;
   text: string;
-  /** The agent that relayed them from its chat, when one did (`work` action tell). */
+  /** The agent that relayed them from its chat, when one did (`mission` action tell). */
   via?: string;
   /** The turn, by its number, they were handed to the model in; absent while unread. */
   read?: number;
@@ -99,7 +99,7 @@ export interface Mission {
   reason: string | null;
   /** Who paused it, as the other verbs name whoever acted ("Sam", "agent nova"); null unless it is paused. */
   pausedBy: string | null;
-  /** The agent that paused it through `work`, which alone may go on with it by that tool; null for a person's pause. */
+  /** The agent that paused it through `mission`, which alone may go on with it by that tool; null for a person's pause. */
   pausedByAgent: string | null;
   /** The whole account of the work `done` or `fail` handed back: sent to its chat as `report.md`, never cut (0.8.11). */
   report: string | null;

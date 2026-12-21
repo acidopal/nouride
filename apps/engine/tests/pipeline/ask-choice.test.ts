@@ -297,11 +297,11 @@ describe("what a press needs", () => {
     expect(choices.hasAsked("t1")).toBe(false);
   });
 
-  test("it comes with send_file, as send_message does, and is lent to an agent on a coding CLI", () => {
-    const sendFile = { requiresApproval: false, definition: { name: "send_file", description: "", parameters: {} }, execute: async () => ({ content: "", isError: false }) };
-    const registry = new Map([["send_file", sendFile], ["ask_choice", createAskChoiceTool({ ask: async () => ({ buttons: true }) })]]);
-    const agent = fakeAgent({ config: { ...fakeAgent().config, tools: { enabled: ["send_file"], approvalRequired: [], blocked: [] } } });
-    expect(resolveToolset(agent, registry as never, DEFAULT_CONFIG.security).definitions.map((tool) => tool.name).sort()).toEqual(["ask_choice", "send_file"]);
+  test("it comes with send, and is lent to an agent on a coding CLI", () => {
+    const sendFile = { requiresApproval: false, definition: { name: "send", description: "", parameters: {} }, execute: async () => ({ content: "", isError: false }) };
+    const registry = new Map([["send", sendFile], ["ask_choice", createAskChoiceTool({ ask: async () => ({ buttons: true }) })]]);
+    const agent = fakeAgent({ config: { ...fakeAgent().config, tools: { enabled: ["send"], approvalRequired: [], blocked: [] } } });
+    expect(resolveToolset(agent, registry as never, DEFAULT_CONFIG.security).definitions.map((tool) => tool.name).sort()).toEqual(["ask_choice", "send"]);
     expect(lends("ask_choice")).toBe(true);
   });
 

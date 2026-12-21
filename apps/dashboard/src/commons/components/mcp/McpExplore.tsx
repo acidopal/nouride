@@ -38,7 +38,7 @@ export function McpExplore({
   onPick,
 }: {
   admin: boolean;
-  /** A registry name to open at once — the link `mcp_search` gives. */
+  /** A registry name to open at once, from a link to that server. */
   install?: string;
   onPick: (draft: CatalogDraft) => void;
 }) {

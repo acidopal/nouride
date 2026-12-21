@@ -8,11 +8,13 @@ import type { ProjectSkills } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import { dirname, join, type CommandIsolation, type MachineSpec } from "@nouride/runtime";
 import type { SecretStore } from "@nouride/secrets";
-import { cliAccountsState, cliLeftRunningState, cliLimitsState, cliNewestState, cliSignInChecksState, externalEffortsState, externalInstructionsState, externalModelsState, externalSessionsState, externalVersionsState } from "@/commons/daemon-state.ts";
+import { cliAccountsState, cliLeftRunningState, cliLimitsState, cliRestartCutsState, cliNewestState, cliSignInChecksState, externalEffortsState, externalInstructionsState, externalModelsState, externalSessionsState, externalVersionsState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { wroteIn } from "@/modules/external-agents/earlier-talk.ts";
+import type { EventsPort } from "@/modules/events/events.store.ts";
 import { lentToolsKey } from "@/modules/external-agents/lent-tools.ts";
 import { NewestVersions } from "@/modules/external-agents/newest.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -20,7 +22,7 @@ import type { NotesStore } from "@/modules/notes/store.ts";
 import { runShared } from "@/modules/toolchain/run-shared.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
-export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; machine: Pick<MachineSpec, "memoryBytes">; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[]; knownSecrets?: () => Record<string, string> }): ExternalAgents {
+export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; events: Pick<EventsPort, "list">; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; machine: Pick<MachineSpec, "memoryBytes">; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[]; knownSecrets?: () => Record<string, string> }): ExternalAgents {
   let lentKey: Uint8Array | undefined;
   const externalAgents = new ExternalAgents({
     // Read at each use, so a reload that adds a row is seen by the next agent load and turn.
@@ -38,10 +40,13 @@ export function startExternalAgents(params: { config: GlobalConfig; state: State
     knownSecrets: (agentId) => ({ ...params.childEnv(agentId), ...params.knownSecrets?.() }),
     sessions: externalSessionsState(params.state),
     instructions: externalInstructionsState(params.state),
+    // Where a conversation's earlier work is, for a session that begins new in it: its newest steps, as the turns recorded them.
+    wrote: (agentId, gatewayId, chatId) => wroteIn(params.events, agentId, gatewayId, chatId),
     versions: externalVersionsState(params.state),
     models: externalModelsState(params.state),
     efforts: externalEffortsState(params.state),
     leftRunning: cliLeftRunningState(params.state),
+    restartCuts: cliRestartCutsState(params.state),
     // A mission's session: what its commands leave running ends with the mission (`session-groups.ts`). A chat's is not followed.
     followed: (gatewayId, chatId) => (gatewayId === MISSION_GATEWAY_ID ? `m-${chatId.replace(/[^A-Za-z0-9_-]/g, "")}` : null),
     limits: cliLimitsState(params.state),

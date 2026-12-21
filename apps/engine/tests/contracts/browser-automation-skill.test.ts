@@ -130,7 +130,7 @@ describe("a flow kept as a script runs from its folder, by itself", () => {
 
   test("what will be done again is a script and then a skill of its own: the way here, not an extra to offer", () => {
     expect(skill).toContain("becomes a script that needs no model to run, and then a skill of its own. That is the way here for anything routine, not an extra to offer.");
-    expect(skill).toContain("Then **make it a skill of its own** (`skill_create`): a script in your folder is known to this conversation only, and a skill is in your SKILLS list in every one.");
+    expect(skill).toContain("Then **make it a skill of its own** (`skill_write`): a script in your folder is known to this conversation only, and a skill is in your SKILLS list in every one.");
     expect(skill).toContain('Its `name` is the job\'s (`shop-price-check`), its `description` starts with "Use when" and the asks it answers, and its `body` has the command, `cd` and all');
     expect(skill).toContain("The script stays in this folder, where it finds Playwright.");
     expect(skill).toContain("Where you have no tool that writes a skill, the command and what it is for go in your own memory instead (`memory_write`, or the notes file you keep), and you tell the person the command.");
@@ -292,9 +292,8 @@ describe("a link that would not open", () => {
     const description = /^description: (.*)$/m.exec(source)![1]!;
     // Read before the answer, not after: an agent that had fetched a sign-in page told its person "I can't sign in as
     // you" and how to hand over a login, from its own head and partly wrong, with this skill unread beside it.
-    expect(description).toContain("Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site.");
-    expect(description).toContain("sign in as the person once and stay signed in");
-    expect(description.length).toBeLessThanOrEqual(500);
+    expect(description).toContain("Read before you say a link or page (a post on X) cannot be opened, is blocked or needs a login, or answer about signing in.");
+    expect(description).toContain("sign in once");
   });
 });
 
@@ -313,12 +312,10 @@ describe("a virtual browser the person can see and use", () => {
   const image = readFileSync(join(folder, "scripts/virtual_browser.Dockerfile"), "utf8");
   const run = (args: string[], env: Record<string, string> = {}) => spawnSync("sh", [launcherPath, ...args], { encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "/tmp", ...env } });
 
-  test("an agent is brought to it: the description, the line the skill is listed by, and each step where the need shows", () => {
+  test("an agent is brought to it: the description, which is the line the skill is listed by, and each step where the need shows", () => {
     const description = /^description: (.*)$/m.exec(source)![1]!;
-    const when = /^when: (.*)$/m.exec(source)![1]!;
-    expect(description).toContain("set a browser up on a machine, also a virtual one the person sees and signs in on by hand");
-    // The list of skills shows this line, not the description: an ask to set a browser up has to match here.
-    expect(when).toContain("or set one up on a machine (a virtual browser the person can see and sign in on)");
+    // The list of skills shows the description: an ask to set a browser up has to match here.
+    expect(description).toContain("or set one up for a person to sign in on");
     // Step 2 (setting up), step 5 (a step that is the person's), step 6 (logins), step 7 (a flow the person shows:
     // `browser-flow-recording.test.ts`) and step 9 (a window) each name the file.
     expect(skill).toContain("read `references/virtual-browser.md`, beside this file, before you build one by hand");
@@ -432,7 +429,7 @@ describe("a virtual browser the person can see and use", () => {
     // cookie file and then answered from the site's source on the same machine, with the skill unread.
     // And again with the paragraph there but unnumbered: the browser was closed, the port checked, and nothing kept.
     expect(reference).toContain("**3. Keep how to come back**");
-    expect(reference).toContain("a skill of the site's own (`skill_create`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
+    expect(reference).toContain("a skill of the site's own (`skill_write`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
     expect(skill).toContain("closed the moment they are done, with how to come back kept for your next conversation");
     expect(reference).toContain("Never the password, the code or an email address:");
     expect(reference).toContain("You are signed in on shop.example as <account>. The login is the browser profile <private>/browser/profiles/<account>.");
@@ -561,7 +558,7 @@ describe("a login", () => {
     // A skill and not a line in memory: a skill is in the list of every conversation, with how to come back.
     expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and make the site a skill of its own.");
     // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
-    expect(skill).toContain("**Then make the site a skill of its own** (`skill_create`; where your skill tools are one `skill` entry, its `create` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
+    expect(skill).toContain("**Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
     // Seen live: the tool called with `instructions` for `body`, refused, and a line in memory written in its place.
     expect(skill).toContain('It takes three arguments by these names. `name` is the site\'s (`shop-example`); `description` starts with "Use when" and the asks that lead there');
     expect(skill).toContain("`body` says how to come back.");

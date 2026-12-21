@@ -16,7 +16,7 @@
  * section of the prompt tells it.
  *
  * Nested *inside* `private/` rather than being a fourth top-level directory: it is already covered by
- * the workspace root the agent has, so `read`, `write` and `send_file` reach it with no new sandbox
+ * the workspace root the agent has, so `read`, `write` and `send` reach it with no new sandbox
  * entry — and a scratchpad another agent could read would not be scratch, it would be handover.
  *
  * The functions live here rather than on the pipeline because three callers need the same paths — the

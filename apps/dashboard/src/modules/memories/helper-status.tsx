@@ -27,7 +27,8 @@ function troubleLine(trouble: HelperTrouble, now = Date.now()): string {
 export function HelperStatus() {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   // Nothing until it is known: a daemon before 0.7.25 does not count, and "working" would be a guess.
-  const helpers = status.data?.helpers;
+  // The install's own three. One agent's side job is said on that agent's page (`SideJobTrouble`).
+  const helpers = status.data?.helpers?.filter((trouble) => !trouble.agentId);
   if (!helpers) return null;
   if (helpers.length === 0) {
     return (

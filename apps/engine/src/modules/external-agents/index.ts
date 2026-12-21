@@ -16,7 +16,8 @@
  * - `left-running.ts` — the commands it leaves running in the background, which a restart waits for or reports.
  * - `permission.ts` — what the CLI asks permission for, asked as a Nouride approval.
  * - `instruction.ts` — the block it reads about itself, in its own instruction file.
- * - `instructed.ts` — what each session opened on, so one opened on other instructions is let go (0.8.8).
+ * - `instructed.ts` — what each session opened on, so one opened on another persona is let go (0.8.8), and one opened
+ *   on other lines of Nouride's own is told to read them again.
  * - `skills.ts` — its Nouride skills, copied where the CLI reads a project's.
  * - `login.ts` — a sign-in, run in a terminal as the agent, answered a line at a time.
  * - `profiles.ts` — the agent's sign-ins of its CLI, and whether each is signed in.
@@ -64,6 +65,7 @@ import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
 import { KeptMasked } from "./kept-masked.ts";
 import { LeftRunning, type CommandLeft, type LeftRunningFile } from "./left-running.ts";
+import { RestartCuts, type RestartCutsFile } from "./restart-cuts.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
 import { CliSkills } from "./skills.ts";
 import { answeringOf, CliContexts, CliSpending } from "./usage.ts";
@@ -124,6 +126,8 @@ export interface ExternalAgentsDeps {
   sessions: { load(): Record<string, string>; save(sessions: Record<string, string>): void };
   /** What each kept session opened on (`instructed.ts`), by the same key (0.8.8). Absent: held for the process alone. */
   instructions?: InstructedFile;
+  /** The agent's steps in a conversation that wrote a file, as its turn records name them, newest first. Absent: none is known. */
+  wrote?: (agentId: string, gatewayId: string, chatId: string) => string[];
   /** The version of each CLI that last passed the check, by CLI id. Absent: no CLI is checked (a test's service). */
   versions?: { load(): Record<string, string>; save(versions: Record<string, string>): void };
   /** The models each agent's CLI offered when its last session opened, by agent id. Absent: none is kept. */
@@ -170,6 +174,8 @@ export interface ExternalAgentsDeps {
   commandsListed?: (pid: number) => readonly CommandUnder[];
   /** The chats whose CLI was left running a command, by session (`left-running.ts`). */
   leftRunning?: LeftRunningFile;
+  /** The sessions a restart stopped at work (`restart-cuts.ts`). Absent: held for the process alone. */
+  restartCuts?: RestartCutsFile;
   /**
    * The name of the work a conversation's session is, where what that session's commands leave running is somebody's
    * to end when the work does (a mission's); null for a chat, which ends nothing (`session-groups.ts`).
@@ -219,6 +225,8 @@ export class ExternalAgents implements RunnerHost {
   readonly told = new Map<string, Situation>();
   /** What the CLIs say between turns, by themselves, and the chat each wakes for it. */
   readonly ownWords: OwnWords;
+  /** The sessions a restart stopped at work, each told at its next prompt (`restart-cuts.ts`). */
+  readonly cuts: RestartCuts;
   /** Wakes an agent's chat for what its CLI said by itself: a turn there reads it. Set once the pipeline is up. */
   onOwnWords?: (chat: OwnChat) => void;
   /** The scan of what is installed, kept and read again behind the answer before (`scan.ts`). */
@@ -292,6 +300,7 @@ export class ExternalAgents implements RunnerHost {
     });
     this.ownWords = new OwnWords((chat) => this.onOwnWords?.(chat), deps.quietMs);
     this.left = new LeftRunning(deps.leftRunning, deps.commandsUnder ?? commandsRunningUnder, deps.commandsListed ?? commandsListedUnder);
+    this.cuts = new RestartCuts(deps.restartCuts);
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
       runningEntries: () => [...this.running],
@@ -523,6 +532,10 @@ export class ExternalAgents implements RunnerHost {
     return this.instructed.of(`${agentId}|${key}`);
   }
 
+  wrote(agentId: string, gatewayId: string, chatId: string): string[] {
+    return this.deps.wrote?.(agentId, gatewayId, chatId) ?? [];
+  }
+
   /**
    * Each of the agent's sessions let go at its conversation's next turn, none cut off (0.8.8): what they opened on is
    * no longer known. `agent reload` — config and instructions both — and a person's save of its MEMORY.md, which the
@@ -544,7 +557,10 @@ export class ExternalAgents implements RunnerHost {
 
   /** A conversation ended — `/new`, `/reset`, a rollover, a delete — and its CLI sessions with it, kept or open: the asks' too. */
   forgetSession(agentId: string, gatewayId: string, chatId: string): void {
-    for (const key of [cliSessionKey, askedSessionKey]) this.forgetKey(agentId, key(gatewayId, chatId));
+    for (const key of [cliSessionKey, askedSessionKey].map((of) => of(gatewayId, chatId))) {
+      this.forgetKey(agentId, key);
+      this.cuts.told(agentId, key);
+    }
   }
 
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */

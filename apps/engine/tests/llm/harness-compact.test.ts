@@ -12,7 +12,7 @@ import { renderHarness } from "@/modules/llm/prompt/harness.ts";
 import { approvalLines } from "@/modules/llm/prompt/harness-tools.ts";
 import type { HarnessFacts, PromptContext } from "@/modules/llm/prompt/types.ts";
 
-const TOOLS = ["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "memory_write", "mission", "delegate", "schedule", "session"];
+const TOOLS = ["read", "write", "edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory", "memory_write", "mission", "delegate", "schedule", "session"];
 
 function ctx(harness: Partial<HarnessFacts> = {}, tools: string[] = TOOLS): PromptContext {
   return {
@@ -72,19 +72,13 @@ describe("the compact harness", () => {
   test("says where its files are, which directory is its own, what else it may reach, and that the rest is refused", () => {
     const said = compact();
     expect(said).toContain("- You are working in /data/workspace/shared: a relative path resolves there, and the other agents here share it. /data/workspace/private/nouva is yours alone, for drafts and scratch work.");
-    expect(said).toContain("- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by the `artifacts` skill and its kind's where you have them. A page of it may be markdown, a PDF, a picture, a video or a sound too. A related ask continues that artifact. Ask nothing about how to deliver it, and in your answer say what it shows, never how you made it or that you checked it. On the dashboard your reply carries a card for it.");
-    // In a chat app, said for the chat it is: told "elsewhere (your message's header names the platform)", an agent whose
-    // messages carry no header took a Telegram group for the dashboard, and sent no picture of a mockup.
+    expect(said).toContain("- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line. Read the `artifacts` skill before you make or change one, and its kind's where you have it.");
+    // The rest of it is that skill's, whichever chat the turn is in.
     const inTelegram = (tools?: string[]) => renderHarness({ ...ctx({ compact: true }, tools), gateway: "telegram" } as PromptContext);
-    expect(inTelegram()).toContain("This chat is Telegram, where no card is drawn: send its pictures (its skill says which). Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.");
-    expect(inTelegram()).not.toContain("On the dashboard your reply carries a card");
-    // With the `nouride` tool the link is its own to send, and nothing is said of the daemon's.
-    expect(inTelegram([...TOOLS, "nouride"])).toContain("This chat is Telegram, where no card is drawn: send its pictures (its skill says which) and its link (`nouride artifact link`).");
-    expect(inTelegram([...TOOLS, "nouride"])).not.toContain("not yours to make");
-    // Where a file it sends opens, in the whole harness's words: on the dashboard, to an agent that can send one.
-    expect(compact({}, [...TOOLS, "send_file"])).toContain("On the dashboard your reply carries a card for it. Any other file you send opens beside the chat on the dashboard: send the file, never paste its content or its path.");
-    expect(said).not.toContain("opens beside the chat");
-    expect(inTelegram([...TOOLS, "send_file"])).not.toContain("opens beside the chat");
+    for (const moved of ["carries a card", "no card is drawn", "A page of it may be markdown", "opens beside the chat", "not yours to make", "Ask nothing about how to deliver it", "never how you made it"]) {
+      expect(said).not.toContain(moved);
+      expect(inTelegram([...TOOLS, "nouride", "send"])).not.toContain(moved);
+    }
     expect(said).toContain("- You may also read and write under: /srv/projects. Use an absolute path for those.");
     expect(said).toContain("- Anything outside those directories is refused, however the path is spelled.");
     // A credential by its variable's name, never a value; and the rule about writing one down.
@@ -97,8 +91,19 @@ describe("the compact harness", () => {
     expect(said).toContain("- The rest of your tools are behind `use_tool`, which lists each by what it does: call it with the tool's name alone to read what it takes, then again with its arguments.");
     expect(said).toContain("- `use_tool` with tool `memory_write` keeps what is durable");
     // Nothing to reach that way: the line is not said, and a tool sent whole is named as itself.
-    const core = ["read", "write", "exec", "memory_search"];
+    const core = ["read", "write", "exec", "memory"];
     expect(compact({}, core)).not.toContain("behind `use_tool`");
+  });
+
+  test("says an MCP server's tools are behind `use_tool` too, listed by server and found by words", () => {
+    const base = ctx({ compact: true });
+    const server = ["search", "fetch"].map((tool) => ({ name: `docs__${tool}`, description: "", parameters: {}, origin: { server: "docs", tool, core: false } }));
+    const said = renderHarness({ ...base, tools: [...base.tools, ...server] } as PromptContext);
+    expect(said).toContain("- The rest of your tools are behind `use_tool`, which lists each by what it does and each MCP server by how many tools it holds: call it with the tool's name alone to read what it takes (words for what you want done find a server's tool), then again with its arguments.");
+    // A server's tools that are the only ones behind it say nothing the entry does not: no entry, no line.
+    const core = ["read", "write", "exec", "memory"];
+    const alone = ctx({ compact: true }, core);
+    expect(renderHarness({ ...alone, tools: [...alone.tools, server[0]!] } as PromptContext)).not.toContain("behind `use_tool`");
   });
 
   test("keeps the rules a reply is held to: never a result it did not get, a check before saying done, the working language, the stop at a choice", () => {

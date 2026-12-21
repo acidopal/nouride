@@ -1,5 +1,5 @@
 /**
- * `person_record` — the tool that exists because the prose did not work.
+ * `person` recording a name — the tool that exists because the prose did not work.
  *
  * The identity line had told agents to record a name for months. On 2026-09-02 somebody introduced
  * themselves to `ren` on Telegram and the audit log shows one call for the whole turn: `memory_write`
@@ -16,17 +16,27 @@ import { join } from "node:path";
 import { loadAgent } from "@nouride/persona";
 import type { GlobalConfig, Person } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { createPersonRecordTool } from "@/modules/tools/builtins/people.ts";
+import { createPersonTool } from "@/modules/tools/builtins/people.ts";
+import type { FactDeps } from "@/modules/tools/builtins/person-fact.ts";
 import { findPerson } from "@/modules/people/match.ts";
 
 let dir: string;
 let configPath: string;
 let people: Person[];
 
+/** What memory was asked to keep, and how many people there were when it was asked. */
+let kept: { change: unknown; peopleThen: number }[];
+
 function tool(memory = false) {
-  return createPersonRecordTool({
-    deps: { config: { people, memory: DEFAULT_CONFIG.memory } as unknown as GlobalConfig, configPath },
-    memory,
+  const facts: FactDeps = {
+    noteAboutSpeaker: async (_speaker, change) => {
+      kept.push({ change, peopleThen: people.length });
+      return { status: "written", reach: { said: "direct", directOnly: false, follows: true } };
+    },
+  };
+  return createPersonTool({
+    deps: { config: { people, memory: DEFAULT_CONFIG.memory } as unknown as GlobalConfig, configPath, audit: { record: () => {} } as never },
+    ...(memory ? { facts } : {}),
   });
 }
 
@@ -45,6 +55,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "nouride-person-"));
   configPath = join(dir, "config.toml");
   people = [];
+  kept = [];
 });
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -75,12 +86,26 @@ describe("recording somebody who has just introduced themselves", () => {
     });
   });
 
-  test("keeps the note, flattened to one line", async () => {
-    await tool().execute({ name: "Gading", note: "Runs the homelab.\nPrefers Indonesian." }, ctx());
-    expect(people[0]?.notes).toBe("Runs the homelab. Prefers Indonesian.");
+  test("keeps a note sent with the name, as one line of their notes", async () => {
+    const result = await tool().execute({ name: "Gading", note: "Runs the homelab.\nPrefers Indonesian." }, ctx());
+    expect(result.isError).toBe(false);
+    expect(people[0]).toMatchObject({ name: "Gading", notes: "- Runs the homelab. Prefers Indonesian." });
+    // One answer for the two: who was recorded, and the line kept.
+    expect(result.content).toContain("Recorded Gading as telegram:5550001111");
+    expect(result.content).toContain("Added to Gading's notes: Runs the homelab. Prefers Indonesian.");
+    expect(result.page).toBe("/people");
   });
 
-  test("a note never replaces the notes somebody already has", async () => {
+  test("keeps a fact sent with the name, once they are somebody to keep it about", async () => {
+    const result = await tool(true).execute({ name: "Gading", fact: "Works at Nouverse." }, ctx());
+    expect(result.isError).toBe(false);
+    // Recorded first: memory keeps a fact about a person, and a moment before there was none.
+    expect(kept).toEqual([{ change: { op: "add", section: "Notes", text: "Works at Nouverse." }, peopleThen: 1 }]);
+    expect(result.content).toContain("Recorded Gading");
+    expect(result.content).toContain("Kept in their profile.");
+  });
+
+  test("a note is one more line, and never replaces the notes somebody already has", async () => {
     // It did: `note` was saved as `notes`, which means "set it", so an agent recording a name with a
     // one-line note erased a page the operator had written — what USER.md was, for that person.
     const page = "Call him Ding one-on-one.\n\n## Work\n- Founder.";
@@ -90,19 +115,44 @@ describe("recording somebody who has just introduced themselves", () => {
     const result = await tool(true).execute({ name: "Gading", note: "Runs the homelab." }, ctx());
 
     expect(result.isError).toBe(false);
-    expect(people[0]?.notes).toBe(page);
-    expect(readFileSync(configPath, "utf8")).not.toContain("Runs the homelab");
-    // Told, and told where the fact goes instead — a silent no-op would be retried, or written to MEMORY.md.
-    expect(result.content).toContain("person_notes");
-    expect(result.content).toContain("about=person");
+    expect(people[0]?.notes).toBe("Call him Ding one-on-one.\n\n- Runs the homelab.\n\n## Work\n- Founder.");
+    expect(readFileSync(configPath, "utf8")).toContain("Runs the homelab");
   });
 
-  test("where memory has no profiles, the refusal does not point at them", async () => {
+  test("where memory has no profiles, a fact is not offered, and one sent is refused whole", async () => {
+    const schema = tool(false).definition.parameters as { properties: Record<string, unknown> };
+    expect(Object.keys(schema.properties)).not.toContain("fact");
+    expect(tool(false).definition.description).not.toContain("`fact`");
+    const result = await tool(false).execute({ name: "Gading", fact: "Runs the homelab." }, ctx());
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("`note`");
+    // Not half done: the name is not written while the line beside it is turned away.
+    expect(people).toHaveLength(0);
+  });
+
+  test("a name beside a line, for somebody known by another name, renames nobody and keeps nothing", async () => {
+    // "Note that Rina's birthday is 12 May", said by somebody who is not Rina: `name` read as whose line it is would rename the speaker
+    // and keep another person's birthday as theirs.
     people.push({ key: "gading", ids: ["telegram:5550001111"], name: "Gading", notes: "Founder." });
     writeFileSync(configPath, `[[people]]\nkey = "gading"\nname = "Gading"\nids = ["telegram:5550001111"]\nnotes = "Founder."\n`);
-    const result = await tool(false).execute({ name: "Gading", note: "Runs the homelab." }, ctx());
-    expect(people[0]?.notes).toBe("Founder.");
-    expect(result.content).not.toContain("about=person");
+    for (const line of [{ note: "Birthday is 12 May." }, { fact: "Is moving to Bandung in May." }]) {
+      const result = await tool(true).execute({ name: "Rina", ...line }, ctx());
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain("they are Gading");
+      expect(result.content).toContain("send `name` alone");
+    }
+    expect(people).toEqual([{ key: "gading", ids: ["telegram:5550001111"], name: "Gading", notes: "Founder." }]);
+    expect(kept).toEqual([]);
+    // Their own name beside a line is no obstacle, in whatever case it was typed.
+    expect((await tool(true).execute({ name: "gading", note: "Birthday is 12 May." }, ctx())).isError).toBe(false);
+  });
+
+  test("a note and a fact are two calls: sent together nothing is written", async () => {
+    const result = await tool(true).execute({ name: "Gading", note: "Birthday is 12 May.", fact: "Works at Nouverse." }, ctx());
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("two calls");
+    expect(people).toHaveLength(0);
+    expect(kept).toEqual([]);
   });
 
   test("recorded from one of their accounts: the same person, every account kept", async () => {
@@ -206,7 +256,9 @@ describe("what it refuses", () => {
     // The refusal above is the net. This is the reason it should rarely fire: a parameter in the
     // schema is an invitation, and this one invited the failure it now refuses.
     const schema = tool().definition.parameters as { properties: Record<string, unknown> };
-    expect(Object.keys(schema.properties).sort()).toEqual(["name", "note"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["change", "current", "name", "note", "section"]);
+    const withFacts = tool(true).definition.parameters as { properties: Record<string, unknown> };
+    expect(Object.keys(withFacts.properties).sort()).toEqual(["change", "current", "fact", "name", "note", "only_direct", "section"]);
   });
 });
 
@@ -237,11 +289,11 @@ describe("a first install", () => {
         knownGateways: [],
       });
 
-      // Asserted as a pair rather than on its own. The failure this prevents is not "person_record is
+      // Asserted as a pair rather than on its own. The failure this prevents is not "the tool is
       // missing", it is "an agent can write memory and has nowhere else to put a name", and only the
       // pair says that.
       expect(agent.config.tools.enabled).toContain("memory_write");
-      expect(agent.config.tools.enabled).toContain("person_record");
+      expect(agent.config.tools.enabled).toContain("person");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -7,7 +7,7 @@
  * A model is told these on every request, in a system prompt it does not keep. A CLI keeps its own context, so it is
  * told them where they changed since its session was last told: a session's first turn, a new person speaking, a fact
  * learned. The conversations of the last days, filed or waiting, are left out: they change with every conversation the
- * household has, the CLI keeps its own of this chat, and `memory_search` reaches the rest.
+ * household has, the CLI keeps its own of this chat, and `memory` reaches the rest.
  *
  * And how to write where its words go (0.8.10): the platform's line a model's prompt has — Telegram's "usually read on a
  * phone, so do not use tables". A CLI wrote tables there, and the gateway flattened them into lines it did not choose.

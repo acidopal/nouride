@@ -18,22 +18,15 @@ export interface PersonaFiles {
 
 export interface Skill {
   name: string;
-  /** From the SKILL.md frontmatter — this is what the model matches against. */
+  /** From the SKILL.md frontmatter: what an agent's list of skills shows, and what the model matches against. */
   description: string;
-  /**
-   * One line of when to open it, from `when:` in the frontmatter. Where a skill has one, an agent's list of skills
-   * shows it in place of the description, which the agent reads with the file: a description says what the skill
-   * does as well, and nineteen of those were about 8,600 characters on every request. Absent, the list shows the
-   * description. Not kept by a rewrite of the skill (an improvement), whose new description it may no longer fit.
-   */
-  when?: string;
   /** Full SKILL.md body, loaded on demand rather than at boot. */
   path: string;
   /**
    * The agent that wrote it, from the frontmatter. **Absent means a person did.**
    *
    * This is the ownership signal, and it is derived rather than declared because it already exists:
-   * everything the daemon's own pipeline writes stamps `author:` — `skill_create` with the calling
+   * everything the daemon's own pipeline writes stamps `author:` — `skill_write` with the calling
    * agent, an approved draft with the drafting one. A skill somebody added by hand has no such line
    * and never gains one.
    *
@@ -53,7 +46,7 @@ export interface Skill {
    */
   agents?: string[];
   /**
-   * Nouride tools the procedure calls — `exec`, `send_file`, `web_search`.
+   * Nouride tools the procedure calls — `exec`, `send`, `web_search`.
    *
    * The second axis of "can this host actually run it", and the one that was missing. `requires`
    * names programs on the machine; this names capabilities of the *agent*, which are a different
@@ -304,6 +297,13 @@ export interface McpServerConfig {
    */
   perAgent?: boolean;
   /**
+   * In the library (`core = true`): every tool of this server is sent to a model whole. Left out, an MCP server's tools
+   * are behind `use_tool` and found by words (`tools/fold.ts`).
+   */
+  core?: boolean;
+  /** In the library (`core_tools`): only these tools of the server, by its own names, are sent whole. */
+  coreTools?: string[];
+  /**
    * Which of the server's tools this agent gets, by the server's own names (0.7.21) — the `tools` list of the agent's
    * switch (`agents/<id>/mcp.toml`). Absent: every tool. A tool left out is not
    * sent to the model, and a call to it is refused. A server's whole tool list goes into every request the agent makes
@@ -466,8 +466,9 @@ export interface ExternalAgentConfig {
 export interface AgentConfig {
   /**
    * `[external]` — a coding CLI answers this agent's turns, not a model through Nouride's profiles (0.8.1). The one fact
-   * every place that runs a turn reads; nothing names a CLI. `llm` stays: it is the model of the work Nouride does for
-   * the agent around its CLI — a mission's reviewer, the memory pass.
+   * every place that runs a turn reads; nothing names a CLI. `llm` stays: it is the model that answers a turn its CLI
+   * cannot, and of the helpers it starts (a mission's reviewer among them). Nouride's side calls around it (the memory
+   * pass, a steering reply) read the install's models, not this one (`forSideCalls`).
    */
   external?: ExternalAgentConfig;
   /** Its cat in Nouride Office, part by part (0.8.1): what `[look]` picks; the rest comes from its id. */
@@ -507,7 +508,7 @@ export interface AgentConfig {
    *   explicit `true` is the operator saying "I looked at this one" — a list of names can express
    *   neither.
    *
-   * Not in `config.toml`: a toggle a human flips in a dashboard, an agent flips with `skill_toggle`,
+   * Not in `config.toml`: a toggle a human flips in a dashboard, an agent flips with `nouride skills on|off`,
    * and git diffs after a week does not belong in the same file as the model endpoint. Its own file
    * also means a write here can never corrupt the config that decides whether the agent boots.
    */

@@ -382,8 +382,8 @@ describe("the document skills say how to use the scripts", () => {
   });
 
   test("the sheets skill is picked for a workbook change, and carries its rules in short", () => {
-    const listed = /^when: (.*)$/m.exec(sheets)?.[1] ?? "";
-    expect(listed).toContain("before changing an Excel workbook (.xlsx, .xlsm) someone already has");
+    const listed = /^description: (.*)$/m.exec(sheets)?.[1] ?? "";
+    expect(listed).toContain("changing an .xlsx or .xlsm workbook someone has");
     expect(sheets).toContain("`references/workbook-edit.md` beside this file has its whole procedure. Read it before the first change.");
     expect(sheets).toContain("**A copy is written, never the original**");
     expect(sheets).toContain("Do not reach for openpyxl directly\n  to get round it");

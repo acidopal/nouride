@@ -1,9 +1,9 @@
 /**
- * Credential files: what `read` and `grep` show of them, and what `send_file` will not send.
+ * Credential files: what `read` and `grep` show of them, and what `send` will not send.
  *
  * The file tools reach every project an agent works in, and projects carry `.env` files; HOME carries
  * `.npmrc`, `.netrc`, cloud CLI logins and ssh keys. A value read into the conversation is in the
- * transcript, the provider's request log and every later turn — and `send_file` put a file's raw bytes
+ * transcript, the provider's request log and every later turn — and `send` put a file's raw bytes
  * on a chat platform, where nothing masks anything.
  *
  * So a credential file is read with its secret values hidden and everything else intact: which keys are
@@ -33,7 +33,7 @@ import { egressValues } from "@/commons/egress.ts";
 
 export type CredentialKind = "own" | "env" | "credential";
 
-/** This daemon's own: refused outright by `read` and `send_file`. */
+/** This daemon's own: refused outright by `read` and `send`. */
 const OWN = [/(^|\/)\.nouride\/data\/secrets\.json$/, /(^|\/)\.control-token$/, /(^|\/)\.?credentials\/./];
 
 const CONFIG_FORMAT = /\.(json|ya?ml|toml|ini|conf|cfg)$/i;
@@ -105,7 +105,7 @@ export function ownSecretRefusal(raw: string): string {
   );
 }
 
-/** Why `send_file` will not send one: bytes on a chat platform cannot be masked. */
+/** Why `send` will not send one: bytes on a chat platform cannot be masked. */
 export function credentialSendRefusal(raw: string): string {
   return (
     `\`${raw}\` holds credentials, and a file sent to a chat goes as it is: nothing can mask it there. ` +
@@ -358,7 +358,7 @@ function hideValues(path: string, text: string, seen?: (value: string) => void, 
 }
 
 /**
- * Every value the daemon holds, for `send_file`: the store's, its own (the control token, the credentials folder's
+ * Every value the daemon holds, for `send`: the store's, its own (the control token, the credentials folder's
  * files) and what was sent in chat. With the store's alone, a key copied from the credentials folder into a text file
  * was sent as it was.
  */

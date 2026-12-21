@@ -10,7 +10,7 @@
  * Whether a message's text is sent at all: when there is something to say, or nothing else to send.
  *
  * `chunk("")` answers `["(empty response)"]` so a reply that produced no text still says something. A message carrying
- * a file is not that reply — `send_file` sends `text: ""` because the caption rides on the attachment — and before
+ * a file is not that reply — `send` sends `text: ""` because the caption rides on the attachment — and before
  * this every file arrived behind a line of that placeholder. One rule for every adapter, so none drifts from the rest.
  */
 export function sendsText(msg: { text: string; attachments?: readonly unknown[] }): boolean {

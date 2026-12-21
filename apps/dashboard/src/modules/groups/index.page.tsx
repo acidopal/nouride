@@ -4,7 +4,7 @@
  *
  * A room is one chat on one platform where one conversation lives: a WhatsApp or Telegram group, a Discord channel, a
  * Discord thread (a room of its own), a dashboard room. Flat — no servers. Its name is what its platform calls it until
- * somebody renames it here; that name is what an agent's `send_message` takes, and what the agent is told the room is
+ * somebody renames it here; that name is what an agent's `send` takes, and what the agent is told the room is
  * called. Clearing a rename gives the platform's name back.
  */
 

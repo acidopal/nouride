@@ -30,11 +30,11 @@ export const LINKS_AT_START: Readonly<Record<string, readonly string[]>> = {
   setup: ["config", "gateways", "llm", "tools"],
   "skills-hub": ["reflection", "tools"],
   tools: [
-    "attachments", "config", "cron", "gateways", "jobs", "llm", "mcp-registry", "memory", "missions", "notes", "people",
-    "pipeline", "reflection", "router", "setup", "skills-hub", "toolchain", "update", "web",
+    "attachments", "config", "cron", "gateways", "jobs", "llm", "memory", "missions", "notes", "people",
+    "pipeline", "reflection", "router", "setup", "skills-hub", "toolchain", "web",
   ],
   turns: ["events", "llm", "pipeline", "tools"],
-  update: ["cron", "jobs", "tools"],
+  update: ["cron", "jobs"],
   users: ["web"],
   web: [
     "access", "attachments", "chat-events", "config", "cron", "events", "external-agents", "gateways", "jobs", "llm",

@@ -268,7 +268,7 @@ export class AuditLog {
   }
 
   /**
-   * The knowledge documents opened in a chat between two times, oldest first: each `memory_read` of a `document` that
+   * The knowledge documents opened in a chat between two times, oldest first: each `memory` call that opened one and
    * answered, as `<collection>/<path>` (0.8.23). What a conversation opened is kept on it when it is filed, and the
    * memory graph draws it. Walks `idx_audit_ts` over the window, a day's calls at most.
    */
@@ -288,12 +288,17 @@ export class AuditLog {
   }
 }
 
-/** A `memory_read` that opened a document and answered, as `<collection>/<path>`; null for any other call. */
+/**
+ * A `memory` call that opened a document and answered, as `<collection>/<path>`; null for any other call. A row
+ * written while the read was a tool of its own (`memory_read`, the id in `document`) is read too: the chat it is in
+ * may not be filed yet.
+ */
 function openedDocument(details: string | null): string | null {
-  if (!details || !details.includes('"memory_read"')) return null;
+  if (!details || !details.includes('"knowledge:')) return null;
   try {
-    const parsed = JSON.parse(details) as { tool?: unknown; args?: { document?: unknown }; error?: unknown };
-    const item = parsed.tool === "memory_read" && parsed.error === false ? parsed.args?.document : undefined;
+    const parsed = JSON.parse(details) as { tool?: unknown; args?: { id?: unknown; document?: unknown }; error?: unknown };
+    const opened = parsed.tool === "memory" ? parsed.args?.id : parsed.tool === "memory_read" ? parsed.args?.document : undefined;
+    const item = parsed.error === false ? opened : undefined;
     const match = typeof item === "string" ? /^knowledge:([^#]+)(?:#|$)/.exec(item) : null;
     return match ? match[1]! : null;
   } catch {

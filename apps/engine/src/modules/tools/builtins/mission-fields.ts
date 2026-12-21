@@ -53,10 +53,10 @@ export const BRIEF_IS = "brief (what the work is, why, what to read, what done m
 /** A chat's own fields (0.8.11): a draft's brief, its own limits, and `edit`'s id. */
 export const CHAT_FIELDS = {
   brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, which sends it again, not with your file tools.` },
-  [LIMIT_FIELDS.hours]: { type: "number", description: "start, edit: its own limit in hours of work, 0.25 to 168. Left out: the setting." },
-  [LIMIT_FIELDS.turns]: { type: "number", description: "start, edit: its own limit in turns, 1 to 1000. Left out: the setting." },
-  [LIMIT_FIELDS.tokens]: { type: "number", description: "start, edit: its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
-  attachments: { type: "array", items: { type: "string" }, description: "start, edit: refs of this chat's files (`attachment_read`) to give it, kept in its folder and named in its brief." },
-  after: { type: "string", description: "start, edit: id of a mission this starts after, queued until that one is done. \"\" in edit: none." },
-  id: { type: "string", description: "edit: your draft's id." },
+  [LIMIT_FIELDS.hours]: { type: "number", description: "A draft's own limit in hours of work, 0.25 to 168. Left out: the setting." },
+  [LIMIT_FIELDS.turns]: { type: "number", description: "Its own limit in turns, 1 to 1000. Left out: the setting." },
+  [LIMIT_FIELDS.tokens]: { type: "number", description: "Its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
+  attachments: { type: "array", items: { type: "string" }, description: "Refs of this chat's files (`attachment_read`) to give a draft, kept in its folder and named in its brief." },
+  after: { type: "string", description: "Id of a mission a draft starts after, queued until that one is done. \"\" in edit: none." },
+  id: { type: "string", description: "Every action but start and list: the mission's id (its short id works)." },
 } as const;

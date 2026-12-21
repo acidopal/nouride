@@ -174,7 +174,7 @@ model cannot see images, say so when you send it.
 
 Once what you saw is fixed and compiled again, **render and read those pages again**: an edit moves
 what is around it, and a line added to page 1 can push its last paragraph onto a page 2. The PDF you
-send is the one you looked at last. With `findings: none` too, send it with `send_file`, with a line on
+send is the one you looked at last. With `findings: none` too, send it with `send`, with a line on
 what it is and what you assumed (§2).
 
 ## 4. Tables: the part that goes wrong

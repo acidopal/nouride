@@ -31,7 +31,10 @@ export interface McpServer {
   connected: boolean;
   running: boolean;
   tools: number;
-  schemaBytes?: number; // what its tools add to every request the agent makes; absent before 0.7.9
+  schemaBytes?: number; // the size of its tools' definitions; absent before 0.7.9
+  /** How many of its tools are sent whole (`core`) and what those add to every request the agent makes. Absent: none, all are behind `use_tool`. */
+  wholeTools?: number;
+  wholeBytes?: number;
   /** It waits for a person to log in — Connect does (0.7.19). Absent before 0.7.19. */
   needsLogin?: boolean;
   /** Why its last start failed, while it is not connected and no login would fix it: what the server answered, or what is missing. */
@@ -48,7 +51,7 @@ export interface McpServer {
   perAgent?: boolean;
   /** On an agent's page (0.7.21): the server's tools this agent has, when it chose — absent, all of them. */
   chosenTools?: string[];
-  /** When it chose: every tool the server offers, and what the ones left out would add to each request. */
+  /** When it chose: every tool the server offers, and the size of the definitions left out. */
   toolsTotal?: number;
   withheldBytes?: number;
   /** Names its list gives that the server does not offer. */
@@ -67,6 +70,10 @@ export interface McpLibraryServer {
   headers?: Record<string, string>;
   authHeader?: string;
   perAgent?: boolean;
+  /** `core`: every tool of the server is sent to a model whole, not behind `use_tool`. */
+  core?: boolean;
+  /** `core_tools`: these tools of the server, by its own names, are sent whole. */
+  coreTools?: string[];
   /** The library's own credential is stored — never the secret. */
   hasCredential: boolean;
   envSecrets: { name: string; set: boolean }[];

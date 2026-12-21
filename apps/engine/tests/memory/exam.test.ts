@@ -1,5 +1,5 @@
 /**
- * Memory's exam: what `memory_search` finds in a vault made for it (`exam-vault.ts`), with no model asked.
+ * Memory's exam: what a `memory` search finds in a vault made for it (`exam-vault.ts`), with no model asked.
  *
  * Fifty questions, each with the words its answer holds, asked as the person and in the chat an install would be
  * asked in. Thirty-five have an answer to find: a conversation, a fact about a person, or a section of a document;
@@ -138,9 +138,9 @@ describe("memory's exam", () => {
       first: 23,
       five: 26,
       notFirst: [
-        // Behind one of seven conversations about a laptop bag, by a hundredth of the score: their line is shorter than
-        // the fact's, so the word weighs a tenth more in it, and that one is rated as high as any of them.
-        "gading: laptop (2)",
+        // Behind two of seven conversations about a laptop bag, by a hundredth of the score: their line is shorter than
+        // the fact's, so the word weighs a tenth more in it, and those are rated as high as any of them.
+        "gading: laptop (3)",
         "gading: notebook computer (not found)",
         // Behind the document's section on the car tax, which has both words too and does not age.
         "gading: car tax (2)",
@@ -164,8 +164,9 @@ describe("memory's exam", () => {
       first: 30,
       five: 34,
       notFirst: [
-        // Both behind a conversation about a laptop bag, as by words alone: by a hundredth of the score, and by less.
-        "gading: laptop (2)",
+        // Behind two conversations about a laptop bag for the first, one for the second, as by words alone: by a
+        // hundredth of the score, and by less.
+        "gading: laptop (3)",
         "gading: notebook computer (2)",
         "gading: car tax (2)",
         // Behind a conversation that has one of its words, and five about a film to watch, which the stand-in reads as

@@ -1,13 +1,13 @@
 /**
  * The harness for a window the whole one does not fit.
  *
- * The whole harness is about 30,000 characters, and with the tool schemas an agent that holds every tool starts a
- * request at about 17,000 tokens: on a 32,000-token window that left nothing for a conversation, so its turns were
- * cut to nothing and summarized at every step. This one is what an agent cannot work without, in about a fifth of
- * the characters: who is speaking and where that is said, what it must check before it answers, where its files are
- * and what is refused, how its tools are called and which ask a person first, where its other tools are, what its
- * memory is, and how it speaks. What the whole harness says besides is how to do the same work in fewer round trips,
- * and what to do in cases a small model seldom reaches.
+ * The whole harness is about 28,000 characters, and with the tool schemas an agent that holds every tool starts a
+ * request at about 15,000 tokens: on a 32,000-token window that leaves too little for a conversation, so its turns
+ * were cut to nothing and summarized at every step. This one is what an agent cannot work without, in about a
+ * quarter of the characters: who is speaking and where that is said, what it must check before it answers, where
+ * its files are and what is refused, how its tools are called and which ask a person first, where its other tools
+ * are, what its memory is, and how it speaks. What the whole harness says besides is how to do the same work in
+ * fewer round trips, and what to do in cases a small model seldom reaches.
  *
  * Nothing about a gate is written here: what asks a person comes from the lines the whole harness uses
  * (`approvalLines`), and so does the one refusal about Nouride itself, so the two cannot say different things.
@@ -17,7 +17,7 @@ import { variableOf } from "@/modules/tools/exec-secrets.ts";
 import { asCalled } from "@/modules/tools/fold.ts";
 import { approvalLines } from "./harness-tools.ts";
 import { NO_DECOMPILING } from "./harness-reach.ts";
-import { FOLDER_ASK, PAGE_OF_ANY_KIND, pageShown, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "./harness-limits.ts";
+import { FOLDER_ASK, WORKING_LANGUAGE } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 
 /** Where an agent's files are, and what is outside them. */
@@ -31,10 +31,9 @@ function files({ ctx, toolNames }: HarnessView): string[] {
     "",
     "FILES",
     `- You are working in ${dir}: a relative path resolves there${privateDir ? `, and the other agents here share it. ${privateDir} is yours alone, for drafts and scratch work` : ""}.`,
-    // A relative `artifacts/...` lands in the shared folder, which is no agent's: the page had no card and no page. In
-    // a chat app no card is drawn: its pictures and link go with it, the link the daemon's where the agent can make none.
-    // A document and a report are artifacts too, and a related ask continues the one there is (`harness-files.ts` says why).
-    ...(privateDir ? [`- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by the \`artifacts\` skill and its kind's where you have them. ${PAGE_OF_ANY_KIND} A related ask continues that artifact. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. ${pageShown(ctx.gateway, toolNames.includes("nouride"), toolNames.includes("send_file"))}`] : []),
+    // A relative `artifacts/...` lands in the shared folder, which is no agent's: the page had no card and no page. The
+    // rest is the `artifacts` skill's (`harness-files.ts` says what and why).
+    ...(privateDir ? [`- Anything for a person to look at or read (a mockup, a diagram, a chart, slides, a document, a report) is a page in ${privateDir}/artifacts/<name>/index.html from its first line. Read the \`artifacts\` skill before you make or change one, and its kind's where you have it.`] : []),
     ...(extra.length > 0 ? [`- You may also read and write under: ${extra.join(", ")}. Use an absolute path for those.`] : []),
     ...(workspace.readOnly?.length ? [`- You may read, and never write, under: ${workspace.readOnly.join(", ")}.`] : []),
     "- Anything outside those directories is refused, however the path is spelled. Look for a file here before you reach for another machine.",
@@ -49,7 +48,8 @@ function tools(view: HarnessView): string[] {
   const { ctx, toolNames } = view;
   if (toolNames.length === 0) return ["", "TOOLS", "- You have none. Say so rather than describing what you would run."];
   const has = (name: string) => toolNames.includes(name);
-  const behind = toolNames.filter((name) => asCalled(name, toolNames, true) !== name);
+  const behind = toolNames.filter((name) => asCalled(name, ctx.tools, true) !== name);
+  const servers = ctx.tools.some((tool) => tool.origin && behind.includes(tool.name));
   return [
     "",
     "TOOLS",
@@ -63,7 +63,7 @@ function tools(view: HarnessView): string[] {
       : []),
     ...approvalLines(view),
     ...(behind.length > 0
-      ? ["- The rest of your tools are behind `use_tool`, which lists each by what it does: call it with the tool's name alone to read what it takes, then again with its arguments. A tool listed there is yours to use."]
+      ? [`- The rest of your tools are behind \`use_tool\`, which lists each by what it does${servers ? " and each MCP server by how many tools it holds" : ""}: call it with the tool's name alone to read what it takes${servers ? " (words for what you want done find a server's tool)" : ""}, then again with its arguments. A tool listed there is yours to use.`]
       : []),
     `- At most ${ctx.harness.maxToolIterations} tool round-trips and ${Math.round(ctx.harness.maxTurnDurationMs / 1000)} seconds per reply. Past either you are asked to summarize, so do the important call first.`,
     "- A tool result too large for this context is capped: you get its first and last lines and a path to the whole of it. Open that path with `read` and an offset, or narrow it with `grep`; do not run the command again.",
@@ -71,16 +71,16 @@ function tools(view: HarnessView): string[] {
 }
 
 /** What an agent remembers, and where it writes it. */
-function memory({ toolNames }: HarnessView): string[] {
+function memory({ ctx, toolNames }: HarnessView): string[] {
   const has = (name: string) => toolNames.includes(name);
-  if (!has("memory_search") && !has("memory_write") && !has("memory_read")) return [];
+  if (!has("memory") && !has("memory_write")) return [];
   return [
     "",
     "MEMORY",
     "- Your MEMORY.md is shown above between the NOURIDE:MEMORY markers, and what you know of the people here is in RECALL when there is any. Conversations are filed for you each night.",
-    ...(has("memory_search") ? ["- `memory_search` reaches older conversations and facts: search, in English keywords, before saying you do not recall."] : []),
+    ...(has("memory") ? ["- `memory` reaches older conversations and facts: search, in English keywords, before saying you do not recall."] : []),
     ...(has("memory_write")
-      ? [`- \`${asCalled("memory_write", toolNames, true)}\` keeps what is durable: how you work in your own MEMORY.md, a fact about the person you are talking to with \`about: "person"\`. Once this turn has read outside content (a page, a forwarded message, a file somebody sent), a write to memory asks a person first.`]
+      ? [`- \`${asCalled("memory_write", ctx.tools, true)}\` keeps what is durable: how you work in your own MEMORY.md${has("person") ? ", a fact about the person you are talking to with `person`" : ""}. Once this turn has read outside content (a page, a forwarded message, a file somebody sent), a write to memory asks a person first.`]
       : []),
   ];
 }

@@ -102,6 +102,9 @@ export interface McpServerEdit {
   perAgent?: boolean;
   /** Written only when sent — the form shows none — so a block's own stays (`McpServerConfig.parallelSafe`). */
   parallelSafe?: boolean | string[];
+  /** Written only when sent, so a block's own stays (`McpServerConfig.core`, `coreTools`). */
+  core?: boolean;
+  coreTools?: string[];
 }
 
 
@@ -122,6 +125,8 @@ function ownedKeys(server: McpServerEdit): { set: [string, unknown][]; drop: str
   const extra: [string, unknown][] = [
     ["env", server.env && Object.keys(server.env).length ? server.env : undefined],
     ["parallel_safe", server.parallelSafe],
+    ["core", server.core],
+    ["core_tools", server.coreTools?.length ? server.coreTools : undefined],
   ];
   // Owned when sent: the whole set, so one taken off is gone from the file, and a set sent empty takes the table off.
   // Not sent (the dashboard's form shows no headers), the block's own stay.
@@ -129,7 +134,7 @@ function ownedKeys(server: McpServerEdit): { set: [string, unknown][]; drop: str
   const owned: [string, unknown][] = tables.filter(([, table]) => table !== undefined).map(([key, table]) => [key, Object.keys(table!).length ? table : undefined]);
   return {
     set: [...fields, ...extra, ...owned, ...perAgent].filter((field): field is [string, unknown] => field[1] !== undefined),
-    drop: [...fields, ...owned, ...perAgent].filter(([, value]) => value === undefined).map(([key]) => key),
+    drop: [...fields, ...owned, ...perAgent].filter(([, value]) => value === undefined).map(([key]) => key).concat(server.coreTools?.length === 0 ? ["core_tools"] : []),
   };
 }
 

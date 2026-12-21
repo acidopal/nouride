@@ -50,7 +50,7 @@ export function lentToolNamed(name: string | null | undefined): string | null {
 
 /**
  * The tool of Nouride's a call is to, from all it says: its name, a word of its title, or Codex's own form, a title
- * `nouride: memory_search` over an input `{ server: "nouride", tool: "memory_search", arguments }` (codex-acp 2.13.0
+ * `nouride: memory` over an input `{ server: "nouride", tool: "memory", arguments }` (codex-acp 2.13.0
  * in the dev sandbox). Null for any other.
  */
 export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "rawInput">): string | null {

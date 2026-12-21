@@ -21,7 +21,7 @@ you. Four ideas carry it:
                                                         └─► proposals ─► shared.md (after approval)
 
  every turn ◄── recall: profile · the week ahead · follow-ups · recent summaries
- on request ◄── memory_search · memory_read · memory_analyze
+ on request ◄── memory · memory_analyze
 ```
 
 ## The vault
@@ -51,8 +51,8 @@ Each kind of thing has one home, and an agent is told which:
 
 | What | Where | Written by |
 |---|---|---|
-| Who somebody is, and what does not change: what to call them, who they are to the household, a birthday, an allergy | Their **notes** in People | You, for anyone. Through an agent, a person changes only their own, a line at a time (`person_notes`) |
-| What is learned about them and changes: work, tastes, plans | Their profile, `people/<key>.md` | The nightly pass, and `memory_write` with `about=person` |
+| Who somebody is, and what does not change: what to call them, who they are to the household, a birthday, an allergy | Their **notes** in People | You, for anyone. Through an agent, a person changes only their own, a line at a time (`person` with `note`) |
+| What is learned about them and changes: work, tastes, plans | Their profile, `people/<key>.md` | The nightly pass, and `person` with `fact` |
 | What every agent should know | `shared.md` | The nightly pass, through Proposals |
 | How an agent works, and what it is in the middle of | Its own `MEMORY.md` | The agent, with `memory_write` |
 
@@ -65,7 +65,7 @@ is split at turn boundaries.
 
 Before it is cut, a chat's talk of the last day is read where it is (since 0.8.48): in a person's direct
 chat, the agent is told of the conversations they had in other chats since those were last cut, back to
-yesterday at the furthest, finds them with `memory_search`, and opens them with `memory_read`, under the
+yesterday at the furthest, finds them with `memory` and a `query`, and opens them with `memory` and an `id`, under the
 same rule a cut episode is read by; where recall is off, for the person or the install, they are not read.
 Asked in a direct chat what was decided in a group an hour ago, it no longer has to be asked there.
 
@@ -240,10 +240,10 @@ the agents still reach memory through the tools below.
 
 | Tool | What it does |
 |---|---|
-| `memory_search` | Search conversations and facts this chat may see. |
-| `memory_read` | Open one conversation: its transcript while kept, else its summary. With `related`, also the conversations next to it. |
+| `memory` | With `query`, search conversations and facts this chat may see. With `id`, open one conversation: its transcript while kept, else its summary. With `related`, also the conversations next to it. |
 | `memory_analyze` | Counts, not prose: dates something came up, per day/week/month, top tags or people, activity per agent, importance. No model call. |
-| `memory_write` | The agent's own `MEMORY.md`, or (`about=person`) add, correct or drop a fact about the person it is talking to. |
+| `memory_write` | The agent's own `MEMORY.md`. |
+| `person` | The person's own entry: their name, a line of their notes, or (`fact`) add, correct or drop a fact about the person it is talking to. |
 
 ### How search ranks
 
@@ -268,7 +268,7 @@ closest three, reordered by how alike the summaries are when semantic search is 
 **Following a thread.** One matter is often several conversations on different days: Monday "the NAS
 is full", Wednesday "now it is slow", Friday "I replaced the disk". A search finds one of them; `related`
 is how the rest come with it, without the agent guessing other words: the one-hop step does it inside
-every search, and `memory_read` with `related` does it on purpose: for "carry on from last time", for
+every search, and `memory` with `id` and `related` does it on purpose: for "carry on from last time", for
 a problem that is back ("how did we fix this before?"), and for a long conversation cut in two at
 midnight. It is the idea of Basic Memory's `build_context`, kept to edges the index already holds: no
 model, no graph database, and every neighbour through the same rule as any conversation.
@@ -396,7 +396,7 @@ household's vectors directly takes about 2 ms.
 
 Documents a person keeps for reference (an SOP, a manual, a policy) are not memory: they are kept whole in collections
 under `.nouride/knowledge/`, never summarized and never turned into facts. Their sections are in the same word index
-and the same vectors as memory, so `memory_search` ranks them with conversations and facts, filtered by the same rule:
+and the same vectors as memory, so `memory` ranks them with conversations and facts, filtered by the same rule:
 a collection is searched only where every person in the conversation may be answered from it. RECALL names the
 collections an agent may search there, not their documents. The [knowledge base](/en/docs/manual/knowledge/) page says
 how to keep them.

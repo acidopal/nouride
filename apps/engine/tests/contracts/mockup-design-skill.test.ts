@@ -122,8 +122,8 @@ describe("what the skill tells an agent", () => {
     // A phone's whole page was sent with its bottom tabs drawn across the middle of it, over the content.
     expect(flat).toContain("A bar fixed to the window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a person holding the device sees it.");
     // The pictures are the answer in a chat app: listed under "made only when they ask", a mockup reached Telegram with none.
-    expect(flat).toContain("**In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer, always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's");
-    expect(flat).toContain("- **Pictures on the dashboard**: `send_file` each");
+    expect(flat).toContain("**In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer, always and unasked: ONE `send` call with two pictures, the first screen at a desktop's width and at a phone's");
+    expect(flat).toContain("- **Pictures on the dashboard**: `send` each");
     // Run as a background job (walked in Telegram), the round's pictures went to a turn that only reported the job.
     expect(flat).toContain("It takes seconds: run it in the foreground and wait for it (with `exec`, `background: false`), never as a background job");
     expect(flat).toContain("The one picture it puts beside the page is `preview.png`, the first screen's first window at a desktop's width: the picture on the page's card in the dashboard's chat.");
@@ -146,8 +146,8 @@ describe("what the skill tells an agent", () => {
     expect(existsSync(join(ROOT, "content/skills/share-preview/SKILL.md"))).toBe(true);
     expect(flat).not.toContain("python3 -m http.server");
     expect(flat).not.toContain("anyone with the link");
-    expect(flat).toContain("The last round's `read` held `home-devices.png`: `send_file` it");
-    expect(flat).toContain("`send_file` the screen's `.html`, with one line that it opens in any browser");
+    expect(flat).toContain("The last round's `read` held `home-devices.png`: `send` it");
+    expect(flat).toContain("`send` the screen's `.html`, with one line that it opens in any browser");
   });
 
   test("an artifact: its own rules are the `artifacts` skill's, read first; what is said here is a mockup's own", () => {
@@ -184,13 +184,13 @@ describe("what the skill tells an agent", () => {
     // The frames come from the round's own command.
     expect(flat).toContain('the same command draws those too, so no round needs a second one: add `--frame --bg "<a colour of the mockup\'s own>"`');
     // A fix, and a change they asked for, is an edit: the page is not written a second time.
-    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `multi_edit`, at the lines the findings name, and never the whole file written a second time.");
+    expect(flat).toContain("**A fix is an edit**: every fix of a round in ONE `edit` (its `edits`), at the lines the findings name, and never the whole file written a second time.");
     // A finding says where, so nothing is read to find the place. Told only that text was cut, an agent on a small
     // model read the checker's code and its own page in six pieces: twelve requests, each carrying the whole turn.
     expect(flat).toContain("**A finding says where the fix is**: the element, what causes it, and the line of your file it stands on and the line of its CSS rule.");
     expect(flat).toContain("never the scripts, which say nothing a finding does not");
-    expect(flat).toContain("**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no `plan` and no notes of its own");
-    expect(flat).toContain("The change itself is an `edit` or a `multi_edit` of the file, as a fix is.");
+    expect(flat).toContain("**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no plan and no notes of its own");
+    expect(flat).toContain("The change itself is an `edit` of the file, as a fix is.");
     // And no folder is made in a step of its own.
     expect(skill).not.toContain("mkdir");
   });

@@ -39,7 +39,6 @@ const security = DEFAULT_CONFIG.security;
 const tools = createBuiltinTools({
   security,
   web: {} as never,
-  sessionStatus: (() => undefined) as never,
   memory: {} as never,
   heldSecrets: held,
   secretKeeping: {
@@ -120,7 +119,6 @@ describe("a command that names a handle", () => {
     const background = createBuiltinTools({
       security,
       web: {} as never,
-      sessionStatus: (() => undefined) as never,
       memory: {} as never,
       heldSecrets: held,
       startJob: (job) => ((started = job), { id: "job_1", logPath: "/dev/null" }),

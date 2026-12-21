@@ -87,7 +87,7 @@ describe("a document is a page first", () => {
     expect(page).toContain("**read the pages again**: the PDF you send is the one you looked at last.");
     const look = page.indexOf("Nothing is sent before it is looked at.");
     expect(look).toBeGreaterThan(-1);
-    expect(page.indexOf("Send it with `send_file`")).toBeGreaterThan(look);
+    expect(page.indexOf("Send it with `send`")).toBeGreaterThan(look);
   });
 
   test("a correction on the page is theirs, and the next PDF is printed from that page", () => {
@@ -179,15 +179,15 @@ test("findings: none is half of done: the pages are rendered and read before the
 test("the look comes after the findings and before the send", () => {
   const log = skill.indexOf("Fix each and run again until it says `findings: none`");
   const look = skill.indexOf("**Nothing is sent before it is looked at.**");
-  const send = skill.indexOf("send it with `send_file`");
+  const send = skill.indexOf("send it with `send`");
   expect(log).toBeGreaterThan(-1);
   expect(look).toBeGreaterThan(log);
   expect(send).toBeGreaterThan(look);
 });
 
-test("needs send_file, the tool it sends the PDF with", () => {
+test("needs send, the tool it sends the PDF with", () => {
   // `needs_tools` is what tells an agent without the tool, and the Skills page, that this one would fail partway.
-  expect(parseFrontmatter(source).fields.needs_tools?.split(/,\s*/)).toContain("send_file");
+  expect(parseFrontmatter(source).fields.needs_tools?.split(/,\s*/)).toContain("send");
 });
 
 test("a fix is looked at again: the PDF sent is the one looked at last", () => {

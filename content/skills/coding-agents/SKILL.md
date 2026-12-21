@@ -1,7 +1,6 @@
 ---
 name: coding-agents
-description: "Hand coding work to a coding agent CLI (OpenCode, Claude Code, Codex, Gemini CLI, pi, oh-my-pi or another) and drive it from the shell: install it, sign it in, give it a task in a repository, follow up in the same session, check what it changed and report. Use when asked to use one of these, or for coding work bigger than a few edits: a feature, a refactor, a failing test suite, a review."
-when: "Hand coding work to a coding agent CLI (OpenCode, Claude Code, Codex, Gemini CLI, pi, oh-my-pi or another) and drive it from the shell. Use when asked to use one of these, or for coding work bigger than a few edits: a feature, a refactor, a failing test suite, a review."
+description: "Hand coding work to a coding agent CLI and drive it from the shell. Use when asked to use OpenCode, Claude Code, Codex, Gemini CLI, pi or oh-my-pi, or for work bigger than a few edits: a feature, a refactor, a failing test suite, a review."
 requires: git
 needs_tools: exec, read
 author: Nouride

@@ -80,7 +80,7 @@ export type TriggerKind =
   | "error_recovery"
   | "user_request"
   | "sustained_effort"
-  /** An agent said so while using the skill — `skill_improve`, not the after-the-turn pass. */
+  /** An agent said so while using the skill — `skill_write` with `why`, not the after-the-turn pass. */
   | "in_use"
   | "first_integration"
   /** Fetched from a skill hub — GitHub, skills.sh, ClawHub, a well-known index — by a person or an agent. */

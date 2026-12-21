@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 const QUESTION = "Mermaid adds 735 KB for one flowchart. Take it?";
-const PLAN = { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "the gallery", state: "done" }, { text: "the rest", state: "active" }] } }] };
+const PLAN = { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "the gallery", state: "done" }, { text: "the rest", state: "active" }] } }] };
 
 /** A daemon's missions over a real pipeline, wired as boot wires them: their turns, and words into a turn at work. */
 async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["turns"], before?: (request: number) => Promise<void>) {
@@ -35,7 +35,7 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
   let requests = 0;
   bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "mission"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["notes", "mission"]\n',
     gateways: [new FakeGateway(), new MissionGateway()],
     ...(before
       ? {

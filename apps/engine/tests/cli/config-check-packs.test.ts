@@ -101,6 +101,21 @@ describe("nouride config check, with a pack that will not load", () => {
   });
 });
 
+describe("nouride config check, with a pack that names tools by their old names", () => {
+  test("judges the pack as the start leaves it, says the start writes the new names, and writes nothing itself", async () => {
+    // Found on the release gate: the start writes the new names before the packs load (`boot/tool-renames.ts`), and
+    // this check read the file as it was, so six of seven agents on a live box were a ✗ and the install was refused.
+    const before = '[tools]\nenabled = ["read", "multi_edit", "plan", "mcp_search"]\n\n';
+    pack("e2e", before);
+    const run = await check();
+    expect(run.code).toBe(0);
+    expect(run.out).toContain("✓ this configuration would start");
+    expect(run.out).toContain("agents    2 enabled");
+    expect(run.out).toContain("the tool lists of e2e name tools by their old names: the next start writes the new ones");
+    expect(readFileSync(join(root, "agents", "e2e", "config.toml"), "utf8")).toBe(`${before}[llm]\nprovider = "nougate"\nmodel = "m"\n`);
+  });
+});
+
 describe("nouride config check, with a pack key nothing reads", () => {
   test("names the file, the table and the key, and the agent still loads (SIMPLIFY §3)", async () => {
     pack("e2e", '[agent]\nemojii = "x"\n\n[rsi]\nmode = "ask"\n\n');

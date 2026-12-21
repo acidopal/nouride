@@ -34,7 +34,7 @@ describe("rows as session updates", () => {
   });
 
   test("a tool's name is the protocol's coarser kind", () => {
-    const kinds = ["read", "grep", "write", "web_fetch", "web_search", "send_message"].map((name, index) => {
+    const kinds = ["read", "grep", "write", "web_fetch", "web_search", "send"].map((name, index) => {
       const [update] = new TurnUpdates().read(row("tool", { step: 1, text: name, callId: `c${index}`, name })).updates;
       return (update as { kind: string }).kind;
     });

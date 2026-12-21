@@ -1,9 +1,8 @@
 ---
 name: voice-over
-description: "Read before making a voice from a text: a voice-over or narration for a video, an article or a script read aloud, a spoken reply as an audio file. It picks the way by what is there: the person's own voice service with their key (through the api-calls skill), free online voices with no key, or a small voice that runs on this machine where the machine can carry it, and says which voice was used. Use when asked for a voice-over, a narration, text to speech, or to read something aloud."
-when: "Read before making a voice from a text (a voice-over or narration for a video, a text read aloud, a spoken reply as an audio file), with the person's voice service, free online voices or a small voice on this machine. Use when asked for a voice-over, a narration, text to speech, or to read something aloud."
+description: "Read before making a voice from a text. Use when asked for a voice-over, a narration for a video, text to speech, or to read aloud or answer in audio: with the person's voice service, free online voices or a small voice on this machine."
 requires: python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -111,5 +110,5 @@ file "$TMPDIR/voice.mp3" && ffprobe -v error -show_entries format=duration -of c
 ```
 
 `file` says it is audio, and `ffprobe` (where `ffmpeg` is installed) how many seconds it runs. Send it with
-`send_file`, and say which voice read it and by which way. A voice-over for a video goes on to the `motion-graphics`
+`send`, and say which voice read it and by which way. A voice-over for a video goes on to the `motion-graphics`
 skill as one of the video's assets, with its length in seconds: the scenes have that long to fill.

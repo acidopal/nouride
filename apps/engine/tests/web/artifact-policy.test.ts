@@ -23,13 +23,20 @@ const directive = (policy: string, name: string) => policy.split("; ").find((one
 describe("the policy, by how a page is served", () => {
   test("in every way the page is nobody, sends no form, keeps its base, and only this address frames it", () => {
     for (const policy of [pagePolicy("preview", FOLDER), pagePolicy("guest", FOLDER), pagePolicy("edit", FOLDER, "ab".repeat(24)), pagePolicy("preview")]) {
-      expect(directive(policy, "sandbox")).toBe("allow-scripts");
-      expect(policy).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals|allow-downloads/);
+      expect(["allow-scripts", "allow-scripts allow-downloads"]).toContain(directive(policy, "sandbox")!);
+      expect(policy).not.toMatch(/allow-same-origin|allow-top-navigation|allow-popups|allow-forms|allow-modals/);
       expect(directive(policy, "default-src")).toBe("'none'");
       expect(directive(policy, "form-action")).toBe("'none'");
       expect(directive(policy, "base-uri")).toBe("'none'");
       expect(directive(policy, "frame-ancestors")).toBe("'self'");
     }
+  });
+
+  test("a page of a folder may save a file, in Preview and to a guest; under Edit, and with no folder, nothing is saved", () => {
+    expect(directive(pagePolicy("preview", FOLDER), "sandbox")).toBe("allow-scripts allow-downloads");
+    expect(directive(pagePolicy("guest", FOLDER), "sandbox")).toBe("allow-scripts allow-downloads");
+    expect(directive(pagePolicy("edit", FOLDER, "ab".repeat(24)), "sandbox")).toBe("allow-scripts");
+    expect(directive(pagePolicy("preview"), "sandbox")).toBe("allow-scripts");
   });
 
   test("Preview and a guest: the page's own folder is the one source of scripts, styles, pictures, fonts, sound and fetches", () => {
@@ -281,6 +288,25 @@ describe("a folder is opened by a ticket in its address", () => {
     // A browser says what a request is for only to an address it trusts: one that says nothing is served, as before.
     expect((await web().request(`${FOLDER_PATH}/${ticket}/index.html`)).status).toBe(200);
     expect((await web().request(`${FOLDER_PATH}/${ticket}/data/orders.json`, { headers: { "sec-fetch-dest": "document" } })).headers.get("content-security-policy")).toBe(FILE_POLICY);
+  });
+
+  test("a file the page sent its own frame to is sent to be saved, wherever it lies in the folder; the dashboard's frame and a page's loads are not", async () => {
+    const ticket = openFolder(opened());
+    const ask = (rest: string, headers: Record<string, string>) => web().request(`${FOLDER_PATH}/${ticket}/${rest}`, { headers });
+    for (const rest of ["data/orders.json", "lib/site.css", "logo.png"]) {
+      const saved = await ask(rest, { "sec-fetch-dest": "iframe", "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" });
+      expect(saved.status, rest).toBe(200);
+      expect(saved.headers.get("content-disposition"), rest).toBe(`attachment; filename*=UTF-8''${rest.split("/").at(-1)}`);
+      expect(saved.headers.get("content-security-policy"), rest).toBe(FILE_POLICY);
+    }
+    const notSaved: Record<string, string>[] = [{ "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" }, { "sec-fetch-dest": "image", "sec-fetch-site": "cross-site" }, { "sec-fetch-dest": "empty", "sec-fetch-site": "cross-site" }, {}];
+    for (const headers of notSaved) {
+      expect((await ask("logo.png", headers)).headers.get("content-disposition"), JSON.stringify(headers)).toBeNull();
+    }
+    // A page is still a page: the page's link to another of its pages draws it.
+    const next = await ask("second.html", { "sec-fetch-dest": "iframe", "sec-fetch-site": "cross-site" });
+    expect(next.status).toBe(200);
+    expect(next.headers.get("content-disposition")).toBeNull();
   });
 
   test("nothing under a ticket's address answers with a redirect, which would widen the page's policy to the whole host", async () => {

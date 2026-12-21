@@ -17,8 +17,7 @@ const guide = readFileSync(join(SKILL_DIR, "references/adding-an-agent.md"), "ut
 describe("adding an agent from a chat", () => {
   test("the nouride skill is chosen for it, and points to its guide", () => {
     const description = skill.match(/^description: (.*)$/m)![1]!;
-    expect(description).toContain("a new agent");
-    expect(description).toContain("to add or create an agent");
+    expect(description).toContain("add or create an agent (a new agent, internal or a coding CLI)");
     expect(skill).toContain("`references/adding-an-agent.md`");
   });
 

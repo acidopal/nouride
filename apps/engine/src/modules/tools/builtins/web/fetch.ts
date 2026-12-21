@@ -71,14 +71,19 @@ export function createWebFetchTool(options: WebToolOptions = {}): Tool {
     parallelSafe: true,
     definition: {
       name: "web_fetch",
+      // The `html` clause is named by the task, writing a scraper or a parser, because the failure leaves no error to learn
+      // from: the Markdown reads like the complete page, the class and id attributes are gone and nothing says so, so the
+      // selectors written next are guesses that cannot be told from facts. It was a line of the harness, on every request.
+      // The frontmatter answers the ordinary `<head>` questions (who wrote it, when, the canonical URL); what is left is the
+      // long tail the clause names.
       description:
         "Fetch a URL and return its content. By default HTML comes back as Markdown (navigation, " +
         "scripts and footers removed; headings, lists, links, code blocks and tables kept) under a " +
         "YAML frontmatter block of the page's `<head>` metadata: title, description, author, dates, " +
         "canonical, og:image, keywords, the pictures the article shows, and the site's declared " +
         "feeds and sitemap. Set " +
-        '`format: "html"` when you need the markup itself rather ' +
-        "than the prose: the class and id attributes a scraper selects on, or a `<meta>`, `<link>` " +
+        '`format: "html"` before you write a scraper or a parser for a page: the Markdown has dropped the class ' +
+        "and id attributes a selector needs and still reads like the complete page. Also for a `<meta>`, `<link>` " +
         'or `ld+json` the frontmatter does not carry. `format: "text"` is that prose alone, without ' +
         "frontmatter or Markdown syntax. A response that is not HTML (JSON, plain text, CSV) is " +
         "returned as it arrived whatever the format. Only http and https are allowed.",

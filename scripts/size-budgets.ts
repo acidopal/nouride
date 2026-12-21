@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 739,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's), sign-ins, models kept or asked for once, lent tools, versions, installs, use, masked words, commands left running",
+    lines: 750,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +7: those a restart stopped, let go with their chat), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 522,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt and when it runs, what a session is told first, steering, usage, calls, masking, its own web reads told on",
+    lines: 557,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+25: what a restart cut off, by its stop or the CLI's own, told), steering, usage",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -64,7 +64,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model and effort, report, brief sent, its tool off",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 469,
+    lines: 418,
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
@@ -72,8 +72,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
   "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 456,
-    why: "the file tools (`read`, `write`, `edit`, `multi_edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
+    lines: 410,
+    why: "the file tools (`read`, `write`, `edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 535,

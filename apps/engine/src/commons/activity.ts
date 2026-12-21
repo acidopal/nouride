@@ -71,7 +71,7 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
     // A plan, as where it stands: "step 3 of 8: check documents 31–52" is what a person waiting on the work wants to
     // know, and the JSON of eight steps said nothing (0.7.26).
     // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
-    if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "plan")) return stepsSaid(args.steps);
+    if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "notes")) return stepsSaid(args.steps);
     // `notes`: what was done to which task.
     if (typeof args.action === "string" && typeof args.title === "string") return `${args.action} "${args.title}"`;
     if (typeof args.path === "string") return args.path;
@@ -84,7 +84,9 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
   };
 
   const detail = summary();
-  return detail ? `${name} ${elide(detail, DETAIL_MAX)}` : name;
+  // A plan is written with `notes`, and its line reads as what it is: "plan step 3 of 8: check documents 31–52".
+  const said = name === "notes" && Array.isArray(args.steps) ? "plan" : name;
+  return detail ? `${said} ${elide(detail, DETAIL_MAX)}` : said;
 }
 
 /** Where a plan stands, from the steps a call sent: the active one, else how many are done. */

@@ -9,7 +9,7 @@
  * ```
  *
  * **Its own file, not a `[skills]` table in `config.toml`.** Three things write here — an operator in
- * the Skills Workshop, an agent calling `skill_toggle`, and a hand edit — while `config.toml` decides
+ * the Skills Workshop, an agent running `nouride skills on|off`, and a hand edit — while `config.toml` decides
  * whether the pack loads at all. Keeping them apart means a botched toggle write costs a skill, not a
  * booting agent, and `git log agents/nouva/skills.toml` answers "when did it stop knowing that?".
  *
@@ -90,7 +90,7 @@ export function renderSkillStates(states: Record<string, boolean>): string {
     "# Skills this agent has an opinion about. Everything in agents/skills/ is ON by default;",
     "# a skill listed here as false is switched off for this agent only.",
     "#",
-    "# Edited by the Skills Workshop in the dashboard and by the agent's own `skill_toggle` tool.",
+    "# Edited by the Skills Workshop in the dashboard and by `nouride skills on|off`.",
     "[skills]",
     ...entries.map(([name, on]) => `${tomlKey(name)} = ${on ? "true" : "false"}`),
     "",
@@ -101,7 +101,7 @@ export function renderSkillStates(states: Record<string, boolean>): string {
 /**
  * A skill name as a TOML key.
  *
- * Bare where the name allows it — `[a-z0-9-_]`, which every name `skill_create` accepts already is —
+ * Bare where the name allows it — `[a-z0-9-_]`, which every name `skill_write` accepts already is —
  * and quoted otherwise, because a name that arrived from a hand-written directory can hold a dot and
  * a bare `a.b` is a *nested table* in TOML rather than a key with a dot in it.
  */

@@ -492,7 +492,7 @@ In `config.toml` the daemon does not start; in a pack, that agent does not load 
 | Telegram `mode = "webhook"` | no `mode`: Telegram polls | `config.toml` |
 | `bridge_transport = "stdio"`, `bridge_command` | neither: the bridge runs in the daemon | `config.toml` |
 | `exec_secrets = ["NAME"]` | `[security.exec_secrets] NAME = ["the command that needs it"]`, or `["*"]` | a pack |
-| `memory_recent`, `task_plan` in `enabled`, `approval_required` or `blocked` | `memory_search`, `plan` | a pack |
+| A tool by its old name in `enabled`, `approval_required` or `blocked` (`memory_recent` and `task_plan`, and since 0.8.70 `multi_edit`, `memory_search`, `memory_read`, `person_record`, `person_notes`, `send_file`, `send_message`, `plan`, `session_status`, `skill_create`, `skill_improve`) | the tool that does its work: `memory`, `notes`, `edit`, `person`, `send`, `work`, `skill_write`. `update`, `mcp_search` and `skill_toggle` became commands of the `nouride` tool: take them out. The daemon writes each agent's lists over at its first start after the upgrade, so this is met only in a list edited by hand later | a pack |
 | `[[mcp_servers]]` | the install's library, `agents/mcp.toml` (`nouride mcp add`) | a pack |
 | `[llm] fallback_model = "x"` (0.8.0 rewrote it; refused since 0.8.1) | `fallbacks = [{ provider = "<the pack's provider>", model = "x" }]` | a pack |
 | `--isolated` | `--session isolated` | the CLI |

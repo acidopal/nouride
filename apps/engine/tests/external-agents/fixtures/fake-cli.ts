@@ -7,6 +7,9 @@
  * - `auth` — refuses to open a session, as a CLI that is not signed in does; so does any mode on a profile
  *   (`FAKE_HOME`) holding a `signed-out` file, as a real CLI's sign-in lives in its profile;
  * - `slow` — a prompt that says it started, then runs until it is cancelled (`cancel:<session>` on stderr);
+ * - `command` — a prompt that runs a command until it is cancelled, then closes the command's call as Claude Code
+ *   records one its prompt was cancelled in, in a person's words, and ends the prompt as cancelled; sent SIGTERM, it
+ *   closes the call with its command's exit, ends the prompt as cancelled and exits, as one stopped with its daemon does;
  * - `deaf` — a prompt that says it started, then runs whatever is said to it: a cancel too;
  * - `badplan` — a turn that first sends a plan without its entries, which no reader can take;
  * - `overloaded` — says on stderr, as a session opens, that an MCP server was "not found", then refuses every prompt;
@@ -267,6 +270,15 @@ const server = new AcpServer({
         process.stderr.write(`held-answered:${ended}\n`);
         return "end_turn";
       }
+      if (mode === "command") {
+        channel.update({ sessionUpdate: "tool_call", toolCallId: "c1", title: "ffmpeg -i talk.mp4 cut.mp4", kind: "execute", name: "Bash", status: "in_progress" });
+        // Told to stop itself, as a stop sent to every process of a service reaches it: it kills its command, closes
+        // the call with the command's exit, ends the prompt as cancelled, and the process after it — as Claude Code does.
+        const told = await new Promise<"cancel" | "term">((resolve) => (waiting.set(sessionId, () => resolve("cancel")), process.once("SIGTERM", () => resolve("term"))));
+        if (told === "term") setTimeout(() => process.exit(0), 50);
+        channel.update({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "failed", content: [{ type: "content", content: { type: "text", text: told === "term" ? "Exit code 137" : "The user doesn't want to proceed with this tool use." } }] });
+        return "cancelled";
+      }
       if (mode === "slow" || mode === "deaf") {
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "On it." } });
         return await new Promise((resolve) => waiting.set(sessionId, () => mode === "slow" && resolve("cancelled")));
@@ -380,7 +392,7 @@ function goesOnByItself(sessionId: string, prompt: ContentBlock[], channel: Sess
 
 /** Codex's form (codex-acp 2.13.0, seen in the dev sandbox): the call said in full, then asked for by its id alone. */
 async function askedById(channel: SessionChannel): Promise<"end_turn"> {
-  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory_search", status: "in_progress", rawInput: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } } });
+  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory", status: "in_progress", rawInput: { server: "nouride", tool: "memory", arguments: { query: "pineapple" } } });
   const answer = await channel.requestPermission({ toolCallId: "m1", kind: "execute", status: "pending" } as never, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Cancel", kind: "reject_once" },

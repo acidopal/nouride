@@ -746,7 +746,7 @@ export class DiscordGateway extends BaseGateway {
   /**
    * A channel by its id — or, for an id that is a person's, their DM, opened here (0.8.0). A person's account on Discord
    * is their user id (`discord:214` in People), and a one-to-one with them is a channel of another id: the morning line
-   * and `send_message` address one by the account, and Discord answered Unknown Channel. On the live box the owner's
+   * and `send` address one by the account, and Discord answered Unknown Channel. On the live box the owner's
    * morning line fell through to Telegram.
    */
   private async resolveChannel(chatId: string): Promise<TextBasedChannel & { send: Function; sendTyping: Function }> {

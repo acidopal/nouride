@@ -98,6 +98,23 @@ describe("updating a server", () => {
   });
 });
 
+describe("which tools are sent whole", () => {
+  const core = (source: string) => (parseToml<{ servers: { core?: boolean; core_tools?: string[] }[] }>(source).servers[0]);
+
+  test("`core` and `core_tools` are written when sent, and a save that sends neither leaves a block's own", () => {
+    const written = upsertMcpServer(PACK, { ...SERVER, coreTools: ["read_file", "list_directory"] });
+    expect(core(written)?.core_tools).toEqual(["read_file", "list_directory"]);
+    expect(core(upsertMcpServer(written, SERVER))?.core_tools).toEqual(["read_file", "list_directory"]);
+    expect(core(upsertMcpServer(PACK, { ...SERVER, core: true }))?.core).toBe(true);
+  });
+
+  test("an empty list takes `core_tools` off, and a block written by hand keeps its comment", () => {
+    const by_hand = `# filesystem\n[[servers]]\nname = "nouva-mcp"\ntransport = "stdio"\ncommand = "python3"\ncore = true\n`;
+    expect(upsertMcpServer(by_hand, { ...SERVER, command: "python3" })).toContain("core = true");
+    expect(core(upsertMcpServer(upsertMcpServer(PACK, { ...SERVER, coreTools: ["a"] }), { ...SERVER, coreTools: [] }))?.core_tools).toBeUndefined();
+  });
+});
+
 describe("removing a server", () => {
   test("takes the block and nothing else", () => {
     const with2 = upsertMcpServer(

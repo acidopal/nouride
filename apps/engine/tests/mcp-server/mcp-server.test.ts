@@ -12,8 +12,7 @@ import type { LoadedAgent, Tool } from "@nouride/shared";
 import { DEFAULT_SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
 import { createSurface } from "@/modules/mcp-server/surface.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
-import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
-import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
@@ -54,8 +53,7 @@ beforeEach(async () => {
   // Audited as the daemon's are: `buildTools` wraps every built-in before the surface is handed them.
   audit = new AuditLog(h.db, () => 1);
   tools = new Map<string, Tool>([
-    ["memory_search", audited("memory_search", createMemorySearchTool(h.memory), audit)],
-    ["memory_read", audited("memory_read", createMemoryReadTool(h.memory), audit)],
+    ["memory", audited("memory", createMemoryTool(h.memory), audit)],
     ["memory_analyze", audited("memory_analyze", createMemoryAnalyzeTool(h.memory), audit)],
   ]);
   const agents = new Map([["nouva", agent("nouva")], ["nix", agent("nix")]]);
@@ -87,30 +85,30 @@ function client(token: string): McpClient {
 
 describe("what a call through it leaves behind", () => {
   test("a tool_exec row like any other, with no turn — and nothing on a turn's event stream", async () => {
-    const hit = await rpc(make("gading"), "tools/call", { name: "memory_search", arguments: { query: "bali" } });
+    const hit = await rpc(make("gading"), "tools/call", { name: "memory", arguments: { query: "bali" } });
     expect(hit.error).toBeUndefined();
     audit.flush();
     const rows = h.db.prepare<{ action: string; turn_id: string | null; details: string }>("SELECT action, turn_id, details FROM audit_log WHERE action = 'tool_exec'").all();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ turn_id: null });
-    expect(JSON.parse(rows[0]!.details)).toMatchObject({ tool: "memory_search", args: { query: "bali" } });
+    expect(JSON.parse(rows[0]!.details)).toMatchObject({ tool: "memory", args: { query: "bali" } });
     expect(h.db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM events").get()?.n).toBe(0);
   });
 
   test("a parameter it is not offered is not taken by name either — the chat's own archive stays the chat's", async () => {
     let given: Record<string, unknown> = {};
-    tools.set("memory_search", { ...tools.get("memory_search")!, execute: async (args) => ((given = args), { content: "ok", isError: false }) });
-    await rpc(make("gading"), "tools/call", { name: "memory_search", arguments: { query: "bali", earlier: "1790658397401-1790662000000", path: "/etc/passwd" } });
+    tools.set("memory", { ...tools.get("memory")!, execute: async (args) => ((given = args), { content: "ok", isError: false }) });
+    await rpc(make("gading"), "tools/call", { name: "memory", arguments: { query: "bali", earlier: "1790658397401-1790662000000", path: "/etc/passwd" } });
     expect(Object.keys(given).sort()).toEqual(["agents", "query"]);
   });
 
   test("a tool that throws answers as an error the client can read, sanitized — no longer a JSON-RPC internal error", async () => {
-    tools.set("memory_read", audited("memory_read", { ...tools.get("memory_read")!, execute: async () => { throw new Error("SQLITE_CORRUPT at /srv/nouride/.nouride/data/nouride.db"); } }, audit));
-    const answer = await rpc(make("gading"), "tools/call", { name: "memory_read", arguments: { path: "people/gading.md" } });
+    tools.set("memory", audited("memory", { ...tools.get("memory")!, execute: async () => { throw new Error("SQLITE_CORRUPT at /srv/nouride/.nouride/data/nouride.db"); } }, audit));
+    const answer = await rpc(make("gading"), "tools/call", { name: "memory", arguments: { path: "people/gading.md" } });
     expect(answer.error).toBeUndefined();
     expect(answer.result).toMatchObject({ isError: true });
     const text = JSON.stringify(answer.result);
-    expect(text).toContain('Tool \\"memory_read\\" failed:');
+    expect(text).toContain('Tool \\"memory\\" failed:');
     expect(text).not.toContain("nouride.db");
   });
 });
@@ -142,11 +140,11 @@ describe("Gading's token, through Nouride's own MCP client", () => {
     const mcp = client(make("gading"));
     try {
       expect(await mcp.connect()).toMatchObject({ name: "nouride" });
-      expect((await mcp.listTools()).map((tool) => tool.name).sort()).toEqual(["memory_analyze", "memory_read", "memory_search", "persona_read"]);
-      const hit = await mcp.callTool("memory_search", { query: "bali" });
+      expect((await mcp.listTools()).map((tool) => tool.name).sort()).toEqual(["memory", "memory_analyze", "persona_read"]);
+      const hit = await mcp.callTool("memory", { query: "bali" });
       expect(hit.isError).toBe(false);
       expect(hit.text).toContain("Gading plans a trip to Bali in December.");
-      expect((await mcp.callTool("memory_read", { conversation: "2026-09-25-0900-nouva" })).text).toContain("Rencana ke Bali Desember");
+      expect((await mcp.callTool("memory", { id: "2026-09-25-0900-nouva" })).text).toContain("Rencana ke Bali Desember");
       expect((await mcp.callTool("persona_read", { file: "agents" })).text).toBe("Nero does infra.");
     } finally {
       await mcp.close();
@@ -164,15 +162,15 @@ describe("Gading's token, through Nouride's own MCP client", () => {
 
   test("only the agents the token names: a wider list is cut back, another agent's conversation refused", async () => {
     const token = make("gading");
-    const search = await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "bali", agents: ["nouva", "nix"] } });
+    const search = await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali", agents: ["nouva", "nix"] } });
     expect(JSON.stringify(search.result)).toContain("a trip to Bali");
     expect(JSON.stringify(search.result)).not.toContain("Nix hears about Bali");
-    expect((await rpc(token, "tools/call", { name: "memory_read", arguments: { conversation: "2026-09-25-1000-nix" } })).result).toMatchObject({ isError: true });
-    expect((await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "bali", agent: "nero" } })).result).toMatchObject({ isError: true });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { id: "2026-09-25-1000-nix" } })).result).toMatchObject({ isError: true });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali", agent: "nero" } })).result).toMatchObject({ isError: true });
   });
 
   test("a read's related list is bounded the same way: nix's conversation next to nouva's is not listed", async () => {
-    const related = (token: string) => rpc(token, "tools/call", { name: "memory_read", arguments: { conversation: "2026-09-25-0900-nouva", related: true } });
+    const related = (token: string) => rpc(token, "tools/call", { name: "memory", arguments: { id: "2026-09-25-0900-nouva", related: true } });
     const bounded = JSON.stringify((await related(make("gading"))).result);
     expect(bounded).toContain("Rencana ke Bali Desember");
     expect(bounded).not.toContain("Nix hears about Bali");
@@ -185,14 +183,14 @@ describe("Gading's token, through Nouride's own MCP client", () => {
 describe("somebody else's token", () => {
   test("sees none of Gading's conversations; the agent's persona files, as the agent's own prompt has them", async () => {
     const token = make("sam", DEFAULT_SCOPES, ["nix"]);
-    const search = await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "bali" } });
+    const search = await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali" } });
     expect(JSON.stringify(search.result)).not.toContain("Bali");
-    expect(JSON.stringify((await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "rendang" } })).result)).toContain("Sam minta resep rendang.");
+    expect(JSON.stringify((await rpc(token, "tools/call", { name: "memory", arguments: { query: "rendang" } })).result)).toContain("Sam minta resep rendang.");
     const resources = (await rpc(token, "resources/list")).result?.resources as { uri: string }[];
     // Every file: MEMORY.md is in the prompt of every chat nix has, Sam's included.
     expect(resources.map((r) => r.uri).sort()).toEqual(["persona://nix/AGENTS.md", "persona://nix/IDENTITY.md", "persona://nix/MEMORY.md", "persona://nix/SOUL.md"]);
     expect((await rpc(token, "resources/read", { uri: "persona://nix/AGENTS.md" })).error).toBeUndefined();
-    expect((await rpc(token, "tools/call", { name: "memory_read", arguments: {} })).result).toMatchObject({ isError: false });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { id: "MEMORY.md" } })).result).toMatchObject({ isError: false });
     // Still not another agent's: the token names nix alone.
     expect((await rpc(token, "resources/read", { uri: "persona://nouva/AGENTS.md" })).error?.message).toBe("no such resource");
   });
@@ -246,7 +244,7 @@ describe("scopes: what a token does not name is neither offered nor answered", (
 
   test("memory only: the memory tools, no persona anywhere", async () => {
     const token = make("gading", ["memory"]);
-    expect(await names(token)).toEqual(["memory_analyze", "memory_read", "memory_search"]);
+    expect(await names(token)).toEqual(["memory", "memory_analyze"]);
     expect((await rpc(token, "prompts/list")).result?.prompts).toEqual([]);
     expect((await rpc(token, "resources/list")).result?.resources).toEqual([]);
     expect((await rpc(token, "prompts/get", { name: "persona/nouva" })).error?.message).toBe("no such prompt");
@@ -258,16 +256,16 @@ describe("scopes: what a token does not name is neither offered nor answered", (
     const token = make("gading", ["personas"]);
     expect(await names(token)).toEqual(["persona_read"]);
     expect(JSON.stringify((await rpc(token, "prompts/get", { name: "persona/nouva" })).result)).toContain("I am nouva.");
-    const search = await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "bali" } });
+    const search = await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali" } });
     expect(search.result).toMatchObject({ isError: true });
     expect(JSON.stringify(search.result)).not.toContain("Bali");
-    expect((await rpc(token, "tools/call", { name: "memory_read", arguments: { conversation: "2026-09-25-0900-nouva" } })).result).toMatchObject({ isError: true });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { id: "2026-09-25-0900-nouva" } })).result).toMatchObject({ isError: true });
   });
 
   test("write only: saves conversations, reads nothing", async () => {
     const token = make("gading", ["memory:write"]);
     expect(await names(token)).toEqual(["memory_save_conversation"]);
-    expect((await rpc(token, "tools/call", { name: "memory_search", arguments: { query: "bali" } })).result).toMatchObject({ isError: true });
+    expect((await rpc(token, "tools/call", { name: "memory", arguments: { query: "bali" } })).result).toMatchObject({ isError: true });
   });
 
   test("the model is told what the token reaches", async () => {

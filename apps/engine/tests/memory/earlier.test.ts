@@ -1,12 +1,12 @@
 /**
- * `memory_read` with `earlier` — reading back what compaction archived.
+ * `memory` with `earlier` — reading back what compaction archived.
  *
  * An archived part is one index line in the agent's context; the exact exchanges are in the turn log.
  * These pin that the range it copies reads back exactly that stretch, of exactly this chat.
  */
 
 import { describe, expect, test } from "bun:test";
-import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryTool } from "@/modules/tools/builtins/memory-search.ts";
 import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 
 const LOG = [
@@ -24,8 +24,9 @@ const turns: EarlierTurns = {
 
 const ctx = { agentId: "nouva", gatewayId: "telegram:nouva", chatId: "1", sessionId: "s", signal: new AbortController().signal } as never;
 
-describe("memory_read earlier", () => {
-  const read = createMemoryReadTool(undefined, turns);
+describe("memory earlier", () => {
+  // No search or read reaches memory in these: the range is read from the turn log alone.
+  const read = createMemoryTool({} as never, turns);
 
   test("reads back the exact exchanges of the range, from this chat only", async () => {
     const result = await read.execute({ earlier: "1000-5000" }, ctx);
@@ -52,7 +53,7 @@ describe("memory_read earlier", () => {
       timezone: "UTC",
       between: () => [{ agentId: "nouva", prompt: `${"log line | ".repeat(500)}the port is now 6544${" | log line".repeat(500)}`, reply: "noted", startedAt: 1_000 }],
     };
-    const result = await createMemoryReadTool(undefined, long).execute({ earlier: "0-5000", query: "6544" }, ctx);
+    const result = await createMemoryTool({} as never, long).execute({ earlier: "0-5000", query: "6544" }, ctx);
     expect(result.content).toContain("the port is now 6544");
     expect(result.content.length).toBeLessThan(1_500);
   });
@@ -71,6 +72,6 @@ describe("memory_read earlier", () => {
 
   test("offered only when there is a turn log to read from", () => {
     expect(JSON.stringify(read.definition.parameters)).toContain("earlier");
-    expect(JSON.stringify(createMemoryReadTool().definition.parameters)).not.toContain("earlier");
+    expect(JSON.stringify(createMemoryTool({} as never).definition.parameters)).not.toContain("earlier");
   });
 });

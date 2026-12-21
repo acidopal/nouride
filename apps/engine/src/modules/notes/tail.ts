@@ -9,7 +9,7 @@ import type { KeptPlan, NotesKey, NotesPort, PlanStep } from "./store.ts";
 
 const MARK: Record<PlanStep["state"], string> = { pending: "[ ]", active: "[~]", done: "[x]", skipped: "[-]" };
 
-/** A plan's lines, the way `plan` renders it back. */
+/** A plan's lines, the way `notes` renders it back when its `steps` are written. */
 export function planLines(steps: readonly PlanStep[]): string[] {
   const done = steps.filter((step) => step.state === "done" || step.state === "skipped").length;
   return [

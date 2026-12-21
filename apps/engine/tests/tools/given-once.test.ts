@@ -31,7 +31,7 @@ const BINDINGS: ExecSecret[] = [
   { name: "tidy_key", commands: ["git"] },
 ];
 const childEnv = childEnvFor({ credentialsDir: join(dir, ".credentials"), execSecrets: () => BINDINGS, resolve: (name) => VALUES[name] });
-const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, childEnv });
+const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, memory: {} as never, childEnv });
 const exec = tools.get("exec")!;
 
 const at = (chatId = "c", agentId = "nouva", turnId = "turn_1") =>

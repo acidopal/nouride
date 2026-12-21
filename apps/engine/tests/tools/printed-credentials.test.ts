@@ -48,7 +48,7 @@ const held = new TransientSecrets();
 const sentInChat = held.hold("chat-Sent-Zq9xW2vB7", { scope, label: "a password or key", from: "u1" });
 
 const security = { ...DEFAULT_CONFIG.security, exec: { ...DEFAULT_CONFIG.security.exec, mode: "full" as const, ask: "off" as const } };
-const base = { security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never };
+const base = { security, web: {} as never, memory: {} as never };
 const tools = createBuiltinTools({ ...base, heldSecrets: held, ownSecrets: () => ({ store_token: STORE_VALUE }) });
 const exec = tools.get("exec")!;
 

@@ -229,7 +229,7 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
             <p>No skills yet. An agent writes one when it works out how to do something, or you can find one on the Skills Workshop's Explore tab.</p>
             <Details>
               <p>
-                They live in <code>agents/skills/</code>. An agent writes one with its <code>skill_create</code> tool, or you
+                They live in <code>agents/skills/</code>. An agent writes one with its <code>skill_write</code> tool, or you
                 can add a directory with a <code>SKILL.md</code> by hand.
               </p>
             </Details>

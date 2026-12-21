@@ -1,8 +1,7 @@
 /**
  * One line at the exact error where agents used to start improvising.
  *
- * The install steps in the prompt are read once and then the conversation moves on. What an agent
- * actually reacts to is the error in front of it, and each of these errors has one right answer that
+ * What an agent actually reacts to is the error in front of it, and each of these errors has one right answer that
  * the error itself does not give: `externally-managed-environment` does not say a venv is already on
  * PATH, `sudo: command not found` does not say there is a door for system packages, `Exec format error`
  * reads like a corrupt download. Without the line, the next call was `--break-system-packages`, a
@@ -15,6 +14,18 @@
  * passing command means the failure was swallowed, not that it did not happen. One hint at most, the
  * most specific first: a missing glibc also exits 127, and the useful sentence is about the C library,
  * not about installing something that is already there.
+ *
+ * A program that is not installed carries the install steps, and only then. They were a line of the harness that
+ * every request of every agent with a shell carried, read once at the start of a conversation and needed by the few
+ * turns that meet a missing program. Watched twice on the live box, on the same PDF: `pdftotext` was not installed,
+ * the first attempt returned `Executable not found in $PATH`, and both times the next move was a `python3 -c` parser
+ * written from memory. It worked, which is why it looked fine. What the operator never got was the sentence that
+ * would have fixed it for good: poppler is not installed, here is the line. A one-line install is reviewable and
+ * reusable and is the operator's decision about their own machine; the parser nobody reads is the part to avoid. The
+ * ladder is the one a skill marked UNAVAILABLE gives (`installLadder`), so the two cannot drift, and it has no "if
+ * they told you to install, install" escape hatch: it already says to install, and the approval gate is where a
+ * person says no. A background job's end has no call to take the steps from, so its hint says to install the program or to
+ * name it, without them.
  */
 
 import { agentCommandsHaveOwnUsers, dirname } from "@nouride/runtime";
@@ -29,7 +40,7 @@ const noInstallWall = () =>
   "Global installs need no root here: `npm i -g`, `bun add -g`, `pipx install`, `go install` and `cargo install` land in $NOURIDE_BIN, and `pip install` in " +
   (agentCommandsHaveOwnUsers() ? "your own Python env." : "the shared Python env.");
 
-const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: () => string }[] = [
+const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: (installSteps?: () => string) => string }[] = [
   {
     when: (tail) => tail.includes("externally-managed-environment"),
     say: () => {
@@ -89,16 +100,17 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: ()
     // The shell's own report of a missing program — `bash: line 1: rg: command not found` — or exit 127.
     when: (tail, exitCode) =>
       exitCode === 127 || /(^|\n)\S*\b(ba|da|z)?sh: ((line )?\d+: )?[^\s:]+: (command )?not found|Executable not found in \$PATH/.test(tail),
-    say: () =>
-      "Not installed. What is in $NOURIDE_BIN is listed under TOOLS; anything else, install it as the install steps there say rather than writing a replacement.",
+    say: (installSteps) =>
+      "Not installed, and not a reason to improvise a replacement: a parser or script written from memory is the part nobody can review. What is in $NOURIDE_BIN is listed under RUNTIME." +
+      (installSteps ? ` Install what is missing, in this order: ${installSteps()}` : " Install what is missing, or name the exact program and the package that provides it."),
   },
 ];
 
-/** The hint for a command's output, or null. */
-export function execHint(output: string, exitCode: number | null): string | null {
+/** The hint for a command's output, or null. `installSteps` says how to install a program that is missing: absent, a shorter line does. */
+export function execHint(output: string, exitCode: number | null, installSteps?: () => string): string | null {
   const tail = output.slice(-TAIL_CHARS);
   const rule = RULES.find((candidate) => candidate.when(tail, exitCode));
-  return rule ? `[hint] ${rule.say()}` : null;
+  return rule ? `[hint] ${rule.say(installSteps)}` : null;
 }
 
 /**

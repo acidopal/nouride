@@ -15,7 +15,7 @@
  *   wake-ups.ts          the daemon's own messages: a job's end, a CLI's own words, a late approval, a resumed turn
  *   turn-control.ts      the control API's, the hooks' and a mission's: stop, steer, status, end a conversation
  *   chat-directory.ts    the dashboard's: what a chat is, the rooms, the chats a job can reach, a line said in one
- *   tool-ports.ts        the tools': `send_file`, `send_message`, `attachment_read`, `delegate`, `ask_agent`
+ *   tool-ports.ts        the tools': `send`, `attachment_read`, `delegate`, `ask_agent`
  *   job-turns.ts         the scheduler's turns, and where their output goes
  *
  * And what they are built from:
@@ -240,7 +240,7 @@ export class Pipeline {
   /**
    * Install the tool registry.
    *
-   * A two-step construction, because `session_status` needs live session facts from the
+   * A two-step construction, because `work` (its `status`) needs live session facts from the
    * pipeline while the pipeline needs the tool map. Passing a closure into the tool factory
    * and the finished map back in here breaks the cycle without a lazy getter that could be
    * read before it is set.

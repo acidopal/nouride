@@ -319,7 +319,7 @@ does not load, and on the command line the command exits 2. `nouride config chec
 | Telegram `mode = "webhook"` | no `mode`: Telegram polls | `config.toml` |
 | `bridge_transport = "stdio"`, `bridge_command` | neither: the bridge runs in the daemon | `config.toml` |
 | `exec_secrets = ["NAME"]` | `[security.exec_secrets] NAME = ["the command that needs it"]` | a pack |
-| `memory_recent`, `task_plan` in a tool list | `memory_search`, `plan` | a pack |
+| A tool by its old name in a tool list (`memory_recent` and `task_plan`, and since 0.8.70 `multi_edit`, `memory_search`, `memory_read`, `person_record`, `person_notes`, `send_file`, `send_message`, `plan`, `session_status`, `skill_create`, `skill_improve`) | the tool that does its work: `memory`, `notes`, `edit`, `person`, `send`, `work`, `skill_write`. `update`, `mcp_search` and `skill_toggle` became commands of the `nouride` tool: take them out. The daemon writes each agent's lists over at its first start after the upgrade, so this is met only in a list edited by hand later | a pack |
 | `[[mcp_servers]]` | the library: `nouride mcp add` | a pack |
 | `[llm] fallback_model = "x"` | `fallbacks = [{ provider = "…", model = "x" }]` | a pack |
 | `--isolated` | `--session isolated` | the CLI |
@@ -396,7 +396,7 @@ afternoon.
 
 ## The agent can do it
 
-An agent holding the `update` tool can check unprompted and ask to install:
+An agent holding the `nouride` tool can check unprompted (`nouride update`) and ask to install (`nouride update --start`):
 
 - **`check` is not gated at all.** Reading a version number changes nothing, and an agent that has
   to interrupt you to answer "are we current?" is one nobody asks.

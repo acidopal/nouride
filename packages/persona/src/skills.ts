@@ -67,7 +67,7 @@ export function skillEnabled(states: Record<string, boolean>, skill: Pick<Skill,
 /**
  * Every skill in `skillsDir`, whether it is switched on or not.
  *
- * The listing the Skills Workshop and `skill_toggle` need: you cannot switch on a skill you cannot
+ * The listing the Skills Workshop and `nouride skills --all` need: you cannot switch on a skill you cannot
  * see, and the prompt deliberately shows only what is already on. Sorted by name so two callers
  * render the same order.
  */
@@ -102,7 +102,7 @@ export interface PoolSkill extends SkillState {
  * edit"), so the built-in is not listed at all; and a name in `[skills] off` is off for everybody — `offGlobally` —
  * however `enabled` (this agent's own answer) reads. It was decided in five places: the prompt applied both rules, the
  * Workshop and the reflection pass each de-duplicated their own way, and an agent's Skills tab and its own
- * `skill_toggle` listing applied neither — a globally-off skill showed as on, an overridden built-in twice.
+ * the agent's own listing applied neither — a globally-off skill showed as on, an overridden built-in twice.
  *
  * What reaches the prompt is `enabled && !offGlobally`.
  */
@@ -154,7 +154,6 @@ export async function readSkills(
     skills.push({
       name: fields.name ?? name,
       description: fields.description ?? "",
-      ...(fields.when?.trim() ? { when: fields.when.trim() } : {}),
       path,
       scope,
       ...(requires.length > 0 ? { requires } : {}),

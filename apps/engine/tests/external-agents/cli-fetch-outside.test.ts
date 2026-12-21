@@ -53,7 +53,7 @@ const COMMAND = `curl -s -H "Authorization: Bearer ${HANDLE}" https://api.exampl
 /** The question a person is put for a turn that read outside content by `what`: the guard's reason, on the policy's own for a new command. */
 const asksAfter = (what: string) => `first time this agent has run this command, and it uses ${HANDLE} (${taken!.label}), sent in this chat, after this turn read outside content (${what}), which could be what asked for it`;
 /** Nouride's own tools as the daemon builds them: `exec` with its gate, handed what the chat holds. */
-const builtins = createBuiltinTools({ security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, heldSecrets: held });
+const builtins = createBuiltinTools({ security, web: {} as never, memory: {} as never, heldSecrets: held });
 
 interface Asked {
   tool: string;
@@ -220,7 +220,7 @@ describe("which of a CLI's steps are a read of the web", () => {
   test("a tool of Nouride's the CLI was lent marks nothing here, though its CLI calls it a fetch: its own result says what it carried", async () => {
     // As each CLI names a lent tool: by its name, in its title alone, or by its server and tool in the call's input.
     expect(await askedAfter(call("fetch", { name: "mcp__nouride__web_fetch", title: "nouride: web_fetch" }))).toEqual([]);
-    expect(await askedAfter(call("fetch", { title: "nouride__memory_read" }))).toEqual([]);
+    expect(await askedAfter(call("fetch", { title: "nouride__memory" }))).toEqual([]);
     expect(await askedAfter(call("fetch", { title: "nouride: attachment_read", rawInput: { server: "nouride", tool: "attachment_read", arguments: {} } }))).toEqual([]);
   });
 

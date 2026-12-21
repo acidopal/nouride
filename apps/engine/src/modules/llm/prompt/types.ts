@@ -160,6 +160,11 @@ export interface HarnessFacts {
   /** `mission` starts one from this turn: a chat's, not a mission's own or a schedule's (`WHEN_TO_START`, 0.8.5). */
   startsMissions?: boolean;
   /**
+   * `notes` here keeps the conversation's work notes. A helper and another agent's ask hold it for the plan of their job
+   * alone, and a line sending them to notes they do not write would be one more thing to fail at.
+   */
+  keepsNotes?: boolean;
+  /**
    * How many helpers this agent may have working in the background at once — `[delegate] max_background`, resolved for
    * this turn (`AgentToolset.backgroundHelpers`). Absent or 0: `delegate` runs in the foreground only, and the harness
    * says nothing about the background.
@@ -374,7 +379,7 @@ export interface Section {
  * Dynamic context is regenerated every turn, memory is on disk and can be re-read with a
  * tool, and skills are discoverable. Identity, the user, and the other agents are not
  * recoverable from anywhere else, so they stay. Recall goes before the pack's memory: every
- * part of it is one `memory_read` or `memory_search` away.
+ * part of it is one `memory` call away.
  *
  * `skills:short` is a step, not a section: the skills list kept, each skill cut to its first sentence. 0.8.12 shipped
  * sixteen built-in skills whose descriptions are written to be picked by, and on a model whose window is not known —

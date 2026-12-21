@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { childSessionId, sessionIdFor, type ToolContext } from "@nouride/shared";
 import { NotesStore } from "@/modules/notes/store.ts";
-import { createPlanTool, planTool, settleNotes } from "@/modules/tools/builtins/plan.ts";
+import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
+import { settleNotes } from "@/modules/tools/builtins/plan.ts";
 import { tempDir } from "../helpers.ts";
 
 const WHO = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "c1" };
@@ -23,6 +24,9 @@ const WHO = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "c1" };
 function ctx(chatId = "c1", sessionId = sessionIdFor({ ...WHO, chatId })): ToolContext {
   return { ...WHO, chatId, sessionId, gateway: "web", senderId: "u" } as ToolContext;
 }
+
+/** `notes` with nowhere to keep one: a plan lasts its turn, which is where the refusals are tested. */
+const PLAN = createNotesTool();
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -33,12 +37,12 @@ function kept() {
   const dir = tempDir("plan-notes");
   dirs.push(dir);
   const notes = new NotesStore(join(dir, "notes"));
-  return { notes, tool: createPlanTool(notes) };
+  return { notes, tool: createNotesTool(notes) };
 }
 
-describe("plan", () => {
+describe("a plan, the `steps` of `notes`", () => {
   test("a step's `state` sent empty is a step not begun, as one with no state", async () => {
-    const result = await planTool.execute({ steps: [{ text: "drain the node", state: "" }, { text: "verify", state: "done" }] }, ctx());
+    const result = await PLAN.execute({ steps: [{ text: "drain the node", state: "" }, { text: "verify", state: "done" }] }, ctx());
     expect(result.isError).toBe(false);
     expect(result.content).toContain("1. [ ] drain the node");
     expect(result.content).toContain("1/2 done");
@@ -47,7 +51,7 @@ describe("plan", () => {
   test("accepts bare strings and renders the list back", async () => {
     // Rendered back on every call so the model is never asked to remember what it wrote — which is
     // the entire reason for keeping the plan outside the model.
-    const result = await planTool.execute(
+    const result = await PLAN.execute(
       { steps: ["drain the node", "roll the deployment", "verify"] },
       ctx(),
     );
@@ -58,7 +62,7 @@ describe("plan", () => {
   });
 
   test("tracks state and counts what is done", async () => {
-    const result = await planTool.execute(
+    const result = await PLAN.execute(
       {
         steps: [
           { text: "drain", state: "done" },
@@ -78,7 +82,7 @@ describe("plan", () => {
   test("refuses two active steps", async () => {
     // Not tidiness. Two active steps means the model has lost track of where it is, and that is the
     // failure this tool exists to surface rather than smooth over.
-    const result = await planTool.execute(
+    const result = await PLAN.execute(
       { steps: [{ text: "a", state: "active" }, { text: "b", state: "active" }] },
       ctx(),
     );
@@ -88,26 +92,26 @@ describe("plan", () => {
 
   test("refuses a plan longer than a plan", async () => {
     const many = Array.from({ length: 21 }, (_, i) => `step ${i}`);
-    const result = await planTool.execute({ steps: many }, ctx());
+    const result = await PLAN.execute({ steps: many }, ctx());
     expect(result.isError).toBe(true);
     expect(result.content).toContain("Group the small ones");
   });
 
   test("refuses malformed entries by name", async () => {
-    expect(await planTool.execute({ steps: "not an array" }, ctx())).toMatchObject({
+    expect(await PLAN.execute({ steps: "not an array" }, ctx())).toMatchObject({
       isError: true,
     });
-    expect(await planTool.execute({ steps: [{ text: "" }] }, ctx())).toMatchObject({
+    expect(await PLAN.execute({ steps: [{ text: "" }] }, ctx())).toMatchObject({
       isError: true,
     });
     expect(
-      await planTool.execute({ steps: [{ text: "a", state: "maybe" }] }, ctx()),
+      await PLAN.execute({ steps: [{ text: "a", state: "maybe" }] }, ctx()),
     ).toMatchObject({ isError: true });
   });
 
   test("an empty plan is allowed and says so", async () => {
     // Clearing the plan is a legitimate move: work turned out to be one step after all.
-    const result = await planTool.execute({ steps: [] }, ctx());
+    const result = await PLAN.execute({ steps: [] }, ctx());
     expect(result.isError).toBe(false);
     expect(result.content).toContain("empty");
   });
@@ -122,8 +126,8 @@ describe("plan", () => {
   });
 
   test("a skipped step says why, and is shown with it", async () => {
-    expect(await planTool.execute({ steps: [{ text: "documents 5 and 7", state: "skipped" }] }, ctx())).toMatchObject({ isError: true });
-    const result = await planTool.execute({ steps: [{ text: "documents 5 and 7", state: "skipped", reason: "no physical document yet" }] }, ctx());
+    expect(await PLAN.execute({ steps: [{ text: "documents 5 and 7", state: "skipped" }] }, ctx())).toMatchObject({ isError: true });
+    const result = await PLAN.execute({ steps: [{ text: "documents 5 and 7", state: "skipped", reason: "no physical document yet" }] }, ctx());
     expect(result.content).toContain("[-] documents 5 and 7 (skipped: no physical document yet)");
   });
 });

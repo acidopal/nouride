@@ -41,7 +41,7 @@ export function McpServerForm({
   draft?: CatalogDraft;
   /** Every agent, to pick which use a server being added. */
   agents?: readonly string[];
-  /** Those picked to begin with — the agent whose `mcp_search` link this is. */
+  /** Those picked to begin with — the agent a link to this server names. */
   enable?: readonly string[];
   onClose: () => void;
   onSaved: () => void;

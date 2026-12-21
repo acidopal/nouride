@@ -36,13 +36,12 @@ function runScript(file: string, args: string[], env: Record<string, string>) {
 describe("what the skill tells an agent", () => {
   test("its description names the asks it answers and the three ways, so it is opened before a key is asked for", () => {
     const fields = parseFrontmatter(source).fields;
-    for (const line of [fields.description ?? "", fields.when ?? ""]) {
-      expect(line).toContain("Read before making a voice from a text");
-      expect(line).toContain("Use when asked for a voice-over, a narration, text to speech, or to read something aloud.");
-      expect(line).toMatch(/the person's (?:own )?voice service/);
-      expect(line).toContain("free online voices");
-      expect(line).toMatch(/a small voice (?:that runs )?on this machine/);
-    }
+    const line = fields.description ?? "";
+    expect(line).toContain("Read before making a voice from a text");
+    expect(line).toContain("Use when asked for a voice-over, a narration for a video, text to speech");
+    expect(line).toMatch(/the person's (?:own )?voice service/);
+    expect(line).toContain("free online voices");
+    expect(line).toMatch(/a small voice (?:that runs )?on this machine/);
   });
 
   test("the way is picked in order: what is there, the person's service, the text that must stay, then the free voices", () => {

@@ -99,9 +99,12 @@ ${BOLD}Running the daemon${RESET}
   nouride stop                     Stop this install's daemon (no token needed)
 
 ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own files, so they answer when it is down)${RESET}
-  nouride doctor [--fix]           Diagnose a setup that is not working: config, disk, the database's
+  nouride doctor [--fix] [--heap [--snapshot]]
+                                   Diagnose a setup that is not working: config, disk, the database's
                                    own check, file modes, then whatever the daemon reports if it is up.
-                                   --fix narrows a secret's file mode the daemon would have set anyway
+                                   --fix narrows a secret's file mode the daemon would have set anyway.
+                                   --heap (admin, daemon up) shows what its memory holds by kind of object;
+                                   with --snapshot also writes a private file of the whole heap
   nouride db backup                Snapshot the database now, verified before it is kept
   nouride db list                  Snapshots, newest first
   nouride db verify [file]         Integrity-check a snapshot, or the live database
@@ -325,7 +328,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    Switch it on or off for one agent, or give that agent its own credential
                                    (--library-credential goes back to the library's). The agent is reloaded at once.
   nouride mcp tools <name> --agent <id> [--only <tool,…> | --all]
-                                   The server's tools for one agent, each with what it adds to every request;
+                                   The server's tools for one agent, each with its size and whether it is sent whole;
                                    --only gives the agent just those (the rest are not sent, nor callable),
                                    --all gives it every one again
   nouride mcp header add <server> <name>=<value|secret:<secret>> [--agent <id>]

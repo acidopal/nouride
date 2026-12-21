@@ -409,7 +409,7 @@ A room is one chat on one platform: a WhatsApp or Telegram group, a Discord chan
 
 A room is called what its platform calls it: a WhatsApp group's subject, a Telegram group's title, a
 Discord channel as `#name` and a thread by its own name. The agent is told that name, and it is what
-`send_message` takes: "send this to Keluarga Besar". **Groups**, beside People in the dashboard, lists
+`send` takes: "send this to Keluarga Besar". **Groups**, beside People in the dashboard, lists
 every room the agents talk in, with its agents and who talks there; an admin can rename one there, and
 clearing the name gives the platform's back. Two rooms with the same name are not guessed between:
 the agent is shown both and picks by address.
@@ -574,16 +574,16 @@ and the agent is told its size and that it was too large, so it can ask you for 
 this, one such picture could end every later turn of its conversation, because the provider refused
 the whole request. `[media] max_image_side` sets the number, for a model that reads more.
 
-Agents send files back with `send_file`. It will not send a credential file, or any file holding the
+Agents send files back with `send`. It will not send a credential file, or any file holding the
 value of one of the agent's secrets, because a file on a chat platform cannot be masked.
 
-A file for another chat goes with `send_message` (0.8.69): "send this PDF to Keluarga Besar". It arrives
+A file for another chat goes with `send` and a `to` (0.8.69): "send this PDF to Keluarga Besar". It arrives
 there under the agent's words as its caption, several files as one set, and you are asked first, as for
-any message to another chat; the question names the files. The file is checked as `send_file` checks
+any message to another chat; the question names the files. The file is checked as `send` checks
 one, before you are asked. The chat it went to keeps a copy with its own files, so the agent there, asked
 about "the file you sent", knows which one and can open it. Sent into a chat of the dashboard, the
 message is drawn there as the agent's, under a note that it was sent from another chat, with its file to
-open. `send_file` itself reaches only the chat it is asked in, which is why it asks nobody.
+open. `send` with no `to` reaches only the chat it is asked in, which is why it asks nobody.
 
 A Markdown file sent by itself to a chat app comes with one more line, **Open it as a page**, and a link
 (0.8.39). A chat app shows such a file as its source; the link opens it in the dashboard's Workspace,

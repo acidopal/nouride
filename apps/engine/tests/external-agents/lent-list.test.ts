@@ -12,15 +12,15 @@ import { fakeAgent } from "../helpers.ts";
 
 describe("what a coding CLI is lent", () => {
   test("its own missions, work, memory and its effort", () => {
-    for (const name of ["mission", "work", "memory_search", "ask_agent", "agent_configure"]) expect(lends(name)).toBe(true);
+    for (const name of ["mission", "work", "memory", "ask_agent", "agent_configure"]) expect(lends(name)).toBe(true);
   });
 
   test("Nouride's own files, shell and web too, beside the ones it has itself", () => {
     for (const name of ["read", "write", "exec", "web_fetch"]) expect(lends(name)).toBe(true);
   });
 
-  test("not what stays a Nouride agent's: its own update, and its model's session", () => {
-    for (const name of ["update", "session_status"]) expect(lends(name)).toBe(false);
+  test("not a name no tool has: the daemon's own update is a command of the lent `nouride` tool", () => {
+    expect([lends("update"), lends("nouride")]).toEqual([false, true]);
   });
 });
 

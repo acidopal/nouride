@@ -35,7 +35,8 @@ import { composeContent } from "./messages.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
 import type { TurnContext } from "./turn-context.ts";
-import { providerOf } from "@/modules/llm/providers.ts";
+import { forSideCalls, providerOf } from "@/modules/llm/providers.ts";
+import { watched } from "@/modules/llm/side-trouble.ts";
 
 const log = createLogger("pipeline.side-question");
 
@@ -150,7 +151,8 @@ export class SideQuestions {
   }
 
   /** The reply to `/btw <question>` from this envelope's sender, for this agent: the marked answer, or why there is none. */
-  async ask(agent: LoadedAgent, envelope: MessageEnvelope, question: string): Promise<string> {
+  async ask(asked: LoadedAgent, envelope: MessageEnvelope, question: string): Promise<string> {
+    const agent = forSideCalls(asked, this.ctx.deps.config.llm.defaults);
     // Before anything is answered or refused: a file sent with `/btw` is not the conversation's, whatever comes of it.
     this.sent.unlist(envelope);
     if (!question.trim()) return SIDE_SAYS.usage;
@@ -181,7 +183,7 @@ export class SideQuestions {
         // no `deadlineAt`: the reserve kept for a last word is the daemon's turn's (a minute of an hour), and with a
         // minute's deadline it left no room for a round, so every answer was a wrap-up after the first.
         agent: { ...agent, config: { ...agent.config, llm: { ...agent.config.llm, maxToolIterations: SIDE_ROUNDS, effort: SIDE_EFFORT } } },
-        provider: providerOf(this.ctx.deps.providers, agent),
+        provider: watched(providerOf(this.ctx.deps.providers, agent), "side question", agent),
         ...fallbacksFor(agent, this.ctx.deps.providers),
         toolset: noTools(resolveToolset(agent, this.ctx.tools, this.ctx.deps.config.security, this.ctx.toolsetDeps())),
         // The conversation is in the question, as words (`aside-context.ts`): an agent on a coding CLI has its session

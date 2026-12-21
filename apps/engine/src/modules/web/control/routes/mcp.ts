@@ -14,6 +14,7 @@ import type { McpServerConfig } from "@nouride/shared";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { McpField, McpPacks, SecretInput } from "@/modules/config/settings/mcp.ts";
 import type { McpServerEdit } from "@/modules/config/edit-blocks.ts";
+import type { McpServerStatus } from "@/modules/tools/mcp.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { NOT_CHANGED, NOT_SAVED, NO_SETTINGS, notSaved } from "../plain.ts";
@@ -66,6 +67,8 @@ function serverOf(body: Body): McpServerEdit {
     ...(table(body.headerSecrets) ? { headerSecrets: table(body.headerSecrets)! } : {}),
     ...(typeof body.authHeader === "string" && body.authHeader ? { authHeader: body.authHeader } : {}),
     ...(typeof body.perAgent === "boolean" ? { perAgent: body.perAgent } : {}),
+    ...(typeof body.core === "boolean" ? { core: body.core } : {}),
+    ...(Array.isArray(body.coreTools) ? { coreTools: body.coreTools.map(String) } : {}),
   };
 }
 
@@ -79,6 +82,11 @@ function shown(server: McpServerConfig, hasSecret: (name: string) => boolean) {
     // As the variables are: which header, and whether its secret is there, never the secret's name.
     ...(headerSecrets ? { headerSecrets: Object.entries(headerSecrets).map(([header, name]) => ({ name: header, set: hasSecret(name) })) } : {}),
   };
+}
+
+/** The size of a server's tool definitions for one agent, and the part of them sent whole with each of its requests. */
+function sizes(state: McpServerStatus | undefined) {
+  return { schemaBytes: state?.schemaBytes ?? 0, ...(state?.wholeTools ? { wholeTools: state.wholeTools, wholeBytes: state.wholeBytes ?? 0 } : {}) };
 }
 
 export function registerMcpRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -173,8 +181,7 @@ export function registerMcpRoutes(control: ControlApp, deps: ControlDeps): void 
         needsLogin: Boolean(state?.needsLogin), ...(state?.error ? { error: state.error } : {}),
         connected: state?.connected ?? false,
         tools: state?.tools ?? 0,
-        // What those tools add to every request this agent makes.
-        schemaBytes: state?.schemaBytes ?? 0,
+        ...sizes(state),
         running: status.has(server.name),
         // The agent's `tools` list (0.7.21): absent, it has every tool the server offers.
         ...(effective?.tools ? { chosenTools: effective.tools } : {}),
@@ -189,8 +196,9 @@ export function registerMcpRoutes(control: ControlApp, deps: ControlDeps): void 
   });
 
   /**
-   * Every tool the server offers this agent, each with what it adds to a request and whether the agent has it (0.7.21) —
-   * for the checklist that chooses them. 409 while the server is not connected for this agent: its tools are not known.
+   * Every tool the server offers this agent, each with its size, whether it is sent whole and whether the agent has
+   * it, for the checklist that chooses them. 409 while the server is not connected for this agent: its tools are not
+   * known.
    */
   control.get("/agents/:id/mcp/:name/tools", (c) => {
     const id = c.req.param("id");

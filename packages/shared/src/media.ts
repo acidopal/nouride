@@ -9,7 +9,7 @@
  *
  *   An agent was asked to find a picture of a Shiba Inu. It searched, picked a URL ending in `.jpg`,
  *   and fetched it. The host was behind Cloudflare, so what came back was a 5,430-byte
- *   `<!DOCTYPE html><title>Just a moment...</title>` interstitial. `send_file` named it from the
+ *   `<!DOCTYPE html><title>Just a moment...</title>` interstitial. `send` named it from the
  *   extension and sent it as `image/jpeg`. The chat showed a broken image. Another agent then tried
  *   to read it and the vision provider answered `400 Bad Request: Unable to process input image` —
  *   so the agent told the operator its vision model could not see the picture.

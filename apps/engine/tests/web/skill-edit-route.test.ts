@@ -2,7 +2,7 @@
  * Editing a pool skill from the dashboard, and the one skill that may never be edited.
  *
  * `GET /skills/:name/source` has always existed and there was no way to write the file back — the
- * only writers were the reflection loop and `skill_create`, both of which go through a model. A
+ * only writers were the reflection loop and `skill_write`, both of which go through a model. A
  * person who spotted a wrong line had to ssh in.
  *
  * The built-in refusal is the part worth testing rather than trusting. Built-ins ship inside the

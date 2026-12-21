@@ -44,7 +44,7 @@ export interface Attachment {
    */
   from?: { message: string; position: number };
   /**
-   * The file an agent's send was read from, whole, where it was one on disk (`send_file` with a path). The daemon's
+   * The file an agent's send was read from, whole, where it was one on disk (`send` with a path). The daemon's
    * own, for what it records of the send: which page of the agent's artifact a sent file is. No adapter reads it.
    */
   readFrom?: string;
@@ -330,7 +330,7 @@ export interface OutboundMessage {
   attachments?: Attachment[];
   /**
    * Its files are one set, to arrive as one: an album where the platform has albums, in this order. Asked for by
-   * `send_file` with several files: the slides of a carousel sent one message each arrive as eight messages, in
+   * `send` with several files: the slides of a carousel sent one message each arrive as eight messages, in
    * whatever order the uploads finish being looked at. Absent, each file is a message of its own, which keeps each
    * one replyable in an answer that happens to carry two.
    */

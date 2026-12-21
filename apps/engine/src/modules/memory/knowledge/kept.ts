@@ -1,6 +1,6 @@
 /**
  * A document kept from a chat, a line written about a file already kept, and a kept file handed back to a chat: what
- * an agent's `memory_write` (about knowledge) and `send_file` (`document`) do in the knowledge base. Their own file
+ * an agent's `memory_write` (about knowledge) and `send` (`document`) do in the knowledge base. Their own file
  * since a file of any kind is kept with a line saying what it is and sent back as it is: `surface.ts` is what the
  * dashboard and the command line read and change.
  */
@@ -42,7 +42,7 @@ export interface KeepRequest {
 export type KeepResult =
   | {
       /**
-       * `item` is the id search gives it and `send_file` sends its file by; `noted`, that a line about a file was kept
+       * `item` is the id search gives it and `send` sends its file by; `noted`, that a line about a file was kept
        * with it; `readers` and `inGroups`, who is answered from its collection and whether that goes with them into a
        * group, for the agent to say.
        */

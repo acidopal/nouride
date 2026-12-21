@@ -1,6 +1,6 @@
 /**
  * What reaches a mission's chat of the files it hands back, as boot gives it to the missions: those its agent marked
- * to send, through `send_file` in the mission's chat under its agent's own name, and the rule for one never sent.
+ * to send, through `send` in the mission's chat under its agent's own name, and the rule for one never sent.
  */
 
 import { basename, relative } from "@nouride/runtime";
@@ -14,7 +14,7 @@ import { leftOut } from "@/modules/web/control/system-files.ts";
 const log = createLogger("boot.missions");
 
 export function deliveryPorts(o: {
-  /** `send_file`, once the tools exist. */
+  /** `send`, once the tools exist. */
   sendFile: () => Tool | undefined;
   /** The connection its agent speaks on in the mission's chat; null before the pipeline exists. */
   voice: (mission: Mission) => string | null;
@@ -42,7 +42,7 @@ export function deliveryPorts(o: {
         if (sent.isError) unsent.push(...album.map((file) => basename(file.path)));
       }
       for (const file of alone) {
-        const sent = await sendFile.execute({ path: file.path, ...(file.caption !== basename(file.path) ? { caption: file.caption } : {}) }, at);
+        const sent = await sendFile.execute({ path: file.path, ...(file.caption !== basename(file.path) ? { text: file.caption } : {}) }, at);
         if (sent.isError) unsent.push(basename(file.path));
       }
       return unsent;

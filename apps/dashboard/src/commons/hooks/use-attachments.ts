@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/commons/lib/api";
 import type { UploadedFile } from "@nouride/wire";
 import type { AttachedFile } from "@/commons/components/ui/FileDrop";
+import { dropDraft, keepDraft } from "@/commons/lib/draft-file";
 
 /** What the caller sends with the message. */
 export interface ReadyAttachment {
@@ -44,6 +45,8 @@ export function useAttachments(): Attachments {
   const [entries, setEntries] = useState<Entry[]>([]);
   /** Every object URL handed out, so unmount can revoke them even if nothing else did. */
   const urls = useRef(new Set<string>());
+  /** Every file held for the pane to open before it is sent (`draft-file.ts`), let go with the list. */
+  const drafts = useRef(new Set<string>());
 
   const forget = useCallback((url: string | undefined) => {
     if (!url) return;
@@ -55,6 +58,8 @@ export function useAttachments(): Attachments {
     () => () => {
       for (const url of urls.current) URL.revokeObjectURL(url);
       urls.current.clear();
+      for (const id of drafts.current) dropDraft(id);
+      drafts.current.clear();
     },
     [],
   );
@@ -77,6 +82,10 @@ export function useAttachments(): Attachments {
       };
     });
 
+    fresh.forEach((entry, index) => {
+      keepDraft(entry.id, picked[index]!);
+      drafts.current.add(entry.id);
+    });
     setEntries((previous) => [...previous, ...fresh]);
 
     /**
@@ -117,6 +126,8 @@ export function useAttachments(): Attachments {
       setEntries((previous) => {
         const target = previous.find((entry) => entry.id === id);
         forget(target?.previewUrl);
+        dropDraft(id);
+        drafts.current.delete(id);
         return previous.filter((entry) => entry.id !== id);
       });
     },
@@ -125,7 +136,11 @@ export function useAttachments(): Attachments {
 
   const clear = useCallback(() => {
     setEntries((previous) => {
-      for (const entry of previous) forget(entry.previewUrl);
+      for (const entry of previous) {
+        forget(entry.previewUrl);
+        dropDraft(entry.id);
+        drafts.current.delete(entry.id);
+      }
       return [];
     });
   }, [forget]);

@@ -1237,8 +1237,7 @@ export interface Person {
    * Who they are and what does not change about them — role in the household, how they like to be
    * addressed, a birthday, an allergy. Markdown, rendered with the name on every turn with them.
    *
-   * Written by the operator; by `person_record`, a first line for somebody nobody has described; and by
-   * `person_notes`, at the person's own word, a line at a time and only ever theirs. What the agents
+   * Written by the operator, and by `person`, at the person's own word, a line at a time and only ever theirs. What the agents
    * *learn* that changes over time is their memory profile (`[memory]`), not this field.
    */
   notes?: string;

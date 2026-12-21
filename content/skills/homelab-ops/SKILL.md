@@ -1,7 +1,6 @@
 ---
 name: homelab-ops
-description: Keep a home server, NAS, Raspberry Pi, Proxmox host or this box healthy (disk full, memory, load, failed or crash-looping services, journal errors, Docker/Podman containers restarting, ZFS/RAID/SMART disk health, temperatures, expiring certificates, stale backups, pending updates and reboots). One helper gives a ranked health report, here or over ssh, and a daily check that speaks only when something is wrong. Use when asked to check, monitor or fix a server ("it is slow", "the disk is full").
-when: Keep a home server, NAS, Raspberry Pi, Proxmox host or this box healthy (disk full, memory, load, failed or crash-looping services, containers restarting, disk health, temperatures, expiring certificates, stale backups, pending updates). Use when asked to check, monitor or fix a server ("it is slow", "the disk is full").
+description: "Keep a home server, NAS, Raspberry Pi, Proxmox host or this box healthy. Use when asked to check, monitor or fix a server ('it is slow', 'the disk is full'): memory, load, failed services, containers, disk health, certificates, backups, updates."
 requires: python3
 needs_tools: exec, read
 author: Nouride
@@ -102,7 +101,7 @@ and get one yes, rather than asking at every step.
 - `rm -rf` anything. To free space, find the biggest items, show the list, and delete the exact files the person
   agreed to, by their full paths, never with a wildcard you have not listed.
 - Restart, stop or upgrade the Nouride daemon itself (`nouride`, its service, its container) from inside a turn: you
-  are running inside it, and the turn dies with it. Updates of Nouride go through its own `update` tool.
+  are running inside it, and the turn dies with it. Updates of Nouride go through its own `nouride` tool (`update`).
 - Reboot the machine you are running on, or stop its network, or change its firewall or ssh settings: you cut off
   the only way to report back. Say what is needed and let the person do it.
 - `kill -9` a process you have not identified, `chmod -R`/`chown -R` on a system path, edit `/etc/fstab`, or run

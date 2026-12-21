@@ -63,7 +63,7 @@ export function auditableArgs(args: Record<string, unknown>): Record<string, unk
  * rethrown, so its audit row reaches the stream like any other. The executor's own catch stays, for a tool this did
  * not wrap.
  */
-export function audited(name: string, tool: Tool, audit: AuditPort): Tool {
+export function audited(name: string, tool: Tool, audit: Pick<AuditPort, "record">): Tool {
   return {
     ...tool,
     execute: async (args, ctx) => {

@@ -141,6 +141,10 @@ export const SECURITY_HEADERS: Record<string, string> = {
      * stays out.
      */
     "img-src 'self' data: blob: https:",
+    // A video, a sound or a PDF the person picked and has not sent, opened beside the chat (the dashboard's
+    // `DraftPane`): its address is a `blob:` too, and `default-src` alone refused the player and the PDF's frame.
+    "media-src 'self' blob:",
+    "frame-src 'self' blob:",
     "connect-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",

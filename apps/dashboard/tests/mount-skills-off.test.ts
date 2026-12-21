@@ -136,7 +136,7 @@ describe("the Skills Workshop", () => {
 
   test("switching a skill off for every agent, or deleting it, counts the agents given it now, not every switch that is on", async () => {
     // Three switches on, one agent given it: Kuro's CLI lacks a tool it needs, and Nero is turned off.
-    daemon([skill("pdf-tools", [agent("nouva", true), agent("kuro", true, { missingTools: ["send_file"], offered: false }), agent("nero", true, { offered: false }), agent("nix", false)])]);
+    daemon([skill("pdf-tools", [agent("nouva", true), agent("kuro", true, { missingTools: ["send"], offered: false }), agent("nero", true, { offered: false }), agent("nix", false)])]);
     const asked: string[] = [];
     await renderPage("/skills", async (host) => {
       await eventually(() => rows(host).length > 0, 3_000, "the list");

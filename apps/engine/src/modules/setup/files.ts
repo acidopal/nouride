@@ -234,7 +234,7 @@ export class FileService {
     actor: string,
     /**
      * The text the editor opened, when it sends it. A file that changed since is refused rather than overwritten: a
-     * setting saved from a card meanwhile — or by an agent's `person_notes` — would otherwise be put back by a tab
+     * setting saved from a card meanwhile — or by an agent's `person` — would otherwise be put back by a tab
      * left open since the afternoon, and come back at the next restart.
      */
     expected?: string,

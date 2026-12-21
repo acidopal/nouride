@@ -171,3 +171,19 @@ nouride config check [file]     # apakah konfigurasi ini akan start? Tidak ada y
 nouride status                  # agent, gateway, antrean
 nouride update                  # versi, edisi, direktori instalasi dan supervisor; gak mengubah apa pun
 ```
+
+## Ke mana memori pergi
+
+```bash
+nouride doctor --heap
+nouride doctor --heap --snapshot
+```
+
+`--heap` menanyakan daemon yang sedang jalan tentang isi memorinya, dan menampilkannya sebagai ganti
+pemeriksaan di atas: ukuran resident, heap JavaScript yang terpakai beserta kapasitasnya, dan 25 jenis
+objek yang jumlahnya paling banyak. Yang disebut hanya jenis (`Function`, `string`, `Promise`) dan
+jumlahnya, gak pernah isi sebuah objek. Perintah ini butuh daemon yang jalan dan token admin.
+
+`--snapshot` juga menulis snapshot heap ke `heap/` di folder data (hanya bisa dibaca user daemon) dan
+menampilkan path serta ukurannya. File itu berisi semua yang ada di memori, termasuk percakapan, jadi
+perlakukan sebagai pribadi. Buka di tab Memory pada developer tools browser Chromium.

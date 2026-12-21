@@ -196,7 +196,7 @@ const FILES: Record<string, string[]> = {
   gateway: ["commands/gateway.ts", "commands/gateway-rename.ts", "wake-up.ts"],
   memory: ["commands/memory.ts", "commands/memory-tags.ts"],
   secret: ["commands/secret.ts", "commands/secret-unseal.ts", "commands/secret-decrypt.ts", "commands/secret-restore.ts"],
-  doctor: ["commands/doctor.ts", "commands/doctor-checks.ts", "commands/doctor-toolchain.ts"],
+  doctor: ["commands/doctor.ts", "commands/doctor-checks.ts", "commands/doctor-toolchain.ts", "commands/doctor-heap.ts"],
   update: ["commands/update.ts", "commands/rollback.ts", "commands/retry.ts"],
   restart: ["run.ts", "wake-up.ts"],
   setup: ["setup.ts"],

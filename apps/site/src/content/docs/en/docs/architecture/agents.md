@@ -137,7 +137,7 @@ max_turn_seconds = 900
 
 # Absent `enabled`: reading files and the web, memory, planning, and `nouride` behind approval.
 [tools]
-enabled = ["read", "web_search", "web_fetch", "memory_read", "memory_write", "person_record", "person_notes", "send_file"]
+enabled = ["read", "web_search", "web_fetch", "memory", "memory_write", "person", "send"]
 # or ["*"]: every tool, including ones a later release adds (what setup writes for the first agent)
 approval_required = ["exec", "write", "edit"]
 blocked = ["rm", "shutdown", "reboot"]   # commands exec refuses outright
@@ -254,6 +254,7 @@ transport = "streamable-http"
 url = "https://mcp.example.com/mcp"
 auth_secret = "example-mcp-token"      # the NAME of a secret, never the value
 headers = { "X-Client" = "nouride" }
+core_tools = ["search"]                # sent whole with every request; the rest stand behind use_tool (or `core = true` for all)
 header_secrets = { "x-app-key" = "example-app-key" }   # header = the NAME of a secret
 
 [servers.identity]                     # off unless written: who each call is made for
@@ -278,12 +279,21 @@ server shares none: each agent brings its own. A pack's own `[[mcp_servers]]` in
 is refused since 0.8.0: that agent does not load, and the message says to add the server to the library
 (`nouride mcp add` or the Connectors page), switched on for that agent, and remove the block.
 
-**Choosing its tools.** Every tool a server offers goes into every request the agent makes: Notion's 65 tools are
-about 250 KB of definitions, sent with each one. To give an agent only the tools it uses, open **Tools** on the server's
-row in the agent's Connectors tab, tick the ones it needs (each shows what it adds to a request) and **Save**, or from a shell:
+**What a request carries.** A server's tools are not sent one by one. The agent is sent one line a server inside its
+`use_tool` entry ("notion: 65 tools, found by words"); it calls `use_tool` with words, is answered with the (at most
+five) tools they match, and opens one by its name to read its schema as the server wrote it. So Notion's 65 tools, about
+250 KB of definitions, are not sent with each request. What the library marks is: `core = true` on a server sends all
+its tools whole, and `core_tools = ["notion-search"]` sends just those, by the server's own names. A tool sent whole is
+in every request the agent makes, so mark only what it uses at nearly every step. The two together are refused when the
+library loads. On a small window (the compact profile) every MCP tool is behind `use_tool`, marked or not.
+`nouride mcp` and the agent's Connectors tab say, for each server, how many tools are sent whole with what they add to
+every request, and how many are behind `use_tool`.
+
+**Choosing its tools.** To give an agent only the tools it uses, open **Tools** on the server's row in the agent's
+Connectors tab, tick the ones it needs (each shows the size of its definition) and **Save**, or from a shell:
 
 ```bash
-nouride mcp tools notion --agent nox                                   # its tools, what each costs, which nox has
+nouride mcp tools notion --agent nox                                   # its tools, the size of each, which nox has
 nouride mcp tools notion --agent nox --only notion-search,notion-fetch
 nouride mcp tools notion --agent nox --all                             # every tool again
 ```
@@ -300,13 +310,13 @@ would run here (a remote endpoint, or a package through `npx`, `uvx` or `docker`
 asks for; one this machine cannot run says what it lacks ("needs uv", "Docker not usable") and how to get it.
 **Add** opens the ordinary form filled in, the version pinned; something only you can give (a token, a
 `{slug}` in its URL) is marked, and the form will not save until it is filled. `nouride mcp search [words]` and
-`nouride mcp add --from <name> [--agent <id>]` do the same from a shell. An agent can look with `mcp_search`, and answers
+`nouride mcp add --from <name> [--agent <id>]` do the same from a shell. An agent can look with `nouride mcp search` through the `nouride` tool, and answers
 with the link that opens Explore on that server: adding one is yours to do.
 
 Nothing of the registry is stored on your machine: a search is sent to `service.nouverse.tech/mcp-catalog` (the words,
 nothing else), and what it says about how a server would run here is worked out here. `NOURIDE_MCP_CATALOG_URL` points
-the daemon at another copy of the catalog, one on your own network included, or, set empty, turns Explore,
-`nouride mcp search` and `mcp_search` off. Adding a server by hand never needs it.
+the daemon at another copy of the catalog, one on your own network included, or, set empty, turns Explore
+and `nouride mcp search` off. Adding a server by hand never needs it.
 
 A stdio server that wants a token in its environment gets it through `env_secrets`: each variable names a secret, the
 value is read from the secret store when the server starts, and a secret that is not set stops the start, naming the
@@ -381,9 +391,9 @@ says it at warn with the server and the tool.
 
 A server's name is its tools' prefix, so each server needs its own, and a name may not hold
 `__` or end in `_`: either could give two servers' tools one name. The library is refused at load,
-naming the entries, rather than offering whichever server connected last. What a server's tools cost
-every request the agent makes is listed by `nouride mcp` and on the agent's Connectors tab; past 16KB it is
-said at warn and by `nouride doctor`.
+naming the entries, rather than offering whichever server connected last. What a server's tools
+sent whole add to every request the agent makes is listed by `nouride mcp` and on the agent's Connectors tab; past 16KB it
+is said at warn and by `nouride doctor`, which names `core` and `core_tools` as the way out.
 
 An MCP tool runs **without asking**, exactly like a built-in nobody listed. To gate one, name it in
 `approval_required` by its qualified name.

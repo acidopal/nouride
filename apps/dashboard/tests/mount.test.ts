@@ -331,7 +331,7 @@ describe("Integrations", () => {
     // The first client's snippet, with this origin's endpoint and a placeholder until a token is made.
     expect(html).toContain("claude mcp add --transport http nouride");
     expect(html).toContain("Bearer &lt;token&gt;");
-    expect(html).toContain("search my Nouride memory (memory_search)");
+    expect(html).toContain("search my Nouride memory (the memory tool)");
     expect(html).toContain("Add to AGENTS.md");
   });
 
@@ -1616,7 +1616,7 @@ describe("the chat's work notes", () => {
     const live = WIRE["/sessions/ses_1/live"] as { turn: { steps: Record<string, unknown>[] } };
     overrides["/sessions/ses_1/live"] = {
       status: 200,
-      body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "plan", ms: 0 }], cursor: 5 } },
+      body: { ...live, turn: { ...live.turn, steps: [...live.turn.steps, { seq: 5, at: 0, kind: "tool_done", text: "plan step 3 of 4", callId: "c5", name: "notes", ms: 0 }], cursor: 5 } },
     };
     let reads = 0;
     const spy = globalThis.fetch;
@@ -1711,7 +1711,7 @@ describe("missions", () => {
       system: true,
       cause: { via: "mission" },
       status: "running",
-      prompt: "MISSION msn_1 — turn 1 of at most 50\nWhy this turn: the mission starts. Write the checklist with `plan` first, then begin.",
+      prompt: "MISSION msn_1 — turn 1 of at most 50\nWhy this turn: the mission starts. Write the checklist with `notes` (`steps`) first, then begin.",
       reply: "",
       toolCalls: 1,
       startedAt: Date.now() - 3_000,

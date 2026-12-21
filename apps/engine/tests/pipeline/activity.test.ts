@@ -30,7 +30,7 @@ describe("describeToolCall", () => {
     expect(describeToolCall("grep", { pattern: "timeout", patterns: [] })).toBe("grep timeout");
     expect(describeToolCall("schedule", { name: "Morning check", text: "Good morning.", steps: [] })).not.toContain("cleared");
     // A plan sent with no steps is a plan cleared, and still says so.
-    expect(describeToolCall("plan", { steps: [] })).toBe("plan cleared");
+    expect(describeToolCall("notes", { steps: [] })).toBe("plan cleared");
   });
 
   test("an unfamiliar tool still shows something", () => {
@@ -38,7 +38,7 @@ describe("describeToolCall", () => {
   });
 
   test("a tool with no arguments is just its name", () => {
-    expect(describeToolCall("session_status", {})).toBe("session_status");
+    expect(describeToolCall("ask_choice", {})).toBe("ask_choice");
   });
 
   test("a very long argument is clipped", () => {
@@ -132,7 +132,7 @@ describe("describeToolResult", () => {
       // is the case the word was always right for.
       expect(describeToolResult({ isError: true })).toBe("failed");
       expect(describeToolResult({ isError: true, metadata: { exitCode: null } })).toBe("failed");
-      // Exit 0 with `isError` set is a tool reporting failure some other way — `send_file` refusing a
+      // Exit 0 with `isError` set is a tool reporting failure some other way — `send` refusing a
       // web page, for instance. Not an exit code worth showing.
       expect(describeToolResult({ isError: true, metadata: { exitCode: 0 } })).toBe("failed");
     });

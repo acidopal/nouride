@@ -157,7 +157,6 @@ const PATHS: Record<string, { keys: readonly string[]; access: FolderAccess }> =
   grep: { keys: ["path"], access: "read" },
   write: { keys: ["path"], access: "write" },
   edit: { keys: ["path"], access: "write" },
-  multi_edit: { keys: ["path"], access: "write" },
 };
 
 /** The file tools that ask for a folder when refused at one. */

@@ -1,7 +1,7 @@
 /**
  * A coding-CLI agent's own model, set through `agent_configure` (0.8.8). Such an agent has two: its CLI's
- * (`[external] model`), which answers its turns, and its pack's `[llm]`, which answers Nouride's reviews and memory for
- * it. The tool sets the CLI's — the key its CLI tab writes — and only to a model the CLI offers on the account the agent
+ * (`[external] model`), which answers its turns, and its pack's `[llm]`, which answers Nouride's reviews for it and a
+ * turn its CLI cannot. The tool sets the CLI's — the key its CLI tab writes — and only to a model the CLI offers on the account the agent
  * uses, the list that tab offers; `[llm]` stays the dashboard's. Nox asked for Opus and was refused outright: the model
  * was a person's to set on the tab, though its effort was its own.
  *

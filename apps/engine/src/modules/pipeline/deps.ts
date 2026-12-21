@@ -6,6 +6,7 @@
  * to reach through `Pipeline` to get at it.
  */
 
+import type { AuditPort } from "@/commons/audit.store.ts";
 import type { OpenDoorStore } from "@/modules/access/open-door.store.ts";
 import type { ExternalBrains } from "./brain.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
@@ -243,6 +244,8 @@ export interface PipelineDeps {
   skillRootTool?: Tool;
   /** `folder`, and the same ask raised by the file tools: a folder outside the agent's own, put to an admin. */
   folderTool?: Tool;
+  /** Where the calls of the tools above, which the registry does not hold, are recorded (`resolveToolset`). */
+  audit?: Pick<AuditPort, "record">;
   folderAsks?: FolderAsks;
   /** The external agents' coding CLIs (0.8.1, `modules/external-agents`). Absent: every agent's turn is the executor's. */
   externalAgents?: ExternalBrains;

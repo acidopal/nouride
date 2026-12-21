@@ -37,7 +37,7 @@ and `checks` is the answer.
 
 ## Prerequisites
 
-- **Bun 1.4.4** — runtime, package manager, test runner: `.bun-version`, which CI, the images and
+- **Bun 1.5.0** — runtime, package manager, test runner: `.bun-version`, which CI, the images and
   the types all read
 - **Docker + Compose** — for containerized dev (`run-dev.sh`), optional for native
 

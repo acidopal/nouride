@@ -156,7 +156,7 @@ describe("attachmentTypeFor", () => {
  * The placeholder that arrived before every file.
  *
  * `chunk("")` answers `["(empty response)"]` — a deliberate guard so a reply that produced no text
- * still says something instead of vanishing. `send_file` sends `text: ""` because the caption rides
+ * still says something instead of vanishing. `send` sends `text: ""` because the caption rides
  * on the attachment, so the guard fired and posted that placeholder before each of three files in a
  * real Telegram chat. The guard belongs to a *reply*; a message carrying a file is not one.
  */

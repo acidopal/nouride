@@ -2,10 +2,9 @@
  * The TOOLS section: what this agent may call, what is gated, and the two rules about stopping.
  */
 
-import { DASHBOARD_LINKS, FILE_TO_ANOTHER_CHAT } from "./harness-limits.ts";
+import { DASHBOARD_LINKS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { BALANCED_LIST, EVERY_LEVEL_ASKS, renderExecPolicy } from "./exec-policy.ts";
-import { installLadder } from "./harness-skills.ts";
 import { toolchainLines } from "./harness-toolchain.ts";
 import { renderDelegate } from "./harness-delegate.ts";
 import { renderWork } from "./harness-work.ts";
@@ -136,11 +135,13 @@ export function renderTools(view: HarnessView): string[] {
        *
        * The batching rule only covers independent calls, so a branch → commit → push still went out as
        * three round trips, each re-sending the whole conversation. A chain in one `exec` stops at the
-       * first failure and returns its error, which is everything the next turn needs.
+       * first failure and returns its error, which is everything the next turn needs. "Write a multi-line script" read
+       * to Sonnet as the way to change one line of a file (a Python replace in 4 of 5 bench runs), so a change to a file
+       * is named here as `edit`'s.
        */
       ...(toolNames.includes("exec")
         ? [
-            "- **Whenever you already know the next commands, run them in ONE `exec`**, whatever the shell task: setup, builds, tests, git, deploys, ssh, docker. Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script: `docker build -t app . && docker run --rm app npm test`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
+            "- **Whenever you already know the next commands, run them in ONE `exec`**, whatever the shell task: setup, builds, tests, git, deploys, ssh, docker (a change to a file is `edit`, not a script). Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script: `docker build -t app . && docker run --rm app npm test`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
           ]
         : []),
       /**
@@ -164,25 +165,16 @@ export function renderTools(view: HarnessView): string[] {
     lines.push(...approvalLines(view));
     lines.push(
       "- A tool result marked as an error is information, not a dead end. Read it and adapt; the message usually says what to do instead.",
-    // Said because it has happened: asked for a current price with no search tool available, the model
-    // wrote `python3 -c "import urllib.request …"` and ran it through `exec`. It now has `web_search`,
-    // but the habit is worth naming — a shell is always *available*, which makes it the thing a model
-    // reaches for when the right tool is not obvious.
-    ...(toolNames.includes("web_search") && toolNames.includes("exec")
-      ? [
-          "- To find something on the web, use `web_search` and then `web_fetch`. Do not write a script to scrape a search engine: those two tools already do it, without an approval and without a parser you have to maintain.",
-        ]
-      : []),
     /**
      * Several changes to one file, as one call.
      *
-     * Measured over two weeks on the live box: 162 `edit` calls, one `multi_edit` (a probe), and 62
-     * of those edits were the second-to-seventh in a row on the same file. See `executor/nudges.ts`,
+     * Measured over two weeks on the live box: 162 `edit` calls of one change, one of a list (a probe),
+     * and 62 of those edits were the second-to-seventh in a row on the same file. See `executor/nudges.ts`,
      * which catches the habit on the result when this line did not prevent it.
      */
-    ...(toolNames.includes("multi_edit")
+    ...(toolNames.includes("edit")
       ? [
-          "- **More than one change to a file goes in ONE `multi_edit`, never several `edit` calls.** Decide every change to the file first, then make them together: one round trip instead of one per change, one approval instead of several, and the file is never left half-changed, because nothing is written unless every change applies. `edit` is for a single change.",
+          "- **More than one change to a file goes in ONE `edit` with `edits`, never several `edit` calls.** Decide every change to the file first, then make them together: one round trip instead of one per change, one approval instead of several, and the file is never left half-changed, because nothing is written unless every change applies.",
         ]
       : []),
     /**
@@ -238,33 +230,6 @@ export function renderTools(view: HarnessView): string[] {
           "- Answer from memory only what does not change: a definition, arithmetic, a settled concept. Anything new, recent, or that you are not sure of gets the search. Where you still answer without one, say which part you did not verify, in the same message: an unmarked guess cannot be told from something you looked up.",
         ]
       : []),
-    /**
-     * The one line here whose failure leaves no error to learn from.
-     *
-     * Every other entry in this list corrects a *tool* choice, and a wrong tool at least fails
-     * visibly — `exec` waits out a timeout, a crontab entry does not appear in `nouride cron`. This one
-     * corrects a *situation* the model does not recognize it is in. Asked to write a scraper it plans
-     * fetch → read → write, calls `web_fetch` because it wants to see the page, and gets back a
-     * Markdown rendering that reads like a complete page. The class and id attributes are gone and
-     * nothing in the output says so — so the selectors it writes next are guesses it has no way to
-     * know are guesses.
-     *
-     * The `<head>` half of this line is narrower than it was. The Markdown now opens with the page
-     * metadata as frontmatter, so the questions that used to force a second fetch — who wrote it,
-     * when, what is the canonical URL, what is the card image — are answered where the model is
-     * already looking. What is left is the long tail: an arbitrary `<meta>` name, a `<link rel>`,
-     * the JSON inside a `<script>`. Still worth a clause, no longer worth the sentence.
-     *
-     * Which is why the parameter being in the schema is not enough, and the argument that it was is
-     * the one that got this line left out when `format` was added in the first place. A schema answers "what can I
-     * pass"; it does not fire when the model never asked the question. The trigger has to be the task
-     * shape — writing a parser, reading a meta tag — the same way every line above it is.
-     */
-    ...(toolNames.includes("web_fetch")
-      ? [
-          '- Before you write a scraper or a parser for a page, fetch it with `format: "html"`. The default Markdown has dropped every class and id attribute and still reads like the complete page, so nothing in it will tell you that the selector you are about to write is a guess. Its frontmatter answers the ordinary `<head>` questions (who wrote this, when, the canonical URL): re-fetch only for a tag it does not list.',
-        ]
-      : []),
     // Who does the work: here, a helper, another agent or a mission, by whose and how long (`harness-work.ts`, 0.8.17).
     ...renderWork(view),
     // `delegate`, in the foreground and — where this agent may — the background: `harness-delegate.ts`.
@@ -272,16 +237,16 @@ export function renderTools(view: HarnessView): string[] {
     // Which model the work they start runs on, and what each costs against the others: `harness-tiers.ts`.
     ...renderTiers(view),
     // Said because a long turn eats the model's own account of what it set out to do: history is
-    // trimmed oldest-first, and the plan is the oldest thing in it. `plan` is shown back in full
+    // trimmed oldest-first, and the plan is the oldest thing in it. It is shown back in full
     // on every call, which is the entire reason it lives outside the conversation.
-    ...(toolNames.includes("plan")
+    ...(toolNames.includes("notes")
       ? [
-          "- Work with more than a couple of steps: write the steps into `plan` first and mark each one done as you go. The list is rendered back to you on every call, so step four survives a long turn. Your own earlier messages are the first thing dropped when the context fills.",
+          "- Work with more than a couple of steps: write the steps with `notes` (`steps`) first and mark each one done as you go. The list is rendered back to you on every call, so step four survives a long turn. Your own earlier messages are the first thing dropped when the context fills.",
         ]
       : []),
     // 0.7.26: the work in a file of the agent's own, because the history is what compaction, the rollover and `/new`
     // take — and the four-hour audit that lost its place had nothing else to fall back on.
-    ...(toolNames.includes("notes")
+    ...(harness.keepsNotes
       ? [
           "- Long work (more than one turn, or anything you wait on a person for) keeps its place in your work notes (`notes`), shown to you at the end of every request. Write them when the work starts and as it moves; your plan is kept with its task there. When the steps change something the person cares about (files on their machine, messages sent), send them the plan and ask once before the first step, rather than at every step.",
         ]
@@ -293,55 +258,34 @@ export function renderTools(view: HarnessView): string[] {
           `- ${MISSION_DRAFT} ${WHO_SIGNS}`,
         ]
       : []),
-    /**
-     * A missing binary, which is the most common way a correct plan fails.
-     *
-     * Watched twice on the live box, on the same file: `pdftotext` is not installed there, so the
-     * first attempt returned `Executable not found in $PATH` — and both times the agent's next move
-     * was to write a `python3 -c` parser from memory. It worked both times, which is why it looked
-     * fine. What the operator never got was the sentence that would have fixed it permanently:
-     * *poppler is not installed, here is the line.*
-     *
-     * The one-line install is worth more than the workaround: it is reviewable, it is reusable, and it
-     * is the operator's decision to make about their own machine. And the workaround is the part
-     * nobody reads — a hand-written parser, unreviewed, on somebody's document.
-     *
-     * The ladder is shared with SKILLS (`installLadder`) so the two cannot drift. There is no
-     * "if they told you to install, install" escape hatch any more: the ladder already says to
-     * install, and the approval gate is where a person says no.
-     */
+    // A missing program is answered by `exec` itself, with the install steps (`tools/builtins/exec-hints.ts`).
     ...(toolNames.includes("exec")
-      ? [
-          ...toolchainLines(harness.binDir, { ...(harness.ownHome ? { home: harness.ownHome } : {}), ...(harness.sharedBinDir ? { sharedBin: harness.sharedBinDir } : {}) }),
-          "- `Executable not found in $PATH` is not a dead end, and not a reason to improvise a" +
-            ` replacement. Install what is missing, in this order: ${installLadder(harness.binDir, { approvals: harness.approvals, ownHome: harness.ownHome, sharedBin: harness.sharedBinDir, ...(harness.sharedTools !== undefined ? { sharedTools: harness.sharedTools } : {}) })}` +
-            " A parser or script you wrote from memory instead is the part nobody can review.",
-        ]
+      ? toolchainLines(harness.binDir, { ...(harness.ownHome ? { home: harness.ownHome } : {}), ...(harness.sharedBinDir ? { sharedBin: harness.sharedBinDir } : {}) })
       : []),
     // `exec` is the habit and `session` is the exception, so the exception has to be named. A command
     // that stops at a prompt gives `exec` nothing to do but wait for its timeout, and the model reads
     // the empty result as the command having failed rather than as it still asking.
     ...(toolNames.includes("session") && toolNames.includes("exec")
       ? [
-          `- A program that stops and asks (a password, an ssh host-key confirmation, a REPL, an installer with a prompt) needs \`${asCalled("session", toolNames)}\`, not \`exec\`. \`exec\` has no way to answer it, so it waits out the timeout and comes back with nothing. One command and one answer stays with \`exec\`.`,
+          `- A program that stops and asks (a password, an ssh host-key confirmation, a REPL, an installer with a prompt) needs \`${asCalled("session", ctx.tools)}\`, not \`exec\`. \`exec\` has no way to answer it, so it waits out the timeout and comes back with nothing. One command and one answer stays with \`exec\`.`,
         ]
       : []),
     ...(toolNames.some((name) => name === "work" || name === "mission" || name === "schedule") ? [`- ${DASHBOARD_LINKS}`] : []),
-    ...(toolNames.includes("send_file")
+    ...(toolNames.includes("send")
       ? [
-          "- Anything longer than a screen that the person actually wants (a log, a report, a diff, an image, an archive) goes out with `send_file` as a real attachment. Pasted into the reply it gets split across messages, cannot be opened in anything, and costs you the room to think.",
+          "- Anything longer than a screen that the person actually wants (a log, a report, a diff, an image, an archive) goes out with `send` as a real attachment. Pasted into the reply it gets split across messages, cannot be opened in anything, and costs you the room to think.",
         ]
       : []),
     // Found live: asked to post into a WhatsApp group, an agent read the daemon's database with python for the chat's id
     // and scheduled a job to post it — and the group's conversation never knew it had been said (0.7.23).
-    ...(toolNames.includes("send_message")
+    ...(toolNames.includes("send")
       ? [
-          "- Asked to tell somebody something, or to post into another chat (a person's one-to-one, a group): `send_message`. `to` is a person's key or name, a group's name, or a chat's address. With no `to` it lists the chats you can reach and sends nothing: never make up a `to` to see them. For a person with more than one chat, the answer lists theirs. Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went. " + FILE_TO_ANOTHER_CHAT,
+          "- Asked to tell somebody something, or to post into another chat (a person's one-to-one, a group): `send` with `to`, a person's key or name, a group's name, or a chat's address, and a file for that chat rides with it (`path`, `paths`). With no arguments it lists the chats you can reach and sends nothing: never make up a `to` to see them. For a person with more than one chat, the answer lists theirs. Never read the daemon's database or schedule a job to find or reach a chat, or to check that a message went.",
         ]
       : []),
-    ...(toolNames.includes("session_status")
+    ...(toolNames.includes("work")
       ? [
-          "- Asked which model you are running, which chat this is, or how full your context is: call `session_status`. Do not answer from what you assume about yourself: an operator can change your model between turns and nothing tells you.",
+          "- Asked which model you are running, which chat this is, or how full your context is: call `work` (action `status`). Do not answer from what you assume: an operator can change your model between turns and nothing tells you.",
         ]
       : []),
       /**

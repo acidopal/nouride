@@ -20,7 +20,7 @@ import { contained, crashDetail, createLogger, helperModel, type GlobalConfig, t
 import type { AgentRegistry } from "@nouride/persona";
 import type { SqliteDb } from "@nouride/runtime";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
-import type { ProviderRegistry } from "@/modules/llm/providers.ts";
+import { forSideCalls, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { orOwnModel } from "@/modules/llm/helper-model.ts";
@@ -200,7 +200,8 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
    * is counting.
    */
   async function ask(agentId: string, prompt: { system: string | SystemBlock[]; user: string }, maxTokens = MAX_OUTPUT_TOKENS, spent?: PassSpend): Promise<string | null> {
-    const agents = deps.registry.enabled();
+    // Each as a side call reads it: one on a coding CLI is filed by the install's model, never its pack's own.
+    const agents = deps.registry.enabled().map((one) => forSideCalls(one, config.llm.defaults));
     const agent = agents.find((candidate) => candidate.config.id === agentId) ?? agents[0];
     if (!agent) return null;
     const own = { profile: agent.config.llm.provider, model: agent.config.llm.model };

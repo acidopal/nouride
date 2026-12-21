@@ -13,7 +13,7 @@ import type { HarnessView } from "@/modules/llm/prompt/types.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 
-const MEMORY_TOOLS = ["memory_read", "memory_write", "person_record", "person_notes"];
+const MEMORY_TOOLS = ["memory", "memory_write", "person"];
 
 function memory(toolNames: string[], harness: { approvals?: ApprovalLevel; approvalAvailable?: boolean; helper?: boolean } = {}): string {
   const view = {
@@ -34,20 +34,20 @@ describe("the pause after outside content", () => {
     for (const source of ["a forwarded message", "a webhook's payload", "a fetched page", "an MCP server's answer", "a file somebody sent"]) {
       expect(line).toContain(source);
     }
-    expect(line).toContain("`memory_write`, `person_record` or a change through `person_notes` waits for a person to say yes");
+    expect(line).toContain("`memory_write` or a write through `person` waits for a person to say yes");
     // How to act: say what and why — not a retry, not an apology.
     expect(line).toContain("say in one line what you want to save and why");
     expect(line).toContain("Do not try it again and do not apologise.");
   });
 
   test("names only the writes this agent has", () => {
-    const line = memory(["memory_read", "memory_write"]).split("\n").find((l) => l.includes(PAUSE)) ?? "";
+    const line = memory(["memory", "memory_write"]).split("\n").find((l) => l.includes(PAUSE)) ?? "";
     expect(line).toContain("`memory_write` waits for a person");
-    expect(line).not.toContain("person_record");
+    expect(line).not.toContain("`person`");
   });
 
   test("is absent where the gate cannot hold a call: no such tool, an approval level of none, a helper", () => {
-    expect(memory(["memory_read", "read"])).not.toContain(PAUSE);
+    expect(memory(["memory", "read"])).not.toContain(PAUSE);
     expect(memory(MEMORY_TOOLS, { approvals: "trusted" })).not.toContain(PAUSE);
     expect(memory(MEMORY_TOOLS, { helper: true })).not.toContain(PAUSE);
     // At `balanced` the gate still asks — the class is `runtime-self`, which that level keeps a question.
@@ -61,15 +61,13 @@ describe("the pause after outside content", () => {
 
   test("names every tool the gate holds — the same set that carries `keepsInPrompt`", () => {
     // The prompt sees definitions, not tools, so the harness keeps its own list; this holds it to the flags.
-    const stub = (() => undefined) as never;
     const tools = createBuiltinTools({
       security: DEFAULT_CONFIG.security,
       memory: {} as never,
       people: {} as never,
-      sessionStatus: stub,
     });
     const flagged = [...tools.values()].filter((tool) => tool.keepsInPrompt).map((tool) => tool.definition.name);
-    expect(flagged.sort()).toEqual(["memory_write", "person_notes", "person_record"]);
+    expect(flagged.sort()).toEqual(["memory_write", "person"]);
     const line = memory([...tools.keys()]).split("\n").find((l) => l.includes(PAUSE)) ?? "";
     for (const name of flagged) expect(line).toContain(`\`${name}\``);
   });

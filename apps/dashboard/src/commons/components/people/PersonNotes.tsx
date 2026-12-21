@@ -3,7 +3,7 @@
  * from Memory, so both edit the one text.
  *
  * Who somebody is and what does not change. An admin writes anyone's here; the person changes their
- * own through an agent (`person_notes`), a line at a time and only ever theirs. Every agent reads them
+ * own through an agent (`person`), a line at a time and only ever theirs. Every agent reads them
  * whenever this person is the one speaking. What changes over time goes to their memory profile, which
  * keeps where each fact came from and who may read it.
  */

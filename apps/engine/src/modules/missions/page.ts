@@ -108,7 +108,7 @@ export interface LimitsShown {
 }
 
 /**
- * Where a mission stands against its limits, and which are in force — the page's first line, `show` and `work`. An
+ * Where a mission stands against its limits, and which are in force — the page's first line, `show` and `mission`. An
  * ended one counts the turns that ran: "turn 3" named the next turn of a mission whose two had run and that had ended
  * (0.8.8).
  */
@@ -134,7 +134,7 @@ export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review"
 
 function checklistLine(plan: KeptPlan | undefined): string {
   if (!plan || plan.steps.length === 0) {
-    return "Checklist: none yet. Start with `plan`: the steps to the goal, each with a result you can check.";
+    return "Checklist: none yet. Start with `notes` (`steps`): the steps to the goal, each with a result you can check.";
   }
   const done = plan.steps.filter((step) => step.state === "done" || step.state === "skipped").length;
   return `Checklist: ${done} of ${plan.steps.length} steps done. The list is in your WORK NOTES at the end.`;
@@ -227,7 +227,7 @@ export function missionPage(input: PageInput): string {
     input.onCli
       ? "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
       : "HOW A MISSION WORKS. Nobody is reading along, and every turn starts from this page, not from your last turn:",
-    "- Keep the checklist with `plan`: one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
+    "- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
     // All of it, thinking included: asked only for plans, notes and check reasoning, mission msn_53b16d wrote 32 of 37
     // blocks between steps and 13 of 13 thinking blocks in the person's language, read by nobody.
     "- Everything you write in a mission turn is in English, whatever language the person speaks: your thinking, the text between your steps, plan steps, notes, and the files and commits of the work. Only what reaches the person is in their language: the `done` summary and report, the `fail` report, an `ask` question, and a document made for them. The summary and the report are written formally, as a document is, in the standard form of that language, whatever register the person chats in.",
@@ -244,9 +244,9 @@ export function missionPage(input: PageInput): string {
     '- When the goal is met, call `mission` with action "done": the result as `summary`, two or three sentences, which is the chat\'s message; the whole `report`, markdown, as long as it needs, which the person receives as `report.md` (never write it to a file of its own); and its `files`: every one is on the mission\'s page, and `send: true` also sends it to the person\'s chat, on what they asked to receive and what the work was for, never on what you made only to check the work (evidence, stills, an answer key) unless they asked for it. The daemon runs the checks, and a failure is your next turn.',
     // A report was a wall of text on the mission's page, which draws a table and a picture the mission hands back.
     "- The report is read on the mission's page. Lead with what came of it; a list of things with their state is a table; and where the work has a shape (what connects to what, the steps it took, a before and after), draw it with the `diagrams` skill where you carry it, hand the picture back among the files, and name it in the report where it belongs, `![what it shows](its file name)`: the page draws it there. One or two pictures, and the report still reads without them.",
-    // Never `send_message`: a mission with a question sent it to another chat of its person's, where nobody was reading
+    // Never a message to another chat: a mission with a question sent it to another chat of its person's, where nobody was reading
     // and from where no answer could have come back to it.
-    '- Need the person? `mission` action "ask", one question, never `send_message`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+    '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
     "- Three turns in a row that call no tool and move no step stop the mission as stuck.",
   );
   return lines.join("\n");

@@ -17,7 +17,7 @@ import { fakeAgent } from "../helpers.ts";
 
 function harness(toolNames: string[], backgroundHelpers?: number): string {
   return renderTools({
-    ctx: { harness: { maxToolIterations: 8, approvalAvailable: true, ...(backgroundHelpers === undefined ? {} : { backgroundHelpers }) } },
+    ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true, ...(backgroundHelpers === undefined ? {} : { backgroundHelpers }) } },
     toolNames,
     gated: [],
     free: toolNames,
@@ -27,7 +27,7 @@ function harness(toolNames: string[], backgroundHelpers?: number): string {
 describe("the harness on delegate", () => {
   test("in the foreground: parallel and waited for, a brief in English with its context, and no way around anything", () => {
     const text = harness(["delegate"]);
-    expect(text).toContain("Several independent questions you need before you can answer (four hosts to check, three logs to read): `delegate` them in one call; up to four run at once and you wait.");
+    expect(text).toContain("Several independent questions you need before you can answer (four hosts to check, three logs to read): one call of `delegate` takes them all; up to four run at once and you wait.");
     expect(text).toContain("Give it a brief (`goal`, `context`, `constraints`, `deliverable`) written in English whatever language the person speaks");
     expect(text).toContain("put in `context` what it needs and cannot know: the paths and hosts, decisions already made, what was tried and what came of it");
     expect(text).toContain("It is not a way around anything");

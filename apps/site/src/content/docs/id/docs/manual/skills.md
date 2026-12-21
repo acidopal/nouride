@@ -34,7 +34,7 @@ pelajaran dari satu agent gak nyelonong masuk ke prompt semua agent lain tanpa d
 `nouride skills on <skill> <agent>` memberikannya ke agent lain.
 
 Empat cara membalik sakelar itu, semuanya menulis file yang sama: Skills Workshop, tab **Skills**
-milik agent, CLI, dan agent sendiri lewat `skill_toggle`.
+milik agent, CLI, dan agent sendiri lewat `nouride skills on` / `off` di tool `nouride`.
 
 ```bash
 nouride skills                  # apa yang ditawarkan ke tiap agent, dan kapan tiap skill terakhir dibaca
@@ -225,18 +225,18 @@ disetujui menyimpan baris `source:` yang menyebut asalnya. Set secret `github_to
 60 request per jam mengganggu.
 
 **Kamu menulisnya.** Tambahkan direktori berisi `SKILL.md` ke `agents/skills/`, atau minta agent
-menyimpan sebuah prosedur: ia menuliskan apa yang kamu diktekan lewat `skill_create`, langsung ke
+menyimpan sebuah prosedur: ia menuliskan apa yang kamu diktekan lewat `skill_write`, langsung ke
 kumpulan, menyala untuk agent itu. Ia diperiksa sama seperti draft, jadi prosedur yang menyebut alamat,
 akun, atau sesi yang sudah lewat dikembalikan untuk ditulis ulang. Tool itu ditahan approval seperti
 `write`, jadi ditanya dulu atau gak mengikuti [tingkat approval](/id/docs/manual/approvals/) kamu.
 
-Daftar skill sebuah agent ikut di setiap request, tiap skill lewat `description`-nya. Skill yang ditulis
-tangan boleh menambahkan baris `when:` di frontmatter-nya, satu baris yang bilang kapan skill itu
-dibuka: daftar lalu menampilkan baris itu, dan agent membaca description-nya bersama file-nya.
-Sebagian besar skill bawaan Nouride punya satu.
+Daftar skill sebuah agent ikut di setiap request, tiap skill lewat `description`-nya. Tulis satu atau
+dua kalimat pendek: apa yang dikerjakan skill itu dan kapan membukanya, dengan kata-kata yang akan
+dipakai orang untuk memintanya. Kalimat pertama harus masuk akal sendiri, karena prompt yang harus
+dipadatkan hanya menyimpan kalimat itu.
 
 **Agent membetulkan skill yang sedang dipakainya.** Agent yang menemukan sebuah skill salah atau kurang
-di tengah tugas mengusulkan perbaikannya lewat `skill_improve`. Gak ada yang berubah sampai kamu
+di tengah tugas mengusulkan perbaikannya lewat `skill_write`. Gak ada yang berubah sampai kamu
 menyetujuinya: perbaikannya datang sebagai draft.
 
 **Agent mempelajarinya sendiri.** Itulah **skill learning**, isi sisa halaman ini.
@@ -342,7 +342,7 @@ jadi yang buruk salah berulang kali dan diam-diam, bukan sekali dan kelihatan. S
 keadaan menyala hanya untuk agent yang mempelajarinya, jadi skill yang buruk tertahan di satu agent
 sampai ada yang menyalakannya di tempat lain. Yang kamu punya sesudahnya adalah audit log, barisnya
 mencatat daemon sebagai penyetuju, dan `nouride skills off <skill> <agent>` untuk menariknya keluar.
-Ini cuma mencakup draft milik loop sendiri: skill dari hub, perbaikan `skill_improve`, dan setiap
+Ini cuma mencakup draft milik loop sendiri: skill dari hub, perbaikan `skill_write`, dan setiap
 usulan dari tinjauan mingguan tetap menunggu kamu.
 
 Nilai yang gak dikenali pada pengaturan itu dibaca sebagai `ask`, gak pernah sebagai `auto`: nilai

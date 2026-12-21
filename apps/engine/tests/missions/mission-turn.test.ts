@@ -47,14 +47,14 @@ class ParkingGate implements ApprovalGate {
   }
 }
 
-const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "plan", "mission"]\napproval_required = ["write"]\n';
+const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "notes", "mission"]\napproval_required = ["write"]\n';
 /** The page this request carries: the user message a mission's turn is given, past the daemon's own framing. */
 const lastUser = (body: { messages: { role: string; content: unknown }[] }) =>
   String(body.messages.filter((m) => m.role === "user" && String(m.content).includes("MISSION")).at(-1)?.content ?? "");
 
 const PARKS: NonNullable<Parameters<typeof pipelineBench>[0]>["turns"] = [
   // A step finished before the park, so a second turn follows — one that starts with the call still parked.
-  { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "read the brief", state: "done" }, { text: "write the file", state: "active" }] } }] },
+  { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "read the brief", state: "done" }, { text: "write the file", state: "active" }] } }] },
   { toolCalls: [{ id: "w1", name: "write", args: { path: "out.txt", content: "hello" } }] },
   { text: "Parked the write; nothing else to do." },
   { text: "Still waiting on the write." },
@@ -145,7 +145,7 @@ describe("a mission's turn", () => {
     const [first, , third, fourth] = d.bench.requests;
     expect(lastUser(first)).toContain(`MISSION ${id}: turn 1 of at most 50`);
     const mission = first.tools.find((tool: { function: { name: string } }) => tool.function.name === "mission");
-    expect(mission.function.parameters.properties.action.enum).toEqual(["done", "ask", "fail", "start"]);
+    expect(mission.function.parameters.properties.action.enum).toEqual(["done", "ask", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
 
     // Parked, not waited on — answerable for a day — and asked as the person who started the mission.
     const [ask] = d.gate.asked;
@@ -187,7 +187,7 @@ describe("a mission's turn", () => {
   });
 
   test("in a worktree of its own, offers `delegate` its `isolated`; in its folder, not (0.8.1)", async () => {
-    const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "delegate", "mission"]\n';
+    const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["notes", "delegate", "mission"]\n';
     const delegate = createDelegateTool({ run: async () => ({}) as never, isolate: async () => ({ refused: "unused" }) });
     const offered = async (prepare?: MissionsDeps["prepare"]) => {
       const d = await missionDaemon([{ text: "Looked around." }], pack, [delegate], undefined, prepare);
@@ -205,7 +205,7 @@ describe("a mission's turn", () => {
     // A model told "end your turn now" went on for 30 calls on the live box, re-claiming and reading its mission back.
     const d = await missionDaemon([
       { toolCalls: [{ id: "d1", name: "mission", args: { action: "done", summary: "out.txt holds hello.", report: "Wrote out.txt." } }] },
-      { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "check again", state: "active" }] } }] },
+      { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "check again", state: "active" }] } }] },
       { text: "Checked again." },
     ]);
     const started = d.missions().start({ agentId: "nouva", goal: "write hello into out.txt", checks: ["true"], review: false, startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
@@ -222,13 +222,13 @@ describe("a mission's turn", () => {
     // A failed turn was told as having done nothing, whatever it did: a coding CLI's two hours of work that ended at its
     // plan's limit counted as one more try its model never answered (msn_30d10c).
     const looked: Tool = { definition: { name: "look", description: "Looks.", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "seen", isError: false }) };
-    // One call that worked, beside a `plan` (never counted as work) and a read the file tools refuse (a call that failed).
+    // One call that worked, beside a plan written (never counted as work) and a read the file tools refuse (a call that failed).
     const calls = [
-      { id: "p1", name: "plan", args: { steps: [{ text: "look once", state: "active" }] } },
+      { id: "p1", name: "notes", args: { steps: [{ text: "look once", state: "active" }] } },
       { id: "l1", name: "look", args: {} },
       { id: "r1", name: "read", args: { path: "/nowhere/outside.txt" } },
     ];
-    const d = await missionDaemon([{ toolCalls: calls }, { refuse: 401 }], '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "read", "plan", "mission"]\n', [looked]);
+    const d = await missionDaemon([{ toolCalls: calls }, { refuse: 401 }], '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "read", "notes", "mission"]\n', [looked]);
     const ended: { failed: boolean; worked: number }[] = [];
     const missions = d.missions();
     const turnEnded = missions.turnEnded.bind(missions);
@@ -242,12 +242,33 @@ describe("a mission's turn", () => {
     expect(ended[0]).toMatchObject({ failed: true, worked: 1 });
   });
 
+  test("a turn that ran to its answer counts its calls that worked, a plan written aside", async () => {
+    // A plan says where the work stands and is no work done: a turn that only rewrote its checklist got nothing done.
+    const looked: Tool = { definition: { name: "look", description: "Looks.", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "seen", isError: false }) };
+    const plan = (state: string) => ({ id: `p-${state}`, name: "notes", args: { steps: [{ text: "look once", state }, { text: "say what was seen", state: "pending" }] } });
+    const d = await missionDaemon(
+      [{ toolCalls: [plan("active"), { id: "l1", name: "look", args: {} }] }, { text: "Looked." }, { toolCalls: [plan("done")] }, { text: "Marked." }, { text: "Nothing left." }, { text: "Nothing left." }],
+      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "notes", "mission"]\n',
+      [looked],
+    );
+    const ended: { failed: boolean; worked: number }[] = [];
+    const missions = d.missions();
+    const turnEnded = missions.turnEnded.bind(missions);
+    missions.turnEnded = (id, outcome) => (ended.push(outcome), turnEnded(id, outcome));
+    const started = missions.start({ agentId: "nouva", goal: "look once", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
+    if ("refused" in started) throw new Error(started.refused);
+    await eventually(() => ended.length >= 2, 6_000, "the mission's second turn ended");
+
+    expect(ended[0]).toMatchObject({ failed: false, worked: 1 });
+    expect(ended[1]).toMatchObject({ failed: false, worked: 0 });
+  });
+
   test("after a call is parked, three more rounds — then the turn ends, and with no step moved the mission waits", async () => {
     // On the live box a mission read its pending approval every five seconds for minutes, told not to.
     const reads = Array.from({ length: 6 }, (_, i) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] }));
     const d = await missionDaemon(
       [{ toolCalls: [{ id: "w1", name: "write", args: { path: "out.txt", content: "hello" } }] }, ...reads],
-      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan", "mission"]\napproval_required = ["write"]\n',
+      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "notes", "mission"]\napproval_required = ["write"]\n',
     );
     const started = d.missions().start({ agentId: "nouva", goal: "write hello into out.txt", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
     if ("refused" in started) throw new Error(started.refused);
@@ -259,11 +280,11 @@ describe("a mission's turn", () => {
   });
 
   test("the turn after one that parked a call starts with the same few rounds", async () => {
-    const PACK_READS = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan", "mission"]\napproval_required = ["write"]\n';
+    const PACK_READS = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "notes", "mission"]\napproval_required = ["write"]\n';
     const read = (i: number) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] });
     const d = await missionDaemon(
       [
-        { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "write the notes", state: "done" }, { text: "write out.txt", state: "active" }] } }] },
+        { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "write the notes", state: "done" }, { text: "write out.txt", state: "active" }] } }] },
         { toolCalls: [{ id: "w1", name: "write", args: { path: "out.txt", content: "hello" } }] },
         read(1), read(2), read(3),
         // A step finished in that turn, so the mission goes on — into a turn that starts with the call still parked.
@@ -299,14 +320,14 @@ describe("a mission's turn", () => {
     };
     const d = await missionDaemon(
       [
-        { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "read the page", state: "done" }, { text: "act on it", state: "active" }] } }] },
+        { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "read the page", state: "done" }, { text: "act on it", state: "active" }] } }] },
         { toolCalls: [{ id: "k1", name: "peek", args: {} }] },
         { text: "Read it." },
         // A step finished, so a second turn follows — one that never read anything itself.
         { toolCalls: [{ id: "q1", name: "probe", args: {} }] },
         { toolCalls: [{ id: "f1", name: "mission", args: { action: "fail", reason: "stop here", report: "Read the page." } }] },
       ],
-      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "peek", "probe", "mission"]\n',
+      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["notes", "peek", "probe", "mission"]\n',
       [peek, probe],
     );
     const started = d.missions().start({ agentId: "nouva", goal: "read the page and act on it", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
@@ -329,7 +350,7 @@ describe("a mission's turn", () => {
   test("is not counted against a sender's rate limit — every mission's sender is the daemon, on one connection", async () => {
     const d = await missionDaemon(
       [
-        { toolCalls: [{ id: "p1", name: "plan", args: { steps: [{ text: "look", state: "done" }, { text: "stop", state: "active" }] } }] },
+        { toolCalls: [{ id: "p1", name: "notes", args: { steps: [{ text: "look", state: "done" }, { text: "stop", state: "active" }] } }] },
         { text: "Looked." },
         { toolCalls: [{ id: "f1", name: "mission", args: { action: "fail", reason: "stop here", report: "Looked." } }] },
       ],

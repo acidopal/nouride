@@ -1,9 +1,8 @@
 ---
 name: mockup-design
-description: "Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
-when: Read before designing or mocking up a screen, a page, a landing page, an app or a site for someone to look at.
+description: "Read before designing or mocking up a screen, page, landing page, app or site for someone to look at. HTML, one file per screen, checked at desktop and phone width, shown as a page on the dashboard."
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -189,6 +188,12 @@ home at mobile (390 wide, 2140px tall): 3 finding(s), outlined in home-mobile-ch
 of its CSS rule. Fix it there. Nothing has to be read again to find the place: not your own file from its top, and
 never the scripts, which say nothing a finding does not.
 
+**A visual bug somebody shows you** (a screenshot of an overlap, a wrong colour, a broken layout) is read from the
+picture, and then the fix is looked for in the source: the template, the stylesheet, the component. Never write or run
+a script to crop, OCR or measure pixels: a layout bug is caused by code, and the answer is in the stylesheet, not in the
+pixels. An agent sent such a screenshot once built a rig of crops, a text reader and brightness sums, and used up its
+tool calls without answering.
+
 | Finding | What it means | Fix |
 |---|---|---|
 | `sideways` | the page is wider than the window and scrolls sideways; what sticks out is named | let it wrap, shrink, or scroll inside its own box: a fixed width, a long word, a table, a full width plus padding |
@@ -226,12 +231,12 @@ Round 2, 2 screens, desktop and phone
 ```
 
 A check kept in your head is the one that gets skipped. A line that is not `none` is fixed, then **render again and
-read again**: a fix at one width can break the other. **A fix is an edit**: every fix of a round in ONE `multi_edit`,
-at the lines the findings name, and never the whole file written a second time. A page written again is paid for
+read again**: a fix at one width can break the other. **A fix is an edit**: every fix of a round in ONE `edit` (its
+`edits`), at the lines the findings name, and never the whole file written a second time. A page written again is paid for
 again, and carried by every step after it. To see a few lines before you change them, `read` that slice (`offset`,
 `limit`), once.
 
-**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no `plan` and no notes of its
+**The rounds are the plan.** A mockup of a screen or two is one turn's work: it needs no plan and no notes of its
 own, and each of those is a step that carries the whole turn again. **Four rounds is the limit**: then send what you have with
 your list and ask what to change. A finding you decide to keep, because it is what they asked for, is named in your
 message, not left for them to find. If your model cannot see images, say so: fix what is measured, and send the
@@ -247,25 +252,25 @@ render found nothing measurable"). Only a finding you kept on purpose is named. 
 a server or a tunnel of your own, or a command that failed.
 
 **In a chat app** (Telegram, WhatsApp, Discord: where your instructions say this chat is), where no card is drawn, the pictures are the answer,
-always and unasked: ONE `send_file` call with two pictures, the first screen at a desktop's width and at a phone's
+always and unasked: ONE `send` call with two pictures, the first screen at a desktop's width and at a phone's
 (`<work>/mockup/render/<name>-desktop.png` and `<name>-mobile.png`), each with a caption that says the width, then
 your short message and the page's link where you can make one (`nouride artifact link`, as for any artifact). Never say
 there that the page is on a card under your answer: there is none.
 
 What else is made only when they ask for it:
 
-- **Pictures on the dashboard**: `send_file` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder,
+- **Pictures on the dashboard**: `send` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder,
   each with a caption that says the screen and the width.
 - **Inside a phone and a laptop**: the round's own command drew them (`--frame`, step 3): `home-phone.png`,
   `home-laptop.png` and `home-devices.png`, the two together. A device shows one screen: the first window of the
   page, whole, with the phone's status band above it. `--bg` is what the devices stand on: one of the mockup's own
   colours, so the picture belongs to it; `transparent` for none; a plain grey when you give nothing. The last
-  round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
+  round's `read` held `home-devices.png`: `send` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
 - **A link for someone outside the dashboard** is the person's own press of **Share** on the artifact's page: say
   so, and make none yourself. A tunnel to that link, when they ask for one, is the `share-preview` skill's.
-- **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
+- **The HTML file**: `send` the screen's `.html`, with one line that it opens in any browser. A screen with
   pictures beside it is sent as the folder, zipped: `cd artifacts && zip -r <work>/<name>.zip <name>`.
 - In a mission: `mission` done with the page named in the report and what they asked for in `files`, the round list
   in the report. The check pictures
@@ -276,7 +281,7 @@ What else is made only when they ask for it:
 - **The change is made in the file they saw**, never in a new mockup from nothing: they would lose what they liked.
 - **An artifact's own rules hold**: read its `changes.jsonl` first and say what you took from it, keep every
   `data-mid`, and keep a copy of what they saw before you write over it.
-- The change itself is an `edit` or a `multi_edit` of the file, as a fix is.
+- The change itself is an `edit` of the file, as a fix is.
 - Then step 3 again, every round, the windows read again at both widths: a change in one place moves another. Then
   send what changed, the frames drawn again by the same command where they asked for frames. A before and an after
   side by side when the change is the point.

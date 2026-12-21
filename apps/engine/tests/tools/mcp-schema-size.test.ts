@@ -41,10 +41,10 @@ beforeEach(() => {
 });
 afterEach(() => removePath(dir));
 
-async function connected(server: string, count: number, size: number) {
+async function connected(server: string, count: number, size: number, marks: { core?: boolean } = {}) {
   const manager = new McpManager({ connectWaitMs: 10_000 });
   await manager.connectAgent(
-    fakeAgent({ config: { id: "nouva", mcpServers: [{ name: server, transport: "stdio", command: process.execPath, args: [join(dir, "server.js"), String(count), String(size)] }] } as never }),
+    fakeAgent({ config: { id: "nouva", mcpServers: [{ name: server, transport: "stdio", command: process.execPath, args: [join(dir, "server.js"), String(count), String(size)], ...marks }] } as never }),
   );
   return manager;
 }
@@ -54,7 +54,8 @@ describe("a server's tool schemas", () => {
     const manager = await connected("docs", 3, 100);
     try {
       const [status] = manager.status();
-      const definitions = [...manager.toolsFor("nouva").values()].map((tool) => JSON.stringify(tool.definition));
+      // Without `origin`: the daemon's own mark on a definition is not sent to a provider.
+      const definitions = [...manager.toolsFor("nouva").values()].map(({ definition: { origin: _origin, ...sent } }) => JSON.stringify(sent));
       expect(status?.schemaBytes).toBe(definitions.reduce((sum, json) => sum + new TextEncoder().encode(json).byteLength, 0));
       expect(lines.find((entry) => entry.message === "mcp server ready")?.data?.schema_bytes).toBe(status!.schemaBytes);
       // Small: said, and nothing more.
@@ -64,13 +65,24 @@ describe("a server's tool schemas", () => {
     }
   });
 
-  test("past the size every request can carry without notice, are said at warn when it connects", async () => {
-    const manager = await connected("everything", 4, MCP_SCHEMA_WARN_BYTES / 4);
+  test("past the size every request can carry without notice, sent whole (`core`), are said at warn when it connects", async () => {
+    const manager = await connected("everything", 4, MCP_SCHEMA_WARN_BYTES / 4, { core: true });
     try {
-      expect(manager.status()[0]!.schemaBytes).toBeGreaterThan(MCP_SCHEMA_WARN_BYTES);
+      expect(manager.status()[0]!.wholeBytes).toBeGreaterThan(MCP_SCHEMA_WARN_BYTES);
       const warned = lines.find((entry) => entry.level === "warn");
       expect(warned?.message).toContain("tool schemas are large");
       expect(warned?.data).toMatchObject({ server: "everything", tool_count: 4 });
+      expect(String(warned?.data?.hint)).toContain("core_tools");
+    } finally {
+      await manager.close();
+    }
+  });
+
+  test("behind use_tool, however large, are not said: no request carries them", async () => {
+    const manager = await connected("everything", 4, MCP_SCHEMA_WARN_BYTES / 4);
+    try {
+      expect(manager.status()[0]!.schemaBytes).toBeGreaterThan(MCP_SCHEMA_WARN_BYTES);
+      expect(lines.some((entry) => entry.level === "warn")).toBe(false);
     } finally {
       await manager.close();
     }

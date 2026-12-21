@@ -207,10 +207,26 @@ describe("parseAgentConfig", () => {
     // `blocked`, an old name would unblock it.
     for (const list of ["enabled", "approval_required", "blocked"]) {
       expect(() => parseAgentConfig("solo", { tools: { [list]: ["read", "memory_recent"] } }, { defaults: DEFAULTS })).toThrow(
-        `agents/solo/config.toml [tools] ${list} names memory_recent (renamed memory_search): write the new name`,
+        `agents/solo/config.toml [tools] ${list} names memory_recent (now memory): write the new name`,
       );
-      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (renamed plan)");
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["task_plan"] } }, { defaults: DEFAULTS })).toThrow("task_plan (now notes)");
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["plan"] } }, { defaults: DEFAULTS })).toThrow("plan (now notes)");
     }
+  });
+
+  test("a tool that became a command of `nouride` is refused in every list, to be taken out: no name replaces it", () => {
+    for (const list of ["enabled", "approval_required", "blocked"]) {
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["read", "update"] } }, { defaults: DEFAULTS })).toThrow(
+        `agents/solo/config.toml [tools] ${list} names update (now \`nouride update\`, through the nouride tool): take it out`,
+      );
+      expect(() => parseAgentConfig("solo", { tools: { [list]: ["mcp_search", "skill_toggle"] } }, { defaults: DEFAULTS })).toThrow(
+        "names mcp_search (now `nouride mcp search`, through the nouride tool), skill_toggle (now `nouride skills`, through the nouride tool): take them out",
+      );
+    }
+    // Both kinds in one list: each is said its own way, so `nouride` is not written where a name was taken out.
+    expect(() => parseAgentConfig("solo", { tools: { enabled: ["memory_recent", "update"] } }, { defaults: DEFAULTS })).toThrow(
+      "agents/solo/config.toml [tools] enabled names memory_recent (now memory): write the new name; it names update (now `nouride update`, through the nouride tool): take it out",
+    );
   });
 
   test("a pack's own [[mcp_servers]] is refused, naming the library — a git pull may bring one back", () => {

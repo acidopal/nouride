@@ -68,9 +68,14 @@ export function AgentMcpRow({ agentId, server, admin, onChanged }: { agentId: st
                   {server.toolsTotal === undefined ? `${server.tools} tools` : `${server.tools} of ${server.toolsTotal} tools`}
                 </span>
               ) : null}
-              {server.connected && server.schemaBytes !== undefined ? (
-                <span className="badge badge-ghost badge-sm font-mono" title="Sent with every request this agent makes">
-                  {formatBytes(server.schemaBytes)} per request
+              {server.connected && server.wholeBytes ? (
+                <span className="badge badge-ghost badge-sm font-mono" title="Sent whole with every request this agent makes">
+                  {formatBytes(server.wholeBytes)} per request
+                </span>
+              ) : null}
+              {server.connected && server.tools - (server.wholeTools ?? 0) > 0 ? (
+                <span className="badge badge-ghost badge-sm font-mono" title="The agent looks these up when it needs them: they are not sent with each request">
+                  {server.tools - (server.wholeTools ?? 0)} on request
                 </span>
               ) : null}
             </>

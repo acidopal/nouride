@@ -3,7 +3,7 @@ import McpLibraryPage from "@/modules/mcp/index.page";
 
 export const Route = createFileRoute("/mcp")({
   component: RouteComponent,
-  // `?install=<registry name>&agent=<id>`: the link `mcp_search` gives — Explore opened on that server's form, the
+  // `?install=<registry name>&agent=<id>`: a link to one server — Explore opened on that server's form, the
   // agent that found it ticked to switch it on.
   validateSearch: (search: Record<string, unknown>): { install?: string; agent?: string } => ({
     ...(typeof search.install === "string" && search.install ? { install: search.install } : {}),

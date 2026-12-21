@@ -146,7 +146,7 @@ describe("the prompt", () => {
     gates.push(gate);
     routePresses(gateways.values(), [prompts]);
     const jobGrant = { jobId: "cron_1", keys: ["chat:telegram:main:555"], label: "sends a message to the telegram one-to-one with Mira" };
-    const { id, prompt, messageId, outcome } = await asked(gateway, gate, { tool: "send_message", grantable: true, jobGrant });
+    const { id, prompt, messageId, outcome } = await asked(gateway, gate, { tool: "send", grantable: true, jobGrant });
 
     expect(prompt.buttons?.map((button) => button.label)).toEqual(["Approve", "Always for this job", "Deny"]);
     expect(prompt.text).toContain("**Always for this job** lets this job's runs send there without asking");

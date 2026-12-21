@@ -7,7 +7,7 @@
  * dashboard is not going through the agent's approval gate, so these routes are the last check
  * before the swap rather than one of two.
  *
- * The agent's path is entirely separate — the `update` tool's own gate puts it on the fixed list (`replace`): asked
+ * The agent's path is entirely separate — the `nouride` tool's gate puts `update --start` on the fixed list (`replace`): asked
  * every time under `careful`, and never grantable.
  *
  * ## Why downloading and installing are separate routes

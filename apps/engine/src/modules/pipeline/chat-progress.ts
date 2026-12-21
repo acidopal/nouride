@@ -75,8 +75,8 @@ const BUBBLE = {
  */
 const TOOL_MARKS: [RegExp, string][] = [
   [/^exec\b/, "💻"],
-  [/^(read|memory_read)\b/, "📖"],
-  [/^(write|edit|multi_edit|memory_write)\b/, "✏️"],
+  [/^(read|memory)\b/, "📖"],
+  [/^(write|edit|memory_write)\b/, "✏️"],
   [/^(glob|grep|search)\b/, "🔍"],
   [/^web_/, "🌐"],
   [/^delegate\b/, "👥"],

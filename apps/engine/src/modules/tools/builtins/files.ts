@@ -16,7 +16,7 @@ import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
 import { isOwnPersona, OWN_PERSONA_REFUSAL } from "@/modules/tools/persona-files.ts";
 import { diagnoseEditMiss } from "@/modules/tools/builtins/edit-diagnostics.ts";
-import { parseEdits } from "@/modules/tools/builtins/edit-list.ts";
+import { editsAsked, type ParsedEdit } from "@/modules/tools/builtins/edit-list.ts";
 import { credentialKind, maskCredentials, ownSecretRefusal } from "@/modules/tools/credential-files.ts";
 
 // The write lock lives in its own module so `memory.ts` and the dashboard's file editor hold the same
@@ -519,7 +519,7 @@ export const writeTool: Tool = {
     name: "write",
     description:
       "Write a whole text file in your workspace, creating parent directories. Overwriting an existing " +
-      "file is refused unless you have read it in this session; use edit or multi_edit for targeted changes. " +
+      "file is refused unless you have read it in this session; use edit for targeted changes. " +
       "For content too large for one call, write the first part, then call again with append: true for each next part.",
     parameters: {
       type: "object",
@@ -577,15 +577,35 @@ export const writeTool: Tool = {
   },
 };
 
+/**
+ * `edit`: one exact replacement in a file, or several as `edits`, all or nothing.
+ *
+ * The list is not a convenience. Three properties that a sequence of single changes cannot have:
+ *
+ * - **One approval.** A refactor touching six places asked six times, and by the third prompt the
+ *   operator is answering without reading, which is the failure mode the whole preview design exists
+ *   to avoid. One prompt showing the whole change is a decision someone can actually make.
+ * - **All or nothing.** Halfway through a sequence of calls, a file that no longer parses is the
+ *   *saved* state. Applying every replacement to an in-memory copy and writing once means a failure
+ *   leaves the file exactly as it was.
+ * - **One critical section.** Six calls are six lock acquisitions with gaps between them, and the
+ *   gaps are where another writer gets in.
+ *
+ * Edits apply in order, each to the result of the last, which is what lets a later edit depend on an
+ * earlier one. It was a tool of its own beside this one, which a model reached for once in 163 edits:
+ * one tool with both forms is one name to know, and the list is in front of it at every edit.
+ */
 export const editTool: Tool = {
   requiresApproval: true,
   fixedList: writesConfig,
-  bulkArguments: ["old_string", "new_string"],
+  bulkArguments: ["old_string", "new_string", "edits"],
   definition: {
     name: "edit",
     description:
-      "Replace one exact string in a file: one change. For more than one change to the same file, use " +
-      "`multi_edit` instead. Fails if the string is absent, or appears more than once and replace_all is not set.",
+      "Change a file: replace one exact string with another (`old_string`, `new_string`). Use it for every change " +
+      "to a file instead of `sed` or a script. Several changes to the same file: `edits`, in ONE call, applied in " +
+      "order, and nothing is written unless every one applies. Fails if a string is absent, or appears more than " +
+      "once and replace_all is not set.",
     parameters: {
       type: "object",
       properties: {
@@ -593,67 +613,81 @@ export const editTool: Tool = {
         old_string: { type: "string", description: "Exact text to replace" },
         new_string: { type: "string", description: "Replacement text" },
         replace_all: { type: "boolean", description: "Replace every occurrence" },
+        edits: {
+          type: "array",
+          description: "Several changes, instead of `old_string` and `new_string`. Each takes exact `old_string`, `new_string`, and optional `replace_all` (default false).",
+          items: {
+            type: "object",
+            properties: { old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" } },
+            required: ["old_string", "new_string"],
+          },
+        },
       },
-      required: ["path", "old_string", "new_string"],
+      required: ["path"],
     },
   },
   async execute(args, ctx) {
     const path = resolve(ctx, args.path, "path");
-    if (typeof args.old_string !== "string" || typeof args.new_string !== "string") {
-      return fail("`old_string` and `new_string` must both be strings.");
-    }
-    if (args.old_string === args.new_string) {
-      return fail("`old_string` and `new_string` are identical, so there is nothing to do.");
-    }
+    const asked = editsAsked(args);
+    if ("error" in asked) return fail(asked.error);
     if (!(await fileExists(path))) return fail(`No such file: ${args.path as string}`);
 
-    // The read and the write are one critical section. `edit` is read-modify-write, and two
-    // agents can share a workspace root — so two turns could read the same file, both compute a result
+    // The read and the write are one critical section. An edit is read-modify-write, and two
+    // agents can share a workspace root, so two turns could read the same file, both compute a result
     // from the pre-edit text, and the second write would silently discard the first. Atomic writes
     // do not help: each write is individually atomic and the *lost update* happens between them.
-    //
-    // `MEMORY.md` has had this since Phase 1 for the same reason. This is the debt that took four
-    // mentions to pay.
-    const oldString = args.old_string;
-    const newString = args.new_string;
-    const replaceAll = args.replace_all === true;
-
     return await withFileLock(path, async () => {
       const read = readWithin(ctx, path, String(args.path));
       if ("error" in read) return fail(read.error);
       const original = read.text;
-      const occurrences = countOccurrences(original, oldString);
+      const applied = applyEdits(original, asked.list, asked.several);
+      if ("error" in applied) return fail(applied.error);
+      if (applied.text === original) return fail("Those edits leave the file unchanged.");
 
-      /**
-       * The refusal says *why*, because the bare sentence sent the model back to guess.
-       *
-       * The matcher is unchanged and deliberately so — an exact match that refuses is the property
-       * that makes a failed edit harmless, and it is the reason this repo has never corrupted a file
-       * the way a fuzzy apply does. What was missing was the diagnosis: one space of indentation out
-       * and the model had nothing to work from, so it retried blind. `diagnoseEditMiss` finds where
-       * the text nearly matched and names the difference, which turns a dead end into one retry.
-       */
-      if (occurrences === 0) {
-        return fail(`\`old_string\` was not found in the file.${diagnoseEditMiss(original, oldString)}`);
-      }
-      if (occurrences > 1 && !replaceAll) {
-        // Refusing an ambiguous edit rather than picking the first match: a silent wrong
-        // replacement in the wrong place is far harder to notice than an error here.
-        return fail(
-          `\`old_string\` appears ${occurrences} times. Include more surrounding context to make it unique, or set replace_all.`,
-        );
-      }
-
-      const updated = replaceAll
-        ? original.replaceAll(oldString, newString)
-        : original.replace(oldString, newString);
-
-      await writeAgentFile(ctx, path, updated);
+      await writeAgentFile(ctx, path, applied.text);
       markRead(ctx.agentId, path);
-      return ok(`Replaced ${replaceAll ? occurrences : 1} occurrence(s) in ${basename(path)}.`);
+      if (!asked.several) return ok(`Replaced ${applied.replaced} occurrence(s) in ${basename(path)}.`);
+      return ok(`Applied ${asked.list.length} edit(s) to ${basename(path)}.`, { count: asked.list.length });
     });
   },
 };
+
+/**
+ * Every change applied to a copy of the text, in order, or the refusal of the first that cannot be.
+ *
+ * The refusal says *why*, because the bare sentence sent the model back to guess. The matcher is exact and
+ * deliberately so: an exact match that refuses is the property that makes a failed edit harmless, and it is the
+ * reason this repo has never corrupted a file the way a fuzzy apply does. `diagnoseEditMiss` finds where the text
+ * nearly matched and names the difference, which turns a dead end into one retry.
+ *
+ * Of several, a refusal is numbered ("old_string was not found" is unhelpful when six were sent) and counted
+ * against the text *as edited so far*: the state a later change has to match when an earlier one consumed the text
+ * it was looking for.
+ */
+function applyEdits(original: string, list: readonly ParsedEdit[], several: boolean): { text: string; replaced: number } | { error: string } {
+  let text = original;
+  let replaced = 0;
+  for (const [index, edit] of list.entries()) {
+    const which = several ? `Edit ${index + 1} of ${list.length}: ` : "";
+    const occurrences = countOccurrences(text, edit.oldString);
+    if (occurrences === 0) {
+      const found = several ? "was not found. Nothing was written." : "was not found in the file.";
+      return { error: `${which}\`old_string\` ${found}${diagnoseEditMiss(text, edit.oldString)}` };
+    }
+    // Refusing an ambiguous edit rather than picking the first match: a silent wrong replacement in the
+    // wrong place is far harder to notice than an error here.
+    if (occurrences > 1 && !edit.replaceAll) {
+      return {
+        error: several
+          ? `${which}\`old_string\` appears ${occurrences} times. Add surrounding context or set replace_all. Nothing was written.`
+          : `\`old_string\` appears ${occurrences} times. Include more surrounding context to make it unique, or set replace_all.`,
+      };
+    }
+    text = edit.replaceAll ? text.replaceAll(edit.oldString, edit.newString) : text.replace(edit.oldString, edit.newString);
+    replaced += edit.replaceAll ? occurrences : 1;
+  }
+  return { text, replaced };
+}
 
 function countOccurrences(haystack: string, needle: string): number {
   if (!needle) return 0;
@@ -665,95 +699,3 @@ function countOccurrences(haystack: string, needle: string): number {
   }
   return count;
 }
-
-/**
- * `multi_edit` — several replacements in one file, all or nothing.
- *
- * Not a convenience wrapper. Three properties that a sequence of `edit` calls cannot have:
- *
- * - **One approval.** A refactor touching six places asked six times, and by the third prompt the
- *   operator is answering without reading — which is the failure mode the whole preview design exists
- *   to avoid. One prompt showing the whole change is a decision someone can actually make.
- * - **All or nothing.** Halfway through a sequence of `edit` calls, a file that no longer parses is
- *   the *saved* state. Applying every replacement to an in-memory copy and writing once means a
- *   failure leaves the file exactly as it was.
- * - **One critical section.** Six calls are six lock acquisitions with gaps between them, and the
- *   gaps are where another writer gets in.
- *
- * Edits apply in order, each to the result of the last, which is what lets a later edit depend on an
- * earlier one.
- */
-export const multiEditTool: Tool = {
-  requiresApproval: true,
-  fixedList: writesConfig,
-  bulkArguments: ["edits"],
-  definition: {
-    name: "multi_edit",
-    description:
-      "Apply several exact-string replacements to one file in a single atomic change. Edits apply in " +
-      "order, each to the result of the previous. If any one fails, nothing is written. Prefer this " +
-      "over repeated edit calls on the same file.",
-    parameters: {
-      type: "object",
-      properties: {
-        path: { type: "string", description: PATH_IN_WORKSPACE },
-        edits: {
-          type: "array",
-          description: "Replacements, applied in order. Each takes exact `old_string`, `new_string`, and optional `replace_all` (default false).",
-          items: {
-            type: "object",
-            properties: { old_string: { type: "string" }, new_string: { type: "string" }, replace_all: { type: "boolean" } },
-            required: ["old_string", "new_string"],
-          },
-        },
-      },
-      required: ["path", "edits"],
-    },
-  },
-  async execute(args, ctx) {
-    const path = resolve(ctx, args.path, "path");
-    const edits = parseEdits(args.edits);
-    if ("error" in edits) return fail(edits.error);
-    if (!(await fileExists(path))) return fail(`No such file: ${args.path as string}`);
-
-    return await withFileLock(path, async () => {
-      const read = readWithin(ctx, path, String(args.path));
-      if ("error" in read) return fail(read.error);
-      const original = read.text;
-      let text = original;
-
-      for (const [index, edit] of edits.list.entries()) {
-        const occurrences = countOccurrences(text, edit.oldString);
-        // Numbered, because "old_string was not found" is unhelpful when six were sent — and the
-        // count is against the text *as edited so far*, which is the state the model has to reason
-        // about when an earlier replacement consumed the text a later one was looking for.
-        if (occurrences === 0) {
-          // Diagnosed against `text`, the state *as edited so far*, not against the original — which
-          // is the state a later edit actually has to match, and the one the numbered message above
-          // already exists to point at.
-          return fail(
-            `Edit ${index + 1} of ${edits.list.length}: \`old_string\` was not found. Nothing was written.` +
-              diagnoseEditMiss(text, edit.oldString),
-          );
-        }
-        if (occurrences > 1 && !edit.replaceAll) {
-          return fail(
-            `Edit ${index + 1} of ${edits.list.length}: \`old_string\` appears ${occurrences} times. ` +
-              `Add surrounding context or set replace_all. Nothing was written.`,
-          );
-        }
-        text = edit.replaceAll
-          ? text.replaceAll(edit.oldString, edit.newString)
-          : text.replace(edit.oldString, edit.newString);
-      }
-
-      if (text === original) return fail("Those edits leave the file unchanged.");
-
-      await writeAgentFile(ctx, path, text);
-      markRead(ctx.agentId, path);
-      return ok(`Applied ${edits.list.length} edit(s) to ${basename(path)}.`, {
-        count: edits.list.length,
-      });
-    });
-  },
-};

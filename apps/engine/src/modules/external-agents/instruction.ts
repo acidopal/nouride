@@ -8,8 +8,9 @@
  * persona). The person's own lines in that file, above or below, are kept as they are.
  *
  * Written before a session opens, which is when a CLI reads the file, and only when the block changed. What it says is
- * fingerprinted too (0.8.8): a session opened on other instructions is let go at its conversation's next turn
- * (`runner.ts`), so a persona change reaches a CLI already going.
+ * fingerprinted too (0.8.8): a session opened on another persona is let go at its conversation's next turn
+ * (`runner.ts`), so a persona change reaches a CLI already going, and one opened on other lines of Nouride's own is
+ * told to read them again.
  */
 
 import { agentCommandsHaveOwnUsers, join, readPlainTextFile, sha256Text, writeFileAsAgent, writeTextFileAtomic } from "@nouride/runtime";
@@ -17,15 +18,16 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, FILE_TO_ANOTHER_CHAT, FOLDER_ASK, PAGE_OF_ANY_KIND, SAY_WHAT_IT_SHOWS, SENT_FILE_OPENS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DASHBOARD_LINKS, FOLDER_ASK, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
 import type { CliConnection } from "./connection.ts";
+import { fingerprintOf } from "./instructed.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
 const CLI_MEMORY =
-  "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.";
+  "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write`, and what you learn about the person you are talking to with `person`.";
 
 /**
  * Where what was said before is found, said to a CLI in a line that never changes: a model's harness has it
@@ -34,7 +36,7 @@ const CLI_MEMORY =
  * session keeps every prompt it was given, `situation.ts`), so the search is the one way it has to it.
  */
 const CLI_RECALL =
-  "What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that). `memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
+  "What was said before is found with `memory`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty `query` lists that). With `id` it opens one. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
 
 /**
  * What its skills are for, said to a CLI that lists them itself (`CliRow.skillsDir`). Its own list names each and when
@@ -57,20 +59,12 @@ const LEFT_RUNNING =
 /**
  * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
  * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
- * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
- * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: which
- * pictures its skill says (a diagram one, a mockup two); the link its own with the `nouride` tool, the daemon's under
- * its reply without (`DAEMON_LINKS_PAGE`). A document and a report are artifacts too, a related ask continues the one
- * there is, and the rules are the `artifacts` skill's, as a model's harness says and for the reasons it gives. In the
- * harness's own words too: what a page may be beside HTML (`PAGE_OF_ANY_KIND`), and that a file it sends on the
- * dashboard opens beside the chat, so the file is sent and neither its content nor its path pasted (`SENT_FILE_OPENS`).
+ * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. The
+ * folder is named, and the rest is the `artifacts` skill's, as for a model (the card, a chat app's pictures and link,
+ * no question about delivery, the answer saying what it shows), so it is read whichever skill its kind has.
  */
-const cliPages = (nouride: boolean): string =>
-  "Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by the `artifacts` skill and its kind's where you have them. " + `${PAGE_OF_ANY_KIND} A related ask continues that artifact. ` +
-  "On the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
-  `${SAY_WHAT_IT_SHOWS}. ` +
-  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures (its skill says which) with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`} ` +
-  SENT_FILE_OPENS;
+const CLI_PAGES =
+  "Anything made for a person to look at or read (a mockup, a design, a landing page, a diagram, a chart, slides, a document, a report) is a page in `artifacts/<name>/index.html` in your own folder from its first line. Read the `artifacts` skill before you make or change one, and its kind's where you have them.";
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -163,13 +157,6 @@ export function foldersLine(own: string, write: readonly string[], read: readonl
 export const BEHIND_ENTRY =
   "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
 
-/**
- * A mission asked for is a mission, whatever its size: asked for "misi kecil", Codex proposed an automation started by
- * hand (`schedule`) and said a mission draft was made. The rule before it says short work is not a mission's, which a model
- * read against "small".
- */
-const MISSION_NOT_SCHEDULE = 'A person who asks for a mission ("misi"), however small, gets `mission`; `schedule` proposes an automation, never a mission.';
-
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -180,7 +167,7 @@ const END = "<!-- nouride:end -->";
  * as it stood when the session opened — the CLI keeps it with `memory_write`, lent like the rest. `missions`: this
  * agent's chat can start one, and is told when to (0.8.5) — Claude Code reads an MCP tool's description only once it
  * looks the tool up, so the rule would otherwise be where it never looks. `work`: the same, for where it sees its own
- * missions, jobs and approvals — not knowing, one tried the `nouride` CLI, whose config its own user cannot read.
+ * jobs and approvals, and its missions with `mission` — not knowing, one tried the `nouride` CLI, whose config its own user cannot read.
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
@@ -193,8 +180,6 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     `You are ${input.name}, an agent in Nouride, answered by ${input.cli}. People message you from chat; a message starts with where it came from (${input.asks ? 'the platform, DM or a group, and the agents `ask_agent` reaches from there, as "[telegram · DM · ask_agent: nouva, nox]"' : 'the platform, and DM or a group, as "[telegram · DM]"'}), then who sent it ("Mira: …").`,
     // The persona's files are a Nouride agent's, and name its tools; the CLI has its own for most of them.
     `Nouride's own tools are the \`nouride\` MCP server's: ${[input.asks ? "other agents (`ask_agent`)" : "", "what the household remembers", input.notes ? "this conversation's plan and notes" : "this conversation's plan", input.schedules ? "schedules" : "", "sending a message or a file", input.attachments ? "a file sent earlier in this conversation (`attachment_read`)" : ""].filter(Boolean).join(", ")}, keeping a credential sent in chat (\`secret_save\`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (\`exec\`, \`read\`, \`write\`, \`edit\`, \`web_fetch\`), use your own that does it.`,
-    // The harness's words: asked to send a file to another chat, a CLI agent had `send_file` alone to reach for.
-    FILE_TO_ANOTHER_CHAT,
     // A CLI that sends every lent schema with each request is listed the most used by name and the rest behind one
     // entry (`LentTools.listed`): said here, where the lines around it name tools its list does not show.
     ...(input.entry ? [BEHIND_ENTRY] : []),
@@ -206,16 +191,16 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.runs ? [input.runs] : []),
     ...(input.tiers ?? []),
     ...(input.admin ? [ORCHESTRATORS_TOOL] : input.nouride ? [NOURIDE_TOOL] : []),
-    ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
+    ...(input.work ? [`The \`work\` tool shows your own background jobs and approvals${input.missions ? ', and `mission` (action "list") your missions' : ""}.`] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
-    cliPages(input.nouride),
+    CLI_PAGES,
     ...(input.folders ? [input.folders] : []),
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
-    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS} ${MISSION_NOT_SCHEDULE}`] : []),
+    ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
   const files: [string, string | undefined][] = [["IDENTITY.md", input.persona.identity], ["SOUL.md", input.persona.soul], ["AGENTS.md", input.persona.agents], ["MEMORY.md", input.persona.memory]];
   for (const [name, file] of files) {
@@ -282,7 +267,11 @@ async function rewrite(agent: LoadedAgent, path: string, change: (current: strin
  * agent's folder — where 0.8.1–0.8.3 wrote it, and where it would be read a second time in every chat.
  *
  * Returns the block's fingerprint less MEMORY.md and the lines that follow the turn's tools, which a session is compared
- * by (0.8.8). MEMORY.md is the agent's own, written as it works and known to the session that wrote it; compared too,
+ * by (0.8.8), in two parts (`instructed.ts`): who the agent is (its name, its CLI, IDENTITY.md, SOUL.md, AGENTS.md), and
+ * Nouride's own lines around them. A session opened on another agent is let go; one opened on other lines of Nouride's
+ * is kept and told to read them again: an update that reworded one cost every conversation of every agent on a coding
+ * CLI its session, and what the CLI held of the work with it. MEMORY.md is the agent's own, written as it works and
+ * known to the session that wrote it; compared too,
  * every reload after a note would cost each conversation its CLI's context. A person's edit of it on the Files tab lets
  * the sessions go by itself (`renew`). The `mission` and `work` lines are there for a chat turn and not for a scheduled
  * job's in the same chat: compared, a daily job dropped that chat's session twice a day. Another agent's asks go on in a
@@ -303,10 +292,20 @@ export async function writeInstruction(
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
   const folders = can.folder ? foldersLine(own, agent.config.workspaceRoots, agent.config.workspaceReadOnlyRoots) : undefined;
   const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}), ...(folders ? { folders } : {}) });
-  const { row, launch } = connection;
-  const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
-  await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
-  if (profile) await rewrite(agent, join(own, row.instructionFile), withoutBlock);
+  const profile = profileFile(connection);
+  await rewrite(agent, profile ?? join(own, connection.row.instructionFile), (current) => withBlock(current, block));
+  if (profile) await rewrite(agent, join(own, connection.row.instructionFile), withoutBlock);
   const { identity, soul, agents } = agent.persona;
-  return sha256Text(instructionBlock({ ...input, asks: true, notes: true, schedules: true, attachments: true, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
+  const lines = instructionBlock({ ...input, asks: true, notes: true, schedules: true, attachments: true, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity: "" } });
+  return fingerprintOf(sha256Text(JSON.stringify([input.name, input.cli, identity, soul ?? "", agents ?? ""])), sha256Text(lines));
+}
+
+/** The CLI's instruction file in its profile folder, where it reads one there in any folder; null where it reads the agent's folder's. */
+function profileFile({ row, launch }: CliConnection): string | null {
+  return row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
+}
+
+/** Where the agent's CLI reads Nouride's block (`writeInstruction`): said to a session told to read it again. */
+export function instructionPath(connection: CliConnection, own: string): string {
+  return profileFile(connection) ?? join(own, connection.row.instructionFile);
 }

@@ -1,8 +1,8 @@
 ---
 name: api-calls
-description: "Call a service's HTTP API with a key where no tool of yours does the job: make a picture, a video, a voice or a song, read or write a platform's data (a store, a tracker, a social account), rent what is sold by API (a remote browser). Read it before your first call to such a service, which it keeps as a script and a skill of its own, and before you say you cannot make a picture, a video, a voice or music, or cannot reach a service that has an API; skip it where a tool of your own does it."
+description: "Read before calling a service's HTTP API with a key, or saying you cannot make a picture. For a picture, video, voice or song, a store, tracker or social account, a remote browser, any service with an API. Skip it where a tool of yours does the job."
 requires: python3
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -146,14 +146,14 @@ python3 <private>/apis/example-image.py "a red bicycle on a beach" --out "$TMPDI
 ```
 
 `file "$TMPDIR/bicycle.png"` says it is a picture and how large, and you look at it (`read` shows you a picture) to
-see that it is what was asked for. Send it with `send_file`. Give the script an argument for each thing a person
+see that it is what was asked for. Send it with `send`. Give the script an argument for each thing a person
 will want to change (the size, the voice, the length).
 
 ## 4. Make it a skill of its own
 
 A script in your folder is known to this conversation only. A skill is in your SKILLS list in every conversation, so
-that is where it goes, in the same turn the script first made the file: `skill_create` (where your skill tools are
-one `skill` entry, its `create` action).
+that is where it goes, in the same turn the script first made the file: `skill_write` (where your skill tools are
+one `skill` entry, its `write` action).
 
 - **name**: the job, not the service (`image-generation`), so that another service's script can join it later;
 - **description**: starts with "Use when", and says the asks it answers ("Use when asked to make, draw or generate a
@@ -168,7 +168,7 @@ one `skill` entry, its `create` action).
 
 Write it for a reader who is not you and knows nothing of this conversation. An email address, or a machine's address
 as numbers (an IP), in the body is refused: leave them out. A page's address is not one of those. Where you have no
-`skill_create`, keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and
+`skill_write`, keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and
 its command.
 
 When the service changes (a model's name retired, a field renamed), read the reference again at the address the skill

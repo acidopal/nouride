@@ -118,8 +118,8 @@ describe("nouride mcp tools", () => {
   const TOOLS = {
     all: true,
     tools: [
-      { name: "notion-search", description: "Search", bytes: 2048, on: true },
-      { name: "notion-fetch", description: "Fetch", bytes: 1024, on: true },
+      { name: "notion-search", description: "Search", bytes: 2048, whole: true, on: true },
+      { name: "notion-fetch", description: "Fetch", bytes: 1024, whole: false, on: true },
     ],
   };
 
@@ -148,17 +148,51 @@ describe("nouride mcp tools", () => {
     expect(sent).toEqual([]);
   });
 
-  test("with neither, lists the server's tools with what each adds to a request", async () => {
+  test("with neither, lists the server's tools with their size, saying what is sent whole and what is behind use_tool", async () => {
     const { client } = serving({ "/agents/nox/mcp/notion/tools": TOOLS });
     await mcp(client, ["tools", "notion", "--agent", "nox"]);
     const out = printed.join("\n");
     expect(out).toContain("notion-search");
     expect(out).toContain("2KB");
-    expect(out).toContain("3KB of schema per request");
+    expect(out).toContain("all tools · 1 sent whole, 2KB per request · 1 behind `use_tool`, 1KB of schema");
+    expect(out).not.toContain("3KB");
+  });
+
+  test("with none sent whole, says no size per request", async () => {
+    const tools = { all: true, tools: TOOLS.tools.map((tool) => ({ ...tool, whole: false })) };
+    const { client } = serving({ "/agents/nox/mcp/notion/tools": tools });
+    await mcp(client, ["tools", "notion", "--agent", "nox"]);
+    const out = printed.join("\n");
+    expect(out).toContain("2 behind `use_tool`, 3KB of schema");
+    expect(out).not.toContain("per request");
   });
 });
 
 describe("nouride mcp (the listing)", () => {
+  const listed = (live: Record<string, unknown>[]): Client =>
+    ({
+      get: async (path: string) =>
+        path === "/mcp/library"
+          ? { servers: [{ name: "notion", transport: "streamable-http", url: "https://mcp.notion.com/mcp", agents: [{ id: "nox", on: true, own: false }] }] }
+          : { servers: live },
+      softGet: async () => ({ orchestrator: null }),
+    }) as unknown as Client;
+
+  test("a server's tools behind use_tool are said as behind it, with no size per request", async () => {
+    await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000 }]), []);
+    const line = printed.find((entry) => entry.includes("nox"))!;
+    expect(line).toContain("5 tool(s) · 5 behind `use_tool`");
+    expect(line).not.toContain("per request");
+    expect(line).not.toContain("large");
+  });
+
+  test("tools sent whole are said with their size per request, beside the ones behind use_tool, and a large mark past 16KB", async () => {
+    await mcp(listed([{ agentId: "nox", server: "notion", connected: true, tools: 5, schemaBytes: 250_000, wholeTools: 2, wholeBytes: 20_000 }]), []);
+    const line = printed.find((entry) => entry.includes("nox"))!;
+    expect(line).toContain("2 sent whole, 20KB per request · 3 behind `use_tool`");
+    expect(line).toContain("large, see nouride doctor");
+  });
+
   test("puts the orchestrator first in a server's agents, as the dashboard does", async () => {
     const library = { servers: [{ name: "notion", transport: "streamable-http", url: "https://mcp.notion.com/mcp", agents: [{ id: "alpha", on: true, own: false }, { id: "nouva", on: true, own: false }] }] };
     const client = {

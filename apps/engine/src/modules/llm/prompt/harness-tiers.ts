@@ -9,25 +9,26 @@
  */
 
 import type { HarnessView } from "./types.ts";
+import { asCalled } from "@/modules/tools/fold.ts";
 
 export function renderTiers({ ctx, toolNames }: HarnessView): string[] {
   const tiers = ctx.harness.modelTiers;
   const delegates = toolNames.includes("delegate");
   const asks = toolNames.includes("ask_agent");
   if (!tiers || (!delegates && !asks)) return [];
-  return tiersSaid(tiers, { delegates, asks }).map((line) => `- ${line}`);
+  return tiersSaid(tiers, { delegates, asks }, asCalled("delegate", ctx.tools)).map((line) => `- ${line}`);
 }
 
 /**
  * The two sentences on tiers, as an agent on its own model reads them under TOOLS and one on a coding CLI reads them
  * in its instruction file (`external-agents/instruction.ts`): word for word the same, since the tools that take `tier`
- * are the same two.
+ * are the same two. `helper` is the helper's tool as this reader calls it, where it is sent behind an entry.
  */
-export function tiersSaid(tiers: { small: string; default: string; high: string }, { delegates, asks }: { delegates: boolean; asks: boolean }): string[] {
-  const which = [delegates && "`delegate`", asks && "`ask_agent`"].filter(Boolean).join(" and ");
+export function tiersSaid(tiers: { small: string; default: string; high: string }, { delegates, asks }: { delegates: boolean; asks: boolean }, helper = "delegate"): string[] {
+  const which = [delegates && `\`${helper}\``, asks && "`ask_agent`"].filter(Boolean).join(" and ");
   const mine =
     tiers.small === tiers.default && tiers.high === tiers.default
-      ? `Your three tiers here are all ${tiers.default}${delegates ? ", so for `delegate` `tier` changes nothing: leave it out" : ""}.`
+      ? `Your three tiers here are all ${tiers.default}${delegates ? `, so for \`${helper}\` \`tier\` changes nothing: leave it out` : ""}.`
       : `Your tiers here: small is ${tiers.small}, default is ${tiers.default}, high is ${tiers.high}.`;
   return [
     `Work you hand off with ${which} runs on one of three model tiers, chosen with \`tier\`: \`small\` is the cheapest, for quick and simple work (a lookup, a check, a summary); \`default\` is for most work, and is what runs when you leave \`tier\` out; \`high\` is the strongest and the dearest, for hard work that has to be right (a subtle bug, a design, a review). Pick the cheapest that will do the job well.`,

@@ -134,7 +134,7 @@ describe("grep", () => {
     expect(found.content).toContain("No matches");
     const listed = await globTool.execute({ pattern: "**/*.md" }, ctx());
     expect(listed.content).not.toContain("linked");
-    expect(readTool.execute({ path: join(root, "docs", "linked.md") }, ctx())).rejects.toThrow("path escapes workspace");
+    await expect(readTool.execute({ path: join(root, "docs", "linked.md") }, ctx())).rejects.toThrow("path escapes workspace");
   });
 
   test("an invalid regex is a result, not a throw", async () => {

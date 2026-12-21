@@ -117,7 +117,7 @@ export async function keepDocument(knowledge: Pick<Memory["knowledge"], "keep"> 
     : saved.status === "indexed"
       ? "It can be searched now."
       : `${saved.reason ?? "Its words could not be read: it is kept as it is, and found by its title."}${found}`;
-  const back = file ? ` \`send_file\` with document="${saved.item}" sends the file itself, here or in any chat that may read this collection.` : "";
+  const back = file ? ` \`send\` with document="${saved.item}" sends the file itself, here or in any chat that may read this collection.` : "";
   return { content: `Kept in "${saved.collection}" as ${saved.path}${made}. ${read}${back} ${collectionReadWhere(saved)}`.trimEnd(), isError: false, metadata: { about: "knowledge" } };
 }
 

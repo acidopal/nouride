@@ -84,7 +84,7 @@ export interface SearchResult {
  */
 export interface ImageResult {
   title: string;
-  /** The direct image file — what `send_file` needs. */
+  /** The direct image file — what `send` needs. */
   imageUrl: string;
   /** The page it appeared on, so an agent can say where it came from. */
   sourceUrl: string;

@@ -8,7 +8,7 @@
  * - The newest episode summaries this audience may see, each saying when it was another agent's, so
  *   an agent never claims a conversation it did not have.
  * - The conversations cut since the last pass — after `/new`, the one just left — by the first thing
- *   said in each, with the id `memory_read` opens. Without them a new session knew nothing of the
+ *   said in each, with the id `memory` opens. Without them a new session knew nothing of the
  *   last one until the night had filed it, unless the agent thought to search.
  *
  * - What is coming in the next week — a fact's `(on …)` date — and each person's open follow-ups,
@@ -19,7 +19,7 @@
  * and a chat whose RECALL is off — a DM follows its person, a group the setting — carries no shared knowledge and no
  * conversations either. The pass still learns, and the tools still reach all of it.
  *
- * `memory_search` reaches the rest. Nothing here changes between a cut and the next — a `/new`, or
+ * `memory` reaches the rest. Nothing here changes between a cut and the next — a `/new`, or
  * the nightly pass — except the day, once, at midnight, a fact written now, and in a group who has
  * been speaking lately; so it is a cached block of its own, after the harness (`llm/prompt/index.ts`).
  *
@@ -34,7 +34,7 @@
  * had a median of 41% of its input cached (6 turns), against 73% when the same person spoke again (20)
  * and 96% in a DM (820). Profiles are in key order now, and each one's share depends only on how many
  * facts everyone present has, so a change of speaker changes nothing here. What that costs: in a group
- * of three or more with long profiles, the one speaking no longer gets theirs in full — `memory_search`
+ * of three or more with long profiles, the one speaking no longer gets theirs in full — `memory`
  * reaches the rest, and the harness says to search before saying you do not recall.
  */
 
@@ -61,7 +61,7 @@ export interface Recall {
   upcoming: { name: string | null; text: string; day: string }[];
   /** What each person here is waiting on, or asked to be reminded of. */
   followUps: { name: string; text: string; learned?: string }[];
-  /** Filed and summarized, with the id `memory_read` opens — the prompt tells the model to open these. */
+  /** Filed and summarized, with the id `memory` opens — the prompt tells the model to open these. */
   recent: { id: string; day: string; time: string; agents: string[]; summary: string; theirs: boolean }[];
   /** Cut and not filed yet: what was said first, and the id to read the rest. */
   waiting: { id: string; day: string; time: string; agents: string[]; preview: string; theirs: boolean }[];
@@ -75,7 +75,7 @@ export interface Recall {
   own?: { name: string; facts: RecalledFact[]; collections?: { name: string; description: string; about?: string[] }[] };
 }
 
-/** Facts of one person shown per prompt — past it, `memory_search` finds the rest. */
+/** Facts of one person shown per prompt — past it, `memory` finds the rest. */
 const MAX_FACTS_PER_PERSON = 60;
 /** Facts shown across everyone here — a group of fifteen would otherwise carry 900. */
 const MAX_FACTS_IN_PROMPT = 120;

@@ -27,27 +27,30 @@ const text = (names: string[], installDir?: string) => renderReach(view(names, i
 describe("an agent with a shell", () => {
   const shell = () => text(["exec", "read"]);
 
-  test("is told its tools are not its capability", () => {
-    expect(shell()).toContain("do not read your tool list back");
+  test("is told to answer with the work it can reach, not its tool names, in one line", () => {
+    expect(shell()).toContain("Asked what you can do, answer with the work you can reach, not your tool names");
+    expect(shell().split("\n").filter((line) => line.includes("Asked what you can do"))).toHaveLength(1);
   });
 
   test("and where the reach actually goes", () => {
     // Named as a shape rather than a list, because what is on the far end of an ssh entry or an MCP
     // server is not something a tool schema can describe.
     const out = shell();
-    for (const reach of ["ssh entry", "HTTP API", "MCP server", "network you can reach"]) {
+    for (const reach of ["ssh entry", "any API you have a token for", "MCP server", "network you can reach"]) {
       expect(out).toContain(reach);
     }
     // The examples matter: "any device on a network" is abstract, a NAS and a camera are not.
     expect(out).toContain("NAS");
+    // And what it did before is only what it can see: "what you have set up before" alone invited invented history.
+    expect(out).toContain("and nothing you cannot see there");
   });
 
   test("and told to answer a gap with what would close it", () => {
     // "I cannot do that" ends a conversation. "Give me an ssh entry and I can" is a sentence the
     // operator can act on, which is the difference between a limit and a dead end.
     const out = shell();
-    expect(out).toContain("say what would fix it");
-    expect(out).toContain("secret store");
+    expect(out).toContain("say what would fix it (an ssh entry, an API token, a package)");
+    expect(out).toContain('never "I cannot do that"');
   });
 });
 
@@ -86,14 +89,13 @@ describe("the one refusal about Nouride itself", () => {
 });
 
 describe("first-time setup", () => {
-  test("the install path and the two places answers come from are named", () => {
-    const out = text(["exec"], "/srv/nouride");
-    expect(out).toContain("/srv/nouride");
-    expect(out).toContain("nouride doctor");
-    expect(out).toContain("dashboard");
-  });
-
-  test("and nothing is said on an install that has no path to name", () => {
-    expect(text(["exec"])).not.toContain("nouride doctor");
+  // The dashboard, and `nouride doctor` for what is still wrong, are the `nouride` skill's to say
+  // (`harness-lines-moved.test.ts`): said on every request, they were read by the few turns that set a daemon up.
+  test("is not a line of the harness, with an install path or without", () => {
+    for (const out of [text(["exec"], "/srv/nouride"), text(["exec", "nouride"], "/srv/nouride"), text(["exec"])]) {
+      expect(out).not.toContain("nouride doctor");
+      expect(out).not.toContain("Setting this daemon up");
+      expect(out).not.toContain("/srv/nouride");
+    }
   });
 });

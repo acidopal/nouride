@@ -8,14 +8,14 @@ import { describe, expect, test } from "bun:test";
 import type { ToolContext } from "@nouride/shared";
 import type { SkillHub } from "@/modules/skills-hub/index.ts";
 import { createSkillHubTools } from "@/modules/tools/builtins/skill-hub.ts";
-import { createSkillImproveTool } from "@/modules/tools/builtins/skill-improve.ts";
+import { createSkillWriteTool } from "@/modules/tools/builtins/skill-write.ts";
 
 const ctx = { agentId: "nouva", senderId: "op" } as ToolContext;
 
 describe("a queued skill's page", () => {
-  test("skill_improve: the draft it raised waits on Skills", async () => {
+  test("skill_write with `why`: the draft it raised waits on Skills", async () => {
     const reflection = { propose: async () => ({ ok: true, draft: { id: "drf_1" } }) };
-    const tool = createSkillImproveTool({ reflection: reflection as never });
+    const tool = createSkillWriteTool({} as never, reflection as never);
     const result = await tool.execute({ name: "deploy-checklist", why: "the staging step was missing", body: "## Procedure\n1. tag it\n2. push to staging" }, ctx);
     expect(result.isError).toBe(false);
     expect(result.page).toBe("/skills");

@@ -634,9 +634,9 @@ def report(c: Chart, out: str, px: tuple[int, int], data_out: str | None) -> Non
     if c.page:
         print(f"wrote the page {c.page}: the chart inline as SVG, the same figure as the PNG")
         print("next: read the PNG and check it against these numbers. On the dashboard the page is on a card under your "
-              "answer; in a chat app send the PNG with send_file, and the page's link")
+              "answer; in a chat app send the PNG with send, and the page's link")
     else:
-        print("next: read the PNG and check it against these numbers before sending it with send_file")
+        print("next: read the PNG and check it against these numbers before sending it with send")
 
 
 def main(argv) -> int:

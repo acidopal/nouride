@@ -63,7 +63,7 @@ export { SHARED, vaultAt } from "./vault.ts";
 export { messageSource, sentSource, turnSource } from "./archive.ts";
 export { checkVaultFormat, readVaultFormat, VaultFormatError } from "./format.ts";
 export { backupKnowledge, backupVault, newestKnowledgeBackupAt, vaultBackupDir } from "./backup.ts";
-export { KnowledgeStore } from "./knowledge/knowledge.store.ts";
+export { isDocumentId, KnowledgeStore } from "./knowledge/knowledge.store.ts";
 
 /** The knowledge base's folder: `.nouride/knowledge/`, beside the install's data. */
 export function knowledgeDirOf(dataDir: string): string {
@@ -369,7 +369,7 @@ export function createMemory(deps: MemoryDeps) {
       return order.flatMap((id) => visible.get(id) ?? []).slice(0, limit);
     },
 
-    /** Keep, correct or drop something about the speaker, now — `memory_write` with about=person (`own-fact.ts`). */
+    /** Keep, correct or drop something about the speaker, now — `person` with a `fact` (`own-fact.ts`). */
     async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<{ status: "written" | "unchanged"; reach: FactReach } | { refused: string }> {
       if (isPublic(speaker)) return { refused: PUBLIC_KEEPS_NOTHING };
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);
@@ -475,7 +475,7 @@ export function createMemory(deps: MemoryDeps) {
        * with no agents named, became the public's the moment the first agent was opened, and nothing said so.
        */
       openTo: (agentId: string): string[] => knowledge.usable({ agentId, audience: publicAudience(agentId) }).map((collection) => collection.settings.name),
-      /** A kept document's own file, for `send_file` to send where it is asked from: only what this chat may read. */
+      /** A kept document's own file, for `send` to send where it is asked from: only what this chat may read. */
       fileOf: (speaker: Speaker, item: string) => knowledge.fileOf(who(speaker), item),
       /** A document kept from this chat (`memory_write` about knowledge): saved, or waiting for an admin's yes. */
       keep: (speaker: Speaker, request: Omit<KeepRequest, "from"> & { name?: string; where: string }): Promise<KeepResult> => {

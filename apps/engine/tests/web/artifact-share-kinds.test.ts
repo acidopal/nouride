@@ -63,7 +63,7 @@ describe("a guest link to a PDF page", () => {
     expect((await it.open(`${page.visit}paper.pdf`, { "sec-fetch-dest": "empty" })).status).toBe(200);
     expect((await it.open(`${page.visit}paper.pdf`, { "sec-fetch-dest": "document" })).status).toBe(404);
     // The artifact's other pages went with it, each under its own policy.
-    expect((await it.open(`${page.visit}index.html`, { "sec-fetch-dest": "iframe" })).headers.get("content-security-policy")).toStartWith("sandbox allow-scripts;");
+    expect((await it.open(`${page.visit}index.html`, { "sec-fetch-dest": "iframe" })).headers.get("content-security-policy")).toStartWith("sandbox allow-scripts allow-downloads;");
     expect((await it.open(`${page.visit}lib/app.js`)).headers.get("content-security-policy")).toBe(FILE_POLICY);
   });
 

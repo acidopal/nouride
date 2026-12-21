@@ -41,12 +41,24 @@ export interface MemorySettings {
 export type HelperJob = "compaction" | "memory pass" | "fallback";
 
 /**
+ * A call Nouride makes around one agent's turns, where it could not be answered for a reason that will not pass by
+ * itself (`modules/llm/side-trouble.ts` on the daemon): the quick reply to a message sent while it works, an image
+ * read, a skill learned or reviewed, a side question, a conversation's name.
+ */
+export type SideJob = "steering reply" | "image" | "learning" | "side question" | "name";
+
+/**
  * One kind of trouble with the helper model's work, from `/status` (`helpers`): the newest line of it, and how many in
  * the last 24 h. The same list `nouride doctor` reads (`modules/llm/helper-trouble.ts` on the daemon).
  */
 export interface HelperTrouble {
-  /** `compaction` and `memory pass` failed; `fallback` is a helper model each agent's own model stood in for. */
-  job: HelperJob;
+  /**
+   * `compaction` and `memory pass` failed; `fallback` is a helper model each agent's own model stood in for. A side
+   * job is one agent's (`agentId`), and is said on that agent's page.
+   */
+  job: HelperJob | SideJob;
+  /** The agent whose side job it is. Absent for the install's own three. */
+  agentId?: string;
   /** Times in the last 24 h — for a fallback, hours: it is said once an hour. */
   count: number;
   /** The model the last one was asked of, `profile/model` where the line names the profile. */

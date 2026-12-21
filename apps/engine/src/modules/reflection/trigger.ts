@@ -37,7 +37,7 @@ import type { ToolStep, Trigger } from "./types.ts";
  *
  * The one place a phrase table is still right, and the difference is that this matches a *command*
  * rather than a mood. "Catet jadi skill" is an instruction with the feature's own noun in it; there
- * is no inference to get wrong. A miss here is also cheap: every agent holds `skill_create` and will
+ * is no inference to get wrong. A miss here is also cheap: every agent holds `skill_write` and will
  * simply do it itself.
  */
 const EXPLICIT_REQUEST: RegExp[] = [

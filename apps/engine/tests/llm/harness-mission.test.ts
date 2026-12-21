@@ -12,7 +12,7 @@ import { WHEN_TO_START } from "@/modules/tools/builtins/mission.ts";
 
 function harness(toolNames: string[], startsMissions: boolean): string {
   return renderTools({
-    ctx: { harness: { maxToolIterations: 8, approvalAvailable: true, ...(startsMissions ? { startsMissions: true } : {}) } },
+    ctx: { tools: toolNames.map((name) => ({ name })), harness: { maxToolIterations: 8, approvalAvailable: true, ...(startsMissions ? { startsMissions: true } : {}) } },
     toolNames,
     gated: [],
     free: toolNames,

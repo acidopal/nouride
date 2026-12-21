@@ -91,6 +91,7 @@ import { registerExternalAgentRoutes } from "./routes/external-agents.ts";
 import { registerAgentCliLimitsRoute } from "./routes/agent-cli-limits.ts";
 import { registerAnsweredByRoutes } from "./routes/answered-by.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
+import { registerHeapRoutes } from "./routes/heap.ts";
 import { registerApplianceRoutes } from "./routes/appliance.ts";
 
 export { ensureControlToken } from "./token.ts";
@@ -156,6 +157,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   // `/update*` — its own prefix, and registered before the agent module for the rule this file
   // keeps rather than for a collision that exists today.
   registerUpdateRoutes(control, deps);
+  // `/heap*` — the daemon's own memory by kind; admin only, for `nouride doctor --heap`.
+  registerHeapRoutes(control, deps);
   // `/appliance/*` — forwarded to the Device-only plugin; its own prefix, before the agent module.
   registerApplianceRoutes(control, deps);
   // Last, because it ends in `POST /agents/:id/:action`.

@@ -1,9 +1,8 @@
 ---
 name: browser-automation
-description: Drive a web browser with Playwright (sign in as the person once and stay signed in, fill forms, read a page its scripts build), script a flow, and set a browser up on a machine, also a virtual one the person sees and signs in on by hand. Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website, not an API, or to check, fill, book, download or monitor something online.
-when: Drive a real web browser with Playwright, or set one up on a machine (a virtual browser the person can see and sign in on). Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website rather than an API, or to check, fill, book, download or monitor something online.
+description: "Drive a web browser with Playwright: sign in once, fill forms, or set one up for a person to sign in on. Read before you say a link or page (a post on X) cannot be opened, is blocked or needs a login, or answer about signing in. For a website, not an API."
 requires: node, npx
-needs_tools: exec, read, write, send_file
+needs_tools: exec, read, write, send
 author: Nouride
 ---
 
@@ -182,6 +181,10 @@ npx playwright-cli screenshot --filename=step.png
   that seems empty, a form that would not send: look at the picture first, and at whether the
   button was `[disabled]` in the snapshot. A "Verify you are human" box, a banner or a dialog may
   be what the text map leaves out. A CAPTCHA's widget sits in a frame of its own.
+- **A visual bug in a screenshot (an overlap, a wrong colour, a broken layout) is read from the picture, then fixed at
+  the source:** the template, the stylesheet, the component. Never write or run a script to crop, OCR or measure
+  pixels: a layout bug is caused by code. An agent given such a screenshot once built a rig of crops, a text reader
+  and brightness sums, and used up its tool calls without answering.
 - **`--raw eval`** pulls data out in one go: `npx playwright-cli --raw eval "JSON.stringify([...document.querySelectorAll('h2')].map(e => e.textContent))"`.
 - `--mobile` opens a phone-sized page, which is usually lighter and cheaper to snapshot.
 - **Nothing found where it should be?** Read *When the page fights back* below before you try again.
@@ -310,7 +313,7 @@ person asks you to forget the account. Load it with `state-load` and never open,
 (`cat`, `read`, a search of the folder): what it holds are the session's cookies, which no secret
 store masks, so printing it puts a working login into this conversation and its log.
 
-**Then make the site a skill of its own** (`skill_create`; where your skill tools are one `skill` entry, its `create`
+**Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write`
 action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.
 It takes three arguments by these names. `name` is the site's (`shop-example`); `description` starts with "Use when"
 and the asks that lead there ("Use when asked about orders, invoices or the account on shop.example"); `body` says
@@ -326,7 +329,7 @@ A conversation that does not know this fetches the page, gets the sign-in page, 
 What you do there more than once (step 7) goes into the same skill. Where you have no tool that writes a skill,
 those same lines go in your own memory instead (`memory_write`, or the notes file you keep): one or the other, so
 that your next conversation knows. When the person has you forget the account, the skill is switched off
-(`skill_toggle`), or the lines taken out of your memory, and the file deleted.
+(`nouride skills off <skill> <your id>`), or the lines taken out of your memory, and the file deleted.
 
 ## 7. A flow that works, as a script
 
@@ -367,7 +370,7 @@ try {
 - **Run it from this folder**: `cd <private>/browser && node scripts/price-check.mjs`. The import is
   found from the script's own folder, so a copy elsewhere fails with "Cannot find package
   'playwright-core'"; `state/…` and the config are found from the folder it runs in.
-- Run it once and check the output. Then **make it a skill of its own** (`skill_create`): a script in
+- Run it once and check the output. Then **make it a skill of its own** (`skill_write`): a script in
   your folder is known to this conversation only, and a skill is in your SKILLS list in every one.
   Its `name` is the job's (`shop-price-check`), its `description` starts with "Use when" and the asks
   it answers, and its `body` has the command, `cd` and all, what it prints, and what it needs (the
@@ -456,6 +459,6 @@ it the browser is headless there too, and a site that turns one away still does.
 
 ## Sending what you found
 
-Send screenshots, a PDF (`pdf --filename=page.pdf`) or a downloaded file with `send_file`, with a
+Send screenshots, a PDF (`pdf --filename=page.pdf`) or a downloaded file with `send`, with a
 line on what it shows. Say what you did on the site in plain words, and anything you left undone for
 them to confirm.

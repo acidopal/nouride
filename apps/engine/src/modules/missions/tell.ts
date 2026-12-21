@@ -54,7 +54,7 @@ export type TellAnswer =
 
 /**
  * Tell a mission something. `by` is the person, as the other verbs write them; `via` the agent that passed their words on
- * from its chat (`work` action tell). Answered with where the words went, for the person.
+ * from its chat (`mission` action tell). Answered with where the words went, for the person.
  */
 export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, by: string, via?: string): TellAnswer {
   const mission = missions.find(id);

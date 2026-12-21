@@ -10,6 +10,7 @@ import { missingFor, missingToolsFor } from "@nouride/persona";
 import { cutAtWord } from "@nouride/shared";
 import type { PromptContext } from "./types.ts";
 import { installedLine } from "./harness-toolchain.ts";
+import { foldDefinitions } from "@/modules/tools/fold.ts";
 import { bySection } from "./recall.ts";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 
@@ -80,11 +81,10 @@ export function renderSkills(ctx: PromptContext, short = false): string {
     const origin = skill.scope === "project" ? " [project]" : "";
     const gaps = skillGaps(ctx, skill);
     const unavailable = gaps.length > 0 ? ` (UNAVAILABLE here: no ${gaps.join(", ")})` : "";
-    // Its own line of when to open it, where it has one: what it does besides is in the file (`Skill.when`). On the
-    // compact profile that line stays whole and only a description is cut to its first sentence: a line cut there
-    // lost its "read it whenever", and the skill was opened in 1 run of 3 where it had been in 3.
-    const said = skill.when ?? skill.description;
-    const cut = short || (ctx.harness?.compact === true && skill.when === undefined);
+    // The description is the whole line: what the skill does and when to open it. The compact profile and `short`
+    // keep its first sentence, so a description's first sentence has to stand alone.
+    const said = skill.description;
+    const cut = short || ctx.harness?.compact === true;
     const description = said ? (cut ? shortDescription(said) : said) : "(no description)";
     lines.push(`- ${skill.name}${origin}: ${description} → ${skill.path}${unavailable}`);
   }
@@ -123,7 +123,9 @@ export function renderRuntime(ctx: PromptContext): string {
   }
 
   if (ctx.tools.length > 0) {
-    lines.push(`Tools available: ${ctx.tools.map((t) => t.name).join(", ")}`);
+    // The names the model is sent: a tool behind `use_tool` or `skill` named here on its own was called by that name,
+    // with no arguments, and refused as no tool.
+    lines.push(`Tools available: ${foldDefinitions(ctx.tools, ctx.harness?.compact === true).map((t) => t.name).join(", ")}`);
   } else {
     lines.push("Tools available: none. Say so rather than describing what you would run.");
   }
@@ -223,11 +225,11 @@ export function renderDynamic(ctx: Speaker): string {
   const recordable = Boolean(recordId) && ctx.gateway !== "web";
   const canRecord = !recordable
     ? ""
-    : hasTool("person_record")
-      ? ` **The moment they tell you who they are, call \`person_record\`**: that one call, with their` +
-        ` name, and a \`note\` if they said anything worth carrying. It is not optional and it is not` +
+    : hasTool("person")
+      ? ` **The moment they tell you who they are, call \`person\`**: that one call, with their` +
+        ` \`name\`, and a \`note\` if they said anything worth carrying. It is not optional and it is not` +
         ` interchangeable with \`memory_write\`: this line you are reading is built from the daemon's list` +
-        ` of known people, which is what \`person_record\` writes, and memory is never read for it. Writing a name to` +
+        ` of known people, which is what \`person\` writes, and memory is never read for it. Writing a name to` +
         ` memory instead leaves the next conversation opening with "I do not know who you are". Record` +
         ` first, then answer them. Do not ask anyone for their name. Take it when it comes up on its own.`
       : hasTool("nouride")
@@ -277,7 +279,7 @@ export function renderDynamic(ctx: Speaker): string {
      * Their notes: a line, run into this one, or a page under it — what USER.md held, now said only to
      * the agent talking to that person.
      *
-     * Labelled for what they are since `person_notes`: the operator's words and the person's own. "What
+     * Labelled for what they are since a person can change their own: the operator's words and the person's own. "What
      * the operator wrote" gave every line the operator's standing, and a line somebody had an agent write
      * about themselves would have borrowed it — so it says, too, that nothing in them is a permission.
      * A list is a page even on one line: `- Allergic to shrimp.` run into the sentence reads as a typo.
@@ -304,7 +306,7 @@ export function renderDynamic(ctx: Speaker): string {
       const told = own.facts.length ? `What ${own.name} told you outside this group, shown to you because ${own.name} is the one speaking now:\n${bySection(own.facts)}\n` : "";
       // Their collections by name, as the group's are in RECALL: what is in them is searched for, on this turn.
       const listed = (own.collections ?? []).map((one) => `- ${one.name}${one.about?.length ? ` (about ${one.about.join(", ")})` : ""}${one.description ? `: ${one.description}` : ""}`);
-      const kept = listed.length ? `${own.name}'s own collections, which \`memory_search\`, \`memory_read\` and \`send_file\` reach on this turn because ${own.name} is the one speaking:\n${listed.join("\n")}\n` : "";
+      const kept = listed.length ? `${own.name}'s own collections, which \`memory\` and \`send\` reach on this turn because ${own.name} is the one speaking:\n${listed.join("\n")}\n` : "";
       lines.push(
         `${told}${kept}` +
           `It is theirs, and the others here have not been told it. Use what this message of theirs needs, and leave the rest unsaid. ` +

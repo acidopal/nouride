@@ -1,6 +1,6 @@
 /**
  * A conversation's work notes (0.7.26): the markdown file the agent keeps with its `notes` tool, a `## Title` section
- * per task, and the plan `plan` keeps with one of them. The agent reads them at every step, so the chat page shows them
+ * per task, and the plan kept with one of them (`steps`). The agent reads them at every step, so the chat page shows them
  * beside the conversation and an operator can correct them. Spread into `api`, like the chat's own calls.
  */
 

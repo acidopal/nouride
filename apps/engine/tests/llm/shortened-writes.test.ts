@@ -11,7 +11,7 @@ import { estimateMessagesTokens } from "@nouride/llm";
 import { LLMError, messageText, type ChatMessage, type ChatParams, type LLMProvider, type Tool } from "@nouride/shared";
 import { sendsShortenedArgument, trimToolResults } from "@/modules/llm/context.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
-import { editTool, multiEditTool, writeTool } from "@/modules/tools/builtins/files.ts";
+import { editTool, writeTool } from "@/modules/tools/builtins/files.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 
@@ -20,7 +20,7 @@ const fileText = (tag: string, chars: number): string =>
   Array.from({ length: Math.ceil(chars / 20) }, (_, i) => `${tag} line ${i}: const value = compute(${i});`).join("\n").slice(0, chars);
 
 const bulkOf = (name: string): readonly string[] | undefined =>
-  ({ write: writeTool.bulkArguments, edit: editTool.bulkArguments, multi_edit: multiEditTool.bulkArguments })[name];
+  ({ write: writeTool.bulkArguments, edit: editTool.bulkArguments })[name];
 
 const SHORTENED = /^\[sent with this call and left out of the context to make room once it ran: (\d+) characters, (\d+) lines\. The call's result says what it did; read the file to see it as it is now\]$/;
 
@@ -32,10 +32,9 @@ function written(id: string, path: string, content: string): ChatMessage[] {
 }
 
 describe("the tools that carry a file's text say which arguments hold it", () => {
-  test("write its content, edit its two strings, multi_edit its list", () => {
+  test("write its content, edit its two strings and its list", () => {
     expect(writeTool.bulkArguments).toEqual(["content"]);
-    expect(editTool.bulkArguments).toEqual(["old_string", "new_string"]);
-    expect(multiEditTool.bulkArguments).toEqual(["edits"]);
+    expect(editTool.bulkArguments).toEqual(["old_string", "new_string", "edits"]);
   });
 });
 
@@ -87,7 +86,7 @@ describe("shortening old calls", () => {
     expect(result.messages[1]!.toolCalls![0]!.arguments.content).toBe(fileText("A", 8_000));
   });
 
-  test("an edit's two strings, and a multi_edit's list in its own shape, long strings only", () => {
+  test("an edit's two strings, and its list in its own shape, long strings only", () => {
     const old = fileText("OLD", 2_000);
     const messages: ChatMessage[] = [
       { role: "user", content: "change them" },
@@ -96,7 +95,7 @@ describe("shortening old calls", () => {
       {
         role: "assistant",
         content: "",
-        toolCalls: [{ id: "m1", name: "multi_edit", arguments: { path: "b.ts", edits: [{ old_string: "short", new_string: fileText("LONG", 2_000) }] } }],
+        toolCalls: [{ id: "m1", name: "edit", arguments: { path: "b.ts", edits: [{ old_string: "short", new_string: fileText("LONG", 2_000) }] } }],
       },
       { role: "tool", content: "Applied 1 edit(s) to b.ts.", toolCallId: "m1" },
       ...written("w9", "c.ts", "tiny"),
@@ -138,7 +137,7 @@ describe("the note sent back as text", () => {
     return String(result.messages[0]!.toolCalls![0]!.arguments.content);
   };
 
-  test("is recognised, in a write and inside a multi_edit's list", () => {
+  test("is recognised, in a write and inside an edit's list", () => {
     expect(sendsShortenedArgument({ path: "a.ts", content: note() }, ["content"])).toBe(true);
     expect(sendsShortenedArgument({ path: "a.ts", edits: [{ old_string: "a", new_string: note() }] }, ["edits"])).toBe(true);
   });
