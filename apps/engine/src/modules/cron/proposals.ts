@@ -186,11 +186,12 @@ export function turnOnProposal(
   const job = store.get(id);
   if (!job?.proposal) return { refused: "That proposal is no longer waiting." };
   const replaces = job.proposal.replaces;
-  if (replaces) {
+  // A change whose job was removed before this yes holds the whole automation: it is turned on as its own.
+  const replaced = replaces ? store.get(replaces) : null;
+  if (replaces && replaced) {
     // A change rewrites the job it replaces, so the yes is that job's owner's, or an admin's: anyone else who can see
     // the card would change another person's automation with one press.
-    const replaced = store.get(replaces);
-    if (replaced && by.mayChange && !by.mayChange(replaced)) return { refused: NOT_THEIRS_TO_CHANGE };
+    if (by.mayChange && !by.mayChange(replaced)) return { refused: NOT_THEIRS_TO_CHANGE };
     // Changed first, the proposal let go after: a change the store refuses leaves the proposal there to discard.
     const changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, target: job.target, delivery: job.delivery, session: job.session }, by.actor);
     if (!changed) return { refused: `The job it would change, ${replaces}, is gone.` };

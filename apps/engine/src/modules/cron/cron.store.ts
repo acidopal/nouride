@@ -480,7 +480,7 @@ export class CronStore {
      * one-shot disappearing on success is bookkeeping. Only the first should erase what happened.
      */
     this.db.prepare("DELETE FROM cron_runs WHERE job_id = ?").run(id);
-    this.db.prepare("DELETE FROM cron_jobs WHERE id = ?").run(id);
+    this.removeRow(id);
     this.options.audit?.record({
       action: "cron_delete",
       agentId: existing.agentId,
@@ -569,6 +569,12 @@ export class CronStore {
     }
   }
 
+  /** The job's row gone. A proposal that changed it has nothing left to change: it becomes one of its own, which a yes turns on. */
+  private removeRow(id: string): void {
+    this.db.prepare("DELETE FROM cron_jobs WHERE id = ?").run(id);
+    this.db.prepare("UPDATE cron_jobs SET proposal = json_remove(proposal, '$.replaces') WHERE json_extract(proposal, '$.replaces') = ?").run(id);
+  }
+
   private advance(job: Job, outcome: RunOutcome): void {
     const now = this.now;
     const success = outcome.status === "success";
@@ -578,7 +584,7 @@ export class CronStore {
 
     if (job.trigger.kind === "at") {
       if (success && !job.keepAfterRun) {
-        this.db.prepare("DELETE FROM cron_jobs WHERE id = ?").run(job.id);
+        this.removeRow(job.id);
         log.info("one-shot job fired and removed", { job: job.id, name: job.name });
         return;
       }

@@ -254,6 +254,29 @@ describe("answering", () => {
     expect((await propose({ replaces: "cron_gone" })).content).toContain("There is no job cron_gone");
   });
 
+  test("a change whose automation was removed before the yes is turned on as an automation of its own", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    expect((await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id })).isError).toBe(false);
+    const proposal = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    // The agent removes the old one after proposing its change, as if it were already replaced.
+    store.delete(live.id, "agent:nouva");
+    expect(store.get(proposal.id)?.proposal?.replaces).toBeUndefined();
+    expect((await cards.press(press(`job:on:${proposal.id}`))).notice).toBe("Turned on.");
+    expect(store.get(proposal.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "new" }, trigger: { kind: "cron", expr: "0 8 * * *" }, turnedOnBy: "8142" });
+    expect(store.get(proposal.id)?.proposal).toBeUndefined();
+  });
+
+  test("a change still naming a removed automation is turned on as its own", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    expect((await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id })).isError).toBe(false);
+    const proposal = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    // A row left as it was before removal unlinked it: the job it names is not there.
+    db.prepare("DELETE FROM cron_jobs WHERE id = ?").run(live.id);
+    expect(store.get(proposal.id)?.proposal?.replaces).toBe(live.id);
+    expect((await cards.press(press(`job:on:${proposal.id}`))).notice).toBe("Turned on.");
+    expect(store.get(proposal.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "new" } });
+  });
+
   test("a change to an automation that is someone else's, or nobody's, is its owner's or an admin's to turn on", async () => {
     // The card is in this person's chat, and the job reports there: they see it. Seeing it is not a yes to rewriting it.
     const base = { agentId: "nouva", trigger: { kind: "cron" as const, expr: "0 7 * * *" }, payload: { kind: "agentTurn" as const, message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli" };
