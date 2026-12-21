@@ -249,6 +249,20 @@ describe("on the Chats page", () => {
   });
 });
 
+describe("a file of the turn still running", () => {
+  test("what the person attached opens while the agent is still answering: the transcript holds only finished turns", async () => {
+    const asking = { ...turnOf("turn_r1", NOW, [file("turn_r1", 0, "shot.png", "image/png", "image", "in")]), status: "running", endedAt: null };
+    answer({ ...served([turnOf("turn_f6", NOW - 60_000, [])], bytesOf("turn_r1", 0, "png", "image/png")), "/sessions/ses_1/live": ok({ ...live, turn: { ...asking, cursor: 0 } }) });
+    const seen = { title: "", src: "" };
+    await renderPage("/chat/ses_1?pane=file:turn_r1/0", async () => {
+      await eventually(() => one("[data-file-pane] img") !== null, 4_000, "the picture drawn");
+      seen.title = text("[data-pane-title]");
+      seen.src = one("[data-file-pane] img")!.getAttribute("src") ?? "";
+    });
+    expect(seen).toEqual({ title: "shot.png", src: "/api/control/sessions/ses_1/turns/turn_r1/files/0" });
+  });
+});
+
 describe("on a phone", () => {
   test("the file is the whole screen with the way back to the chat, its bar without Open in a tab; a PDF with no reader is offered to open and to download", async () => {
     pdfReader(false);
