@@ -71,10 +71,15 @@ function UnderButton({ onClose, anchor, label, width = 400, align = "end", child
     };
   }, [anchor, width, align]);
 
+  // The panel's own first field or button, so typing a search needs no reach for the mouse. Once it is placed: until
+  // then it is hidden, and a browser gives no focus to what is hidden, so the focus stayed on the button it opened from.
+  const placed = place !== null;
+  useEffect(() => {
+    if (placed) box.current?.querySelector<HTMLElement>("input, button, a[href]")?.focus();
+  }, [placed]);
+
   useEffect(() => {
     const button = anchor.current;
-    // The panel's own first field or button, so typing a search needs no reach for the mouse.
-    box.current?.querySelector<HTMLElement>("input, button, a[href]")?.focus();
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
     };

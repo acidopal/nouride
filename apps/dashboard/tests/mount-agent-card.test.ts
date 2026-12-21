@@ -108,6 +108,37 @@ describe("an agent's card in a chat", () => {
     });
   });
 
+  test("under what was pressed it takes the focus once it is placed, never while it is still hidden; closed, the focus is back on what was pressed", async () => {
+    answer(chat());
+    // What asks for the focus inside a card, with whether the card was hidden at that moment: a browser gives no focus
+    // to what is hidden, and a stand-in for one does, so the moment is what is read.
+    const proto = dom.window.HTMLElement.prototype as unknown as { focus: (this: HTMLElement, ...rest: unknown[]) => void };
+    const real = proto.focus;
+    const asked: [string, string][] = [];
+    proto.focus = function (this: HTMLElement, ...rest: unknown[]) {
+      const dialog = this.closest<HTMLElement>('[role="dialog"]');
+      if (dialog?.querySelector("[data-agent-card]")) asked.push([(this.textContent ?? "").trim(), dialog.style.visibility]);
+      return real.apply(this, rest);
+    };
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        const page = at(host);
+        await page.ready();
+        const name = page.openers("nouva")[1]!;
+        name.click();
+        await page.shown("nouva");
+        await eventually(() => asked.length > 0, 2_000, "the card asked for the focus");
+        expect(asked).toEqual([["Open Nouva's page", ""]]);
+        expect(host.ownerDocument.activeElement?.textContent?.trim()).toBe("Open Nouva's page");
+        host.ownerDocument.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event);
+        await page.gone();
+        await eventually(() => host.ownerDocument.activeElement === name, 2_000, "the focus back on the name");
+      });
+    } finally {
+      proto.focus = real;
+    }
+  });
+
   test("closes by Escape and by a press outside it, and a press on another agent shows that one in its place", async () => {
     answer(chat());
     await renderPage("/chat/ses_1", async (host) => {
