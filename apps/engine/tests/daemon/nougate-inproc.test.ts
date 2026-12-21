@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { gatewayBind } from "@/modules/gateways/nougate-inproc.ts";
 
 const ENGINE_SRC = join(import.meta.dir, "../../src");
 const REPO = join(import.meta.dir, "../../../..");
@@ -87,13 +88,18 @@ describe("it is off unless asked for", () => {
     expect(DEFAULT_CONFIG.nougate.port).not.toBe(DEFAULT_CONFIG.dashboard.port);
   });
 
-  test("it binds loopback by default", () => {
-    /**
-     * Default to loopback so it is not exposed unexpectedly on bare-metal installs.
-     * Respects process.env.HOST so container port mappings work when requested.
-     */
+  test("its port answers on this machine alone unless the install puts the daemon on the network", () => {
+    // An install that names no address: a gateway on every address of the machine is one nobody asked for.
+    expect(gatewayBind({})).toEqual({ hostname: "127.0.0.1", reachableFromNetwork: false });
+    for (const own of ["127.0.0.1", "localhost", "::1"]) expect(gatewayBind({ HOST: own }).reachableFromNetwork).toBe(false);
+    // A Box, the container image: the daemon is on the network there, and the gateway follows it.
+    expect(gatewayBind({ HOST: "0.0.0.0" })).toEqual({ hostname: "0.0.0.0", reachableFromNetwork: true });
+    expect(gatewayBind({ HOST: "192.168.0.7" })).toEqual({ hostname: "192.168.0.7", reachableFromNetwork: true });
+  });
+
+  test("and it listens where that says, through the runtime adapter", () => {
     const text = source("modules/gateways/nougate-inproc.ts");
-    expect(text).toContain('process.env.HOST ?? "127.0.0.1"');
+    expect(text).toContain("const { hostname, reachableFromNetwork } = gatewayBind();");
     /**
      * And through the runtime adapter, which also brings the EADDRINUSE message — the failure an
      * operator who already runs a nougate on this box will actually hit.

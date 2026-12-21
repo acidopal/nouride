@@ -131,12 +131,20 @@ export interface EmbeddedGateway {
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 /**
- * Start the gateway and return where to reach it.
+ * The address the gateway's own port listens on, and whether that answers beyond this machine.
  *
- * Loopback only. A gateway hosted here exists to serve the daemon it lives in; binding it wider would
- * publish an LLM proxy from a process nobody expected to be one, on a box whose firewall was written
- * for a chat daemon.
+ * This machine alone unless the install says otherwise: a gateway hosted here serves the daemon it lives in, and an
+ * LLM proxy on every address of a machine whose firewall was written for a chat daemon is one nobody expected. Where
+ * the install puts the daemon itself on the network (`HOST`: a Box, the container image, an install made with
+ * `--host`), the gateway follows it: its console is a page of that dashboard, and a client on the network calls its
+ * API with a gateway key. Every route behind the port asks for a key or a sign-in.
  */
+export function gatewayBind(env: Record<string, string | undefined> = process.env): { hostname: string; reachableFromNetwork: boolean } {
+  const hostname = env.HOST ?? "127.0.0.1";
+  return { hostname, reachableFromNetwork: !LOOPBACK.has(hostname) };
+}
+
+/** Start the gateway and return where to reach it, listening where `gatewayBind` says. */
 export async function startEmbeddedNougate(
 
   port: number,
@@ -172,9 +180,7 @@ export async function startEmbeddedNougate(
    * port: an operator who already has a nougate on this box will hit exactly that, and a raw syscall
    * trace names the failure without naming the thing to do about it.
    */
-  // The daemon's own exposure, on purpose: the console is reached the way the dashboard is — on a
-  // Box or in the container image, from the LAN. Every route behind it asks for a key or a sign-in.
-  const hostname = process.env.HOST ?? "127.0.0.1";
+  const { hostname, reachableFromNetwork } = gatewayBind();
   /**
    * Its own sign-in off once its dashboard is a page of this one: a second password to every upstream account,
    * on the LAN where `HOST` puts it. Kept where that page cannot be shown — no dashboard here, or a bundle beside the
@@ -198,7 +204,7 @@ export async function startEmbeddedNougate(
   return {
     url,
     port,
-    reachableFromNetwork: !LOOPBACK.has(hostname),
+    reachableFromNetwork,
     serveAs: async (request, as) => {
       vouched.set(request, as);
       return await fetch(request);
