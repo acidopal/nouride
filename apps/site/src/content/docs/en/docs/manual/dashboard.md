@@ -131,6 +131,12 @@ the foot of the folded menu, gives it back, and the browser remembers which way 
 while you make or change an automation (0.8.54), so its canvas has the room, and remembers that choice apart from
 Chats'. Every other page keeps the whole menu, and a phone keeps its tab bar.
 
+On a window less than 820 pixels tall the folded menu shows five, as the phone's tab bar does (0.8.71): **Home**,
+**Chats**, **Work** and **Agents**, then **Expand** and, under it, **More**. More opens one menu beside the folded
+one: Skills, Connectors, Memory, System and Settings, each with the count of what waits there, and under a line the
+day or night look, Reload and Sign out. A dot on More says something waits on one of its pages. A taller window keeps
+every page and every button in the folded menu, as before.
+
 **The look** is a soft cream by day and a violet grey by night. It follows your device until you choose with the sun or
 moon button beside your name. The Nouride cat greets you on Home, keeps you company on an empty page, and sits beside the title of pages such as
 Automations and Secrets. While a page loads you see its outline, grey shapes where its content will be.
@@ -827,6 +833,13 @@ opens over the whole screen with an arrow back to the list.
 In the head of a conversation with one agent, its cat and its name lead to that agent on the **Agents** page
 (0.8.50): opened there as one picked in the Office is, its card under the Office and its cat marked. An agent the
 Office has no seat for is opened all the same. The address names it (`/agents?agent=<id>`), so the link can be kept.
+
+**Who an agent is, from the chat** (0.8.71). In a conversation, press an agent's cat, its name over a message, or its
+tag in someone's words (`@nox`): its card opens there, under what you pressed, and on a phone as a sheet from the foot
+of the screen. It shows the agent's cat and name, **Orchestrator** where it is the one, its tag, what it is for, and
+what it is doing now: the same pill as on the Agents page, with where it works and for how long ("In Telegram, 2
+min"), what waits on you, why it cannot work, or when it last worked. It is read again every few seconds while it is
+open. One button leads to the agent's page. Escape or a press outside the card closes it.
 
 The list has two halves, switched at its top:
 

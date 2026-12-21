@@ -134,6 +134,13 @@ menu yang terlipat membukanya lagi, dan browser mengingat pilihan itu. Menunya j
 atau mengubah automation (0.8.54), supaya kanvasnya lega, dan pilihan di sana diingat terpisah dari Chats. Halaman lain
 tetap dengan menu penuh, dan HP tetap dengan bar tab-nya.
 
+Di jendela yang tingginya kurang dari 820 piksel, menu yang terlipat menampilkan lima saja, seperti bar tab di HP
+(0.8.71): **Home**, **Chats**, **Work** dan **Agents**, lalu **Expand** dan di bawahnya **More**. More membuka satu
+menu di samping menu yang terlipat: Skills, Connectors, Memory, System dan Settings, masing-masing dengan jumlah yang
+sedang menunggu di sana, dan di bawah garis ada tampilan siang atau malam, Reload dan Sign out. Titik di More berarti
+ada yang menunggu di salah satu halamannya. Di jendela yang lebih tinggi, semua halaman dan semua tombol tetap ada di
+menu yang terlipat, seperti sebelumnya.
+
 **Tampilannya** krem lembut di siang hari dan ungu keabuan di malam hari. Ia mengikuti setelan perangkatmu sampai kamu
 memilih sendiri lewat tombol matahari atau bulan di sebelah namamu. Kucing Nouride menyapa kamu di Home, menemani
 di halaman yang masih kosong, dan duduk di sebelah judul halaman seperti Automations dan Secrets. Selama halaman dimuat,
@@ -867,6 +874,14 @@ terbuka memenuhi layar dengan panah untuk kembali ke daftar.
 Di kepala percakapan dengan satu agent, kucing dan namanya membawa ke agent itu di halaman **Agents** (0.8.50):
 terbuka di sana seperti agent yang dipilih di Office, kartunya di bawah Office dan kucingnya tersorot. Agent yang gak
 dapat tempat di Office tetap terbuka. Alamatnya menyebut agent itu (`/agents?agent=<id>`), jadi link-nya bisa disimpan.
+
+**Siapa agent ini, langsung dari chat** (0.8.71). Di sebuah percakapan, tekan kucing agent, namanya di atas pesan, atau
+tag-nya di dalam pesan (`@nox`): kartunya terbuka di situ, di bawah yang kamu tekan, dan di HP sebagai lembar yang naik
+dari bawah layar. Isinya kucing dan nama agent, **Orchestrator** kalau memang ia orchestrator-nya, tag-nya, untuk apa
+ia ada, dan apa yang sedang ia kerjakan: pil yang sama dengan di halaman Agents, ditambah di mana ia bekerja dan sudah
+berapa lama ("In Telegram, 2 min"), apa yang menunggu kamu, kenapa ia gak bisa bekerja, atau kapan terakhir ia
+bekerja. Selama terbuka, kartunya dibaca ulang tiap beberapa detik. Satu tombol membawa ke halaman agent itu. Tekan
+Escape atau tekan di luar kartu untuk menutupnya.
 
 Daftarnya punya dua bagian, dipilih di atasnya:
 
