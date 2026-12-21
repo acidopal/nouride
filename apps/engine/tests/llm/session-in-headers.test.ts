@@ -53,6 +53,27 @@ describe("[providers.<name>] headers with {session}", () => {
   });
 });
 
+describe("a header's value with colons of its own", () => {
+  const COLONS = { headers: { "x-omniroute-compression": "engine:llmlingua", "x-route": "a:b:c" } };
+
+  test("kept by the config whole, and on the wire as it was written: nothing cut at a colon, no quotes around it", async () => {
+    expect(parseConfig(profile(COLONS)).providers.go?.headers).toEqual(COLONS.headers);
+    expect(await sent(COLONS)).toMatchObject(COLONS.headers);
+  });
+
+  test("the same on a streamed request and outside a client", async () => {
+    const headers: Record<string, string>[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      headers.push(init.headers as Record<string, string>);
+      return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const providers = await registry(COLONS, fetchImpl);
+    for await (const _ of providers.get("go").stream({ model: "m", messages: [{ role: "user", content: "hi" }] })) void _;
+    expect(headers[0]).toMatchObject(COLONS.headers);
+    expect(providers.endpointFor("go").headers).toMatchObject(COLONS.headers);
+  });
+});
+
 describe("who is asking, on every request to a model's endpoint", () => {
   test("Nouride and its version, not the HTTP library's name; a profile's own header says another", async () => {
     expect((await sent({}))["user-agent"]).toBe(`nouride/${VERSION}`);

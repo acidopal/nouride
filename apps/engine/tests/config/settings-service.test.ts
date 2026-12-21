@@ -558,6 +558,15 @@ describe("provider profiles", () => {
       expect(config.providers.go?.headers).toEqual({ "x-team": "ops" });
     });
 
+    test("a value with colons of its own is the value: written as one string, read from the file as it was typed, no quotes added", async () => {
+      // A gateway that reads `engine:llmlingua` reads nothing in `"engine:llmlingua"` or in `engine`.
+      const typed = { "x-omniroute-compression": "engine:llmlingua", "x-route": "a:b:c" };
+      expect(await settings.saveProvider({ ...go, apiKey: "sk-live", headers: typed })).toEqual({ ok: true, restartRequired: false });
+      expect(read()).toContain('headers = { x-omniroute-compression = "engine:llmlingua", x-route = "a:b:c" }');
+      expect(config.providers.go?.headers).toEqual(typed);
+      expect((parseToml(read()) as { providers: { go: { headers: Record<string, string> } } }).providers.go.headers).toEqual(typed);
+    });
+
     test("a saved value is never sent back, but the one that is no secret: `{session}`", async () => {
       await settings.saveProvider({ ...go, apiKey: "sk-live", headers: { "x-opencode-session": "{session}", "x-gateway-key": "gw-live-secret-value", "x-trace": "nouride-{session}" } });
       // A value that only holds the placeholder among other text could hold a key beside it: not sent either.
