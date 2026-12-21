@@ -5,7 +5,8 @@
  * others), so it is an admin's to change.
  *
  * A row is three things to press, each its own: the grip that moves it, the line that opens what a person does with
- * the agent (its page first), and the pin. On a phone the line opens the agent's sheet instead.
+ * the agent (its page first), and the pin, drawn between the agent's state and the line's arrow. On a phone the line
+ * opens the agent's sheet instead.
  *
  * While a filter or a search narrows the list the grips do nothing: a place among the rows shown is not a place among
  * the pinned.
@@ -77,7 +78,7 @@ function Row({ row, first, lead = false, grip, pin, shared }: { row: AgentRow; f
   const isOpen = shared.open === agent.id;
   return (
     <div data-agent-row={agent.id} className={cn(!first && "border-t border-base-content/[0.06]", isOpen && "bg-secondary/[0.04]", lead && "bg-secondary/[0.03]")}>
-      <div className="flex min-w-0 items-center gap-1 pr-1.5 pl-1 sm:pr-2.5 sm:pl-2">
+      <div className="relative flex min-w-0 items-center gap-1 pr-1.5 pl-1 sm:pr-2.5 sm:pl-2">
         <span className="grid h-11 w-8 shrink-0 place-items-center">{grip}</span>
         {/* The line itself is the button, read as what it shows: a name of its own would hide the agent's state. */}
         <button
@@ -89,9 +90,11 @@ function Row({ row, first, lead = false, grip, pin, shared }: { row: AgentRow; f
           data-agent-line
         >
           <AgentLine agent={agent} platforms={platforms} look={shared.looks.get(agent.id)} orchestrator={shared.orchestrator} />
+          {/* The pin's place, between the state and the arrow: the pin is drawn over it, and is no part of the line. */}
+          {pin ? <span className="size-11 shrink-0" aria-hidden="true" data-pin-place /> : null}
           <ChevronDown size={16} className={cn("shrink-0 text-base-content/50 transition-transform group-hover:text-primary max-sm:hidden", isOpen && "rotate-180")} aria-hidden="true" />
         </button>
-        {pin}
+        {pin ? <span className="absolute top-1/2 right-2.5 -translate-y-1/2 sm:right-[2.625rem]">{pin}</span> : null}
       </div>
       {isOpen && !shared.sheet ? (
         <div className="px-3 pb-3 sm:px-4 sm:pl-[6.75rem]">
