@@ -96,6 +96,8 @@ const waiting = new Map<string, () => void>();
 const servers = new Map<string, McpServer[]>();
 /** What each session listed as it opened, under `FAKE_MCP_LISTS=open`. */
 const listedAtOpen = new Map<string, string>();
+/** How many prompts said their context from `FAKE_CONTEXTS`. */
+let contexts = 0;
 const efforts = JSON.parse(process.env.FAKE_EFFORTS ?? "{}") as Record<string, string[]>;
 const settings = new Map<string, { model: string; effort?: string }>();
 const closed = new Set<string>();
@@ -311,6 +313,9 @@ const server = new AcpServer({
       if (mode === "byid") return await askedById(channel);
       if (mode === "badplan") channel.update({ sessionUpdate: "plan" } as never);
       if (mode === "usage") channel.update({ sessionUpdate: "usage_update", used: 42_000, size: 200_000 });
+      // `FAKE_CONTEXTS`, a list of token counts: the context each prompt in turn says, as one the CLI compacted falls.
+      const context = process.env.FAKE_CONTEXTS?.split(",")[contexts++];
+      if (context) channel.update({ sessionUpdate: "usage_update", used: Number(context), size: 200_000 });
       if (mode === "overloaded") throw new Error("the model is overloaded, try again later");
       if (process.env.FAKE_TOKEN) process.stderr.write(`prompted-as:${process.env.FAKE_TOKEN} in ${basename(process.env.FAKE_HOME ?? "")}\n`);
       const share = (JSON.parse(process.env.FAKE_USE ?? "{}") as Record<string, number>)[process.env.FAKE_TOKEN ?? "-"];

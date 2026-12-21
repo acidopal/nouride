@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +7: those a restart stopped, let go with their chat), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 557,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+25: what a restart cut off, by its stop or the CLI's own, told), steering, usage",
+    lines: 565,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+33: what a restart cut off, told; told again after a compaction), steering, usage",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 502,
@@ -128,7 +128,7 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_291,
+    lines: 1_300,
     why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, questions",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
