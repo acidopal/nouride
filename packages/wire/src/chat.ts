@@ -321,7 +321,8 @@ export interface RunningJob {
   service?: true;
   /**
    * A command the agent's coding CLI left running past its answer, by the CLI's name ("Claude Code"): the CLI's own,
-   * with no page and no stop here. Absent on every other row, and from an older daemon.
+   * with no page and no stop here. On a `helper`, one the CLI started itself that is at work in its background, as much
+   * its own. Absent on every other row, and from an older daemon.
    */
   cli?: string;
   /** A mission nobody has started yet: it waits in the backlog for a person's start, and has no state besides. */

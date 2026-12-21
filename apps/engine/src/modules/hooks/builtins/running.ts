@@ -24,7 +24,7 @@ function rowSaid(row: RunningJob, nameOf: (agentId: string) => string, now: numb
   const given = clipTrimmed(oneLine(row.task ?? row.command), SHOWN);
   if (row.kind === "mission") return `- A mission · ${since} · ${row.draft ? "a draft, not started" : (row.mission?.state ?? row.state ?? "working")}: ${given}`;
   if (row.kind === "ask") return `- ${row.agentId ? nameOf(row.agentId) : "Another agent"}, asked · ${since} · ${row.state ?? "working"}: ${given}`;
-  if (row.kind === "helper") return `- A helper · ${since} · ${row.state ?? "working"}: ${given}`;
+  if (row.kind === "helper") return `- ${row.cli ? `A helper of ${row.cli}'s own` : "A helper"} · ${since} · ${row.state ?? "working"}: ${given}`;
   // A command's own line is shown as code, with nothing in it that would end the code early.
   const what = row.service ? `A server · ${since} · serves until stopped` : row.cli ? `A command ${row.cli} left running · ${since}` : `A command · ${since}`;
   return `- ${what}: \`${given.replace(/`/g, "'")}\``;

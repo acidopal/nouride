@@ -69,6 +69,30 @@ describe("background jobs, while they run", () => {
   });
 });
 
+describe("a helper a coding CLI started itself, at work in its background", () => {
+  test("a helper's row: an answer waited for, named for its CLI, at work, what it was started for in plain words, no page to open and no stop", async () => {
+    const own = [{ id: "cli:coder:helper:a5b3", kind: "helper", command: "helper: Read the four logs", task: "Read the four logs", state: "working", startedAt: Date.now() - 125_000, agentId: "coder", cli: "Claude Code", stoppable: false }] as RunningJob[];
+    answer({ "/sessions/ses_1/live": { status: 200, body: { turn: LIVE.turn, jobs: own } } });
+    let seen: { words: string; text: string; mono: number; links: number; stops: number; state: string | undefined } | null = null;
+    await renderPage("/chat/ses_1", async (host) => {
+      const row = () => host.querySelector<HTMLElement>('[data-waiting="cli:coder:helper:a5b3"]');
+      const line = () => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button");
+      await eventually(() => line() !== null, 3_000, "the jobs' line");
+      const words = line()!.textContent ?? "";
+      line()!.click();
+      await eventually(() => row() !== null, 3_000, "the CLI's helper's row");
+      seen = { words, text: row()!.textContent ?? "", mono: row()!.querySelectorAll("span.font-mono.break-all").length, links: row()!.querySelectorAll("a").length, stops: row()!.querySelectorAll("button").length, state: row()!.dataset.state };
+    });
+    expect(seen!.words).toBe("Waiting for 1 answer");
+    // Not "left running", a command's words: it is at work, and its line is no command.
+    expect(seen!.text).toMatch(/^Claude Code's helperworkingRead the four logs2m/);
+    expect(seen!.mono).toBe(0);
+    expect(seen!.links).toBe(0);
+    expect(seen!.stops).toBe(0);
+    expect(seen!.state).toBe("working");
+  });
+});
+
 describe("a command a coding CLI left running", () => {
   test("the CLI's own: said by the CLI's name, its line whole, no page to open and no stop", async () => {
     const left = [{ id: "cli:coder:11", kind: "command", command: "whisper talk.mp3 --model small", startedAt: Date.now() - 240_000, agentId: "coder", cli: "Claude Code", stoppable: false }] as RunningJob[];

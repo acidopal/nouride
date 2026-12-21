@@ -55,6 +55,27 @@ describe("the built-in coding CLIs", () => {
     }
   });
 
+  test("Claude Code's connector is asked for one message of its CLI's own, and it is read: every helper at work in a session's background, a command left there not one", () => {
+    const claude = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!;
+    expect(claude.background!.meta).toEqual({ claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] } });
+    const read = claude.background!.read;
+    const said = (tasks: unknown) => ({ sessionId: "8b88351c", message: { type: "system", subtype: "background_tasks_changed", tasks } });
+    // As claude-agent-acp sent it on a real run: a helper started with the Agent tool, left in the background.
+    expect(read("_claude/sdkMessage", said([{ task_id: "a5b323d499550cfa9", run_id: "0mxxldk1f-ae7e50f7", task_type: "local_agent", subagent_type: "general-purpose", description: "Third count" }]))).toEqual({
+      sessionId: "8b88351c",
+      helpers: [{ id: "a5b323d499550cfa9", title: "Third count" }],
+    });
+    // A command left there is a process under the CLI, seen as one: no helper. A helper started with no description has a row all the same.
+    expect(read("_claude/sdkMessage", said([{ task_id: "b1", task_type: "local_bash", description: "sleep 40", parent_task_id: "a5b323d499550cfa9" }, { task_id: "a2", task_type: "local_agent" }]))).toEqual({ sessionId: "8b88351c", helpers: [{ id: "a2", title: "A helper" }] });
+    // Every one of them ended.
+    expect(read("_claude/sdkMessage", said([]))).toEqual({ sessionId: "8b88351c", helpers: [] });
+    // Another message of the CLI's, another method, a set that is no list: nothing is said of them, and what is kept stays.
+    expect(read("_claude/sdkMessage", { sessionId: "8b88351c", message: { type: "system", subtype: "task_started", task_id: "a5b323d499550cfa9" } })).toBeNull();
+    expect(read("_other/note", said([]))).toBeNull();
+    expect(read("_claude/sdkMessage", said("none"))).toBeNull();
+    expect(BUILT_IN_CLIS.filter((row) => row.background).map((row) => row.id)).toEqual(["claude-code"]);
+  });
+
   test("one the orchestrator may be on, a CLI with a mode that asks, names its maker's terms: a page of the maker's own, over HTTPS", () => {
     // Linked where the dashboard says one person's subscription answers everyone who reaches the orchestrator.
     const asks = BUILT_IN_CLIS.filter((row) => row.modes?.risky);

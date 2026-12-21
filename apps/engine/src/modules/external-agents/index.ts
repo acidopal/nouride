@@ -1110,11 +1110,12 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
-   * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`): its
-   * line masked of every credential the CLI could have met, as what the CLI says is, and cut to a line.
+   * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`), and
+   * the helpers of the CLI's own at work in them (`own-helpers.ts`): its line masked of every credential the CLI could
+   * have met, as what the CLI says is, and cut to a line.
    */
   leftIn(gatewayId: string, chatId: string): CommandLeft[] {
-    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)()).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
+    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
   }
 
   /** The chats whose CLI's command the last process was stopped with — taken at the start, to be told. */

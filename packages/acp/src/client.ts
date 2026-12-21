@@ -42,6 +42,8 @@ export interface AcpClientOptions {
   failed?: (method: string, error: unknown) => void;
   /** Updates for a session nobody is prompting — what `session/load` replays, or late ones after a prompt ended. */
   unclaimed?: (sessionId: string, update: SessionUpdate) => void;
+  /** A notification that is the agent's own, beside the protocol's `session/update`: its method and what it carries. */
+  other?: (method: string, params: unknown) => void;
   clientInfo?: { name: string; version: string };
 }
 
@@ -112,17 +114,18 @@ export class AcpClient {
     return this.peer.call(method, params, { timeoutMs });
   }
 
-  newSession(cwd: string, mcpServers: McpServer[] = [], timeoutMs = OPEN_TIMEOUT_MS): Promise<NewSessionResult> {
-    return this.peer.call<NewSessionResult>("session/new", { cwd, mcpServers }, { timeoutMs });
+  /** `meta`: what the agent's own connector is asked for the session, in `_meta` (`CliRow.background`). */
+  newSession(cwd: string, mcpServers: McpServer[] = [], timeoutMs = OPEN_TIMEOUT_MS, meta?: Readonly<Record<string, unknown>>): Promise<NewSessionResult> {
+    return this.peer.call<NewSessionResult>("session/new", { cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, { timeoutMs });
   }
 
   /**
    * Reopen a session the agent kept. Only where it said `loadSession`; its replayed history goes to `unclaimed`. Answers
    * with the session's options as it reopened.
    */
-  async loadSession(sessionId: string, cwd: string, mcpServers: McpServer[] = [], timeoutMs = OPEN_TIMEOUT_MS): Promise<SessionOptions> {
+  async loadSession(sessionId: string, cwd: string, mcpServers: McpServer[] = [], timeoutMs = OPEN_TIMEOUT_MS, meta?: Readonly<Record<string, unknown>>): Promise<SessionOptions> {
     if (!this.agent?.agentCapabilities?.loadSession) throw new AcpError(METHOD_NOT_FOUND, "session/load: this agent cannot reopen a session");
-    return (await this.peer.call<SessionOptions | null>("session/load", { sessionId, cwd, mcpServers }, { timeoutMs })) ?? {};
+    return (await this.peer.call<SessionOptions | null>("session/load", { sessionId, cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, { timeoutMs })) ?? {};
   }
 
   /** Let a session go — its process and memory in the agent. Only where it said `sessionCapabilities.close`. */
@@ -241,7 +244,7 @@ export class AcpClient {
   }
 
   private notified(method: string, params: unknown): void {
-    if (method !== "session/update") return;
+    if (method !== "session/update") return this.options.other?.(method, params);
     const note = params as SessionNotification | undefined;
     if (!note || typeof note.sessionId !== "string" || !note.update) return;
     const listener = this.listeners.get(note.sessionId);

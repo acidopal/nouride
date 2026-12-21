@@ -24,6 +24,11 @@ export interface CliCommandLeft {
   line: string;
   /** Milliseconds since the epoch; null where the system did not say. */
   startedAt: number | null;
+  /**
+   * Set where it is no command but a helper the CLI started itself, at work in its background: the CLI's id for it,
+   * which names its row. Its `line` is what it was started for, and `group` says nothing.
+   */
+  helper?: string;
 }
 
 /** What answers an agent its coding CLI answers, as `/status` tells it (0.8.8). */

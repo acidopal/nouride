@@ -25,6 +25,7 @@ export {
   type CliPreset,
   type CliRow,
   type CliUse,
+  type SaidHelpers,
   type UseLimit,
   type UseReader,
   type UseToken,

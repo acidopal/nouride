@@ -40,6 +40,11 @@
  *   says "Helper done." by itself. `held-working`: the same, and the agent goes on working itself after its turn
  *   "ended", as one a message was steered into does: "Still at it." a moment later (`FAKE_WORK_MS`), then, eight
  *   times as long after, the answer.
+ * - `forks` — a CLI whose helper of its own goes on in its background past the prompt that started it, as Claude
+ *   Code's `Agent` call left there does: a prompt answers "Started." at once, and a prompt that says "end it" ends the
+ *   helper and answers "Ended.". Where its session was opened, or reopened, asked for it (`_meta.fake.saysHelpers`),
+ *   it says the session's helpers at work, all of them each time they change, in a notification of its own beside the
+ *   protocol's (`_fake/helpers`): one, "Slow count", then none. Not asked, it says nothing of them;
  * - `background` — a prompt that answers "Started it." and, a moment after its end (`FAKE_LATER_MS`), goes on by itself
  *   with no prompt running, as Claude Code does when a command it left running ends: a step, then — 50 ms on, as a busy
  *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. With `FAKE_LATER_SAYS`, those
@@ -103,6 +108,9 @@ const settings = new Map<string, { model: string; effort?: string }>();
 const closed = new Set<string>();
 /** `held` mode: each session whose first prompt is held for its helper, and what answers it when the next prompt comes. */
 const heldSessions = new Map<string, () => void>();
+/** `forks` mode: the sessions asked to say their helpers, as each was opened or reopened. */
+const saysHelpers = new Set<string>();
+const asksHelpers = (meta: unknown) => (meta as { fake?: { saysHelpers?: unknown } } | undefined)?.fake?.saysHelpers === true;
 /** `steer` mode: each running prompt's ear for the words a steer brings. */
 const steered = new Map<string, (words: string) => void>();
 /** `byprompt` mode: each running prompt's end, by session, and the sessions waiting on a permission. */
@@ -141,7 +149,7 @@ const server = new AcpServer({
       if (process.env.FAKE_AUTH === "refuses") throw new Error("Failed to open browser for login");
       told = methodId;
     },
-    newSession: async ({ cwd, mcpServers }) => {
+    newSession: async ({ cwd, mcpServers, meta }) => {
       if (mode === "auth" || existsSync(join(process.env.FAKE_HOME ?? "/nonexistent", "signed-out"))) {
         if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "refused\n");
         throw authRequired("Authentication required");
@@ -152,6 +160,7 @@ const server = new AcpServer({
       process.stderr.write(`cwd:${cwd}\n`);
       if (mode === "overloaded") process.stderr.write("[mcp] server 'github' not found\n");
       servers.set(`s${sessions}`, mcpServers);
+      if (asksHelpers(meta)) saysHelpers.add(`s${sessions}`);
       for (const given of mcpServers) if ("headers" in given) process.stderr.write(`mcp-headers:${given.headers.map((header) => header.value).join(" ")}\n`);
       if (mode === "mcp" && process.env.FAKE_MCP_LISTS === "open") listedAtOpen.set(`s${sessions}`, await nourideRpc(mcpServers)("tools/list", {}).then((result) => result?.tools?.map((tool) => tool.name).join(",") ?? ""));
       return {
@@ -166,10 +175,11 @@ const server = new AcpServer({
     ...(process.env.FAKE_LOAD === "none"
       ? {}
       : {
-          loadSession: async ({ sessionId }: { sessionId: string }, channel: SessionChannel) => {
+          loadSession: async ({ sessionId, meta }: { sessionId: string; meta?: unknown }, channel: SessionChannel) => {
             if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
             process.stderr.write(`loaded:${sessionId}\n`);
             closed.delete(sessionId);
+            if (asksHelpers(meta)) saysHelpers.add(sessionId);
             if (mode === "background") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Said long ago." } });
           },
         }),
@@ -285,6 +295,7 @@ const server = new AcpServer({
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "On it." } });
         return await new Promise((resolve) => waiting.set(sessionId, () => mode === "slow" && resolve("cancelled")));
       }
+      if (mode === "forks") return forksAnswer(sessionId, prompt, channel);
       if (mode === "background") return goesOnByItself(sessionId, prompt, channel);
       if (mode === "script") {
         for (const entry of JSON.parse(process.env.FAKE_SCRIPT ?? "[]") as Record<string, unknown>[]) {
@@ -485,6 +496,15 @@ process.stdin.on("data", (chunk) => {
   }
 });
 process.stdin.on("end", () => process.exit(0));
+
+/** `forks` mode's prompt: a helper started in the background, or ended, and said where the session was asked to say them. */
+function forksAnswer(sessionId: string, prompt: ContentBlock[], channel: SessionChannel): StopReason {
+  const ends = text(prompt).includes("end it");
+  // Its own notification, written as its connector writes one: no method of the protocol's.
+  if (saysHelpers.has(sessionId)) process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", method: "_fake/helpers", params: { sessionId, helpers: ends ? [] : [{ id: "t1", title: "Slow count" }] } })}\n`);
+  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: ends ? "Ended." : "Started." } });
+  return "end_turn";
+}
 
 /** `byprompt` mode's prompt: one into a running prompt ends that one and goes on, refused while it waits on a permission. */
 async function byPromptAnswer(sessionId: string, prompt: ContentBlock[], channel: SessionChannel): Promise<StopReason | { stopReason: StopReason; usage: PromptUsage }> {

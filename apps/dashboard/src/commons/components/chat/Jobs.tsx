@@ -33,6 +33,8 @@ const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? 
 
 /** An answer is waited for from an agent asked and from a helper; a command is background work. */
 const answers = (job: RunningJob) => job.kind === "ask" || job.kind === "helper";
+/** A command a coding CLI left running, its line shown as one. Not a helper the CLI started itself, a helper's row. */
+const cliCommand = (job: RunningJob) => job.cli !== undefined && job.kind !== "helper";
 const mission = (job: RunningJob) => job.kind === "mission";
 const open = (job: RunningJob) => job.state !== "done" && job.state !== "failed";
 
@@ -164,7 +166,7 @@ const STATE: Record<WaitState, { words: string; tone: string }> = {
 /** How a job's row stands, in its words. A server is at work for as long as it is there, so its words say what ends it. */
 function standing(job: RunningJob): { key: string; words: string; tone: string } {
   if (job.service) return { key: "working", words: "serves until stopped", tone: "text-base-content/65" };
-  if (job.cli) return { key: "working", words: "left running", tone: "text-base-content/65" };
+  if (cliCommand(job)) return { key: "working", words: "left running", tone: "text-base-content/65" };
   const state = job.state ?? "working";
   return { key: state, ...STATE[state] };
 }
@@ -172,7 +174,7 @@ function standing(job: RunningJob): { key: string; words: string; tone: string }
 /** The page a job's row opens. One a turn still waits on is that turn's step, with no page yet. */
 function Opens({ job, children }: { job: RunningJob; children: ReactNode }) {
   const shape = "flex min-w-0 flex-1 items-start gap-2 rounded-md";
-  // Nor a command a coding CLI left running: the CLI's own, which no page of Nouride's follows.
+  // Nor a command a coding CLI left running, or a helper it started itself: the CLI's own, which no page of Nouride's follows.
   if (job.waited || job.cli) return <div className={shape}>{children}</div>;
   return (
     <Link to="/jobs/$jobId" params={{ jobId: job.id }} title="Open its page" className={`${shape} ${OPENS}`}>
@@ -186,7 +188,7 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
   const [stopping, setStopping] = useState(false);
   const face = useAgentFace(job.kind === "ask" ? job.agentId : undefined);
   const stands = standing(job);
-  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? "Helper" : job.service ? "Server" : (job.cli ?? null);
+  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? (job.cli ? `${job.cli}'s helper` : "Helper") : job.service ? "Server" : (job.cli ?? null);
   // Not where the daemon said its stop would be refused: a button that does nothing reads as a fault.
   const stoppable = onStop && open(job) && job.stoppable !== false;
   const given = job.task ?? job.command;
@@ -221,8 +223,8 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
                 <span className={stands.tone}>{stands.words}</span>
               </span>
               {asked ? null : (
-                <span className={job.service || job.cli ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
-                  {job.service || job.cli ? commandLine(given) : given}
+                <span className={job.service || cliCommand(job) ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
+                  {job.service || cliCommand(job) ? commandLine(given) : given}
                 </span>
               )}
             </span>

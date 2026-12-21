@@ -63,6 +63,11 @@ export class OwnWords {
     else this.chats.delete(sessionId);
   }
 
+  /** The chat a session answers, where it answers one. */
+  chatOf(sessionId: string): OwnChat | undefined {
+    return this.chats.get(sessionId);
+  }
+
   /** An update for a session nobody is prompting. */
   heard(sessionId: string, update: SessionUpdate): void {
     const follow = this.following.get(sessionId);

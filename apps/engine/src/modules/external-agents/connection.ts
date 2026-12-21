@@ -13,6 +13,7 @@ import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
 import { thoughtLevel } from "./models.ts";
+import { OwnHelpers } from "./own-helpers.ts";
 
 const log = createLogger("external-agents");
 /** How long a message sent as a second prompt waits for the running prompt's first update. */
@@ -128,6 +129,8 @@ export class CliConnection {
   lastUsed: number;
   /** What a session says with no prompt running — the CLI going on by itself (`own-words.ts`). */
   onOwnWords?: (sessionId: string, update: SessionUpdate) => void;
+  /** The helpers the CLI started itself that are at work in its background, as its connector says them. */
+  readonly helpers = new OwnHelpers(() => this.now());
   /** What this CLI runs on, read from the files installed as it started (`parts.ts`); none until then, or for a row that names no package. */
   parts: Promise<CliPart[]> = Promise.resolve([]);
   /** The account's use as this CLI last said it in a prompt (`CliRow.use`), and when; null before it said any. */
@@ -197,6 +200,7 @@ export class CliConnection {
         this.lastUsed = this.now();
         this.onOwnWords?.(sessionId, update);
       },
+      other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
       failed: (method, err) => log.warn("an external agent's CLI sent what Nouride could not read; it reads on", { agent_id: this.agentId, cli: this.row.id, method, error: String(err) }),
       clientInfo: { name: "nouride", version: VERSION },
     });
@@ -260,7 +264,7 @@ export class CliConnection {
     if (kept && this.handshake?.agentCapabilities?.loadSession) {
       this.loading.add(kept);
       try {
-        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers), born !== undefined);
+        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, this.row.background?.meta), born !== undefined);
         born?.(started);
         this.loading.delete(kept);
         this.offers(kept, loaded.configOptions);
@@ -274,7 +278,7 @@ export class CliConnection {
         log.info("an external agent's kept session could not be reopened; starting a new one", { agent_id: this.agentId, error: String(err) });
       }
     }
-    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers)), born !== undefined);
+    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, this.row.background?.meta)), born !== undefined);
     born?.(started);
     this.sessions.set(key, opened.sessionId);
     this.anew.add(opened.sessionId);
@@ -355,6 +359,7 @@ export class CliConnection {
     this.sessions.delete(key);
     this.settings.delete(sessionId);
     this.options.delete(sessionId);
+    this.helpers.forget(sessionId);
     if (this.inUse.has(sessionId)) this.closeWhenDone.add(sessionId);
     else this.letGo(sessionId);
   }
