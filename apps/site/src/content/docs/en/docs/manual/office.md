@@ -30,11 +30,33 @@ When a status changes, the cat walks to its new place through the
 doors and along the hall, its name with it. On a phone the rooms stand one above another, the hall down their left.
 The windows show the sky as it is where you are, day or night.
 
-An office holds twelve agents: the orchestrator always, then the ones made first. With more, the rest are in another
-office (a door at the end of the hall says how many), and the line over the office counts them all, and says how
-many of those elsewhere are waiting for you.
+An office holds twelve agents: the orchestrator always, then the agents you pinned, in their order, then the others
+A to Z until it is full. With more, the rest are in another office (a door at the end of the hall says how many), and
+the line over the office counts them all, and says how many of those elsewhere are waiting for you.
 
-Under the office every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
+Under the office, a row of pills names the five states an agent can be in: **Working**, **Waiting for you**, **Idle**,
+**Asleep** and **Unavailable**, which is an agent that could not work if you asked it, whatever else it is doing. The
+same pill says an agent's state everywhere: on its row, on its page and over a chat with it. The tabs over the list
+narrow it to one state; an agent waiting for you is under **Working**.
+
+Under that, every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
+
+## Pin agents and put them in order
+
+The rows are two lists. **Pinned** starts with the orchestrator, which is always first, and holds the agents you
+pinned, in the order you put them in. **Others** holds the rest, A to Z.
+
+- Press the pin at the end of a row to pin that agent; press it again to unpin it.
+- Drag a pinned row by the grip at its start, with a mouse or a finger, to move it. With a keyboard, the up and down
+  arrows on the grip move it one place.
+- Up to eleven agents can be pinned, as many as the office seats beside the orchestrator. With eleven pinned, unpin
+  one to pin another.
+
+The order is one for the whole box, so only an admin changes it. Every list of agents follows it: the office's seats,
+the menu that opens when you type @ in a group, the lists you pick an agent from (a mission's, an automation's,
+**Every agent** over a list), the agents you have not talked to yet in Chats, and what an agent is told of the others
+it can ask. A search keeps the same order. While a tab or a search narrows the rows, the grips rest: show every
+agent to move one.
 
 Click a cat and that agent's card opens right under the office, above the list: what the agent is doing and where,
 with a link to each chat and mission, and **Details** for its page, **Open chat** for its latest chat (as its line in

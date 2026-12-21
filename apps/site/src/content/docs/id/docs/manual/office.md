@@ -31,12 +31,34 @@ Kalau status berubah, kucingnya jalan ke tempat barunya
 lewat pintu dan lorong, namanya ikut jalan. Di HP ruangannya tersusun atas-bawah, lorongnya di sebelah kiri.
 Jendelanya menunjukkan langit sesuai jam di tempatmu, siang atau malam.
 
-Satu office muat dua belas agent: orchestrator selalu ada, lalu yang paling dulu dibuat. Kalau lebih, sisanya ada di
-office lain (pintu di ujung lorong menyebut berapa), dan baris di atas office menghitung semuanya, termasuk berapa
-dari yang di office lain sedang nunggu kamu.
+Satu office muat dua belas agent: orchestrator selalu ada, lalu agent yang kamu pin, sesuai urutannya, lalu sisanya
+dari A sampai Z sampai penuh. Kalau lebih, sisanya ada di office lain (pintu di ujung lorong menyebut berapa), dan
+baris di atas office menghitung semuanya, termasuk berapa dari yang di office lain sedang nunggu kamu.
 
-Di bawah office, tiap agent jadi satu baris: kucingnya, namanya, apa yang menjawabnya, di mana ia bisa dihubungi, dan
+Di bawah office, sebaris pil menyebut lima keadaan agent: **Working**, **Waiting for you**, **Idle**, **Asleep**, dan
+**Unavailable**, yaitu agent yang gak bisa kerja kalau diminta, apa pun yang sedang ia lakukan. Pil yang sama dipakai
+di mana-mana untuk keadaan agent: di barisnya, di halamannya, dan di atas chat dengannya. Tab di atas daftar
+menyaring ke satu keadaan; agent yang nunggu kamu ada di bawah **Working**.
+
+Di bawahnya, tiap agent jadi satu baris: kucingnya, namanya, apa yang menjawabnya, di mana ia bisa dihubungi, dan
 apa yang sedang ia kerjakan.
+
+## Pin agent dan atur urutannya
+
+Barisnya terbagi dua. **Pinned** dimulai dari orchestrator, yang selalu paling atas, lalu agent yang kamu pin, sesuai
+urutan yang kamu atur. **Others** berisi sisanya, dari A sampai Z.
+
+- Tekan pin di ujung baris untuk mem-pin agent itu; tekan lagi untuk melepasnya.
+- Seret baris yang di-pin lewat pegangan di awal barisnya, pakai mouse atau jari, untuk memindahkannya. Pakai
+  keyboard, panah atas dan bawah di pegangan itu memindahkannya satu tempat.
+- Paling banyak sebelas agent bisa di-pin, sebanyak kursi office di samping orchestrator. Kalau sudah sebelas, lepas
+  satu dulu untuk mem-pin yang lain.
+
+Urutannya satu untuk seluruh box, jadi cuma admin yang bisa mengubahnya. Semua daftar agent mengikutinya: kursi di
+office, menu yang muncul saat kamu mengetik @ di grup, daftar tempat kamu memilih agent (di misi, di automation,
+**Every agent** di atas daftar), agent yang belum pernah kamu ajak ngobrol di Chats, dan apa yang diberitahukan ke
+agent tentang agent lain yang bisa ia tanya. Pencarian mengikuti urutan yang sama. Selama tab atau pencarian
+menyaring barisnya, pegangannya gak bisa dipakai: tampilkan semua agent dulu untuk memindahkan.
 
 Klik kucing dan kartu agent itu terbuka tepat di bawah office, di atas daftar: agent-nya lagi ngapain dan di mana,
 dengan link ke tiap chat dan misi, lalu **Details** untuk halamannya, **Open chat** untuk chat terakhirnya (sama seperti
