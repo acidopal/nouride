@@ -354,7 +354,7 @@ tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu data
 seperti hasil job background. Selama perintah itu jalan, chat menampilkannya di atas kotak ketik, dengan nama CLI-nya,
 "left running", dan barisnya (0.8.64; lihat [yang sedang dijalankan agent](/id/docs/manual/chatting/#yang-sedang-dijalankan-agent-dilihat-dari-chat-nya)). Begitu juga helper yang dinyalakan Claude Code di background (0.8.39): giliran agent di
 chat selesai begitu ia selesai dengan bagiannya, chat bebas selama helper kerja, dan hasilnya datang sebagai pesan
-agent sendiri. Giliran sebuah misi tetap menunggu helper seperti itu. Kalau kamu nulis duluan, pesan itu datang sebelum jawaban buat pesanmu. Kalau Nouride
+agent sendiri. Selama helper itu kerja, chat juga menampilkannya, sebagai "Claude Code's helper" dengan untuk apa ia dinyalakan, dan restart yang diminta menunggunya (0.8.71). Giliran sebuah misi tetap menunggu helper seperti itu. Kalau kamu nulis duluan, pesan itu datang sebelum jawaban buat pesanmu. Kalau Nouride
 dihentikan langsung atau crash waktu perintah itu masih jalan, agent bilang begitu setelah restart.
 
 Tab **Brain** agent eksternal berisi CLI-nya, akun yang dipakai (**In use**; akun lain dipilih

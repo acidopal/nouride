@@ -531,6 +531,9 @@ a mission were listed on other pages, and in the chat you knew of them only by t
 - a command an agent's coding CLI left running past its answer (Claude Code's `run_in_background`), by the CLI's
   name, "left running" and the command as the agent wrote it, its secrets masked (0.8.64). It is the CLI's own: it has
   no page and no Stop, it ends by itself, and the CLI says what came of it in the chat. It is read on Linux and macOS;
+- a helper Claude Code started itself and left at work in the background (its `Agent` tool), as "Claude Code's
+  helper", "working" and what it was started for (0.8.71). It is the CLI's own too, with no page and no Stop, and the
+  agent says what came of it. A restart or an update that was asked for waits for it, as for a command left running;
 - a server (a dev server, a tunnel), which says that it serves until stopped;
 - a helper by its goal, and an agent asked by its name and what it was asked;
 - a mission by its name: working, needs you, or a draft that has not started.
