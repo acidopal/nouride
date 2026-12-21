@@ -7,7 +7,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { AgentCliLimits, ChatChoices } from "@nouride/wire";
-import { answer, dom, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -35,7 +35,10 @@ const rowNamed = (title: string) => [...(more()?.querySelectorAll("[data-convers
 
 async function drawn(width: number, used: number, act?: (host: HTMLElement) => Promise<void>) {
   dom.happyDOM.setViewport({ width, height: 844 });
-  answer({ "/chat/choices?session=ses_1": ok(OWN), "/agents/nouva/cli-limits": ok(limits(used)) });
+  // Its agent on a coding CLI, as its row of the agents says: only such an agent is asked for its limits.
+  const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+  const onCli = { ...status, agents: status.agents.map((agent) => ({ ...agent, external: { cli: "claude-code", profile: "default", name: "Claude Code" } })) };
+  answer({ "/status": ok(onCli), "/chat/choices?session=ses_1": ok(OWN), "/agents/nouva/cli-limits": ok(limits(used)) });
   const seen = { buttons: [] as string[], name: false };
   await renderPage("/chat/ses_1", async (host) => {
     await eventually(() => bar(host) !== null && (width < 768 ? more() !== null : bar(host)!.querySelector("[data-limit-ring]") !== null), 4_000, "the bar");
