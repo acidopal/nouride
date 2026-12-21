@@ -136,3 +136,10 @@ export async function openFile(src: string, name: string, get: typeof fetch = fe
   }
   return { kind, bytes, ...(await beginning(response, TEXT_MAX_BYTES)) };
 }
+
+/** A file the person picked and has not sent, read as `openFile` reads one sent: from the browser, asking nothing. */
+export async function openPicked(file: File): Promise<ViewedFile> {
+  const kind = viewKind("", file.name, file.type);
+  if (kind !== "text") return { kind, bytes: file.size };
+  return { kind, bytes: file.size, text: await file.slice(0, TEXT_MAX_BYTES).text(), cut: file.size > TEXT_MAX_BYTES };
+}

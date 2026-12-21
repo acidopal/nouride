@@ -17,8 +17,12 @@
  *   passing it on produces a request that fails for reasons nobody can act on.
  */
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useContext, useRef, useState } from "react";
 import { AlertCircle, File as FileIcon, FileText, ImageIcon, Loader2, Music, Paperclip, Video, X } from "lucide-react";
+import type { PaneOpen } from "@/commons/components/pane/address";
+import { OpenPaneContext } from "@/commons/components/pane/open";
+import { useLaptop } from "@/commons/hooks/use-wide";
+import { DRAFT_KIND, opensBeforeSend } from "@/commons/lib/draft-file";
 import { formatBytes } from "@/commons/lib/format";
 
 export function fileIconFor(mimeType: string) {
@@ -138,6 +142,13 @@ export interface AttachedFile {
   error?: string;
 }
 
+/** The press over a file's row that opens it beside the chat, at a laptop's width only. */
+function OpenDraft({ id, name, open }: { id: string; name: string; open: (open: PaneOpen) => void }) {
+  const laptop = useLaptop();
+  if (!laptop) return null;
+  return <button type="button" onClick={() => open({ kind: DRAFT_KIND, id })} aria-label={`Open ${name}`} title={`Open ${name}`} className="absolute inset-0 rounded-xl" data-draft-open={id} />;
+}
+
 /** What is attached, with a way to take it back. */
 export function AttachmentTray({
   files,
@@ -146,6 +157,9 @@ export function AttachmentTray({
   files: AttachedFile[];
   onRemove?: (id: string) => void;
 }) {
+  // A file the dashboard draws opens before it is sent, beside the chat where the page has a pane at a laptop's width
+  // (the Chats page). On a phone the pane takes the whole screen and the message being written with it: no Open there.
+  const openPane = useContext(OpenPaneContext);
   if (files.length === 0) return null;
 
   return (
@@ -162,6 +176,7 @@ export function AttachmentTray({
             }`}
             title={file.error ?? `${file.name} · ${formatBytes(file.bytes)}`}
           >
+            {openPane && file.status !== "error" && opensBeforeSend(file.name, file.mimeType) ? <OpenDraft id={file.id} name={file.name} open={openPane} /> : null}
             <span className="size-8 rounded-lg bg-base-200/70 grid place-items-center shrink-0 overflow-hidden">
               {file.previewUrl ? (
                 <img src={file.previewUrl} alt="" className="size-full object-cover" />
@@ -192,7 +207,7 @@ export function AttachmentTray({
                 type="button"
                 aria-label={`Remove ${file.name}`}
                 onClick={() => onRemove(file.id)}
-                className="shrink-0 text-base-content/65 hover:text-error transition-colors"
+                className="relative shrink-0 text-base-content/65 hover:text-error transition-colors"
               >
                 <X size={13} />
               </button>
