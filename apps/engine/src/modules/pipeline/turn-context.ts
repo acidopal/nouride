@@ -270,10 +270,17 @@ export class TurnContext extends ActiveTurns {
    * assembled it apart and drifted: `/prompt` named every enabled agent in a room built of three. Who can be reached here
    * (only the agents that could actually answer: a room's members where it has some), how to address each, how far a
    * chain may run, how a handover travels — a tag in a room, the bus in a DM — and what each is for, from its pack.
+   *
+   * A room names every agent of it, whatever its place in the box's order: each can be tagged there. A one-to-one chat
+   * names the agents the office seats, so a box with many agents does not put them all in every prompt; `total` counts
+   * every one that could be asked, and the rest are found with `agent_search`. Either way in the box's one order.
    */
   otherAgentsFor(agentId: string, envelope: MessageEnvelope): HarnessFacts["otherAgents"] {
     if (!this.deps.config.agents.mentionsEnabled) return undefined;
-    const everyone = (this.roomAgents(envelope) ?? this.deps.registry.enabled().map((other) => other.config.id)).filter((other) => other !== agentId);
+    const reachable = this.deps.registry.enabled().map((other) => other.config.id).filter((other) => other !== agentId);
+    const members = this.roomAgents(envelope);
+    const here = members ? new Set(members) : envelope.chatType === "dm" ? new Set(this.deps.registry.seated().map((other) => other.config.id)) : undefined;
+    const everyone = here ? reachable.filter((other) => here.has(other)) : reachable;
     // In a room, an agent whose own bot cannot read it is not one a tag reaches (`Gateway.sees`): live on Discord, Nouva
     // tagged Nexa in a channel Nexa's bot could not view, and nothing came of it. Said apart, so the agent can say why.
     const absent = envelope.chatType === "dm" ? [] : everyone.filter((other) => this.ownConnectionSees(other, envelope) === false);
@@ -282,6 +289,7 @@ export class TurnContext extends ActiveTurns {
       names,
       ...(absent.length > 0 ? { absent } : {}),
       about: describePeers(names, (id) => this.deps.registry.get(id)),
+      total: reachable.length,
       mentions: this.voice.agentMentionTokens(envelope.gateway),
       maxHops: this.deps.config.agents.mentionMaxHops,
       channel: envelope.chatType === "dm" ? "bus" : "mention",

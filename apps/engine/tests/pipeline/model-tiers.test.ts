@@ -110,7 +110,8 @@ describe("what the agent is told", () => {
     const bench = await daemon([{ text: "Halo." }]);
     await ask(bench, "halo", "Halo.");
     const system = systemOf(bench.requests[0]!);
-    expect(system).toContain("Work you hand off with `delegate` and `ask_agent` runs on one of three model tiers, chosen with `tier`");
+    // `delegate` as this agent is sent it: behind `use_tool`, with `agent_search`, which comes with `ask_agent`.
+    expect(system).toContain("Work you hand off with `use_tool` with tool `delegate` and `ask_agent` runs on one of three model tiers, chosen with `tier`");
     expect(system).toContain("`small` is the cheapest, for quick and simple work");
     expect(system).toContain("`default` is for most work, and is what runs when you leave `tier` out");
     expect(system).toContain("`high` is the strongest and the dearest, for hard work that has to be right");

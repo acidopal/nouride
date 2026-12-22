@@ -121,7 +121,7 @@ export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[]
   { label: "Terminal", tools: ["exec", "session", "secret_save"] },
   { label: "Web", tools: ["web_search", "web_fetch"] },
   { label: "Memory", tools: MEMORY },
-  { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
+  { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_search", "agent_create", "agent_configure"] },
   { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
   { label: "Skills", tools: ["skill_write", "skill_search", "skill_install"] },
   { label: "This daemon", tools: ["nouride"] },
@@ -140,6 +140,7 @@ export const TOOL_HINTS: Readonly<Record<string, string>> = {
   skill_search: "Comes with skill_write.",
   skill_install: "Comes with skill_write.",
   ask_choice: "Comes with send.",
+  agent_search: "Comes with ask_agent.",
 };
 
 export function presetOf(id: PresetId): AgentPreset {

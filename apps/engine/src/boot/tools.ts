@@ -16,7 +16,7 @@ import { filesRoot } from "@/modules/web/control/system-files.ts";
 import { workspaceFileLink, type LinkFor } from "@/modules/web/links.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import { dirname, join, statFile } from "@nouride/runtime";
-import { createLogger, memoryMaxCharsFor, type GlobalConfig, type Tool, type ToolContext } from "@nouride/shared";
+import { createLogger, describeStatus, memoryMaxCharsFor, type GlobalConfig, type Tool, type ToolContext } from "@nouride/shared";
 import type { SecretStore, TransientSecrets } from "@nouride/secrets";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
@@ -242,6 +242,8 @@ export function buildTools(deps: {
       together: pipeline.asksTogether(),
       ...peersFrom(registry, () => config.agents.mentionsEnabled),
     },
+    // What `agent_search` says of each agent it finds: the few words `/status` says.
+    agentStatus: (id) => describeStatus(pipeline.agentStatus(id)),
     ...(deps.reflection ? { reflection: deps.reflection } : {}),
     ...(deps.reflection ? { skillHub: createSkillHub({ config, secrets: deps.secrets, reflection: deps.reflection, builtinSkillsDir, catalog: deps.skillsCatalog }) } : {}),
     harness: {

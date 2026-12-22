@@ -14,7 +14,7 @@ import {
   type LoadedAgent,
 } from "@nouride/shared";
 import { join, readTextFileSync, statFile } from "@nouride/runtime";
-import { AgentOrder } from "./agent-order.ts";
+import { AgentOrder, OFFICE_SEATS } from "./agent-order.ts";
 import { discoverAgents, loadAgent, MEMORY_FILE, reloadSkills } from "./loader.ts";
 
 const log = createLogger("agents.registry");
@@ -285,6 +285,14 @@ export class AgentRegistry {
    */
   all(): LoadedAgent[] {
     return this.order.of([...this.agents.values()]).map((agent) => this.withOwnMemory(agent));
+  }
+
+  /**
+   * The agents the office has a seat for: the first of the box's order. They are who an agent is told of in a
+   * one-to-one chat, so the list a person sees in the office and the list an agent reads are one.
+   */
+  seated(): LoadedAgent[] {
+    return this.all().slice(0, OFFICE_SEATS);
   }
 
   /** The pinned agents, in their order. */

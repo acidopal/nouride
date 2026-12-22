@@ -35,6 +35,7 @@ import {
 } from "@/modules/tools/builtins/exec.ts";
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
+import { createAgentSearchTool, type AgentSearchOptions } from "@/modules/tools/builtins/agent-search.ts";
 import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
 import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
@@ -107,6 +108,8 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * question.
    */
   askAgent?: AskAgentToolOptions;
+  /** What an agent is doing now, in a few words, for `agent_search`'s lines. Absent: they say nothing of it. */
+  agentStatus?: AgentSearchOptions["status"];
   /**
    * Enables the self-management tools — creating agents, listing providers, reloading.
    *
@@ -254,7 +257,10 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // Built whenever the daemon can run one. Whether it is *offered* is decided per turn, in
   // `resolveToolset` — a single-agent install has nobody to ask, and that answer changes the moment
   // somebody runs `agent_create`, which the boot-time tool map would never notice.
-  if (options.askAgent) tools.push(createAskAgentTool(options.askAgent));
+  if (options.askAgent) {
+    const { peers, about } = options.askAgent;
+    tools.push(createAskAgentTool(options.askAgent), createAgentSearchTool({ peers, ...(about ? { about } : {}), ...(options.agentStatus ? { status: options.agentStatus } : {}) }));
+  }
 
   if (options.harness) {
     tools.push(
@@ -472,6 +478,8 @@ const IMPLIED_TOOLS: Readonly<Record<string, readonly string[]>> = {
   // An agent that may put a file in its chat may put a question with buttons there, which asks nobody: it is said
   // where its answer would be.
   send: ["ask_choice"],
+  // An agent that may ask another may find it: its prompt names only some of them, and the rest by this.
+  ask_agent: ["agent_search"],
 };
 
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
@@ -487,7 +495,7 @@ function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, T
  */
 export const TURN_GIVEN_TOOLS: readonly string[] = ["mission", "work", "schedule", "persona", "skill_root"];
 /** With the three the registry builds only where the daemon has their parts: on every list brought forward, so never a mistake. */
-const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "attachment_read", "notes", "folder"]);
+const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "agent_search", "attachment_read", "notes", "folder"]);
 
 export function resolveToolset(
   agent: LoadedAgent,
@@ -556,6 +564,8 @@ export function resolveToolset(
   // waits to the end, with no `background` in its schema (`waitingForm`).
   if (peers.length > 0 && askAgent) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
   else resolved.delete("ask_agent");
+  // `agent_search` the same way: with nobody else to reach there is nobody to find.
+  if (peers.length === 0) resolved.delete("agent_search");
 
   /**
    * `delegate`'s `background`, offered only where this agent may run helpers that way (0.7.15). Taken off the schema

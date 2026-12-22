@@ -46,6 +46,8 @@ const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "gre
  */
 const LENT = new Set([
   "ask_agent",
+  // The agents its situation does not name: found here, asked with `ask_agent`.
+  "agent_search",
   "delegate",
   "memory",
   "memory_analyze",

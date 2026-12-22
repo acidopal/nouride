@@ -1522,6 +1522,7 @@
           "agent_create",
           "agent_configure",
           "ask_agent",
+          "agent_search",
           "mission",
           "work",
           "schedule",
@@ -1672,6 +1673,7 @@
           "notes",
           "delegate",
           "ask_agent",
+          "agent_search",
           "agent_create",
           "agent_configure"
         ]
@@ -1718,7 +1720,8 @@
       "secret_save": "Comes with exec. An agent on a coding CLI always holds it.",
       "skill_search": "Comes with skill_write.",
       "skill_install": "Comes with skill_write.",
-      "ask_choice": "Comes with send."
+      "ask_choice": "Comes with send.",
+      "agent_search": "Comes with ask_agent."
     }
   },
   "/web-search": {

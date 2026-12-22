@@ -53,7 +53,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "nouride",
   "skill_write", "skill_search", "skill_install",
   "agent_create", "agent_configure",
-  "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
+  "ask_agent", "agent_search", "mission", "work", "schedule", "persona", "skill_root",
 ];
 
 /**

@@ -262,7 +262,9 @@ const PER_TOOL = 5_090;
 // that a skill is never for one task. Each was a line every request carried; here it is read with its tool.
 // 51,660 with `edit` saying it is for every change to a file instead of `sed` or a script (measured at 51,651): Sonnet
 // wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
-const TOTAL = 51_660;
+// 52,210 with `agent_search` (measured at 52,204): an agent's prompt names the agents of its chat and no longer every
+// agent of the daemon, and this is the tool that finds the ones it was not told of.
+const TOTAL = 52_210;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -298,17 +300,19 @@ const TOTAL = 51_660;
  * against 58,863 before, which the numbers above understate as their set built fewer of them). 34,310 with the two
  * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
  * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
- * reason is at `TOTAL`.
+ * reason is at `TOTAL`. 34,450 with `agent_search` behind `use_tool` (measured at 34,445 against 52,204): its line in
+ * that entry, where the tool itself is 553.
  */
-const SENT = 34_350;
+const SENT = 34_450;
 /**
  * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
  * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
  * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
  * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
- * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says.
+ * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says. 34,490 with `agent_search`'s
+ * line behind `use_tool` (measured at 34,482).
  */
-const SENT_WITH_MCP = 34_400;
+const SENT_WITH_MCP = 34_490;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

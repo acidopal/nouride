@@ -83,11 +83,13 @@ function agentsOf(req: TurnRequest): string {
   const others = req.otherAgents;
   if (!others || others.names.length === 0) return "";
   const has = (name: string) => req.toolset.definitions.some((definition) => definition.name === name);
+  // By its own name: a CLI listed its lent tools folded is told where one its list does not show is (`instruction.ts`).
+  const more = { total: others.total ?? 0, ...(has("agent_search") ? { search: "agent_search" } : {}) };
   const lines =
     others.channel === "bus"
-      ? busConventionLines({ others: others.names, ...(others.about ? { about: others.about } : {}), ...(others.orchestrator ? { orchestrator: others.orchestrator } : {}), hasTool: has("ask_agent"), hasDelegate: has("delegate") })
+      ? busConventionLines({ others: others.names, ...(others.about ? { about: others.about } : {}), ...(others.orchestrator ? { orchestrator: others.orchestrator } : {}), hasTool: has("ask_agent"), hasDelegate: has("delegate"), more })
       : [
-          ...mentionConventionLines({ others: others.names, ...(others.about ? { about: others.about } : {}), ...(others.orchestrator ? { orchestrator: others.orchestrator } : {}), ...(others.mentions ? { mentions: others.mentions } : {}), ...(others.frontDesk ? { frontDesk: true } : {}), maxHops: others.maxHops }).filter(Boolean),
+          ...mentionConventionLines({ others: others.names, ...(others.about ? { about: others.about } : {}), ...(others.orchestrator ? { orchestrator: others.orchestrator } : {}), ...(others.mentions ? { mentions: others.mentions } : {}), ...(others.frontDesk ? { frontDesk: true } : {}), maxHops: others.maxHops, more }).filter(Boolean),
           ...(others.frontDesk ? frontDeskOnCli(has("ask_agent")) : []),
         ];
   return lines.join("\n").trim();

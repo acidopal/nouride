@@ -108,6 +108,11 @@ export interface HarnessFacts {
      * was picked by its bare id before: an agent choosing whom to ask could not tell the infra agent from the writer.
      */
     about?: Record<string, string>;
+    /**
+     * Every other agent that could be asked, however many `names` holds: a one-to-one chat names the ones the office
+     * seats and a room its own, and the list says how many of how many it is. Absent: `names` is all of them.
+     */
+    total?: number;
     /** This agent is the orchestrator (`[daemon] orchestrator`), so in a room it is the front desk. */
     frontDesk?: boolean;
     /** The orchestrator's id, where it is one of the others. */

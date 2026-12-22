@@ -4,7 +4,8 @@
  * A peer was picked by its bare id: an agent choosing whom to hand work to could not tell the infra agent from the
  * writer without guessing from a name. The line is the pack's display name and what its own IDENTITY.md says it is
  * for — the name alone when it says nothing — and it sits in the harness, the cached prefix, so it is bounded per peer
- * and in total, and built from nothing a turn moves.
+ * and built from nothing a turn moves. How many peers are named is bounded by who names them: a one-to-one chat names
+ * the office's seats, and one line under the list says how many there are beside them.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -62,12 +63,13 @@ describe("a peer's line", () => {
     });
   });
 
-  test("stops being added once the lines together would pass 1,200 characters — the rest are listed by id alone", () => {
-    const ids = Array.from({ length: 14 }, (_, i) => `agent-${i}`);
+  test("every peer named has its line, however long they are together: how many are named is the caller's to bound", () => {
+    // The lines together were cut at 1,200 characters: of fourteen such agents the last three were listed by id
+    // alone, and nothing said so.
+    const ids = Array.from({ length: 18 }, (_, i) => `agent-${i}`);
     const about = describePeers(ids, () => pack("Agent", `- **Headline:** ${"x".repeat(95)}`));
-    // "Agent. " and 95 characters: 102 each, so eleven fit and the twelfth would pass 1,200.
-    expect(Object.keys(about)).toEqual(ids.slice(0, 11));
-    expect(Object.values(about).join("").length).toBeLessThanOrEqual(1200);
+    expect(Object.keys(about)).toEqual(ids);
+    expect(Object.values(about).join("").length).toBeGreaterThan(1200);
   });
 
   test("is the same from one turn to the next — nothing in it moves with time", () => {
@@ -117,6 +119,44 @@ describe("in OTHER AGENTS", () => {
 
   test("says nothing about who they are when no peer's pack is loaded", () => {
     expect(mentionConventionLines({ others: ["gone"], about: {}, maxHops: 4 }).join("\n")).not.toContain("Who each is");
+  });
+});
+
+// A list that leaves agents out says so in one line under it: how many of how many, and the tool that finds the rest.
+describe("the agents a list leaves out", () => {
+  const others = ["nero", "lyra"];
+  const COUNT = "- These are 2 of the 17 other agents on this daemon.";
+
+  test("a one-to-one chat: how many of how many, and `agent_search` as this agent calls it, under the list", () => {
+    const lines = busConventionLines({ others, hasTool: true, about: describePeers(others, of), more: { total: 17, search: "use_tool` with tool `agent_search" } });
+    const at = lines.findIndex((line) => line.startsWith("- These are"));
+    expect(lines[at]).toBe(`${COUNT} \`use_tool\` with tool \`agent_search\` finds the others, by name, id or what one is for, and gives the id to ask it by.`);
+    // Under the list of who each is, over how to hand work over.
+    expect(lines[at - 1]).toBe("  - lyra: Lyra. Writes and edits long-form text for the household.");
+    expect(lines[at + 1]).toBe("- Writing @their-name here does nothing. It is text in a message to the person you are");
+  });
+
+  test("without the tool only the count is said: a tool the agent was not sent is never named", () => {
+    const said = busConventionLines({ others, hasTool: true, more: { total: 17 } });
+    expect(said).toContain(COUNT);
+    expect(said.join("\n")).not.toContain("agent_search");
+  });
+
+  test("nothing is said where the list names every agent, or where how many there are is not known", () => {
+    for (const more of [{ total: 2, search: "agent_search" }, { total: 0, search: "agent_search" }, undefined]) {
+      expect(busConventionLines({ others, hasTool: true, ...(more ? { more } : {}) }).join("\n")).not.toContain("These are");
+      expect(mentionConventionLines({ others, maxHops: 4, ...(more ? { more } : {}) }).join("\n")).not.toContain("These are");
+    }
+  });
+
+  test("a room: the ones of this chat of how many, and the ones whose bot cannot read it are not counted as left out", () => {
+    const room = mentionConventionLines({ others, maxHops: 4, more: { total: 17, search: "agent_search" } });
+    expect(room).toContain("- These are the 2 in this chat, of 17 other agents on this daemon. `agent_search` finds the others, by name, id or what one is for, and gives the id to ask it by.");
+    // Two here and two whose bot cannot read the room are all four there are: nobody is left out.
+    expect(mentionConventionLines({ others, absent: ["nexa", "nix"], maxHops: 4, more: { total: 4, search: "agent_search" } }).join("\n")).not.toContain("These are");
+    expect(mentionConventionLines({ others, absent: ["nexa", "nix"], maxHops: 4, more: { total: 5, search: "agent_search" } }).join("\n")).toContain("- These are the 2 in this chat, of 5 other agents");
+    // An agent that hands no work over is told how many there are all the same.
+    expect(mentionConventionLines({ others, maxHops: 4, handsOver: false, more: { total: 17 } })).toContain("- These are the 2 in this chat, of 17 other agents on this daemon.");
   });
 });
 

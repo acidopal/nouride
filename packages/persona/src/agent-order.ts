@@ -12,6 +12,8 @@
  */
 
 export const PINS_MAX = 11;
+/** How many agents the office seats: the orchestrator and as many as may be pinned beside it. */
+export const OFFICE_SEATS = PINS_MAX + 1;
 
 interface Listed {
   config: { id: string; displayName: string };
