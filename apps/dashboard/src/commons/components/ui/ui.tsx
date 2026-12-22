@@ -151,7 +151,8 @@ export function Field({
       {/* Block, so a control narrower than the row starts below its label rather than beside it. */}
       <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">{label}</span>
       {children}
-      {hint && <span className="text-base-content/65 block text-xs leading-normal">{hint}</span>}
+      {/* A full line of small words ran under the chat button that floats over the page's edge: it ends before it, by the button's reach into a card at that width. */}
+      {hint && <span className="text-base-content/65 block text-xs leading-normal max-lg:under-chat-button:pr-12 lg:under-chat-button:pr-6">{hint}</span>}
     </>
   );
   if (group) {
