@@ -283,9 +283,9 @@ describe("an agent's Tools tab", () => {
     expect(seen.after).toEqual([false, false]);
   });
 
-  test("on the form, an agent a coding CLI answers holds its tool whatever is picked; a press on the words of Answered by keeps what was picked", async () => {
+  test("on the form, an agent a coding CLI answers holds its tool whatever is picked; a press on the words of a field of choices keeps what was picked", async () => {
     answer({ "/external-clis": { status: 200, body: { clis: [{ id: "claude-code", name: "Claude Code", installed: true, install: "", experimental: false }] } } });
-    const seen = { model: [true, true], stays: false, cli: [false, false], why: "", back: [true, true] };
+    const seen = { model: [true, true], custom: false, stays: false, cli: [false, false], why: "", back: [true, true] };
     await renderPage("/agents", async (host) => {
       await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.includes("New Agent")), 3_000, "the agents page");
       await act(async () => ([...host.querySelectorAll("button")].find((button) => button.textContent?.includes("New Agent")) as HTMLElement).click());
@@ -295,9 +295,13 @@ describe("an agent's Tools tab", () => {
       await eventually(() => boxes(host).length > 0, 3_000, "the switches");
       const secret = () => [box(host, "secret_save").checked, box(host, "secret_save").disabled];
       seen.model = secret();
+      // A field's own words are words: a label there handed the press to its first choice, the first preset here.
+      const words = (start: string) => [...host.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent?.startsWith(start))!;
+      await act(async () => words("Where it starts.").click());
+      seen.custom = radio("Custom").getAttribute("aria-checked") === "true";
       await act(async () => radio("Claude Code").click());
-      // The field's own words are words: a label there handed the press to its first choice, a model.
-      await act(async () => [...host.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent?.startsWith("A model through Nouride"))!.click());
+      // And a model there, over the coding CLI just picked.
+      await act(async () => words("A model through Nouride").click());
       seen.stays = radio("Claude Code").getAttribute("aria-checked") === "true";
       seen.cli = secret();
       seen.why = host.querySelector('[data-tool-held-by="secret_save"]')?.textContent ?? "";
@@ -305,6 +309,7 @@ describe("an agent's Tools tab", () => {
       seen.back = secret();
     });
     expect(seen.model).toEqual([false, false]);
+    expect(seen.custom).toBe(true);
     expect(seen.stays).toBe(true);
     expect(seen.cli).toEqual([true, true]);
     expect(seen.why).toBe("Always on for an agent on a coding CLI.");
