@@ -154,8 +154,8 @@ describe("a machine's group given to an agent, from the CLI", () => {
 
 describe("refused, the pack as it was and the helper not asked", () => {
   test("a group that administers the machine, one of Nouride's own, and no name at all", async () => {
-    expect(await refusal(await add("sudo"))).toEqual({ status: 400, error: "Sudo is a group that administers this machine, and is never given to an agent." });
-    expect(await refusal(await add("nr-creds"))).toEqual({ status: 400, error: "Nr-creds is one of Nouride's own groups, which it gives by its own rules and never by name." });
+    expect(await refusal(await add("sudo"))).toEqual({ status: 400, error: "sudo is a group that administers this machine, and is never given to an agent." });
+    expect(await refusal(await add("nr-creds"))).toEqual({ status: 400, error: "nr-creds is one of Nouride's own groups, which it gives by its own rules and never by name." });
     expect((await add("no good")).status).toBe(400);
     expect((await call("POST", "/agents/nix/machine-groups", {})).status).toBe(400);
     expect((await call("DELETE", "/agents/nix/machine-groups")).status).toBe(400);
@@ -178,7 +178,7 @@ describe("refused, the pack as it was and the helper not asked", () => {
 
   test("the helper's own refusal is the answer, in its words; an earlier release's helper is said to be one", async () => {
     helper.answer = groupsOf({ exitCode: 125, stdout: "", stderr: "nouride-run: docker is the group the daemon runs as, and an agent in it reads Nouride's secrets and its database\n" });
-    expect(await refusal(await add("docker"))).toEqual({ status: 400, error: "Docker is the group the daemon runs as, and an agent in it reads Nouride's secrets and its database." });
+    expect(await refusal(await add("docker"))).toEqual({ status: 400, error: "docker is the group the daemon runs as, and an agent in it reads Nouride's secrets and its database." });
     helper.answer = groupsOf({ exitCode: 125, stdout: "", stderr: "nouride-run: docker is not a group this helper hands out\n" });
     expect(await refusal(await add("docker"))).toEqual({
       status: 409,

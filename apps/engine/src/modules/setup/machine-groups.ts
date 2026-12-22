@@ -57,6 +57,11 @@ function withGroups(text: string, groups: readonly string[]): string {
   return left && Object.keys(left).length === 0 ? removeTomlTable(without, "security").replace(/\n+$/, "\n") : without;
 }
 
+/** A reason as a sentence. One that opens with the group's name keeps it as the machine spells it: `Sudo` is no group. */
+function sentence(why: string, group: string): string {
+  return `${why.startsWith(group) ? why : `${why[0]?.toUpperCase() ?? ""}${why.slice(1)}`}.`;
+}
+
 export class MachineGroups {
   constructor(private readonly deps: MachineGroupsDeps) {}
 
@@ -74,7 +79,7 @@ export class MachineGroups {
     const agent = this.deps.registry.get(agentId);
     if (!agent) return { refused: "agent", error: `No agent called "${agentId}".` };
     const name = machineGroupRefusal(group);
-    if (name) return { refused: "name", error: `${name[0]!.toUpperCase()}${name.slice(1)}.` };
+    if (name) return { refused: "name", error: sentence(name, group) };
     if (!this.deps.set) return { refused: "host", error: NO_USERS };
     const listed = (agent.config.machineGroups ?? []).includes(group);
     if (change === "add" && listed) return { refused: "already", error: `${agentId} is in this machine's ${group} group already.` };
@@ -102,7 +107,7 @@ export class MachineGroups {
     const next = change === "add" ? [...before, group] : before.filter((one) => one !== group);
     const set = await this.deps.set!(agent, next);
     if (set.how === "old") return { ok: false, refused: "old", error: OLD_HELPER };
-    if (set.how === "refused") return { ok: false, refused: "refused", error: `${set.why[0]?.toUpperCase() ?? ""}${set.why.slice(1)}.` };
+    if (set.how === "refused") return { ok: false, refused: "refused", error: sentence(set.why, group) };
     // A write that throws (a pack's folder that cannot be written) is a pack not written, as one refused is.
     const saved = await this.write(input.agentId, input.actor, group, change).catch((err: unknown): MachineGroupChange => ({ ok: false, refused: "unsaved", error: `Saved nothing: ${err instanceof Error ? err.message : String(err)}` }));
     if (saved) {
