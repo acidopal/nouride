@@ -211,8 +211,10 @@ untuk baris itu, jadi dia bisa menulis sambutan. Tag di baris itu adalah tag yan
 untuk menyapa orangnya; WhatsApp cuma memberi nama untuk sedikit orang yang ditambahkan, jadi sering
 kali baris itu cuma berisi tag. Naik jadi admin atau turun dari admin gak diberitahukan. Setelan ini
 mati untuk semua grup sampai kamu nyalakan, karena tiap baris adalah satu giliran dan giliran itu
-ada biayanya: pikir dua kali untuk grup besar yang orangnya keluar masuk seharian. Agent yang gak
-punya apa-apa untuk dikatakan mengakhiri gilirannya tanpa pesan.
+ada biayanya: pikir dua kali untuk grup besar yang orangnya keluar masuk seharian. Barisnya meminta
+sambutan singkat waktu ada yang masuk, dalam bahasa grup itu, dan gak meminta apa-apa waktu ada yang
+keluar, jadi orang keluar itu sepi kecuali grupnya pernah minta agent mengucapkan perpisahan. Mau
+sambutannya seperti apa, bilang aja ke agent di grup itu.
 
 ## Satu orang, dua id
 

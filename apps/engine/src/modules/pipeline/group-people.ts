@@ -34,6 +34,17 @@ export function groupPeopleLine(change: Pick<GroupPeopleChange, "action" | "peop
   return `[${who} ${change.action} the group]`;
 }
 
+/**
+ * What the line asks of the agent. The bare line was taken as news to report: a model answered a join with "a new
+ * member joined, there is nothing for me to do" and a leave with the same, in the group, where a welcome was wanted
+ * and a leave wants nothing. A reply of only "." sends nothing (`wake-ups.ts`).
+ */
+function groupPeopleAsk(action: GroupPeopleChange["action"]): string {
+  return action === "joined"
+    ? "Welcome them here in one short message, in the language this group speaks, addressing each by their tag. Do not report that they joined or say there is nothing to do."
+    : 'Nothing needs saying: answer with only ".", which sends nothing, unless this group asked you for a goodbye.';
+}
+
 /** The line as the daemon's own message in that group, for the agent that answers there. */
 export function groupPeopleEnvelope(change: GroupPeopleChange, agentId: string, gateway: GatewayName): MessageEnvelope {
   return {
@@ -46,7 +57,7 @@ export function groupPeopleEnvelope(change: GroupPeopleChange, agentId: string, 
     senderId: SYSTEM_SENDER,
     senderName: "Nouride",
     mentions: [agentId],
-    text: groupPeopleLine(change),
+    text: `${groupPeopleLine(change)}\n${groupPeopleAsk(change.action)}`,
     raw: { via: GROUP_PEOPLE },
   };
 }

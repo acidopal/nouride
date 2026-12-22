@@ -55,6 +55,8 @@ describe("people joining and leaving a group", () => {
 
     expect(asked()).toHaveLength(1);
     expect(asked()[0]).toContain("[Dhani (@628222000222) joined the group]");
+    // The line says what is wanted: a model given the bare line reported the join and said there was nothing to do.
+    expect(asked()[0]).toContain("Welcome them here in one short message");
     expect(gateway.sent.map((message) => [message.chatId, message.text])).toEqual([[GROUP, "Welcome, Dhani!"]]);
   });
 
@@ -90,6 +92,7 @@ describe("people joining and leaving a group", () => {
     await settled(1);
 
     expect(asked()[0]).toContain("[Dhani (@628222000222) left the group]");
+    expect(asked()[0]).toContain("Nothing needs saying: answer with only");
     expect(gateway.sent).toEqual([]);
   });
 
