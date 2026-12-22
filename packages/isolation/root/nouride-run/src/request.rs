@@ -18,7 +18,7 @@ pub const PROTOCOL: u32 = 3;
 pub enum Op {
     /// Run `argv` as the agent.
     Run,
-    /// Set the agent's groups to `groups` — only groups this helper hands out.
+    /// Bring the agent's groups to `groups`: Nouride's own and the machine's it may be given (`groups.rs`).
     Groups,
     /// The helper's version and the workspace it serves, so the daemon can check it is the one it expects.
     Info,

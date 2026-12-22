@@ -41,6 +41,7 @@ mod folders;
 mod frame;
 mod fsafe;
 mod get_under;
+mod groups;
 mod landlock;
 mod leave;
 mod manifest;

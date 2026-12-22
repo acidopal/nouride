@@ -609,20 +609,28 @@ fn groups_are_only_the_ones_it_hands_out_and_the_credentials_follow_them() {
         "a Nouride agent granted the credentials reads them: {}",
         text(&read.stderr)
     );
-    for refused in [SERVICE, "root", "sudo", "nr-alpha"] {
+    for (refused, says) in [
+        (SERVICE, "the group the daemon runs as"),
+        ("root", "administers this machine"),
+        ("sudo", "administers this machine"),
+        ("adm", "administers this machine"),
+        ("shadow", "administers this machine"),
+        ("wheel", "administers this machine"),
+        ("nr-alpha", "one of Nouride's own groups"),
+        ("nr-no-such-group", "one of Nouride's own groups"),
+        ("no-such-group", "this machine has no group named no-such-group"),
+    ] {
         let out = world.client(
             world.service_uid,
-            &["groups", "--agent", "gamma", "--group", refused],
+            &["groups", "--agent", "gamma", "--group", "nr-creds", "--group", refused],
             &[],
             None,
         );
         assert_eq!(out.status.code(), Some(125), "{refused}");
-        assert!(
-            text(&out.stderr).contains("not a group this helper hands out"),
-            "{refused}: {}",
-            text(&out.stderr)
-        );
+        assert!(text(&out.stderr).contains(says), "{refused}: {}", text(&out.stderr));
     }
+    // Refused, and in none of them; the grant asked for beside each stands.
+    assert_eq!(names_of("nr-gamma"), ["nr-agents", "nr-creds", "nr-gamma"]);
     let off = world.client(world.service_uid, &["groups", "--agent", "gamma"], &[], None);
     assert!(off.status.success(), "{}", text(&off.stderr));
     let denied = world.run("gamma", &["cat", key.to_str().unwrap()]);
@@ -642,6 +650,61 @@ fn groups_are_only_the_ones_it_hands_out_and_the_credentials_follow_them() {
         text(&world.run("gamma", &["cat", key.to_str().unwrap()]).stdout),
         "id_ed25519\n"
     );
+}
+
+/// The names of every group a user is in, in order.
+fn names_of(user: &str) -> Vec<String> {
+    let out = Command::new("id").args(["-Gn", user]).output().unwrap();
+    let mut names: Vec<String> = text(&out.stdout).split_whitespace().map(str::to_string).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_group_given_by_hand_stays_and_a_listed_one_comes_and_goes() {
+    let world = world_or_skip!();
+    world.run("kappa", &["true"]);
+    // An administrator's own doing: a group of the machine's, and the daemon's own, which no agent keeps.
+    sh(&format!(
+        "set -e
+        getent group esc-byhand >/dev/null || groupadd --system esc-byhand
+        getent group esc-listed >/dev/null || groupadd --system esc-listed
+        gpasswd -a nr-kappa esc-byhand >/dev/null
+        gpasswd -a nr-kappa {SERVICE} >/dev/null"
+    ));
+    let ask = |groups: &[&str]| {
+        let mut args = vec!["groups", "--agent", "kappa"];
+        for group in groups {
+            args.extend(["--group", group]);
+        }
+        let out = world.client(world.service_uid, &args, &[], None);
+        assert!(out.status.success(), "{groups:?}: {}", text(&out.stderr));
+        names_of("nr-kappa")
+    };
+    // What every start, reload and skill approval asks: the one by hand stays, the daemon's own goes.
+    assert_eq!(ask(&["nr-creds"]), ["esc-byhand", "nr-agents", "nr-creds", "nr-kappa"]);
+    assert_eq!(ask(&["nr-creds"]), ["esc-byhand", "nr-agents", "nr-creds", "nr-kappa"]);
+    // Listed by its config: given, and a command of the agent's holds it.
+    assert_eq!(
+        ask(&["nr-creds", "esc-listed"]),
+        ["esc-byhand", "esc-listed", "nr-agents", "nr-creds", "nr-kappa"]
+    );
+    let held = text(&world.run("kappa", &["id", "-Gn"]).stdout);
+    assert!(held.split_whitespace().any(|group| group == "esc-listed"), "{held}");
+    assert_eq!(
+        fs::read_to_string("/var/lib/nouride-run/groups/kappa").unwrap(),
+        "esc-listed\n"
+    );
+    // Off the list, and kept out of the credentials: both taken back, and the one by hand is still there.
+    assert_eq!(ask(&[]), ["esc-byhand", "nr-agents", "nr-kappa"]);
+    assert_eq!(fs::read_to_string("/var/lib/nouride-run/groups/kappa").unwrap(), "");
+    assert_eq!(ask(&[]), ["esc-byhand", "nr-agents", "nr-kappa"]);
+    // Removed while a group is listed: what was written down goes with its user, and an agent made again under the
+    // id starts with nothing given.
+    ask(&["esc-listed"]);
+    let removed = world.client(world.service_uid, &["remove", "--agent", "kappa"], &[], None);
+    assert!(removed.status.success(), "{}", text(&removed.stderr));
+    assert!(!Path::new("/var/lib/nouride-run/groups/kappa").exists());
 }
 
 #[test]

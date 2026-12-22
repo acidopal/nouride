@@ -185,7 +185,7 @@ pub fn serve(settings: &Settings) -> i32 {
                 Err(reason) => refuse(reason),
             }
         }
-        Some(Op::Groups) => match account::set_groups(&request.agent, &request.groups) {
+        Some(Op::Groups) => match crate::groups::set_groups(&request.agent, &request.groups, service.gid) {
             Ok(()) => {
                 let _ = send(&out, frame::EXIT, b"code 0");
                 0

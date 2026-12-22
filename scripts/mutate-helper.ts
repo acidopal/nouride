@@ -145,8 +145,25 @@ const MUTANTS: Mutant[] = [
   },
   // The users it makes, and the groups it hands out.
   { name: "account-marker-on-run", file: "src/account.rs", edits: [["        if user.gecos != marker(agent) {\n            return Err(format!(\n                \"a user named {name} exists that nouride did not make", "        if false {\n            return Err(format!(\n                \"a user named {name} exists that nouride did not make"]] },
-  { name: "account-marker-on-groups", file: "src/account.rs", edits: [["    if user.gecos != marker(agent) {\n        return Err(format!(\"a user named {name} exists that nouride did not make\"));", "    if false {\n        return Err(format!(\"a user named {name} exists that nouride did not make\"));"]] },
-  { name: "account-grantable", file: "src/account.rs", edits: [off("if !GRANTABLE.contains(&group.as_str()) {")] },
+  // The groups it gives and takes back (`groups.rs`).
+  { name: "groups-marker", file: "src/groups.rs", edits: [["    if user.gecos != marker(agent) {\n        return Err(format!(\"a user named {name} exists that nouride did not make\"));", "    if false {\n        return Err(format!(\"a user named {name} exists that nouride did not make\"));"]] },
+  { name: "groups-never", file: "src/groups.rs", edits: [off("if NEVER.contains(&group) {")] },
+  { name: "groups-own", file: "src/groups.rs", edits: [off("if group.starts_with(OWN_PREFIX) {")] },
+  { name: "groups-name", file: "src/groups.rs", edits: [off("if !valid_name(group) {")] },
+  { name: "groups-roots-number", file: "src/groups.rs", edits: [["        Some(0) => Some(format!(", "        Some(libc::gid_t::MAX) => Some(format!("]] },
+  { name: "groups-service-number", file: "src/groups.rs", edits: [["Some(gid) if gid == machine.service_gid => Some(format!(", "Some(gid) if gid == machine.service_gid && gid == 0 => Some(format!("]] },
+  { name: "groups-whole-list", file: "src/groups.rs", edits: [["    record.write(&change.record).map_err(kept)?;\n", "    run(\"usermod\", &[\"-G\", &[&[AGENTS_GROUP.to_string()], wanted].concat().join(\",\"), &name])?;\n    record.write(&change.record).map_err(kept)?;\n"]] },
+  { name: "groups-taken-back", file: "src/groups.rs", edits: [off("if given && !change.record.contains(group) {")] },
+  { name: "groups-service-leaves", file: "src/groups.rs", edits: [["change.leave_service = machine.service_gid != agents && within(machine.service_gid);", "change.leave_service = false;"]] },
+  { name: "groups-creds-narrowed", file: "src/groups.rs", edits: [["Some(creds) if !granted && within(creds) => change.remove.push(CREDS_GROUP.into()),", "Some(creds) if !granted && !within(creds) => change.remove.push(CREDS_GROUP.into()),"]] },
+  { name: "groups-record-kept", file: "src/groups.rs", edits: [["    record.write(&change.record).map_err(kept)?;\n", ""]] },
+  { name: "groups-record-forgotten", file: "src/account.rs", edits: [["    crate::groups::forget(agent);\n", ""]] },
+  {
+    name: "groups-record-first",
+    file: "src/groups.rs",
+    edits: [["    record.write(&both).map_err(kept)?;\n", ""]],
+    lives: "it is for a helper stopped half-way through, which no test does",
+  },
   // The folders it changes as root.
   { name: "fsafe-nofollow", file: "src/fsafe.rs", edits: [["libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,", "libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,"]] },
   { name: "fsafe-private-mode", file: "src/fsafe.rs", edits: [["libc::fchmod(folder.as_raw_fd(), 0o2770) }).map_err(|err| format!(\"{agent}'s folder: {err}\"))?;", "libc::fchmod(folder.as_raw_fd(), 0o2777) }).map_err(|err| format!(\"{agent}'s folder: {err}\"))?;"]] },
