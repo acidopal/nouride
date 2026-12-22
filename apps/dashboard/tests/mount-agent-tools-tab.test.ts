@@ -284,7 +284,12 @@ describe("an agent's Tools tab", () => {
   });
 
   test("on the form, an agent a coding CLI answers holds its tool whatever is picked; a press on the words of a field of choices keeps what was picked", async () => {
-    answer({ "/external-clis": { status: 200, body: { clis: [{ id: "claude-code", name: "Claude Code", installed: true, install: "", experimental: false }] } } });
+    // The accounts too, which the form asks for once a coding CLI is picked: unanswered, the harness's empty answer
+    // has no list in it, and the page failed whenever that answer came before the next press.
+    answer({
+      "/external-clis": { status: 200, body: { clis: [{ id: "claude-code", name: "Claude Code", installed: true, install: "", experimental: false }] } },
+      "/cli-accounts": { status: 200, body: { clis: [] } },
+    });
     const seen = { model: [true, true], custom: false, stays: false, cli: [false, false], why: "", back: [true, true] };
     await renderPage("/agents", async (host) => {
       await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.includes("New Agent")), 3_000, "the agents page");
