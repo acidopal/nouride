@@ -205,7 +205,8 @@ describe("an agent asked in a room it is a member of", () => {
     const result = toolResults(d.requestsOf("nouva")[1]!.body)[0]!;
     expect(result).toContain(ANSWER);
     expect(result).toContain(SHOWN_TO_THE_ROOM("nox"));
-    expect(SHOWN_TO_THE_ROOM("nox")).toContain("Do not repeat or summarize it.");
+    // Not to be retold, unless that is what the person asked for ("tell me exactly what it said").
+    expect(SHOWN_TO_THE_ROOM("nox")).toContain("Do not repeat or summarize it, unless the message you are answering asks you to say what nox said: then say that.");
     // One model request each for the answer: nobody was asked again to write it for the room.
     expect(d.requestsOf("nox")).toHaveLength(1);
   });

@@ -205,9 +205,12 @@ function classify(input: {
 /**
  * What the agent that asked is told of an answer the room has already read: the words that carry the rule, asserted
  * by a test. Without them it retells the answer under its own name, and the room reads it twice.
+ *
+ * But where the person asked to be told what the other said, that is the answer: told without exception not to repeat
+ * it, an agent asked "tell me exactly what it said" greeted the person instead and spoke of a mission.
  */
 export const SHOWN_TO_THE_ROOM = (agentId: string): string =>
-  `The people in this room have already read this: it was shown there as ${agentId}'s own message. Do not repeat or summarize it. Add only what is your own: what you make of it, what you do next, or nothing.`;
+  `The people in this room have already read this: it was shown there as ${agentId}'s own message. Do not repeat or summarize it, unless the message you are answering asks you to say what ${agentId} said: then say that. Otherwise add only what is your own on it: what you make of it, what you do next, or nothing.`;
 
 /**
  * The envelope as the coordinator reads it.
