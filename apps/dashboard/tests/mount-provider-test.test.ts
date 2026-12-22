@@ -42,6 +42,34 @@ describe("Test Connection, on the Models page", () => {
     }
   });
 
+  test("a service with one model is said to offer 1 model, and one with none, 0 models", async () => {
+    // It read "it offers 1 models" (the dev sandbox, a service with one model).
+    const said = async (models: string[]) => {
+      answer({});
+      const posted = recordPosts({ "/providers/probe": { status: 200, body: { ok: true, models } } });
+      let line: string | undefined;
+      try {
+        await renderPage("/models", async (host) => {
+          await eventually(() => [...host.querySelectorAll("button")].some((one) => one.textContent?.includes("Add Provider")), 3_000, "the Models page");
+          [...host.querySelectorAll<HTMLButtonElement>("button")].find((one) => one.textContent?.includes("Add Provider"))!.click();
+          await eventually(() => extra(host) !== undefined, 3_000, "the form");
+          type(field(host, "Base URL")!, "https://gateway.example/v1");
+          type(field(host, "API Key")!, "typed-key");
+          await enabled(host, "Test Connection");
+          press(host, "Test Connection");
+          await eventually(() => host.textContent?.includes("Connected: it offers") === true, 3_000, "the answer");
+          line = /Connected: it offers[^.]*\./.exec(host.textContent ?? "")?.[0];
+        });
+      } finally {
+        posted.restore();
+      }
+      return line;
+    };
+    expect(await said(["model-a"])).toBe("Connected: it offers 1 model.");
+    expect(await said([])).toBe("Connected: it offers 0 models.");
+    expect(await said(["model-a", "model-b", "model-c"])).toBe("Connected: it offers 3 models.");
+  });
+
   test("a saved provider is tested as it stands, with no key typed: its name goes, and a header's line with no value as saved", async () => {
     answer({ "/providers": { status: 200, body: { providers: [SAVED], editable: true } } });
     const posted = recordPosts({

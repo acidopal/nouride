@@ -392,7 +392,7 @@ function ProviderForm({
           {probe.data.ok ? (
             <div className="flex items-center gap-2 font-medium">
               <Check size={16} />
-              <span>Connected: it offers {probe.data.models.length} models.</span>
+              <span>Connected: it offers {probe.data.models.length === 1 ? "1 model" : `${probe.data.models.length} models`}.</span>
             </div>
           ) : (
             <span>{probe.data.plain ?? probe.data.error ?? "It did not answer."}</span>
