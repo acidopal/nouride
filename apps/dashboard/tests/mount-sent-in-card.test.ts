@@ -97,7 +97,7 @@ describe("a file a reply sent from the artifact it made", () => {
     answer(served([MADE_AND_SENT], { status: 404, body: { error: "not_found" } }));
     const gone = { rows: [] as string[], lines: 0 };
     await renderPage("/chat/ses_1", async () => {
-      await settled("Not there any more");
+      await settled("This artifact was removed");
       await eventually(() => rows().length === 2, 3_000, "both rows");
       gone.rows = rows();
       gone.lines = all("[data-artifact-sent-line]").length;

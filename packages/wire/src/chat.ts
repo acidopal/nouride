@@ -88,6 +88,8 @@ export interface TurnStep {
   outcome?: TurnEventData["tool_done"]["outcome"];
   /** The dashboard page of what a finished call made or changed, a path under the dashboard (stream 1.9). */
   page?: string;
+  /** In a transcript, where that page is an artifact's and is not there any more: its card asks the daemon nothing. */
+  pageGone?: true;
   /** A change the call wrote to what the person has open on a page: its id, for `GET /live-edits/<id>` (stream 1.10). */
   liveEdit?: string;
   /** A `steer` that is a person's edit: the message it changes (stream 1.3). Absent from a daemon before it. */

@@ -299,7 +299,7 @@ function MadePages({ turn, sessionId }: { turn: Pick<ChatTurn, "steps" | "starte
   return (
     <div className="flex w-full min-w-0 flex-wrap gap-2" data-made-pages>
       {artifacts.map((one) => (
-        <ArtifactCard key={one.key} at={one.at} how={one.how} when={one.when} sessionId={sessionId} sent={named.get(one.key) ?? []} />
+        <ArtifactCard key={one.key} at={one.at} how={one.how} when={one.when} sessionId={sessionId} sent={named.get(one.key) ?? []} gone={one.gone} />
       ))}
       {edit ? <ShowEdit id={edit} /> : null}
       {pages.map((page) => (

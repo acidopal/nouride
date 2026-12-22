@@ -133,20 +133,20 @@ describe("the picture its skill drew of the page", () => {
     expect(failed).toEqual({ picture: false, mark: true });
   });
 
-  test("says 'not there' only for a page that is not; one the server could not read says it could not be opened", async () => {
+  test("says it was removed only for a page that is not there; one the server could not read says it could not be opened", async () => {
     const lineOf = async (about: { status: number; body: unknown }) => {
       answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": about, "/artifacts/check": ok(CHECKED) });
       let line = "";
       await renderPage("/chat/ses_1", async () => {
-        await eventually(() => /Not there|Could not/.test(card()?.textContent ?? ""), 3_000, "the card's line");
+        await eventually(() => /was removed|Could not/.test(card()?.textContent ?? ""), 3_000, "the card's line");
         line = card()!.textContent ?? "";
       });
       return line;
     };
-    expect(await lineOf({ status: 404, body: { error: "That artifact is not there.", plain: "That artifact is not there." } })).toContain("Not there any more");
+    expect(await lineOf({ status: 404, body: { error: "That artifact is not there.", plain: "That artifact is not there." } })).toContain("This artifact was removed");
     const refused = await lineOf({ status: 503, body: { error: "helper behind", plain: "Nouride's root helper is older than this Nouride." } });
     expect(refused).toContain("Could not be opened");
-    expect(refused).not.toContain("Not there");
+    expect(refused).not.toContain("removed");
   });
 });
 

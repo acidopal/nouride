@@ -41,6 +41,7 @@ import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { askedBy, groupLog } from "../senders.ts";
+import { withGonePages } from "../gone-pages.ts";
 
 /** What a client sends. `sessionId` is what it has; everything else is optional. */
 interface SendBody extends WrittenFrom {
@@ -874,6 +875,6 @@ function transcript(
         : null,
       earlier,
       messages,
-      turns: turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) })),
+      turns: withGonePages(deps, turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) }))),
     };
   }
