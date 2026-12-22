@@ -41,7 +41,7 @@ async function makeAgent(answer: unknown, fill: (host: HTMLElement) => Promise<v
       posted.push(JSON.parse(String(init.body ?? "{}")));
       return json(answer);
     }
-    if (path === "/api/control/setup/presets") return json({ presets: [{ id: "nourider", label: "Nourider", summary: "Full access.", headline: "Gets any task done", soul: "You are calm.", tools: [] }], groups: [] });
+    if (path === "/api/control/setup/presets") return json({ presets: [{ id: "nourider", label: "Nourider", summary: "Full access.", headline: "Gets any task done", soul: "You are calm.", tools: [] }], groups: [], lines: {}, comesWith: {}, alsoEnds: {}, cliHolds: [] });
     if (path === "/api/control/providers") return json({ providers: [{ name: "gate", hasCredential: true }] });
     if (path.endsWith("/models")) return json({ ok: true, models: ["claude-sonnet-5-5"] });
     if (path === "/api/control/folders/browse") return json({ path: "/", parent: null, folders: [{ name: "srv", path: "/srv" }], said: null });

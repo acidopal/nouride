@@ -16,7 +16,7 @@ import { api } from "@/commons/lib/api";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToolPicker } from "./ToolPicker";
 
-export function AgentTools({ agentId, tools, fresh = [], every = false, admin, open = false }: { agentId: string; tools: readonly string[]; /** Tools a later update added that this agent's list was never shown with. */ fresh?: readonly string[]; every?: boolean; admin: boolean; open?: boolean }) {
+export function AgentTools({ agentId, tools, fresh = [], every = false, admin, open = false, cli = false }: { agentId: string; tools: readonly string[]; /** Tools a later update added that this agent's list was never shown with. */ fresh?: readonly string[]; every?: boolean; admin: boolean; open?: boolean; /** A coding CLI answers it: it holds some tools whatever is picked here. */ cli?: boolean }) {
   const queryClient = useQueryClient();
   const presets = useQuery({ queryKey: ["agent-presets"], queryFn: api.agentPresets, staleTime: 5 * 60 * 1000 });
   const listed = new Set((presets.data?.groups ?? []).flatMap((group) => group.tools));
@@ -62,7 +62,7 @@ export function AgentTools({ agentId, tools, fresh = [], every = false, admin, o
               <span className="text-base-content/70">, including the ones a later update adds. Untick it to pick them one by one.</span>
             </span>
           </label>
-          <ToolPicker groups={presets.data.groups} hints={presets.data.hints} fresh={fresh} selected={everyPicked ? listed : picked} disabled={!admin || open || everyPicked || save.isPending} onChange={setPicked} />
+          <ToolPicker groups={presets.data.groups} lines={presets.data.lines} comesWith={presets.data.comesWith} alsoEnds={presets.data.alsoEnds} always={cli ? presets.data.cliHolds : []} fresh={fresh} selected={everyPicked ? listed : picked} disabled={!admin || open || everyPicked || save.isPending} onChange={setPicked} />
         </>
       ) : null}
       <ErrorNote error={save.error} />

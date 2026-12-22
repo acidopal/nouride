@@ -14,7 +14,7 @@ import { parseToml, readTextFile } from "@nouride/runtime";
 import { AgentRegistry } from "@nouride/persona";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
-import { PRESETS, presetOf, TOOL_GROUPS, TOOL_HINTS, toolsFor } from "@/modules/setup/presets.ts";
+import { PRESETS, presetOf, TOOL_GROUPS, toolsFor } from "@/modules/setup/presets.ts";
 import { createBuiltinTools, TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
 import { FALLBACK_TOOLS, SetupService } from "@/modules/setup/service.ts";
 
@@ -89,17 +89,6 @@ describe("the Tools tab's switches", () => {
   test("a preset with a list of its own starts with the eight, as every agent held them; Custom is the person's picks", () => {
     for (const id of ["researcher", "assistant", "developer"] as const) expect(EIGHT.filter((name) => !toolsFor(id, FALLBACK_TOOLS).includes(name)), id).toEqual([]);
     expect(toolsFor("custom", FALLBACK_TOOLS, ["read"])).toEqual(["read"]);
-  });
-
-  test("a switch that takes more with it, or comes with another, says so beside it", () => {
-    expect(TOOL_HINTS.ask_agent).toBe("Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.");
-    expect(TOOL_HINTS.mission).toBe("Off, no mission can be started for this agent.");
-    expect(TOOL_HINTS.secret_save).toBe("Comes with exec. An agent on a coding CLI always holds it.");
-    // Each tool another brings names the one that brings it.
-    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_write", skill_install: "skill_write", ask_choice: "send" };
-    for (const [tool, by] of Object.entries(brought)) expect(TOOL_HINTS[tool], tool).toStartWith(`Comes with ${by}.`);
-    // A hint is for a tool there is: none names one no list can hold.
-    expect(Object.keys(TOOL_HINTS).filter((name) => !FALLBACK_TOOLS.includes(name))).toEqual([]);
   });
 });
 

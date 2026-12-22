@@ -227,7 +227,7 @@ export function NewAgentForm({
           />
         </Field>
 
-        <Field label="What it can do" hint="Where it starts. Its tools can be changed later on its Tools tab; every agent checks with you before anything risky.">
+        <Field group label="What it can do" hint="Where it starts. Its tools can be changed later on its Tools tab; every agent checks with you before anything risky.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(presets.data?.presets ?? []).map((option) => (
               <button
@@ -248,9 +248,9 @@ export function NewAgentForm({
         </Field>
 
         {preset === "custom" && presets.data ? (
-          <Field label="Tools" hint="Pick what this agent may use.">
+          <Field group label="Tools" hint="Pick what this agent may use.">
             <div className="rounded-xl border border-base-content/[0.08] bg-base-200/50 p-4">
-              <ToolPicker groups={presets.data.groups} hints={presets.data.hints} selected={picked} onChange={setPicked} />
+              <ToolPicker groups={presets.data.groups} lines={presets.data.lines} comesWith={presets.data.comesWith} alsoEnds={presets.data.alsoEnds} always={cli ? presets.data.cliHolds : []} selected={picked} onChange={setPicked} />
             </div>
           </Field>
         ) : null}

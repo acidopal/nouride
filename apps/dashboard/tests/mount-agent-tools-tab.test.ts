@@ -3,7 +3,9 @@
  * an agent can do did not find them. What each test holds: the tab in the agent's bar, beside Access; the switches on
  * it and not on Settings; an agent on every tool (`*`, which the daemon hands as the whole list) with every box ticked;
  * the Every tool box, which is the star: ticked, the boxes are locked on and `*` is saved; unticked, they are picked
- * one by one and saved as a list, every one of today's included.
+ * one by one and saved as a list, every one of today's included; under each switch what the tool does, never a state;
+ * and a tool the agent holds whatever its own switch says (it comes with another that is on, or a coding CLI answers
+ * the agent) ticked and locked, with what holds it.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -13,7 +15,9 @@ import { eventually } from "./wait.ts";
 
 useMountHarness();
 
-const PRESETS = WIRE["/setup/presets"] as { groups: { label: string; tools: string[] }[]; hints: Record<string, string>; presets: { id: string; tools: string[] }[] };
+const PRESETS = WIRE["/setup/presets"] as { groups: { label: string; tools: string[] }[]; lines: Record<string, string>; comesWith: Record<string, string>; alsoEnds: Record<string, string>; cliHolds: string[]; presets: { id: string; tools: string[] }[] };
+/** The tools another one brings: locked on while that one is ticked. */
+const BROUGHT = Object.keys(PRESETS.comesWith);
 const EIGHT = ["ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"];
 const STATUS = WIRE["/status"] as { agents: { id: string; tools: string[] }[] } & Record<string, unknown>;
 
@@ -50,6 +54,11 @@ describe("an agent's Tools tab", () => {
   const status = (star: boolean) => ({ ...STATUS, agents: STATUS.agents.map((agent) => (agent.id === "nouva" ? { ...agent, tools: every, everyTool: star } : agent)) });
   const EVERY = "[data-every-tool] input";
   const boxes = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>("fieldset label input")];
+  const box = (host: HTMLElement, tool: string) => host.querySelector<HTMLInputElement>(`[data-tool="${tool}"] input`)!;
+  const nameOf = (one: HTMLInputElement) => one.closest("label")?.textContent ?? "";
+  /** Every switch is the person's to change, but the ones another ticked tool holds on. */
+  const openButBrought = (host: HTMLElement) => boxes(host).every((one) => one.disabled === BROUGHT.includes(nameOf(one)));
+  const on = (tools: string[], more: Record<string, unknown> = {}) => ({ ...STATUS, agents: STATUS.agents.map((agent) => (agent.id === "nouva" ? { ...agent, tools, everyTool: false, ...more } : agent)) });
 
   test("on `*`, Every tool is ticked and the boxes are locked on; unticked, they are picked one by one and saved as a list", async () => {
     answer({ "/status": { status: 200, body: status(true) } });
@@ -62,7 +71,7 @@ describe("an agent's Tools tab", () => {
         seen.locked = boxes(host).every((box) => box.checked && box.disabled);
         seen.saveOff = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Save tools")!.disabled;
         await act(async () => host.querySelector<HTMLInputElement>(EVERY)!.click());
-        seen.open = boxes(host).every((box) => !box.disabled);
+        seen.open = openButBrought(host);
         seen.stillTicked = boxes(host).every((box) => box.checked);
         await act(async () => boxes(host).find((box) => box.closest("label")?.textContent === "exec")!.click());
         await enabled(host, "Save tools");
@@ -84,7 +93,7 @@ describe("an agent's Tools tab", () => {
       await renderPage("/agents/nouva/tools", async (host) => {
         await eventually(() => boxes(host).length === every.length, 3_000, "a box for each tool");
         seen.every = host.querySelector<HTMLInputElement>(EVERY)!.checked;
-        seen.open = boxes(host).every((box) => !box.disabled);
+        seen.open = openButBrought(host);
         await act(async () => host.querySelector<HTMLInputElement>(EVERY)!.click());
         seen.locked = boxes(host).every((box) => box.checked && box.disabled);
         await enabled(host, "Save tools");
@@ -109,23 +118,95 @@ describe("an agent's Tools tab", () => {
     expect([seen.mission, seen.ask_agent, seen.attachment_read, seen.persona]).toEqual(["Missions and automations", "Planning and other agents", "Files", "Its own persona and skills"]);
   });
 
-  test("a switch that takes more with it says so under it, and the words wrap on a phone; one with nothing to say has no line", async () => {
-    const seen = { ask: "", mission: "", classes: [] as string[], lines: 0, read: false };
+  test("under each switch, what the tool does: the daemon's own words for every tool, never a state, and they wrap on a phone", async () => {
+    answer({ "/status": { status: 200, body: on(every) } });
+    const seen = { lines: {} as Record<string, string>, classes: [] as string[], text: "" };
     await renderPage("/agents/nouva/tools", async (host) => {
-      await eventually(() => host.querySelector('[data-tool-hint="ask_agent"]') !== null, 3_000, "the hints");
-      seen.ask = host.querySelector('[data-tool-hint="ask_agent"]')?.textContent ?? "";
-      seen.mission = host.querySelector('[data-tool-hint="mission"]')?.textContent ?? "";
-      seen.classes = (host.querySelector('[data-tool-hint="ask_agent"]')?.getAttribute("class") ?? "").split(/\s+/);
-      seen.lines = host.querySelectorAll("[data-tool-hint]").length;
-      seen.read = host.querySelector('[data-tool-hint="read"]') !== null;
+      await eventually(() => host.querySelectorAll("[data-tool-line]").length === every.length, 3_000, "a line for each tool");
+      seen.lines = Object.fromEntries([...host.querySelectorAll("[data-tool-line]")].map((line) => [line.getAttribute("data-tool-line")!, line.textContent ?? ""]));
+      seen.classes = (host.querySelector('[data-tool-line="ask_agent"]')?.getAttribute("class") ?? "").split(/\s+/);
+      seen.text = host.querySelector("fieldset")!.parentElement!.textContent ?? "";
     });
-    // The daemon's own words, as its route sent them.
-    expect(seen.ask).toBe(PRESETS.hints.ask_agent!);
-    expect(seen.ask).toContain("also stops handing work to another agent by tagging it in a group");
-    expect(seen.mission).toBe("Off, no mission can be started for this agent.");
-    expect(seen.classes).toEqual(expect.arrayContaining(["text-xs", "[overflow-wrap:anywhere]"]));
-    expect(seen.lines).toBe(Object.keys(PRESETS.hints).length);
-    expect(seen.read).toBe(false);
+    expect(Object.keys(PRESETS.lines).sort()).toEqual([...every].sort());
+    expect(seen.lines).toEqual(PRESETS.lines);
+    expect(seen.lines.mission).toBe("Drafts long work as a mission, and looks after its missions.");
+    expect(seen.classes).toEqual(expect.arrayContaining(["text-xs", "text-base-content/65", "[overflow-wrap:anywhere]"]));
+    // Every tool is on here: nothing under a ticked switch reads as "off".
+    expect(seen.text).not.toMatch(/\bOff\b|\bis off\b/);
+  });
+
+  test("what turning a switch off also ends is said as that, under the two switches it is true of, ticked or not", async () => {
+    const read = async (tools: string[]) => {
+      answer({ "/status": { status: 200, body: on(tools) } });
+      let said: Record<string, string> = {};
+      await renderPage("/agents/nouva/tools", async (host) => {
+        await eventually(() => host.querySelector('[data-tool-also-ends="mission"]') !== null, 3_000, "the lines");
+        said = Object.fromEntries([...host.querySelectorAll("[data-tool-also-ends]")].map((line) => [line.getAttribute("data-tool-also-ends")!, line.textContent ?? ""]));
+      });
+      return said;
+    };
+    const ticked = await read(every);
+    expect(ticked).toEqual(PRESETS.alsoEnds);
+    expect(ticked.mission).toBe("Turning it off also means no mission can be started for this agent. A mission that is running keeps its own.");
+    expect(ticked.ask_agent).toBe("Turning it off also stops this agent handing work to another agent by tagging it in a group.");
+    expect(await read(["read"])).toEqual(PRESETS.alsoEnds);
+  });
+
+  test("a tool that comes with another is ticked and locked while that one is on, with what holds it; its own switch once that one is off", async () => {
+    expect(PRESETS.comesWith).toEqual({ skill_search: "skill_write", skill_install: "skill_write", secret_save: "exec", ask_choice: "send", agent_search: "ask_agent" });
+    answer({ "/status": { status: 200, body: on(["read", "exec"]) } });
+    const record = recordPosts({ "/agents/nouva/tools": { status: 200, body: { ok: true } } });
+    const state = (host: HTMLElement, tool: string) => ({ ticked: box(host, tool).checked, locked: box(host, tool).disabled, why: host.querySelector(`[data-tool-held-by="${tool}"]`)?.textContent ?? null });
+    const seen: Record<string, unknown> = {};
+    try {
+      await renderPage("/agents/nouva/tools", async (host) => {
+        await eventually(() => boxes(host).length === every.length, 3_000, "a box for each tool");
+        // `exec` is on the list and `secret_save` is not: held through `exec`, and drawn as it is held.
+        seen.withExec = state(host, "secret_save");
+        seen.otherBrought = ["skill_search", "ask_choice", "agent_search"].map((tool) => state(host, tool));
+        seen.heldRows = [...host.querySelectorAll("[data-tool-held]")].map((row) => row.getAttribute("data-tool"));
+        await act(async () => box(host, "exec").click());
+        seen.withoutExec = state(host, "secret_save");
+        // Saved as the list stands: the lock wrote nothing onto it.
+        await enabled(host, "Save tools");
+        await act(async () => press(host, "Save tools"));
+        await eventually(() => record.posts.length > 0, 2_000, "the save");
+        // Its own switch now: ticked by itself it stays on with `exec` off, and `exec` back on locks it again.
+        await act(async () => box(host, "secret_save").click());
+        seen.alone = state(host, "secret_save");
+        await act(async () => box(host, "exec").click());
+        seen.again = state(host, "secret_save");
+      });
+    } finally {
+      record.restore();
+    }
+    const held = { ticked: true, locked: true, why: "Comes with exec: turn exec off to take it away." };
+    expect(seen.withExec).toEqual(held);
+    expect(seen.otherBrought).toEqual([{ ticked: false, locked: false, why: null }, { ticked: false, locked: false, why: null }, { ticked: false, locked: false, why: null }]);
+    expect(seen.heldRows).toEqual(["secret_save"]);
+    expect(seen.withoutExec).toEqual({ ticked: false, locked: false, why: null });
+    expect(record.posts[0]).toEqual({ path: "/agents/nouva/tools", body: { tools: ["read"] } });
+    expect(seen.alone).toEqual({ ticked: true, locked: false, why: null });
+    expect(seen.again).toEqual(held);
+  });
+
+  test("an agent on a coding CLI holds its tool whatever is picked: ticked and locked, with that as why; another agent's is its own switch", async () => {
+    expect(PRESETS.cliHolds).toEqual(["secret_save"]);
+    const read = async (more: Record<string, unknown>, tools: string[]) => {
+      answer({ "/status": { status: 200, body: on(tools, more) } });
+      let seen = { ticked: false, locked: false, why: null as string | null };
+      await renderPage("/agents/nouva/tools", async (host) => {
+        await eventually(() => boxes(host).length === every.length, 3_000, "a box for each tool");
+        seen = { ticked: box(host, "secret_save").checked, locked: box(host, "secret_save").disabled, why: host.querySelector('[data-tool-held-by="secret_save"]')?.textContent ?? null };
+      });
+      return seen;
+    };
+    const cli = { external: { cli: "claude-code", profile: "default", name: "Claude Code" } };
+    const always = { ticked: true, locked: true, why: "Always on for an agent on a coding CLI." };
+    expect(await read(cli, ["read"])).toEqual(always);
+    // With `exec` on too it is the CLI that holds it: turning `exec` off would not take it away.
+    expect(await read(cli, ["read", "exec"])).toEqual(always);
+    expect(await read({}, ["read"])).toEqual({ ticked: false, locked: false, why: null });
   });
 
   test("a tool an update added since the list was last saved is marked new, and only that one", async () => {
@@ -152,12 +233,12 @@ describe("an agent's Tools tab", () => {
       await act(async () => ([...host.querySelectorAll("button")].find((button) => button.textContent?.includes("New Agent")) as HTMLElement).click());
       const radio = (label: string) => [...host.querySelectorAll<HTMLElement>('button[role="radio"]')].find((button) => button.textContent?.startsWith(label))!;
       await eventually(() => radio("Custom") !== undefined, 3_000, "the presets");
-      const ticked = () => boxes(host).filter((box) => box.checked).map((box) => box.closest("label")?.textContent ?? "").sort();
+      // What the person picked: a tool another brings is ticked too, and locked (`agent_search`, with `ask_agent`).
+      const ticked = () => boxes(host).filter((box) => box.checked && !box.disabled).map((box) => box.closest("label")?.textContent ?? "").sort();
       await act(async () => radio("Custom").click());
       await eventually(() => boxes(host).length > 0, 3_000, "the switches");
       seen.first = ticked();
       // The person changes the picks, goes to another preset and comes back: the picks are theirs, not the start's again.
-      // Which box a press changes is not asked: this DOM hands a press inside the field's own label on to its first box too.
       await act(async () => boxes(host).find((box) => box.closest("label")?.textContent === "mission")!.click());
       seen.changed = ticked();
       await act(async () => radio("Developer").click());
@@ -165,7 +246,68 @@ describe("an agent's Tools tab", () => {
       seen.after = ticked();
     });
     expect(seen.first).toEqual([...EIGHT].sort());
-    expect(seen.changed).not.toEqual(seen.first);
+    // That press, and nothing else: the switches are a group, not one label that hands a press on to its first box.
+    expect(seen.changed).toEqual(EIGHT.filter((name) => name !== "mission").sort());
     expect(seen.after).toEqual(seen.changed);
+  });
+
+  test("the New Agent form's switches are the same: what each tool does under it, and a tool another brings locked on with it", async () => {
+    const seen = { lines: 0, before: [false, false], with: [false, false], why: "", after: [false, false], wordsPressed: false };
+    await renderPage("/agents", async (host) => {
+      await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.includes("New Agent")), 3_000, "the agents page");
+      await act(async () => ([...host.querySelectorAll("button")].find((button) => button.textContent?.includes("New Agent")) as HTMLElement).click());
+      const radio = (label: string) => [...host.querySelectorAll<HTMLElement>('button[role="radio"]')].find((button) => button.textContent?.startsWith(label))!;
+      await eventually(() => radio("Custom") !== undefined, 3_000, "the presets");
+      await act(async () => radio("Custom").click());
+      await eventually(() => boxes(host).length > 0, 3_000, "the switches");
+      const choice = () => [box(host, "ask_choice").checked, box(host, "ask_choice").disabled];
+      seen.lines = host.querySelectorAll("[data-tool-line]").length;
+      seen.before = choice();
+      await act(async () => box(host, "send").click());
+      seen.with = choice();
+      seen.why = host.querySelector('[data-tool-held-by="ask_choice"]')?.textContent ?? "";
+      await act(async () => box(host, "send").click());
+      seen.after = choice();
+      // A press on a tool's line is a press on words: it changes no switch.
+      const picks = () => boxes(host).map((one) => one.checked).join("");
+      const was = picks();
+      await act(async () => host.querySelector<HTMLElement>('[data-tool-line="exec"]')!.click());
+      await act(async () => host.querySelector<HTMLElement>("fieldset legend")!.click());
+      seen.wordsPressed = picks() === was;
+    });
+    expect(seen.wordsPressed).toBe(true);
+    expect(seen.lines).toBe(every.length);
+    expect(seen.before).toEqual([false, false]);
+    expect(seen.with).toEqual([true, true]);
+    expect(seen.why).toBe("Comes with send: turn send off to take it away.");
+    expect(seen.after).toEqual([false, false]);
+  });
+
+  test("on the form, an agent a coding CLI answers holds its tool whatever is picked; a press on the words of Answered by keeps what was picked", async () => {
+    answer({ "/external-clis": { status: 200, body: { clis: [{ id: "claude-code", name: "Claude Code", installed: true, install: "", experimental: false }] } } });
+    const seen = { model: [true, true], stays: false, cli: [false, false], why: "", back: [true, true] };
+    await renderPage("/agents", async (host) => {
+      await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.includes("New Agent")), 3_000, "the agents page");
+      await act(async () => ([...host.querySelectorAll("button")].find((button) => button.textContent?.includes("New Agent")) as HTMLElement).click());
+      const radio = (label: string) => [...host.querySelectorAll<HTMLElement>('button[role="radio"]')].find((button) => button.textContent?.trim().startsWith(label))!;
+      await eventually(() => radio("Custom") !== undefined && radio("Claude Code") !== undefined, 3_000, "the presets and the coding CLIs");
+      await act(async () => radio("Custom").click());
+      await eventually(() => boxes(host).length > 0, 3_000, "the switches");
+      const secret = () => [box(host, "secret_save").checked, box(host, "secret_save").disabled];
+      seen.model = secret();
+      await act(async () => radio("Claude Code").click());
+      // The field's own words are words: a label there handed the press to its first choice, a model.
+      await act(async () => [...host.querySelectorAll<HTMLElement>("span")].find((span) => span.textContent?.startsWith("A model through Nouride"))!.click());
+      seen.stays = radio("Claude Code").getAttribute("aria-checked") === "true";
+      seen.cli = secret();
+      seen.why = host.querySelector('[data-tool-held-by="secret_save"]')?.textContent ?? "";
+      await act(async () => radio("A model").click());
+      seen.back = secret();
+    });
+    expect(seen.model).toEqual([false, false]);
+    expect(seen.stays).toBe(true);
+    expect(seen.cli).toEqual([true, true]);
+    expect(seen.why).toBe("Always on for an agent on a coding CLI.");
+    expect(seen.back).toEqual([false, false]);
   });
 });
