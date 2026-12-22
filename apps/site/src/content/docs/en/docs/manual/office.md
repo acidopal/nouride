@@ -18,13 +18,15 @@ Each cat is where its agent's status puts it. When more than one is true, the fi
 |---|---|---|---|
 | Waiting for you | At its desk, a hand up | `?` | An approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, stuck, at a limit, or its result to accept. |
 | Working | At its desk, behind its laptop | `…` | It has something running: a turn in a chat, a background job, a command its coding CLI (Claude Code, Codex) left running in the background, or a mission at work, between that mission's turns too, and while it tries its model again by itself. |
-| Asleep | In its bed | `z` | You put it to sleep, or it cannot work (below), with nothing running. |
+| Asleep | In its bed | `z` | You put it to sleep. An agent that cannot work lies there too, with a red `!` over it in place of the `z` (below). |
 | Idle | On its seat, in the lobby | nothing | Awake, nothing running. |
 
-**An agent that cannot work** sleeps until it can: a pack that does not load or is switched off, a model with no
-credential, a coding CLI that is not installed or not signed in. Its label and its card say why, as in "Codey, asleep,
-cannot work: Codex is not signed in". If it is still working or waiting for you when it stops being able to work (a key
-removed mid-task, a CLI signed out), it stays at its desk with a red **`!`** over it, and goes to bed once that is over.
+**An agent that cannot work** has a red **`!`** over it, wherever it is (0.8.71): a pack that does not load or is
+switched off, a model with no credential, a coding CLI that is not installed or not signed in. With nothing running it
+lies in its bed until it can, and the `!` tells it from an agent you put to sleep. Its label and its card say why, as
+in "Codey, unavailable: Codex is not signed in". If it is still working or waiting for you when it stops being able to
+work (a key removed mid-task, a CLI signed out), it stays at its desk with the `!` over it, and goes to bed once that
+is over. Home's line over the office counts it as unavailable, apart from the agents asleep.
 
 When a status changes, the cat walks to its new place through the
 doors and along the hall, its name with it. On a phone the rooms stand one above another, the hall down their left.

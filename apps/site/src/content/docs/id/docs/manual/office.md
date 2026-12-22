@@ -19,13 +19,16 @@ yang dipakai.
 |---|---|---|---|
 | Nunggu kamu | Di mejanya, angkat tangan | `?` | Ada approval, atau pertanyaan dari turn-nya, yang nunggu jawaban orang; atau salah satu misinya butuh kamu: pertanyaan yang harus dijawab, macet, kena batas, atau hasilnya nunggu di-accept. |
 | Kerja | Di mejanya, di balik laptop | `…` | Ada yang jalan: turn di chat, job di latar, perintah yang ditinggal jalan di latar oleh CLI coding-nya (Claude Code, Codex), atau misi yang sedang dikerjakan, termasuk di jeda antar turn misi itu dan saat ia mencoba model-nya lagi sendiri. |
-| Tidur | Di kasurnya | `z` | Kamu menidurkannya, atau ia gak bisa kerja (lihat di bawah), dan gak ada yang jalan. |
+| Tidur | Di kasurnya | `z` | Kamu menidurkannya. Agent yang gak bisa kerja juga ada di sana, tapi dengan tanda `!` merah di atasnya sebagai ganti `z` (lihat di bawah). |
 | Santai | Di kursinya, di lobi | gak ada | Bangun, gak ada yang jalan. |
 
-**Agent yang gak bisa kerja** tidur sampai ia bisa: pack yang gagal dimuat atau dimatikan, model tanpa kredensial, CLI
-coding yang belum terpasang atau belum login. Label dan kartunya bilang kenapa, misalnya "Codey, asleep, cannot work:
-Codex is not signed in". Kalau ia masih kerja atau nunggu kamu saat jadi gak bisa kerja (key dihapus di tengah tugas,
-CLI-nya logout), ia tetap di mejanya dengan tanda **`!`** merah di atasnya, lalu pindah ke kasur begitu itu selesai.
+**Agent yang gak bisa kerja** punya tanda **`!`** merah di atasnya, di mana pun ia berada (0.8.71): pack yang gagal
+dimuat atau dimatikan, model tanpa kredensial, CLI coding yang belum terpasang atau belum login. Kalau gak ada yang
+jalan, ia rebahan di kasurnya sampai bisa kerja lagi, dan tanda `!` itu yang membedakannya dari agent yang kamu
+tidurkan. Label dan kartunya bilang kenapa, misalnya "Codey, unavailable: Codex is not signed in". Kalau ia masih kerja
+atau nunggu kamu saat jadi gak bisa kerja (key dihapus di tengah tugas, CLI-nya logout), ia tetap di mejanya dengan
+tanda `!` di atasnya, lalu pindah ke kasur begitu itu selesai. Baris di atas office di Home menghitungnya sebagai
+unavailable, terpisah dari agent yang tidur.
 
 Kalau status berubah, kucingnya jalan ke tempat barunya
 lewat pintu dan lorong, namanya ikut jalan. Di HP ruangannya tersusun atas-bawah, lorongnya di sebelah kiri.

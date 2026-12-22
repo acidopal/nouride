@@ -19,7 +19,7 @@ import { looksOf } from "@/commons/cat/look";
 import { layoutOffice, scaleFor, STACK_BELOW, type Status } from "@/commons/office/lib/layout";
 import { OfficeScene } from "@/commons/office/lib/scene";
 import { roster } from "@/commons/office/lib/roster";
-import { statusOf } from "@/commons/office/lib/status";
+import { cannotWork, statusOf } from "@/commons/office/lib/status";
 import { useOfficeTheme, useReducedMotion, useVisible } from "@/commons/office/lib/hooks";
 
 /** How often the page reads the statuses while it is seen: a few hundred bytes. */
@@ -93,7 +93,7 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
     const now = performance.now();
     scene.current.update(
       layout,
-      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: !!agent.activity?.unavailable, look: looks.get(agent.id)! })),
+      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), look: looks.get(agent.id)! })),
       now,
       still,
     );
@@ -151,7 +151,9 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
           {agents.map((agent) => {
             const spot = layout.places.get(agent.id);
             if (!spot) return null;
-            const label = `${agent.displayName}, ${WORDS[statusOf(agent)]}${agent.activity?.unavailable ? `, cannot work: ${agent.activity.unavailable}` : ""}`;
+            // One that cannot work is said as its pill says it, wherever its cat is: "asleep" was another state's word.
+            const why = agent.activity?.unavailable;
+            const label = `${agent.displayName}, ${cannotWork(agent) ? `unavailable${why ? `: ${why}` : ""}` : WORDS[statusOf(agent)]}`;
             return (
               <button
                 key={agent.id}

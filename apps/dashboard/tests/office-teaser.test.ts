@@ -8,8 +8,10 @@ import { join } from "node:path";
 import { officeCounts } from "@/modules/home/components/OfficeTeaser";
 
 describe("the Overview's office line", () => {
-  test("each status someone is in, in the legend's order, and nothing for one nobody is in", () => {
+  test("each state someone is in, in the pill's order and words, and nothing for one nobody is in", () => {
     expect(officeCounts(["idle", "working", "asleep", "working", "waiting"])).toBe("2 working · 1 waiting for you · 1 idle · 1 asleep");
+    // One that cannot work was counted among the asleep: its cat is in bed, and the line said nothing needed a person.
+    expect(officeCounts(["asleep", "unavailable", "unavailable"])).toBe("1 asleep · 2 unavailable");
     expect(officeCounts(["asleep"])).toBe("1 asleep");
     expect(officeCounts([])).toBe("");
   });

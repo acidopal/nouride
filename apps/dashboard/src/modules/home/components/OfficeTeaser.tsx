@@ -1,7 +1,7 @@
 /**
  * Your agents on Home: the Office, small (in place of a grid of agent cards
  * that filled the page), with each agent beside it as a chip, its cat, its name and a dot for what it is doing. Who is
- * working, waiting for you, idle or asleep, at a glance, and the whole office a click away. Drawn still, once per
+ * working, waiting for you, idle, asleep or unavailable, at a glance, and the whole office a click away. Drawn still, once per
  * status: the Office page is where the cats walk.
  */
 
@@ -11,24 +11,21 @@ import { useLayoutEffect, useMemo, useRef, useState, useEffect } from "react";
 import type { AgentSummary } from "@nouride/wire";
 import { Card, EmptyState } from "@/commons/components/ui/ui";
 import { looksOf } from "@/commons/cat/look";
-import { layoutOffice, scaleFor, type Status } from "@/commons/office/lib/layout";
+import { AGENT_STATES, agentState, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
+import { layoutOffice, scaleFor } from "@/commons/office/lib/layout";
 import { OfficeScene } from "@/commons/office/lib/scene";
 import { roster } from "@/commons/office/lib/roster";
-import { statusOf } from "@/commons/office/lib/status";
+import { cannotWork, statusOf } from "@/commons/office/lib/status";
 import { useOfficeTheme } from "@/commons/office/lib/hooks";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import { AgentChips } from "./YourAgents";
 
-const ORDER: [Status, string][] = [
-  ["working", "working"],
-  ["waiting", "waiting for you"],
-  ["idle", "idle"],
-  ["asleep", "asleep"],
-];
-
-/** "2 working · 1 waiting for you · 3 idle": each status that someone is in, in the legend's order. */
-export function officeCounts(statuses: readonly Status[]): string {
-  return ORDER.map(([status, words]) => [statuses.filter((s) => s === status).length, words] as const)
+/**
+ * "2 working · 1 waiting for you · 3 idle": each of the pill's states that someone is in, in the pill's order and its
+ * words. One that cannot work is counted as that, not among the asleep its cat lies beside.
+ */
+export function officeCounts(states: readonly AgentState[]): string {
+  return AGENT_STATES.map((state) => [states.filter((s) => s === state).length, STATE_WORDS[state].toLowerCase()] as const)
     .filter(([count]) => count > 0)
     .map(([count, words]) => `${count} ${words}`)
     .join(" · ");
@@ -68,7 +65,7 @@ export function OfficeTeaser({ agents: everyone, orchestrator }: { agents: Agent
     // Still: a cat is simply in its new place, as with reduced motion.
     scene.current.update(
       layout,
-      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: !!agent.activity?.unavailable, look: looks.get(agent.id)! })),
+      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), look: looks.get(agent.id)! })),
       now,
       true,
     );
@@ -76,7 +73,7 @@ export function OfficeTeaser({ agents: everyone, orchestrator }: { agents: Agent
     scene.current.draw(now, theme, false);
   }, [layout, agents, looks, theme]);
 
-  const counts = officeCounts(everyone.map(statusOf));
+  const counts = officeCounts(everyone.map((agent) => agentState(agent).state));
   return (
     <Card
       title="Your agents"

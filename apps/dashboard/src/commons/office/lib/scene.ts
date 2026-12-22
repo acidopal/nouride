@@ -42,11 +42,11 @@ interface Walk {
 }
 
 /**
- * What is drawn over a cat. In bed, one that cannot work sleeps like the rest; the alert is for
- * one still at work, or waiting, while it cannot.
+ * What is drawn over a cat. One that cannot work has the alert over it wherever it is, in bed too: with a `z` there it
+ * was drawn as one put to sleep, and nothing in the room said which of the cats in bed needed a person.
  */
 export function bubbleFor(agent: Pick<SceneAgent, "status" | "unavailable">, walking: boolean): "alert" | "question" | "typing" | "zed" | null {
-  if (agent.unavailable && agent.status !== "asleep") return "alert";
+  if (agent.unavailable) return "alert";
   if (walking) return null;
   if (agent.status === "waiting") return "question";
   if (agent.status === "working") return "typing";

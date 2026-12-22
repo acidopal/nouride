@@ -137,7 +137,7 @@ describe("the Office", () => {
       await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
       const labels = [...host.querySelectorAll("[data-office] button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
       // The box's order, as the daemon listed them: the orchestrator, the pinned, then the others. The office sorts nothing.
-      expect(labels).toEqual(["Nouva, working", "Wren, waiting for you", "Codey, asleep, cannot work: Codex is not signed in", "Sleepy, asleep"]);
+      expect(labels).toEqual(["Nouva, working", "Wren, waiting for you", "Codey, unavailable: Codex is not signed in", "Sleepy, asleep"]);
       // Under it, the five states as the one pill, in the order a person looks for them.
       expect([...host.querySelectorAll<HTMLElement>("[data-office-legend] [data-agent-state]")].map((pill) => [pill.dataset.agentState, pill.textContent])).toEqual([["working", "Working"], ["waiting", "Waiting for you"], ["idle", "Idle"], ["asleep", "Asleep"], ["unavailable", "Unavailable"]]);
       // Each button over its cat, where the scene has it — the same place it follows a walking cat to, frame by frame.
@@ -152,6 +152,14 @@ describe("the Office", () => {
       expect([button.style.left, button.style.top]).toEqual([`${(nouva.x + 4) * 2}px`, `${nouva.y * 2}px`]);
       // Drawn, not only labelled: the cats are painted into pixels and copied onto the room.
       await eventually(() => drawn.some((call) => call.method === "drawImage"), 2_000, "the room drawn");
+      // Codey and Sleepy are both in bed, and not drawn alike: the alert's bubble over the one that cannot work (beside
+      // its head, a pixel up and down), the z over the one put to sleep (drifting up from its pillow).
+      const beds = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places;
+      const over = (id: string, dx: number, ys: number[]) => drawn.some((call) => call.method === "drawImage" && call.args[1] === beds.get(id)!.x + dx && ys.includes((call.args[2] as number) - beds.get(id)!.y));
+      const [alertAt, zedAt] = [[-9, -8], [2, 1, 0, -1, -2, -3]];
+      expect([beds.get("codey")!.furniture, beds.get("sleepy")!.furniture]).toEqual(["bed", "bed"]);
+      expect([over("codey", 20, alertAt), over("codey", 24, zedAt)]).toEqual([true, false]);
+      expect([over("sleepy", 20, alertAt), over("sleepy", 24, zedAt)]).toEqual([false, true]);
       const painted = drawn.filter((call) => call.method === "putImageData").map((call) => call.args[0] as { data: Uint8ClampedArray });
       expect(painted.some((image) => image.data.some((value, at) => at % 4 === 3 && value === 255))).toBe(true);
       // Under the office, every agent as a row, the orchestrator first: each a line to press, none opened yet.

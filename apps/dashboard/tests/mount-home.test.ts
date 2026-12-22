@@ -92,6 +92,18 @@ describe("the words", () => {
   });
 });
 
+describe("Home's line over the office", () => {
+  test("counts an agent that cannot work as unavailable, not among the asleep its cat lies beside", async () => {
+    const doing = (activity: "idle" | "asleep", unavailable: string | null = null) => ({ activity: { activity, working: [], jobs: 0, waiting: 0, unavailable } });
+    answer({ "/status": { status: 200, body: { ...(WIRE["/status"] as object), orchestrator: "nouva", agents: [agent("nouva", doing("idle")), agent("codey", doing("idle", "Codex is not signed in")), agent("sleepy", { state: "paused", ...doing("asleep") })] } } });
+    await renderPage("/", async (host) => {
+      const office = () => host.querySelector('a[aria-label^="Open the Office"]');
+      await eventually(() => office() !== null, 3_000, "Home's office");
+      expect(office()!.getAttribute("aria-label")).toBe("Open the Office: 1 idle · 1 asleep · 1 unavailable");
+    });
+  });
+});
+
 describe("a coding CLI's update, on Home", () => {
   const CLIS = { room: { enough: true, bytes: 0, needs: 0 }, clis: [{ id: "claude-code", name: "Claude Code", command: "claude-agent-acp", install: "", login: true, installed: true, version: "0.100.0", standing: { standing: "update", offer: "0.107.0" } }] };
   const HOME = (agents: unknown[]) => ({ ...NO_STEPS, "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents }), "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [] }), "/knowledge": ok({ collections: [] }), "/external-clis": ok(CLIS) });

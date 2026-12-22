@@ -287,12 +287,28 @@ describe("a cat whose status changes", () => {
 });
 
 describe("what is drawn over a cat", () => {
-  test("one that cannot work sleeps in bed like the rest, no alert; at work or waiting while it cannot, the alert (0.8.15)", async () => {
+  test("one that cannot work has the alert over it wherever it is: in bed, where a z drew it as one put to sleep, at its desk, and on its way", async () => {
     const { bubbleFor } = await import("@/commons/office/lib/scene");
-    expect(bubbleFor({ status: "asleep", unavailable: true }, false)).toBe("zed");
+    expect(bubbleFor({ status: "asleep", unavailable: true }, false)).toBe("alert");
+    expect(bubbleFor({ status: "asleep", unavailable: false }, false)).toBe("zed");
     expect(bubbleFor({ status: "working", unavailable: true }, false)).toBe("alert");
+    expect(bubbleFor({ status: "waiting", unavailable: true }, false)).toBe("alert");
+    expect(bubbleFor({ status: "asleep", unavailable: true }, true)).toBe("alert");
     expect(bubbleFor({ status: "waiting", unavailable: false }, false)).toBe("question");
     expect(bubbleFor({ status: "working", unavailable: false }, true)).toBeNull();
     expect(bubbleFor({ status: "idle", unavailable: false }, false)).toBeNull();
+  });
+
+  test("which cat cannot work is read as its pill reads it: by what stops it, or by a pack in error with nothing read of it yet", async () => {
+    const { cannotWork, statusOf } = await import("@/commons/office/lib/status");
+    const doing = (activity: "idle" | "working" | "waiting" | "asleep", unavailable: string | null) => ({ state: "running" as const, activity: { activity, working: [], jobs: 0, waiting: 0, unavailable } });
+    // In bed while nothing runs, at its desk while something still does: the alert is over it in either place.
+    expect([statusOf(doing("idle", "No key set")), cannotWork(doing("idle", "No key set"))]).toEqual(["asleep", true]);
+    expect([statusOf(doing("working", "No key set")), cannotWork(doing("working", "No key set"))]).toEqual(["working", true]);
+    expect([statusOf(doing("idle", null)), cannotWork(doing("idle", null))]).toEqual(["idle", false]);
+    expect([statusOf(doing("asleep", null)), cannotWork(doing("asleep", null))]).toEqual(["asleep", false]);
+    // Its pill said Unavailable while its cat sat on the sofa as one idle.
+    expect([statusOf({ state: "error" }), cannotWork({ state: "error" })]).toEqual(["asleep", true]);
+    expect([statusOf({ state: "running" }), cannotWork({ state: "running" })]).toEqual(["idle", false]);
   });
 });
