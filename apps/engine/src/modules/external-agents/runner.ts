@@ -21,7 +21,7 @@ import { instructionsSince, linesChangedNote } from "./instructed.ts";
 import { restartCutNote, StepsAtWork, type RestartCuts } from "./restart-cuts.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
-import { levelOf, offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
+import { levelOf, modelsToKeep, offeredEfforts, pickedNote, type OfferedModels } from "./models.ts";
 import { settleSession, type KeptOwnModels } from "./session-model.ts";
 import { folderReady } from "./launch.ts";
 import { newSessionOpens } from "./earlier-talk.ts";
@@ -715,7 +715,7 @@ export class ExternalTurnRunner {
     const sessionId = await cli.session(key, folder, this.host.keptSession(agentId, key), this.host.mcpServers?.(agentId, key, cli) ?? [], async (id, opened) => {
       // One reopened under other lines of Nouride's has not read them: what it opened on stays until it is told (`toldLines`).
       this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
-      const offered = offeredModels(opened);
+      const offered = await modelsToKeep(cli, id, opened, this.host.models?.of(agentId) ?? []);
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId));
     hold(sessionId);

@@ -40,8 +40,8 @@ export interface SessionChannel {
 export interface AcpAgentHandlers {
   /** `meta`: what the client asked of the agent's own for the session, as its `_meta` came; so for one reopened. */
   newSession(params: { cwd: string; mcpServers: McpServer[]; meta?: unknown }): Promise<NewSessionResult>;
-  /** Reopen a session, replaying its history through `channel.update` before answering. Absent: not offered. */
-  loadSession?(params: { sessionId: string; cwd: string; mcpServers: McpServer[]; meta?: unknown }, channel: SessionChannel): Promise<void>;
+  /** Reopen a session, replaying its history through `channel.update` before answering, with its options where it has any. Absent: not offered. */
+  loadSession?(params: { sessionId: string; cwd: string; mcpServers: McpServer[]; meta?: unknown }, channel: SessionChannel): Promise<SessionOptions | void>;
   /** Why it stopped — with what the turn spent, for an agent that reports it (`PromptResponse.usage`, unstable). */
   prompt(params: { sessionId: string; prompt: ContentBlock[] }, channel: SessionChannel): Promise<StopReason | { stopReason: StopReason; usage: PromptUsage }>;
   cancel(sessionId: string): void;
@@ -133,8 +133,7 @@ export class AcpServer {
       case "session/load": {
         if (!handlers.loadSession) throw new AcpError(METHOD_NOT_FOUND, "session/load: this agent does not reopen sessions");
         const sessionId = stringParam(p, "sessionId");
-        await handlers.loadSession({ sessionId, cwd: stringParam(p, "cwd"), mcpServers: arrayParam<McpServer>(p, "mcpServers"), meta: p._meta }, this.channel(sessionId));
-        return {};
+        return (await handlers.loadSession({ sessionId, cwd: stringParam(p, "cwd"), mcpServers: arrayParam<McpServer>(p, "mcpServers"), meta: p._meta }, this.channel(sessionId))) ?? {};
       }
       case "session/close":
         if (!handlers.closeSession) throw new AcpError(METHOD_NOT_FOUND, `${method} is not supported`);

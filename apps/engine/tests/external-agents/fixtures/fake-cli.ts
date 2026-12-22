@@ -82,6 +82,9 @@
  * refused, as a real CLI refuses it. `FAKE_MODELS=none`: its sessions offer no model at all, as a CLI with the one
  * model does, and a session cannot be set to any.
  *
+ * `FAKE_RESUMED_ON=<model>`: a session it reopens says its options, on that model, as Claude Code's says the model its
+ * transcript ends on. Unset, reopening answers nothing.
+ *
  * Each session's folder, each mode, model and effort it is set to, and each session reopened or closed goes to stderr,
  * which the connection keeps. A closed session refuses a prompt, as claude-agent-acp does ("Session not found"), until
  * it is reopened.
@@ -179,8 +182,14 @@ const server = new AcpServer({
             if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
             process.stderr.write(`loaded:${sessionId}\n`);
             closed.delete(sessionId);
+            // One begun after it is another session, as a real CLI's ids are.
+            sessions = Math.max(sessions, Number(/^s(\d+)$/.exec(sessionId)?.[1] ?? 0));
             if (asksHelpers(meta)) saysHelpers.add(sessionId);
             if (mode === "background") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Said long ago." } });
+            if (process.env.FAKE_RESUMED_ON) {
+              settings.set(sessionId, { model: process.env.FAKE_RESUMED_ON });
+              return { configOptions: optionsOf(sessionId) };
+            }
           },
         }),
     setMode: async (_sessionId, modeId) => void process.stderr.write(`mode:${modeId}\n`),

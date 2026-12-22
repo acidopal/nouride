@@ -4,15 +4,19 @@
  * Nouride model there — its `[llm]`, which answers nothing of a CLI agent's (seen on the agent picker).
  */
 
-import type { NewSessionResult, SessionConfigOption } from "@nouride/acp";
+import type { NewSessionResult, SessionConfigOption, SessionOptions } from "@nouride/acp";
+import { createLogger } from "@nouride/shared";
 import type { CliModel } from "@/commons/daemon-state.ts";
+import type { CliConnection } from "./connection.ts";
+
+const log = createLogger("external-agents");
 
 /**
  * The models a session's `model` option offers, as the Brain tab suggests them; null where it offers none. The one it
  * opened on carries `current`, as lists name it: an alias by the model it stands for, where the CLI describes it with
  * another option's name — Claude Code's `default` describes itself as "Opus 5.5", which says more than "default".
  */
-export function offeredModels(opened: NewSessionResult | null): CliModel[] | null {
+export function offeredModels(opened: SessionOptions | null): CliModel[] | null {
   const option = opened?.configOptions?.find((entry) => entry.id === "model");
   if (!option?.options?.length) return null;
   const on = option.options.find((entry) => entry.value === option.currentValue);
@@ -22,6 +26,23 @@ export function offeredModels(opened: NewSessionResult | null): CliModel[] | nul
     ...(name && name !== value ? { name } : {}),
     ...(on && value === on.value ? { current: standsFor?.name ?? value } : {}),
   }));
+}
+
+/**
+ * The models to keep for an agent as a turn's session is ready, or null to leave what is kept. One opened new says them.
+ * One reopened says what its CLI offers too, but the model it is on is its conversation's, which its CLI brings back
+ * from the transcript, and not the default a new one opens on. So where nothing is kept, after an update let the lists
+ * go, a session is opened once to say both, and let go unprompted (`probe`): read from new sessions alone, an agent
+ * whose chats all went on had no list, and `/model` was refused in them, until someone began a new chat.
+ */
+export async function modelsToKeep(cli: Pick<CliConnection, "optionsOf" | "probe" | "launch">, sessionId: string, opened: NewSessionResult | null, kept: readonly CliModel[]): Promise<CliModel[] | null> {
+  if (opened) return offeredModels(opened);
+  // A CLI that offers no model has none kept either, and is not asked again at every session it reopens.
+  if (kept.length > 0 || !offeredModels({ configOptions: [...cli.optionsOf(sessionId)] })) return null;
+  return cli.probe(cli.launch.cwd).then(offeredModels, (err: unknown) => {
+    log.info("an external agent's CLI did not say its models beside a reopened session", { session: sessionId, error: String(err) });
+    return null;
+  });
 }
 
 type Offered = NonNullable<SessionConfigOption["options"]>[number];

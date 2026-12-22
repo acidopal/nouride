@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use; +10: one stopped as its user's groups change",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
-    lines: 402,
-    why: "one CLI's process over ACP, whole: its start and handshake, sign-in, sessions opened, reopened, set and let go, a prompt run, held or steered, its stop; +2: the helpers it says run in its background",
+    lines: 407,
+    why: "one CLI's process over ACP, whole: its start and handshake, sign-in, sessions opened, reopened, set and let go, a prompt run, held or steered, its stop; +5: a reopened one put on the default model",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
     lines: 565,
