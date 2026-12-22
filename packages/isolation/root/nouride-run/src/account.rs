@@ -733,7 +733,17 @@ mod tests {
             daemon_cgroup: None,
             folders: None,
         };
-        assert_eq!(remove_user("zz-no-such-agent-0841", &at), Ok(Removed::Absent));
+        let removed = remove_user("zz-no-such-agent-0841", &at);
+        // The agent's lock is in the helper's state, root's: anybody else is refused there, before any lookup.
+        if unsafe { libc::geteuid() } != 0 {
+            let refused = removed.unwrap_err();
+            assert!(
+                refused.starts_with("the helper's lock for zz-no-such-agent-0841: "),
+                "{refused}"
+            );
+            return;
+        }
+        assert_eq!(removed, Ok(Removed::Absent));
     }
 
     #[test]
