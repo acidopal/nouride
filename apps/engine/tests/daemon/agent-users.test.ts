@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { agentUserBack, asItsAgent, runAgentCommandsThrough, runCommand, whichBinary } from "@nouride/runtime";
 import { addLogSink, holdLines, type LoadedAgent } from "@nouride/shared";
 import { PROTOCOL_LEVEL } from "@nouride/isolation";
-import { canHaveOwnUser, refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
+import { canHaveOwnUser, groupsFor, refreshHelper, settleAgentUsers } from "@/boot/agent-users.ts";
 import { helperBehindSaid, noteHelperBehind } from "@/service/helper-drift.ts";
 import { bringRootSet, rootSetAfterUpdate, rootSetAskedBy, rootSetSaid } from "@/service/root-set.ts";
 import { PENDING_FILE } from "@/service/update-guard.ts";
@@ -112,6 +112,18 @@ test("found, every agent's command goes through the helper; each agent is made r
   expect(statSync(config.memory.dir).mode & 0o007).toBe(0);
 });
 
+test("the machine's groups a pack lists are asked of the helper beside the credentials', and no other group is named", async () => {
+  // What the helper is not asked for it leaves alone: a group given by hand is in no list the daemon sends.
+  const { config, log, users } = world();
+  const nouva = fakeAgent({ config: { ...fakeAgent().config, id: "nouva", machineGroups: ["docker", "dialout"] } });
+  const nox = fakeAgent({ config: { ...fakeAgent().config, id: "nox", credentials: false, machineGroups: ["docker"] } });
+  const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, reason: "found" }) });
+  await boot.ready([nouva, nox]);
+  const asked = readFileSync(log, "utf-8").split("\n").filter((line) => line.startsWith("groups "));
+  expect(asked).toEqual(["groups --socket /run/x.sock --agent nouva --group nr-creds --group docker --group dialout", "groups --socket /run/x.sock --agent nox --group docker"]);
+  expect(groupsFor(fakeAgent())).toEqual(["nr-creds"]);
+});
+
 test("an id that cannot be a user's name is said, and nothing is asked of the helper for it", async () => {
   const { config, log, users } = world();
   const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, reason: "found" }) });
@@ -128,7 +140,7 @@ test("a grant that could not be set is said as what happens: the agent's command
   await boot.ready([fakeAgent({ config: { ...fakeAgent().config, id: "nouva", credentials: false } })]);
   const said = release().map((line) => `${line.message} ${JSON.stringify(line.data ?? {})}`);
   expect(said.filter((line) => line.includes("refused until"))).toEqual([]);
-  expect(said.filter((line) => line.startsWith("an agent's credentials grant could not be set: its commands run as its own user"))).toHaveLength(1);
+  expect(said.filter((line) => line.startsWith("an agent's groups could not all be set: its commands run as its own user"))).toHaveLength(1);
   expect(said.join("\n")).toContain("usermod: cannot lock /etc/group");
   // Ready all the same: its own ssh config, as any agent ready as its own user gets.
   expect(existsSync(join(root, "workspace/private/nouva/.ssh/config"))).toBe(true);

@@ -38,7 +38,7 @@ describe("a pack key nothing reads", () => {
     expect(
       unknownPackKeys({
         channels: { "telegram:nouva": ["-100"] },
-        security: { exec_secrets: { pypi_token: ["twine upload"] }, sender_allowlist: [] },
+        security: { exec_secrets: { pypi_token: ["twine upload"] }, sender_allowlist: [], machine_groups: ["docker"] },
         tools: { enabled: ["read"], approval_required: [], blocked: [] },
         workspace: { roots: [], skill_roots: [] },
         jobs: { quiet_after_minutes: 5 },
@@ -47,6 +47,7 @@ describe("a pack key nothing reads", () => {
       }),
     ).toEqual([]);
     expect(unknownPackKeys({ memory: { max_char: 48_000 } })).toEqual(["[memory] max_char"]);
+    expect(unknownPackKeys({ security: { machine_group: ["docker"] } })).toEqual(["[security] machine_group"]);
   });
 
   test("an agent open to everyone: its two limits and its closing sentence are read, and a misspelling among them is named", () => {
