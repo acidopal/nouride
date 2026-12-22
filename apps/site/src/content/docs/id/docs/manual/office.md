@@ -38,10 +38,13 @@ Satu office muat dua belas agent: orchestrator selalu ada, lalu agent yang kamu 
 dari A sampai Z sampai penuh. Kalau lebih, sisanya ada di office lain (pintu di ujung lorong menyebut berapa), dan
 baris di atas office menghitung semuanya, termasuk berapa dari yang di office lain sedang nunggu kamu.
 
-Di bawah office, sebaris pil menyebut lima keadaan agent: **Working**, **Waiting for you**, **Idle**, **Asleep**, dan
-**Unavailable**, yaitu agent yang gak bisa kerja kalau diminta, apa pun yang sedang ia lakukan. Pil yang sama dipakai
-di mana-mana untuk keadaan agent: di barisnya, di halamannya, dan di atas chat dengannya. Tab di atas daftar
-menyaring ke satu keadaan; agent yang nunggu kamu ada di bawah **Working**.
+Tab di atas daftar sekaligus jadi keterangan gambar office. Setelah **All** ada lima keadaan agent, dan di sebelah
+kata tiap keadaan ada gambar kecil cara office menggambarnya: **Working** kucing di mejanya dengan tiga titik di
+atasnya, **Waiting for you** kucing yang angkat tangan dengan tanda tanya, **Idle** kucing di sofa, **Asleep** kucing
+di kasur dengan `z`, dan **Unavailable** kucing di kasur dengan tanda seru merah, yaitu agent yang gak bisa kerja
+kalau diminta, apa pun yang sedang ia lakukan. Tiap tab menghitung agent-nya dan menyaring daftar ke keadaan itu, dan
+jumlahnya kalau ditotal sama dengan **All**. Pil yang sama dipakai di mana-mana untuk keadaan agent: di barisnya, di
+halamannya, dan di atas chat dengannya.
 
 Di bawahnya, tiap agent jadi satu baris: kucingnya, namanya, apa yang menjawabnya, di mana ia bisa dihubungi, dan
 apa yang sedang ia kerjakan.

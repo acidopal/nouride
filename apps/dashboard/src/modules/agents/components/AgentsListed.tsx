@@ -2,13 +2,15 @@
  * The agents under the Office with what narrows and orders them: the tabs by state, the search, and the pins. A tab
  * and a search leave the list in its order; a pin, an unpin and a drag each send the whole list of pinned agents as
  * it stands after, drawn where it lands before the daemon has answered.
+ *
+ * The tabs are the Office's legend too: beside each state's word, the picture of how the room draws it.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AgentSummary, StatusPayload } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
-import { agentState, STATE_WORDS } from "@/commons/components/agents/agent-status-badge";
+import { AGENT_STATES, agentState, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
@@ -16,27 +18,23 @@ import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { listedWith, moved, pinSections } from "@/commons/lib/agent-order";
 import { agentModel } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
+import { StatePicture } from "@/commons/office/components/StatePicture";
+import { SHOWN_AS } from "@/commons/office/lib/state-picture";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { AgentList } from "./AgentList";
 
-type AgentFilter = "all" | "working" | "idle" | "asleep" | "unavailable";
-/** The tabs say the states in the pill's own words. */
-const AGENT_FILTERS: { id: AgentFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "working", label: STATE_WORDS.working },
-  { id: "idle", label: STATE_WORDS.idle },
-  { id: "asleep", label: STATE_WORDS.asleep },
-  { id: "unavailable", label: STATE_WORDS.unavailable },
-];
-
+type AgentFilter = "all" | AgentState;
 /**
- * Which tab an agent is under: the one its pill says (`agentState`), so the counts add up to All. One that waits for
- * you is at work, held by a person's answer: it is under Working.
+ * All, then the pill's five states in its own words and its order. Waiting for you has a tab of its own, where it was
+ * counted under Working: a legend has every state's word beside its picture, and a row under a tab says that tab's word.
  */
+const AGENT_FILTERS: { id: AgentFilter; label: string }[] = [{ id: "all", label: "All" }, ...AGENT_STATES.map((state) => ({ id: state, label: STATE_WORDS[state] }))];
+/** The states whose count is coloured while anyone is in them: each waits on a person. */
+const NEEDS_SOMEONE: readonly AgentFilter[] = ["waiting", "unavailable"];
+
+/** Which tab an agent is under: the one its pill says (`agentState`), so the counts add up to All. */
 function inFilter(agent: AgentSummary, filter: AgentFilter): boolean {
-  if (filter === "all") return true;
-  const { state } = agentState(agent);
-  return (state === "waiting" ? "working" : state) === filter;
+  return filter === "all" || agentState(agent).state === filter;
 }
 
 /** The presses that change the pins, as the page counts those not answered yet. */
@@ -96,7 +94,13 @@ export function AgentsListed({
       {/* The filter and the search stay at the top of the window while the list scrolls under them. */}
       <StickyBar label="Which agents" tools={agents.length > 5 ? <SearchInput value={query} onChange={setQuery} placeholder="Find an agent" className="w-48" /> : undefined}>
         <SegmentedTabs
-          tabs={AGENT_FILTERS.map((entry) => ({ value: entry.id, label: entry.label, after: <Count n={counts[entry.id]} highlight={entry.id === "unavailable" && counts.unavailable > 0} /> }))}
+          tabs={AGENT_FILTERS.map((entry) => ({
+            value: entry.id,
+            label: entry.label,
+            // Taller than a line of the tab's words: its margins give the height back, so the bar grows by a little.
+            ...(entry.id === "all" ? {} : { picture: <StatePicture state={entry.id} className="-my-1" />, title: SHOWN_AS[entry.id] }),
+            after: <Count n={counts[entry.id]} highlight={NEEDS_SOMEONE.includes(entry.id) && counts[entry.id] > 0} />,
+          }))}
           value={filter}
           onChange={setFilter}
         />

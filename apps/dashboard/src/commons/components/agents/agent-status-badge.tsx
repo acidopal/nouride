@@ -4,7 +4,7 @@
  *
  * It was a shape for each place: a badge and a second badge beside it on the Agents list, coloured words in a chat's
  * header, a line of symbols under the office. The same agent read as three things on three pages. The Agents list,
- * its filter, the office's legend, a chat's header and an agent's card all draw this now, from `/status`'s `activity`;
+ * a chat's header and an agent's card all draw this now, from `/status`'s `activity`;
  * Home's chips, with no room for the word, draw its dot.
  */
 
@@ -13,7 +13,7 @@ import { cn } from "@/commons/lib/utils";
 
 export type AgentState = "working" | "waiting" | "idle" | "asleep" | "unavailable";
 
-/** The five, in the order a legend lists them. */
+/** The five, in the order the Agents filter, the office's legend, lists them. */
 export const AGENT_STATES: readonly AgentState[] = ["working", "waiting", "idle", "asleep", "unavailable"];
 
 export const STATE_WORDS: Record<AgentState, string> = {
@@ -69,7 +69,7 @@ export function agentState(agent: Pick<AgentSummary, "state" | "activity">): Age
 }
 
 /**
- * The pill itself, for a state said without an agent: a legend's, a chat's header where the conversation says it.
+ * The pill itself, for a state said without an agent: a chat's header, where the conversation says it.
  * `compact` is the same pill a size down, for a small panel's bar where a name and it share fifty-six pixels.
  */
 export function StatusPill({ state, title, compact, className }: { state: AgentState; title?: string | undefined; compact?: boolean | undefined; className?: string | undefined }) {

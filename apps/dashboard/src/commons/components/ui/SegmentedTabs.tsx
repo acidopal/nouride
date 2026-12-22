@@ -42,6 +42,8 @@ export interface Segment<T extends string> {
   value: T;
   label: string;
   icon?: LucideIcon;
+  /** A small picture before the label, drawing for the eye: the label stays the tab's name. */
+  picture?: ReactNode;
   /** A count or a badge after the label. */
   after?: ReactNode;
   title?: string;
@@ -67,7 +69,7 @@ export function SegmentedTabs<T extends string>({
   const bar = useSelectedInView<HTMLDivElement>(value);
   return (
     <div ref={bar} role="tablist" aria-label={label} className={fill ? cn(SEGMENTED_BAR, "flex w-full sm:flex-nowrap") : SEGMENTED_BAR}>
-      {tabs.map(({ value: tab, label, icon: Icon, after, title }) => (
+      {tabs.map(({ value: tab, label, icon: Icon, picture, after, title }) => (
         <button
           key={tab}
           type="button"
@@ -78,6 +80,7 @@ export function SegmentedTabs<T extends string>({
           onClick={() => onChange(tab)}
         >
           {Icon ? <Icon size={15} /> : null}
+          {picture}
           <span>{label}</span>
           {after}
         </button>

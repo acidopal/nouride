@@ -299,6 +299,24 @@ describe("what is drawn over a cat", () => {
     expect(bubbleFor({ status: "idle", unavailable: false }, false)).toBeNull();
   });
 
+  test("the legend's cat in each state is one the pill reads as that state, and is drawn as the room draws that state", async () => {
+    const { bubbleFor } = await import("@/commons/office/lib/scene");
+    const { AGENT_IN, pictured, SHOWN_AS } = await import("@/commons/office/lib/state-picture");
+    const { AGENT_STATES, agentState } = await import("@/commons/components/agents/agent-status-badge");
+    // A picture beside a tab's word is of an agent that tab would hold.
+    expect(AGENT_STATES.map((state) => agentState(AGENT_IN[state]).state)).toEqual([...AGENT_STATES]);
+    expect(AGENT_STATES.map((state) => [state, pictured(state).status, bubbleFor(pictured(state), false)])).toEqual([
+      ["working", "working", "typing"],
+      ["waiting", "waiting", "question"],
+      ["idle", "idle", null],
+      ["asleep", "asleep", "zed"],
+      // In bed as one asleep, and not drawn the same: the alert, never the z.
+      ["unavailable", "asleep", "alert"],
+    ]);
+    // Each state has its words for a pointer's rest, and no two say the same.
+    expect(new Set(AGENT_STATES.map((state) => SHOWN_AS[state])).size).toBe(AGENT_STATES.length);
+  });
+
   test("which cat cannot work is read as its pill reads it: by what stops it, or by a pack in error with nothing read of it yet", async () => {
     const { cannotWork, statusOf } = await import("@/commons/office/lib/status");
     const doing = (activity: "idle" | "working" | "waiting" | "asleep", unavailable: string | null) => ({ state: "running" as const, activity: { activity, working: [], jobs: 0, waiting: 0, unavailable } });

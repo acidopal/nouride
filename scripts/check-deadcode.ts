@@ -72,6 +72,9 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
   "apps/dashboard/src/shell-worker/worker.ts": {
     shellWorker: "the service worker's body; the build reads this file as text and writes a call to it into dist/sw.js",
   },
+  "apps/dashboard/src/commons/office/lib/state-picture.ts": {
+    forgetStatePictures: "the filter's pictures are made once and kept as module state; the office's tests drop those an earlier test file drew on its own canvas",
+  },
   "apps/dashboard/src/commons/lib/restart.ts": {
     forgetRestart: "a restart followed and the saves waiting for one are module state; the mount harness and the restart tests reset it",
   },

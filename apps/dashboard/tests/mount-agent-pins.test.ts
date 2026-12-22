@@ -179,8 +179,8 @@ describe("the Agents page's pins", () => {
       const at = page(host);
       await at.ready(7);
       const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-      // The pill's own words, and counts that add up to All: one waiting for you is at work.
-      expect(tabs().map((tab) => tab.textContent)).toEqual(["All7", "Working2", "Idle3", "Asleep1", "Unavailable1"]);
+      // The pill's own words, each state under its own tab, and counts that add up to All.
+      expect(tabs().map((tab) => tab.textContent)).toEqual(["All7", "Working1", "Waiting for you1", "Idle3", "Asleep1", "Unavailable1"]);
       const find = host.querySelector<HTMLInputElement>('input[aria-label="Find an agent"]')!;
       type(find, "n");
       // Found in the box's order: Wren, pinned, before Nix, whose name sorts first.
@@ -194,9 +194,12 @@ describe("the Agents page's pins", () => {
       await at.ready(7);
       expect(at.grip("wren").disabled).toBe(false);
       tabs()[1]!.click();
-      await eventually(() => host.querySelectorAll("[data-agent-row]").length === 2, 2_000, "the Working tab");
-      expect([at.pinned(), at.others()]).toEqual([["nouva"], ["zed"]]);
+      await eventually(() => host.querySelectorAll("[data-agent-row]").length === 1, 2_000, "the Working tab");
+      expect([at.pinned(), at.others()]).toEqual([["nouva"], []]);
       tabs()[2]!.click();
+      await eventually(() => host.querySelector('[data-agent-row="zed"]') !== null, 2_000, "the Waiting for you tab");
+      expect([at.pinned(), at.others()]).toEqual([[], ["zed"]]);
+      tabs()[3]!.click();
       await eventually(() => host.querySelectorAll("[data-agent-row]").length === 3, 2_000, "the Idle tab");
       expect([at.pinned(), at.others(), at.grip("wren").disabled]).toEqual([["wren", "milo"], ["nix"], true]);
     });

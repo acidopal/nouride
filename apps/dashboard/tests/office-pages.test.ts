@@ -19,7 +19,7 @@ let realFetch: typeof fetch;
  * writes down each call — set here, not inherited: another test file's stand-in, left on happy-dom's canvas, had no
  * pixels, and the Office failed on CI only, where that file ran first.
  */
-const drawn: { method: string; args: unknown[] }[] = [];
+const drawn: { method: string; args: unknown[]; on: unknown }[] = [];
 type Canvas = { prototype: { getContext: (this: unknown, kind: string) => unknown } };
 let realGetContext: Canvas["prototype"]["getContext"];
 
@@ -33,7 +33,7 @@ function paintable(canvas: Canvas): void {
         typeof key !== "string" ? undefined
         : key in target ? target[key]
         : (...args: unknown[]) => {
-            drawn.push({ method: key, args });
+            drawn.push({ method: key, args, on: target.canvas });
             const [width, height] = args.map(Number);
             return key === "createImageData" ? { width, height, data: new Uint8ClampedArray(width! * height! * 4) } : undefined;
           },
@@ -50,6 +50,9 @@ beforeAll(() => {
   realFetch = globalThis.fetch;
   paintable((dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement);
 });
+
+// The filter's pictures are made once and kept: one made by a test file before this one was drawn on its canvas.
+beforeAll(async () => (await import("@/commons/office/lib/state-picture")).forgetStatePictures());
 
 afterAll(() => {
   (dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement.prototype.getContext = realGetContext;
@@ -138,8 +141,6 @@ describe("the Office", () => {
       const labels = [...host.querySelectorAll("[data-office] button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
       // The box's order, as the daemon listed them: the orchestrator, the pinned, then the others. The office sorts nothing.
       expect(labels).toEqual(["Nouva, working", "Wren, waiting for you", "Codey, unavailable: Codex is not signed in", "Sleepy, asleep"]);
-      // Under it, the five states as the one pill, in the order a person looks for them.
-      expect([...host.querySelectorAll<HTMLElement>("[data-office-legend] [data-agent-state]")].map((pill) => [pill.dataset.agentState, pill.textContent])).toEqual([["working", "Working"], ["waiting", "Waiting for you"], ["idle", "Idle"], ["asleep", "Asleep"], ["unavailable", "Unavailable"]]);
       // Each button over its cat, where the scene has it — the same place it follows a walking cat to, frame by frame.
       const { layoutOffice } = await import("@/commons/office/lib/layout");
       // The orchestrator at the front desk, the others after it in that order.
@@ -155,7 +156,9 @@ describe("the Office", () => {
       // Codey and Sleepy are both in bed, and not drawn alike: the alert's bubble over the one that cannot work (beside
       // its head, a pixel up and down), the z over the one put to sleep (drifting up from its pillow).
       const beds = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places;
-      const over = (id: string, dx: number, ys: number[]) => drawn.some((call) => call.method === "drawImage" && call.args[1] === beds.get(id)!.x + dx && ys.includes((call.args[2] as number) - beds.get(id)!.y));
+      // On the office's own canvas: the filter's pictures are small offices of their own, drawn elsewhere.
+      const office = host.querySelector("[data-office] canvas");
+      const over = (id: string, dx: number, ys: number[]) => drawn.some((call) => call.on === office && call.method === "drawImage" && call.args[1] === beds.get(id)!.x + dx && ys.includes((call.args[2] as number) - beds.get(id)!.y));
       const [alertAt, zedAt] = [[-9, -8], [2, 1, 0, -1, -2, -3]];
       expect([beds.get("codey")!.furniture, beds.get("sleepy")!.furniture]).toEqual(["bed", "bed"]);
       expect([over("codey", 20, alertAt), over("codey", 24, zedAt)]).toEqual([true, false]);
@@ -245,6 +248,76 @@ describe("the Office", () => {
 
   // A cat picked used to open its row down in the list, and the page was moved to bring the row into view: the page
   // left under the hand that had just pressed. Its card is under the Office now, where the press was.
+  test("the filter over the list is the legend: beside each state's word the room's own picture of it, and no row of pills under the office", async () => {
+    serve();
+    const { host, unmount } = await mount("office");
+    try {
+      await eventually(() => host.querySelectorAll("[data-agent-row]").length === 4, 3_000, "the rows");
+      // The row of five pills said the words the tabs say, and how the room draws each only on a pointer's rest.
+      expect(host.querySelector("[data-office-legend]")).toBeNull();
+      expect(host.querySelectorAll("[data-office] ~ ul [data-agent-state]")).toHaveLength(0);
+      const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
+      const picture = (tab: HTMLElement) => tab.querySelector<HTMLCanvasElement>("canvas[data-state-picture]");
+      // All, then the pill's five words in its order, each with its count: Waiting for you has a tab of its own. The
+      // picture adds nothing to a tab's name, and a pointer's rest says the drawing in words.
+      expect(tabs().map((tab) => [tab.textContent, picture(tab)?.dataset.statePicture ?? null, tab.title])).toEqual([
+        ["All4", null, ""],
+        ["Working1", "working", "In the office: at its desk, with three dots over it"],
+        ["Waiting for you1", "waiting", "In the office: a hand up, with a question mark over it"],
+        ["Idle0", "idle", "In the office: on the sofa"],
+        ["Asleep1", "asleep", "In the office: in bed, with a z over it"],
+        ["Unavailable1", "unavailable", "In the office: in bed, with a red exclamation mark over it"],
+      ]);
+      // Drawing for the eye: hidden from a reader, a pixel of the drawing to one of the page, each a square.
+      const pictures = tabs().slice(1).map((tab) => picture(tab)!);
+      expect(pictures.map((one) => [one.getAttribute("aria-hidden"), one.width, one.height, one.style.width, one.style.height, one.style.imageRendering])).toEqual(pictures.map(() => ["true", 32, 32, "32px", "32px", "pixelated"]));
+      // Each is the Office's own drawing: an office of one cat in that state, the part around the cat copied out.
+      const { layoutOffice } = await import("@/commons/office/lib/layout");
+      const { pictured } = await import("@/commons/office/lib/state-picture");
+      const copies = (onto: unknown) => drawn.filter((call) => call.on === onto && call.method === "drawImage");
+      await eventually(() => pictures.every((one) => copies(one).length > 0), 2_000, "the pictures drawn");
+      // Where the scene draws what is over a cat, from the cat's place: a mark, the three dots, the z.
+      const OVER = [[20, -9], [20, -5], [24, 2]];
+      const seen = pictures.map((shown) => {
+        const state = shown.dataset.statePicture as "working" | "waiting" | "idle" | "asleep" | "unavailable";
+        const cut = copies(copies(shown).at(-1)!.args[0])[0]!;
+        const [room, ...rect] = cut.args;
+        const spot = layoutOffice([{ id: "cat", status: pictured(state).status }]).places.get("cat")!;
+        const over = copies(room).filter((call) => OVER.some(([dx, dy]) => call.args[1] === spot.x + dx! && call.args[2] === spot.y + dy!));
+        return { state, furniture: spot.furniture, rect: rect.map((value, at) => (value as number) - (at === 0 ? spot.x : at === 1 ? spot.y : 0)), over: over.map((call) => [(call.args[1] as number) - spot.x, (call.args[2] as number) - spot.y]), sprite: over[0]?.args[0] };
+      });
+      const whole = [0, -9, 32, 32, 0, 0, 32, 32];
+      expect(seen.map(({ sprite: _sprite, ...rest }) => rest)).toEqual([
+        { state: "working", furniture: "desk", rect: whole, over: [[20, -5]] },
+        { state: "waiting", furniture: "desk", rect: whole, over: [[20, -9]] },
+        { state: "idle", furniture: "sofa", rect: whole, over: [] },
+        { state: "asleep", furniture: "bed", rect: whole, over: [[24, 2]] },
+        { state: "unavailable", furniture: "bed", rect: whole, over: [[20, -9]] },
+      ]);
+      // The mark over the legend's cat is the one over the room's: the question over Wren, the alert over Codey.
+      const office = host.querySelector("[data-office] canvas");
+      const places = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places;
+      const markOver = (id: string) => copies(office).find((call) => call.args[1] === places.get(id)!.x + 20 && [-9, -8].includes((call.args[2] as number) - places.get(id)!.y))?.args[0];
+      await eventually(() => markOver("wren") !== undefined && markOver("codey") !== undefined, 2_000, "the room drawn");
+      expect([seen[1]!.sprite === markOver("wren"), seen[4]!.sprite === markOver("codey"), seen[1]!.sprite === seen[4]!.sprite]).toEqual([true, true, false]);
+      // A tab narrows the list to its state, as its word says: one waiting for you is under its own tab, not Working's.
+      const rows = () => [...host.querySelectorAll<HTMLElement>("[data-agent-row]")].map((row) => row.dataset.agentRow);
+      tabs()[2]!.click();
+      await eventually(() => rows().length === 1, 2_000, "the Waiting for you tab");
+      expect(rows()).toEqual(["wren"]);
+      tabs()[1]!.click();
+      await eventually(() => rows()[0] === "nouva", 2_000, "the Working tab");
+      expect(rows()).toEqual(["nouva"]);
+      tabs()[5]!.click();
+      await eventually(() => rows()[0] === "codey", 2_000, "the Unavailable tab");
+      expect(rows()).toEqual(["codey"]);
+      // The counts that wait on a person are coloured while anyone is there; the others are not.
+      expect(tabs().map((tab) => tab.querySelector(".badge")!.className.includes("badge-warning"))).toEqual([false, false, true, false, false, true]);
+    } finally {
+      unmount();
+    }
+  });
+
   test("nothing moves the page: not a cat picked, wherever its row is, and not a row pressed", async () => {
     serve();
     const { host, unmount } = await mount("office");

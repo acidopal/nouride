@@ -36,10 +36,12 @@ An office holds twelve agents: the orchestrator always, then the agents you pinn
 A to Z until it is full. With more, the rest are in another office (a door at the end of the hall says how many), and
 the line over the office counts them all, and says how many of those elsewhere are waiting for you.
 
-Under the office, a row of pills names the five states an agent can be in: **Working**, **Waiting for you**, **Idle**,
-**Asleep** and **Unavailable**, which is an agent that could not work if you asked it, whatever else it is doing. The
-same pill says an agent's state everywhere: on its row, on its page and over a chat with it. The tabs over the list
-narrow it to one state; an agent waiting for you is under **Working**.
+The tabs over the list are the office's legend. After **All** come the five states an agent can be in, and beside each
+state's word is a small picture of how the office draws it: **Working** is a cat at its desk with three dots over it,
+**Waiting for you** one with a hand up and a question mark, **Idle** one on the sofa, **Asleep** one in bed with a
+`z`, and **Unavailable** one in bed with a red exclamation mark, which is an agent that could not work if you asked
+it, whatever else it is doing. Each tab counts its agents and narrows the list to them, and the counts add up to
+**All**. The same pill says an agent's state everywhere: on its row, on its page and over a chat with it.
 
 Under that, every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
 
