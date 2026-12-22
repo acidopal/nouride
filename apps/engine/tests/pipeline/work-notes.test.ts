@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { Tool } from "@nouride/shared";
-import { TAIL_OPENING } from "@/modules/llm/executor/request-tail.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { createNotesTool } from "@/modules/tools/builtins/notes.ts";
 import { envelope, scriptedOpenAI } from "../helpers.ts";
@@ -62,7 +61,7 @@ describe("work notes in a conversation", () => {
     expect(said(h.requests[0])).not.toContain("WORK NOTES");
     expect(lastOf(h.requests[1])).toMatchObject({ role: "user" });
     expect(String(lastOf(h.requests[1]).content)).toContain("## Verify 52 documents\n- Done: 1–30");
-    expect(String(lastOf(h.requests[2]).content)).toStartWith(`${TAIL_OPENING}\n\nWORK NOTES`);
+    expect(String(lastOf(h.requests[2]).content)).toMatch(/^\[Nouride's own section[^\n]*\]\n\nWORK NOTES/);
     // Once per request, at the end — not carried into the history the next request is built from.
     expect(said(h.requests[2]).split("WORK NOTES").length - 1).toBe(1);
     const stored = JSON.stringify(h.sessions.load({ agentId: "nouva", gatewayId: h.gateway.id, chatId: "chat-1" }).messages);

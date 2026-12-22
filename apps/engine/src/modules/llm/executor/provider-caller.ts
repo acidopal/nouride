@@ -381,7 +381,7 @@ export class ProviderCaller {
       identity: { agentId: agent.config.id, conversation: conversationKey(req.sessionId) },
       // Read now, at every request, so a note written in the step before is in this one (`ChatParams.tail`) — after who
       // is speaking, which is sent there too, out of the cached prefix (`BuiltPrompt.situation`).
-      ...tailOf(prompt, req),
+      ...tailOf(prompt, req, messages),
       ...(toolset.definitions.length > 0 ? { tools: foldDefinitions(toolset.definitions, toolset.compact) } : {}),
       temperature: agent.config.llm.temperature,
       ...this.effortOf(req),

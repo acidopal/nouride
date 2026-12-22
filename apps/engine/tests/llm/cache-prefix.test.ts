@@ -90,8 +90,8 @@ describe("who is speaking", () => {
     const { asked } = await turn();
     expect(asked.length).toBeGreaterThan(1);
     for (const params of asked) {
-      // Opened by what it is: read as the last message, a small model answered it instead of the question.
-      expect(params.tail).toStartWith(`${TAIL_OPENING}\n\n<<<NOURIDE:DYNAMIC>>>`);
+      expect(params.tail).toStartWith(TAIL_OPENING);
+      expect(params.tail).toContain("]\n\n<<<NOURIDE:DYNAMIC>>>");
       expect(params.tail).toContain("You are talking to Gading.");
       expect(params.tail!.indexOf("You are talking to")).toBeLessThan(params.tail!.indexOf("WORK NOTES"));
       const system = Array.isArray(params.system) ? params.system.map((block) => block.text).join("\n") : String(params.system);
@@ -115,14 +115,37 @@ describe("who is speaking", () => {
 });
 
 describe("the section after the conversation", () => {
+  const ANSWERING = `${TAIL_OPENING} You are answering the last message sent to you above it.]`;
+  const asked: ChatMessage = { role: "user", content: "what did grok say?", timestamp: 1 };
+  const called = (...names: string[]): ChatMessage[] => [
+    asked,
+    { role: "assistant", content: "", timestamp: 2, toolCalls: names.map((name, at) => ({ id: `c${at}`, name, arguments: {} })) },
+    ...names.map((_, at): ChatMessage => ({ role: "tool", content: "kiwi", toolCallId: `c${at}`, timestamp: 3 })),
+  ];
+  const openingAfter = (messages: ChatMessage[]) => tailOf({ situation: "WHO" }, {}, messages).tail!.split("\n\n")[0];
+
   test("is opened as Nouride's own, whichever of its parts there are", () => {
-    expect(tailOf({ situation: "WHO" }, {}).tail).toBe(`${TAIL_OPENING}\n\nWHO`);
-    expect(tailOf({ situation: " " }, { notes: () => "WORK NOTES" }).tail).toBe(`${TAIL_OPENING}\n\nWORK NOTES`);
+    expect(tailOf({ situation: "WHO" }, {}, [asked]).tail).toBe(`${ANSWERING}\n\nWHO`);
+    expect(tailOf({ situation: " " }, { notes: () => "WORK NOTES" }).tail).toBe(`${ANSWERING}\n\nWORK NOTES`);
     expect(TAIL_OPENING).toContain("not what you answer");
   });
 
+  test("after a tool's result, says which tool the turn goes on from, and nothing of the message", () => {
+    expect(openingAfter(called("ask_agent"))).toBe(
+      `${TAIL_OPENING} You are in the middle of answering the last message sent to you: \`ask_agent\` has just brought back its result, above. Go on from there.]`,
+    );
+    expect(openingAfter(called("read", "grep", "read"))).toContain(": `read`, `grep` have just brought back their results, above.");
+    expect(openingAfter(called("a", "b", "c", "d"))).toContain(": your tools have just brought back their results, above.");
+  });
+
   test("is not sent when there is nothing in it: the line alone would open nothing", () => {
-    expect(tailOf({ situation: "" }, { notes: () => undefined })).toEqual({});
+    expect(tailOf({ situation: "" }, { notes: () => undefined }, called("read"))).toEqual({});
+  });
+
+  test("goes with each of the turn's requests: the first answers the message, the next goes on from the tool", async () => {
+    const { asked: sent } = await turn();
+    expect(sent[0]!.tail).toStartWith(ANSWERING);
+    expect(sent[1]!.tail).toContain("`web_search` has just brought back its result, above.");
   });
 });
 
