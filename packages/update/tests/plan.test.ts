@@ -129,6 +129,15 @@ describe("installs that must not update themselves", () => {
     expect(result.instead.join("\n")).toContain("nouride service install");
   });
 
+  test("a hand-written systemd unit that does not start it again is told to, not to install a service", () => {
+    // A unit with `Restart=on-failure` is a supervisor that leaves a clean exit down: installing another would be two.
+    const result = plan({ supervisor: "systemd", restartsOnExit: false });
+    expect(result.can).toBe(false);
+    if (result.can) throw new Error("unreachable");
+    expect(result.instead.join("\n")).toContain("Restart=always");
+    expect(result.instead.join("\n")).not.toContain("nouride service install");
+  });
+
   test("a Pro install is told the command that installs it, which takes its tarball", () => {
     // It was `curl … | sudo sh -s -- --variant pro`, and install.sh refuses that: the Pro editions are not a public
     // download, so it asks for `--tarball`. A command that cannot work is worse than none.

@@ -35,7 +35,7 @@ import { LocalGateway } from "@/modules/gateways/local.ts";
 import { adminKeys } from "@/modules/people/match.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
-import { detectSupervisor } from "@/service/supervisor.ts";
+import { supervisorHere } from "@/service/systemd-restart.ts";
 import { agentPinsState, pausedAgentsState } from "@/commons/daemon-state.ts";
 import { bootMemory } from "@/boot/memory.ts";
 import { machineFor, reportCommandIsolation } from "@/boot/commands-cgroup.ts";
@@ -246,7 +246,7 @@ export async function runDaemon(): Promise<void> {
 
   // Detected once at boot: the markers are set by whatever started this process and do not change
   // while it runs.
-  const supervisorInfo = detectSupervisor({ inContainer: await fileExists("/.dockerenv") });
+  const supervisorInfo = await supervisorHere();
   log.info("supervisor detected", {
     kind: supervisorInfo.kind,
     restarts_on_exit: supervisorInfo.restartsOnExit,

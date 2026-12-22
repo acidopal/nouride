@@ -62,7 +62,15 @@ export interface DetectOptions {
   platform?: string;
   /** Presence of `/.dockerenv`, injected so this stays testable without a container. */
   inContainer?: boolean;
+  /**
+   * The `Restart=` of the systemd unit this process runs in, as systemd reports it (`systemd-restart.ts`), or null where
+   * it could not be read. Only a unit Nouride did not write is asked: its own has `Restart=always`.
+   */
+  systemdRestart?: string | null;
 }
+
+/** The `Restart=` values under which systemd starts a unit again after a clean exit, which is how a restart ends. */
+const RESTARTS_AFTER_CLEAN_EXIT = new Set(["always", "on-success"]);
 
 export function detectSupervisor(options: DetectOptions = {}): SupervisorInfo {
   const env = options.env ?? process.env;
@@ -82,7 +90,12 @@ export function detectSupervisor(options: DetectOptions = {}): SupervisorInfo {
   }
 
   const systemd = present(SYSTEMD_MARKERS);
-  if (systemd) return { kind: "systemd", evidence: systemd, restartsOnExit: true };
+  if (systemd) {
+    // A unit someone wrote by hand: whether a clean exit is started again is its own `Restart=`. Under `on-failure`
+    // or `no` it is not, and a restart taken on trust stopped the daemon for good.
+    const restart = options.systemdRestart ?? null;
+    return { kind: "systemd", evidence: restart ? `${systemd}, Restart=${restart}` : systemd, restartsOnExit: restart !== null && RESTARTS_AFTER_CLEAN_EXIT.has(restart) };
+  }
 
   // Matched on value, not presence. `XPC_SERVICE_NAME=0` is an ordinary shell, not a launchd job.
   const launchd = LAUNCHD_LABEL_VARS.find((key) => (env[key] ?? "").trim() === OUR_LAUNCHD_LABEL);

@@ -58,7 +58,9 @@ spot this. Run it from the install directory, or set `NOURIDE_URL` and `NOURIDE_
 
 **`nouride restart` refuses.** A person needs no flags; only an agent is asked for
 `--then "<follow-up>"`. If it answers *nothing would restart this daemon*, nothing supervises it: a restart asks the daemon to exit so its supervisor brings it back,
-and without one that would be just a stop, so it refuses; `--force` stops it anyway. `nouride service status` says plainly whether anything would
+and without one that would be just a stop, so it refuses; `--force` stops it anyway. A systemd unit you wrote yourself counts only with
+`Restart=always` (or `on-success`): under `on-failure` or `no` a clean exit is not started again, so the restart and an update are refused
+and say so. Set `Restart=always` in the unit, or restart it with `systemctl restart`. `nouride service status` says plainly whether anything would
 respawn it.
 
 ## Reaching the dashboard

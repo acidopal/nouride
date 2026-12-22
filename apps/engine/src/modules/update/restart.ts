@@ -101,7 +101,9 @@ export class DaemonRestart {
         note:
           supervisor.kind === "docker"
             ? "inside a container: use `docker restart <container>` so the platform's restart policy applies"
-            : "install a service with `nouride service install`, or pass --force to stop it anyway",
+            : supervisor.kind === "systemd"
+              ? "its systemd unit does not start it again after a clean exit: set Restart=always in the unit, or restart it with `systemctl restart`"
+              : "install a service with `nouride service install`, or pass --force to stop it anyway",
       };
     }
     if (request.followUp && !this.deps.cron) {
