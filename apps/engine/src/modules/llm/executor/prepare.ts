@@ -30,6 +30,7 @@ import { workspaceView } from "./workspace-view.ts";
 import { agentCommandsHaveOwnUsers, sha256Text } from "@nouride/runtime";
 import { agentBins } from "@/modules/toolchain/env.ts";
 import { clockNote, withReminders } from "./reminders.ts";
+import { TAIL_OPENING } from "./request-tail.ts";
 import {
   MAX_TOOL_RESULT_TOKENS,
   MIN_CONVERSATION_TOKENS,
@@ -339,7 +340,7 @@ export async function prepareTurn(
   });
   // The whole prompt where the window has room for a conversation after it, the compact one where it has not.
   const replyTokens = plannedOutputTokens(outputCap(agent.config.llm.maxTokens, requested, deps.llm.limits.maxTokensPerTurn, deps.outputOf?.(requested) ?? null));
-  const notesTokens = estimateTokens(req.notes?.() ?? "");
+  const notesTokens = estimateTokens([TAIL_OPENING, req.notes?.() ?? ""].join("\n\n"));
   const { prompt, toolsTokens } = profileFor({ build: promptOf, toolset, room: Math.floor(contextWindow.tokens * deps.llm.context.maxContextRatio) - replyTokens - notesTokens, about: { agent_id: agent.config.id, turn_id: req.turnId } });
 
   // Compaction happens before truncation and only when configured, because it costs a provider
@@ -372,7 +373,8 @@ export async function prepareTurn(
   const facts: WindowFacts = {
     contextWindow: contextWindow.tokens,
     maxContextRatio: deps.llm.context.maxContextRatio,
-    // The work notes ride at the end of every request (`ChatParams.tail`): room for them comes off the history's.
+    // The work notes ride at the end of every request (`ChatParams.tail`), under the line that opens it: room for them
+    // comes off the history's.
     promptTokens: prompt.tokens + notesTokens,
     toolsTokens,
     // The room the history plans to leave for a reply: the request's cap, but no more than a typical reply's

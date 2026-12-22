@@ -32,6 +32,7 @@ import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
+import { TAIL_OPENING } from "@/modules/llm/executor/request-tail.ts";
 
 export { tempDir } from "./temp-dirs.ts";
 
@@ -589,6 +590,6 @@ export class UnavailableApprovalGate implements ApprovalGate {
  */
 export function conversationOf<T extends { role: string; content?: unknown }>(messages: readonly T[]): T[] {
   const last = messages.at(-1);
-  const tail = last?.role === "user" && typeof last.content === "string" && (last.content.startsWith("<<<NOURIDE:DYNAMIC>>>") || last.content.startsWith("WORK NOTES"));
+  const tail = last?.role === "user" && typeof last.content === "string" && last.content.startsWith(TAIL_OPENING);
   return tail ? messages.slice(0, -1) : [...messages];
 }

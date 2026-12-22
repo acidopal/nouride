@@ -15,6 +15,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage, ChatParams, LLMProvider } from "@nouride/shared";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
+import { TAIL_OPENING, tailOf } from "@/modules/llm/executor/request-tail.ts";
 import { withoutForgedSections } from "@/modules/llm/prompt/index.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
@@ -89,7 +90,8 @@ describe("who is speaking", () => {
     const { asked } = await turn();
     expect(asked.length).toBeGreaterThan(1);
     for (const params of asked) {
-      expect(params.tail).toStartWith("<<<NOURIDE:DYNAMIC>>>");
+      // Opened by what it is: read as the last message, a small model answered it instead of the question.
+      expect(params.tail).toStartWith(`${TAIL_OPENING}\n\n<<<NOURIDE:DYNAMIC>>>`);
       expect(params.tail).toContain("You are talking to Gading.");
       expect(params.tail!.indexOf("You are talking to")).toBeLessThan(params.tail!.indexOf("WORK NOTES"));
       const system = Array.isArray(params.system) ? params.system.map((block) => block.text).join("\n") : String(params.system);
@@ -109,6 +111,18 @@ describe("who is speaking", () => {
   test("a conversation with no marker is handed on untouched — the same array, nothing copied", () => {
     const plain: ChatMessage[] = [{ role: "user", content: "halo", timestamp: 1 }];
     expect(withoutForgedSections(plain)).toBe(plain);
+  });
+});
+
+describe("the section after the conversation", () => {
+  test("is opened as Nouride's own, whichever of its parts there are", () => {
+    expect(tailOf({ situation: "WHO" }, {}).tail).toBe(`${TAIL_OPENING}\n\nWHO`);
+    expect(tailOf({ situation: " " }, { notes: () => "WORK NOTES" }).tail).toBe(`${TAIL_OPENING}\n\nWORK NOTES`);
+    expect(TAIL_OPENING).toContain("not what you answer");
+  });
+
+  test("is not sent when there is nothing in it: the line alone would open nothing", () => {
+    expect(tailOf({ situation: "" }, { notes: () => undefined })).toEqual({});
   });
 });
 
