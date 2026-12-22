@@ -112,6 +112,17 @@ describe("the nightly pass is told", () => {
     expect(system).toContain('Section "Follow-ups"');
   });
 
+  test("that a follow-up is the person's own, never an agent's suggested step or what a mission already holds", () => {
+    // On the live box 147 of 211 waiting proposals were follow-ups like "tap Start on the mission" and "review the
+    // RFC": an agent's next steps, filed as the person's to-dos and stale within a day.
+    const system = buildPassPrompt({ agents: ["nouva"], day: "2026-09-25", time: "09:00", kind: "dm", participants: [], transcript: "", people: [], known: [], shared: [], sharedWaiting: [], vocabulary: [], chatTags: [] }).system[0]!.text;
+    expect(system).toContain("something the person themselves said they will do later, or asked to be reminded of");
+    expect(system).toContain("Not a follow-up: a next step an agent suggested or offered");
+    expect(system).toContain("anything a mission, a draft, an approval or an automation already holds");
+    expect(system).not.toContain("the agent's promise (\"I will check tomorrow\") included");
+    expect(system).toContain("a product's design decisions, release plans or roadmap");
+  });
+
   test("what shared knowledge is in a household and in a team, and what of a team's work is not", () => {
     // It named a household's only: house rules, who lives here, the home's devices. On an install a team works on, a
     // month of filed conversations proposed nothing, its standing decisions among them.

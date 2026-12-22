@@ -26,6 +26,12 @@ export function isOver(text: string, today: string): boolean {
   return until !== undefined && until < today;
 }
 
+/** A follow-up's own dated day, `(on YYYY-MM-DD)`, when it is before today: the thing it waited for has passed. */
+export function datedBefore(text: string, today: string): boolean {
+  const on = ON.exec(text)?.[1];
+  return on !== undefined && !on.startsWith("--") && on < today;
+}
+
 function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
