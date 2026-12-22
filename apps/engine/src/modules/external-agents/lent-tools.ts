@@ -310,6 +310,16 @@ export class LentTools {
     return this.foldedFor.has(`${session.agentId}|${session.key}`) ? foldDefinitions(lent, "lent") : lent;
   }
 
+  /**
+   * Whether a call, by the name its CLI makes it under, is to what this conversation is lent: a lent tool, or the entry
+   * its CLI is listed the others behind. A CLI's question about a call names what it calls, so one about a tool behind
+   * the entry names the entry: read as no tool of Nouride's, it went to a person before an agent could look for
+   * another agent, and with nobody there the call failed when its wait ended.
+   */
+  lendsCall(session: Session, called: string): boolean {
+    return [...this.definitions(session), ...this.listed(session)].some((definition) => definition.name === called);
+  }
+
   async call(session: Session, called: string, given: Record<string, unknown>): Promise<ToolResult> {
     const running = this.running.get(`${session.agentId}|${session.key}`);
     if (!running) return { content: `${called}: no turn of this conversation is running, and Nouride's tools answer inside one`, isError: true };

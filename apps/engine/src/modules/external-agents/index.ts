@@ -598,7 +598,7 @@ export class ExternalAgents implements RunnerHost {
   }
 
   lends(agentId: string, key: string, tool: string): boolean {
-    return this.lent.definitions({ agentId, key }).some((definition) => definition.name === tool);
+    return this.lent.lendsCall({ agentId, key }, tool);
   }
 
   /**
