@@ -24,8 +24,12 @@ export const STATE_WORDS: Record<AgentState, string> = {
   unavailable: "Unavailable",
 };
 
+/**
+ * Working is lavender (`secondary`). It was `primary`, the peach, which by night sits a few shades from the error's
+ * red: an agent at work and one that cannot work read as the same pill.
+ */
 const LOOK: Record<AgentState, { pill: string; dot: string }> = {
-  working: { pill: "bg-primary/12 text-primary", dot: "bg-primary ring-[3px] ring-primary/20" },
+  working: { pill: "bg-secondary/12 text-secondary", dot: "bg-secondary ring-[3px] ring-secondary/20" },
   waiting: { pill: "bg-warning/12 text-warning", dot: "bg-warning" },
   idle: { pill: "bg-success/10 text-success", dot: "bg-success" },
   asleep: { pill: "bg-base-content/[0.06] text-base-content/70", dot: "bg-base-content/60" },

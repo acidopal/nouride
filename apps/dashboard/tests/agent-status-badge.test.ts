@@ -69,7 +69,17 @@ describe("the pill", () => {
     const [full, compact] = [drawn(createElement(StatusPill, { state: "working" })), drawn(createElement(StatusPill, { state: "working", compact: true }))];
     expect(full).toContain("h-[26px]");
     expect(compact).toContain("h-5");
-    for (const html of [full, compact]) expect(html).toContain("bg-primary/12 text-primary");
+    for (const html of [full, compact]) expect(html).toContain("bg-secondary/12 text-secondary");
+  });
+
+  test("each state has a colour of its own, and Working's is lavender: the peach it had reads as the error's red by night", () => {
+    const colours = (html: string) => [...new Set([...html.matchAll(/\b(?:bg|text|ring)-(primary|secondary|accent|info|success|warning|error|neutral|base-content)\b/g)].map((match) => match[1]))];
+    const pills = AGENT_STATES.map((state) => colours(drawn(createElement(StatusPill, { state }))));
+    expect(pills).toEqual([["secondary"], ["warning"], ["success"], ["base-content"], ["error"]]);
+    // The dot alone, as Home's chips draw it, is in the pill's colour: at work, lavender with its ring.
+    const dot = drawn(createElement(StatusDot, { agent: { state: "running", activity: activity({ activity: "working", jobs: 1 }) } }));
+    expect(dot).toContain('class="size-2 rounded-full bg-secondary ring-[3px] ring-secondary/20"');
+    expect(AGENT_STATES.map((state) => colours(drawn(createElement(StatusPill, { state }))).includes("primary"))).toEqual([false, false, false, false, false]);
   });
 
   test("its dot alone, where a chip has no room for the word, still says the word", () => {
