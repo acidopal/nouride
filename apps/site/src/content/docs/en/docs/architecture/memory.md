@@ -182,9 +182,11 @@ A profile is facts under headings. Each line says where it came from and who may
 - **Dates are part of the words.** `(until …)`: once the day has passed the fact is not shown or
   found. `(on YYYY-MM-DD)` is one day; `(on --MM-DD)` comes back every year. Both come up in the prompt
   the week before.
-- **Follow-ups** are what someone said would be done later or asked to be reminded of. They are listed
-  on their own in the prompt, and removed when a later conversation (or the agent, with
-  `memory_write`) says they are done.
+- **Follow-ups** are what a person said they will do later or asked to be reminded of. A step an agent
+  suggested, the agent's own promise, and what a mission, a draft, an approval or an automation already
+  holds are not follow-ups. They are listed on their own in the prompt, and removed when a later
+  conversation (or the agent, with `memory_write`) says they are done or their day has passed. A
+  proposed follow-up nobody decided is dropped after two weeks, or once its day has passed.
 
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
 `auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
