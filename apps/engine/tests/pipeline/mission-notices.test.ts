@@ -126,6 +126,20 @@ describe("the block in front of a question", () => {
     expect(block).toContain("3 things under your name");
   });
 
+  test("what a notice asked of the person is not said once a later one says how that mission stands", () => {
+    const id = MISSION.id.slice(0, 10);
+    const asks = `☑ The skill count (${id}) is done.\n\nFound 21 files.\n\nAccept: /mission accept ${id}, or /mission continue ${id} with what is missing.`;
+    const accepted = `✓ The skill count (${id}) done (accepted).\n\nFound 21 files.`;
+    const files = `1 file on the mission's page: http://box/dashboard/missions/${MISSION.id}`;
+    const settled = formatMissionNotices([event(asks, 30), event(accepted, 31), event(files, 32)], clock);
+    expect(settled).toContain(`- 19:30 ☑ The skill count (${id}) is done. Found 21 files.\n- 19:31 ✓ The skill count (${id}) done (accepted). Found 21 files.`);
+    expect(settled).not.toContain("/mission accept");
+    // Still open: nothing after it says otherwise, not a line about its files, a progress line or another mission.
+    const other = { ...event("✓ Another (msn_bbbb00) done (accepted).", 34, { mission: "msn_bbbb00000000000000000000" }) };
+    const open = formatMissionNotices([event(asks, 30), event(files, 32), event(`… The skill count (${id}): 3 of 4`, 33, { mission: MISSION.id, progress: true }), other], clock);
+    expect(open).toContain(`Accept: /mission accept ${id}`);
+  });
+
   test("a long notice is cut, and over its budget the block keeps the newest", () => {
     expect(formatMissionNotices([event(`done ${"x".repeat(900)}`, 1)], clock)).toContain(`- 19:01 done ${"x".repeat(695)}…`);
     const many = Array.from({ length: 12 }, (_, i) => event(`notice ${i} ${"y".repeat(500)}`, i));

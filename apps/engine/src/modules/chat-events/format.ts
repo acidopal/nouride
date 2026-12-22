@@ -76,18 +76,24 @@ const NOTICE_MAX_CHARS = 700;
  * draft changed) reaches the agent the same way, with nothing to keep in step. Of a mission's progress lines only the
  * newest is said: the chat shows one, rewritten.
  *
+ * What a notice asked of the person ("Accept: /mission accept …") is said only while no later one says how that
+ * mission stands. Told in one block that it was done and to be accepted, and then that it was accepted, an agent went
+ * on telling the person it waited for them.
+ *
  * `clock` writes a notice's time as the daemon's own zone has it. Newest first within the budget, as `formatRoomEvents`.
  */
 export function formatMissionNotices(events: ChatEvent[], clock: (at: number) => string, budget = MISSIONS_MAX_CHARS): string {
   const newestProgress = new Map<unknown, string>();
   for (const event of events) if (event.details?.progress === true) newestProgress.set(event.details.mission, event.id);
   const kept = events.filter((event) => event.details?.progress !== true || newestProgress.get(event.details.mission) === event.id);
+  const stands = new Map<unknown, string>();
+  for (const event of kept) if (saysHowItStands(event)) stands.set(event.details!.mission, event.id);
 
   const lines: string[] = [];
   let spent = 0;
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const event = kept[index]!;
-    const said = oneLine(event.text);
+    const said = oneLine(saysHowItStands(event) && stands.get(event.details!.mission) !== event.id ? withoutAsk(event.text) : event.text);
     const line = `- ${clock(event.at)} ${said.length > NOTICE_MAX_CHARS ? `${said.slice(0, NOTICE_MAX_CHARS)}…` : said}`;
     if (lines.length > 0 && spent + line.length + 1 > budget) break;
     spent += line.length + 1;
@@ -97,4 +103,18 @@ export function formatMissionNotices(events: ChatEvent[], clock: (at: number) =>
   const one = lines.length === 1;
   const head = `[Since your last message here, your own missions told this chat ${one ? "1 thing" : `${lines.length} things`} under your name. The person has read ${one ? "it" : "them"} and you had not: background for what they say next, not something to answer. A mission's newest line is how it stands now]`;
   return [head, ...lines.reverse()].join("\n");
+}
+
+/** Whether a notice says how its mission stands: it names it, as every one but a line about its files does. Not a progress line, which leaves a question open. */
+function saysHowItStands(event: ChatEvent): boolean {
+  const mission = event.details?.mission;
+  return typeof mission === "string" && event.details?.progress !== true && event.text.includes(`(${mission.slice(0, 10)})`);
+}
+
+/** A notice without the lines that tell the person what to type about it. */
+function withoutAsk(text: string): string {
+  return text
+    .split("\n")
+    .filter((line) => !line.includes("/mission "))
+    .join("\n");
 }
