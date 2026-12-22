@@ -20,6 +20,8 @@ data/
 # Build output: the dashboard bundle and the compiled single binary (~58MB)
 dist/
 apps/dashboard/dist/
+# The root helper's local build, from `cargo build` and `cargo test` in its crate.
+packages/isolation/root/nouride-run/target/
 apps/dashboard/src/routeTree.gen.ts
 # The TanStack Router plugin's scratch directory, written by every dashboard build.
 apps/dashboard/.tanstack/

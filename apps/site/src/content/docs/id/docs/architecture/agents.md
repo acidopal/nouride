@@ -177,6 +177,7 @@ skill_roots = ["/home/kamu/projects/thing"]
 [security]
 sender_allowlist = []
 ssh_agent = true      # perintah dan server MCP stdio-nya mendapat SSH_AUTH_SOCK daemon (mati kalau gak ditulis)
+machine_groups = ["docker"]  # grup mesin ini yang dimasuki user-nya; diubah dengan `nouride agent machine-group add|rm`
 
 [security.exec_secrets]  # NAMA secret yang nilainya sampai ke perintah yang diikatnya, sebagai variabel
 pypi_token = ["twine upload"]

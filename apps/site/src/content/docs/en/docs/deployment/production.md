@@ -167,6 +167,11 @@ Then give `.nouride/bin`, `lib` and `opt`, and what is in them, to the group `nr
 setgid, as that step does, and enable `nouride-run.socket` before the daemon starts: boot asks it once whether
 agents' commands run as their own users.
 Without the helper, every agent's commands run as `nouride`, and boot and `nouride doctor` say so.
+
+An agent that needs one of the machine's groups, `docker` for one, is given it with
+`nouride agent machine-group add <id> docker`, or by asking an agent in a chat, where an admin answers first. A group
+you give its user yourself, with `usermod -aG docker nr-<agent>`, stays as well: the helper takes back only the groups
+it gave, at every start, reload and update.
 [Each agent its own user →](/en/docs/architecture/overview/#each-agent-its-own-user)
 
 ## 5. Check it

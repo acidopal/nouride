@@ -916,7 +916,10 @@ Tools run via `Bun.spawn()` with:
   (`packages/isolation`). It reaches `workspace/shared/`, its own `workspace/private/<agent>/` (its HOME), its declared
   roots, its pack and its own job logs, attachments and long tool output to read — and nothing of another agent's or of
   `data/`. The credentials directory is read by the agents in `nr-creds`: every agent unless its pack says
-  `[security] credentials = false`. `[security.exec] landlock` adds Landlock where the kernel has it. The daemon's own
+  `[security] credentials = false`. The machine's groups its pack lists (`[security] machine_groups`, changed with
+  `nouride agent machine-group add|rm`, which asks an admin at every level) are given to its user too; the helper adds
+  and takes away one group at a time, takes back only a group it gave, and leaves every group an administrator gave by
+  hand. `[security.exec] landlock` adds Landlock where the kernel has it. The daemon's own
   CLI, run for an agent by the `nouride` tool, stays the daemon's. A stdio MCP server an agent uses runs as its user
   too (0.8.1; before it, the daemon's, and a shell or file server read what the daemon reads), with its HOME and
   installs, in its own folder unless the server's block names a `cwd` — a folder its user may enter. What a command
@@ -1016,7 +1019,7 @@ When a tool requires approval:
 5. On deny → inform LLM the tool was denied, let it adapt
 6. On timeout → deny by default, notify user
 
-**How much asks is a level, not a switch:** `careful` asks whatever `[security.exec]` says; `balanced` (the default) asks only for the classes that change or remove something (§17.4); `trusted` asks nothing but four classes every level asks: `unwatched` (work nobody watches sending somewhere its job did not name, 0.8.0), `shared-tools` (`nouride tools run`, a program installed for every agent, 0.8.1), `persona` (an agent's own persona, 0.8.8) and `people` (who People says a person is, 0.8.9).
+**How much asks is a level, not a switch:** `careful` asks whatever `[security.exec]` says; `balanced` (the default) asks only for the classes that change or remove something (§17.4); `trusted` asks nothing but six classes every level asks: `unwatched` (work nobody watches sending somewhere its job did not name, 0.8.0), `shared-tools` (`nouride tools run`, a program installed for every agent, 0.8.1), `persona` (an agent's own persona, 0.8.8), `folder` (a folder of this machine's given to an agent), `machine-group` (one of its groups given to an agent) and `people` (who People says a person is, 0.8.9).
 Until 0.7.23 the three were called `normal`, `risky` and `none`; 0.8.0 refuses the old names everywhere, `config.toml` and a pack included, like any other unknown level.
 An agent's `[agent] approvals` wins when it sets one; otherwise the person's own `/approvals` level, else `[security] approvals`.
 `trusted` cannot be set from a chat — only from the dashboard or `config.toml`.
@@ -2481,7 +2484,7 @@ Since 0.8.0 one setting decides what reaches a person, the approval level (`[sec
 `[agent] approvals`, a person's `/approvals`), over **one fixed list** of what always asks (SIMPLIFY RFC §1). A call
 on the list is asked *allow once* only and never becomes a standing grant, through whichever tool makes it.
 `careful` asks every entry, plus each new command or mutating tool once (*allow always* remembers it); `balanced`
-asks only the entries marked ✔ below; `trusted` asks only `unwatched`, `shared-tools`, `persona` and `people`, which every level asks. The
+asks only the entries marked ✔ below; `trusted` asks only `unwatched`, `shared-tools`, `persona`, `folder`, `machine-group` and `people`, which every level asks. The
 four knobs that guessed at it before —
 `[security.exec] mode`, `ask`, `ask_fallback`, `sensitive_paths` — and the editable allowlist are gone: a file that
 still writes one starts with a warning naming it, and `mode = "deny" | "allowlist"`, `ask = "always"` and
@@ -2511,6 +2514,8 @@ are the authority; everything below is a description of them.
 | `shared-tools` | ✔ | A program installed, updated or taken off for every agent, as the daemon's user (0.8.1): `nouride tools run -- <installer …>`, and a coding CLI by its own row, `nouride agents install`, `update` or `uninstall <cli>` (an install and an uninstall from 0.8.50: the install went unasked while an update asked, and an uninstall stops every agent on that CLI). Its install scripts run as the user that owns every pack, the database and the secret store, so it is asked under `trusted` too, *allow once* only, and in a chat only an admin answers it (0.8.9). Through the `nouride` tool it is the orchestrator's alone, and only an installer runs (§7.1) |
 | `system-packages` | ✔ | This machine's packages changed, as root, through `nouride-pkg` (0.8.15): `nouride pkg install\|remove\|upgrade`; `check`, `status` and `refresh` change nothing and are not on the list. *Allow once* only, and in a chat only an admin answers it. `trusted` does not ask: the agent says what it installs. The 0.8.0 list had left it out, and an agent at `balanced` changed packages unasked until 0.8.15 |
 | `persona` | ✔ | An agent's own `SOUL.md`, `IDENTITY.md` or `AGENTS.md` changed, through the `persona` tool (0.8.8), or a folder added to or taken from its skill roots, through `skill_root` (0.8.24). Asked under `trusted` too, and answered in a chat by an admin only, in a one-to-one chat as well |
+| `folder` | ✔ | A folder on this machine outside an agent's own given to it or taken away: the `folder` tool, a file tool refused at one, and `nouride agent folder add\|rm`. Its user is let in by the root helper. Asked under `trusted` too, and answered in a chat by an admin only |
+| `machine-group` | ✔ | One of this machine's groups given to an agent's user or taken away: `nouride agent machine-group add\|rm`, for the agent that runs it or for another. The question is a sentence of the call's own (`tools/builtins/machine-group-asked.ts`): which agent gets or loses which group, that it asks for itself where it does, and for `docker`, `lxd` and `disk` that the agent can then control the whole machine. Asked under `trusted` too, and answered in a chat by an admin only |
 | `people` | ✔ | Who People says a person is, changed (0.8.9, N5): `nouride people set\|remove`, and `nouride access approve <code> --as <key>\|--me\|--new`, which puts the code's sender on a person (taking their id off whoever held it). A sender is an admin when the person holding their id holds an admin's dashboard account (`senderIsAdmin`), so a chat linked to an admin answers as one. Asked under `trusted` too; the class is stored with the approval row (`hardline_class`), and only an admin answers it — in a chat, in a one-to-one chat too, on the dashboard (an operator's account is refused) and never another agent's `nouride approvals` (`approval-answerers.ts`) |
 
 The `nouride` tool runs the CLI as the daemon's user, so what it runs for the agent is classified as itself first:

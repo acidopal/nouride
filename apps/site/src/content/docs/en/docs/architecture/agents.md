@@ -172,6 +172,7 @@ skill_roots = ["/home/you/projects/thing"]
 [security]
 sender_allowlist = []
 ssh_agent = true      # its commands and stdio MCP servers get the daemon's SSH_AUTH_SOCK (off when absent)
+machine_groups = ["docker"]  # groups of this machine its user is in; changed with `nouride agent machine-group add|rm`
 
 [security.exec_secrets]  # secret NAMES whose values reach the commands each is bound to, as variables
 pypi_token = ["twine upload"]

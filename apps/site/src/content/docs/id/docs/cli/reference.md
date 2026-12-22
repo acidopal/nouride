@@ -169,6 +169,9 @@ nouride agent internal <id>       # model-nya menjawab lagi
 nouride agent delete <id>         # permanen, setelah id-nya diketik: yang membuatnya jalan hilang, chat dan memorinya tetap
 nouride agent skill-root add <id> <path>   # dia mengambil skill di .agents/skills project itu sebagai miliknya
 nouride agent skill-root rm  <id> <path>
+nouride agent machine-group add <id> <group>   # salah satu grup mesin ini untuk user-nya, misalnya docker
+nouride agent machine-group rm  <id> <group>   # diambil kembali; grup yang kamu beri sendiri bukan milik Nouride untuk diambil
+nouride agent machine-group list <id>          # grup yang diberikan Nouride kepadanya
 nouride agent folder add <id> <path> [--read-only]   # folder tempat dia bekerja di samping miliknya, diizinkan masuk di tempat dia user sendiri
 nouride agent folder rm  <id> <path>                 # diambil kembali, berikut hak aksesnya, ke mana pun folder itu dipindah
 nouride agent folder rm  <id> <path> --now-at <path> # dipindah dan gak ketemu: di mana sekarang
