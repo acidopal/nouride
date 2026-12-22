@@ -76,7 +76,8 @@ export function SegmentedTabs<T extends string>({
           role="tab"
           aria-selected={tab === value}
           title={title}
-          className={fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : segmentClass(tab === value)}
+          // A picture sits near the tab's own edge, as an avatar does in a chip: the bar keeps its width for the words.
+          className={fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : cn(segmentClass(tab === value), picture ? "pl-1.5" : undefined)}
           onClick={() => onChange(tab)}
         >
           {Icon ? <Icon size={15} /> : null}

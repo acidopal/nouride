@@ -268,6 +268,8 @@ describe("the Office", () => {
         ["Asleep1", "asleep", "In the office: in bed, with a z over it"],
         ["Unavailable1", "unavailable", "In the office: in bed, with a red exclamation mark over it"],
       ]);
+      // A tab with a picture starts at the picture, near its edge: six tabs and the search share one line of a laptop's page.
+      expect(tabs().map((tab) => tab.className.split(" ").includes("pl-1.5"))).toEqual([false, true, true, true, true, true]);
       // Drawing for the eye: hidden from a reader, a pixel of the drawing to one of the page, each a square.
       const pictures = tabs().slice(1).map((tab) => picture(tab)!);
       expect(pictures.map((one) => [one.getAttribute("aria-hidden"), one.width, one.height, one.style.width, one.style.height, one.style.imageRendering])).toEqual(pictures.map(() => ["true", 32, 32, "32px", "32px", "pixelated"]));
