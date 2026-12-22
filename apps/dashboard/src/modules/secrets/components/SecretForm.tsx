@@ -99,7 +99,7 @@ export function SecretForm({
         </Field>
 
         {replacing ? null : (
-          <Field label="Details (optional)" hint="What it is: its site, the account it signs in as, what it is used for. Shown to your agents too, so never a password.">
+          <Field group label="Details (optional)" hint="What it is: its site, the account it signs in as, what it is used for. Shown to your agents too, so never a password.">
             <FieldsEditor rows={rows} onChange={setRows} disabled={pending} />
           </Field>
         )}

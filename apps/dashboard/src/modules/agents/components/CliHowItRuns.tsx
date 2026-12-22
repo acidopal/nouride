@@ -142,7 +142,7 @@ export function CliHowItRuns({
             />
           ))}
         </div>
-        <Field label="What it may do without asking" hint={`Each is ${cliName}'s own mode. What it asks comes to you as an approval, in chat or here.`} className="border-t border-base-content/[0.08] pt-5">
+        <Field group label="What it may do without asking" hint={`Each is ${cliName}'s own mode. What it asks comes to you as an approval, in chat or here.`} className="border-t border-base-content/[0.08] pt-5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {PRESETS.map((preset) => (
               <label key={preset.id} className={`cursor-pointer rounded-xl border p-3 transition-colors ${permissions === preset.id ? "border-primary bg-primary/5" : "border-base-content/10"}`}>

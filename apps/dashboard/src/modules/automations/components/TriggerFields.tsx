@@ -51,9 +51,9 @@ export function TriggerFields({
       />
 
       {trigger.mode === "interval" && (
-        <Field label="Run every" hint="Counted from the end of the last run, so a slow one never piles up behind itself.">
+        <Field group label="Run every" hint="Counted from the end of the last run, so a slow one never piles up behind itself.">
           <div className="flex gap-2">
-            <input className="input w-24 font-mono text-sm" type="number" min={1} value={trigger.everyCount} onChange={(e) => onChange({ everyCount: e.target.value })} />
+            <input className="input w-24 font-mono text-sm" type="number" min={1} aria-label="How many" value={trigger.everyCount} onChange={(e) => onChange({ everyCount: e.target.value })} />
             <select className="select w-auto text-sm" aria-label="Unit" value={trigger.everyUnit} onChange={(e) => onChange({ everyUnit: e.target.value as TriggerDraft["everyUnit"] })}>
               <option value="m">minutes</option>
               <option value="h">hours</option>
@@ -71,7 +71,7 @@ export function TriggerFields({
             </Field>
             <Zone trigger={trigger} onChange={onChange} />
           </div>
-          <Field label="Days" hint="None picked means every day.">
+          <Field group label="Days" hint="None picked means every day.">
             <div className="flex flex-wrap gap-1.5">
               {WEEKDAYS.map((day) => {
                 const on = trigger.days.includes(day);

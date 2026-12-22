@@ -95,7 +95,7 @@ export function AccountPicker({ cli, value, onChange }: { cli: string; value: st
             : "not signed in yet"
         : "signs in per agent";
   return (
-    <Field label="Account" hint="Agents on one account share its sign-in and its limits.">
+    <Field group label="Account" hint="Agents on one account share its sign-in and its limits.">
       <div className="flex flex-wrap items-center gap-3">
         <SearchSelect small align="start" label="Account" options={known.map((account) => ({ value: account.name, label: `${account.name} (${state(account)})` }))} value={value} placeholder={value} onChange={onChange} />
         <Link to="/models" search={{ tab: "clis", cli }} className="link link-primary text-xs">Add or sign in an account</Link>

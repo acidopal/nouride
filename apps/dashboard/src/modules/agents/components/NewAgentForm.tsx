@@ -192,10 +192,7 @@ export function NewAgentForm({
         ) : (
           <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field
-              label="Provider"
-              hint={profile ? `At ${profile.baseUrl}` : "Set up on the Models page."}
-            >
+            <Field group label="Provider" hint={profile ? `At ${profile.baseUrl}` : "Set up on the Models page."}>
               <ProviderSelect profiles={profiles} value={provider} onChange={setProvider} disabled={profiles.length === 0} />
               <NougateHidden providers={providers.data?.providers ?? []} />
             </Field>
