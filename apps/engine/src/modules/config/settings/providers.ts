@@ -95,13 +95,13 @@ export function testedEndpoint(deps: Pick<SettingsDeps, "config" | "secrets">, i
 // ── Provider profiles ──────────────────────────────────────────────────────
 
 export function providerProfiles(deps: SettingsDeps): ProviderView[] {
-  const names = new Set(deps.secrets.inventory().map((entry) => entry.name));
   return Object.entries(deps.config.providers).map(([name, profile]) => ({
     name,
     kind: profile.kind,
     baseUrl: profile.baseUrl,
     apiKeySecret: profile.apiKeySecret,
-    hasCredential: names.has(profile.apiKeySecret),
+    // As a call reads it: stored, or given in the environment. Asked of the stored ones alone, a key in `.env` was "No Key Set" on a provider that answered.
+    hasCredential: deps.secrets.has(profile.apiKeySecret),
     builtIn: false,
     headers: Object.fromEntries(Object.entries(profile.headers ?? {}).map(([header, value]) => [header, value === SESSION_PLACEHOLDER ? value : null])),
   }));

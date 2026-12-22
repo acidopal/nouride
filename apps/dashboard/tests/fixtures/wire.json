@@ -1820,7 +1820,7 @@
         "kind": "openai",
         "baseUrl": "https://fake.test/v1",
         "apiKeySecret": "testkey",
-        "hasCredential": false,
+        "hasCredential": true,
         "builtIn": false,
         "headers": {}
       },
@@ -1829,7 +1829,7 @@
         "kind": "openai",
         "baseUrl": "http://127.0.0.1:11434/v1",
         "apiKeySecret": "testkey",
-        "hasCredential": false,
+        "hasCredential": true,
         "builtIn": false,
         "headers": {}
       }

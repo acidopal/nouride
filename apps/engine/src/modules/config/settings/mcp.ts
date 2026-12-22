@@ -85,8 +85,8 @@ export async function saveLibraryServer(deps: SettingsDeps, input: {
   const server = { ...input.server, name: input.server.name.trim() };
   const problem = shapeProblem(server);
   if (problem) return { ok: false, ...problem };
-  // A header's secret is named, never sent: one the store does not hold would stop every connect with its name.
-  const missing = Object.values(server.headerSecrets ?? {}).filter((name) => !deps.secrets.inventory().some((entry) => entry.name === name));
+  // A header's secret is named, never sent: one that is nowhere, stored or in the environment, would stop every connect with its name.
+  const missing = Object.values(server.headerSecrets ?? {}).filter((name) => !deps.secrets.has(name));
   if (missing.length > 0) return { ok: false, field: "token", error: `no secret ${missing.map((name) => `"${name}"`).join(", ")}: store it first (nouride secrets set <name>)` };
   const unknown = (input.enable ?? []).filter((id) => !input.packs.agents().some((agent) => agent.id === id));
   if (unknown.length > 0) return { ok: false, field: "agents", error: `no agent ${unknown.map((id) => `"${id}"`).join(", ")}` };

@@ -37,7 +37,7 @@ export async function changeServerHeader(deps: Pick<SettingsDeps, "secrets" | "a
   const header = change.header.trim();
   if (!HEADER_NAME.test(header)) return { ok: false, field: "name", error: `"${change.header}" is not a header's name` };
   if (change.value !== undefined && change.secret !== undefined) return { ok: false, field: "token", error: "a header is a value or a secret's name, not both" };
-  if (change.secret !== undefined && !deps.secrets.inventory().some((entry) => entry.name === change.secret)) {
+  if (change.secret !== undefined && !deps.secrets.has(change.secret)) {
     return { ok: false, field: "token", error: `no secret "${change.secret}": store it first (nouride secrets set ${change.secret})` };
   }
   const server = await libraryServer(change.packs.agentsDir, change.server);

@@ -27,7 +27,6 @@ export type GatewayField = "platform" | "name" | "token" | "groupContextMessages
 
 export function gateways(deps: SettingsDeps): GatewayView[] {
   const live = deps.gatewayStatus();
-  const names = new Set(deps.secrets.inventory().map((entry) => entry.name));
 
   return deps.config.gateways.map((gateway) => ({
     ...gateway,
@@ -35,8 +34,9 @@ export function gateways(deps: SettingsDeps): GatewayView[] {
     // Why it is not up yet, where it said: "connecting" for half an hour reads as hung without it.
     ...(live.get(gateway.id)?.waiting ? { waiting: live.get(gateway.id)!.waiting! } : {}),
     // Whichever secret this platform actually needs — asking about `tokenSecret` on a gateway that
-    // has none reports every WhatsApp instance as missing its credential.
-    hasCredential: names.has(gateway.encryptionKeySecret ?? gateway.tokenSecret),
+    // has none reports every WhatsApp instance as missing its credential. Stored or given in the environment, as the
+    // connection itself reads it.
+    hasCredential: deps.secrets.has(gateway.encryptionKeySecret ?? gateway.tokenSecret),
   }));
 }
 
