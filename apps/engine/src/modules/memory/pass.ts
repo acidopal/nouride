@@ -197,7 +197,7 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   deps.tags.record(summarized.tags);
   // A tag's stub is written on its second use: a tag one conversation has links nothing yet.
   await ensureStubs(deps.vault, summarized, (tag) => deps.tags.count(tag) >= 2);
-  return { status: "filed", ...done.facts, dropped: done.facts.dropped + parsed.dropped.length, tags: tagOutcome(tags, parsed) };
+  return { status: "filed", ...done.facts, dropped: done.facts.dropped + parsed.dropped.length, tags: tagOutcome(tags, parsed, deps.tags) };
 }
 
 /**
@@ -230,8 +230,11 @@ function candidates(answer: PassAnswer, book: TagBook): string[] {
   return [...inUse, ...(answer.newTag ? [answer.newTag.tag] : []), ...rest];
 }
 
-function tagOutcome(filed: FiledTags, answer: PassAnswer): TagOutcome {
-  const closest = answer.newTag?.closest;
+function tagOutcome(filed: FiledTags, answer: PassAnswer, book: TagBook): TagOutcome {
+  // A known tag only: the model named the new tag itself as its nearest ("agents", nearest "agents"), and the morning's
+  // Merge into it was a merge of a tag into itself, refused.
+  const named = answer.newTag?.closest;
+  const closest = named && !filed.created.includes(named) && book.count(named) > 0 ? named : undefined;
   return {
     reused: filed.reused,
     folded: filed.folded.length,

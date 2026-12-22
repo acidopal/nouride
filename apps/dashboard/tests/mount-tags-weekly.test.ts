@@ -7,7 +7,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { answer, buttons, dropdown, press, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, buttons, dropdown, press, recordPosts, renderPage, RESPONSES, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -157,5 +157,17 @@ test("Recent changes: the weekly tidy's line is the tags', by the weekly tidy, a
     expect(said(row.querySelector("p"))).toStartWith("MergedTags");
     expect(said(row.querySelector("p"))).toEndWith("· weekly tidy");
     expect(said(row)).toContain("Tags folded: reminders into reminder. 1 conversation changed.");
+  });
+});
+
+test("a new tag is offered for a merge only into another tag: one whose nearest is itself is not shown", async () => {
+  // Live: the night's report named `agents` with `agents` as its nearest, and Merge into agents was refused.
+  const status = RESPONSES["/memory/status"] as { pass: Record<string, unknown> & { lastRun: Record<string, unknown> } };
+  const newTags = [{ tag: "agents", episode: "e1", closest: "agents" }, { tag: "cctv", episode: "e2", closest: "homelab" }];
+  answer({ "/memory/status": ok({ ...status, pass: { ...status.pass, lastRun: { ...status.pass.lastRun, newTags } } }) });
+  await renderPage("/memories", async (host) => {
+    await eventually(() => host.textContent?.includes("New tags last night") === true, 2_000, "the night's new tags");
+    expect(buttons(host).filter((label) => label.startsWith("Merge into"))).toEqual(["Merge into homelab"]);
+    expect(host.textContent).not.toContain("nearest: #agents");
   });
 });

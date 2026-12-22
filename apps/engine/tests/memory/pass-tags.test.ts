@@ -60,6 +60,24 @@ describe("what the pass shows and files", () => {
     expect(report.newTags).toEqual([{ tag: "cctv", episode: episode!.id, closest: "homelab" }]);
   });
 
+  test("a nearest that is the new tag itself, or no tag at all, is not reported: there is nothing to merge into", async () => {
+    // Live: the pass coined `agents` with `agents` as its nearest, and Merge into agents was refused.
+    // One new tag a night in a settled audience: each case on a night of its own.
+    await settle();
+    h.dm(GADING_DM, "nouva", "Bikin agent baru buat finance", "Siap.", at(9));
+    h.clock.now = at(23, 30);
+    const itself = { summary: "Gading asked for a new finance agent.", tags: ["homelab", "agents"], new_tag: { name: "agents", closest_known: "agents" } };
+    const first = await h.memory.pass(scripted([{ when: "finance", answer: itself }]).ask);
+    expect(first.newTags.map((entry) => entry.tag)).toEqual(["agents"]);
+    expect(first.newTags[0]).not.toHaveProperty("closest");
+    h.dm(GADING_DM, "nouva", "Pasang CCTV di garasi", "Siap.", at(33));
+    h.clock.now = at(47, 30);
+    const unknown = { summary: "Gading set up a CCTV camera in the garage.", tags: ["homelab", "cctv"], new_tag: { name: "cctv", closest_known: "surveillance" } };
+    const second = await h.memory.pass(scripted([{ when: "CCTV", answer: unknown }]).ask);
+    expect(second.newTags.map((entry) => entry.tag)).toEqual(["cctv"]);
+    expect(second.newTags[0]).not.toHaveProperty("closest");
+  });
+
   test("an answer not in English is asked for once more, and kept when it comes back English", async () => {
     h.dm(GADING_DM, "nouva", "Aku mau liburan ke Bali", "Oke.", at(9));
     const model = scripted([
