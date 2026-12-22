@@ -16,7 +16,7 @@
 import type { AskAnswer, ChatSent, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
-import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
+import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
@@ -311,11 +311,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     }
 
     const chatId = existing?.chatId ?? body.chatId?.trim() ?? `web-${Date.now()}`;
-    const sessionId = sessionIdFor({
-      agentId: agent.config.id,
-      chatId,
-      gatewayId: deps.local.id,
-    });
+    const key = { agentId: agent.config.id, chatId, gatewayId: deps.local.id };
+    const sessionId = sessionIdFor(key);
 
     /**
      * A conversation that happened somewhere else is readable here, not writable.
@@ -368,6 +365,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // A model and an effort picked on the page before the conversation had a message come with its first one.
     const refused = keepFirstChoice(deps, agent, chatId, body);
     if (refused) return c.json(refused, 400);
+    // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
+    if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
 
     const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),

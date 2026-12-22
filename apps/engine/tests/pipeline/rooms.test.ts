@@ -335,7 +335,8 @@ async function mountSend(input: {
     },
     rooms,
     chatEvents,
-    sessions: { find: () => null },
+    // No conversation is there yet: each send begins one, which the route writes down as its sender's.
+    sessions: { find: () => null, keepOpened: () => undefined },
     // Present because the send route refuses without it — a client whose message produced no record
     // would poll for a turn that never appears.
     turns: {},

@@ -163,7 +163,8 @@ describe("a model and a level picked before a conversation's first message", () 
     // Held open: the first turn is still running when the page asks.
     const sent = await h.call<{ sessionId: string }>("rina", "POST", "/chat/send", { agent: "nouva", text: "halo", model: "other-model" });
     const session = `session=${encodeURIComponent(sent.body.sessionId)}`;
-    expect(h.bench.sessions.find(sent.body.sessionId)?.openedBy).toBeUndefined();
+    // Not started, and the sender's already: the message that came with the pick names them (`SessionStore.keepOpened`).
+    expect(h.bench.sessions.find(sent.body.sessionId)).toMatchObject({ startedAt: 0, openedBy: "web:u2" });
     expect((await h.choices("rina", session)).status).toBe(200);
     // And nobody else's, as before: another operator finds nothing there.
     expect((await h.choices("sari", session)).status).toBe(404);
@@ -319,14 +320,13 @@ describe("whose a conversation is when a choice was its first word (`conversatio
   const KEY = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "web-9" };
   const ID = sessionIdFor(KEY);
 
-  test("`/model` typed as a conversation's first message leaves it its sender's: the row it wrote names nobody yet", async () => {
+  test("`/model` typed as a conversation's first message leaves it its sender's: its row has not started, and names them", async () => {
     // The command is answered without an agent's turn, so nothing saves the row with who spoke: an operator who began
     // a conversation with `/model` could not open it again until an agent had answered in it.
     const h = await daemon();
     const sent = await h.send("rina", { text: "/model other-model" });
     const session = `session=${encodeURIComponent(sent.body.sessionId!)}`;
-    expect(h.bench.sessions.find(sent.body.sessionId!)).toMatchObject({ startedAt: 0 });
-    expect(h.bench.sessions.find(sent.body.sessionId!)?.openedBy).toBeUndefined();
+    expect(h.bench.sessions.find(sent.body.sessionId!)).toMatchObject({ startedAt: 0, openedBy: "web:u2" });
     expect((await h.choices("rina", session)).body.model).toEqual({ own: "test-model", chosen: "other-model" });
     expect((await h.choices("sari", session)).status).toBe(404);
     // And the next message goes into it, on the model chosen.
