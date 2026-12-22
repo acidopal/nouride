@@ -165,7 +165,7 @@ describe("no prompt text names a language to reply or report in", () => {
   test("a mission's page", () => {
     const text = page();
     expect(judge(text)).toEqual({ named: [], englishToAPerson: [] });
-    expect(text).toContain("Only what reaches the person is in their language");
+    expect(text).toContain("Only an `ask` question and a document made for the person are in their language.");
   });
 
   test("the guard sees what it is there for", () => {

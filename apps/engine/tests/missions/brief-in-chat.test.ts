@@ -160,10 +160,10 @@ describe("what an agent is told about a brief", () => {
   test("both tools take one, and say the person is sent it", () => {
     const tools = createMissionTools({} as never);
     expect(fields(tools.chat).brief!.description).toBe(
-      "start, edit: the mission's brief (what the work is, why, what to read, what done means), in English: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice. Change it with `edit`, which sends it again, not with your file tools.",
+      "start, edit: the mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice. Change it with `edit`, which sends it again, not with your file tools.",
     );
     expect(fields(tools.inside).brief!.description).toBe(
-      "start: that mission's brief (what the work is, why, what to read, what done means), in English: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice.",
+      "start: that mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice.",
     );
   });
 

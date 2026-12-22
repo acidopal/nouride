@@ -133,8 +133,10 @@ halamannya. Kalau tidak ada yang dikirim, satu baris bilang berapa file ada di h
 bisa berisi kredensial disebut di halaman, tapi tidak pernah dikirim atau dibuka. Semuanya ikut hilang bersama folder
 misi, seminggu setelah misi berakhir, dan halamannya lalu bilang sejak kapan.
 
-Hasil dan laporannya memakai bahasamu, ditulis formal seperti dokumen. Hasil yang menunggu persetujuanmu datang
-bersama `report.md`-nya, supaya kamu membacanya dulu sebelum memutuskan, dan tidak dikirim lagi saat kamu menerimanya.
+Brief, hasil, dan laporannya ditulis dalam bahasa Inggris, apa pun bahasamu, formal seperti dokumen: hasil atau
+laporan dalam bahasa lain ditolak sebelum sampai ke kamu. Pertanyaan yang diajukan agent selama bekerja memakai
+bahasamu. Hasil yang menunggu persetujuanmu datang bersama `report.md`-nya, supaya kamu membacanya dulu sebelum
+memutuskan, dan tidak dikirim lagi saat kamu menerimanya.
 Tidak ada yang kamu tulis dipotong di jalan: goal-nya, yang kamu sampaikan saat ia bekerja, dan yang ia laporkan.
 
 Laporan bukan cuma teks (0.8.40). Kalau pekerjaannya punya bentuk, agent menggambarnya, menyerahkan gambarnya di

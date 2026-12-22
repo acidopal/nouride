@@ -128,7 +128,7 @@ function instruction({ job, stop }: JobCompletion, who: string, inMission: boole
   if (job.status === "succeeded" && inMission) {
     return (
       `This turn is the mission's: nobody reads its reply. Use ${who}'s answer in the work. What the person needs from it` +
-      " goes in the mission's report when it ends, in their language, with what you asked and what came back."
+      " goes in the mission's report when it ends, in English, with what you asked and what came back."
     );
   }
   if (stop?.by === "deadline") {

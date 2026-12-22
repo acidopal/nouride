@@ -265,8 +265,9 @@ const PER_TOOL = 5_250;
 // wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
 // 52,210 with `agent_search` (measured at 52,204): an agent's prompt names the agents of its chat and no longer every
 // agent of the daemon, and this is the tool that finds the ones it was not told of.
-// 52,370 with `schedule`'s line that an agent's own promise is kept by an automation (measured at 52,367).
-const TOTAL = 52_370;
+// 52,370 with `schedule`'s line that an agent's own promise is kept by an automation (measured at 52,367). 52,380 with
+// a mission's brief written formally, as its report is (measured at 52,377).
+const TOTAL = 52_380;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -303,18 +304,18 @@ const TOTAL = 52_370;
  * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
  * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
  * reason is at `TOTAL`. 34,450 with `agent_search` behind `use_tool` (measured at 34,445 against 52,204): its line in
- * that entry, where the tool itself is 553.
+ * that entry, where the tool itself is 553. 34,460 with a mission's brief written formally (measured at 34,455).
  */
-const SENT = 34_450;
+const SENT = 34_460;
 /**
  * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
  * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
  * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
  * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
  * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says. 34,490 with `agent_search`'s
- * line behind `use_tool` (measured at 34,482).
+ * line behind `use_tool` (measured at 34,482). 34,500 with a mission's brief written formally (measured at 34,492).
  */
-const SENT_WITH_MCP = 34_490;
+const SENT_WITH_MCP = 34_500;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

@@ -74,17 +74,18 @@ describe("the mission's page", () => {
     expect(named).not.toContain("workbench");
   });
 
-  test("asks for English in everything written in a turn, thinking included, and the person's language only for what reaches them", async () => {
+  test("asks for English in everything written in a turn, thinking, summary and report included, and the person's language only for a question and a document for them", async () => {
     const h = await missionsHarness();
     const mission = await h.start("fix the parser");
     const page = missionPage({ mission, why: "the mission starts.", plan: undefined, parked: [], now: h.now() });
     expect(page).toContain("Everything you write in a mission turn is in English, whatever language the person speaks:");
     // The two that went out in the person's language on msn_53b16d, though nobody reads along.
-    expect(page).toContain("your thinking, the text between your steps, plan steps, notes, and the files and commits of the work.");
-    // A letter or a report the work makes for the person is theirs, as the harness's rule says (`WORKING_LANGUAGE`).
-    expect(page).toContain("Only what reaches the person is in their language: the `done` summary and report, the `fail` report, an `ask` question, and a document made for them.");
-    // And the two the person keeps are written as a document is, whatever register they chat in (0.8.11).
-    expect(page).toContain("The summary and the report are written formally, as a document is, in the standard form of that language, whatever register the person chats in.");
+    expect(page).toContain("your thinking, the text between your steps, plan steps, notes, the files and commits of the work,");
+    // The summary and the report are the mission's page, in English as its brief is; a question and a document made
+    // for the person stay theirs.
+    expect(page).toContain("the files and commits of the work, and the `done` summary and report and the `fail` reason and report.");
+    expect(page).toContain("The summary and the report are written formally, as a document is, as the brief is, whatever register the person chats in. Only an `ask` question and a document made for the person are in their language.");
+    expect(page).not.toContain("the standard form of that language");
   });
 
   test("the checklist is a plan written with `notes`: said where there is none yet, in how a mission works, and in why the first turn runs", async () => {

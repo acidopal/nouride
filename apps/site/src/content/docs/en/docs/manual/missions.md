@@ -126,9 +126,11 @@ gives it; past ten, the rest are named with the page's link. When none is sent, 
 page. A file whose name says it may hold credentials is named on the page and never sent or opened. They go with the
 mission's folder, a week after it ends, and the page then says since when.
 
-The result and the report are in your language, written formally, as a document is. A result that waits for your yes
-comes with its `report.md`, so you read it before you decide, and it is not sent again when you accept. Nothing you
-wrote is cut on the way: the goal, what you told it while it worked, what it reports.
+The brief, the result and the report are in English, whatever language you speak, written formally, as a document
+is: the agent refuses to hand back a result or a report in another language. A question it asks you while it works is
+in your language. A result that waits for your yes comes with its `report.md`, so you read it before you decide, and it
+is not sent again when you accept. Nothing you wrote is cut on the way: the goal, what you told it while it worked,
+what it reports.
 
 A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among its
 files, and names it in the report; the mission's page draws it there, in place.
