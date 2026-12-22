@@ -52,7 +52,9 @@ apa yang sedang ia kerjakan.
 ## Pin agent dan atur urutannya
 
 Barisnya terbagi dua. **Pinned** dimulai dari orchestrator, yang selalu paling atas, lalu agent yang kamu pin, sesuai
-urutan yang kamu atur. **Others** berisi sisanya, dari A sampai Z.
+urutan yang kamu atur. **Others** berisi sisanya, dari A sampai Z: dua puluh pertama, dan **Show 15 more** di
+bawahnya kalau masih ada. Dengan lebih dari lima agent, **Find an agent** di atas mencari di semuanya lewat nama,
+id, kegunaan atau modelnya; pencarian atau tab menampilkan semua yang ditemukannya, tanpa tombol yang menghalangi.
 
 - Tekan pin di ujung baris untuk mem-pin agent itu; tekan lagi untuk melepasnya.
 - Seret baris yang di-pin lewat pegangan di awal barisnya, pakai mouse atau jari, untuk memindahkannya. Pakai

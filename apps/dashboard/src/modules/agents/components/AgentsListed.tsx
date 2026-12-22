@@ -37,6 +37,13 @@ function inFilter(agent: AgentSummary, filter: AgentFilter): boolean {
   return filter === "all" || agentState(agent).state === filter;
 }
 
+/**
+ * How many of the others, A to Z, are drawn before "Show more", and how many more each press draws. Only while nothing
+ * narrows the list: a tab or a search draws every agent it leaves, so the one looked for is never behind the button.
+ */
+const OTHERS_FIRST = 20;
+const OTHERS_MORE = 15;
+
 /** The presses that change the pins, as the page counts those not answered yet. */
 const PINS = ["agent-pins"];
 
@@ -88,6 +95,13 @@ export function AgentsListed({
   const rowOf = (agent: AgentSummary) => ({ agent, platforms: platformsOf(agent.id) });
   const shownOf = (list: AgentSummary[]) => list.filter((agent) => listed.includes(agent)).map(rowOf);
   const pinnedIds = sections.pinned.map((agent) => agent.id);
+  const narrowed = listed.length !== agents.length;
+  const [othersDrawn, setOthersDrawn] = useState(OTHERS_FIRST);
+  const others = shownOf(sections.others);
+  // An agent opened by its address is drawn however far down the list it is: its row is what the page opens.
+  const openAt = others.findIndex((row) => row.agent.id === open);
+  const othersShown = narrowed ? others : others.slice(0, Math.max(othersDrawn, openAt + 1));
+  const othersLeft = others.length - othersShown.length;
 
   return (
     <>
@@ -114,12 +128,12 @@ export function AgentsListed({
           <AgentList
             lead={sections.lead && listed.includes(sections.lead) ? rowOf(sections.lead) : undefined}
             pinned={shownOf(sections.pinned)}
-            others={shownOf(sections.others)}
+            others={othersShown}
             pinning={{
               count: pinnedIds.length,
               limit: pins.limit,
               locked: admin ? null : "Only an admin changes which agents are pinned and their order.",
-              narrowed: listed.length !== agents.length,
+              narrowed,
               onPin: (agentId, pinned) => pin.mutate(pinned ? [...pinnedIds, agentId] : pinnedIds.filter((id) => id !== agentId)),
               onMove: (from, to) => pin.mutate(moved(pinnedIds, from, to)),
             }}
@@ -129,6 +143,16 @@ export function AgentsListed({
             onOpen={onOpen}
             sheet={sheet}
           />
+          {othersLeft > 0 ? (
+            <button
+              type="button"
+              data-others-more
+              className="btn btn-ghost btn-sm min-h-11 w-full rounded-xl border border-dashed border-base-content/15 sm:min-h-8"
+              onClick={() => setOthersDrawn(othersShown.length + OTHERS_MORE)}
+            >
+              {othersLeft > OTHERS_MORE ? `Show ${OTHERS_MORE} more (${othersLeft} left)` : `Show the last ${othersLeft}`}
+            </button>
+          ) : null}
         </div>
       )}
     </>

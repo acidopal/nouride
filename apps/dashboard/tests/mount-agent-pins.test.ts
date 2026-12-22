@@ -261,3 +261,44 @@ describe("a drag among the pinned", () => {
     }
   });
 });
+
+describe("a long list of others", () => {
+  /** The orchestrator and forty others, a0 to a39, none pinned. */
+  const many = () => {
+    const team: typeof TEAM = { nouva: TEAM.nouva! };
+    for (let i = 0; i < 40; i++) team[`a${String(i).padStart(2, "0")}`] = { name: `Agent ${String(i).padStart(2, "0")}`, activity: doing() };
+    return box([], team);
+  };
+
+  test("draws twenty, then fifteen more a press, then the last; a search or a tab draws everything it leaves", async () => {
+    answer({ "/status": ok(many()) });
+    await renderPage("/agents", async (host) => {
+      const at = page(host);
+      const more = () => host.querySelector<HTMLButtonElement>("[data-others-more]");
+      await at.ready(21);
+      expect(at.others().length).toBe(20);
+      expect(more()?.textContent).toBe("Show 15 more (20 left)");
+      more()!.click();
+      await at.ready(36);
+      expect(more()?.textContent).toBe("Show the last 5");
+      more()!.click();
+      await at.ready(41);
+      expect(more()).toBeNull();
+    });
+  });
+
+  test("a search finds an agent past the first twenty, with no button in the way", async () => {
+    answer({ "/status": ok(many()) });
+    await renderPage("/agents", async (host) => {
+      const at = page(host);
+      await at.ready(21);
+      await type(host.querySelector<HTMLInputElement>('input[placeholder="Find an agent"]')!, "Agent 39");
+      await eventually(() => at.others().length === 1, 3_000, "the one that matches");
+      expect(at.others()).toEqual(["a39"]);
+      // A search that leaves more than twenty draws them all: what it found is never behind the button.
+      await type(host.querySelector<HTMLInputElement>('input[placeholder="Find an agent"]')!, "Agent");
+      await eventually(() => at.others().length === 40, 3_000, "all forty that match");
+      expect(host.querySelector("[data-others-more]")).toBeNull();
+    });
+  });
+});

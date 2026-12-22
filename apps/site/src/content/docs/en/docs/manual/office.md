@@ -48,7 +48,9 @@ Under that, every agent is a row: its cat, its name, what answers it, where it i
 ## Pin agents and put them in order
 
 The rows are two lists. **Pinned** starts with the orchestrator, which is always first, and holds the agents you
-pinned, in the order you put them in. **Others** holds the rest, A to Z.
+pinned, in the order you put them in. **Others** holds the rest, A to Z: the first twenty, and **Show 15 more** under
+them when there are more. With more than five agents, **Find an agent** at the top searches every one of them by name,
+id, what it is for or its model; a search or a tab shows everything it finds, with no button in the way.
 
 - Press the pin at the end of a row to pin that agent; press it again to unpin it.
 - Drag a pinned row by the grip at its start, with a mouse or a finger, to move it. With a keyboard, the up and down
