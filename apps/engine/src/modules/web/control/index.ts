@@ -22,6 +22,7 @@ import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
 import { registerFolderRoutes } from "./routes/folders.ts";
+import { registerMachineGroupRoutes } from "./routes/machine-groups.ts";
 import { registerDiagnosticRoutes } from "./routes/diagnostics.ts";
 import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
@@ -116,6 +117,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerSkillRootRoutes(control, deps);
   // And `POST /agents/:id/folders`, for the same reason.
   registerFolderRoutes(control, deps);
+  // And `POST /agents/:id/machine-groups`.
+  registerMachineGroupRoutes(control, deps);
   registerDiagnosticRoutes(control, deps);
   registerLogRoutes(control, deps);
   registerSystemRoutes(control, deps);

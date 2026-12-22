@@ -169,6 +169,9 @@ ${BOLD}Talking to a running daemon${RESET}
                                    own user; --read-only: it reads and never writes it
   nouride agent folder rm <id> <path> [--now-at <path> | --gone | --drive-gone]   taken away, its rights with it, wherever it went
   nouride agent folder list <id>            its folders, and whether each reaches
+  nouride agent machine-group add <id> <group>   one of this machine's groups for its user, such as docker: its
+                                   commands may then do what that group may; rm <id> <group> takes it away
+  nouride agent machine-group list <id>     the groups Nouride gave it
   nouride gateway [list]           Gateway connection status
   nouride gateway add --platform <p> --name <n> --agent <id> --stdin
                                    --token <value> inline instead (kept forever in the grant and the

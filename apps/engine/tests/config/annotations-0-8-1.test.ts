@@ -16,9 +16,10 @@ function said(path: string): string {
 }
 
 describe("what the config's own docs say since 0.8.1", () => {
-  test("`trusted` names the classes every level still asks — four since 0.8.9 — and `balanced` asks them too", () => {
+  test("`trusted` names the classes every level still asks, six of them, and `balanced` asks them too", () => {
     const approvals = said("security.approvals");
-    expect(approvals).toContain("and the four classes every level asks; `trusted` asks nothing but those four");
+    expect(approvals).toContain("and the six classes every level asks; `trusted` asks nothing but those six");
+    expect(approvals).toContain("a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`)");
     expect(approvals).toContain("a program installed for every agent (`nouride tools run`)");
     expect(approvals).toContain("a change to an agent's own persona");
     expect(approvals).toContain("a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`)");

@@ -62,7 +62,7 @@ describe("the guarantee the design rests on", () => {
     expect(coverable(["su", "-c", "systemctl stop nouride"])).toBe(false);
   });
 
-  test("the set is the RFC's four, the two older guards, work nobody watches (0.8.0), an install every agent runs (0.8.1), a persona (0.8.8) and People (0.8.9)", () => {
-    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "folder", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
+  test("the set is the RFC's four, the two older guards, work nobody watches (0.8.0), an install every agent runs (0.8.1), a persona (0.8.8), People (0.8.9), and a folder or a group of the machine's", () => {
+    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "folder", "machine-group", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
   });
 });

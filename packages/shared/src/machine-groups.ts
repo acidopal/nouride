@@ -10,6 +10,14 @@
 /** The groups that administer a machine: the helper's `NEVER`, held to it by `machine-groups.test.ts`. */
 export const NEVER_AN_AGENTS_GROUPS: readonly string[] = ["root", "sudo", "wheel", "adm", "shadow"];
 
+/** The groups whose members control the whole machine: a container run as root, a disk read raw. */
+const WHOLE_MACHINE: readonly string[] = ["docker", "lxd", "disk"];
+
+/** Whether a member of `group` can do anything on the machine, which the question that gives it says. */
+export function givesWholeMachine(group: string): boolean {
+  return WHOLE_MACHINE.includes(group);
+}
+
 /** Why `group` is never given to an agent by name, or null where the helper is asked. */
 export function machineGroupRefusal(group: string): string | null {
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/.test(group)) return `${JSON.stringify(group)} is not a group's name`;

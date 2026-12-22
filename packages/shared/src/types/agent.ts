@@ -582,7 +582,7 @@ export interface AgentConfig {
    * each agent's commands run as its own user: what the group opens (Docker's socket, a serial port) its commands
    * reach. Given by the root helper, which takes one back once it is off the list and never gives the groups that
    * administer the machine or the daemon's own. A group an administrator gave by hand is not listed here, and is
-   * left alone. Absent is none.
+   * left alone. Changed with `nouride agent machine-group add|rm`, which asks an admin first. Absent is none.
    */
   machineGroups?: string[];
   /**

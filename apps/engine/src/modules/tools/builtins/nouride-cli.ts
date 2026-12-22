@@ -40,6 +40,7 @@ import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
+import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
 import { noteGiven } from "@/modules/tools/given-once.ts";
 
 export interface NourideCliOptions {
@@ -82,6 +83,11 @@ export interface NourideCliOptions {
   approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy" | "hardlineClass"> | null;
   /** A scheduled job as kept, for `cron rm`: whether it is a proposal still waiting, and whose. */
   cronJob?: (id: string) => { proposal?: { by: string } | undefined } | null;
+  /**
+   * Why a group of this machine's cannot be given to an agent or taken from it (`setup/machine-groups.ts` `check`),
+   * said before an admin is asked about it. Absent: the command says it, after the answer.
+   */
+  machineGroupRefused?: (agentId: string, group: string, change: "add" | "rm") => string | null;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -206,6 +212,10 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);
     if (answer) return answer;
+    const group = machineGroupWords(argv);
+    const ungiven = group ? options.machineGroupRefused?.(group.agent, group.group, group.change) : null;
+    // The gate puts the full stop.
+    if (ungiven) return ungiven.replace(/\.$/, "");
     if (options.ownCli?.(ctx.agentId) !== undefined && (argv[0] === "restart" || argv[0] === "update") && argv.includes("--now")) return NOT_UNDER_YOUR_TURN;
     if (installsCli(argv)) return options.changesSharedTools?.(ctx.agentId) === true ? null : NOT_THE_ORCHESTRATOR;
     if (argv[0] !== "tools") return null;
@@ -363,8 +373,11 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             const reason = refused(args, ctx);
             if (reason) return { action: "refuse" as const, reason };
             const decision = options.exec.gate!(asExecArgs(args, ctx), withInstallRoot(ctx));
-            // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where.
-            const said = decision.action === "ask" ? secretGiveAsked(cliArgv(args) ?? [], ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) : null;
+            if (decision.action !== "ask") return decision;
+            const argv = cliArgv(args) ?? [];
+            // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
+            // group of this machine's: which agent gets or loses it, and what it may do with it.
+            const said = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ?? machineGroupAsked(argv, ctx.agentId);
             return said ? { ...decision, reason: said } : decision;
           },
         }

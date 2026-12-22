@@ -69,6 +69,7 @@ describe("/approvals and the names from before 0.7.23", () => {
         "**Like every level, it also asks about:**",
         "• a program installed for every agent",
         "• a change to an agent's own persona, or to who People says a person is",
+        "• a folder or one of this machine's groups given to an agent",
         "• work nobody watches sending somewhere its job did not name",
       ].join("\n"),
     );

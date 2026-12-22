@@ -100,9 +100,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * no scraping of a search engine (`research`'s), setting the daemon up the first time (the `nouride` skill's), and what
  * the `nouride` tool's answer says of the other agents and of editing config. 28,210 with a change to a file named as
  * `edit`'s in the one-`exec` rule (28,206 on this bench): its "write a multi-line script" read to Sonnet as the way to
- * change a line, and the bench measured 1 of 5 runs using `edit` before and 6 of 8 after.
+ * change a line, and the bench measured 1 of 5 runs using `edit` before and 6 of 8 after. 28,260 with a group of this
+ * machine's given to an agent named among what every level asks (28,256 on this bench, 50 more): an agent not told
+ * would run the command for a person who asked for Docker and say nothing of the question it stops at.
  */
-const HARNESS = 28_210;
+const HARNESS = 28_260;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -117,9 +119,10 @@ const HARNESS = 28_210;
  * 7,711 with a document and a report, a related ask and the `artifacts` skill in that line, as the whole harness has
  * them (7,693 on this bench, 101 more). 7,770 with what a page of an artifact may be beside HTML, in the whole
  * harness's words (7,765, 72 more). 7,420 with that line cut to the folder and the skill to read (7,415, 334 fewer on
- * this bench): the rest of it is the `artifacts` skill's.
+ * this bench): the rest of it is the `artifacts` skill's. 7,470 with a group of this machine's given to an agent named
+ * among what every level asks, as the whole harness names it (7,465, 50 more).
  */
-const HARNESS_COMPACT = 7_420;
+const HARNESS_COMPACT = 7_470;
 /**
  * The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. 17,400 with
  * `folder` behind the entry, held by every agent with a file tool (17,399, 187 more). 17,440 with `schedule`'s entry

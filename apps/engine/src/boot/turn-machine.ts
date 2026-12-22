@@ -49,6 +49,7 @@ import { setEffort } from "@/modules/setup/agent-effort.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import { buildFolders } from "@/boot/agent-folders.ts";
+import { buildMachineGroups } from "@/boot/agent-machine-groups.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { keptApprovalsFile } from "@/modules/tools/approvals-kept.ts";
@@ -345,6 +346,9 @@ export async function buildTurnMachine(
   // The folders an agent works in beside its own; a restart that opens one is the pipeline's, built below.
   const { folders, folderAsks } = await buildFolders({ registry, files: packFiles, config, finding: stores.agentUsers.finding, approvals, ctx, pipeline: () => pipeline });
 
+  // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
+  const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
+
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
   // The pipeline is constructed before the tools that reference it: `work` (its `status`) needs
@@ -455,7 +459,7 @@ export async function buildTurnMachine(
   const tools = buildTools({
     config, secrets, registry, providers: stores.providers, pipeline, approvals, grants: stores.grants, toolGrants: stores.toolGrants,
     jobs, memory: input.memory, turns: stores.turns, audit, childEnv: stores.childEnv, heldSecrets: stores.heldSecrets, ownSecrets: stores.ownSecrets,
-    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor,
+    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor, machineGroups,
     configPath: input.configPath,
     isolateHelper: missions.isolateHelper,
     commandLeft: missions.commandLeft,
@@ -476,5 +480,5 @@ export async function buildTurnMachine(
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
   routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
-  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, pipeline, scheduler, tools };
+  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, machineGroups, pipeline, scheduler, tools };
 }

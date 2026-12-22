@@ -56,6 +56,12 @@ describe("the CLI's own verbs, run by an agent", () => {
     expect(classifyHardline(["nouride", "--json", "agent", "skill-root", "add", "nix", "."])?.class).toBe("persona");
   });
 
+  test("a group of this machine's given to an agent or taken away through the CLI is a class of its own; listing them is on no list", () => {
+    for (const action of ["add", "rm"]) expect({ action, cls: classifyHardline(["nouride", "agent", "machine-group", action, "nix", "docker"])?.class }).toEqual({ action, cls: "machine-group" });
+    expect(classifyHardline(["nouride", "--json", "agent", "machine-group", "add", "nix", "docker"])?.class).toBe("machine-group");
+    expect(gated(["agent", "machine-group", "list", "nix"])).toBe(false);
+  });
+
   test("installing for every agent asks under trusted too, and turning an agent external or back changes its config (0.8.1)", () => {
     expect(classifyHardline(["nouride", "tools", "run", "--", "npm", "i", "-g", "x"])?.class).toBe("shared-tools");
     // A coding CLI updated (0.8.24) installs for every agent on it the same way; the way back too.

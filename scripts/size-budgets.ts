@@ -23,8 +23,8 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 576,
-    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
+    lines: 578,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule (+2: machine-group)",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
     lines: 508,
@@ -35,8 +35,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 750,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +7: those a restart stopped, let go with their chat), sign-ins, models, lent tools, versions, installs, use",
+    lines: 760,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use; +10: one stopped as its user's groups change",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
     lines: 402,

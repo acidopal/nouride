@@ -19,7 +19,7 @@ describe("the Access tab's approval levels", () => {
 
   test("trusted names what it still asks", () => {
     expect(source).toContain(
-      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, and a change to who People says a person is.",
+      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, and a change to who People says a person is.",
     );
   });
 });
