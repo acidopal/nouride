@@ -92,8 +92,9 @@ const size = (name: string) => JSON.stringify(tools.get(name)!.definition).lengt
 // leaves it off, and the daemon cannot tell the step it changed from a new one: what the tool has no word for (a
 // turn's own model, where a command runs) was then dropped from every step. 5,090 for `schedule` saying it proposes an
 // automation, never a mission (5,090): asked for a small mission, a coding CLI agent proposed one of these and called it
-// a mission draft.
-const PER_TOOL = 5_090;
+// a mission draft. 5,250 for `schedule` saying an agent's own promise to come back later is kept by an automation
+// (measured at 5,244): the nightly pass no longer files it as the person's follow-up, which reminded nobody.
+const PER_TOOL = 5_250;
 /** All of them together, which no single agent holds but the default-rich ones come close to. */
 // 32,500 since exec's `service`: a server started as an ordinary job ended the turn and never woke it,
 // and the parameter that fixes it has to say when to use it instead of `background`. 32,800 since
@@ -264,7 +265,8 @@ const PER_TOOL = 5_090;
 // wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
 // 52,210 with `agent_search` (measured at 52,204): an agent's prompt names the agents of its chat and no longer every
 // agent of the daemon, and this is the tool that finds the ones it was not told of.
-const TOTAL = 52_210;
+// 52,370 with `schedule`'s line that an agent's own promise is kept by an automation (measured at 52,367).
+const TOTAL = 52_370;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).

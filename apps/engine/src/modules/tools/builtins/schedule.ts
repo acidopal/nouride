@@ -88,6 +88,10 @@ const DESCRIPTION =
   TRY_IT_FIRST +
   ' To watch something ("tell me when…"), check it on a schedule with `only_changed`: it speaks when what it found ' +
   "changes and is quiet otherwise. " +
+  // An agent's "I will check tomorrow" was kept nowhere but as a line in the person's memory, which reminds nobody;
+  // the nightly pass no longer files it, so the promise is kept here or not made.
+  'Your own promise to come back later ("I will check tomorrow") is kept only by an automation or a background job: ' +
+  "propose it with the promise, or do not make it. " +
   ONCE_AND_FOR +
   " " +
   TOLD_WHEN +

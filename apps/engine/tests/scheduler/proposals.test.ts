@@ -77,6 +77,8 @@ describe("proposing one that watches", () => {
     expect(words).toContain('To watch something ("tell me when…"), check it on a schedule with `only_changed`: it speaks when what it found changes and is quiet otherwise.');
     // A watch that tells once has an end, said with it: with none, one whose moment never came checked for good.
     expect(words).toContain("Add `once` when it should tell one time and then stop, and `for`, how long it watches before it gives up and says so.");
+    // An agent's own promise is kept by an automation: the nightly pass no longer files it as the person's follow-up.
+    expect(words).toContain('Your own promise to come back later ("I will check tomorrow") is kept only by an automation or a background job');
     const fields = tool.definition.parameters.properties as Record<string, { description?: string; items?: { properties: Record<string, unknown> } }>;
     expect(fields.only_changed?.description).toBe("A `script`, `command` or `prompt` (or a step): goes on only when what it said differs from the last run.");
     expect(fields.once?.description).toBe("Turns itself off after the first run that tells somebody. On a schedule it needs `for`.");
