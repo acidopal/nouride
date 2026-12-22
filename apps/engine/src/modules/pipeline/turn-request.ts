@@ -245,7 +245,7 @@ export function turnRequest(
       // And how full the box is, where it is short of room (`commons/box-full.ts`).
       ...[ctx.deps.full?.() ?? null].filter((note): note is string => note !== null),
       // What it did for another agent lately, and what one that worked for it has since said to this person (`work-done.ts`).
-      ...doneNotes(doneSources(ctx.deps.workDone, { me: agent.config.id, at: envelope, reader, people: ctx.deps.config.people, now, timeZone: ctx.deps.config.daemon.timezone, held: (line) => heldIn(turn.history, line) })),
+      ...doneNotes(doneSources(ctx.deps.workDone, { me: agent.config.id, at: envelope, private: envelope.chatType === "dm", reader, people: ctx.deps.config.people, now, timeZone: ctx.deps.config.daemon.timezone, held: (line) => heldIn(turn.history, line) })),
       // What its own missions in this chat wait for the person to answer (`mission-questions.ts`).
       ...missionQuestions(ctx.deps.missionCommands?.forChat(envelope.gatewayId, envelope.chatId) ?? [], agent.config.id, toolset.definitions),
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
