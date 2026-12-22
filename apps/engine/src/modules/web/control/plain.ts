@@ -1,5 +1,6 @@
 import type { ChoiceRefusal } from "@/modules/missions/choice.ts";
 import type { ProbeResult } from "@/modules/setup/probe.ts";
+import type { TestRefusal } from "@/modules/config/settings/providers.ts";
 
 /**
  * Everyday words several routes answer with, as a reply's `plain` (0.8.20): the dashboard shows it, the route's own
@@ -83,10 +84,18 @@ export function choicePlain(refusal: ChoiceRefusal): string {
  * A provider's address tried without saving it (the setup wizard, Models): what went wrong, worded from why it failed,
  * and the models it listed when it worked. Its `error` stays, for the CLI and under Details.
  */
-export function probed(probe: ProbeResult): ProbeResult & { plain?: string } {
+export function probed({ refused, ...probe }: ProbeResult & { refused?: TestRefusal }): ProbeResult & { plain?: string } {
   if (probe.ok) return { ok: true, models: probe.models };
-  return { ...probe, plain: probePlain(probe) };
+  return { ...probe, plain: refused ? NOT_TESTED[refused] : probePlain(probe) };
 }
+
+/** A form's test that asked nothing, for what the form holds: what to type, and why what is saved was not sent. */
+const NOT_TESTED: Record<TestRefusal, string> = {
+  key: "Type the API key, and try again.",
+  headers: "Check the extra headers, and try again.",
+  "saved-key": "The saved key is only sent to the address it was saved for. Type the key to test this address.",
+  "saved-header": "A saved header's value is only sent to the address it was saved for. Type each header's value to test this address.",
+};
 
 function probePlain(probe: ProbeResult): string {
   switch (probe.why) {

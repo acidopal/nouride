@@ -338,6 +338,11 @@ for nothing. **Use it** for OpenCode Go fills `x-opencode-session: {session}`, w
 conversation on each request, and every line stays yours to change, add or remove. A saved header shows its name only:
 leave its line as it is to keep its value.
 
+**Test Connection** asks the service for its model list with what the form holds: the address, the key and the extra
+headers, as a request through the profile carries them. On a saved profile it needs nothing typed again: a key field
+left empty and a header's line left as it is are tested with what is saved. What is saved is sent only to the address
+it was saved for, so to test another address, type the key and each header's value.
+
 ### Brain
 
 Every agent has one **Brain** tab (0.8.65), laid out the same whether a model or a coding CLI answers it. Before

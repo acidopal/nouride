@@ -58,17 +58,21 @@ export function registerSetupRoutes(control: ControlApp, deps: ControlDeps): voi
     return c.json({ ...deps.setup.state(), oauth: external, passwordLogin, bundledGateway } satisfies SetupState);
   });
 
-  /** Try an endpoint without saving it, so the wizard can fill its model picker before committing. */
+  /**
+   * Try an endpoint without saving it, so the wizard can fill its model picker before committing. With the extra
+   * headers its form holds, as a request through the profile will carry them; it names no profile, so nothing saved is read.
+   */
   control.post("/setup/probe", async (c) => {
     if (!deps.setup) return c.json({ error: "setup is not available on this daemon", plain: NOT_RUNNING }, 501);
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
-    const kind = body.kind === "anthropic" ? "anthropic" : "openai";
+    const headers = providerHeaders(body.headers);
     return c.json(
       probed(
-        await deps.setup.probe({
-          kind,
+        await deps.setup.test({
+          kind: body.kind === "anthropic" ? "anthropic" : "openai",
           baseUrl: typeof body.base_url === "string" ? body.base_url : "",
           apiKey: typeof body.api_key === "string" ? body.api_key : "",
+          ...(headers ? { headers } : {}),
         }),
       ) satisfies { ok: boolean; models: string[]; error?: string; plain?: string },
     );

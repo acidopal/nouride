@@ -179,7 +179,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
   const [tested, setTested] = useState(false);
 
   const probe = useShownMutation({
-    mutationFn: () => api.probeProvider({ kind, base_url: baseUrl, api_key: apiKey }),
+    mutationFn: () => api.probeProvider({ kind, base_url: baseUrl, api_key: apiKey, headers: draft.sentHeaders() }),
     onSuccess: (result) => {
       if (!result.ok) throw new Error(result.plain || result.error || "Connection failed.");
       setTested(true);

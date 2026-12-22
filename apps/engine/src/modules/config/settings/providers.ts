@@ -57,6 +57,41 @@ function headersFrom(asked: Record<string, string | null>, saved: Record<string,
   return { ok: true, headers };
 }
 
+/** Whether two addresses are one server's: a saved key or header value is sent to no other. */
+function sameServer(one: string, other: string): boolean {
+  try {
+    return new URL(one).origin === new URL(other).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Why a form's test asked nothing: a `saved` one names what is the profile's own and was not typed. */
+export type TestRefusal = "key" | "headers" | "saved-key" | "saved-header";
+
+/**
+ * What a provider form's Test Connection asks with: its address, its key and its extra headers, read as a save reads
+ * them, so the test carries what a request through the saved profile would. `name` is the profile the form edits: the
+ * key of a field left empty and the value of a header's line with none are that profile's own, and are sent only to
+ * the server they were saved for; a test of another address sends what was typed. With no `name` nothing saved is read.
+ */
+export function testedEndpoint(deps: Pick<SettingsDeps, "config" | "secrets">, input: { name?: string; kind: string; baseUrl: string; apiKey: string; headers?: Record<string, string | null> }):
+  | { ok: true; endpoint: { kind: ProviderKind; baseUrl: string; apiKey: string; headers: Record<string, string> } }
+  | { ok: false; refused: TestRefusal; error: string } {
+  const saved = input.name ? deps.config.providers[input.name.trim().toLowerCase()] : undefined;
+  const kept = saved && sameServer(saved.baseUrl, input.baseUrl) ? saved : undefined;
+  const elsewhere = saved !== undefined && kept === undefined;
+  const read = headersFrom(input.headers ?? {}, kept?.headers);
+  if (!read.ok) {
+    const savedNames = new Set(Object.keys(saved?.headers ?? {}).map((name) => name.toLowerCase()));
+    const unsent = elsewhere && Object.entries(input.headers ?? {}).some(([name, value]) => !value?.trim() && savedNames.has(name.trim().toLowerCase()));
+    return unsent ? { ok: false, refused: "saved-header", error: "a saved header's value is sent only to the address it was saved for" } : { ok: false, refused: "headers", error: read.error };
+  }
+  const apiKey = input.apiKey.trim() || (kept ? (deps.secrets.resolve(kept.apiKeySecret) ?? "") : "");
+  if (!apiKey) return elsewhere ? { ok: false, refused: "saved-key", error: "the saved key is sent only to the address it was saved for" } : { ok: false, refused: "key", error: "an API key is required" };
+  return { ok: true, endpoint: { kind: input.kind === "anthropic" ? "anthropic" : "openai", baseUrl: input.baseUrl, apiKey, headers: read.headers } };
+}
+
 // ── Provider profiles ──────────────────────────────────────────────────────
 
 export function providerProfiles(deps: SettingsDeps): ProviderView[] {

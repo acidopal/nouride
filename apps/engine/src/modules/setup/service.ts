@@ -17,11 +17,11 @@ import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { join, listDir, parseToml, removePath, writeTextFileAtomic } from "@nouride/runtime";
 import { editDaemonConfig } from "@/modules/config/config-file.ts";
 import { keyBundledProfiles, NOUGATE_PROFILES, writeNougateProfiles } from "@/modules/config/nougate-profiles.ts";
-import { saveProvider as saveProfile } from "@/modules/config/settings/providers.ts";
+import { saveProvider as saveProfile, testedEndpoint, type TestRefusal } from "@/modules/config/settings/providers.ts";
 import { createLogger, type AgentAccess, type GlobalConfig } from "@nouride/shared";
 import type { SecretStore } from "@nouride/secrets";
 import { BUILTIN_TOOLS, underHeading, type AgentRegistry } from "@nouride/persona";
-import type { ProviderRegistry } from "@/modules/llm/providers.ts";
+import { callHeaders, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
@@ -251,6 +251,17 @@ export class SetupService {
     });
   }
 
+  /**
+   * A provider form's Test Connection: the form's address, key and extra headers, asked as a request through the
+   * profile is (`testedEndpoint`, `callHeaders`). `name` is the saved profile the form edits, for an admin's form
+   * alone; without it nothing saved is read. `refused`: what the form holds could not be asked with, and nothing was.
+   */
+  async test(input: Parameters<typeof testedEndpoint>[1]): Promise<ProbeResult & { refused?: TestRefusal }> {
+    const tested = testedEndpoint(this.deps, input);
+    if (!tested.ok) return { ok: false, models: [], error: tested.error, refused: tested.refused };
+    return this.probe({ ...tested.endpoint, headers: callHeaders(tested.endpoint.headers) });
+  }
+
   /** What the settings writers need, from this service's own deps. */
   private settingsDeps() {
     const { config, configPath, secrets, providers, audit } = this.deps;
@@ -283,7 +294,8 @@ export class SetupService {
 
     let models: string[] = [];
     if (!input.skipProbe) {
-      const probe = await this.probe({ kind: input.kind, baseUrl, apiKey: input.apiKey });
+      // With the headers it is saved with: a gateway that wants one beside the key refused the check of a profile that works.
+      const probe = await this.test({ kind: input.kind, baseUrl, apiKey: input.apiKey, ...(input.name?.trim() ? { name: input.name } : {}), ...(input.headers ? { headers: input.headers } : {}) });
       if (!probe.ok) return { ok: false, error: probe.error ?? "The endpoint did not answer." };
       models = probe.models;
     }
@@ -363,7 +375,7 @@ export class SetupService {
       kind: entry.kind as ProviderKind,
       baseUrl: entry.baseUrl,
       apiKey,
-      ...(saved.headers ? { headers: saved.headers } : {}),
+      headers: callHeaders(saved.headers),
     });
     return probe.ok
       ? { ok: true, models: probe.models }

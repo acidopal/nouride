@@ -298,7 +298,8 @@ function ProviderForm({
   const { kind, setKind, name, setName, baseUrl, setBaseUrl } = draft;
   const [apiKey, setApiKey] = useState("");
 
-  const probe = useShownMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey }) });
+  // Tested with what a save would send: the extra headers, and for a saved profile its name, so the key left empty and a header's line with no value are the saved ones.
+  const probe = useShownMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey: apiKey.trim(), headers: draft.sentHeaders(), ...(existing ? { name: existing.name } : {}) }) });
   const saved = useSaved();
   const save = useShownMutation({
     mutationFn: () =>
@@ -412,7 +413,7 @@ function ProviderForm({
         <button
           type="button"
           className="btn btn-ghost btn-sm rounded-xl"
-          disabled={!apiKey.trim() || !baseUrl.trim() || probe.isPending}
+          disabled={(!apiKey.trim() && !existing) || !baseUrl.trim() || probe.isPending}
           onClick={() => probe.mutate()}
         >
           {probe.isPending ? <span className="loading loading-spinner loading-xs" /> : null}

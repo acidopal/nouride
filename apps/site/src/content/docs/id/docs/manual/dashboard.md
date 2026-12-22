@@ -349,6 +349,11 @@ Kebanyakan gak minta apa-apa. **Use it** untuk OpenCode Go mengisi `x-opencode-s
 diganti id percakapan di setiap request, dan setiap baris tetap bisa kamu ubah, tambah, atau hapus. Header yang sudah
 tersimpan hanya menampilkan namanya: biarkan barisnya supaya nilainya tetap.
 
+**Test Connection** meminta daftar model ke layanannya dengan isi form itu: alamat, key, dan extra headers, sama
+seperti request lewat profil itu membawanya. Di profil yang sudah tersimpan gak ada yang perlu diketik ulang: kolom key
+yang dikosongkan dan baris header yang dibiarkan dites dengan yang tersimpan. Yang tersimpan hanya dikirim ke alamat
+tempat ia disimpan, jadi untuk mengetes alamat lain, ketik key-nya dan nilai setiap header.
+
 ### Brain
 
 Setiap agent punya satu tab **Brain** (0.8.65), dengan susunan yang sama, entah yang menjawabnya model atau coding
