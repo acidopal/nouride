@@ -36,6 +36,14 @@ satu switch di tab **Tools**-nya; cuma tool MCP-nya yang ikut server yang diberi
 isi daftarnya (0.8.63): shell-nya sendiri gak diberi kredensial yang dikirim di chat sebelum
 kredensial itu disimpan.
 
+Tab-nya bilang semua itu di tempat yang tadinya harus kamu hafal (0.8.71). Di bawah tiap switch ada satu baris tentang
+apa yang dilakukan tool itu, bukan soal menyala atau gak: itu urusan switch-nya. Tool yang ikut tool lain digambar
+seperti yang dipegang agent: tercentang dan terkunci selama tool yang membawanya menyala, dengan tulisan "Comes with
+exec: turn exec off to take it away", dan jadi switch sendiri lagi begitu tool itu mati. Di agent yang dijawab coding
+CLI, `secret_save` tercentang dan terkunci apa pun pilihan lainnya. Switch di form New Agent sama persis. Sebelumnya,
+empat switch gak berpengaruh apa-apa selama tool lain menyala, dan barisnya terbaca seperti keadaan: "Off, no mission
+can be started for this agent." muncul di bawah `mission` yang tercentang.
+
 Sampai 0.8.63, delapan tool diberikan ke setiap agent apa pun isi daftarnya: `ask_agent`,
 `attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona`, dan `skill_root`. Gak ada daftar
 yang dilihat orang menyebutnya, jadi gak ada yang bisa dimatikan untuk satu agent. Sekarang
@@ -44,9 +52,10 @@ daftar tiap agent, jadi install kamu jalan seperti sebelumnya sampai seseorang m
 satunya; daftar yang berisi semua tool (`"*"`) sudah memegangnya. Beberapa tetap butuh lebih dari
 namanya: `ask_agent` butuh agent lain untuk ditanya dan `[agents] mentions_enabled`, dan giliran
 milik sebuah mission memegang aksi mission itu, sedangkan giliran di chat memegang cara memulainya.
-Dua switch membawa hal lain bersamanya, dan tab-nya bilang begitu di sebelahnya: kalau `ask_agent`
-mati, agent itu juga berhenti menyerahkan kerja ke agent lain lewat tag di grup, dan kalau `mission`
-mati, gak ada mission yang bisa dimulai untuknya. Tool yang ditambahkan rilis berikutnya menyala untuk
+Dua switch membawa hal lain bersamanya, dan tab-nya bilang begitu di bawahnya, sebagai akibat mematikannya:
+kalau `ask_agent` mati, agent itu juga berhenti menyerahkan kerja ke agent lain lewat tag di grup, dan kalau
+`mission` mati, gak ada mission yang bisa dimulai untuknya, sedangkan mission yang sudah berjalan tetap memegang
+miliknya. Tool yang ditambahkan rilis berikutnya menyala untuk
 agent dengan semua tool, dan mati, ditandai **New** di tab-nya sampai disimpan, untuk agent yang
 daftarnya dipilih orang.
 
