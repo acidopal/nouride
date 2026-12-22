@@ -126,16 +126,19 @@ the browser's menu as **Add to Home screen**). On an iPhone, open it in Safari, 
 Screen**. The app keeps its own sign-in, so you sign in once inside it. After the box updates, it opens on the new
 version, as the browser does.
 
-**On Chats** the menu folds to its icons, so the list of chats and the conversation fit side by side. **Expand**, at
-the foot of the folded menu, gives it back, and the browser remembers which way you left it. It folds the same way
-while you make or change an automation (0.8.54), so its canvas has the room, and remembers that choice apart from
-Chats'. Every other page keeps the whole menu, and a phone keeps its tab bar.
+**The menu folds to its icons** on any page (0.8.71): press the button at its top, beside Nouride's name. **Expand**,
+at the foot of the folded menu, gives the names back. The browser remembers which way you left it, so a reload or a new
+tab opens the same way. Folded, the menu holds the same pages in the same order, each with the count of what waits
+there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. A phone keeps
+its tab bar.
 
-On a window less than 820 pixels tall the folded menu shows five, as the phone's tab bar does (0.8.71): **Home**,
-**Chats**, **Work** and **Agents**, then **Expand** and, under it, **More**. More opens one menu beside the folded
-one: Skills, Connectors, Memory, System and Settings, each with the count of what waits there, and under a line the
-day or night look, Reload and Sign out. A dot on More says something waits on one of its pages. A taller window keeps
-every page and every button in the folded menu, as before.
+**On Chats** the menu folds by itself, so the list of chats and the conversation fit side by side. It folds the same
+way while you make or change an automation (0.8.54), so its canvas has the room. Expand works there too, for as long as
+you stay: it changes nothing about what the browser remembers, and the next page opens the way you left the menu.
+
+On a window too short for every page, the folded menu keeps **Home**, **Chats**, **Work** and **Agents**, as the
+phone's tab bar does, and More holds the rest: Skills, Connectors, Memory, System and Settings, each with its count,
+and under a line the look, Reload and Sign out. A dot on More says something waits on one of its pages.
 
 **The look** is a soft cream by day and a violet grey by night. It follows your device until you choose with the sun or
 moon button beside your name. The Nouride cat greets you on Home, keeps you company on an empty page, and sits beside the title of pages such as

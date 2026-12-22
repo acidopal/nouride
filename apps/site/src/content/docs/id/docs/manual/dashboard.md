@@ -129,17 +129,20 @@ browser sebagai **Add to Home screen**). Di iPhone, buka di Safari, tekan **Shar
 Aplikasinya punya login sendiri, jadi kamu login sekali di dalamnya. Setelah box di-update, aplikasinya langsung membuka
 versi baru, sama seperti di browser.
 
-**Di Chats** menunya dilipat jadi ikon saja, supaya daftar chat dan percakapannya muat berdampingan. **Expand** di bawah
-menu yang terlipat membukanya lagi, dan browser mengingat pilihan itu. Menunya juga terlipat sendiri waktu kamu membuat
-atau mengubah automation (0.8.54), supaya kanvasnya lega, dan pilihan di sana diingat terpisah dari Chats. Halaman lain
-tetap dengan menu penuh, dan HP tetap dengan bar tab-nya.
+**Menunya bisa dilipat jadi ikon saja** di halaman mana pun (0.8.71): tekan tombol di bagian atasnya, di samping nama
+Nouride. **Expand** di bawah menu yang terlipat mengembalikan nama-namanya. Browser mengingat pilihan terakhirmu, jadi
+reload atau tab baru terbuka dengan keadaan yang sama. Waktu terlipat, menunya berisi halaman yang sama dengan urutan
+yang sama, masing-masing dengan jumlah yang sedang menunggu di sana, lalu **Expand** dan di bawahnya **More**, yang
+membuka tampilan siang atau malam, Reload dan Sign out. HP tetap dengan bar tab-nya.
 
-Di jendela yang tingginya kurang dari 820 piksel, menu yang terlipat menampilkan lima saja, seperti bar tab di HP
-(0.8.71): **Home**, **Chats**, **Work** dan **Agents**, lalu **Expand** dan di bawahnya **More**. More membuka satu
-menu di samping menu yang terlipat: Skills, Connectors, Memory, System dan Settings, masing-masing dengan jumlah yang
-sedang menunggu di sana, dan di bawah garis ada tampilan siang atau malam, Reload dan Sign out. Titik di More berarti
-ada yang menunggu di salah satu halamannya. Di jendela yang lebih tinggi, semua halaman dan semua tombol tetap ada di
-menu yang terlipat, seperti sebelumnya.
+**Di Chats** menunya terlipat sendiri, supaya daftar chat dan percakapannya muat berdampingan. Begitu juga waktu kamu
+membuat atau mengubah automation (0.8.54), supaya kanvasnya lega. Expand tetap bisa dipakai di sana selama kamu masih
+di halaman itu: yang diingat browser gak berubah, dan halaman berikutnya terbuka sesuai pilihan terakhirmu.
+
+Di jendela yang terlalu pendek untuk semua halaman, menu yang terlipat menampilkan **Home**, **Chats**, **Work** dan
+**Agents** saja, seperti bar tab di HP, dan sisanya ada di More: Skills, Connectors, Memory, System dan Settings,
+masing-masing dengan jumlahnya, dan di bawah garis ada tampilan, Reload dan Sign out. Titik di More berarti ada yang
+menunggu di salah satu halamannya.
 
 **Tampilannya** krem lembut di siang hari dan ungu keabuan di malam hari. Ia mengikuti setelan perangkatmu sampai kamu
 memilih sendiri lewat tombol matahari atau bulan di sebelah namamu. Kucing Nouride menyapa kamu di Home, menemani
