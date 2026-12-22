@@ -140,7 +140,8 @@ export class RoomMemory {
     // A side question and its answer stay beside the conversation (`/btw`, 0.8.17): the next turn does not overhear them.
     if (isSideQuestion(envelope.text) || (fromAgent && isSideAnswer(envelope.text))) return;
 
-    this.groupContext.record(envelope, limit, fromAgent ?? undefined);
+    const to = envelope.mentionsSelf ? this.deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent : undefined;
+    this.groupContext.record(envelope, limit, { agent: fromAgent ?? undefined, to });
   }
 
   /**
