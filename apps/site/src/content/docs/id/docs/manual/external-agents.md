@@ -466,7 +466,7 @@ percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset
 
 ### Tool Nouride yang dipinjamkan
 
-Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat MCP: `ask_agent`, `delegate`,
+Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat MCP: `ask_agent`, `agent_search`, `delegate`,
 `memory`, `memory_analyze`, `memory_write`, `person`, `notes`,
 `schedule`, `mission`, `work`, `send`, `ask_choice`, `folder`, `agent_configure`, `persona`, `skill_root`, `agent_create`, tool skill
 (`skill_write`, `skill_search`, `skill_install`), `secret_save`, dan
@@ -529,8 +529,10 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   meminta key itu lagi ke orangnya.
 - **Di grup**, ia diberi tahu setiap agent di sana beserta teks persis untuk men-tag-nya (di Discord, id bot-nya), apa
   tugas masing-masing, dan berapa kali tugas boleh dioper: tag menyerahkan pekerjaan di tempat semua orang melihatnya.
-  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak. Disampaikan sekali per percakapan, dan lagi
-  kalau agent di ruang itu berubah.
+  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak, dan yang disebut adalah dua belas agent
+  office: kalau agent-nya lebih banyak dari itu, satu baris bilang berapa yang disebut dan bahwa `agent_search` mencari
+  sisanya. Disampaikan sekali per percakapan, dan lagi kalau agent di ruang itu berubah atau sebuah pin mengubah siapa
+  yang disebut.
 
 Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, atau, untuk agent yang
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau

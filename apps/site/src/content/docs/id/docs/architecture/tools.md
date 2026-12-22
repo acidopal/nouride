@@ -23,7 +23,7 @@ yang dipinjamkan selama satu giliran jalan adalah tool di sini, ditahan dan diau
 | **Pertanyaan** | `ask_choice` (ajukan pertanyaan dengan dua sampai lima tombol ke orang di chat) |
 | **Chat lain** | `send` dengan `to` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup, bersama file kalau ada. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
 | **Orang** | `person` (nama, notes, dan fakta pembicara) |
-| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `notes` (catatan kerjanya untuk percakapan itu, dengan daftar langkah) |
+| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `agent_search` (mencari agent yang gak disebut di prompt-nya), `notes` (catatan kerjanya untuk percakapan itu, dengan daftar langkah) |
 | **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission, lalu lihat daftarnya, tampilkan, jalankan atau hentikan), `work` (job dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
 | **Skill** | `skill_write` (skill baru, atau koreksi untuk satu skill sebagai draft), `skill_search`, `skill_install` |
 | **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride` (CLI-nya: memperbarui daemon, mencari server MCP dan menyalakan atau mematikan skill lewat tool ini), `persona` (usulkan perubahan pada persona-nya sendiri), `skill_root` (minta skill sebuah project) |
@@ -32,7 +32,7 @@ Mana yang didapat satu agent diatur `[tools] enabled` di pack-nya. Yang gak terd
 skema sama sekali, model gak tahu ia ada, dan itu disengaja: tool di dalam skema adalah janji yang
 akan dicoba dipenuhi model. Setiap tool yang bisa dipegang agent adalah satu nama di daftar itu dan
 satu switch di tab **Tools**-nya; cuma tool MCP-nya yang ikut server yang diberikan kepadanya.
-`skill_write` membawa `skill_search` dan `skill_install` bersamanya, `send` membawa `ask_choice`, dan `exec` membawa `secret_save`. Agent di coding CLI memegang `secret_save` apa pun
+`skill_write` membawa `skill_search` dan `skill_install` bersamanya, `send` membawa `ask_choice`, `ask_agent` membawa `agent_search`, dan `exec` membawa `secret_save`. Agent di coding CLI memegang `secret_save` apa pun
 isi daftarnya (0.8.63): shell-nya sendiri gak diberi kredensial yang dikirim di chat sebelum
 kredensial itu disimpan.
 

@@ -58,6 +58,12 @@ the menu that opens when you type @ in a group, the lists you pick an agent from
 it can ask. A search keeps the same order. While a tab or a search narrows the rows, the grips rest: show every
 agent to move one.
 
+The pinned agents are also the ones another agent is told of. In a one-to-one chat an agent is told of the office's
+twelve, without itself: the orchestrator, the pinned agents and, while seats are left, the first of the others. In a
+group it is told of every agent of that group, pinned or not. Any other agent it looks up when it needs one, by name
+or by what the agent is for, and asks it as it asks the rest. So with more than twelve agents, pin the ones the others
+should think of first.
+
 Click a cat and that agent's card opens right under the office, above the list: what the agent is doing and where,
 with a link to each chat and mission, and **Details** for its page, **Open chat** for its latest chat (as its line in
 Chats does), **Sleep** or **Wake**, and **Edit look**. An admin also has **Workspace** there, which opens

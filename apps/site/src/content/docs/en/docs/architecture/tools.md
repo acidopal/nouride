@@ -23,7 +23,7 @@ these, gated and audited as below.
 | **Questions** | `ask_choice` (put a question with two to five buttons to the person in the chat) |
 | **Other chats** | `send` with `to` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
 | **People** | `person` (the speaker's name, notes and facts) |
-| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `notes` (its work notes for the conversation, with a checklist of steps) |
+| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `agent_search` (find an agent its prompt does not name), `notes` (its work notes for the conversation, with a checklist of steps) |
 | **Long work** | `mission` (hand long work to a mission, and list, show, run or stop its missions), `work` (its own jobs and approvals), `schedule` (propose work that runs later) |
 | **Skills** | `skill_write` (a new skill, or a correction to one as a draft), `skill_search`, `skill_install` |
 | **Itself** | `agent_create`, `agent_configure`, `nouride` (the CLI: updating the daemon, finding an MCP server and switching a skill go through it), `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |
@@ -32,8 +32,8 @@ Which of them one agent gets is `[tools] enabled` in its pack. Anything not list
 schema at all, the model does not know it exists, which is deliberate: a tool in the schema is a
 promise the model will try to keep. Every tool an agent can hold is a name on that list and a switch
 on its **Tools** tab; only its MCP tools follow the servers it is given instead. `skill_write` brings
-`skill_search` and `skill_install` with it, `send` brings `ask_choice`, and `exec` brings
-`secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
+`skill_search` and `skill_install` with it, `send` brings `ask_choice`, `ask_agent` brings
+`agent_search`, and `exec` brings `secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
 shell is not handed a credential sent in chat until it is kept.
 
 Eight tools were handed to every agent whatever its list said, until 0.8.63: `ask_agent`,

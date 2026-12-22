@@ -60,6 +60,12 @@ office, menu yang muncul saat kamu mengetik @ di grup, daftar tempat kamu memili
 agent tentang agent lain yang bisa ia tanya. Pencarian mengikuti urutan yang sama. Selama tab atau pencarian
 menyaring barisnya, pegangannya gak bisa dipakai: tampilkan semua agent dulu untuk memindahkan.
 
+Agent yang di-pin juga agent yang diberitahukan ke agent lain. Di chat satu lawan satu, agent diberi tahu dua belas
+agent office, tanpa dirinya sendiri: orchestrator, agent yang di-pin, dan, selama masih ada kursi, yang pertama dari
+sisanya. Di grup, ia diberi tahu semua agent di grup itu, di-pin atau gak. Agent lain ia cari saat butuh, berdasarkan
+nama atau kegunaannya, lalu ia tanya seperti yang lain. Jadi kalau agent kamu lebih dari dua belas, pin yang perlu
+diingat agent lain lebih dulu.
+
 Klik kucing dan kartu agent itu terbuka tepat di bawah office, di atas daftar: agent-nya lagi ngapain dan di mana,
 dengan link ke tiap chat dan misi, lalu **Details** untuk halamannya, **Open chat** untuk chat terakhirnya (sama seperti
 barisnya di Chats), **Sleep** atau **Wake**, dan **Edit look**. Admin juga punya **Workspace** di sana, yang membuka
