@@ -14,7 +14,7 @@ import { pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifac
 import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouride/persona";
 import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
-import type { DaemonContext } from "@/commons/context.ts";
+import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
 import { Notifier } from "@/commons/notify.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
@@ -431,7 +431,7 @@ export async function buildTurnMachine(
     version: VERSION,
     providerErrors: ctx.providerErrors,
     // A Box writes a partial answer less often — set once the plugin has loaded, after this is built.
-    appliance: () => ctx.appliance !== undefined,
+    appliance: () => onBox(ctx),
   });
 
   // One restart for the dashboard, `nouride restart`, `/daemon-restart` and an agent's `--then`, waiting for this

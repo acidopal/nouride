@@ -2,7 +2,7 @@
 
 import { processMemory, sha256Text, type CommandIsolation } from "@nouride/runtime";
 import { EVENT_PROTOCOL_VERSION, type GatewayStatus } from "@nouride/shared";
-import type { DaemonContext } from "@/commons/context.ts";
+import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { VERSION } from "@/commons/version.ts";
 import { EDITION } from "@/commons/build.ts";
 import { rootSetSaid } from "@/service/root-set.ts";
@@ -205,7 +205,7 @@ export function buildHealth(ctx: DaemonContext, readMemory: () => HealthPayload[
     payload: {
       status: shuttingDown ? "shutting_down" : degraded ? "degraded" : "ok",
       edition: EDITION,
-      appliance: Boolean(ctx.appliance),
+      appliance: onBox(ctx),
       uptime: Math.round((Date.now() - ctx.startedAt) / 1000),
       version: VERSION,
       eventProtocol: EVENT_PROTOCOL_VERSION,

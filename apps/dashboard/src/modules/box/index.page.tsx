@@ -68,6 +68,7 @@ const SYNC_LABEL: Record<NonNullable<BoxState["lastSync"]>, string> = {
   active: "Online",
   awaiting_claim: "Online, not claimed yet",
   suspended: "Suspended by Nouverse",
+  ended: "Taken out of use by Nouverse",
   unauthorized: "Refused: this box needs to be reprovisioned",
   rate_limited: "Online, Nouverse asked it to wait",
   unreachable: "Offline: can't reach Nouverse",

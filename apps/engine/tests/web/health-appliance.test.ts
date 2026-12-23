@@ -23,8 +23,9 @@ function ctx(appliance: unknown): DaemonContext {
 }
 
 describe("/health", () => {
-  test("appliance is true only where the appliance plugin is running", () => {
+  test("appliance is true on a Box, and on no other Pro: a licensed server has a license and no My Box", () => {
     expect(buildHealth(ctx(undefined)).payload.appliance).toBe(false);
-    expect(buildHealth(ctx({ report: () => ({ issues: [] }) })).payload.appliance).toBe(true);
+    expect(buildHealth(ctx({ report: () => ({ kind: "box", issues: [] }) })).payload.appliance).toBe(true);
+    expect(buildHealth(ctx({ report: () => ({ kind: "server", issues: [] }) })).payload.appliance).toBe(false);
   });
 });

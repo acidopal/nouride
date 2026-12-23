@@ -13,7 +13,7 @@ export interface BoxState {
   claimedAt: string | null;
   fingerprintQuality: "strong" | "weak";
   lastSyncAt: number | null;
-  lastSync: "active" | "awaiting_claim" | "suspended" | "unauthorized" | "rate_limited" | "unreachable" | null;
+  lastSync: "active" | "awaiting_claim" | "suspended" | "ended" | "unauthorized" | "rate_limited" | "unreachable" | null;
   network: { lanIp: string | null; dashboardUrl: string | null };
   setup: { ssid: string; wifiQr: string };
   claimLink: { url: string; expiresAt: number } | null;
