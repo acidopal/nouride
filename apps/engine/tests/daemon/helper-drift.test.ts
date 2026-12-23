@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { findAgentUsers, PROTOCOL_LEVEL } from "@nouride/isolation";
-import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, installerSteps, noteHelperBehind, ROOT_SET_DOCS } from "@/service/helper-drift.ts";
+import { HELPER_BEHIND_HINT, helperBehind, helperBehindSaid, helperBehindSentence, installerSteps, noteHelperBehind, rerunInstaller, ROOT_SET_DOCS } from "@/service/helper-drift.ts";
 
 const FOLDERS = { workspace: "/srv/nouride/.nouride/workspace", reads: ["/srv/nouride/.nouride/agents", "/srv/nouride/.nouride/jobs"], credentials: "/srv/nouride/.nouride/agents/shared/.credentials" };
 const INFO = `version=0.1.0\nprotocol=1\nworkspace=${FOLDERS.workspace}\nreads=${FOLDERS.reads.join(":")}\ncredentials=${FOLDERS.credentials}\nlandlock=abi 4\n`;
@@ -60,5 +60,15 @@ describe("whether the root helper is behind this Nouride", () => {
     expect(pro).toContain("`sudo sh install.sh --tarball nouride-pro-linux-arm64.tar.gz --variant pro`");
     expect(pro).not.toContain("curl");
     expect(pro.endsWith(ROOT_SET_DOCS)).toBe(true);
+  });
+
+  test("a Pro that came with its license has no tarball: it is told of the command its owner's Library gives, wherever the installer is the fix", () => {
+    const library = "open your Library at Nouverse, press Move to another machine on this license, and run the command it shows on this machine";
+    expect(installerSteps("pro", "x64")).toContain(library);
+    expect(rerunInstaller("pro", "x64")).toContain("`sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro`");
+    expect(rerunInstaller("pro", "x64")).toContain(library);
+    // The free edition has a public command, and no Library.
+    expect(installerSteps("basic", "x64")).not.toContain("Library");
+    expect(rerunInstaller("basic", "x64")).toBe("Run the installer again as root: `curl -fsSL https://get.nouride.com/install.sh | sudo sh`.");
   });
 });
