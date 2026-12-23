@@ -22,7 +22,7 @@
 
 import { contained, createLogger } from "@nouride/shared";
 import { join, readTextFileSync, removePath, setFileMode, writeBytesSync } from "@nouride/runtime";
-import { GUARD_STARTS, PENDING_FILE, ROLLED_BACK_FILE } from "@/service/update-guard.ts";
+import { FAILED_SUFFIX, GUARD_STARTS, PENDING_FILE, ROLLED_BACK_FILE, SWAPPED } from "@/service/update-guard.ts";
 
 const log = createLogger("update.confirm");
 
@@ -119,6 +119,15 @@ function read(path: string): Pending | null {
   const { from, to } = (value.editions ?? {}) as { from?: unknown; to?: unknown };
   const editions = typeof from === "string" && typeof to === "string" ? { from, to } : null;
   return { from: version(value.from), to: version(value.to), editions, at: String(value.at ?? ""), held: held.slice(0, 160) };
+}
+
+/** What the guard put aside of an earlier update: older than the one just confirmed, so `retry.ts` refuses it, and a whole build of disk. */
+function dropPutAside(installDir: string): void {
+  try {
+    for (const name of SWAPPED) removePath(join(installDir, `${name}${FAILED_SUFFIX}`));
+  } catch (err) {
+    log.warn("what an earlier update left aside could not be removed", { error: String(err) });
+  }
 }
 
 /** Whether an install or a rollback has left an update that has not proved itself yet: the way back is still counted on. */
@@ -242,6 +251,7 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
         removePath(`${pendingPath}.attempts`);
         log.info("update confirmed", { from: pending.from, to: pending.to, ...(marked.editions ? { edition: marked.editions.to } : {}) });
         report({ tag: `v${pending.to}`, outcome: "installed" });
+        dropPutAside(deps.installDir);
         await deps.onConfirmed?.().catch((err: unknown) => log.warn("after the confirmation", { error: String(err) }));
         return;
       }

@@ -157,8 +157,9 @@ outside the binary, because a new binary that crashes at once cannot rescue itse
 runs afterwards logs what happened.
 
 The build that did not come up is kept beside the install, each of its parts with `.failed` after its
-name. Where it had migrated the database before it failed, the previous version refuses to start on
-the newer schema and says so. To take that build again, every part of it together (0.8.39):
+name, until a later one is in place and has proved itself. Where it had migrated the database before it
+failed, the previous version refuses to start on the newer schema and says so. To take that build again,
+every part of it together (0.8.39):
 
 ```bash
 nouride update --retry            # what it would do, changing nothing

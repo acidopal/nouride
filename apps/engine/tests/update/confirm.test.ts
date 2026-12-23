@@ -129,6 +129,38 @@ describe("the new version confirming itself", () => {
     expect(reports).toEqual([{ tag: "v0.5.12", outcome: "installed" }]);
   });
 
+  test("once healthy: what the guard put aside of an update before this one goes, and not before", async () => {
+    // An update that did not start, and then one that did: the first is older than what runs, and nothing takes it again.
+    markPendingUpdate(dir, { from: "0.5.11", to: "v0.5.12" });
+    for (let i = 0; i <= GUARD_STARTS; i++) guard();
+    const aside = ["nouride.failed", "dashboard.failed"].map((name) => join(dir, name));
+    expect(aside.map(existsSync)).toEqual([true, true]);
+    markPendingUpdate(dir, { from: "0.5.11", to: "v0.5.13" });
+    let healthy = false;
+    const timers: ReturnType<typeof setInterval>[] = [];
+    const looked: boolean[] = [];
+    watchPendingUpdate({
+      installDir: dir,
+      version: "0.5.13",
+      edition: "basic",
+      healthy: () => {
+        looked.push(healthy);
+        return healthy;
+      },
+      requestRestart: () => {
+        throw new Error("must not restart");
+      },
+      timers,
+      pollMs: 5,
+    });
+    await eventually(() => looked.length > 2);
+    expect(aside.map(existsSync)).toEqual([true, true]);
+    healthy = true;
+    await eventually(() => !aside.some(existsSync), 4_000, "what was put aside being gone");
+    timers.forEach(clearInterval);
+    expect(readFileSync(join(dir, "nouride"), "utf8")).toBe("OLD");
+  });
+
   test("gives up at the deadline — not a look before it, and not a look after", async () => {
     // A version that gave up at its first unhealthy look would roll back every update slower to come up than fifteen
     // seconds; one that kept waiting past the deadline would hold a broken build for longer than it says.

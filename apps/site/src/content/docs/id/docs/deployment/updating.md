@@ -163,9 +163,9 @@ yang langsung crash gak bisa menyelamatkan dirinya sendiri. Versi yang jalan ses
 yang terjadi di log.
 
 Build yang gak mau jalan itu disimpan di samping install, tiap bagiannya dengan `.failed` di belakang
-namanya. Kalau build itu sudah memigrasi database sebelum gagal, versi sebelumnya menolak start di
-schema yang lebih baru dan bilang begitu. Untuk memasang build itu lagi, semua bagiannya sekaligus
-(0.8.39):
+namanya, sampai ada build lebih baru yang terpasang dan terbukti jalan. Kalau build itu sudah memigrasi
+database sebelum gagal, versi sebelumnya menolak start di schema yang lebih baru dan bilang begitu. Untuk
+memasang build itu lagi, semua bagiannya sekaligus (0.8.39):
 
 ```bash
 nouride update --retry            # apa yang akan dilakukannya, tanpa mengubah apa pun
