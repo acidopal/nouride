@@ -36,6 +36,12 @@ export const readsSaid = (reads: number, sinceChange: number): string =>
 export const skillIsLive = (skill: CatalogSkill): boolean => skill.agents.some((agent) => agent.offered);
 
 /**
+ * Whether Nouride ships it: a built-in, or the pool's own skill of a built-in's name, which is used in its place. With
+ * the first alone, one that somebody changed a copy of would be missing from the list of what Nouride ships.
+ */
+export const skillIsShipped = (skill: CatalogSkill): boolean => skill.scope === "builtin" || skill.replacesBuiltin === true;
+
+/**
  * An agent's tick on a row: its own switch on, with every tool the skill needs. A row's count is its ticks, and the
  * question on the way back on names the same agents. Counted by the switch alone, a row read "7/7 on" beside three
  * agents marked as not given it.
@@ -143,7 +149,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
             {carriers > 0
               ? `${carriers} of ${skill.agents.length} agents are carrying it right now and will stop.`
               : "No agent is carrying it right now."}{" "}
-            Nothing here undoes this.
+            Nothing here undoes this.{skill.replacesBuiltin ? " The skill of this name that Nouride ships is used again." : ""}
           </p>
           {/* The directory, not `SKILL.md`: that path read as "only this file goes", which it never did. */}
           <p className="mt-2 font-mono text-xs break-all text-base-content/65">{skill.path.replace(/\/SKILL\.md$/, "/")}</p>
@@ -235,6 +241,10 @@ function SkillRow({
             {skill.scope === "builtin" ? (
               <span className="badge badge-ghost badge-sm shrink-0 font-mono" title="Ships with Nouride.">
                 Built in
+              </span>
+            ) : skill.replacesBuiltin ? (
+              <span className={`badge badge-ghost badge-sm font-mono ${BADGE_WRAPS}`} title="Nouride ships a skill of this name, and this copy is used in its place. Deleted, the one Nouride ships is back.">
+                Replaces a built-in
               </span>
             ) : null}
             {/* Its "3/8 on" are the agents' own ticks, kept for when it is switched back on: without this, a row

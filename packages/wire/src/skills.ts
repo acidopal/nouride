@@ -18,6 +18,8 @@ export interface CatalogSkill {
   needsTools: string[];
   /** `[skills] off` names it: no agent loads it, whatever its own `skills.toml` says. */
   offGlobally: boolean;
+  /** The pool's own skill of a built-in's name, used in its place: this row stands for both. */
+  replacesBuiltin?: boolean;
   agents: {
     id: string;
     displayName: string;

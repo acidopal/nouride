@@ -362,6 +362,7 @@ Or the Skills Workshop, whose tabs are one workflow:
 |---|---|
 | **Live** | the pool: what the agents are actually carrying. Opened first when nothing waits on you |
 | **Off** | the skills no agent is given right now: switched off for every agent, switched on for none, or on only for an agent that cannot use them (a coding CLI without a tool they need, an agent turned off). One marked *Off for every agent* comes back with its power button; any other, by switching it on for an agent that can use it |
+| **Built-ins** | every skill Nouride ships (0.8.72), on and off alike, each with its switches. Its text is read there and not edited. One with a copy of the same name in the pool is listed as that copy, marked *Replaces a built-in*: delete the copy, and the one Nouride ships is used again |
 | **Pending** | the queue, plus what was recently decided, and under it what learning holds and did lately. Opened first when something waits on you |
 | **Explore** | Nouverse's list of public skills, its picks first, with one search over it. Installing one puts it on Pending |
 

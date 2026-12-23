@@ -382,6 +382,7 @@ Atau Skills Workshop, yang tab-tab-nya adalah satu alur kerja:
 |---|---|
 | **Live** | kumpulannya: apa yang benar-benar dibawa para agent. Dibuka duluan kalau tidak ada yang menunggu kamu |
 | **Off** | skill yang sedang tidak diberikan ke agent mana pun: dimatikan untuk semua agent, tidak dinyalakan untuk siapa pun, atau hanya nyala untuk agent yang tidak bisa memakainya (coding CLI tanpa tool yang dibutuhkan, agent yang dimatikan). Yang bertanda *Off for every agent* kembali lewat tombol daya-nya; yang lain, dengan menyalakannya untuk agent yang bisa memakainya |
+| **Built-ins** | semua skill bawaan Nouride (0.8.72), yang nyala dan yang mati, masing-masing dengan sakelarnya. Teksnya dibaca di sana dan gak diedit. Skill bawaan yang punya salinan bernama sama di kumpulan tampil sebagai salinan itu, bertanda *Replaces a built-in*: hapus salinannya, dan yang bawaan dipakai lagi |
 | **Pending** | antreannya, plus yang baru-baru ini diputuskan, dan di bawahnya apa yang sedang ditahan dan dilakukan proses belajar. Dibuka duluan kalau ada yang menunggu kamu |
 | **Explore** | daftar skill publik milik Nouverse, pilihannya di depan, dengan satu pencarian di atasnya. Memasang salah satunya menaruhnya di Pending |
 

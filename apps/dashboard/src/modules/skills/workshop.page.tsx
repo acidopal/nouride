@@ -14,6 +14,7 @@
  *
  *   Live     the pool: what the agents are actually carrying
  *   Off      the rest of the pool: what no agent is given now (`skillIsLive`)
+ *   Built-ins what Nouride ships (`skillIsShipped`), on and off alike: a switch leaves its row where it is
  *   Pending  the queue, for working through it — opened first when something waits on you
  *   Explore  skills somebody else wrote
  *
@@ -34,7 +35,7 @@ import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { PoolList, skillIsLive, type UnsavedTexts } from "./pool.list";
+import { PoolList, skillIsLive, skillIsShipped, type UnsavedTexts } from "./pool.list";
 import { DecidedStrip, DraftList } from "./drafts.panel";
 import { SeenPanel } from "./seen.panel";
 import { LearningSettingsPanel } from "./learning-settings";
@@ -42,7 +43,25 @@ import { ExplorePanel } from "./explore.panel";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 
-type Tab = "live" | "off" | "pending" | "explore";
+type PoolTab = "live" | "off" | "builtins";
+type Tab = PoolTab | "pending" | "explore";
+
+const skillsCounted = (n: number, of = "") => `${n} ${of}skill${n === 1 ? "" : "s"}`;
+
+/** What each list of the pool is headed by, and what stands in it when it holds nothing. */
+const POOL_LISTS: Record<PoolTab, { title: (n: number) => string; description?: string; none: string }> = {
+  live: { title: (n) => `${skillsCounted(n)} live`, none: "No agent is given a skill right now. They are under Off." },
+  off: {
+    title: (n) => `${skillsCounted(n)} turned off`,
+    description: "Skills no agent is given right now. One marked Off for every agent comes back with its power button; any other, by switching it on for an agent that can use it.",
+    none: "Every skill is given to at least one agent.",
+  },
+  builtins: {
+    title: (n) => skillsCounted(n, "built-in "),
+    description: "Every skill Nouride ships, on or off. You can read one and switch it, for one agent or for all. Its text changes only when Nouride is updated.",
+    none: "This Nouride has no built-in skills.",
+  },
+};
 
 export default function SkillWorkshopPage() {
   const me = useMe();
@@ -80,9 +99,11 @@ export default function SkillWorkshopPage() {
   const agentName = (id: string) => names.get(id) ?? id;
 
   // One pool, two lists: what some agent is offered, and what none is. A switch on a row moves it to the other list.
-  const live = skills.filter(skillIsLive);
-  const off = skills.filter((skill) => !skillIsLive(skill));
-  const visibleSkills = useTextFilter(tab === "off" ? off : live, poolQuery, (skill) => [skill.name, skill.description]);
+  // What ships with Nouride is listed by itself as well, whichever of the two each is in.
+  const lists: Record<PoolTab, typeof skills> = { live: skills.filter(skillIsLive), off: skills.filter((skill) => !skillIsLive(skill)), builtins: skills.filter(skillIsShipped) };
+  const pool: PoolTab | null = tab === "pending" || tab === "explore" ? null : tab;
+  const listed = lists[pool ?? "live"];
+  const visibleSkills = useTextFilter(listed, poolQuery, (skill) => [skill.name, skill.description]);
   const visiblePending = useTextFilter(pending, pendingQuery, (draft) => [draft.name, draft.description, draft.triggerReason, draft.agentId]);
 
   if (catalog.isPending) {
@@ -91,7 +112,6 @@ export default function SkillWorkshopPage() {
 
   const showPending = tab === "pending";
   const explore = tab === "explore" ? <ExplorePanel editable={editable} onReview={() => setTab("pending")} /> : null;
-  const showPool = tab === "live" || tab === "off";
 
   return (
     <div className="space-y-6 *:animate-fade">
@@ -112,15 +132,16 @@ export default function SkillWorkshopPage() {
         tools={
           showPending && pending.length > 0 ? (
             <SearchInput value={pendingQuery} onChange={setPendingQuery} placeholder="Filter drafts" className="w-48" />
-          ) : showPool && skills.length > 0 ? (
+          ) : pool && skills.length > 0 ? (
             <SearchInput value={poolQuery} onChange={setPoolQuery} placeholder="Filter skills" className="w-48" />
           ) : undefined
         }
       >
         <SegmentedTabs
           tabs={[
-            { value: "live" as Tab, label: "Live", after: <Count n={live.length} /> },
-            { value: "off" as Tab, label: "Off", after: <Count n={off.length} /> },
+            { value: "live" as Tab, label: "Live", after: <Count n={lists.live.length} /> },
+            { value: "off" as Tab, label: "Off", after: <Count n={lists.off.length} /> },
+            { value: "builtins" as Tab, label: "Built-ins", after: <Count n={lists.builtins.length} /> },
             // The only count worth colouring: it is the one that means somebody has to do something.
             { value: "pending" as Tab, label: "Pending", after: <Count n={pending.length} highlight={pending.length > 0} /> },
             // Skills somebody else wrote. Installing one lands it on Pending, so it sits beside it.
@@ -159,25 +180,16 @@ export default function SkillWorkshopPage() {
       {/* Under the queue, on the same tab: what is not in the queue yet, and why the queue is as short as it is. */}
       {showPending ? <SeenPanel editable={editable} agentName={agentName} /> : null}
 
-      {showPool ? (
-        <ListCard
-          title={tab === "off" ? `${off.length} skill${off.length === 1 ? "" : "s"} turned off` : `${live.length} skill${live.length === 1 ? "" : "s"} live`}
-          description={
-            tab === "off"
-              ? "Skills no agent is given right now. One marked Off for every agent comes back with its power button; any other, by switching it on for an agent that can use it."
-              : undefined
-          }
-        >
+      {pool ? (
+        <ListCard title={POOL_LISTS[pool].title(listed.length)} description={POOL_LISTS[pool].description}>
           {skills.length === 0 ? (
             <EmptyState
               pose="star"
               title="The pool is empty"
               description="An agent writes one when it works out how to do something, or you can find one on the Explore tab."
             />
-          ) : tab === "off" && off.length === 0 ? (
-            <p className="py-6 text-center text-sm text-base-content/65">Every skill is given to at least one agent.</p>
-          ) : tab === "live" && live.length === 0 ? (
-            <p className="py-6 text-center text-sm text-base-content/65">No agent is given a skill right now. They are under Off.</p>
+          ) : listed.length === 0 ? (
+            <p className="py-6 text-center text-sm text-base-content/65">{POOL_LISTS[pool].none}</p>
           ) : visibleSkills.length === 0 ? (
             <p className="py-6 text-center text-sm text-base-content/65">Nothing matches “{poolQuery}”.</p>
           ) : (
