@@ -9,13 +9,14 @@
  */
 
 import { cliPart, underMinimum, type CliPart, type CliRow } from "@nouride/acp";
-import { dirname, fileExistsSync, join, readTextFileSync, realPath, whichBinary, type runCommand } from "@nouride/runtime";
+import { dirname, fileExistsSync, join, readTextFileSync, realPath, runningLibc, runningPlatform, whichBinary, type runCommand } from "@nouride/runtime";
 
 interface PackageJson {
   name?: unknown;
   version?: unknown;
   engines?: unknown;
   dependencies?: unknown;
+  optionalDependencies?: unknown;
   [field: string]: unknown;
 }
 
@@ -60,16 +61,55 @@ function dependency(from: string, name: string): PackageJson | null {
   return null;
 }
 
+/** The connector's own folder, found from the command the CLI is started by; null where it names no package or is not here. */
+function connectorRoot(row: CliRow, env: Record<string, string>): { dir: string; json: PackageJson } | null {
+  if (!row.package) return null;
+  const command = row.command.includes("/") ? row.command : whichBinary(row.command, env.PATH ?? "");
+  return command ? packageRoot(realPath(command), row.package) : null;
+}
+
+const named = (listed: unknown): string[] => (listed && typeof listed === "object" ? Object.keys(listed).sort() : []);
+
+/** A system as npm names one: what a package says it is `os`, `cpu` and `libc` for. */
+export interface NpmSystem {
+  platform: string;
+  arch: string;
+  libc: string | null;
+}
+
+/**
+ * Whether the CLI here was installed for another system, so the program its connector starts cannot run.
+ *
+ * A CLI publishes that program as one package for each system, and npm installs the one for the machine it is on. Where
+ * such packages are here and none is for this one, the folder came from somewhere else: out of a container, whose image
+ * is Alpine's, onto the machine itself, or from a machine with another processor. The connector is JavaScript and says
+ * its version all the same, so the scan had the CLI installed, its agents failed every message, and Install found
+ * nothing to do (walked: a container's Nouride taken to a Debian).
+ */
+export function forAnotherSystem(row: CliRow, env: Record<string, string>, here: NpmSystem = { ...runningPlatform(), libc: runningLibc() }): boolean {
+  const root = connectorRoot(row, env);
+  if (!root) return false;
+  const carrier = row.carries ? join(root.dir, "node_modules", row.carries.package) : root.dir;
+  const json = row.carries ? dependency(root.dir, row.carries.package) : root.json;
+  const takes = (listed: unknown, mine: string | null) => !Array.isArray(listed) || mine === null || listed.includes(mine);
+  let elsewhere = false;
+  for (const name of named(json?.optionalDependencies)) {
+    const made = dependency(carrier, name);
+    if (!made || (!Array.isArray(made.os) && !Array.isArray(made.cpu))) continue;
+    if (takes(made.os, here.platform) && takes(made.cpu, here.arch) && takes(made.libc, here.libc)) return false;
+    elsewhere = true;
+  }
+  return elsewhere;
+}
+
 /**
  * The parts of `row`'s CLI as this box has them, the CLI itself first; empty where the row names no package or its
  * connector's files are not found. `env` is what the CLI is started with: its PATH finds the command, and the Node that
  * would run it.
  */
 export async function readParts(row: CliRow, env: Record<string, string>, run: typeof runCommand): Promise<CliPart[]> {
-  if (!row.package) return [];
-  const command = row.command.includes("/") ? row.command : whichBinary(row.command, env.PATH ?? "");
-  const root = command ? packageRoot(realPath(command), row.package) : null;
-  if (!root) return [];
+  const root = connectorRoot(row, env);
+  if (!row.package || !root) return [];
   const parts: CliPart[] = [];
   const version = (json: PackageJson | null, field = "version") => {
     const read = text(json?.[field]);
@@ -87,9 +127,7 @@ export async function readParts(row: CliRow, env: Record<string, string>, run: t
     parts.push({ kind: "runtime", name: "Node.js", ...(has ? { version: has } : {}), needs, ...(tooOld === null ? {} : { tooOld }) });
   }
 
-  const dependencies = root.json.dependencies;
-  const names = dependencies && typeof dependencies === "object" ? Object.keys(dependencies).sort() : [];
-  for (const name of names) {
+  for (const name of named(root.json.dependencies)) {
     if (name === row.carries?.package) continue;
     parts.push({ kind: "dependency", name, package: name, ...version(dependency(root.dir, name)) });
   }

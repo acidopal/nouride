@@ -9,6 +9,7 @@
  */
 
 import { arch, hostname, platform } from "node:os";
+import { listDir } from "./fs.ts";
 
 export interface RunningPlatform {
   /** `linux`, `darwin`, … — what `uname` would say, in Node's spelling. */
@@ -19,6 +20,12 @@ export interface RunningPlatform {
 
 export function runningPlatform(): RunningPlatform {
   return { platform: platform(), arch: arch() };
+}
+
+/** The C library programs here are built for; Linux only, null elsewhere. musl's loader is the one file every musl system has and no glibc system does. */
+export function runningLibc(): "glibc" | "musl" | null {
+  if (platform() !== "linux") return null;
+  return listDir("/lib").some((entry) => entry.name.startsWith("ld-musl-")) ? "musl" : "glibc";
 }
 
 /** What this machine is called on its network (`vps-01`, `Living-Room.local`), as a person would know it by. */

@@ -9,7 +9,7 @@ import { fileExistsSync, join, makeTempDir, readTextFileIfExists, removePath, ru
 import { INSTALLED_UNIT } from "@/service/drift.ts";
 import { buildEnv } from "@/modules/tools/builtins/exec.ts";
 import type { NewestVersions } from "./newest.ts";
-import { readParts } from "./parts.ts";
+import { forAnotherSystem, readParts } from "./parts.ts";
 
 export interface ScannedCli {
   id: string;
@@ -135,6 +135,8 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     const out = await run([row.command, ...row.versionArgs], { cwd: "/", env, timeoutMs: 20_000, maxOutputBytes: 8192 });
     // 126 and 127 are the shell's "cannot run" and "not found"; a CLI that ran and failed its version flag is there.
     if (out.exitCode === 127 || out.exitCode === 126 || MISSING.test(out.stderr) && out.exitCode !== 0) return { ...base, installed: false };
+    // Not one that can run here: Install puts the right one in its place, as it does where there is none.
+    if (forAnotherSystem(row, env)) return { ...base, installed: false };
     const version = `${out.stdout}\n${out.stderr}`.match(VERSION)?.[0];
     const carried = await readParts(row, env, run);
     // A CLI no package carries is the command itself (one its maker's script installed, or a person's own): the version

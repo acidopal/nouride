@@ -12,7 +12,7 @@ import { underMinimum, type CliPart, type CliRow } from "@nouride/acp";
 import type { runCommand } from "@nouride/runtime";
 import type { LoadedAgent } from "@nouride/shared";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
-import { readParts } from "@/modules/external-agents/parts.ts";
+import { forAnotherSystem, readParts } from "@/modules/external-agents/parts.ts";
 import { scanCli } from "@/modules/external-agents/scan.ts";
 
 const root = mkdtempSync(join(tmpdir(), "nouride-parts-"));
@@ -157,5 +157,44 @@ describe("what `/status` is told of the CLI's own version", () => {
     const agents = service([{ kind: "connector", name: "@fake/acp", package: "@fake/acp", version: "0.107.0" }]);
     await agents.scan();
     expect(agents.answering(agent, "telegram:coder", "1")?.version).toBeUndefined();
+  });
+});
+
+describe("a CLI whose files came from another system", () => {
+  // As Claude Code's packages say it: the program is one package for each system, and npm installs the one for its own.
+  const systems = { "@fake/sdk-linux-x64": "0.3.323", "@fake/sdk-linux-x64-musl": "0.3.323", "@fake/sdk-darwin-arm64": "0.3.323" };
+  const sdk = { name: "@fake/sdk", version: "0.3.323", fakeCodeVersion: "2.1.323", optionalDependencies: systems };
+  const musl = { name: "@fake/sdk-linux-x64-musl", version: "0.3.323", os: ["linux"], cpu: ["x64"], libc: ["musl"] };
+  const glibc = { ...musl, name: "@fake/sdk-linux-x64", libc: ["glibc"] };
+  const on = { alpine: { platform: "linux", arch: "x64", libc: "musl" }, debian: { platform: "linux", arch: "x64", libc: "glibc" }, pi: { platform: "linux", arch: "arm64", libc: "glibc" }, mac: { platform: "darwin", arch: "arm64", libc: null }, "intel mac": { platform: "darwin", arch: "x64", libc: null } };
+  const where = (name: string, nested: Record<string, unknown>, of: CliRow = row) => {
+    const { bin } = install(name, connector, nested);
+    return Object.entries(on).filter(([, here]) => forAnotherSystem(of, { PATH: bin }, here)).map(([system]) => system);
+  };
+
+  test("one taken out of a container, whose image is Alpine's, runs on no other: not on a Debian, another processor or a Mac", () => {
+    expect(where("from-a-container", { "@fake/sdk": sdk, "@fake/sdk-linux-x64-musl": musl })).toEqual(["debian", "pi", "mac", "intel mac"]);
+    // Something else it may use, for every system, beside it: no sign that the program itself runs here.
+    expect(where("with-another", { "@fake/sdk": { ...sdk, optionalDependencies: { ...systems, zod: "4.6.7" } }, "@fake/sdk-linux-x64-musl": musl, zod: { name: "zod", version: "4.6.7" } })).toEqual(["debian", "pi", "mac", "intel mac"]);
+    // Left inside the CLI's own package rather than beside it: found as Node finds it.
+    expect(where("nested-deeper", { "@fake/sdk": sdk, "@fake/sdk/node_modules/@fake/sdk-linux-x64-musl": musl })).toEqual(["debian", "pi", "mac", "intel mac"]);
+  });
+
+  test("one with the program for this machine beside the other's, one that names no C library, and one that is no package per system are as they were", () => {
+    expect(where("both", { "@fake/sdk": sdk, "@fake/sdk-linux-x64-musl": musl, "@fake/sdk-linux-x64": glibc })).toEqual(["pi", "mac", "intel mac"]);
+    // Codex's: one program for a processor, whichever C library.
+    expect(where("no-libc", { "@fake/sdk": sdk, "@fake/sdk-linux-x64": { name: "@fake/sdk", version: "0.3.323", os: ["linux"], cpu: ["x64"] } })).toEqual(["pi", "mac", "intel mac"]);
+    expect(where("javascript-only", { "@fake/sdk": { ...sdk, optionalDependencies: { zod: "4.6.7" } }, zod: { name: "zod", version: "4.6.7" } })).toEqual([]);
+    // None of its packages is here, or no package carries it: nothing to go by, and the CLI's own answer stands.
+    expect(where("none-here", { "@fake/sdk": sdk })).toEqual([]);
+    expect(where("of-a-person", { "@fake/sdk": sdk, "@fake/sdk-linux-x64-musl": musl }, { ...row, package: undefined })).toEqual([]);
+  });
+
+  test("the scan has it as not installed, though its connector still says a version, so Install puts the right one there", async () => {
+    const elsewhere = { ...musl, os: ["plan9"] };
+    const { bin } = install("scanned", connector, { "@fake/sdk": sdk, "@fake/sdk-linux-x64-musl": elsewhere });
+    expect(await scanCli(row, ran("v24.15.0"), { PATH: bin })).toMatchObject({ id: "fake", installed: false, installs: true });
+    const fits = install("scanned-here", connector, { "@fake/sdk": sdk, "@fake/sdk-linux-x64-musl": { ...musl, os: [process.platform], cpu: [process.arch], libc: undefined } });
+    expect(await scanCli(row, ran("v24.15.0"), { PATH: fits.bin })).toMatchObject({ id: "fake", installed: true, version: "0.107.0" });
   });
 });
