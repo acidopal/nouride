@@ -698,7 +698,7 @@
   "apps/engine/src/modules/update/index.ts": { "version": 7 },
   "apps/engine/src/modules/update/nouride-update.d.ts": { "version": 2 },
   "apps/engine/src/modules/update/restart.ts": { "version": 1 },
-  "apps/engine/src/modules/update/rollback.ts": { "version": 8 },
+  "apps/engine/src/modules/update/rollback.ts": { "version": 7 },
   "apps/engine/src/modules/update/self-update.ts": { "version": 2 },
   "apps/engine/src/modules/users/users.store.ts": { "version": 1 },
   "apps/engine/src/modules/web/control/index.ts": { "version": 1 },

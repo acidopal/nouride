@@ -61,3 +61,10 @@ export function isNewer(current: string, candidate: string): boolean {
   if (!a || !b) return false;
   return compareVersions(b, a) === 1;
 }
+
+/** Whether the two name one version, a tag's `v` aside. False when either is unparseable, as above. */
+export function isSameVersion(one: string, other: string): boolean {
+  const a = parseVersion(one);
+  const b = parseVersion(other);
+  return a !== null && b !== null && compareVersions(a, b) === 0;
+}

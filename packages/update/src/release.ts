@@ -304,6 +304,11 @@ export interface ReleaseSource {
    * of updates, which keeps working and is offered only critical releases. Null when there is nothing to say.
    */
   notice?(): string | null;
+  /**
+   * Why this install is offered nothing, where that is the source's answer and not an outage: a source that chooses for
+   * one install, the appliance's, can refuse it. It ends the sentence "No updates come to this Nouride: …".
+   */
+  refusal?(): string | null;
 }
 
 /** The public mirror, as a {@link ReleaseSource}. Exactly the behaviour this plugin always had. */

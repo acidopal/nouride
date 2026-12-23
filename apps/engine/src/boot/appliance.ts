@@ -24,6 +24,7 @@ import { busyWith } from "@/modules/update/self-update.ts";
 import { contained, createLogger, NourideError } from "@nouride/shared";
 import { fileExists, join } from "@nouride/runtime";
 import type { ApplianceEvent, ApplianceRunner } from "nouride-appliance";
+import { EDITION } from "@/commons/build.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import { setReleaseSource } from "@/modules/update/index.ts";
@@ -59,6 +60,7 @@ export async function startApplianceIfPresent(
     watchPendingUpdate({
       installDir: installDirFor(ctx.config.daemon.dataDir),
       version,
+      edition: EDITION,
       healthy: () => offBoxHealthy(ctx, deps.pipeline),
       requestRestart: deps.requestRestart,
       // The unit this version writes, on a privileged install running as root: what an update alone never changed.

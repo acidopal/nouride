@@ -23,6 +23,7 @@
 
 import { contained, createLogger } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
+import { EDITION } from "@/commons/build.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { rolledBackFrom, watchPendingUpdate } from "@/modules/update/confirm.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
@@ -255,6 +256,7 @@ export function startApplianceUpdates(ctx: DaemonContext, runner: UpdatingRunner
   watchPendingUpdate({
     installDir,
     version,
+    edition: EDITION,
     // No answer is no proof: the plugin always says, and a missing method used to count as alive.
     healthy: () => runner.syncedSinceBoot(),
     report,

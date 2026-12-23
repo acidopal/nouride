@@ -43,6 +43,7 @@ import { importInstall } from "@/cli/commands/import.ts";
 import { daemonPlace } from "@/cli/connect.ts";
 import { loadConfig } from "@/cli/load-config.ts";
 import { describeStop, stopDaemon } from "@/cli/stop.ts";
+import { EDITION } from "@/commons/build.ts";
 import { VERSION } from "@/commons/version.ts";
 import { loadInstallEnv } from "@/modules/config/global/dotenv.ts";
 import { executableRoot } from "@/modules/config/global/paths.ts";
@@ -97,6 +98,7 @@ async function start(): Promise<void> {
 // than an empty stdout and a stack trace — what a script or an agent's tool cannot read.
 await runCli({
   version: VERSION,
+  edition: EDITION,
   daemonPlace,
   keepStoreKeyAside,
   start,

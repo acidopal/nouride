@@ -15,12 +15,13 @@ import { hasFlag, BOLD, DIM, GREEN, RESET, YELLOW, emit, fail, say } from "@nour
 import { startHint } from "@/service/hints.ts";
 import { loadConfig } from "@/cli/load-config.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
+import { EDITION, editionName } from "@/commons/build.ts";
 import { VERSION } from "@/commons/version.ts";
 import { backupDirFor } from "@/commons/backup-dir.ts";
 import { listBackups, restoreDatabase } from "@/db/backup.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
-import { applyRollback, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, swapBack } from "@/modules/update/rollback.ts";
+import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, swapBack } from "@/modules/update/rollback.ts";
 
 const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
@@ -34,14 +35,18 @@ export async function rollback(args: string[]): Promise<void> {
   }
   // Not recorded by `install.sh`, which does not run, as root, a binary the service account can rewrite. This runs
   // as that account already.
-  kept.version ??= await versionOf(join(installDir, ".nouride-previous", "nouride"));
-  const refusal = rollbackRefusal(kept, VERSION);
+  if (!kept.version || !kept.edition) {
+    const said = await buildOf(join(installDir, ".nouride-previous", "nouride"));
+    kept.edition = editionKept(kept, said.edition, EDITION);
+    kept.version ??= said.version;
+  }
+  const refusal = rollbackRefusal(kept, VERSION, EDITION);
   if (refusal) fail(refusal, "Install the version you want with install.sh, then put its database back: nouride db list");
 
   const where = backupDirFor(config.daemon);
   const plan = planRollback(kept, listBackups(dataDir, "dir" in where ? where.dir : undefined));
-  const to = plan.version ? `v${plan.version.replace(/^v/, "")}` : "the previous build";
-  say(`${BOLD}v${VERSION} → ${to}${RESET} ${DIM}kept since ${minute(plan.putAsideAt)}${RESET}`);
+  const [from, to] = namedBuilds({ version: VERSION, edition: EDITION }, plan, "the previous build");
+  say(`${BOLD}${from} → ${to}${RESET} ${DIM}kept since ${minute(plan.putAsideAt)}${RESET}`);
   say(`  files     ${plan.names.join(", ")}, swapped with this build's, which is kept, so this goes forward again`);
   if (plan.snapshot) {
     say(`  database  ${plan.snapshot.name}, taken before the update migrated it`);
@@ -65,6 +70,7 @@ export async function rollback(args: string[]): Promise<void> {
       installDir,
       dbPath: join(dataDir, "nouride.db"),
       currentVersion: VERSION,
+      currentEdition: EDITION,
       swapBack,
       restoreDatabase,
       plainSecrets: secrets === null ? null : { path: join(dataDir, "secrets.json"), text: secrets },
@@ -73,7 +79,7 @@ export async function rollback(args: string[]): Promise<void> {
     say(`${GREEN}✓${RESET} on ${to}: ${done.swapped.join(", ")} put back${done.restored?.ok ? ", and the database with them" : ""}`);
     if (done.restored?.ok && done.restored.replaced) say(`${DIM}  the database it replaced is at ${done.restored.replaced}${RESET}`);
     if (done.secrets) say(`${DIM}  the secrets are in secrets.json for ${to} (0600, values not shown)${RESET}`);
-    say(`${DIM}  v${VERSION} is not taken again by an automatic update. ${startHint()}${RESET}`);
+    say(`${DIM}  ${done.skipped ? `v${VERSION} is not taken again by an automatic update. ` : ""}${startHint()}${RESET}`);
     emit({ to: plan.version, from: VERSION, files: done.swapped, snapshot: plan.snapshot, secrets: done.secrets, applied: true, replaced: done.restored?.ok ? done.restored.replaced : null });
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
@@ -93,13 +99,36 @@ async function plainSecrets(dataDir: string, source: string | null | undefined, 
   }
 }
 
-/** What a build says it is, or null when it does not run or says nothing that reads as a version. */
-export async function versionOf(binary: string): Promise<string | null> {
+/**
+ * What a build says it is, each half null where it does not say: a build that does not run says neither, and one from
+ * before it told its edition says only its version.
+ */
+export async function buildOf(binary: string): Promise<{ version: string | null; edition: string | null }> {
   try {
-    const run = await runCommand([binary, "--version"], { cwd: join(binary, ".."), timeoutMs: 10_000, maxOutputBytes: 4_000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
-    const line = run.exitCode === 0 ? run.stdout.trim().split("\n")[0] : "";
-    return /^v?\d+\.\d+\.\d+\S*$/.test(line ?? "") ? line! : null;
+    const run = await runCommand([binary, "version", "--json"], { cwd: join(binary, ".."), timeoutMs: 10_000, maxOutputBytes: 4_000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin" } });
+    return run.exitCode === 0 ? readBuild(run.stdout.trim()) : { version: null, edition: null };
   } catch {
-    return null;
+    return { version: null, edition: null };
   }
+}
+
+/** The answer of `nouride version --json`: its envelope, or the version on a line of its own from a build before that. Pure. */
+export function readBuild(printed: string): { version: string | null; edition: string | null } {
+  let said: { version?: unknown; edition?: unknown } = {};
+  try {
+    said = (JSON.parse(printed) as { data?: typeof said }).data ?? {};
+  } catch {
+    said = { version: printed.split("\n")[0] };
+  }
+  return {
+    version: typeof said.version === "string" && /^v?\d+\.\d+\.\d+\S*$/.test(said.version) ? said.version : null,
+    edition: typeof said.edition === "string" && editionName(said.edition) ? said.edition : null,
+  };
+}
+
+/** The build that runs and the one going in, as a line names them: with their editions where those differ. */
+export function namedBuilds(current: { version: string; edition: string }, other: { version: string | null; edition: string | null }, unnamed: string): [string, string] {
+  const [from, to] = [`v${current.version}`, other.version ? `v${other.version.replace(/^v/, "")}` : unnamed];
+  const [left, right] = [editionName(current.edition), editionName(other.edition ?? "")];
+  return left && right && left !== right ? [`${from} (${left})`, `${to} (${right})`] : [from, to];
 }

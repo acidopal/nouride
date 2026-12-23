@@ -18,7 +18,8 @@ import { offBoxHealthy } from "@/boot/appliance.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { provedHealthy, rolledBackFrom } from "@/modules/update/confirm.ts";
 import { stagedSignatureUrl } from "@/modules/update/index.ts";
-import { applyRollback, keptBuild, planRollback, readsPlainSecrets, recordKeptBuild, rollbackRefusal, swapBack, type KeptBuild } from "@/modules/update/rollback.ts";
+import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, recordKeptBuild, rollbackRefusal, swapBack, type KeptBuild } from "@/modules/update/rollback.ts";
+import { namedBuilds, readBuild } from "@/cli/commands/rollback.ts";
 import { SecretStore } from "@nouride/secrets";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
 import { PENDING_FILE } from "@/service/update-guard.ts";
@@ -96,7 +97,7 @@ const stamped = (at: number, suffix = "") => `nouride-${new Date(at).toISOString
 
 describe("which snapshot goes back with the build", () => {
   const putAsideAt = Date.UTC(2026, 9, 16, 10, 0, 0, 500);
-  const kept: KeptBuild = { names: ["nouride", "dashboard"], version: "0.7.3", by: "0.7.4", putAsideAt };
+  const kept: KeptBuild = { names: ["nouride", "dashboard"], version: "0.7.3", by: "0.7.4", putAsideAt, edition: null };
   const snapshot = (at: number, suffix: string, mtime = at) => ({ name: stamped(at, suffix), path: `/b/${stamped(at, suffix)}`, at: mtime });
 
   test("the migration's, taken after the build was put aside — not one by hand, and not an older update's", () => {
@@ -163,6 +164,24 @@ describe("swapping the kept build back", () => {
   });
 });
 
+describe("what a build says it is", () => {
+  test("its version and edition from the envelope, and its version alone from a build that prints only that", () => {
+    expect(readBuild('{"ok":true,"data":{"version":"0.8.72","edition":"pro"},"error":null,"hint":null}')).toEqual({ version: "0.8.72", edition: "pro" });
+    expect(readBuild('{"ok":true,"data":{"version":"0.8.71"},"error":null,"hint":null}')).toEqual({ version: "0.8.71", edition: null });
+    expect(readBuild("0.7.3\nsomething after it")).toEqual({ version: "0.7.3", edition: null });
+    expect(readBuild('{"data":{"version":7,"edition":"unknown"}}')).toEqual({ version: null, edition: null });
+    expect(readBuild("command not found")).toEqual({ version: null, edition: null });
+  });
+
+  test("two builds are named with their editions where those differ, which is often all that does", () => {
+    const pro = { version: "0.8.72", edition: "pro" };
+    expect(namedBuilds(pro, { version: "v0.8.72", edition: "basic" }, "the previous build")).toEqual(["v0.8.72 (Pro)", "v0.8.72 (Community)"]);
+    expect(namedBuilds(pro, { version: null, edition: "basic" }, "the previous build")).toEqual(["v0.8.72 (Pro)", "the previous build (Community)"]);
+    expect(namedBuilds(pro, { version: "0.8.71", edition: "pro" }, "the previous build")).toEqual(["v0.8.72", "v0.8.71"]);
+    expect(namedBuilds(pro, { version: "0.8.71", edition: null }, "the previous build")).toEqual(["v0.8.72", "v0.8.71"]);
+  });
+});
+
 describe("which builds read their secrets as secrets.json alone", () => {
   test("those before 0.8.19, with a v or without, and one whose version is not known", () => {
     for (const version of ["0.8.18", "v0.8.18", "0.7.29", "0.8.9", "0.0.1", null, "not a version"]) expect(`${version}: ${readsPlainSecrets(version)}`).toBe(`${version}: true`);
@@ -173,20 +192,36 @@ describe("which builds read their secrets as secrets.json alone", () => {
   });
 });
 
+describe("which edition the kept build is of", () => {
+  test("the kept build's edition: as recorded, as it says itself, or this one's where the update that kept it said none", () => {
+    expect(editionKept({ version: "0.8.72", edition: "basic" }, null, "pro")).toBe("basic");
+    // `install.sh` keeps what it does not know, and may well have changed the edition: the build itself is asked.
+    expect(editionKept({ version: null, edition: null }, "basic", "pro")).toBe("basic");
+    expect(editionKept({ version: null, edition: null }, null, "pro")).toBeNull();
+    // An update from before one could change it kept a build of the edition that runs.
+    expect(editionKept({ version: "0.8.71", edition: null }, null, "pro")).toBe("pro");
+  });
+});
+
 describe("when the kept build is not the way back", () => {
-  const kept = (over: Partial<KeptBuild>): KeptBuild => ({ names: ["nouride"], version: null, by: null, putAsideAt: 0, ...over });
+  const kept = (over: Partial<KeptBuild>): KeptBuild => ({ names: ["nouride"], version: null, by: null, edition: null, putAsideAt: 0, ...over });
 
   test("put aside by another version: this one came some other way, and the one before it was not kept", () => {
-    expect(rollbackRefusal(kept({ version: "0.7.2", by: "0.7.3" }), "0.7.4")).toContain("put aside by v0.7.3, not by this version (v0.7.4)");
+    expect(rollbackRefusal(kept({ version: "0.7.2", by: "0.7.3" }), "0.7.4", "basic")).toContain("put aside by v0.7.3, not by this version (v0.7.4)");
   });
 
   test("the same version: nothing older to go back to", () => {
-    expect(rollbackRefusal(kept({ version: "v0.7.4" }), "0.7.4")).toContain("this same version");
+    expect(rollbackRefusal(kept({ version: "v0.7.4" }), "0.7.4", "basic")).toContain("this same version");
+  });
+
+  test("the same version of the other edition is what a change of edition replaced: there is that to go back to", () => {
+    expect(rollbackRefusal(kept({ version: "0.8.72", by: "v0.8.72", edition: "basic" }), "0.8.72", "pro")).toBeNull();
+    expect(rollbackRefusal(kept({ version: "0.8.72", by: "v0.8.72", edition: "pro" }), "0.8.72", "pro")).toContain("this same version");
   });
 
   test("put aside by this one — `v` or not — or by an install that did not say", () => {
-    expect(rollbackRefusal(kept({ version: "0.7.3", by: "v0.7.4" }), "0.7.4")).toBeNull();
-    expect(rollbackRefusal(kept({}), "0.7.4")).toBeNull();
+    expect(rollbackRefusal(kept({ version: "0.7.3", by: "v0.7.4" }), "0.7.4", "basic")).toBeNull();
+    expect(rollbackRefusal(kept({}), "0.7.4", "basic")).toBeNull();
   });
 });
 
@@ -238,7 +273,7 @@ describe("rolling back", () => {
   const read = (...path: string[]) => readFileSync(join(install, ...path), "utf8");
   const plan = () => planRollback(keptBuild(install)!, [{ name: snapshotPath.split("/").at(-1)!, path: snapshotPath, at: 0 }]);
   test("the database first, then the build; the version left is kept, recorded and not taken again", () => {
-    const done = applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", swapBack, restoreDatabase });
+    const done = applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", currentEdition: "basic", swapBack, restoreDatabase });
 
     expect(done.swapped).toEqual(["nouride", "dashboard"]);
     expect(read("dashboard", "index.html")).toBe("OLD");
@@ -249,11 +284,23 @@ describe("rolling back", () => {
     expect(keptBuild(install)).toMatchObject({ version: "0.7.4", by: "0.7.3" });
     expect(existsSync(join(install, PENDING_FILE))).toBe(false);
     expect(rolledBackFrom(install)).toBe("v0.7.4");
+    expect(done.skipped).toBe(true);
+  });
+
+  test("back to the edition a change replaced: kept with its name, and the release is not one to skip", () => {
+    recordKeptBuild(join(install, ".nouride-previous"), { version: "0.8.72", by: "v0.8.72", edition: "basic" });
+    const kept = planRollback(keptBuild(install)!, []);
+    expect(kept).toMatchObject({ version: "0.8.72", edition: "basic" });
+    const done = applyRollback(kept, { installDir: install, dbPath, currentVersion: "0.8.72", currentEdition: "pro", swapBack, restoreDatabase });
+    expect(done).toMatchObject({ swapped: ["nouride", "dashboard"], skipped: false });
+    // Community's own build of that release is still one an automatic update may take.
+    expect(rolledBackFrom(install)).toBeNull();
+    expect(keptBuild(install)).toMatchObject({ version: "0.8.72", by: "0.8.72", edition: "pro" });
   });
 
   test("a snapshot that does not check out changes nothing — not the database, not the build", () => {
     writeFileSync(snapshotPath, "not a database");
-    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", swapBack, restoreDatabase })).toThrow("nothing was changed");
+    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", currentEdition: "basic", swapBack, restoreDatabase })).toThrow("nothing was changed");
     expect(read("nouride")).toBe("NEW");
     expect(rows(dbPath)).toBe(4);
     expect(rolledBackFrom(install)).toBeNull();
@@ -267,6 +314,7 @@ describe("rolling back", () => {
       installDir: install,
       dbPath,
       currentVersion: "0.7.4",
+      currentEdition: "basic",
       swapBack: (dir) => (order.push(existsSync(secretsJson) && readFileSync(secretsJson, "utf8").includes("stand-in") ? "secrets, then build" : "build first"), swapBack(dir)),
       restoreDatabase: (input) => (order.push("database"), restoreDatabase(input)),
       plainSecrets: { path: secretsJson, text: '{"telegram_bot":"stand-in"}' },
@@ -281,7 +329,7 @@ describe("rolling back", () => {
   test("a snapshot that does not check out writes no secrets either", () => {
     writeFileSync(snapshotPath, "not a database");
     const secretsJson = join(dirname(dbPath), "secrets.json");
-    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", swapBack, restoreDatabase, plainSecrets: { path: secretsJson, text: "{}" } })).toThrow("nothing was changed");
+    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", currentEdition: "basic", swapBack, restoreDatabase, plainSecrets: { path: secretsJson, text: "{}" } })).toThrow("nothing was changed");
     expect(existsSync(secretsJson)).toBe(false);
   });
 
@@ -289,7 +337,7 @@ describe("rolling back", () => {
     const failing = () => {
       throw new Error("putting the previous build back failed, and its files were left as they were: EACCES");
     };
-    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", swapBack: failing, restoreDatabase })).toThrow(/EACCES\. The database was put back; the one it replaced is at .*replaced-/);
+    expect(() => applyRollback(plan(), { installDir: install, dbPath, currentVersion: "0.7.4", currentEdition: "basic", swapBack: failing, restoreDatabase })).toThrow(/EACCES\. The database was put back; the one it replaced is at .*replaced-/);
   });
 
   test("a kept build's record: read back, and the directory's own time when an older install left none", () => {

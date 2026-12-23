@@ -60,7 +60,7 @@ export { requiresSignature } from "./signing.ts";
 export type { UpdateTrack } from "./track.ts";
 export { ReleaseDownload, type DownloadSnapshot, type DownloadStatus } from "./download.ts";
 
-import { artifactName, checksumName, targetFor } from "./edition.ts";
+import { artifactName, checksumName, targetFor, type Edition } from "./edition.ts";
 import {
   DEFAULT_CHANNEL,
   fetchChecksums,
@@ -74,7 +74,7 @@ import {
 import { onTrack, type UpdateTrack } from "./track.ts";
 import { hasChecksumFor } from "./install.ts";
 import { planUpdate, type InstallFacts, type UpdatePlan } from "./plan.ts";
-import { isNewer } from "./version.ts";
+import { isNewer, isSameVersion } from "./version.ts";
 import { floorMessage, meetsFloor, releaseFloor, steppingStone } from "./floor.ts";
 
 /**
@@ -134,6 +134,8 @@ export interface UpdateCheck {
   stale?: string;
   /** What the channel says about this install that is not an outage: a licence whose updates ended. */
   notice?: string;
+  /** Why nothing is offered to this install, where that is the channel's answer and not an outage: a license that is suspended, or over. */
+  refused?: string;
   /** What an update would do here, or why it cannot. Present whenever something is newer. */
   plan?: UpdatePlan;
   /**
@@ -155,6 +157,12 @@ export interface UpdateFloor {
 
 export interface CheckOptions {
   facts: InstallFacts;
+  /**
+   * The edition wanted, where it is not the one installed: a Community install that has taken a license asks for the
+   * Pro build. This same version is then an update too, as the edition is what changes; an older one never is, since
+   * its daemon would meet data a newer one wrote.
+   */
+  edition?: Edition;
   /** Where releases come from. The public GitHub channel when absent — see {@link ReleaseSource}. */
   source?: ReleaseSource;
   /** The GitHub channel to build the default source from; tests point it at a fake. */
@@ -186,7 +194,10 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
   const everything = newestFirst(await source.releases({ force: options.force ?? false, track }));
   const releases = onTrack(everything, options.facts.version, track);
 
-  const facts = options.facts;
+  const facts: InstallFacts = { ...options.facts, edition: options.edition ?? options.facts.edition };
+  const changesEdition = facts.edition !== options.facts.edition;
+  /** Whether this install would take `tag` of the edition it asks for. */
+  const takes = (tag: string) => isNewer(facts.version, tag) || (changesEdition && isSameVersion(facts.version, tag));
   const target = targetFor(facts);
   const artifact = target ? artifactName(facts.edition, target) : null;
   // Per release: `SHA256SUMS` up to the last 0.7.x, `CHECKSUMS` from 0.8.0 (`CHECKSUMS_RENAMED_IN`).
@@ -229,7 +240,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
    */
   let unverifiable: string | null = null;
   let floor: UpdateFloor | undefined;
-  if (forThisEdition && artifact && isNewer(facts.version, forThisEdition.tag)) {
+  if (forThisEdition && artifact && takes(forThisEdition.tag)) {
     /**
      * The edition's own checksum file — or, on a channel with no build of this edition, whichever one the release
      * lists: the floor is the release's, and every checksum file of it carries the same line. An off-box Pro server
@@ -249,7 +260,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
       const needs = releaseFloor(text)!;
       const carries = (release: Release) =>
         unpublished !== undefined || (release.assets.includes(`${artifact}.tar.gz`) && release.assets.includes(checksumsIn(release.tag)));
-      const older = releases.slice(releases.indexOf(forThisEdition) + 1).filter((release) => carries(release) && isNewer(facts.version, release.tag));
+      const older = releases.slice(releases.indexOf(forThisEdition) + 1).filter((release) => carries(release) && takes(release.tag));
       forThisEdition = await steppingStone(older, facts.version, async (release) => {
         const sums = await read(release);
         return sums !== null && covers(sums) ? releaseFloor(sums) : undefined;
@@ -260,7 +271,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
 
   const newestAnywhere = releases[0] ?? null;
   const latest = forThisEdition?.tag ?? facts.version;
-  const newer = isNewer(facts.version, latest);
+  const newer = forThisEdition !== null && takes(latest);
 
   const check: UpdateCheck = {
     current: facts.version,
@@ -295,5 +306,7 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
   if (stale) check.stale = stale;
   const notice = source.notice?.();
   if (notice) check.notice = notice;
+  const refused = source.refusal?.();
+  if (refused) check.refused = refused;
   return check;
 }

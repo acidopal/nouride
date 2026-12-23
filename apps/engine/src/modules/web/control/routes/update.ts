@@ -25,6 +25,7 @@ import {
   describeInstall,
   discardDownload,
   downloadState,
+  EditionChanging,
   pauseDownload,
   startDownload,
   updateSupported,
@@ -72,6 +73,9 @@ function rootSetNow(): Pick<UpdateStatus, "root"> {
   const root = rootSetSaid();
   return root ? { root } : {};
 }
+
+/** An update asked for while this Nouride changes to another edition. */
+const WAITS = "Nouride is changing to Pro just now, and that brings the newest version with it. There is nothing to update until it is done.";
 
 /** The default turn an update comes back to, when the caller aimed one and said nothing about it. */
 const DEFAULT_FOLLOW_UP = "Confirm the daemon came back on the new version and every gateway reconnected.";
@@ -185,7 +189,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       });
       return c.json({ ok: true, ...started } satisfies { ok: true; check: UpdateCheck; download: UpdateDownload });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err), plain: "The update did not download. Try again in a moment." }, 409);
+      return c.json({ error: err instanceof Error ? err.message : String(err), plain: err instanceof EditionChanging ? WAITS : "The update did not download. Try again in a moment." }, 409);
     }
   });
 
@@ -263,7 +267,7 @@ export function registerUpdateRoutes(control: ControlApp, deps: ControlDeps): vo
       const installed = { ok: true as const, ...result, ...(rootNote ? { note: `${result.note} ${rootNote}` } : {}), plain, wake_in_seconds: followUp.delaySeconds };
       return c.json(installed satisfies { ok: true; to: string; note: string; plain?: string });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err), plain: "The update did not install. Try again in a moment." }, 409);
+      return c.json({ error: err instanceof Error ? err.message : String(err), plain: err instanceof EditionChanging ? WAITS : "The update did not install. Try again in a moment." }, 409);
     }
   }
 }

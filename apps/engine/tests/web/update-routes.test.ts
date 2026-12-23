@@ -20,6 +20,7 @@ import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import { followUpFrom, type UpdateOps } from "@/modules/web/control/routes/update.ts";
+import { EditionChanging } from "@/modules/update/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
 import { PROTOCOL_LEVEL } from "@nouride/isolation";
 import { noteHelperBehind } from "@/service/helper-drift.ts";
@@ -37,7 +38,7 @@ let supported = true;
 let withCron = true;
 /** Each self-update the routes asked for, with what they passed. */
 let ran: { deps: Parameters<UpdateOps["runSelfUpdate"]>[0]; target: Parameters<UpdateOps["runSelfUpdate"]>[1] }[] = [];
-let failWith: string | null = null;
+let failWith: Error | null = null;
 /** Each track the route saved (0.8.18). */
 let tracks: string[] = [];
 
@@ -50,13 +51,13 @@ function ops(): UpdateOps {
     checkForUpdate: async () => ({ current: "0.7.8", latest: "v0.7.9", newer: true, track: "latest", publishedAt: null, notesUrl: null }),
     downloadState: () => IDLE,
     startDownload: async () => {
-      if (failWith) throw new Error(failWith);
+      if (failWith) throw failWith;
       return { check: { current: "0.7.8", latest: "v0.7.9", newer: true, track: "latest", publishedAt: null, notesUrl: null }, download: { ...IDLE, status: "downloading" } };
     },
     pauseDownload: () => IDLE,
     discardDownload: async () => IDLE,
     runSelfUpdate: async (deps, target) => {
-      if (failWith) throw new Error(failWith);
+      if (failWith) throw failWith;
       ran.push({ deps, target });
       return { note: "Replaced nouride.", to: "v0.7.9", followUp: null, restart: "idle" };
     },
@@ -196,7 +197,7 @@ describe("taking the update", () => {
     });
 
     test(`${path}: a refusal from the update itself is a 409 with its reason`, async () => {
-      failWith = "nothing would restart this daemon after the swap";
+      failWith = new Error("nothing would restart this daemon after the swap");
       const res = await call(path, { body: {} });
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ error: "nothing would restart this daemon after the swap", plain: "The update did not install. Try again in a moment." });
@@ -211,6 +212,17 @@ describe("taking the update", () => {
       expect(rows.map((row) => ({ actor: row.actor, to: row.details?.to }))).toEqual([{ actor: "cli", to: "v0.7.9" }]);
     });
   }
+
+  test("while this Nouride changes its edition, an update says what it waits for and not to try again", async () => {
+    failWith = new EditionChanging();
+    for (const path of ["/update/download", "/update/install", "/update/apply"]) {
+      const res = await call(path, { body: {} });
+      expect(res.status).toBe(409);
+      expect(((await res.json()) as { plain: string }).plain).toBe(
+        "Nouride is changing to Pro just now, and that brings the newest version with it. There is nothing to update until it is done.",
+      );
+    }
+  });
 
   test("only the install says the download is staged, so apply downloads and install does not download twice", async () => {
     await call("/update/apply", { body: {} });

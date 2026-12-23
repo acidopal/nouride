@@ -71,6 +71,8 @@ declare module "nouride-update" {
     stale?: string;
     /** What the channel says about this install that is not an outage: a licence whose updates ended. */
     notice?: string;
+    /** Why no update comes to this install at all, where that is the answer and not an outage. */
+    refused?: string;
     plan?: UpdatePlan;
     /** The newest release for this edition needs a newer version first; `latest` is then the stepping stone. */
     floor?: UpdateFloor;
@@ -105,6 +107,8 @@ declare module "nouride-update" {
     signatureUrl?(tag: string, checksums: string): string;
     staleness(): string | null;
     notice?(): string | null;
+    /** Why this install is offered nothing, where that is the source's answer and not an outage. */
+    refusal?(): string | null;
   }
 
   export function githubSource(channel?: ReleaseChannel): ReleaseSource;
@@ -114,6 +118,8 @@ declare module "nouride-update" {
 
   export function checkForUpdate(options: {
     facts: InstallFacts;
+    /** The edition wanted, where it is not the one installed: this same version is then an update too. */
+    edition?: Edition;
     /** Where releases come from; the public GitHub channel when absent. */
     source?: ReleaseSource;
     /** Which releases this install follows; `latest` when absent. */
@@ -143,6 +149,7 @@ declare module "nouride-update" {
       tag: string;
       artifact: string;
       fetchImpl: typeof fetch;
+      retryWaitsMs?: readonly number[];
     }): Promise<DownloadSnapshot>;
     pause(): DownloadSnapshot;
     discard(): Promise<DownloadSnapshot>;

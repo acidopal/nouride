@@ -33,6 +33,8 @@ export interface KeptBuild {
   version: string | null;
   /** The version that put it aside — the one installed in its place. Unknown for what installs before 0.7.4 kept. */
   by: string | null;
+  /** Its edition, where the install that kept it said: a change of edition keeps a build that is often of this same version. */
+  edition: string | null;
   /** When it was put aside: a migration's snapshot from after this is this update's. */
   putAsideAt: number;
 }
@@ -42,9 +44,9 @@ export interface RollbackPlan extends KeptBuild {
   snapshot: { name: string; path: string; at: number } | null;
 }
 
-/** Called by an install, beside what it kept: the version it replaced, the one replacing it, and when. */
-export function recordKeptBuild(backupDir: string, record: { version: string | null; by: string | null }, at = Date.now()): void {
-  const text = JSON.stringify({ version: record.version, by: record.by, at: new Date(at).toISOString() });
+/** Called by an install, beside what it kept: the version and edition it replaced, the version replacing it, and when. */
+export function recordKeptBuild(backupDir: string, record: { version: string | null; by: string | null; edition?: string | null }, at = Date.now()): void {
+  const text = JSON.stringify({ version: record.version, by: record.by, ...(record.edition ? { edition: record.edition } : {}), at: new Date(at).toISOString() });
   writeBytesSync(join(backupDir, RELEASE_FILE), new TextEncoder().encode(`${text}\n`));
 }
 
@@ -56,7 +58,7 @@ export function keptBuild(installDir: string): KeptBuild | null {
   // Sorted: a directory's order is its filesystem's — ZFS on the live box listed `nouride, dashboard`.
   const names = listDir(dir).map((entry) => entry.name).filter((name) => name !== RELEASE_FILE).sort();
   if (!names.includes("nouride")) return null;
-  let record: { version?: unknown; by?: unknown; at?: unknown } = {};
+  let record: { version?: unknown; by?: unknown; edition?: unknown; at?: unknown } = {};
   try {
     record = JSON.parse(readTextFileSync(join(dir, RELEASE_FILE))) as typeof record;
   } catch {
@@ -64,7 +66,8 @@ export function keptBuild(installDir: string): KeptBuild | null {
   }
   const version = (value: unknown) => (typeof value === "string" && /^v?\d+\.\d+\.\d+\S*$/.test(value.trim()) ? value.trim() : null);
   const at = typeof record.at === "string" ? Date.parse(record.at) : Number.NaN;
-  return { names, version: version(record.version), by: version(record.by), putAsideAt: Number.isFinite(at) ? at : stat.mtimeMs };
+  const edition = typeof record.edition === "string" && record.edition ? record.edition : null;
+  return { names, version: version(record.version), by: version(record.by), edition, putAsideAt: Number.isFinite(at) ? at : stat.mtimeMs };
 }
 
 /**
@@ -114,17 +117,25 @@ export function readsPlainSecrets(version: string | null): boolean {
 }
 
 /**
+ * The kept build's edition: as its record has it, else as the build says it (`said`). An update that recorded a version
+ * and no edition is from before one could change it, so what it kept was of the edition that runs now. Pure.
+ */
+export function editionKept(kept: Pick<KeptBuild, "version" | "edition">, said: string | null, current: string): string | null {
+  return kept.edition ?? said ?? (kept.version ? current : null);
+}
+
+/**
  * Why this kept build is not the way back from `current`, or null when it is. Pure.
  *
  * A build put aside by another version is from before something else installed this one — a hand copy, or an
  * `install.sh` from before it kept anything — and swapping it in would skip a version and restore a snapshot that
- * version never had. The same version is nothing to go back to.
+ * version never had. The same version is nothing to go back to, unless it is of the edition this one replaced.
  */
-export function rollbackRefusal(plan: KeptBuild, current: string): string | null {
+export function rollbackRefusal(plan: KeptBuild, current: string, edition: string): string | null {
   if (plan.by && bare(plan.by) !== bare(current)) {
     return `The build in ${PREVIOUS} was put aside by v${bare(plan.by)}, not by this version (v${bare(current)}): v${bare(current)} was installed some other way, and the build before it was not kept.`;
   }
-  if (plan.version && bare(plan.version) === bare(current)) {
+  if (plan.version && bare(plan.version) === bare(current) && (plan.edition ?? edition) === edition) {
     return `The build in ${PREVIOUS} is v${bare(current)}, this same version: there is nothing older to go back to.`;
   }
   return null;
@@ -171,8 +182,9 @@ export function swapBack(installDir: string): string[] {
 export interface RollbackDeps {
   installDir: string;
   dbPath: string;
-  /** The version being left, recorded in its place so a second rollback goes forward again. */
+  /** The version and edition being left, recorded in its place so a second rollback goes forward again. */
   currentVersion: string;
+  currentEdition: string;
   swapBack: (installDir: string) => string[];
   restoreDatabase: (input: { from: string; dbPath: string }) => RestoreOutcome;
   /** The secrets as the build going back in reads them: `secrets.json`, for one before 0.8.19 (`readsPlainSecrets`). */
@@ -183,9 +195,9 @@ export interface RollbackDeps {
  * Do it, with the daemon stopped. The database first: a snapshot that will not restore leaves everything as it was,
  * where a build swapped first would be an old binary over a database it refuses. Then the secrets as the older build
  * reads them, then the build. The version being left is then not taken again by an automatic update
- * (`rememberRollback`), and an update still waiting to be confirmed is not.
+ * (`rememberRollback`; `skipped`), and an update still waiting to be confirmed is not.
  */
-export function applyRollback(plan: RollbackPlan, deps: RollbackDeps): { swapped: string[]; restored: RestoreOutcome | null; secrets: boolean } {
+export function applyRollback(plan: RollbackPlan, deps: RollbackDeps): { swapped: string[]; restored: RestoreOutcome | null; secrets: boolean; skipped: boolean } {
   let restored: RestoreOutcome | null = null;
   if (plan.snapshot) {
     restored = deps.restoreDatabase({ from: plan.snapshot.path, dbPath: deps.dbPath });
@@ -200,12 +212,14 @@ export function applyRollback(plan: RollbackPlan, deps: RollbackDeps): { swapped
     throw new Error(`${(err instanceof Error ? err.message : String(err)).replace(/\.?$/, ".")}${undo}`);
   }
   // What is kept now is the version just left, put aside by the one going back in.
-  recordKeptBuild(join(deps.installDir, PREVIOUS), { version: deps.currentVersion, by: plan.version });
+  recordKeptBuild(join(deps.installDir, PREVIOUS), { version: deps.currentVersion, by: plan.version, edition: deps.currentEdition });
   const pending = join(deps.installDir, PENDING_FILE);
   removePath(pending);
   removePath(`${pending}.attempts`);
-  rememberRollback(deps.installDir, deps.currentVersion);
-  return { swapped, restored, secrets: Boolean(deps.plainSecrets) };
+  // An edition left says nothing about the release: this edition's own build of it is not one to skip.
+  const skipped = (plan.edition ?? deps.currentEdition) === deps.currentEdition;
+  if (skipped) rememberRollback(deps.installDir, deps.currentVersion);
+  return { swapped, restored, secrets: Boolean(deps.plainSecrets), skipped };
 }
 
 /**
