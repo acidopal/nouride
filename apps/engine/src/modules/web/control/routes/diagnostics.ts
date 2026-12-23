@@ -24,7 +24,7 @@ import { atOnceBy, backgroundInForce, machineAtBoot, machineWords, type AtOnce }
 import { inForceFor } from "@/modules/missions/slots.ts";
 
 /**
- * What an agent's turns are budgeted at and where the number comes from (`doctor` says when it is a 32k guess), and
+ * What an agent's turns are budgeted at and where the number comes from (`doctor` says when it is a guess), and
  * its prompt and tools against that window as its last turn measured them: its page and `doctor` say a refusal.
  */
 function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pipeline">): Pick<AgentSummary, "contextWindow" | "windowFit"> {
@@ -35,6 +35,7 @@ function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pip
       packModel: agent.config.llm.model,
       ...(agent.config.llm.contextWindow !== undefined ? { declared: agent.config.llm.contextWindow } : {}),
       stated: deps.providers.catalog?.windowNow(agent.config.llm.provider, agent.config.llm.model) ?? null,
+      ...(deps.providers.catalog ? { unstated: deps.providers.catalog.unstated(agent.config.llm.provider, agent.config.llm.model) } : {}),
     }),
     ...(fit ? { windowFit: { model: fit.model, usable: fit.usable, prompt: fit.prompt, tools: fit.tools, reply: fit.reply, room: fit.room, refused: fit.stated && !fit.fits, ...(fit.compact ? { compact: true } : {}) } } : {}),
   };

@@ -784,7 +784,7 @@ When the last resort fires it is logged as a warning naming the model, the budge
 
 | | Bound |
 |---|---|
-| Context window | `[llm] context_window` in the pack, else what the agent's gateway states for the model in its `/models` listing (G2, `llm/catalog.ts` — read from the last listing, asked hourly, never waited for), else a pattern table, else 32k **and a warning** |
+| Context window | `[llm] context_window` in the pack, else what the agent's gateway states for the model in its `/models` listing (G2, `llm/catalog.ts` — read from the last listing, asked hourly, never waited for), else the public model list (models.dev, `llm/public-models.ts`: at most daily, in the background, kept in `daemon_state`), else a pattern table, else 200k **and a warning**; the last three never past the most the route states for another of its models, nor past a window a refusal stated (`ModelCatalog.unstated`). A model server on the person's own network that states no windows skips the public list, and its unknown models are 32k |
 | System prompt | Half the usable window; sections dropped in `TRIM_ORDER` past that |
 | One tool result | `min(12k, budget/4)` tokens as the provider counts them, with a 2k floor, spilled to disk past that |
 
@@ -799,8 +799,8 @@ other the agent holds behind `use_tool` or, for the skill tools, `skill`, where 
 time it is needed. An agent with every built-in tool starts a request at about 6,000 tokens on it, where the whole
 is about 15,000. Where even that is over what a request may use of the window, the turn is refused before any model
 is asked, and the person is told why with the numbers (`llm/window-fit.ts`). Refused only over a window somebody
-stated, in the pack, by the gateway or in the table: one that is the 32k guess refuses nothing, and is planned on the
-compact profile like any other window that small. `/status` carries what each agent's last turn measured and which
+stated, in the pack, by the gateway or in the table: one that is a guess refuses nothing, and the 32k guess is planned on
+the compact profile like any other window that small. `/status` carries what each agent's last turn measured and which
 profile it ran on, which its Brain tab and `nouride doctor` say. And no summary is asked for under 4,000 tokens of
 conversation (`MIN_CONVERSATION_TOKENS`): with a prompt that fills the window the line was zero, and the conversation
 was summed up at every step for a request no smaller.

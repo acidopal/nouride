@@ -41,7 +41,7 @@ Nougate memberi namespace pada model menurut upstream-nya, jadi nama model memba
 permintaan dan gak lebih, jadi model di balik endpoint berbentuk OpenAI bisa saja Claude.
 
 Prefix-nya cuma dikesampingkan di satu tempat, yaitu saat menghitung ukuran konteks: jendelanya dicari
-untuk `claude-sonnet-4-6`. Model yang jendelanya gak diketahui Nouride dianggap punya 32k, jadi set
+untuk `claude-sonnet-4-6`. Model yang jendelanya gak ketemu direncanakan dengan 200k, jadi set
 `context_window` di `[llm]` milik agent kalau itu salah.
 [Penimpaan per agent →](/id/docs/providers/configuration/#default-dan-penimpaan-per-agent)
 

@@ -218,7 +218,7 @@ export interface AgentSummary {
    */
   tiers?: Record<"small" | "high", { own: string | null; inherits: string; /** Its effort: the pack's own (null inherits), what it inherits (the install's for the tier, else its own `effort`), and the install's for the tier alone (`install`, null where none is set). Absent from an older daemon. */ effort?: { own: string | null; inherits: string | null; install?: string | null } }>;
   /** What its turns are budgeted at, and where that number comes from. Absent from a daemon before 0.7.13. */
-  contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
+  contextWindow?: { tokens: number; source: "pack" | "gateway" | "catalog" | "table" | "default" };
   /**
    * Its prompt and tools against its model's window, in tokens, as its last turn measured them: what a request may use
    * (`usable`), the prompt, the tool schemas, the room kept for a reply, and what is left for the conversation.

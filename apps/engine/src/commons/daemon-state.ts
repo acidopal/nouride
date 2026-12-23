@@ -16,6 +16,7 @@
 import { createLogger } from "@nouride/shared";
 import type { StateName, StateRows } from "@/commons/daemon-state.store.ts";
 import type { NewestRead } from "@/modules/external-agents/newest.ts";
+import type { KeptPublicModels } from "@/modules/llm/public-models.ts";
 
 const log = createLogger("daemon");
 
@@ -316,4 +317,15 @@ export function modelWindowsState(rows: StateRows): { load(): RememberedWindows;
     return out;
   });
   return { load: () => row.load() ?? {}, save: (windows) => row.save(windows) };
+}
+
+/** The public model list as it was last read, down to each model's window and longest reply (`llm/public-models.ts`). */
+export function publicModelsState(rows: StateRows): { load(): KeptPublicModels | null; save(read: KeptPublicModels): void } {
+  const row = new StateRow<KeptPublicModels>(rows, "public-models", "the public model list", (value) => {
+    const { at, models } = (value ?? {}) as { at?: unknown; models?: unknown };
+    if (typeof at !== "number" || !models || typeof models !== "object" || Array.isArray(models)) return null;
+    const pairs = Object.entries(models).filter((entry): entry is [string, [number, number]] => Array.isArray(entry[1]) && entry[1].length === 2 && entry[1].every((n) => Number.isInteger(n) && n >= 0) && entry[1][0] > 0);
+    return { at, models: Object.fromEntries(pairs) };
+  });
+  return { load: () => row.load(), save: (read) => row.save(read) };
 }

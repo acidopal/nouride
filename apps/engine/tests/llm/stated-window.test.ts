@@ -1,6 +1,6 @@
 /**
  * The context window a gateway states for a model: what a turn is budgeted against, before the table of model
- * families and its 32k for a family it does not know — and after the pack's own `context_window`.
+ * families and its guess for a family it does not know — and after the pack's own `context_window`.
  *
  * Observed as what the request carries: a long conversation on a model the table does not know is cut to fit 32k, and
  * carried whole when the gateway says the model takes a million.
@@ -81,11 +81,28 @@ describe("the window a turn is budgeted against", () => {
 });
 
 describe("where the number comes from", () => {
-  test("the pack for its own model, then the gateway, then the family table, else a 32k guess", () => {
+  test("the pack for its own model, then the gateway, then the public list, then the family table, else a guess", () => {
     expect(contextWindowFor({ model: "m", packModel: "m", declared: 50_000, stated: 1_000_000 })).toEqual({ tokens: 50_000, source: "pack" });
     expect(contextWindowFor({ model: "other", packModel: "m", declared: 50_000, stated: 1_000_000 })).toEqual({ tokens: 1_000_000, source: "gateway" });
     expect(contextWindowFor({ model: "claude-sonnet-4-6", packModel: "claude-sonnet-4-6", stated: null })).toEqual({ tokens: 200_000, source: "table" });
     expect(contextWindowFor({ model: "brand-new-model", packModel: "brand-new-model", stated: null })).toEqual({ tokens: 32_000, source: "default" });
+    const elsewhere = { listed: 922_000, ceiling: null, local: false };
+    expect(contextWindowFor({ model: "claude-sonnet-4-6", packModel: "m", stated: null, unstated: elsewhere })).toEqual({ tokens: 922_000, source: "catalog" });
+    expect(contextWindowFor({ model: "claude-sonnet-4-6", packModel: "m", stated: 64_000, unstated: elsewhere })).toEqual({ tokens: 64_000, source: "gateway" });
+  });
+
+  test("a model nobody knows is planned at 200k behind a gateway, and at 32k on the person's own model server", () => {
+    const at = (local: boolean) => contextWindowFor({ model: "brand-new-model", packModel: "m", stated: null, unstated: { listed: null, ceiling: null, local } });
+    expect(at(false)).toEqual({ tokens: 200_000, source: "default" });
+    expect(at(true)).toEqual({ tokens: 32_000, source: "default" });
+  });
+
+  test("no figure from elsewhere goes past what the route takes, and the pack's own does: whoever wrote it meant it", () => {
+    const capped = { listed: 922_000, ceiling: 100_000, local: false };
+    expect(contextWindowFor({ model: "m", packModel: "m", stated: null, unstated: capped })).toEqual({ tokens: 100_000, source: "catalog" });
+    expect(contextWindowFor({ model: "claude-sonnet-4-6", packModel: "m", stated: null, unstated: { ...capped, listed: null } })).toEqual({ tokens: 100_000, source: "table" });
+    expect(contextWindowFor({ model: "brand-new-model", packModel: "m", stated: null, unstated: { ...capped, listed: null } })).toEqual({ tokens: 100_000, source: "default" });
+    expect(contextWindowFor({ model: "m", packModel: "m", declared: 500_000, stated: null, unstated: capped })).toEqual({ tokens: 500_000, source: "pack" });
   });
 
   test("doctor says which agents run on the guess, and nothing about the rest — or about a daemon that does not say", () => {

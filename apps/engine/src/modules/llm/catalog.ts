@@ -17,8 +17,11 @@
  * for the address it was said by.
  */
 
-import { listModels, type ListedModel } from "@nouride/llm";
+import { listModels, statedInOverflow, type ListedModel } from "@nouride/llm";
 import { createLogger, type ProviderKind } from "@nouride/shared";
+
+import type { ExecutorDeps } from "./executor/types.ts";
+import type { PublicModels } from "./public-models.ts";
 
 const log = createLogger("llm.catalog");
 
@@ -38,8 +41,20 @@ export interface CatalogDeps {
   endpointFor(profile: string): Endpoint;
   /** Where what the endpoints said is kept across a restart. Absent, nothing is: a test, the CLI. */
   remembered?: { load(): RememberedWindows; save(windows: RememberedWindows): void };
+  /** Asked about a model the endpoint states nothing of. Absent, nothing is: a test, the CLI. */
+  publicModels?: Pick<PublicModels, "limitsOf">;
   fetchImpl?: typeof fetch;
   now?: () => number;
+}
+
+/** What is known of a model's window where its endpoint states none (`contextWindowFor`). */
+export interface UnstatedWindow {
+  /** The public list's figure. */
+  listed: number | null;
+  /** The most the route is known to take: no figure from elsewhere goes past it. */
+  ceiling: number | null;
+  /** A model server on the person's own network that states no windows: its models are small until something says not. */
+  local: boolean;
 }
 
 interface Entry {
@@ -55,6 +70,9 @@ export class ModelCatalog {
 
   /** What was kept, as it was loaded and since written: read where no listing of this boot answers. */
   private readonly kept: RememberedWindows;
+
+  /** The window a refusal stated, by profile and model, while this boot lasts: the endpoint's own word on a request. */
+  private readonly refused = new Map<string, number>();
 
   constructor(private readonly deps: CatalogDeps) {
     this.kept = deps.remembered?.load() ?? {};
@@ -78,28 +96,68 @@ export class ModelCatalog {
   windowNow(profile: string, model: string): number | null {
     const entry = this.entries.get(profile);
     if (!entry || this.now() - entry.at >= ttlOf(entry)) void this.ask(profile);
-    const models = entry?.models;
-    if (models) return windowIn(new Map([...models].map(([name, listed]) => [name, listed.contextWindow ?? null])), model);
-    // Nothing read yet this boot, or a listing that cannot be read now: what the endpoint said before, where it is still
-    // the same endpoint. A profile moved to another address is forgotten (`forget`); this also checks the address.
-    const kept = this.kept[profile];
-    if (!kept || kept.address !== this.addressOf(profile)) return null;
-    return windowIn(new Map(Object.entries(kept.windows)), model);
+    const stated = windowIn(this.windowsOf(profile), model);
+    const refused = this.refused.get(refusalKey(profile, model));
+    return stated !== null && refused !== undefined ? Math.min(stated, refused) : stated;
   }
 
   /**
-   * The most one reply of `model` may be, as the profile's endpoint states it in this boot's listing; null where it
-   * states none, or nothing was read yet: then the cap is the family table's figure, as it was (`output-cap.ts`). Not
+   * What else is known of a model `windowNow` has nothing for: the public list's figure, and the most its route takes.
+   *
+   * A route takes at most what it states for another of its models. A subscription serves a model with less room than
+   * its vendor's API does, and an account's listing can lack a model it is served all the same: ChatGPT's Codex states
+   * 272,000 for the models it lists, where the public figure for the one it left out is 922,000.
+   */
+  unstated(profile: string, model: string): UnstatedWindow {
+    const windows = this.windowsOf(profile);
+    const stated = [...windows.values()].some((window) => window !== null);
+    const local = !stated && onOwnNetwork(this.addressOf(profile));
+    const route = model.includes(":") ? model.slice(0, model.indexOf(":") + 1) : null;
+    const beside = route ? [...windows].flatMap(([id, window]) => (id.startsWith(route) && window !== null ? [window] : [])) : [];
+    const limits = [this.refused.get(refusalKey(profile, model)), beside.length > 0 ? Math.max(...beside) : undefined].filter((limit) => limit !== undefined);
+    return { listed: local ? null : (this.deps.publicModels?.limitsOf(model)?.window ?? null), ceiling: limits.length > 0 ? Math.min(...limits) : null, local };
+  }
+
+  /** The endpoint refused a request as too long: the window it said, where it said one, is what the next is planned for. */
+  overflowed(profile: string, model: string, message: string): void {
+    const stated = statedInOverflow(message);
+    if (stated === null) return;
+    this.refused.set(refusalKey(profile, model), stated);
+    log.info("a refusal stated the model's context window", { profile, model, tokens: stated });
+  }
+
+  /**
+   * Each listed model's window. Nothing read yet this boot, or a listing that cannot be read now: what the endpoint said
+   * before, where it is still the same endpoint. A profile moved to another address is forgotten (`forget`); this also
+   * checks the address.
+   */
+  private windowsOf(profile: string): Map<string, number | null> {
+    const models = this.entries.get(profile)?.models;
+    if (models) return new Map([...models].map(([name, listed]) => [name, listed.contextWindow ?? null]));
+    const kept = this.kept[profile];
+    return new Map(kept && kept.address === this.addressOf(profile) ? Object.entries(kept.windows) : []);
+  }
+
+  /**
+   * The most one reply of `model` may be, as the profile's endpoint states it in this boot's listing, else as the public
+   * list does; null where neither says: then the cap is the family table's figure (`output-cap.ts`). The list's is held
+   * to a quarter of the window: some of its entries give a reply the whole of it, which leaves a request no room. Not
    * kept across a boot: a turn before the first listing is sized by the table, and no reply is cut for it.
    */
   outputNow(profile: string, model: string): number | null {
     const models = this.entries.get(profile)?.models;
-    return models ? windowIn(new Map([...models].map(([name, listed]) => [name, listed.maxOutput ?? null])), model) : null;
+    const stated = models ? windowIn(new Map([...models].map(([name, listed]) => [name, listed.maxOutput ?? null])), model) : null;
+    if (stated !== null) return stated;
+    const { listed, ceiling, local } = this.unstated(profile, model);
+    const output = local ? null : (this.deps.publicModels?.limitsOf(model)?.output ?? null);
+    const window = this.windowNow(profile, model) ?? Math.min(listed ?? 0, ceiling ?? Number.POSITIVE_INFINITY);
+    return output === null ? null : Math.min(output, Math.floor(window / 4));
   }
 
   /** Drop what a profile's endpoint said: its URL or credential changed, and the old answer is not about the new one. */
   forget(profile: string): void {
     this.entries.delete(profile);
+    for (const key of this.refused.keys()) if (key.startsWith(refusalKey(profile, ""))) this.refused.delete(key);
     if (this.kept[profile]) {
       delete this.kept[profile];
       this.deps.remembered?.save(this.kept);
@@ -175,11 +233,26 @@ export class ModelCatalog {
 }
 
 /**
- * What a profile's endpoint states of a model now, as a turn's executor is given it: its window, and the most one
- * reply may be. One spread where a turn is built, so the two cannot be handed over apart.
+ * What is known of a model of the profile's now, as a turn's executor is given it: its window as the endpoint states it
+ * or as anything else does, the most one reply may be, and where a refusal's word goes. One spread where a turn is
+ * built, so they cannot be handed over apart.
  */
-export function statedBy(catalog: ModelCatalog | undefined, profile: string): { windowOf: (model: string) => number | null; outputOf: (model: string) => number | null } {
-  return { windowOf: (model) => catalog?.windowNow(profile, model) ?? null, outputOf: (model) => catalog?.outputNow(profile, model) ?? null };
+export function statedBy(catalog: ModelCatalog | undefined, profile: string): Pick<ExecutorDeps, "windowOf" | "unstatedOf" | "outputOf" | "onOverflow"> {
+  if (!catalog) return {};
+  return {
+    windowOf: (model) => catalog.windowNow(profile, model),
+    unstatedOf: (model) => catalog.unstated(profile, model),
+    outputOf: (model) => catalog.outputNow(profile, model),
+    onOverflow: (at, model, message) => catalog.overflowed(at, model, message),
+  };
+}
+
+const refusalKey = (profile: string, model: string): string => `${profile}\n${model}`;
+
+/** Whether an address is this machine's or its network's, by its name alone. */
+function onOwnNetwork(address: string | null): boolean {
+  const host = address && URL.canParse(address) ? new URL(address).hostname : "";
+  return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[(::1|f[cd]))|\.(local|lan|internal)$/.test(host) || (host !== "" && !host.includes(".") && !host.startsWith("["));
 }
 
 /**

@@ -43,7 +43,7 @@ request shape and nothing else, so the model behind an OpenAI-shaped endpoint ca
 Claude.
 
 The prefix is set aside in one place only, sizing the context: the window is looked up for
-`claude-sonnet-4-6`. A model Nouride has no window for is assumed to have 32k, so set
+`claude-sonnet-4-6`. A model Nouride finds no window for is planned at 200k, so set
 `context_window` in the agent's `[llm]` when that is wrong.
 [Per-agent overrides →](/en/docs/providers/configuration/#defaults-and-per-agent-overrides)
 

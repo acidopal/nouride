@@ -292,6 +292,7 @@ export class ProviderCaller {
        * help this one would have — a voice note it refuses, a window it overflows — and, failing too, the pair after
        * it: each is tried once, in order, and the turn stays on the one that answered.
        */
+      if (failure?.action === "shrink" && err instanceof Error) this.deps.onOverflow?.(this.profileFor(req), this.modelFor(req), err.message);
       if (this.fallBack(req, err)) return await this.call(req, prompt, messages, usage, budget);
 
       if (failure?.action !== "shrink" || budget === undefined) throw err;

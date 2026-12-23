@@ -97,9 +97,9 @@ describe("through the pipeline", () => {
    * thing. The SOUL is what makes it too heavy for 32k: with the tools needed least sent as one entry, an agent with
    * every tool and a pack of one line fits there.
    */
-  async function asked(window?: number): Promise<Bench> {
+  async function asked(window?: number, address?: string): Promise<Bench> {
     const soul = `Be brief. ${"You look after a household's machines, and you say what you did in plain words. ".repeat(160)}`;
-    bench = await pipelineBench({ turns: [{ text: "here I am" }], agents: [{ id: "nouva", soul }], agentToml: `[llm]\nprovider = "test"\n${window ? `context_window = ${window}\n` : ""}\n[tools]\nenabled = ["*"]\n` });
+    bench = await pipelineBench({ ...(address ? { config: { providers: { test: { kind: "openai", base_url: address, api_key: "testkey" } } } } : {}), turns: [{ text: "here I am" }], agents: [{ id: "nouva", soul }], agentToml: `[llm]\nprovider = "test"\n${window ? `context_window = ${window}\n` : ""}\n[tools]\nenabled = ["*"]\n` });
     const stub = new Proxy({}, { get: () => () => ({}) });
     bench.pipeline.setTools(createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, people: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, notes: stub as never }));
     bench.pipeline.attach();
@@ -169,8 +169,16 @@ describe("through the pipeline", () => {
     expect(smallWindows([{ id: "nouva", windowFit: fit }]).map((check) => check.level)).toEqual(["bad"]);
   });
 
-  test("on a window nobody stated, the same agent is planned at the 32k guess: it answers on the compact profile, and nothing says refused", async () => {
+  test("on a window nobody stated, behind a gateway, the same agent is planned at a guess that holds it: the whole prompt, and nothing says refused", async () => {
     const b = await asked();
+    expect(b.requests).toHaveLength(1);
+    expect(b.gateway.lastText()).toBe("here I am");
+    expect((b.requests[0] as Sent).messages[0]!.content).toContain(WHOLE_LINE);
+    expect(await fitOf(b)).toMatchObject({ usable: 160_000, refused: false });
+  });
+
+  test("on a window nobody stated, on the person's own model server, it is planned at the 32k guess: it answers on the compact profile, and nothing says refused", async () => {
+    const b = await asked(undefined, "http://127.0.0.1:11434/v1");
     expect(b.requests).toHaveLength(1);
     expect(b.gateway.lastText()).toBe("here I am");
     expect((b.requests[0] as Sent).messages[0]!.content).toContain(COMPACT_LINE);

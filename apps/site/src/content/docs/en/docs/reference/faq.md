@@ -38,9 +38,10 @@ Kiro account and serves its models to any agent as a provider. What a subscripti
 **Does anything phone home?**
 No. The conversations, the memory and the credentials are files in one directory on your machine.
 Outbound traffic goes to the model endpoint you configured, the chat platforms you connected, web
-search when an agent uses it, the skill indexes when someone searches for a skill, and, when the
-dashboard's update badge or `nouride update` asks, the public release list on GitHub. That last
-request sends nothing about your install.
+search when an agent uses it, the skill indexes when someone searches for a skill, the public model
+list at models.dev, at most once a day, when your endpoint does not say how much a model can read or
+write, and, when the dashboard's update badge or `nouride update` asks, the public release list on
+GitHub. Those last two requests send nothing about your install or your models.
 
 **Is it open source?**
 The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), which is not open source yet: you may use

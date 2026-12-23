@@ -29,6 +29,7 @@ import type { AgentToolset } from "@/modules/tools/registry.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import type { ProjectNotes } from "@/modules/llm/project-notes.ts";
+import type { UnstatedWindow } from "@/modules/llm/catalog.ts";
 import type { TokenScales } from "@/modules/llm/context-scale.ts";
 import type { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ActivityKind } from "@/commons/activity.ts";
@@ -508,7 +509,11 @@ export interface ExecutorDeps {
    * (`llm/catalog.ts`). Read before the table of model families and after the pack's own `context_window`.
    */
   windowOf?: (model: string) => number | null;
-  /** The most one reply of `model` may be, as its endpoint states it now (`ModelCatalog.outputNow`); null where it states none. */
+  /** What else is known of a model the gateway states no window for (`ModelCatalog.unstated`). */
+  unstatedOf?: (model: string) => UnstatedWindow;
+  /** The provider refused a request to `profile`'s `model` as too long, in its words: they may state the window. */
+  onOverflow?: (profile: string, model: string, message: string) => void;
+  /** The most one reply of `model` may be, as far as is known now (`ModelCatalog.outputNow`); null where nothing says. */
   outputOf?: (model: string) => number | null;
   approvals: ApprovalGate;
   timezone: string;

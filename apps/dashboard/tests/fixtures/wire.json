@@ -1377,7 +1377,7 @@
           }
         },
         "contextWindow": {
-          "tokens": 32000,
+          "tokens": 200000,
           "source": "default"
         },
         "maxToolIterations": null,

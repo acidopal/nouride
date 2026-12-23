@@ -135,11 +135,14 @@ export class ProviderRegistry {
     private readonly known?: () => Record<string, string>,
     /** Where the windows the endpoints stated are kept across a restart (`catalog.ts`). */
     remembered?: CatalogDeps["remembered"],
+    /** The public list of models, for one whose endpoint states nothing of it (`public-models.ts`). */
+    publicModels?: CatalogDeps["publicModels"],
   ) {
     this.catalog = new ModelCatalog({
       endpointFor: (name) => this.endpointFor(name),
       ...(http?.fetchImpl ? { fetchImpl: http.fetchImpl } : {}),
       ...(remembered ? { remembered } : {}),
+      ...(publicModels ? { publicModels } : {}),
     });
   }
 
