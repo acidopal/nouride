@@ -131,6 +131,89 @@ describe("an update download that stops moving", () => {
     expect(done.error).toBe("downloading https://example.invalid/v9.9.9/nouride-linux-x64.tar.gz answered 404");
   }, LIMIT);
 
+  test("thrown away while it runs, it is over: nothing more is asked, and it does not come back as a failure", async () => {
+    // It went on by itself: the cut read as a broken connection, two seconds later the server was asked again, and the
+    // page said an update nobody wanted had failed.
+    const net = server(["half"]);
+    const { dl, request } = download(net.fetchImpl);
+    await dl.start({ ...request, stallMs: 60_000 });
+    await eventually(() => dl.snapshot().received > 0, 2_000, "the first half on disk");
+    expect((await dl.discard()).status).toBe("idle");
+    expect(await dl.settle()).toEqual({ status: "idle", received: 0, total: null, tag: null, artifact: null, path: null, error: null });
+    expect(net.calls).toHaveLength(1);
+  }, LIMIT);
+
+  test("bytes that land as it is thrown away are not counted for what comes next", async () => {
+    let pulls = 0;
+    const { dl, request } = download((async () => {
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(BODY.slice(0, 1024));
+          // The second, with the file open: on the wire already, it arrives whatever is decided about it.
+          if ((pulls += 1) < 2) return;
+          controller.close();
+          void dl.discard();
+        },
+      }, { highWaterMark: 0 });
+      return new Response(body, { headers: { "content-length": String(BODY.length) } });
+    }) as unknown as typeof fetch);
+    await dl.start(request);
+    expect(await dl.settle()).toMatchObject({ status: "idle", received: 0, total: null });
+    expect(pulls).toBe(2);
+  }, LIMIT);
+
+  test("the same release taken again waits until the one thrown away has let go of the file", async () => {
+    // Two of them on one file: the first's late answer cut the second's off at the length it had written.
+    const ranges: string[] = [];
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    const { dl, request } = download((async (_url: string, init?: { headers?: Record<string, string> }) => {
+      const range = init?.headers?.range ?? "";
+      ranges.push(range);
+      if (ranges.length === 1) {
+        await late;
+        return new Response(BODY.slice(0, 1024), { headers: { "content-length": "1024" } });
+      }
+      const from = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0);
+      return new Response(BODY.slice(from), { status: from > 0 ? 206 : 200, headers: { "content-length": String(BODY.length - from) } });
+    }) as unknown as typeof fetch);
+    await dl.start(request);
+    await dl.discard();
+    await dl.start(request);
+    expect(ranges).toHaveLength(1);
+    answer();
+    const done = await dl.settle();
+    expect(done).toMatchObject({ status: "ready", received: BODY.length });
+    expect(sha(readFileSync(done.path!))).toBe(sha(BODY));
+  }, LIMIT);
+
+  test("another release taken right after is its own, whole, and the one thrown away never asks again", async () => {
+    const first = server(["half"]);
+    const second = server(["whole"]);
+    const asked: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const net = (async (url: string, init?: RequestInit) => {
+      asked.push(url.split("/").at(-1)!);
+      if (!url.includes("-pro-")) return first.fetchImpl(url, init);
+      await held;
+      return second.fetchImpl(url, init);
+    }) as unknown as typeof fetch;
+    const { dl, request } = download(net);
+    await dl.start({ ...request, stallMs: 60_000 });
+    await eventually(() => dl.snapshot().received > 0, 2_000, "the first half on disk");
+    await dl.discard();
+    await dl.start({ ...request, url: "https://example.invalid/v9.9.10/nouride-pro-linux-x64.tar.gz", tag: "v9.9.10", artifact: "nouride-pro-linux-x64", stallMs: 60_000 });
+    // Its answer waits while the first, had it gone on, would have asked again at once: its pauses are none here.
+    let looks = 0;
+    await eventually(() => asked.length > 1 && (looks += 1) > 5, 2_000, "the second release asked for");
+    release();
+    const done = await dl.settle();
+    expect(done).toMatchObject({ status: "ready", received: BODY.length, total: BODY.length, tag: "v9.9.10" });
+    expect(asked).toEqual(["nouride-linux-x64.tar.gz", "nouride-pro-linux-x64.tar.gz"]);
+    expect(sha(readFileSync(done.path!))).toBe(sha(BODY));
+  }, LIMIT);
+
   test("a pause while it waits is still a pause, not a failure, and the next start goes on", async () => {
     const net = server(["half", "whole"]);
     const { dl, request } = download(net.fetchImpl);

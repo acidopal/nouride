@@ -144,10 +144,16 @@ export class ReleaseDownload {
     }
 
     this.status = "downloading";
-    this.abort = new AbortController();
-    this.running = this.pump(request, path).catch((err: unknown) => {
-      // An abort is a pause, not a failure: the distinction is the whole point of the button.
-      if (this.status === "paused") return;
+    const cut = new AbortController();
+    const before = this.running;
+    this.abort = cut;
+    this.running = (async () => {
+      // The one before this, paused or thrown away, lets go of the file first.
+      await before;
+      await this.pump(request, path, cut.signal);
+    })().catch((err: unknown) => {
+      // Cut on purpose is a pause or a discard, not a failure: the distinction is the whole point of the buttons.
+      if (cut.signal.aborted) return;
       this.status = "failed";
       this.error = err instanceof Error ? err.message : String(err);
     });
@@ -162,9 +168,10 @@ export class ReleaseDownload {
     return this.snapshot();
   }
 
-  /** Throw away the part file and forget the transfer. */
+  /** Throw away the part file and forget the transfer, one still running too: it writes nothing more and says nothing more. */
   async discard(): Promise<DownloadSnapshot> {
     this.pause();
+    this.abort = null;
     if (this.dir) removePath(this.dir);
     this.status = "idle";
     this.received = 0;
@@ -181,40 +188,41 @@ export class ReleaseDownload {
     return this.snapshot();
   }
 
-  /** Tries until the file is whole, the person pauses, or a failure is not one to try again; then says how many it took. */
-  private async pump(request: DownloadRequest, path: string): Promise<void> {
+  /**
+   * Tries until the file is whole, it is cut on purpose, or a failure is not one to try again; then says how many it
+   * took. `cut` is this transfer's own: read off `status`, a transfer thrown away mid-way found no pause there, took
+   * the cut for a broken connection and went on by itself.
+   */
+  private async pump(request: DownloadRequest, path: string, cut: AbortSignal): Promise<void> {
     const waits = request.retryWaitsMs ?? RETRY_WAITS_MS;
     const stallMs = request.stallMs ?? STALL_MS;
+    if (cut.aborted) return;
+    this.received = sizeOf(path);
     for (let tries = 1; ; tries += 1) {
       try {
-        await this.attempt(request, path, stallMs);
+        await this.attempt(request, path, stallMs, cut);
         return;
       } catch (error) {
-        if (this.paused()) return;
+        if (cut.aborted) return;
         const failure = error instanceof Error ? error : new Error(String(error));
         if (tries > waits.length || !(failure instanceof PassingFailure)) {
           throw tries > 1 ? new Error(`${failure.message}, ${tries} tries`) : failure;
         }
       }
       await wait(waits[tries - 1]!);
-      if (this.paused()) return;
+      if (cut.aborted) return;
     }
   }
 
-  /** Read afresh each time: a pause can come during any wait, which a narrowed `this.status` would not see. */
-  private paused(): boolean {
-    return this.status === "paused";
-  }
-
   /** One try: from what is on disk to the end, cut when it goes `stallMs` without headers or bytes. */
-  private async attempt(request: DownloadRequest, path: string, stallMs: number): Promise<void> {
+  private async attempt(request: DownloadRequest, path: string, stallMs: number, cut: AbortSignal): Promise<void> {
     const headers: Record<string, string> = {};
     if (this.received > 0) headers.range = `bytes=${this.received}-`;
 
-    // Its own controller, so a stall ends this try alone; a pause ends it too, through the transfer's.
+    // Its own controller, so a stall ends this try alone; a pause or a discard ends it too, through the transfer's.
     const tryAbort = new AbortController();
-    const onPause = () => tryAbort.abort();
-    this.abort?.signal.addEventListener("abort", onPause, { once: true });
+    const onCut = () => tryAbort.abort();
+    cut.addEventListener("abort", onCut, { once: true });
     let stalled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
@@ -227,7 +235,7 @@ export class ReleaseDownload {
     const shown = shownAddress(request.url);
     const why = (error: unknown): Error => {
       if (stalled) return new PassingFailure(`downloading ${shown} stopped moving: nothing came for ${Math.round(stallMs / 1000)} s`);
-      if (this.status === "paused") return error instanceof Error ? error : new Error(String(error));
+      if (cut.aborted) return error instanceof Error ? error : new Error(String(error));
       return new PassingFailure(`downloading ${shown} failed: ${error instanceof Error ? error.message : String(error)}`);
     };
 
@@ -270,7 +278,8 @@ export class ReleaseDownload {
           arm();
           const bytes = chunk as Uint8Array;
           await file.write(bytes);
-          this.received += bytes.byteLength;
+          // Not for one thrown away as it wrote: what is counted by then is another transfer's.
+          if (this.abort?.signal === cut) this.received += bytes.byteLength;
         }
       } catch (error) {
         throw why(error);
@@ -278,15 +287,15 @@ export class ReleaseDownload {
         await file.close();
       }
       // A body that ended early is a try that broke: the length said more was coming.
-      if (this.total !== null && this.received < this.total && this.status !== "paused") {
+      if (this.total !== null && this.received < this.total && !cut.aborted) {
         throw new PassingFailure(`downloading ${shown} ended at ${this.received} of ${this.total} bytes`);
       }
     } finally {
       if (timer) clearTimeout(timer);
-      this.abort?.signal.removeEventListener("abort", onPause);
+      cut.removeEventListener("abort", onCut);
     }
 
-    if (this.status === "paused") return;
+    if (cut.aborted) return;
     this.total = this.received;
     this.status = "ready";
   }
