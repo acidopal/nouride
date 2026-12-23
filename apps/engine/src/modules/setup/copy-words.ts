@@ -57,13 +57,17 @@ export function signInMeans(receivers: readonly string[], along: readonly { site
 
 export const FILES_APART = "After that each has its own: a change in one does not reach the other.";
 
-/** What of theirs is written over: their own sign-ins there, whatever else stands at the place, and what else a browser of theirs is signed in to. */
-export function replacedSaid(signIns: readonly string[], others: readonly string[], place: string, along: readonly { name: string; signIns: readonly { site: string; account: string }[] }[] = []): string[] {
+/** What of theirs a sign-in takes the place of: their own there, and what else that browser of theirs is signed in to. */
+export function replacedSaid(names: readonly string[], along: readonly { name: string; signIns: readonly { site: string; account: string }[] }[]): string[] {
   return [
-    ...(signIns.length > 0 ? [`The sign-in ${listed(signIns)} ${signIns.length === 1 ? "has" : "have"} there already is replaced.`] : []),
-    ...(others.length > 0 ? [`What ${listed(others)} ${others.length === 1 ? "has" : "have"} at "${place}" is replaced.`] : []),
+    ...(names.length > 0 ? [`The sign-in ${listed(names)} ${names.length === 1 ? "has" : "have"} there already is replaced.`] : []),
     ...along.map((one) => `${one.name} is signed in to ${sitesNamed(one.signIns)} in the browser it replaces: that goes too.`),
   ];
+}
+
+/** The same for a file or folder: what stands where it lands. */
+export function writtenOver(names: readonly string[], place: string): string[] {
+  return names.length > 0 ? [`What ${listed(names)} ${names.length === 1 ? "has" : "have"} at "${place}" is replaced.`] : [];
 }
 
 /** Why a copy was not made, to follow "was not copied: ". */

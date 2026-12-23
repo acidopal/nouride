@@ -16,6 +16,8 @@
 set -eu
 
 STATE="${VIRTUAL_BROWSER_STATE:-/tmp/virtual-browser-$(id -u)}"
+# Left in a profile whose window was closed: what a person signed in to there is not written down yet.
+CLOSED=window-closed
 
 have() { command -v "$1" >/dev/null 2>&1; }
 alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
@@ -108,6 +110,7 @@ check() {
 stop_all() {
   trap '' TERM INT HUP
   chrome=$(cat "$STATE/chrome.pid" 2>/dev/null || true)
+  profile=$(cat "$STATE/profile" 2>/dev/null || true)
   # Every window on the display is closed the way a person closes one, and a browser then leaves by itself with the
   # login written out. Ended by a signal it went down in under a second, and a sign-in made seconds before was not
   # in its cookie file. A browser a script or the CLI put on this display is closed the same way.
@@ -123,9 +126,10 @@ stop_all() {
     alive "$chrome" && kill -KILL "$chrome" 2>/dev/null || true
     # A browser ended by a signal leaves its lock in the profile, and the next one to open it takes it for a browser
     # still running. This one is gone, so its lock goes too.
-    profile=$(cat "$STATE/profile" 2>/dev/null || true)
     [ -n "$profile" ] && rm -f "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket"
   fi
+  # A container that is stopped has nobody left to say it to: the next command on the profile does (`run`).
+  if [ -n "$chrome" ] && [ -d "$profile" ]; then touch "$profile/$CLOSED" 2>/dev/null || true; fi
   for part in web vnc wm xvfb; do
     pid=$(cat "$STATE/$part.pid" 2>/dev/null || true)
     alive "$pid" && kill -TERM "$pid" 2>/dev/null || true
@@ -250,12 +254,25 @@ close_it() {
   # shellcheck disable=SC2086
   if port_taken $address; then echo "STILL OPEN: something answers on $(echo "$address" | tr ' ' :)"; return 1; fi
   echo "CLOSED: nothing answers on $(echo "$address" | tr ' ' :), and its password is dead"
-  [ -z "$profile" ] || echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
+  if [ -n "$profile" ]; then
+    rm -f "$profile/$CLOSED"
+    echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
+  fi
+}
+
+# Said once, by the first command on a profile after its window was closed and nothing said so. An agent whose window
+# was a container it had stopped read the page signed in and went on with its work, and the others that had that sign-in
+# were left with the one that had ended. On stderr, beside what the command itself prints.
+remind() {
+  [ -n "${BROWSER_PROFILE:-}" ] && [ -f "$BROWSER_PROFILE/$CLOSED" ] || return 0
+  rm -f "$BROWSER_PROFILE/$CLOSED"
+  echo "FIRST, before anything else: the person's window on this profile was closed since. If they signed in and it is not written down yet, do that now (step 6): agent_copy, keep_sign_in, with the site, the account its page shows and this profile's path in your private folder. Only then do the agents that have this sign-in get the new one." >&2
 }
 
 run() {
   [ $# -gt 0 ] || die "run needs a command"
   [ -n "${BROWSER_PROFILE:-}" ] && as_owner "$BROWSER_PROFILE"
+  remind
   if [ -f "$STATE/display" ] && alive "$(cat "$STATE/main.pid" 2>/dev/null)"; then
     DISPLAY=$(cat "$STATE/display")
     XAUTHORITY="$STATE/xauth"

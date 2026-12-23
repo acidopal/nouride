@@ -17,8 +17,8 @@ import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import { createKeyedLock } from "@nouride/queue";
 import { contained, createLogger, isOpenAgent } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
-import { actsByItself, holdsLogins, keepsLogin, KEPT_LOGINS, landsAt, leftBehind, overlaps, placeIn, privatePathOf, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "./copy-places.ts";
-import { fileAsked, FILES_APART, forWhom, notCopiedSaid, replacedSaid, signInAsked, signInMeans, signInNamed, sitesNamed, type CopyParties } from "./copy-words.ts";
+import { actsByItself, besides, holdsLogins, KEPT_LOGINS, landsAt, leftBehind, loginKind, overlaps, placeIn, privatePathOf, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "./copy-places.ts";
+import { fileAsked, FILES_APART, forWhom, notCopiedSaid, replacedSaid, signInAsked, signInMeans, signInNamed, sitesNamed, writtenOver, type CopyParties } from "./copy-words.ts";
 import { LOOK_MS, OpenBrowsers } from "./open-browsers.ts";
 import { joined, keyOf, SignInCircles, type Named } from "./sign-in-circles.ts";
 import type { SignIn, SignInRows } from "./sign-ins.store.ts";
@@ -57,6 +57,8 @@ export interface CopyPlan {
   question: string | null;
   /** How the question may open, whichever agent it is copied from: a no to one of these is a no to all of them. */
   openings: string[];
+  /** The sign-ins written down in the browsers it is about when it was asked: a yes is for these. */
+  named: ReadonlySet<string>;
 }
 
 export type Refused = { refused: string };
@@ -87,6 +89,11 @@ export class AgentCopies {
   private readonly waitMs: number;
   /** Copies allowed and not made yet, for an open browser: looked at again while there are any. */
   private readonly later = new Set<string>();
+  /**
+   * First copies allowed and not made yet: the sign-ins each is to take the place of, put back where it is never made,
+   * and whether its question said that what is there goes. After a restart neither is known, and nothing there is touched.
+   */
+  private readonly first = new Map<string, { had: SignIn[]; over: boolean }>();
 
   constructor(private readonly deps: AgentCopiesDeps) {
     this.browsers = new OpenBrowsers(deps.browsers);
@@ -125,19 +132,25 @@ export class AgentCopies {
   }
 
   /**
-   * Where a sign-in lands at an agent: the first of `places` where one of its kind is or nothing. Its own come first, so
-   * that what the agent wrote goes on naming it, and the giver's path last: a browser's profile does not go where a
-   * saved login is, nor the other way round, but beside it. Null where something else is at each.
+   * Where the sign-in kept at `from` lands at an agent: the first of its `own` places of that kind, so that what the
+   * agent wrote goes on naming it; else by the giver's name for it, or the next one beside that where nothing is. What
+   * nobody wrote down as a sign-in is not known for one, so nothing goes over it, nor over an own one where `over` is
+   * not so. Null where every name is taken.
    */
-  private async lands(kind: PlaceKind, agentId: string, places: readonly string[]): Promise<{ place: string; there: boolean } | null> {
+  private async lands(agentId: string, from: string, own: readonly string[], over: boolean): Promise<{ place: string; there: boolean } | null> {
+    const kind = loginKind(from);
+    const mine = own.filter((place) => loginKind(place) === kind);
+    const taken = this.deps.signIns.all().filter((row) => row.agentId === agentId).map((row) => row.place);
+    const places = [...mine, ...besides(from).filter((place) => !taken.includes(place))];
     const stands = await kindsAt(places.map((place) => this.at(agentId, place)));
-    const at = stands.findIndex((one) => one === kind || one === "missing");
+    const at = stands.findIndex((one, index) => one === "missing" || (over && index < mine.length && one === kind));
     return at < 0 ? null : { place: places[at]!, there: stands[at] !== "missing" };
   }
 
   /** What of a sign-in there is to copy at a place: a saved login, a browser somebody was signed in on, or nothing. */
   private async login(agentId: string, place: string): Promise<PlaceKind> {
     const kind = await kindAt(this.at(agentId, place));
+    if (kind !== loginKind(place)) return "missing";
     if (kind !== "folder") return kind;
     const files = await filesAt(this.at(agentId, place));
     return "why" in files || signInFiles(files).length > 0 ? kind : "missing";
@@ -167,13 +180,10 @@ export class AgentCopies {
     const allowed = (row: SignIn) => rows.some((mine) => mine.agentId === by && joined(row, mine) && row.signedInAt >= mine.signedInAt);
     const having = rows.filter((row) => row.signedInAt > 0 && !to.includes(row.agentId) && (giver === undefined || row.agentId === giver) && !this.apart(row.agentId)).sort((a, b) => Number(allowed(b)) - Number(allowed(a)));
     let from: SignIn | undefined;
-    let kind: PlaceKind = "missing";
     for (const row of having) {
-      kind = await this.login(row.agentId, row.place);
-      if (kind === "file" || kind === "folder") {
-        from = row;
-        break;
-      }
+      if ((await this.login(row.agentId, row.place)) === "missing") continue;
+      from = row;
+      break;
     }
     if (!from) {
       const whose = giver === undefined ? "No other agent has a" : giver === by ? "You have no" : `${this.nameOf(giver)} has no`;
@@ -184,8 +194,8 @@ export class AgentCopies {
     const receivers: (Receiver & { covered: boolean; had?: SignIn; loses: SignIn[] })[] = [];
     for (const agentId of to) {
       const its = rows.filter((row) => row.agentId === agentId);
-      const lands = await this.lands(kind, agentId, [...its.filter((row) => joined(row, from)), ...its, from].map((row) => row.place));
-      if (!lands) return { refused: `${this.nameOf(agentId)} has something else at ${from.place} in its private folder, so nothing is copied there: it moves that away first.` };
+      const lands = await this.lands(agentId, from.place, [...its.filter((row) => joined(row, from)), ...its].map((row) => row.place), true);
+      if (!lands) return { refused: `${this.nameOf(agentId)} has something else at ${from.place} in its private folder, and at each name beside it: it moves one away first.` };
       const { brings, takes } = this.circles.inTheWay(from, { agentId, place: lands.place });
       receivers.push({
         agentId,
@@ -197,20 +207,15 @@ export class AgentCopies {
     }
     const parties = this.parties(by, from.agentId, to);
     const openings = [...new Set([from, ...rows])].filter((row) => !to.includes(row.agentId)).map((row) => signInAsked({ ...parties, giver: this.nameOf(row.agentId) }, site, account));
-    // Its own sign-in there, or a file or folder no sign-in is written down for. One allowed before is only brought up to date.
+    // Its own sign-in there: one allowed before is only brought up to date.
     const over = receivers.filter((one) => one.there && !(one.had && joined(one.had, from)));
-    const names = (those: Receiver[]) => those.map((one) => this.nameOf(one.agentId));
     const question = [
       `${openings[0]!}${forWhom(parties)}`,
       signInMeans(parties.receivers, this.circles.inOne(from).filter((row) => row.signedInAt > 0 && !(row.site === site && row.account === account))),
-      ...replacedSaid(
-        names(over.filter((one) => one.had)),
-        names(over.filter((one) => !one.had && one.loses.length === 0)),
-        from.place,
-        receivers.filter((one) => one.there && one.loses.length > 0).map((one) => ({ name: this.nameOf(one.agentId), signIns: one.loses })),
-      ),
+      ...replacedSaid(over.map((one) => this.nameOf(one.agentId)), receivers.filter((one) => one.there && one.loses.length > 0).map((one) => ({ name: this.nameOf(one.agentId), signIns: one.loses }))),
     ].join(" ");
-    return { from: { agentId: from.agentId, place: from.place, signIn: from }, to: receivers.map(({ agentId, place, there }) => ({ agentId, place, there })), question: receivers.every((one) => one.covered) ? null : question, openings };
+    const asked = new Set([from, ...receivers].flatMap((one) => this.circles.inOne(one)).map(keyOf));
+    return { from: { agentId: from.agentId, place: from.place, signIn: from }, to: receivers.map(({ agentId, place, there }) => ({ agentId, place, there })), question: receivers.every((one) => one.covered) ? null : question, openings, named: asked };
   }
 
   private async planFile(given: string, by: string, named: string | undefined, to: string[]): Promise<CopyPlan | Refused> {
@@ -248,7 +253,7 @@ export class AgentCopies {
     const parties = this.parties(by, agent.id, to);
     const opening = fileAsked(parties, kind, place);
     const over = receivers.filter((one) => one.there).map((one) => this.nameOf(one.agentId));
-    return { from: { agentId: agent.id, place, signIn: null }, to: receivers, question: [`${opening}${forWhom(parties)}`, FILES_APART, ...replacedSaid([], over, lands)].join(" "), openings: [opening] };
+    return { from: { agentId: agent.id, place, signIn: null }, to: receivers, question: [`${opening}${forWhom(parties)}`, FILES_APART, ...writtenOver(over, lands)].join(" "), openings: [opening], named: new Set() };
   }
 
   private parties(by: string, giver: string, to: readonly string[]): CopyParties {
@@ -260,16 +265,32 @@ export class AgentCopies {
     const { signIn } = plan.from;
     const details = (to: string) => ({ from: plan.from.agentId, to, ...(approval ? { approval } : {}) });
     if (!signIn) return await Promise.all(plan.to.map((one) => this.giveFile(plan, one, by, details(one.agentId))));
-    const allowed = await this.lock.run("copy", async () => plan.to.map((one) => ({ one, had: this.circles.allow(signIn, one) })));
+    const allowed = await this.lock.run("copy", async () => plan.to.map((one) => ({ one, why: this.allow(signIn, one, plan.named) })));
     return await Promise.all(
-      allowed.map(async ({ one, had }): Promise<Brought> => {
-        if (!had) return { agentId: one.agentId, place: one.place, state: "failed", why: TAKEN_AWAY };
+      allowed.map(async ({ one, why }): Promise<Brought> => {
+        if (why) return { agentId: one.agentId, place: one.place, state: "failed", why };
         this.deps.audit.record({ action: "sign_in_given", agentId: by, actor: `agent:${by}`, details: { ...details(one.agentId), site: signIn.site, account: signIn.account } });
-        const brought = await this.bring({ ...signIn, agentId: one.agentId, place: one.place }, this.waitMs);
-        if (brought.state === "failed") await this.lock.run("copy", async () => this.circles.putBack(one, had));
-        return brought;
+        return await this.bring({ ...signIn, agentId: one.agentId, place: one.place }, this.waitMs);
       }),
     );
+  }
+
+  /** A yes written down for one agent, for the sign-ins its question named and no other; or why nothing was. */
+  private allow(from: SignIn, to: Receiver, named: ReadonlySet<string>): string | null {
+    const since = [from, to].flatMap((one) => this.circles.inOne(one)).filter((row) => row.signedInAt > 0 && !named.has(keyOf(row)));
+    if (since.length > 0) return `that browser is signed in to ${sitesNamed(since)} too since this was asked: ask again`;
+    const had = this.circles.allow(from, to);
+    if (!had) return TAKEN_AWAY;
+    this.first.set(keyOf({ ...from, agentId: to.agentId, place: to.place }), { had, over: to.there });
+    return null;
+  }
+
+  /** A first copy that is not going to be made leaves its agent what it had there. One for an agent switched off waits for it to be back. */
+  private giveUp(row: Named): void {
+    const mine = this.circles.inOne(row).find((one) => keyOf(one) === keyOf(row));
+    if (mine?.signedInAt === 0 && this.apart(row.agentId)) return;
+    if (mine?.signedInAt === 0) this.circles.putBack(row, this.first.get(keyOf(row))?.had ?? []);
+    this.first.delete(keyOf(row));
   }
 
   private async giveFile(plan: CopyPlan, one: Receiver, by: string, details: Record<string, string>): Promise<Brought> {
@@ -295,7 +316,7 @@ export class AgentCopies {
     if (!account) return { refused: "`account` is the account as a person knows it, on one line: a handle or an address." };
     if (!place) return { refused: "`path` is where the sign-in is kept, in your own private folder: the browser's profile, or the saved login." };
     // The question names a site and an account, so nothing but a sign-in is written down as one.
-    if (!keepsLogin(place)) return { refused: `A sign-in others may have is a browser's profile in \`${KEPT_LOGINS[0]}/\` or a saved login in \`${KEPT_LOGINS[1]}/\`, under a plain name: move ${place} there, its browser closed, and write it down by that path.` };
+    if (!loginKind(place)) return { refused: `A sign-in others may have is a browser's whole profile, \`${KEPT_LOGINS[0]}/<name>\`, or a saved login, \`${KEPT_LOGINS[1]}/<name>\`, under a plain name: where ${place} is one, move it there, its browser closed, and write it down by that path.` };
     const kind = await this.login(by, place);
     if (kind !== "file" && kind !== "folder") return { refused: `There is no sign-in at ${place} in your private folder: a file there is a saved login, and a folder the profile of a browser that somebody signed in on and closed.` };
     const other = this.circles.inOne({ agentId: by, place }).find((row) => row.site === site && row.account !== account);
@@ -308,6 +329,8 @@ export class AgentCopies {
       // In a new place too it is the sign-in that was allowed: one made again goes where the last one did.
       const own = this.circles.of(site, account).filter((one) => one.agentId === by);
       const now: SignIn = { agentId: by, site, account, place, signedInAt: (this.deps.now ?? Date.now)(), circle: (own.find((one) => one.place === place && one.circle > 0) ?? own.find((one) => one.circle > 0))?.circle ?? 0, givenBy: null };
+      // A copy on its way there is not needed any more, and takes the place of nothing.
+      this.giveUp(now);
       this.deps.signIns.save(now);
       this.later.delete(keyOf(now));
       return { row: now, again: own.length > 0 };
@@ -374,6 +397,7 @@ export class AgentCopies {
         for (const one of this.circles.inOne(row)) {
           this.deps.signIns.forget(one);
           this.later.delete(keyOf(one));
+          this.first.delete(keyOf(one));
           this.deps.audit.record({ action: "sign_in_removed", agentId: one.agentId, actor: input.actor, details: { site: one.site, account: one.account } });
         }
       }
@@ -386,7 +410,11 @@ export class AgentCopies {
   private async bring(row: Named, waitMs: number): Promise<Brought> {
     const until = Date.now() + waitMs;
     for (;;) {
-      const tried = await this.lock.run("copy", () => this.tryToBring(row));
+      const tried = await this.lock.run("copy", async () => {
+        const came = await this.tryToBring(row);
+        if (came.state === "failed") this.giveUp(row);
+        return came;
+      });
       if (tried.state !== "waiting" || Date.now() >= until) return tried;
       await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
     }
@@ -418,12 +446,15 @@ export class AgentCopies {
       let why: string | null = null;
       for (const from of newer) {
         if (this.apart(from.agentId)) continue;
-        const kind = await this.login(from.agentId, from.place);
-        // A first copy goes where its question said, and nowhere else.
-        const its = this.circles.of(mine.site, mine.account).filter((row) => row.agentId === mine.agentId && joined(row, mine));
-        const lands = kind === "missing" ? null : await this.lands(kind, mine.agentId, mine.signedInAt === 0 ? [mine.place] : [mine, ...its, from].map((row) => row.place));
+        if ((await this.login(from.agentId, from.place)) === "missing") {
+          why ??= notCopiedSaid({ why: "missing" });
+          continue;
+        }
+        // A first copy goes over what is there only where its question said so.
+        const its = mine.signedInAt === 0 ? [mine] : [mine, ...this.circles.of(mine.site, mine.account).filter((row) => row.agentId === mine.agentId && joined(row, mine))];
+        const lands = await this.lands(mine.agentId, from.place, its.map((row) => row.place), mine.signedInAt > 0 || this.first.get(keyOf(mine))?.over === true);
         if (!lands) {
-          why ??= kind === "missing" ? notCopiedSaid({ why: kind }) : `something else is at ${mine.signedInAt === 0 ? mine.place : from.place}`;
+          why ??= `something else is at ${from.place}, and at each name beside it`;
           continue;
         }
         const { place } = lands;
@@ -449,6 +480,7 @@ export class AgentCopies {
         }
         // One allowed with it that the giver has not got any more is not waited for.
         for (const row of this.circles.inOne(mine)) if (row.signedInAt === 0) this.deps.signIns.forget(row);
+        this.first.delete(keyOf(mine));
         for (const row of gets) this.deps.signIns.save(row);
         this.deps.audit.record({ action: "sign_in_copied", agentId: mine.agentId, actor: "daemon", details: { from: from.agentId, site: mine.site, account: mine.account, files: copied.files, bytes: copied.bytes } });
         return { ...about, place, state: "given" };

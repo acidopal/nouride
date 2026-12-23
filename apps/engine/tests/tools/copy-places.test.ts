@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { accountOf, actsByItself, holdsLogins, keepsLogin, landsAt, leftBehind, overlaps, placeIn, privatePathOf, sameAccount, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "@/modules/setup/copy-places.ts";
+import { accountOf, actsByItself, besides, holdsLogins, landsAt, leftBehind, loginKind, overlaps, placeIn, privatePathOf, sameAccount, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "@/modules/setup/copy-places.ts";
 
 describe("a site, by its host name", () => {
   test("an address and a name are one site", () => {
@@ -64,10 +64,10 @@ describe("a place in a private folder", () => {
   });
 
   test("what is run or obeyed by itself wherever a copy of it lands, or is a program's own", () => {
-    for (const path of [".bashrc", ".ssh/authorized_keys", ".config/gh/hosts.yml", "notes/.hidden.md", "work/.git/config", "a/.envrc", "AGENTS.md", "docs/AGENTS.md", "docs/agents.override.md", "CLAUDE.md", "claude.local.md", "a/GEMINI.md", "Codex.md", "bare/HEAD"]) {
+    for (const path of [".bashrc", ".ssh/authorized_keys", ".config/gh/hosts.yml", "notes/.hidden.md", "work/.git/config", "a/.envrc", "AGENTS.md", "docs/AGENTS.md", "docs/agents.override.md", "CLAUDE.md", "claude.local.md", "a/GEMINI.md", "Codex.md", "bare/HEAD", "bare/head", "opencode.json", "app/OpenCode.jsonc", "crush.json"]) {
       expect({ path, acts: actsByItself(path) }).toEqual({ path, acts: true });
     }
-    for (const path of ["notes/a.md", "bin/tool", "binder/a.md", "docs/agents-at-work.md", "claude notes.md", "ahead", "HEAD/notes.md", "a..b"]) expect({ path, acts: actsByItself(path) }).toEqual({ path, acts: false });
+    for (const path of ["notes/a.md", "bin/tool", "binder/a.md", "docs/agents-at-work.md", "claude notes.md", "ahead", "head.html", "HEAD/notes.md", "a..b", "my-opencode.json", "crush.jsonl"]) expect({ path, acts: actsByItself(path) }).toEqual({ path, acts: false });
   });
 
   test("of a folder that is said by name: a hidden one once, and not by each of its files", () => {
@@ -81,12 +81,21 @@ describe("a place in a private folder", () => {
 
   test("shown in a question as it is: seen whole, and never past the quotes it stands in", () => {
     for (const place of ["notes/launch.md", "Q3 vs. Q2 (final).xlsx", "Anna\u2019s notes.md", "Screenshot at 9.41\u202fAM.png", "メモ/計画.md", "x".repeat(200)]) expect({ place, plain: saysPlainly(place) }).toEqual({ place, plain: true });
-    for (const place of ['a"b', "a\u201db", "a\u201cb", "a\uff02b", "a\u202eb", "a\u2066b", "a\u200bb", "a\ufeffb", "a\u3164b", "a\u2800b", "a\u2028b", "a\u00adb", "a\u{e0041}b", "x".repeat(201)]) expect({ place, plain: saysPlainly(place) }).toEqual({ place, plain: false });
+    for (const place of ['a"b', "a\u201db", "a\u201cb", "a\uff02b", "a\u2033b", "a\u301eb", "a\u275eb", "a\u02bab", "a\u05f4b", "a\u202eb", "a\u2066b", "a\u200bb", "a\ufeffb", "a\u3164b", "a\u2800b", "a\u2028b", "a\u00adb", "a\u{e0041}b", "x".repeat(201)]) expect({ place, plain: saysPlainly(place) }).toEqual({ place, plain: false });
   });
 
-  test("a sign-in is written down in one of the two folders for them, under a plain name", () => {
-    for (const place of ["browser/profiles/x", "browser/state/shop.json", "browser/profiles/x/y"]) expect({ place, keeps: keepsLogin(place) }).toEqual({ place, keeps: true });
-    for (const place of ["browser", "browser/profiles", "browser/state", "browser/scripts/a.mjs", "browser/profiles-2/x", "bunfig.toml", "browser/state/.x", "browser/state/CLAUDE.md", 'browser/state/a"b']) expect({ place, keeps: keepsLogin(place) }).toEqual({ place, keeps: false });
+  test("a sign-in is a whole profile or a whole saved login, right in the folder for each, under a plain name", () => {
+    expect([loginKind("browser/profiles/x"), loginKind("browser/profiles/gading.dev"), loginKind("browser/state/shop.json")]).toEqual(["folder", "folder", "file"]);
+    for (const place of ["browser", "browser/profiles", "browser/state", "browser/scripts/a.mjs", "browser/profiles-2/x", "bunfig.toml", "browser/state/.x", "browser/state/CLAUDE.md", 'browser/state/a"b', "browser/profiles/x/y", "browser/profiles/x/Default/Preferences", "browser/state/a/b.json", "x/browser/profiles/y"]) {
+      expect({ place, kind: loginKind(place) }).toEqual({ place, kind: null });
+    }
+  });
+
+  test("beside a name that is taken: the next ones, of the same kind and as plain", () => {
+    expect(besides("browser/profiles/gading.dev").slice(0, 3)).toEqual(["browser/profiles/gading.dev", "browser/profiles/gading.dev-2", "browser/profiles/gading.dev-3"]);
+    expect([besides("browser/state/shop.json")[1], besides("browser/state/shop")[8]]).toEqual(["browser/state/shop-2.json", "browser/state/shop-9"]);
+    // One that would be too long to read in a question with the number on it has none beside it.
+    expect(besides(`browser/profiles/${"x".repeat(183)}`)).toEqual([`browser/profiles/${"x".repeat(183)}`]);
   });
 
   test("a folder that holds a sign-in, or is in one, is never asked for as files", () => {

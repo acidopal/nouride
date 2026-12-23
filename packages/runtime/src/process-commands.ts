@@ -14,7 +14,7 @@
  * Nothing on another system, or where nothing can be read: the caller then goes by the time alone, as before.
  */
 
-import { listDir, readTextFileSync } from "./fs.ts";
+import { fileOwner, listDir, readTextFileSync } from "./fs.ts";
 import { commandGroupOf } from "./process-agents.ts";
 import { systemProgram } from "./process-shell.ts";
 
@@ -111,22 +111,37 @@ function bootedAt(): number | null {
   return seconds ? Number(seconds) * 1000 : null;
 }
 
+/** A running process that says a flag, with the flag's value; `uid`, who runs it, where the system says so. */
+export interface ProcessSaying {
+  pid: number;
+  value: string;
+  uid?: number;
+}
+
 /**
  * Each running process whose command line says `<flag>=<value>`, with that value: a browser names the profile it has
  * open that way (`--user-data-dir`), whichever user runs it.
  */
-export function processesSaying(flag: string): { pid: number; value: string }[] {
+export function processesSaying(flag: string): ProcessSaying[] {
   if (process.platform === "darwin") return sayingInPs(psListing(), flag);
   if (process.platform !== "linux") return [];
   return listDir("/proc").flatMap((entry) => {
     if (!/^\d+$/.test(entry.name)) return [];
     const said = (readOrNull(`/proc/${entry.name}/cmdline`) ?? "").split("\0").find((word) => word.startsWith(`${flag}=`));
-    return said ? [{ pid: Number(entry.name), value: said.slice(flag.length + 1) }] : [];
+    if (!said) return [];
+    const uid = fileOwner(`/proc/${entry.name}`);
+    return [{ pid: Number(entry.name), value: said.slice(flag.length + 1), ...(uid === null ? {} : { uid }) }];
   });
 }
 
+/** Whether a process may be one of the user's whose folder `folder` is: run by that user, by root or as this one is. Where that cannot be told, yes. */
+export function mayBeOwners({ uid }: Pick<ProcessSaying, "uid">, folder: string): boolean {
+  const owner = fileOwner(folder);
+  return uid === undefined || owner === null || uid === owner || uid === 0 || uid === process.getuid?.();
+}
+
 /** The same in a `ps` listing, which says a command's words with only spaces between: a value ends at the next flag. */
-export function sayingInPs(text: string, flag: string): { pid: number; value: string }[] {
+export function sayingInPs(text: string, flag: string): ProcessSaying[] {
   return text.split("\n").flatMap((row) => {
     const pid = Number(/^\s*(\d+)\s/.exec(row)?.[1]);
     const at = row.indexOf(` ${flag}=`);

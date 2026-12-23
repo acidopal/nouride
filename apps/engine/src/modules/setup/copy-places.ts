@@ -9,13 +9,16 @@
  * and coding CLI read where they work, and what they read in any folder stays behind.
  */
 
-import { isAbsolute, join, relative, resolve } from "@nouride/runtime";
+import { dirname, isAbsolute, join, relative, resolve } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 
-/** What a coding CLI takes for its instructions in any folder it comes to, in any writing: macOS tells no two apart. */
-const INSTRUCTIONS = /^(?:agents?|claude|codex|crush|gemini|opencode|qwen|warp)(?:\.[\w-]+)?\.md$/i;
-/** What is not seen, turns the line or the reading, or ends the quotes a name stands in. */
-const NOT_PLAIN = /["\u201c-\u201f\uff02\u2800\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+/**
+ * What a coding CLI takes for its instructions in any folder it comes to, or for its settings there, which name commands
+ * it starts; and what makes a folder a repository with nothing hidden in it. In any writing: macOS tells no two apart.
+ */
+const OBEYED = /^(?:(?:agents?|claude|codex|crush|gemini|opencode|qwen|warp)(?:\.[\w-]+)?\.md|(?:crush|opencode)\.jsonc?|head)$/i;
+/** What is not seen, turns the line or the reading, or looks like the end of the quotes a name stands in. */
+const NOT_PLAIN = /["\u02ba\u02dd\u02ee\u05f4\u201c-\u201f\u2033\u2036\u275d\u275e\u2760\u301d-\u301f\uff02\u2800\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
 /** The longest name a question shows. */
 const MOST_SHOWN = 200;
 /** Where the browser skill keeps a sign-in: a profile a person signed in on, or a login saved from a session. */
@@ -77,13 +80,11 @@ export function saysPlainly(place: string): boolean {
 
 /**
  * Whether a path would be run or obeyed by itself wherever a copy of it lands: hidden, or in a hidden folder (a
- * program's settings and its login, a repository that names a command), a coding CLI's instructions, and `HEAD`, which
- * makes a folder a repository with nothing hidden in it.
+ * program's settings and its login, a repository that names a command), or by a name that is `OBEYED`.
  */
 export function actsByItself(path: string): boolean {
   const parts = path.split("/");
-  const name = parts.at(-1)!;
-  return parts.some((part) => part.startsWith(".")) || INSTRUCTIONS.test(name) || name === "HEAD";
+  return parts.some((part) => part.startsWith(".")) || OBEYED.test(parts.at(-1)!);
 }
 
 /** What of a folder stays behind for it, a hidden folder once and not by its files. */
@@ -104,9 +105,21 @@ export function overlaps(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
-/** Whether a sign-in can be written down at a place: in a folder the browser skill keeps them in, under a plain name of its own. */
-export function keepsLogin(place: string): boolean {
-  return KEPT_LOGINS.some((kept) => place.startsWith(`${kept}/`)) && !actsByItself(place) && saysPlainly(place);
+/**
+ * What a sign-in is at a place, by where the browser skill keeps them: a folder right in the one for profiles, a file
+ * right in the one for saved logins, under a plain name of its own. Null anywhere else, inside a profile too: what goes
+ * by the name of a site is a whole browser or a whole login, never one file of either's own choice.
+ */
+export function loginKind(place: string): "folder" | "file" | null {
+  const kept = KEPT_LOGINS.indexOf(dirname(place));
+  return kept < 0 || actsByItself(place) || !saysPlainly(place) ? null : kept === 0 ? "folder" : "file";
+}
+
+/** The names a sign-in can go by with an agent that has something else at `place`: that one, then `x-2` to `x-9`, or `x-2.json`. */
+export function besides(place: string): string[] {
+  const ends = loginKind(place) === "file" ? (/\.\w+$/.exec(place)?.[0] ?? "") : "";
+  const stem = place.slice(0, place.length - ends.length);
+  return [place, ...Array.from({ length: 8 }, (_, index) => `${stem}-${index + 2}${ends}`)].filter((one) => loginKind(one) !== null);
 }
 
 /** Whether a sign-in is at a place, by where the browser skill keeps them: asked for by its site, never as files. */

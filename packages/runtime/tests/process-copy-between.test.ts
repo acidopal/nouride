@@ -8,7 +8,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runAgentCommandsThrough } from "../src/process-agents.ts";
-import { processesSaying, sayingInPs } from "../src/process-commands.ts";
+import { mayBeOwners, processesSaying, sayingInPs } from "../src/process-commands.ts";
 import { copyBetween, filesAt, kindAt, kindsAt, namesAt, type AgentPlace } from "../src/process-copy-between.ts";
 import { eventually } from "./wait.ts";
 
@@ -236,11 +236,19 @@ describe("the processes that name a flag", () => {
     const proc = Bun.spawn(["sh", "-c", "sleep 30; true", "sh", "--headless", `--user-data-dir=${profile}`, "--no-sandbox"], { stdout: "ignore", stderr: "ignore" });
     try {
       await eventually(() => processesSaying("--user-data-dir").some((one) => one.pid === proc.pid && one.value === profile), 4_000, "the process to be found by its flag");
+      // And who runs it, where the system lists that.
+      if (process.platform === "linux") expect(processesSaying("--user-data-dir").find((one) => one.pid === proc.pid)?.uid).toBe(process.getuid!());
     } finally {
       proc.kill("SIGKILL");
       await proc.exited;
     }
     expect(processesSaying("--user-data-dir").some((one) => one.value === profile)).toBe(false);
+  });
+
+  test("one is a folder's owner's where its user, root or this process's own runs it, or nobody can say who does", () => {
+    expect([process.getuid!(), 0, undefined].map((uid) => mayBeOwners({ uid }, dir))).toEqual([true, true, true]);
+    expect(mayBeOwners({ uid: 4_000_000 }, dir)).toBe(false);
+    expect(mayBeOwners({ uid: 4_000_000 }, join(dir, "no such folder"))).toBe(true);
   });
 
   test("and in a listing of macOS's", () => {

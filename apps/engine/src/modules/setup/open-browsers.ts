@@ -4,7 +4,7 @@
  * to itself while it is open: read then, a copy is of a half-written one, and written over, it is lost when it closes.
  */
 
-import { kindAt, processesSaying, runCommand, type AgentPlace } from "@nouride/runtime";
+import { isAbsolute, kindAt, mayBeOwners, processesSaying, resolve, runCommand, type AgentPlace, type ProcessSaying } from "@nouride/runtime";
 
 /** Where the browser skill's image has every profile: whose it is, only the lock in the profile says. */
 const IN_IMAGE = "/profile";
@@ -13,7 +13,7 @@ export const LOOK_MS = 500;
 
 export class OpenBrowsers {
   /** `running`: the browsers on this machine, each by the profile it names. */
-  constructor(private readonly running: () => { pid: number; value: string }[] = () => processesSaying("--user-data-dir")) {}
+  constructor(private readonly running: () => ProcessSaying[] = () => processesSaying("--user-data-dir")) {}
 
   /** The agent whose browser has one of these places open, given `waitMs` to close; null once none has. */
   async openOn(places: readonly AgentPlace[], waitMs = 0): Promise<string | null> {
@@ -36,13 +36,16 @@ export class OpenBrowsers {
     }
   }
 
-  /** The processes of a browser that has a place open: named by its path, whole or from the folder it was started in. */
+  /**
+   * The processes of a browser that has a place open: named by its path, whole or from the folder it was started in.
+   * Only of the user whose folder it is: any other can name any path, and would hold that agent's copies up by it.
+   */
   private async pidsOn(place: AgentPlace): Promise<number[]> {
-    const profile = `${place.under}/${place.path}`;
-    const open = this.running();
-    const named = open.filter(({ value }) => value === profile || (value !== "" && !value.startsWith("/") && profile.endsWith(`/${value.replace(/^\.\//, "")}`)));
+    const profile = resolve(`${place.under}/${place.path}`);
+    const open = this.running().filter((one) => mayBeOwners(one, place.under));
+    const named = open.filter(({ value }) => (isAbsolute(value) ? resolve(value) === profile : profile.endsWith(resolve("/", value))));
     if (named.length > 0) return named.map((one) => one.pid);
-    const imaged = open.filter(({ value }) => value === IN_IMAGE);
+    const imaged = open.filter(({ value }) => resolve("/", value) === IN_IMAGE);
     return imaged.length > 0 && (await kindAt({ ...place, path: `${place.path}/SingletonLock` })) === "other" ? imaged.map((one) => one.pid) : [];
   }
 }

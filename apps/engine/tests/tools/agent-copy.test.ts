@@ -180,13 +180,18 @@ describe("a sign-in", () => {
     expect([read("nestor", COOKIES), read("nexa", COOKIES)]).toEqual(["auth=1", "auth=1"]);
   });
 
-  test("what stands at the place and no sign-in is written down for is named too, and kept on a no", async () => {
+  test("what stands at the place and nobody wrote down as a sign-in is never written over: the copy goes beside it, and the agent is told where", async () => {
     signedIn("nouva", "auth=1");
     signedIn("nash", "whose is this");
     await keep("nouva");
-    const denied = await call("nash", { action: "copy", ...X }, { answer: "denied" });
-    expect(denied.asked[0]).toEndWith(` What Nash has at "${PROFILE}" is replaced.`);
-    expect(read("nash", COOKIES)).toBe("whose is this");
+    const got = await call("nash", { action: "copy", ...X });
+    expect(got.asked).toEqual([`Nash asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nash ${MEANS}`]);
+    expect(got.said).toContain(`at ${PROFILE}-2 in your private folder`);
+    expect([read("nash", COOKIES), read("nash", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["whose is this", "auth=1"]);
+    // From then on that is where it has it: a new one goes there.
+    signedIn("nouva", "auth=2");
+    await keep("nouva");
+    expect([read("nash", COOKIES), read("nash", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["whose is this", "auth=2"]);
   });
 
   test("case 4: a no copies nothing and is not asked again in that conversation, whichever agent it would come from; the one that has it may still give it", async () => {
@@ -328,7 +333,7 @@ describe("a sign-in is a browser somebody signed in on, or a login saved from on
   test("nothing else is written down as one, so a question that names a site never carries another file", async () => {
     for (const path of ["bunfig.toml", "package.json", "CLAUDE.local.md", "notes/x.json", "browser/scripts/x.mjs", ".config/gh/hosts.yml", "browser/state/.x.json", "browser/state/CLAUDE.md", 'browser/state/a" b']) {
       put("nouva", path, "{}");
-      expect({ path, said: (await kept(path)).said }).toEqual({ path, said: expect.stringContaining("A sign-in others may have is a browser's profile in `browser/profiles/` or a saved login in `browser/state/`, under a plain name: move ") });
+      expect({ path, said: (await kept(path)).said }).toEqual({ path, said: expect.stringContaining("A sign-in others may have is a browser's whole profile, `browser/profiles/<name>`, or a saved login, `browser/state/<name>`, under a plain name: ") });
     }
     // All of them at once is not one either.
     for (const path of ["browser", "browser/profiles", "browser/state"]) expect((await kept(path)).isError).toBe(true);
@@ -336,8 +341,35 @@ describe("a sign-in is a browser somebody signed in on, or a login saved from on
     put("nouva", "browser/profiles/tools/Extensions/a/background.js", "x");
     put("nouva", "browser/profiles/tools/Default/Preferences", "{}");
     put("nouva", "browser/state/repo/.git/config", "x");
-    for (const path of ["browser/profiles/tools", "browser/state/repo", "browser/state/none.json"]) expect((await kept(path)).said).toStartWith(`There is no sign-in at ${path} in your private folder: a file there is a saved login,`);
+    // Nor a file where a profile is, or a folder where a saved login is.
+    put("nouva", "browser/profiles/one", "{}");
+    put("nouva", "browser/state/two/Default/Cookies", "x");
+    for (const path of ["browser/profiles/tools", "browser/state/repo", "browser/state/none.json", "browser/profiles/one", "browser/state/two"]) expect((await kept(path)).said).toStartWith(`There is no sign-in at ${path} in your private folder: a file there is a saved login,`);
     expect(store.all()).toEqual([]);
+  });
+
+  test("a file of its own choice inside a profile is none: a browser's settings would go to every agent allowed the sign-in, with nobody asked", async () => {
+    signedIn("nouva", "auth=1");
+    await keep("nouva");
+    await call("nestor", { action: "copy", ...X });
+    const inside = ["Default/Preferences", "Default/Secure Preferences", "Local State", "Default/Extensions/abc/1.0/background.js", "Default/Network/Cookies"].map((file) => `${PROFILE}/${file}`);
+    for (const path of inside) {
+      put("nestor", path, "its own");
+      put("nouva", path, "a proxy");
+      expect({ path, said: (await kept(path)).said }).toEqual({ path, said: expect.stringContaining("A sign-in others may have is a browser's whole profile") });
+      expect({ path, words: read("nestor", path) }).toEqual({ path, words: "its own" });
+    }
+    // One that is written down all the same, by an older build say, is copied to nobody: neither as a new one nor asked for.
+    for (const place of [inside[0]!, "browser/profiles/x/y", "browser/state/a/b.json", "browser/state/a", "notes/x.json"]) {
+      put("nouva", place, "a proxy");
+      put("nestor", place, "its own");
+      store.save({ agentId: "nouva", ...X, place, signedInAt: clock + 60_000, circle: 1, givenBy: null });
+      await call("nestor", { action: "sign_ins", site: X.site });
+      expect({ place, asked: (await call("nash", { action: "copy", ...X, from: "nouva" }, { answer: "denied", chat: place })).asked.length, words: read("nestor", place) }).toEqual({ place, asked: 1, words: "its own" });
+      store.forget({ agentId: "nouva", ...X, place });
+      for (const agent of ["nouva", "nestor"]) for (const top of ["browser/state", "browser/profiles/x"]) rmSync(join(folder(agent), top), { recursive: true, force: true });
+    }
+    expect(readdirSync(join(folder("nestor"), "browser/profiles"))).toEqual(["x-nouride"]);
   });
 
   test("a login saved from one goes as the file it is", async () => {
@@ -482,23 +514,54 @@ describe("a yes is for the agents it named, and for what that browser was signed
     signedIn("nouva", "auth=3");
     expect((await keep("nouva")).said).toBe(`Written down: ${PROFILE} is your sign-in to x.com as @nouride_ai.\nNestor has the new one too: tell the person that nobody signs in there again for it.`);
     expect([read("nestor", COOKIES), read("nestor", saved)]).toEqual(["auth=3", "login=2"]);
-    // Nor where neither of the two places takes it.
-    put("nash", `${PROFILE}/Default/Network/Cookies`, "of nash");
-    put("nash", `${saved}/notes.md`, "a folder");
-    put("nouva", saved, "login=4");
-    await keep("nouva", X.account, saved);
-    expect(await call("nash", { action: "copy", ...X })).toMatchObject({ asked: [], isError: true, said: expect.stringContaining(`Nash has something else at ${saved} in its private folder`) });
   });
 
-  test("one of the other kind than its own is asked for beside it, and what stands there already is named", async () => {
+  test("one of the other kind never goes over a browser or a login of the agent's own that nobody wrote down, by a new sign-in either", async () => {
+    // What Nestor was given is a saved login; the browser of the same name is its own.
+    const [saved, main] = ["browser/state/main.json", "browser/profiles/main"];
+    put("nouva", saved, "login=1");
+    await keep("nouva", X.account, saved);
+    await call("nestor", { action: "copy", ...X });
+    signedIn("nestor", "its own", main);
+    signedIn("nouva", "auth=2", main);
+    expect(await keep("nouva", X.account, main)).toMatchObject({ asked: [], said: expect.stringContaining("Nestor has the new one too") });
+    const its = () => [read("nestor", `${main}/Default/Network/Cookies`), read("nestor", `${main}-2/Default/Network/Cookies`), read("nestor", saved)];
+    expect(its()).toEqual(["its own", "auth=2", "login=1"]);
+    expect((await call("nestor", { action: "sign_ins", site: X.site })).said).toContain(`you, at ${main}-2 in your private folder`);
+    // The other way round: a login saved over one of the same name.
+    signedIn("nash", "auth", main);
+    await call("nouva", { action: "copy", ...X, to: ["nash"] });
+    put("nash", saved, "its own");
+    put("nouva", saved, "login=3");
+    await keep("nouva", X.account, saved);
+    expect([read("nash", saved), read("nash", "browser/state/main-2.json"), read("nestor", saved)]).toEqual(["its own", "login=3", "login=3"]);
+  });
+
+  test("one of the other kind than its own is asked for beside it, and its own stays", async () => {
     signedIn("nouva", "auth=1");
     await keep("nouva");
     put("nestor", "browser/state/x.json", "its own");
     await keep("nestor", X.account, "browser/state/x.json");
-    put("nestor", COOKIES, "written down nowhere");
     const got = await call("nestor", { action: "copy", ...X, from: "nouva" });
-    expect(got.asked).toEqual([`Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor ${MEANS} What Nestor has at "${PROFILE}" is replaced.`]);
+    expect(got.asked).toEqual([`Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor ${MEANS}`]);
     expect([read("nestor", COOKIES), read("nestor", "browser/state/x.json")]).toEqual(["auth=1", "its own"]);
+    // Nor is a browser put where a saved login of its own was, which it has deleted.
+    put("nash", "browser/state/x.json", "its own");
+    await keep("nash", X.account, "browser/state/x.json");
+    rmSync(join(folder("nash"), "browser/state/x.json"));
+    await call("nash", { action: "copy", ...X, from: "nouva" });
+    expect([read("nash", COOKIES), existsSync(join(folder("nash"), "browser/state/x.json"))]).toEqual(["auth=1", false]);
+  });
+
+  test("a browser signed in to another site only is not touched by it: the copy goes beside", async () => {
+    signedIn("nestor", "its own mail");
+    await call("nestor", { action: "keep_sign_in", ...MAIL, path: PROFILE });
+    signedIn("nouva", "auth=1");
+    await keep("nouva");
+    const got = await call("nestor", { action: "copy", ...X });
+    expect(got.asked).toEqual([`Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor ${MEANS}`]);
+    expect([read("nestor", COOKIES), read("nestor", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["its own mail", "auth=1"]);
+    expect(has()).toEqual(["nestor team@mail.example", "nestor @nouride_ai", "nouva @nouride_ai"]);
   });
 
   test("one made again since is never written over by an older one that comes along with another site's", async () => {
@@ -683,13 +746,37 @@ describe("a yes makes exactly what its question named", () => {
       expect({ id, ...(await tool.execute(ask, { ...ctx, approved: { id } } as never)) }).toEqual({ id, isError: true, content: "Nothing was copied: no admin's yes to this very question was found. Ask again." });
     }
     expect(await tool.execute(ask, ctx as never)).toMatchObject({ isError: true });
-    // Allowed when nothing stood there, and something does by the time it runs.
+    // Allowed when it had none of its own, and it has by the time it runs.
     answers.set("yes", row);
     signedIn("nestor", "made meanwhile");
+    await keep("nestor");
     expect(await tool.execute(ask, { ...ctx, approved: { id: "yes" } } as never)).toMatchObject({ isError: true });
     expect(read("nestor", COOKIES)).toBe("made meanwhile");
-    rmSync(join(folder("nestor"), "browser"), { recursive: true });
+    await copies.remove({ agentId: "nestor", ...X, actor: "gading" });
     expect(await tool.execute(ask, { ...ctx, approved: { id: "yes" } } as never)).toMatchObject({ isError: false });
+  });
+
+  test("a site signed in to and written down between the question and the copy, at either agent, was in no question: nothing is allowed, and it is asked again", async () => {
+    const google = { site: "google.com", account: "anna@shop.example" };
+    signedIn("nouva", "auth=1");
+    signedIn("nestor", "its own");
+    await keep("nouva");
+    await keep("nestor");
+    const its = store.all().filter((row) => row.agentId === "nestor");
+    const asked = async () => {
+      const plan = await copies.plan({ by: "nouva", thing: X, to: ["nestor"] });
+      if ("refused" in plan) throw new Error(plan.refused);
+      return plan;
+    };
+    for (const by of ["nouva", "nestor"]) {
+      const plan = await asked();
+      await call(by, { action: "keep_sign_in", ...google, path: PROFILE });
+      expect({ by, given: await copies.give(plan, "nouva", "apr_1") }).toEqual({ by, given: [{ agentId: "nestor", place: PROFILE, state: "failed", why: "that browser is signed in to google.com (anna@shop.example) too since this was asked: ask again" }] });
+      expect(store.all().filter((row) => row.agentId === "nestor" && row.site === X.site)).toEqual(its);
+      expect(read("nestor", COOKIES)).toBe("its own");
+      store.forget({ agentId: by, ...google, place: PROFILE });
+    }
+    expect(await copies.give(await asked(), "nouva", "apr_2")).toMatchObject([{ agentId: "nestor", state: "given" }]);
   });
 
   test("the gate asks only of what was looked up before it, for that very call", async () => {
@@ -768,6 +855,87 @@ describe("an open browser", () => {
     expect([read("nestor", COOKIES), read("nash", COOKIES)]).toEqual(["auth=1", null]);
   });
 
+  test("what is there by the time it closes, and the question did not say goes, stays: the copy goes beside it, after a restart too", async () => {
+    open = [{ pid: 4242, value: profileOf("nouva") }];
+    await call("nestor", { action: "copy", ...X });
+    signedIn("nash", "its own");
+    await keep("nash");
+    expect((await call("nash", { action: "copy", ...X, from: "nouva" })).asked[0]).toEndWith("The sign-in Nash has there already is replaced.");
+    signedIn("nestor", "made meanwhile");
+    const next = new AgentCopies({ registry, signIns: store, workspaceDir: workspace, audit: { record: () => {} }, browsers: () => open, closesWithinMs: 0 });
+    clearInterval(next.start());
+    open = [];
+    // Nestor's by the daemon that asked, Nash's by the next one, which no longer knows what was said.
+    store.forget({ agentId: "nash", ...X, place: PROFILE });
+    await copies.lookAgain();
+    expect([read("nestor", COOKIES), read("nestor", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["made meanwhile", "auth=1"]);
+    store.save({ agentId: "nash", ...X, place: PROFILE, signedInAt: 0, circle: 1, givenBy: "nouva" });
+    await next.lookAgain();
+    expect([read("nash", COOKIES), read("nash", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["its own", "auth=1"]);
+    expect(has()).toEqual(["nash @nouride_ai", "nestor @nouride_ai", "nouva @nouride_ai"]);
+  });
+
+  test("two that wait, each of another agent's browser of the same name, are both made: neither takes the other's place", async () => {
+    const mail = { site: "mail.example", account: "team@mail.example" };
+    signedIn("nexa", "the mail");
+    await call("nexa", { action: "keep_sign_in", ...mail, path: PROFILE });
+    open = [{ pid: 4242, value: profileOf("nouva") }, { pid: 4243, value: profileOf("nexa") }];
+    await call("nash", { action: "copy", ...X });
+    await call("nash", { action: "copy", ...mail });
+    expect(has().filter((one) => one.startsWith("nash"))).toEqual(["nash team@mail.example (waits)", "nash @nouride_ai (waits)"]);
+    open = [];
+    await copies.lookAgain();
+    expect([read("nash", COOKIES), read("nash", `${PROFILE}-2/Default/Network/Cookies`)]).toEqual(["auth=1", "the mail"]);
+  });
+
+  test("signed in to again by the agent itself while a copy waits to take that browser's place, the rest of it stays written down", async () => {
+    const mail = { site: "mail.example", account: "team@mail.example" };
+    signedIn("nestor", "its own, and the mail");
+    await keep("nestor");
+    await call("nestor", { action: "keep_sign_in", ...mail, path: PROFILE });
+    open = [{ pid: 4242, value: profileOf("nouva") }];
+    expect((await call("nestor", { action: "copy", ...X, from: "nouva" })).asked[0]).toEndWith("Nestor is signed in to mail.example (team@mail.example) in the browser it replaces: that goes too.");
+    signedIn("nestor", "made meanwhile, and the mail");
+    await keep("nestor");
+    open = [];
+    await copies.lookAgain();
+    expect(read("nestor", COOKIES)).toBe("made meanwhile, and the mail");
+    expect(has().filter((one) => one.startsWith("nestor"))).toEqual(["nestor team@mail.example", "nestor @nouride_ai"]);
+  });
+
+  test("one that waited and cannot be made any more leaves the agent all it had written down there; one for an agent switched off is made once it is back", async () => {
+    const mail = { site: "mail.example", account: "team@mail.example" };
+    signedIn("nestor", "its own, and the mail");
+    await keep("nestor");
+    await call("nestor", { action: "keep_sign_in", ...mail, path: PROFILE });
+    const before = store.all().filter((row) => row.agentId === "nestor");
+    const waits = async () => {
+      open = [{ pid: 4242, value: profileOf("nouva") }];
+      expect((await call("nestor", { action: "copy", ...X, from: "nouva" })).said).toContain("Allowed, and not copied yet");
+      expect(has().filter((one) => one.startsWith("nestor"))).toEqual(["nestor @nouride_ai (waits)"]);
+      open = [];
+    };
+    await waits();
+    off.add("nestor");
+    await copies.lookAgain();
+    expect(has()).toContain("nestor @nouride_ai (waits)");
+    off.clear();
+    renameSync(profileOf("nouva"), `${profileOf("nouva")}-away`);
+    await call("nestor", { action: "sign_ins", site: X.site });
+    expect(store.all().filter((row) => row.agentId === "nestor")).toEqual(before);
+    renameSync(`${profileOf("nouva")}-away`, profileOf("nouva"));
+    await waits();
+    renameSync(profileOf("nouva"), `${profileOf("nouva")}-away`);
+    await copies.lookAgain();
+    expect(store.all().filter((row) => row.agentId === "nestor")).toEqual(before);
+    expect(read("nestor", COOKIES)).toBe("its own, and the mail");
+    renameSync(`${profileOf("nouva")}-away`, profileOf("nouva"));
+    await waits();
+    await copies.lookAgain();
+    expect(read("nestor", COOKIES)).toBe("auth=1");
+    expect(has().filter((one) => one.startsWith("nestor"))).toEqual(["nestor @nouride_ai"]);
+  });
+
   test("one still waiting comes from another agent that has it where the first has none any more, and what that one lacks is not waited for", async () => {
     await call("nexa", { action: "copy", ...X });
     await call("nouva", { action: "keep_sign_in", site: "mail.example", account: "team@mail.example", path: PROFILE });
@@ -829,13 +997,13 @@ describe("a file of a private folder", () => {
 
   test("it lands apart from what is the agent's own, whatever it is called there", async () => {
     // Read by bun, a coding CLI, a shell or python where they work: at the top of the folder that would be this agent's.
-    for (const path of ["bunfig.toml", "opencode.json", "package.json", "json.py", "bin/git", "skills/x/run.md"]) {
+    for (const path of ["bunfig.toml", "package.json", "json.py", "bin/git", "skills/x/run.md"]) {
       put("nouva", path, "planted");
       put("nash", path, "its own");
       expect(await call("nash", { action: "copy", path, from: "nouva" })).toMatchObject({ isError: false });
       expect({ path, own: read("nash", path), copy: read("nash", `copies/nouva/${path}`) }).toEqual({ path, own: "its own", copy: "planted" });
     }
-    expect(readdirSync(folder("nash")).sort()).toEqual(["bin", "bunfig.toml", "copies", "json.py", "opencode.json", "package.json", "skills"]);
+    expect(readdirSync(folder("nash")).sort()).toEqual(["bin", "bunfig.toml", "copies", "json.py", "package.json", "skills"]);
   });
 
   test("what of a folder would run or be obeyed by itself stays behind, and that is said", async () => {
@@ -890,7 +1058,7 @@ describe("a file of a private folder", () => {
   });
 
   test("one that would run or be obeyed by itself, or is a program's own, is never copied", async () => {
-    for (const path of [".bashrc", ".config/gh/hosts.yml", ".ssh/id_ed25519", "notes/.git/config", "CLAUDE.md", "AGENTS.md", "docs/claude.local.md", "GEMINI.md"]) {
+    for (const path of [".bashrc", ".config/gh/hosts.yml", ".ssh/id_ed25519", "notes/.git/config", "CLAUDE.md", "AGENTS.md", "docs/claude.local.md", "GEMINI.md", "opencode.json", "work/Crush.jsonc", "bare/head"]) {
       put("nouva", path, "x");
       const { asked, said } = await call("nash", { action: "copy", path, from: "nouva" });
       expect({ path, asked, said }).toEqual({ path, asked: [], said: `Refused: ${path} would run or be obeyed by itself, or is hidden as a program's own settings and login are, so no other agent is given a copy.` });
@@ -932,8 +1100,8 @@ describe("what is refused before anyone is asked", () => {
     expect(await refused("nestor", X)).toBe("Refused: No other agent has a sign-in to x.com (@nouride_ai) written down. `sign_ins` says which there are.");
     signedIn("nouva", "auth=1");
     await keep("nouva");
-    put("nestor", PROFILE, "a file of that name");
-    expect(await refused("nestor", X)).toBe(`Refused: Nestor has something else at ${PROFILE} in its private folder, so nothing is copied there: it moves that away first.`);
+    for (const name of [PROFILE, ...Array.from({ length: 8 }, (_, index) => `${PROFILE}-${index + 2}`)]) put("nestor", name, "a file of that name");
+    expect(await refused("nestor", X)).toBe(`Refused: Nestor has something else at ${PROFILE} in its private folder, and at each name beside it: it moves one away first.`);
     rmSync(join(folder("nouva"), "browser"), { recursive: true });
     expect(await refused("nash", X)).toContain("No other agent has a sign-in to x.com");
     expect(await refused("nouva", { ...X, to: ["nash"] })).toBe("Refused: You have no sign-in to x.com (@nouride_ai) written down. `sign_ins` says which there are.");
