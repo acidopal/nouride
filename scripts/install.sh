@@ -129,6 +129,15 @@ fi
 if [ "$OS" = "Darwin" ]; then SERVICE_GROUP="$(id -gn "$SERVICE_USER")"; else SERVICE_GROUP="$SERVICE_USER"; fi
 # <<< service group
 
+# >>> program place
+# A folder where the program goes is most likely a container's data: compose mounts `./nouride`, and its file may be kept
+# in this same folder. It was taken for the build being replaced and put aside as one, which the next update removes.
+if [ -d "$INSTALL_DIR/nouride" ]; then
+  if [ -e "$INSTALL_DIR/.nouride" ]; then way="move it out of $INSTALL_DIR"; else way="rename it to $INSTALL_DIR/.nouride, and this install goes on with what it holds"; fi
+  die "$INSTALL_DIR/nouride is a folder, where Nouride's program goes. If it is a container's data, stop the container, then $way"
+fi
+# <<< program place
+
 # ── Which build ──────────────────────────────────────────────────────────────
 #
 # Architecture *and* C library, because a mismatch in either fails on the first run and not before —
@@ -802,8 +811,17 @@ say "version $("$INSTALL_DIR/nouride" --version 2>/dev/null || echo 'unknown (th
 # Created *before* the unit is generated: `nouride service install` only writes `EnvironmentFile=` when
 # the file already exists, so the order here is what decides whether the service can ever see a key.
 step "Environment file"
+# >>> env there
 if [ -f "$INSTALL_DIR/.env" ]; then
-  say ".env already there, left alone"
+  # One brought here beside a container's folder is root's or its old owner's. The daemon reads it itself where no
+  # systemd does, and the CLI finds the port in it. Asked as the service account, since root may read every file; one
+  # that account can read stays as its owner left it.
+  if [ "$OS" = "Linux" ] && [ "$(id -u)" = 0 ] && ! su -s /bin/sh "$SERVICE_USER" -c "test -r '$INSTALL_DIR/.env'"; then
+    chown "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR/.env"
+    say ".env was another account's, and $SERVICE_USER could not read it: it is $SERVICE_USER's now"
+  else
+    say ".env already there, left alone"
+  fi
 else
   if [ "$OS" = "Darwin" ]; then
     touch "$INSTALL_DIR/.env"
@@ -813,6 +831,7 @@ else
   fi
   say "created $INSTALL_DIR/.env (0600)"
 fi
+# <<< env there
 
 # >>> env file
 # set_env KEY VALUE — KEY=VALUE in .env, in place of a line already there. Called only for a flag given on this run:
@@ -926,6 +945,17 @@ step "Home directory for the service"
 AGENT_HOME="$INSTALL_DIR/.nouride/home"
 # `.nouride/` itself only if missing: its mode on an existing install is the operator's.
 [ -d "$INSTALL_DIR/.nouride" ] || install -d -o "$SERVICE_USER" -g "$SERVICE_GROUP" "$INSTALL_DIR/.nouride"
+# One brought here from elsewhere, a container's or a copy of another machine's, is still its old owner's: the daemon
+# could not read its own database, and the helper takes over no agent's folder that is not the service account's. The
+# folder's own owner tells it from this machine's, where each agent's folder is its own user's and stays so. `-h`: a
+# link in it changes hands itself, never what it points at, which is what an agent chose.
+if [ "$OS" = "Linux" ] && [ "$(id -u)" = 0 ] && [ "$(stat -c %u "$INSTALL_DIR/.nouride")" != "$(id -u "$SERVICE_USER")" ]; then
+  if chown -R -h "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR/.nouride"; then
+    say "$INSTALL_DIR/.nouride was another account's: it is $SERVICE_USER's now"
+  else
+    warn "not all of $INSTALL_DIR/.nouride could be given to $SERVICE_USER: what is named above stays its old owner's"
+  fi
+fi
 # The data directory too, before the daemon makes it with its own default mode: open to every account until the
 # chmod after the health wait, which a slow first boot never reached. On macOS as well: the LaunchAgent writes the
 # daemon's output to `.nouride/data/nouride.log`, and launchd never creates the directory above a log — so the first

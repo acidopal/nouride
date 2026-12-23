@@ -3,7 +3,8 @@
 # and 0.5.10 and 0.5.11 shipped one that dash refused at its last block. In a container of the given image and
 # platform: the first run installs the tarball, the daemon is started by hand (a container has no systemd, and
 # install.sh says so) and must answer /health with the tarball's version; the second run is the re-run every upgrade
-# is, and must leave `.nouride/` as it was and answer again.
+# is, and must leave `.nouride/` as it was and answer again; the third installs over a container's folder, whose files
+# are uid 1000's, and must answer with what was in it.
 #
 #   sh scripts/release/install-run.sh <tarball> <image> <platform> <version>
 #   e.g. sh scripts/release/install-run.sh nouride-linux-arm64.tar.gz ubuntu:24.04 linux/arm64 0.8.18
@@ -64,5 +65,12 @@ docker run --rm --platform "$PLATFORM" \
   start "the re-run"
   su -s /bin/sh nouride -c "cd /srv/nouride && ./nouride secret list" | grep -q ci_check || fail "the secret is gone after the re-run"
   say "✓ the secret opens after the re-run"
+  stop
+  rm /srv/nouride/nouride
+  chown -R 1000:1000 /srv/nouride/.nouride
+  sh /tmp/install.sh --tarball /tmp/nouride.tar.gz >/tmp/install-3.log 2>&1 || { code=$?; tail -n 30 /tmp/install-3.log; fail "the install.sh run over a container folder exited $code"; }
+  start "over a container folder"
+  su -s /bin/sh nouride -c "cd /srv/nouride && ./nouride secret list" | grep -q ci_check || fail "the secret of the container folder is gone"
+  say "✓ a container folder is read, its secret opened"
   stop
 '
