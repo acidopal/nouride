@@ -95,6 +95,7 @@ import { registerAnsweredByRoutes } from "./routes/answered-by.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerHeapRoutes } from "./routes/heap.ts";
 import { registerApplianceRoutes } from "./routes/appliance.ts";
+import { registerLicenseRoutes } from "./routes/license.ts";
 
 export { ensureControlToken } from "./token.ts";
 export type { ControlDeps } from "./types.ts";
@@ -165,6 +166,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerHeapRoutes(control, deps);
   // `/appliance/*` — forwarded to the Device-only plugin; its own prefix, before the agent module.
   registerApplianceRoutes(control, deps);
+  // `/license*` — the license this Nouride holds, and taking one; its own prefix too.
+  registerLicenseRoutes(control, deps);
   // Last, because it ends in `POST /agents/:id/:action`.
   // `/skills/drafts*` before `/skills/:name/source`, for the same reason: the two do not collide
   // today, and specific-before-generic is the rule rather than the current segment counts.

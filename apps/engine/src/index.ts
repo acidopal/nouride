@@ -61,6 +61,7 @@ import { cliProviderOf } from "@/modules/external-agents/helper-provider.ts";
 import { takeDataDirLock } from "@/boot/lock.ts";
 import { assertUpgradeFloor, loadConfigPastTheFloor } from "@/boot/upgrade-floor.ts";
 import { startApplianceIfPresent } from "@/boot/appliance.ts";
+import { bootLicenses } from "@/boot/license.ts";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { askKeptApprovals } from "@/boot/approvals-kept.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -372,6 +373,7 @@ export async function runDaemon(): Promise<void> {
   scheduler.start();
 
   progress.phase = "starting the control plane";
+  const licenses = bootLicenses(ctx, { pipeline, jobs, audit, requestRestart });
   const controlPlane = await startControlPlane({
     ...(web ? { web } : {}),
     initialAdminPassword,
@@ -379,7 +381,7 @@ export async function runDaemon(): Promise<void> {
     ctx, db, config, configSource: source, secrets, registry, providers, pipeline, approvals,
     grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, machineGroups,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
-    supervisorInfo, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
+    supervisorInfo, licenses, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
     builtinTools: tools,
   });
   const { server, streams } = controlPlane;
@@ -400,7 +402,7 @@ export async function runDaemon(): Promise<void> {
   for (const profile of new Set(registry.active().map((agent) => agent.config.llm.provider))) void providers.catalog.listing(profile);
 
   // The gateway as this boot left it: one turned on later reaches the Box's console at the next start.
-  await startApplianceIfPresent(ctx, VERSION, nougate.current(), { pipeline, jobs, requestRestart });
+  await startApplianceIfPresent(ctx, VERSION, nougate.current(), { pipeline, jobs, requestRestart, licenses });
 
   installShutdown(ctx, db, pipeline, audit, approvals, jobs, server, lock, scheduler, nougate, logStore, streams);
 }

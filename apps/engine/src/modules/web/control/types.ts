@@ -55,6 +55,7 @@ import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
+import type { Licenses } from "@/modules/license/index.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
@@ -178,6 +179,8 @@ export interface ControlDeps {
   restart?: Pick<DaemonRestart, "request">;
   /** What the `/update` routes do to the update module; the module itself when absent — see `routes/update.ts`. */
   updates?: UpdateOps;
+  /** The License page's service (`routes/license.ts`). Absent in a process that is not a whole daemon. */
+  licenses?: Pick<Licenses, "status" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
   /** Free bytes on the disk a path is on, for an upload's room; the machine's own when absent. A test hands in its own. */
   freeDisk?: (path: string) => number | null;
   /** Dashboard accounts. Absent in processes that only ever speak to the CLI. */

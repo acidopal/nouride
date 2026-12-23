@@ -52,4 +52,6 @@ export const LINKS_ADDED: Readonly<Record<string, string>> = {
   "web → transfer": "the control routes of the Export and import page are the transfer service's",
   "pipeline → live-edit": "a turn is told what its message's page holds open to be changed, in the words of the tool that changes it",
   "web → live-edit": "a message's page says what it holds open, and the page fetches the change an agent wrote to it",
+  "license → update": "a license taken on Community goes on to the Pro build it brings, which goes in as an update does",
+  "web → license": "the control routes of the License page are the license service's",
 };

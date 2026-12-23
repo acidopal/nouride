@@ -122,6 +122,12 @@ export function detectSupervisor(options: DetectOptions = {}): SupervisorInfo {
 }
 
 /**
+ * Whether Nouverse runs this daemon for its owner: a Pro in a pod. Pro's images are given to nobody else, so a Pro on
+ * Kubernetes is one of its own.
+ */
+export const hostedByNouverse = (edition: string, env: Record<string, string | undefined> = process.env): boolean => edition === "pro" && Boolean(env.KUBERNETES_SERVICE_HOST);
+
+/**
  * The service manager that fits this host, whether or not one is currently running us.
  *
  * `procd` on a Linux whose init is procd — OpenWrt — which the caller says, having looked: this module reads no files.

@@ -13,6 +13,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
+import type { Licenses } from "@/modules/license/index.ts";
 import { packSecrets } from "@/boot/pack-secrets.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
@@ -185,6 +186,8 @@ export async function startControlPlane(deps: {
   proposals?: Pick<ProposalCards, "settled">;
   localGateway: LocalGateway | undefined;
   supervisorInfo: SupervisorInfo;
+  /** The License page's service (`boot/license.ts`). */
+  licenses: Licenses;
   /** Skill drafts and the two decisions on them — the dashboard's half of the RSI gate. */
   reflection: ReflectionEngine;
   /**
@@ -411,6 +414,7 @@ export async function startControlPlane(deps: {
               folders: deps.folders,
               machineGroups: deps.machineGroups,
               agentAccounts: deps.agentAccounts,
+              licenses: deps.licenses,
               reflection,
               skillHub: createSkillHub({ config, secrets, reflection, builtinSkillsDir, catalog: deps.skillsCatalog }),
               ...(deps.mcpCatalog ? { mcpCatalog: deps.mcpCatalog } : {}),

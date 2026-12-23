@@ -18,7 +18,7 @@ import { offBoxHealthy } from "@/boot/appliance.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { provedHealthy, rolledBackFrom } from "@/modules/update/confirm.ts";
 import { stagedSignatureUrl } from "@/modules/update/index.ts";
-import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, recordKeptBuild, rollbackRefusal, swapBack, type KeptBuild } from "@/modules/update/rollback.ts";
+import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, recordKeptBuild, rollbackRefusal, stopsAtLicense, swapBack, type KeptBuild } from "@/modules/update/rollback.ts";
 import { namedBuilds, readBuild } from "@/cli/commands/rollback.ts";
 import { SecretStore } from "@nouride/secrets";
 import { commandKeyLayout } from "@/boot/secret-store.ts";
@@ -192,13 +192,25 @@ describe("which builds read their secrets as secrets.json alone", () => {
   });
 });
 
-describe("which edition the kept build is of", () => {
+describe("which builds refuse to start beside a license", () => {
+  test("Community from before it could hold one, and one that does not say which it is", () => {
+    for (const kept of [{ version: "0.8.71", edition: "basic" }, { version: "v0.8.9", edition: "router" }, { version: "0.8.71", edition: null }, { version: null, edition: null }, { version: null, edition: "basic" }]) {
+      expect(`${JSON.stringify(kept)}: ${stopsAtLicense(kept)}`).toBe(`${JSON.stringify(kept)}: true`);
+    }
+  });
+
+  test("not Pro of any version, which runs on it, nor Community since", () => {
+    for (const kept of [{ version: "0.8.60", edition: "pro" }, { version: null, edition: "pro" }, { version: "0.8.72", edition: "basic" }, { version: "0.9.0", edition: null }]) {
+      expect(`${JSON.stringify(kept)}: ${stopsAtLicense(kept)}`).toBe(`${JSON.stringify(kept)}: false`);
+    }
+  });
+
   test("the kept build's edition: as recorded, as it says itself, or this one's where the update that kept it said none", () => {
     expect(editionKept({ version: "0.8.72", edition: "basic" }, null, "pro")).toBe("basic");
     // `install.sh` keeps what it does not know, and may well have changed the edition: the build itself is asked.
     expect(editionKept({ version: null, edition: null }, "basic", "pro")).toBe("basic");
     expect(editionKept({ version: null, edition: null }, null, "pro")).toBeNull();
-    // An update from before one could change it kept a build of the edition that runs.
+    // An update from before one could change it: a licensed Pro going back a version keeps its license.
     expect(editionKept({ version: "0.8.71", edition: null }, null, "pro")).toBe("pro");
   });
 });
@@ -326,6 +338,27 @@ describe("rolling back", () => {
     expect(existsSync(`${secretsJson}.rollback`)).toBe(false);
   });
 
+  test("a license out of the way of a build that would not start beside it, and back where that build did not go in", () => {
+    const order: string[] = [];
+    const deps = {
+      installDir: install,
+      dbPath,
+      currentVersion: "0.7.4",
+      currentEdition: "basic",
+      restoreDatabase: (input: Parameters<typeof restoreDatabase>[0]) => (order.push("database"), restoreDatabase(input)),
+      putLicenseAside: () => (order.push("license aside"), () => void order.push("license back")),
+    };
+    const failing = () => {
+      throw new Error("putting the previous build back failed");
+    };
+    expect(() => applyRollback(plan(), { ...deps, swapBack: failing })).toThrow("putting the previous build back failed");
+    expect(order).toEqual(["database", "license aside", "license back"]);
+    order.length = 0;
+    expect(applyRollback(plan(), { ...deps, swapBack: (dir) => (order.push("build"), swapBack(dir)) }).license).toBe(true);
+    expect(order).toEqual(["database", "license aside", "build"]);
+    expect(applyRollback(plan(), { ...deps, putLicenseAside: undefined, swapBack: () => [] }).license).toBe(false);
+  });
+
   test("a snapshot that does not check out writes no secrets either", () => {
     writeFileSync(snapshotPath, "not a database");
     const secretsJson = join(dirname(dbPath), "secrets.json");
@@ -442,6 +475,27 @@ describe("rolling back", () => {
     expect(read("dashboard", "index.html")).toBe("NEW");
     expect(rows(dbPath)).toBe(4);
     expect(existsSync(join(dirname(dbPath), "secrets.json"))).toBe(false);
+  }, 30_000);
+
+  test("`--apply` puts a license aside for a build from before one could be held, and leaves it to one that can", async () => {
+    keptByThisCli();
+    const appliance = join(dirname(dbPath), "appliance");
+    const identity = join(appliance, "device.json");
+    mkdirSync(appliance, { recursive: true });
+    const text = JSON.stringify({ deviceId: "NRD-SERV-TEST-0002", deviceSecret: "s".repeat(43), endpoint: "https://service.nouverse.tech", appUrl: "https://app.nouverse.tech", kind: "server" });
+    writeFileSync(identity, text);
+
+    const preview = await cli();
+    expect(preview.out).toContain("license   put aside, as v0.7.3 does not start beside one");
+    expect(existsSync(identity)).toBe(true);
+    const done = await cli("--apply");
+    expect(done.code).toBe(0);
+    expect(existsSync(identity)).toBe(false);
+    expect(readFileSync(`${identity}.before-rollback`, "utf8")).toBe(text);
+
+    writeFileSync(identity, text);
+    recordKeptBuild(join(install, ".nouride-previous"), { version: "0.8.72", by: VERSION, edition: "basic" });
+    expect((await cli()).out).not.toContain("put aside, as");
   }, 30_000);
 
   test("nothing kept, nothing to do", async () => {

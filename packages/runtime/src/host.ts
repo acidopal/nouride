@@ -8,7 +8,7 @@
  * nouride-releases). `os.platform()` and `os.arch()` are calls, which no compile folds — the answer is the machine's.
  */
 
-import { arch, platform } from "node:os";
+import { arch, hostname, platform } from "node:os";
 
 export interface RunningPlatform {
   /** `linux`, `darwin`, … — what `uname` would say, in Node's spelling. */
@@ -19,4 +19,9 @@ export interface RunningPlatform {
 
 export function runningPlatform(): RunningPlatform {
   return { platform: platform(), arch: arch() };
+}
+
+/** What this machine is called on its network (`vps-01`, `Living-Room.local`), as a person would know it by. */
+export function machineName(): string {
+  return hostname();
 }

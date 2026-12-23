@@ -8,11 +8,14 @@
  *
  * ## The refusal
  *
- * A build with no plugin that finds a `device.json` **stops**, rather than starting and quietly
+ * A build with no plugin that finds a Box's `device.json` **stops**, rather than starting and quietly
  * being an ordinary daemon. The same shape as `[dashboard.oauth]` on a build with no sign-in flow,
  * and for the same reason: the alternative is a box that boots, never appears in its owner's
  * account, and gives nobody a sentence to search for. Somebody would check the QR code, the claim
  * page and the network before suspecting the download.
+ *
+ * A server's is no such mistake: Community takes a license and goes on to the build it brings, and is what comes back
+ * when that build does not start (`modules/license`). It runs as it is, and its License page says what it has.
  *
  * ## Why the timer is here
  *
@@ -22,11 +25,11 @@
 
 import { busyWith } from "@/modules/update/self-update.ts";
 import { contained, createLogger, NourideError } from "@nouride/shared";
-import { fileExists, join } from "@nouride/runtime";
 import type { ApplianceEvent, ApplianceRunner } from "nouride-appliance";
 import { EDITION } from "@/commons/build.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
+import { identityOn, takeLicenseBack, type Licenses } from "@/modules/license/index.ts";
 import { setReleaseSource } from "@/modules/update/index.ts";
 import { startApplianceUpdates } from "@/boot/appliance-updates.ts";
 import { provedHealthy, watchPendingUpdate } from "@/modules/update/confirm.ts";
@@ -41,12 +44,17 @@ export interface UpdateBootDeps {
   pipeline: { stats(): { running: number; waiting: number; completed: number } };
   jobs: Pick<JobsPort, "listSnapshots">;
   requestRestart(reason: string): void;
+  /** The License page's service, which goes on from here with what was under way when the last process ended. */
+  licenses?: Pick<Licenses, "begin" | "putBack">;
+  /** How often a new version looks for its proof of life before it confirms itself; a test's own. */
+  confirmPollMs?: number;
 }
 
 /**
- * Load the appliance plugin when this build has it, and — box or not — confirm an update this
- * process is the new version of (`modules/update/confirm.ts`). On a box the proof of life is a sync
- * the service answered; anywhere else `offBoxHealthy`.
+ * Load the appliance plugin when this build has it and this install an identity, and — licensed or not — confirm an
+ * update this process is the new version of (`modules/update/confirm.ts`). Its proof of life is a sync the service
+ * answered where a license runs here, and `offBoxHealthy` anywhere else: asked of what runs at each look, as a license
+ * can be taken while an update still proves itself.
  */
 export async function startApplianceIfPresent(
   ctx: DaemonContext,
@@ -54,21 +62,25 @@ export async function startApplianceIfPresent(
   gateway: { resetAccounts(): Promise<number> } | null | undefined,
   deps: UpdateBootDeps,
 ): Promise<void> {
-  const busy = busyWith(deps.pipeline, deps.jobs);
-  const boxHandlesUpdates = await startBox(ctx, version, gateway, { busy, requestRestart: deps.requestRestart });
-  if (!boxHandlesUpdates) {
-    watchPendingUpdate({
-      installDir: installDirFor(ctx.config.daemon.dataDir),
-      version,
-      edition: EDITION,
-      healthy: () => offBoxHealthy(ctx, deps.pipeline),
-      requestRestart: deps.requestRestart,
-      // The unit this version writes, on a privileged install running as root: what an update alone never changed.
-      // And what root installed beside it, which the helper brings to this version where the daemon is not root.
-      onConfirmed: () => Promise.all([refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }), bringRootSet()]),
-      timers: ctx.backgroundTimers,
-    });
-  }
+  const { dataDir } = ctx.config.daemon;
+  if (takeLicenseBack(dataDir)) log.info("the license put aside for an older version is back: this one runs with it");
+  const licensed = startLicensed(ctx, version, gateway, { busy: busyWith(deps.pipeline, deps.jobs), requestRestart: deps.requestRestart });
+  await licensed.start();
+  watchPendingUpdate({
+    installDir: installDirFor(dataDir),
+    version,
+    edition: EDITION,
+    healthy: () => licensed.runner()?.syncedSinceBoot() ?? offBoxHealthy(ctx, deps.pipeline),
+    report: async (report) => licensed.runner()?.reportUpdate(report),
+    requestRestart: deps.requestRestart,
+    // The unit this version writes, on a privileged install running as root: what an update alone never changed.
+    // And what root installed beside it, which the helper brings to this version where the daemon is not root.
+    onConfirmed: () => Promise.all([refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }), bringRootSet()]),
+    onEditionPutBack: () => void deps.licenses?.putBack(),
+    timers: ctx.backgroundTimers,
+    ...(deps.confirmPollMs !== undefined ? { pollMs: deps.confirmPollMs } : {}),
+  });
+  deps.licenses?.begin(licensed.start);
 }
 
 /** Proof of life where no box service vouches for a new version: what `/health` reports, and what the queue has done. */
@@ -79,17 +91,6 @@ export function offBoxHealthy(ctx: DaemonContext, pipeline: UpdateBootDeps["pipe
 
 const log = createLogger("appliance");
 
-/**
- * Whether this install was flashed as a box, asked without understanding the answer.
- *
- * Deliberately only `exists`: what is *in* `device.json` is the plugin's business, and a build with
- * no plugin must still be able to tell that it is looking at a box it cannot serve. One path, no
- * parsing, no schema — the engine learns nothing about pairing from this.
- */
-async function applianceIdentityPresent(dataDir: string): Promise<boolean> {
-  return fileExists(join(dataDir, "appliance", "device.json"));
-}
-
 class ApplianceUnsupportedError extends NourideError {
   override name = "ApplianceUnsupportedError";
   constructor(message: string) {
@@ -97,79 +98,91 @@ class ApplianceUnsupportedError extends NourideError {
   }
 }
 
-function emit(events: ApplianceEvent[]): void {
+/** The plugin's own lines, in the daemon's log: it cannot reach the logger. */
+export function emit(events: ApplianceEvent[]): void {
   for (const event of events) log[event.level](event.message, event.data ?? {});
 }
 
 /**
- * Load the plugin, start the sync loop, and leave `ctx.appliance` set when this is a paired box.
- * Answers whether the box took over updates — its release source, schedule and proof of life — so
- * the caller knows not to confirm a pending update a second way.
+ * The runner of the identity on file, its loops and its updates, with `ctx.appliance` set while there is one.
  *
- * Nothing waits on the first sync. A box whose uplink is down must reach `ready` exactly as fast as
- * one whose uplink is up: the licence it already holds was verified offline while this ran, and a
- * sync that never answers changes nothing about whether the daemon can hold a conversation.
+ * `start` runs once at boot, and again when a license is taken while this Pro runs: the new runner takes the old one's
+ * place in everything that asks for one, and the loops of the one before end at their next step. So taking a license
+ * restarts nothing.
  */
-async function startBox(
+function startLicensed(
   ctx: DaemonContext,
   version: string,
   gateway: { resetAccounts(): Promise<number> } | null | undefined,
   updates: { busy(): boolean; requestRestart(reason: string): void },
-): Promise<boolean> {
-  let created: { runner: ApplianceRunner; events: ApplianceEvent[] } | null = null;
+): { start(): Promise<void>; runner(): ApplianceRunner | null } {
+  let current: ApplianceRunner | null = null;
+  return {
+    runner: () => current,
+    async start() {
+      const created = await loadRunner(ctx, version, gateway);
+      // No identity, on a build that could have used one: an ordinary daemon, until it is given a license.
+      if (!created) return;
+      emit(created.events);
+      const { runner } = created;
+      const first = current === null;
+      current = runner;
+      ctx.appliance = runner;
+      // Its updates come from the Nouverse service, not the public mirror, which carries no Pro build. The update
+      // plugin still verifies and swaps; this only says where to look.
+      setReleaseSource(runner.releaseSource());
+      if (first) startApplianceUpdates(ctx, () => current!, updates);
 
+      const stillRuns = <T>(step: () => Promise<T>) => async (): Promise<T | null> => (current === runner ? step() : null);
+      // Nothing waits on the first sync. A box whose uplink is down must reach `ready` exactly as fast as one whose
+      // uplink is up: the license it holds was verified offline while this ran, and a sync that never answers changes
+      // nothing about whether the daemon can hold a conversation.
+      applianceLoop("sync", stillRuns(() => runner.sync()), 0, ctx.backgroundTimers);
+      // The local step: the setup hotspot and its portal when the box has no network, and on every board the
+      // upkeep that must not wait on Wi-Fi.
+      applianceLoop("local step", stillRuns(() => runner.onboard()), 0, ctx.backgroundTimers);
+    },
+  };
+}
+
+/** The plugin, or null on a build without it: the correct state of every edition but Pro. */
+async function loadPlugin() {
   try {
     const mod = await import("nouride-appliance");
     // Calling the verifier is what keeps the build marker alive through minification, and the
     // cheapest proof that what resolved is the real module rather than an empty object a bundler
     // left behind.
-    if (typeof mod.verifyApplianceEdition !== "function" || !mod.verifyApplianceEdition()) {
-      throw new Error("nouride-appliance resolved to something that is not the plugin");
-    }
-    const dataDir = ctx.config.daemon.dataDir;
-    const users = new UserStore({ db: ctx.db });
-    created = mod.createAppliance({
-      dataDir,
-      version,
-      // The engine's facts, handed in: the plugin worked them out again and got the port wrong once an owner moved it.
-      dashboardPort: ctx.config.dashboard.port,
-      gatewayPort: gateway ? ctx.config.nougate.port : null,
-      installDir: installDirFor(dataDir),
-      target: installTarget(await gatherInstallFacts(dataDir)),
-      accounts: { reset: async () => users.resetAll() },
-      ...(gateway ? { gateway } : {}),
-    });
+    return typeof mod.verifyApplianceEdition === "function" && mod.verifyApplianceEdition() ? mod : null;
   } catch {
-    // Absent is the correct state for every edition but Pro, so it is only a
-    // failure when this install was flashed as a box.
-    if (await applianceIdentityPresent(ctx.config.daemon.dataDir)) {
-      throw new ApplianceUnsupportedError(
-        "This install has an appliance identity (appliance/device.json in the data directory), " +
-          "but this build has no appliance support. Only the pro edition carries " +
-          "pairing and licensing. Either run a device build, or remove that file to run this as an " +
-          "ordinary daemon.",
-      );
-    }
-    return false;
+    return null;
   }
+}
 
-  // No identity, on a build that could have used one. A Device binary somebody is developing
-  // against, or a box whose device.json was removed — an ordinary daemon either way.
-  if (!created) return false;
-
-  emit(created.events);
-  const runner = created.runner;
-  ctx.appliance = runner;
-  // A box's updates come from the Nouverse service, not the public mirror, which carries no Pro build. The update
-  // plugin still verifies and swaps; this only says where to look.
-  setReleaseSource(runner.releaseSource());
-  startApplianceUpdates(ctx, runner, version, updates);
-
-  applianceLoop("sync", () => runner.sync(), 0, ctx.backgroundTimers);
-  // The local step: the setup hotspot and its portal when the box has no network, and on every board the
-  // upkeep that must not wait on Wi-Fi.
-  applianceLoop("local step", () => runner.onboard(), 0, ctx.backgroundTimers);
-  return true;
+/** The plugin's runner for the identity on file; null without one, and on a build with no plugin. */
+async function loadRunner(ctx: DaemonContext, version: string, gateway: { resetAccounts(): Promise<number> } | null | undefined): Promise<{ runner: ApplianceRunner; events: ApplianceEvent[] } | null> {
+  const { dataDir } = ctx.config.daemon;
+  const plugin = await loadPlugin();
+  if (!plugin) {
+    if (identityOn(dataDir)?.kind !== "box") return null;
+    throw new ApplianceUnsupportedError(
+      "This install has an appliance identity (appliance/device.json in the data directory), " +
+        "but this build has no appliance support. Only the pro edition carries " +
+        "pairing and licensing. Either run a device build, or remove that file to run this as an " +
+        "ordinary daemon.",
+    );
+  }
+  const users = new UserStore({ db: ctx.db });
+  return plugin.createAppliance({
+    dataDir,
+    version,
+    // The engine's facts, handed in: the plugin worked them out again and got the port wrong once an owner moved it.
+    dashboardPort: ctx.config.dashboard.port,
+    gatewayPort: gateway ? ctx.config.nougate.port : null,
+    installDir: installDirFor(dataDir),
+    target: installTarget(await gatherInstallFacts(dataDir)),
+    accounts: { reset: async () => users.resetAll() },
+    ...(gateway ? { gateway } : {}),
+  });
 }
 
 /**

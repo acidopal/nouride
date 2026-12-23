@@ -5,6 +5,7 @@
  * it says what it would do — which build, and whether the database goes back to the snapshot taken before the update
  * migrated it, with what that loses — and changes nothing. A build from before 0.8.19 gets the secrets as it reads them,
  * which needs the store's key: opened in the preview too, so a key that is not here is said before anything is done.
+ * A license it would not start beside is put aside for it.
  */
 
 import { fileExistsSync, join, runCommand } from "@nouride/runtime";
@@ -20,8 +21,9 @@ import { VERSION } from "@/commons/version.ts";
 import { backupDirFor } from "@/commons/backup-dir.ts";
 import { listBackups, restoreDatabase } from "@/db/backup.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
+import { identityOn, putLicenseAside } from "@/modules/license/index.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
-import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, swapBack } from "@/modules/update/rollback.ts";
+import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, stopsAtLicense, swapBack } from "@/modules/update/rollback.ts";
 
 const minute = (at: number) => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
@@ -56,9 +58,11 @@ export async function rollback(args: string[]): Promise<void> {
   }
   const secrets = readsPlainSecrets(plan.version) && fileExistsSync(join(dataDir, "secrets.enc")) ? await plainSecrets(dataDir, source, to) : null;
   if (secrets !== null) say(`  secrets   written as secrets.json, the only form ${to} reads; the encrypted store stays, for coming forward again`);
+  const license = stopsAtLicense(plan) && identityOn(dataDir)?.kind === "server";
+  if (license) say(`  license   put aside, as ${to} does not start beside one; the next version that does takes it back`);
   const rootParts = rootPartsOnRollback(fileExistsSync(HELPER_BINARY));
   if (rootParts) say(`  root's    ${rootParts}`);
-  emit({ to: plan.version, from: VERSION, files: plan.names, snapshot: plan.snapshot, secrets: secrets !== null, applied: false });
+  emit({ to: plan.version, from: VERSION, files: plan.names, snapshot: plan.snapshot, secrets: secrets !== null, license, applied: false });
   if (!hasFlag(args, "--apply")) {
     say();
     return say(`${DIM}nouride update --rollback --apply does it, with the daemon stopped.${RESET}`);
@@ -74,13 +78,14 @@ export async function rollback(args: string[]): Promise<void> {
       swapBack,
       restoreDatabase,
       plainSecrets: secrets === null ? null : { path: join(dataDir, "secrets.json"), text: secrets },
+      ...(license ? { putLicenseAside: () => putLicenseAside(dataDir) } : {}),
     });
     say();
     say(`${GREEN}✓${RESET} on ${to}: ${done.swapped.join(", ")} put back${done.restored?.ok ? ", and the database with them" : ""}`);
     if (done.restored?.ok && done.restored.replaced) say(`${DIM}  the database it replaced is at ${done.restored.replaced}${RESET}`);
     if (done.secrets) say(`${DIM}  the secrets are in secrets.json for ${to} (0600, values not shown)${RESET}`);
     say(`${DIM}  ${done.skipped ? `v${VERSION} is not taken again by an automatic update. ` : ""}${startHint()}${RESET}`);
-    emit({ to: plan.version, from: VERSION, files: done.swapped, snapshot: plan.snapshot, secrets: done.secrets, applied: true, replaced: done.restored?.ok ? done.restored.replaced : null });
+    emit({ to: plan.version, from: VERSION, files: done.swapped, snapshot: plan.snapshot, secrets: done.secrets, license: done.license, applied: true, replaced: done.restored?.ok ? done.restored.replaced : null });
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }

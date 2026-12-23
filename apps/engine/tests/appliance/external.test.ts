@@ -80,8 +80,8 @@ describe("pairing and licensing do not live in the engine", () => {
    * Terms that only make sense inside the plugin. Each one of these appearing in the engine means a
    * published build now contains a piece of the appliance protocol.
    *
-   * `device.json` is deliberately not on this list: `boot/appliance.ts` checks whether that file
-   * exists so it can refuse to start a box it cannot serve, and a path is not a protocol.
+   * `device.json` is deliberately not on this list: the engine writes a server's when a license is taken
+   * (`modules/license`), and refuses to start a box it cannot serve (`boot/appliance.ts`). A file is not a protocol.
    */
   test.each([
     ["the sync endpoint", "/api/appliances/sync"],
@@ -132,8 +132,8 @@ describe("the ambient declaration matches the plugin", () => {
     // Without it a box keeps asking the public mirror, which carries no Pro build, and never updates.
     const seam = readFileSync(join(ENGINE_SRC, "boot/appliance.ts"), "utf8");
     expect(seam).toContain("setReleaseSource(runner.releaseSource());");
-    // …and with it the nightly schedule and the new version's proof of life.
-    expect(seam).toContain("startApplianceUpdates(ctx, runner, version, updates);");
+    // …and with it the nightly schedule.
+    expect(seam).toContain("if (first) startApplianceUpdates(ctx, () => current!, updates);");
     expect(declaration).toContain("releaseSource(): import(\"nouride-update\").ReleaseSource;");
   });
 
