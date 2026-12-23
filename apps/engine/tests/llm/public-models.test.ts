@@ -1,22 +1,43 @@
 /**
- * What is known of a model its own endpoint says nothing of: the public list, asked at most daily and never waited for,
- * no more than the route takes, and the window a refusal stated.
+ * What is known of a model its own endpoint says nothing of: the list of models Nouverse keeps, asked at most daily and
+ * never waited for, no more than the route takes, and the window a refusal stated.
  */
 
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { createProvider } from "@nouride/llm";
-import type { ChatMessage } from "@nouride/shared";
+import { addLogSink, type ChatMessage, type LogEntry } from "@nouride/shared";
 import { publicModelsState } from "@/commons/daemon-state.ts";
 import { ModelCatalog, statedBy } from "@/modules/llm/catalog.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
-import { PublicModels, type KeptPublicModels } from "@/modules/llm/public-models.ts";
+import { PublicModels, publicModelsFromEnvironment, type KeptPublicModels } from "@/modules/llm/public-models.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import { AutoApprovalGate, fakeAgent, stateRows } from "../helpers.ts";
 import { eventually } from "../wait.ts";
 
-const HOUR = 60 * 60 * 1000;
-const LIST = { openai: { models: { "gpt-6-astra": { limit: { context: 1_050_000, input: 922_000, output: 128_000 } }, tiny: { limit: { context: 32_000, output: 32_000 } } } } };
+/** What was logged of a list that could not be read. A test that leaves one asked for waits for its line. */
+const said: LogEntry[] = [];
+addLogSink((entry) => void (entry.component === "llm.public-models" && said.push(entry)));
+beforeEach(() => void (said.length = 0));
 
+const HOUR = 60 * 60 * 1000;
+const ADDRESS = "https://list.test/model-catalog";
+/** As the service has it: each model's window and longest reply, and what a route gives one where that is known. */
+const LIST = {
+  models: {
+    "gpt-6-astra": [922_000, 128_000],
+    "gpt-6-astra-fast": [872_000, 128_000],
+    "claude-opus-5-5": [1_000_000, 128_000],
+    "gpt-oss": [131_072, 131_072],
+    tiny: [32_000, 32_000],
+    unsaid: [200_000, 0],
+  },
+  routes: { codex: { "gpt-6-astra": [272_000, 128_000] }, copilot: { "claude-opus-5-5": [168_000, 64_000] } },
+  syncedAt: "2026-12-23T06:00:00.000Z",
+};
+const KEPT: KeptPublicModels = { address: ADDRESS, at: 0, list: LIST };
+const answered = (payload: unknown) => Response.json({ success: true, message: "OK", payload, error: null });
+
+/** A list with what was kept of it, whose address answers `answer`, and what it was asked and kept. */
 function publicModels(answer: () => Response, kept: KeptPublicModels | null = null) {
   const seen = { asked: 0, requests: [] as { url: string; init: RequestInit }[], saved: [] as KeptPublicModels[] };
   const clock = { at: 1_000_000_000 };
@@ -25,16 +46,20 @@ function publicModels(answer: () => Response, kept: KeptPublicModels | null = nu
     seen.requests.push({ url, init });
     return answer();
   }) as unknown as typeof fetch;
-  return { models: new PublicModels({ kept: { load: () => kept, save: (read) => void seen.saved.push(read) }, fetchImpl, now: () => clock.at }), seen, clock };
+  const deps = { kept: { load: () => kept, save: (read: KeptPublicModels) => void seen.saved.push(read) }, fetchImpl, now: () => clock.at };
+  return { models: new PublicModels({ ...deps, address: ADDRESS }), deps, seen, clock };
 }
+
+/** What a list kept from before says of a model, its address never answering. */
+const listed = (model: string, list: unknown = LIST) =>
+  new PublicModels({ address: ADDRESS, kept: { load: () => ({ ...KEPT, list }), save: () => {} }, fetchImpl: (() => new Promise(() => {})) as unknown as typeof fetch, now: () => 1 }).limitsOf(model);
 
 /** A gateway's catalog with its listing read, beside a public list that is already there. */
 async function known(baseUrl: string, models: Record<string, unknown>[]) {
-  const kept = { load: () => ({ at: 0, models: { "gpt-6-astra": [922_000, 128_000], tiny: [32_000, 32_000] } }) as KeptPublicModels, save: () => {} };
   const catalog = new ModelCatalog({
     endpointFor: () => ({ kind: "openai", baseUrl, apiKey: "k" }),
     fetchImpl: (async () => Response.json({ data: models })) as unknown as typeof fetch,
-    publicModels: new PublicModels({ kept, now: () => 1 }),
+    publicModels: { limitsOf: (model) => listed(model) },
   });
   await catalog.listing("gw");
   return catalog;
@@ -42,10 +67,10 @@ async function known(baseUrl: string, models: Record<string, unknown>[]) {
 
 describe("the public list", () => {
   test("is not waited for, is asked once for turns at once, and not again for a day", async () => {
-    const { models, seen, clock } = publicModels(() => Response.json(LIST));
-    expect(models.limitsOf("codex:gpt-6-astra")).toBeNull();
-    expect(models.limitsOf("codex:gpt-6-astra")).toBeNull();
-    await eventually(() => models.limitsOf("codex:gpt-6-astra")?.window === 922_000, 2_000, "the list to be read");
+    const { models, seen, clock } = publicModels(() => answered(LIST));
+    expect(models.limitsOf("gpt-6-astra")).toBeNull();
+    expect(models.limitsOf("gpt-6-astra")).toBeNull();
+    await eventually(() => models.limitsOf("gpt-6-astra")?.window === 922_000, 2_000, "the list to be read");
     clock.at += 23 * HOUR;
     models.limitsOf("other");
     expect(seen.asked).toBe(1);
@@ -54,18 +79,25 @@ describe("the public list", () => {
     expect(seen.asked).toBe(2);
   });
 
-  test("is a plain request for a public file: no body, no name of the model or the install in it", async () => {
-    const { models, seen } = publicModels(() => Response.json(LIST));
+  test("is Nouverse's, another an operator named, or none", () => {
+    const { deps, seen } = publicModels(() => answered(LIST));
+    for (const env of [{}, { NOURIDE_MODEL_CATALOG_URL: " http://192.168.0.9:9000/model-catalog " }]) publicModelsFromEnvironment(env, deps)!.limitsOf("x");
+    expect(seen.requests.map((request) => request.url)).toEqual(["https://service.nouverse.tech/model-catalog", "http://192.168.0.9:9000/model-catalog"]);
+    for (const empty of ["", "  "]) expect(publicModelsFromEnvironment({ NOURIDE_MODEL_CATALOG_URL: empty }, deps)).toBeUndefined();
+  });
+
+  test("is asked for whole, in a plain request: no body, no name of the model or the install in it", async () => {
+    const { models, seen } = publicModels(() => answered(LIST));
     models.limitsOf("a-model-of-my-own");
     await eventually(() => seen.saved.length === 1, 2_000, "the list to be kept");
-    expect(seen.requests[0]!.url).toBe("https://models.dev/api.json");
+    expect(seen.requests[0]!.url).toBe(ADDRESS);
     expect(Object.keys(seen.requests[0]!.init).sort()).toEqual(["headers", "signal"]);
     expect(seen.requests[0]!.init.headers).toEqual({ accept: "application/json" });
   });
 
-  test("that cannot be read leaves the last one standing, and is asked again after an hour", async () => {
-    const kept = { at: 0, models: { "gpt-6-astra": [922_000, 128_000] } } as KeptPublicModels;
-    const { models, seen, clock } = publicModels(() => new Response("down", { status: 503 }), kept);
+  test("that cannot be read leaves the last one standing, however old, and is asked again after an hour", async () => {
+    const { models, seen, clock } = publicModels(() => new Response("down", { status: 503 }), KEPT);
+    clock.at += 90 * 24 * HOUR;
     models.limitsOf("x");
     await eventually(() => seen.asked === 1, 2_000, "the list to be asked for");
     expect(models.limitsOf("gpt-6-astra")?.window).toBe(922_000);
@@ -75,23 +107,119 @@ describe("the public list", () => {
     clock.at += 1;
     models.limitsOf("x");
     expect(seen.asked).toBe(2);
+    await eventually(() => said.length === 2, 2_000, "both failures to be logged");
     expect(seen.saved).toEqual([]);
   });
 
-  test("is kept in the daemon's own state: the next boot answers from it at once, and an entry that does not read is left out", async () => {
+  test("that cannot be read is said with why and how to turn it off, by its host alone: an address can hold a password", async () => {
+    const { deps } = publicModels(() => new Response("down", { status: 503 }));
+    for (const address of ["https://someone:hidden@list.test/model-catalog", "not an address"]) new PublicModels({ ...deps, address }).limitsOf("x");
+    await eventually(() => said.length === 2, 2_000, "both failures to be logged");
+    const hint = "NOURIDE_MODEL_CATALOG_URL names another list, or, set empty, none";
+    expect(said.map((entry) => entry.data)).toEqual(["list.test", "not an address"].map((host) => ({ host, error: "Error: HTTP 503", hint })));
+  });
+
+  test("answered as something else, or empty as it is before the service first read its sources, is not one", async () => {
+    const answers = [
+      () => answered({ models: {}, routes: {}, syncedAt: null }),
+      () => answered({ models: LIST.models }),
+      () => answered({ models: Object.keys(LIST.models), routes: {} }),
+      () => Response.json({ success: false, message: "Too many requests", payload: null, error: null }),
+      () => Response.json(LIST),
+      () => Response.json(null),
+      () => new Response("<html>a login page</html>"),
+    ];
+    for (const answer of answers) {
+      const { models, seen, clock } = publicModels(answer, KEPT);
+      said.length = 0;
+      models.limitsOf("x");
+      await eventually(() => said.length === 1, 2_000, "the answer to be refused");
+      expect(models.limitsOf("gpt-6-astra")?.window).toBe(922_000);
+      expect(seen.saved).toEqual([]);
+      // As any that failed: not asked again at once, but an hour on.
+      expect(seen.asked).toBe(1);
+      clock.at += HOUR;
+      models.limitsOf("x");
+      expect(seen.asked).toBe(2);
+      await eventually(() => said.length === 2, 2_000, "the second answer to be refused");
+    }
+  });
+
+  test("is kept in the daemon's own state: the next boot answers from it at once, unless it was another address's", async () => {
     const rows = stateRows();
-    publicModelsState(rows).save({ at: 5, models: { "gpt-6-astra": [922_000, 128_000] } });
-    expect(publicModelsState(rows).load()).toEqual({ at: 5, models: { "gpt-6-astra": [922_000, 128_000] } });
-    const damaged = publicModelsState({ get: () => JSON.stringify({ at: 5, models: { a: [1_000, 0], b: "x", c: [0, 1], d: [1] } }), set: () => {} });
-    expect(damaged.load()).toEqual({ at: 5, models: { a: [1_000, 0] } });
-    expect(publicModelsState({ get: () => "[1]", set: () => {} }).load()).toBeNull();
+    const first = publicModels(() => answered(LIST));
+    const boot = (address: string) => new PublicModels({ ...first.deps, address, kept: publicModelsState(rows) });
+    boot(ADDRESS).limitsOf("x");
+    await eventually(() => rows.get("public-models") !== null, 2_000, "the list to be kept");
+    expect(boot(ADDRESS).limitsOf("codex:gpt-6-astra")).toEqual({ window: 272_000, output: 128_000 });
+    expect(first.seen.asked).toBe(1);
+    expect(boot("https://another.test/model-catalog").limitsOf("codex:gpt-6-astra")).toBeNull();
+    expect(first.seen.asked).toBe(2);
+    // A restart does not make it younger: one started again every night still asks once a day.
+    first.clock.at += 24 * HOUR;
+    expect(boot(ADDRESS).limitsOf("codex:gpt-6-astra")?.window).toBe(272_000);
+    expect(first.seen.asked).toBe(3);
+  });
+
+  test("kept damaged is none", () => {
+    for (const row of ["[1]", "null", JSON.stringify({ at: 5, models: LIST.models }), JSON.stringify({ ...KEPT, at: "today" })]) {
+      expect(publicModelsState({ get: () => row, set: () => {} }).load()).toBeNull();
+    }
+    for (const list of ["x", null, [], { models: LIST.models }]) expect(listed("gpt-6-astra", list)).toBeNull();
+  });
+
+  test("an entry that does not read is left out, and what the service adds to one is not read", () => {
+    const models = { good: [1_000, 0], more: [2_000, 500, "since"], words: "x", nothing: [0, 1], half: [1.5, 1], one: [1], text: ["9000", 1], less: [9_000, -1] };
+    const list = { models, routes: { codex: { good: [1_500, 10], words: "x" }, broken: null } };
+    expect(listed("good", list)).toEqual({ window: 1_000, output: null });
+    expect(listed("more", list)).toEqual({ window: 2_000, output: 500 });
+    expect(listed("codex:good", list)).toEqual({ window: 1_500, output: 10 });
+    expect(listed("broken:good", list)).toEqual({ window: 1_000, output: null });
+    for (const id of ["words", "codex:words", "nothing", "half", "one", "text", "less"]) expect(listed(id, list)).toBeNull();
+  });
+});
+
+describe("a model in the list", () => {
+  const window = (id: string) => listed(id)?.window ?? null;
+
+  test("has what its own route gives it, else what it has anywhere", () => {
+    expect(listed("codex:gpt-6-astra")).toEqual({ window: 272_000, output: 128_000 });
+    expect(listed("copilot:claude-opus-5.5")).toEqual({ window: 168_000, output: 64_000 });
+    // A route the list has nothing for, a model that route has nothing for, and no route.
+    for (const id of ["kiro:gpt-6-astra", "My.Proxy:gpt-6-astra", "copilot:gpt-6-astra", "openai/gpt-6-astra", "gpt-6-astra"]) expect(window(id)).toBe(922_000);
+    expect(listed("unsaid")).toEqual({ window: 200_000, output: null });
+  });
+
+  test("is found under a vendor's name, dots for dashes, an effort, a snapshot's date, a variant and a size", () => {
+    for (const id of ["openai/gpt-6-astra:free", "OpenAI/GPT-6_Astra", "gpt-6-astra-high", "gpt-6-astra-2026-11-01", "gpt-6-astra@eu", "openrouter:openai/gpt-6-astra:free"]) expect(window(id)).toBe(922_000);
+    for (const id of ["claude-opus-5.5", "claude-opus-5-5-20261101", "kiro:claude-opus-5.5-thinking-high"]) expect(window(id)).toBe(1_000_000);
+    for (const id of ["copilot:claude-opus-5.5-thinking-high", "copilot:anthropic/claude-opus-5.5"]) expect(window(id)).toBe(168_000);
+    expect(window("gpt-oss:120b")).toBe(131_072);
+    // What follows the colon is the model only after a route: `tiny` is one of the list's own.
+    expect(window("openai/gpt-6-astra:tiny")).toBe(922_000);
+    expect(window("codex:gpt-6-astra:free")).toBe(272_000);
+  });
+
+  test("is found with any word a gateway puts after its name", () => {
+    for (const word of ["none", "minimal", "low", "medium", "high", "xhigh", "max", "thinking", "fast", "latest", "preview", "free"]) expect(window(`claude-opus-5-5-${word}`)).toBe(1_000_000);
+    expect(window("claude-opus-5-5-mini")).toBeNull();
+  });
+
+  test("listed with a suffix of its own is that one", () => {
+    expect(window("gpt-6-astra-fast")).toBe(872_000);
+    expect(window("gpt-6-astra-fast-high")).toBe(872_000);
+  });
+
+  test("it does not have is none: another version, a word every object has, nothing", () => {
+    for (const id of ["gpt-7-astra", "codex:gpt-7-astra", "constructor", "constructor:name", "codex:constructor", "codex", "", ":"]) expect(listed(id)).toBeNull();
   });
 });
 
 describe("a model its endpoint states nothing of", () => {
-  test("through a route that states less for its other models, holds no more than they do; through one that states nothing, the list's", async () => {
-    const catalog = await known("https://gw.test/v1", [{ id: "codex:gpt-6-luna", context_window: 272_000 }, { id: "kiro:claude-opus-5.5", context_window: 1_000_000 }]);
-    expect(catalog.unstated("gw", "codex:gpt-6-astra")).toEqual({ listed: 922_000, ceiling: 272_000, local: false });
+  test("holds no more than its route states for others; through a route that states nothing, the list's", async () => {
+    const catalog = await known("https://gw.test/v1", [{ id: "codex:gpt-6-luna", context_window: 200_000 }, { id: "kiro:claude-opus-5.5", context_window: 1_000_000 }]);
+    expect(catalog.unstated("gw", "codex:gpt-6-astra")).toEqual({ listed: 272_000, ceiling: 200_000, local: false });
+    expect(catalog.unstated("gw", "kiro:gpt-6-astra")).toEqual({ listed: 922_000, ceiling: 1_000_000, local: false });
     expect(catalog.unstated("gw", "openai:gpt-6-astra")).toEqual({ listed: 922_000, ceiling: null, local: false });
   });
 
@@ -109,7 +237,8 @@ describe("a model its endpoint states nothing of", () => {
     const catalog = await known("https://gw.test/v1", [{ id: "gpt-6-astra" }, { id: "tiny" }]);
     expect(catalog.outputNow("gw", "gpt-6-astra")).toBe(128_000);
     expect(catalog.outputNow("gw", "tiny")).toBe(8_000);
-    expect(catalog.outputNow("gw", "nobody-knows")).toBeNull();
+    expect(catalog.outputNow("gw", "copilot:claude-opus-5.5")).toBe(42_000);
+    for (const model of ["unsaid", "nobody-knows"]) expect(catalog.outputNow("gw", model)).toBeNull();
   });
 });
 

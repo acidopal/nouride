@@ -40,9 +40,10 @@ Nougate memberi namespace pada model menurut upstream-nya, jadi nama model memba
 `antigravity:claude-sonnet-4-6`. Nouride meneruskan string itu apa adanya: `kind` menentukan bentuk
 permintaan dan gak lebih, jadi model di balik endpoint berbentuk OpenAI bisa saja Claude.
 
-Prefix-nya cuma dikesampingkan di satu tempat, yaitu saat menghitung ukuran konteks: jendelanya dicari
-untuk `claude-sonnet-4-6`. Model yang jendelanya gak ketemu direncanakan dengan 200k, jadi set
-`context_window` di `[llm]` milik agent kalau itu salah.
+Nouride membaca prefix itu cuma di satu tempat, yaitu saat menghitung ukuran konteks. Jendela yang gak
+disebutkan Nougate dicari dulu untuk model itu di rute tersebut, lalu untuk `claude-sonnet-4-6` di mana pun ia
+disajikan. Model yang jendelanya gak ketemu direncanakan dengan 200k, jadi set `context_window` di `[llm]` milik
+agent kalau itu salah.
 [Penimpaan per agent →](/id/docs/providers/configuration/#default-dan-penimpaan-per-agent)
 
 ## Siapa yang meminta, dan siapa yang menjawab

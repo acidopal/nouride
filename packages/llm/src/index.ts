@@ -57,5 +57,4 @@ export function createProvider(spec: ProviderSpec): LLMProvider {
 }
 export { describeImage, isSupportedImageType, type DescribeImageOptions, type ImageDescription } from "./vision.ts";
 export type { Classification, FailureClass } from "./classify.ts";
-export { publicLimits, readPublicModels, type PublicModelList } from "./public-models.ts";
 export { statedInOverflow } from "./overflow-limit.ts";

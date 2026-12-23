@@ -39,10 +39,12 @@ tetap ditentukan oleh ketentuan pembuatnya.
 **Ada yang dikirim ke luar?**
 Gak. Percakapan, ingatan dan kredensial adalah file di satu direktori di mesin kamu. Lalu lintas
 keluar hanya ke endpoint model yang kamu konfigurasi, platform chat yang kamu sambungkan, web search
-saat agent memakainya, indeks skill saat seseorang mencari skill, daftar model publik di models.dev,
-paling sering sehari sekali, kalau endpoint kamu gak menyebutkan sebanyak apa sebuah model bisa membaca
-atau menulis, dan, saat badge update di dashboard atau `nouride update` memintanya, daftar rilis publik di
-GitHub. Dua permintaan terakhir itu gak mengirim apa pun tentang instalasimu atau modelmu.
+saat agent memakainya, indeks skill saat seseorang mencari skill, daftar model milik Nouverse
+(`service.nouverse.tech/model-catalog`), paling sering sehari sekali, kalau endpoint kamu gak menyebutkan
+sebanyak apa sebuah model bisa membaca atau menulis, dan, saat badge update di dashboard atau
+`nouride update` memintanya, daftar rilis publik di GitHub. Dua permintaan terakhir itu gak mengirim apa pun
+tentang instalasimu atau modelmu. Daftar modelnya diambil utuh, dan
+[`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikannya.
 
 **Open source?**
 Kodenya terbuka dengan Functional Source License 1.1 (`FSL-1.1-ALv2`), yang belum termasuk open source: Nouride boleh

@@ -42,9 +42,9 @@ Nougate namespaces models by upstream, so a model name carries where it comes fr
 request shape and nothing else, so the model behind an OpenAI-shaped endpoint can perfectly well be
 Claude.
 
-The prefix is set aside in one place only, sizing the context: the window is looked up for
-`claude-sonnet-4-6`. A model Nouride finds no window for is planned at 200k, so set
-`context_window` in the agent's `[llm]` when that is wrong.
+Nouride reads the prefix in one place only, sizing the context. A window Nougate does not state is looked up
+for the model on that route first, then for `claude-sonnet-4-6` wherever it is served. A model Nouride finds
+no window for is planned at 200k, so set `context_window` in the agent's `[llm]` when that is wrong.
 [Per-agent overrides →](/en/docs/providers/configuration/#defaults-and-per-agent-overrides)
 
 ## Who asked, and who answered

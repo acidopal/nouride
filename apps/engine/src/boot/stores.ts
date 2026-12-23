@@ -15,7 +15,7 @@ import { databaseEpoch } from "@/db/epoch.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { modelWindowsState, publicModelsState } from "@/commons/daemon-state.ts";
-import { PublicModels } from "@/modules/llm/public-models.ts";
+import { publicModelsFromEnvironment } from "@/modules/llm/public-models.ts";
 import { LogBuffer } from "@/commons/log-buffer.ts";
 import { LogStore } from "@/commons/logs.store.ts";
 import { AccessStore } from "@/modules/access/access.store.ts";
@@ -114,7 +114,9 @@ export async function openStores(input: {
   const ownSecrets = () => ({ ...secrets.knownValues(), ...ownSecretValues() });
   const knownSecrets = () => ({ ...ownSecrets(), ...heldSecrets.values() });
   // The windows each endpoint last stated, kept so the first turns after this boot are budgeted by them (`llm/catalog.ts`).
-  const providers = new ProviderRegistry(config.providers, secrets, undefined, knownSecrets, modelWindowsState(state), new PublicModels({ kept: publicModelsState(state) }));
+  // What they leave unsaid is looked up in Nouverse's list of models, the last copy kept beside them (`llm/public-models.ts`).
+  const publicModels = publicModelsFromEnvironment(process.env, { kept: publicModelsState(state) });
+  const providers = new ProviderRegistry(config.providers, secrets, undefined, knownSecrets, modelWindowsState(state), publicModels);
   const sessions = new SessionStore(db);
   /**
    * What each turn did — steps, timings, and the answer as it is written.

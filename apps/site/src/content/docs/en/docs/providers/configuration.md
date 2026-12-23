@@ -244,10 +244,14 @@ five levels only.
 vLLM's `max_model_len`) is believed, from its last listing: it is asked when the daemon starts and
 then at most hourly, and no turn waits for it. What it last said is kept across a restart, so the first
 turns after one, and every turn while the listing cannot be read, use it too, as long as the provider's
-address is the same. Otherwise the model id is looked up in [models.dev](https://models.dev), a public list
-of models, and then in Nouride's own table of families, a gateway's prefix ignored, so
-`antigravity:claude-sonnet-4-6` is looked up as `claude-sonnet-4-6`. The list is fetched in the background,
-at most once a day and only when a model needs it, and kept across a restart.
+address is the same. Otherwise the model is looked up in the list of models Nouverse keeps, put together from
+[models.dev](https://models.dev) and [OpenRouter](https://openrouter.ai) and corrected where they are wrong.
+A gateway's prefix counts there: `copilot:claude-opus-4.8` is looked up as Copilot serves it, and as
+`claude-opus-4.8` where the list has nothing for Copilot. After the list comes Nouride's own table of
+families, which ignores the prefix. The list is fetched in the background, at most once a day and only when
+a model needs it. The last copy is kept across a restart and does not expire, so it stands for as long as the
+list cannot be read. [`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) names another copy, or
+turns the list off.
 
 A model none of them knows is planned at 200k, and the log says so once per model. On a model server of
 your own (an address on this machine or your network whose listing states no windows, as Ollama's) the

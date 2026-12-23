@@ -249,11 +249,15 @@ yang daftar `/models`-nya menyebutkan jendela sebuah model (`context_window` mil
 `context_length` milik OpenRouter, `max_model_len` milik vLLM) dipercaya, dari daftar terakhirnya:
 daftar itu ditanyakan saat daemon mulai lalu paling sering sejam sekali, dan tidak ada turn yang
 menunggunya. Yang terakhir disebutkannya disimpan melewati restart, jadi turn pertama sesudahnya, dan
-setiap turn selagi daftarnya tidak bisa dibaca, juga memakainya, selama alamat provider-nya sama. Kalau tidak, id model dicari di
-[models.dev](https://models.dev), daftar model publik, lalu di tabel keluarga model milik Nouride. Prefix dari
-gateway diabaikan, jadi `antigravity:claude-sonnet-4-6` dicari sebagai `claude-sonnet-4-6`. Daftar itu diambil di
-latar belakang, paling sering sehari sekali dan hanya kalau ada model yang membutuhkannya, lalu disimpan melewati
-restart.
+setiap turn selagi daftarnya tidak bisa dibaca, juga memakainya, selama alamat provider-nya sama. Kalau tidak,
+modelnya dicari di daftar model milik Nouverse, yang disusun dari [models.dev](https://models.dev) dan
+[OpenRouter](https://openrouter.ai) lalu dikoreksi kalau ada yang salah. Prefix dari gateway ikut dilihat di sana:
+`copilot:claude-opus-4.8` dicari sebagaimana Copilot menyajikannya, dan sebagai `claude-opus-4.8` kalau daftarnya
+tidak punya apa-apa untuk Copilot. Setelah daftar itu baru tabel keluarga model milik Nouride, yang mengabaikan
+prefix. Daftarnya diambil di latar belakang, paling sering sehari sekali dan hanya kalau ada model yang
+membutuhkannya. Salinan terakhir disimpan melewati restart dan tidak kedaluwarsa, jadi tetap dipakai selama
+daftarnya tidak bisa dibaca. [`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) menunjuk salinan lain,
+atau mematikan daftarnya.
 
 Model yang tidak ada di semuanya direncanakan dengan 200k, dan log menyebutkannya sekali per model. Di server model
 milikmu sendiri (alamat di mesin ini atau di jaringanmu yang daftarnya tidak menyebutkan jendela, seperti Ollama)

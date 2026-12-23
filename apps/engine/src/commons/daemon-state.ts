@@ -319,13 +319,11 @@ export function modelWindowsState(rows: StateRows): { load(): RememberedWindows;
   return { load: () => row.load() ?? {}, save: (windows) => row.save(windows) };
 }
 
-/** The public model list as it was last read, down to each model's window and longest reply (`llm/public-models.ts`). */
-export function publicModelsState(rows: StateRows): { load(): KeptPublicModels | null; save(read: KeptPublicModels): void } {
+/** The public model list as it was last read, where and when. What it says is read by `llm/public-models.ts`. */
+export function publicModelsState(rows: StateRows): { load(): KeptPublicModels | null; save(kept: KeptPublicModels): void } {
   const row = new StateRow<KeptPublicModels>(rows, "public-models", "the public model list", (value) => {
-    const { at, models } = (value ?? {}) as { at?: unknown; models?: unknown };
-    if (typeof at !== "number" || !models || typeof models !== "object" || Array.isArray(models)) return null;
-    const pairs = Object.entries(models).filter((entry): entry is [string, [number, number]] => Array.isArray(entry[1]) && entry[1].length === 2 && entry[1].every((n) => Number.isInteger(n) && n >= 0) && entry[1][0] > 0);
-    return { at, models: Object.fromEntries(pairs) };
+    const { address, at, list } = (value ?? {}) as { address?: unknown; at?: unknown; list?: unknown };
+    return typeof address === "string" && typeof at === "number" ? { address, at, list } : null;
   });
-  return { load: () => row.load(), save: (read) => row.save(read) };
+  return { load: () => row.load(), save: (kept) => row.save(kept) };
 }

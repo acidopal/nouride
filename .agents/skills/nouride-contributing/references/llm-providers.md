@@ -90,6 +90,10 @@ necessary, and its cost reported as unpriced.
 `normalizeModelId` strips everything up to the last `:` or `/`. **Both `contextWindowFor` and
 `priceFor` must go through it.** Any new lookup keyed by model id must too.
 
+One lookup does not: Nouverse's list of models (`apps/engine/src/modules/llm/public-models.ts`). It has figures by
+route, so the prefix is read before it is taken off, and what is left is made a plain name by the rule the service
+files models under. Changed here alone, that rule finds less.
+
 Unknown models get a conservative context window on purpose: guessing high produces requests
 the provider rejects, guessing low only shortens history.
 
