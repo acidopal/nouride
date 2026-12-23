@@ -200,6 +200,8 @@ async function boot(install: Install, options: RebootOptions): Promise<Bench> {
     knownGateways: [...new Set([...config.gateways.map((g) => g.id), ...gateways.keys()])],
     skillsOffGlobally: () => config.skills.off,
     pauses: pausedAgentsState(new DaemonStateStore(db)),
+    // As boot has it: the orchestrator is first in the box's order of agents, whatever is pinned.
+    orchestrator: () => config.daemon.orchestrator,
   });
   // As boot has it: one event stream, which the turn store writes through and whose transaction the durable stores share.
   const events = new EventStore(db, Date.now, { strict: true });

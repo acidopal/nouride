@@ -22,6 +22,7 @@ import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
 import { registerFolderRoutes } from "./routes/folders.ts";
+import { registerMachineGroupRoutes } from "./routes/machine-groups.ts";
 import { registerDiagnosticRoutes } from "./routes/diagnostics.ts";
 import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
@@ -81,6 +82,7 @@ import { registerEventRoutes } from "./routes/events.ts";
 import { registerMcpServerRoutes } from "./routes/mcp-server.ts";
 import { registerLlmGatewayRoutes } from "./routes/llm-gateway.ts";
 import { registerAgentIdentityRoutes } from "./routes/agent-identity.ts";
+import { registerAgentPinRoutes } from "./routes/agent-pins.ts";
 import { registerAgentRoutes } from "./routes/agents.ts";
 import { registerAgentDeleteRoutes } from "./routes/agent-delete.ts";
 import { registerTransferRoutes } from "./routes/transfer.ts";
@@ -115,6 +117,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerSkillRootRoutes(control, deps);
   // And `POST /agents/:id/folders`, for the same reason.
   registerFolderRoutes(control, deps);
+  // And `POST /agents/:id/machine-groups`.
+  registerMachineGroupRoutes(control, deps);
   registerDiagnosticRoutes(control, deps);
   registerLogRoutes(control, deps);
   registerSystemRoutes(control, deps);
@@ -208,6 +212,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerCliJobRoutes(control, deps);
   // Before `registerAgentRoutes` as well: `name` and `headline` are not actions of an agent.
   registerAgentIdentityRoutes(control, deps);
+  registerAgentPinRoutes(control, deps);
   registerAgentRoutes(control, deps);
 
   app.route("/api/control", control);

@@ -92,15 +92,19 @@ function SentFile({ one, sessionId }: { one: SentPage; sessionId?: string | unde
   );
 }
 
-export function ArtifactCard({ at, how, when, sessionId, sent = [] }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string; /** The files its reply sent that are pages of it. */ sent?: readonly SentPage[] }) {
-  const about = useQuery(cardAbout(at));
+/** What a card and a list's row say of an artifact that is not there: the transcript said so (`gone`), or the daemon did when asked. */
+export const REMOVED = "This artifact was removed";
+
+export function ArtifactCard({ at, how, when, sessionId, sent = [], gone = false }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string; /** The files its reply sent that are pages of it. */ sent?: readonly SentPage[]; /** Removed since, by the transcript's word: nothing is asked about it, and there is nothing to open. */ gone?: boolean }) {
+  const about = useQuery({ ...cardAbout(at), enabled: !gone });
   const pages = about.data?.pages.length;
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const title = about.data?.title ?? folderName(at.path);
-  const line = `${how} ${ago(when)}`;
+  const removed = gone || (about.error instanceof ApiError && about.error.status === 404);
+  const line = removed ? REMOVED : about.isError ? "Could not be opened" : `${how} ${ago(when)}`;
   const picture = about.data?.picture && about.data.picture !== unloaded ? about.data.picture : null;
   return (
-    <div className="w-full min-w-0 max-w-md overflow-hidden rounded-2xl border border-base-content/[0.12] bg-base-100" data-artifact-card={at.path}>
+    <div className="w-full min-w-0 max-w-md overflow-hidden rounded-2xl border border-base-content/[0.12] bg-base-100" data-artifact-card={at.path} data-artifact-removed={removed ? "" : undefined}>
       {picture && (
         <Opens at={at} sessionId={sessionId} className="block aspect-[16/10] w-full cursor-pointer border-b border-base-content/[0.08] bg-base-200">
           <img src={artifactPicture(at.agentId, at.path, picture)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" onError={() => setUnloaded(picture)} />
@@ -110,9 +114,9 @@ export function ArtifactCard({ at, how, when, sessionId, sent = [] }: { at: Arti
         {!picture && <PageMark />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-base-content">{title}</span>
-          <span className="block truncate text-xs text-base-content/65">{about.isError ? (about.error instanceof ApiError && about.error.status === 404 ? "Not there any more" : "Could not be opened") : line}</span>
+          <span className="block truncate text-xs text-base-content/65">{line}</span>
         </span>
-        <OpenArtifact at={at} sessionId={sessionId} />
+        {removed ? null : <OpenArtifact at={at} sessionId={sessionId} />}
       </div>
       {sent.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-t border-base-content/[0.08] px-3 py-1.5 text-xs text-base-content/65" data-artifact-sent-line>

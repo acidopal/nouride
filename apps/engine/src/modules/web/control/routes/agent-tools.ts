@@ -10,7 +10,9 @@
 
 import type { AgentPresets } from "@nouride/wire";
 import { AGENT_ACCESS, isAgentAccess, LOOK_PARTS, type AgentLook } from "@nouride/shared";
-import { BASICS, PRESETS, TOOL_GROUPS, toolsFor, TOOL_HINTS } from "@/modules/setup/presets.ts";
+import { BASICS, PRESETS, TOOL_GROUPS, toolsFor } from "@/modules/setup/presets.ts";
+import { TOOL_ALSO_ENDS, TOOL_LINES } from "@/modules/setup/tool-lines.ts";
+import { CLI_HELD_TOOLS, comesWith } from "@/modules/tools/comes-with.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -41,7 +43,11 @@ export function registerAgentToolRoutes(control: ControlApp, deps: ControlDeps):
     return c.json({
       presets: PRESETS.map((preset) => ({ id: preset.id, label: preset.label, summary: preset.summary, headline: preset.headline, soul: preset.soul, tools: preset.id === "custom" ? available.filter((name) => BASICS.includes(name)) : toolsFor(preset.id, available) })),
       groups,
-      hints: Object.fromEntries(Object.entries(TOOL_HINTS).filter(([name]) => available.includes(name))),
+      // Only of tools this daemon has: a line, or a tool another brings, for a switch that is not drawn says nothing.
+      lines: Object.fromEntries(Object.entries(TOOL_LINES).filter(([name]) => available.includes(name))),
+      comesWith: Object.fromEntries(Object.entries(comesWith()).filter(([tool, by]) => available.includes(tool) && available.includes(by))),
+      alsoEnds: Object.fromEntries(Object.entries(TOOL_ALSO_ENDS).filter(([name]) => available.includes(name))),
+      cliHolds: CLI_HELD_TOOLS.filter((name) => available.includes(name)),
     } satisfies AgentPresets);
   });
 

@@ -90,8 +90,12 @@ export const settingsApi = {
   deleteProvider: (name: string) =>
     request<{ ok: true }>(`${control}/providers/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
-  /** `plain`: what a failed probe means, in the page's words (0.8.20); `error` is the server's own, for Details. */
-  probe: (input: { kind: string; baseUrl: string; apiKey: string }) =>
+  /**
+   * The provider form's Test Connection, with what the form holds: `headers` as a save sends them, and `name` where it
+   * edits a saved profile, whose key and header values the server uses where the form left them as saved.
+   * `plain`: what a failed probe means, in the page's words (0.8.20); `error` is the server's own, for Details.
+   */
+  probe: (input: { kind: string; baseUrl: string; apiKey: string; name?: string; headers?: Record<string, string | null> }) =>
     post<{ ok: boolean; models: string[]; error?: string; plain?: string }>(`${control}/providers/probe`, input),
 
   providerModels: (name: string) =>

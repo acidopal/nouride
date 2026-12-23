@@ -198,7 +198,8 @@ describe("changing what answers an agent", () => {
   });
 
   test("with no provider that has a key there is no model to move it to: said, with the way to add one, and nothing to continue with", async () => {
-    answer({ "/status": status(ON_CLAUDE), ...CLIS, ...BRAIN_PAGE });
+    const keyless = { name: "keyless", kind: "openai", baseUrl: "https://keyless.test/v1", apiKeySecret: "keyless", hasCredential: false, builtIn: false, headers: {} };
+    answer({ "/status": status(ON_CLAUDE), ...CLIS, ...BRAIN_PAGE, "/providers": ok({ providers: [keyless], editable: true }) });
     await renderPage("/agents/nouva/brain", async (host) => {
       await open(host);
       dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A model"]')!.click();

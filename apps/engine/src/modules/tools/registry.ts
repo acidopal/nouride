@@ -35,6 +35,7 @@ import {
 } from "@/modules/tools/builtins/exec.ts";
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
 import { createDelegateTool, type DelegateToolOptions } from "@/modules/tools/builtins/delegate.ts";
+import { createAgentSearchTool, type AgentSearchOptions } from "@/modules/tools/builtins/agent-search.ts";
 import { createAskAgentTool, type AskAgentToolOptions } from "@/modules/tools/builtins/ask-agent.ts";
 import { waitingForm, wrapBoth } from "@/modules/tools/builtins/wait-then-move.ts";
 import { createReadTool, editTool, writeTool } from "@/modules/tools/builtins/files.ts";
@@ -70,6 +71,7 @@ import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.t
 import { withSecretMask } from "@/modules/tools/secret-mask.ts";
 import { audited } from "@/modules/tools/audited.ts";
 import { openToolset } from "@/modules/tools/open-agent.ts";
+import { CLI_HELD_TOOLS, IMPLIED_TOOLS } from "@/modules/tools/comes-with.ts";
 import { ASKING_TOOLS, withFolderAsk, type FolderAsks } from "@/modules/tools/folder-ask.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import type { MachineFacts } from "@/commons/machine.ts";
@@ -107,6 +109,8 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * question.
    */
   askAgent?: AskAgentToolOptions;
+  /** What an agent is doing now, in a few words, for `agent_search`'s lines. Absent: they say nothing of it. */
+  agentStatus?: AgentSearchOptions["status"];
   /**
    * Enables the self-management tools — creating agents, listing providers, reloading.
    *
@@ -254,7 +258,10 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
   // Built whenever the daemon can run one. Whether it is *offered* is decided per turn, in
   // `resolveToolset` — a single-agent install has nobody to ask, and that answer changes the moment
   // somebody runs `agent_create`, which the boot-time tool map would never notice.
-  if (options.askAgent) tools.push(createAskAgentTool(options.askAgent));
+  if (options.askAgent) {
+    const { peers, about } = options.askAgent;
+    tools.push(createAskAgentTool(options.askAgent), createAgentSearchTool({ peers, ...(about ? { about } : {}), ...(options.agentStatus ? { status: options.agentStatus } : {}) }));
+  }
 
   if (options.harness) {
     tools.push(
@@ -460,20 +467,6 @@ function warnIfGateNarrowed(agent: LoadedAgent): void {
   });
 }
 
-/**
- * Tools that come with another, for packs written before they existed: every agent on a box has an
- * explicit `[tools] enabled`, so a new tool reaches none of them until each file is edited. The hub
- * tools only search and queue a draft, so an agent trusted to write a skill may look for one.
- */
-const IMPLIED_TOOLS: Readonly<Record<string, readonly string[]>> = {
-  skill_write: ["skill_search", "skill_install"],
-  // An agent that may use a credential sent in chat may keep one: a new name asks at its level, a replaced one always.
-  exec: ["secret_save"],
-  // An agent that may put a file in its chat may put a question with buttons there, which asks nobody: it is said
-  // where its answer would be.
-  send: ["ask_choice"],
-};
-
 /** What `enabled` names, and what comes with it — where this daemon built it: a tool that comes along is never unknown. */
 function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, Tool>): string[] {
   return [...new Set(enabled.flatMap((name) => [name, ...(IMPLIED_TOOLS[name] ?? []).filter((implied) => registry.has(implied))]))];
@@ -487,7 +480,7 @@ function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, T
  */
 export const TURN_GIVEN_TOOLS: readonly string[] = ["mission", "work", "schedule", "persona", "skill_root"];
 /** With the three the registry builds only where the daemon has their parts: on every list brought forward, so never a mistake. */
-const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "attachment_read", "notes", "folder"]);
+const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "agent_search", "attachment_read", "notes", "folder"]);
 
 export function resolveToolset(
   agent: LoadedAgent,
@@ -556,6 +549,8 @@ export function resolveToolset(
   // waits to the end, with no `background` in its schema (`waitingForm`).
   if (peers.length > 0 && askAgent) resolved.set("ask_agent", backgroundHelpers > 0 ? askAgent : waitingForm(askAgent));
   else resolved.delete("ask_agent");
+  // `agent_search` the same way: with nobody else to reach there is nobody to find.
+  if (peers.length === 0) resolved.delete("agent_search");
 
   /**
    * `delegate`'s `background`, offered only where this agent may run helpers that way (0.7.15). Taken off the schema
@@ -568,14 +563,12 @@ export function resolveToolset(
   // `isolated` the same way, offered only where it is not refused: a mission's turn in a worktree of its own (0.8.1).
   if (delegate && !deps?.helperWorktrees) resolved.set("delegate", withoutParameter(resolved.get("delegate")!, "isolated"));
 
-  /**
-   * `secret_save` follows the daemon too, for an agent on a coding CLI, whatever its pack names. A credential sent in
-   * chat is a handle its CLI's own shell is never handed, so keeping it is how its commands come to have it: left to the
-   * pack's list, an agent without the tool could only ask the person to send the credential again as a `/secret set`
-   * line. Its gate is the tool's own, as for any agent that holds it.
-   */
-  const secretSave = registry.get("secret_save");
-  if (agent.config.external && secretSave) resolved.set("secret_save", secretSave);
+  // What an agent on a coding CLI holds whatever its pack names (`CLI_HELD_TOOLS`): each gated as its own tool is, as
+  // for any agent that holds it.
+  for (const name of agent.config.external ? CLI_HELD_TOOLS : []) {
+    const held = registry.get(name);
+    if (held) resolved.set(name, held);
+  }
 
   // What this turn has to give (a mission's own turn has its actions, a scheduled one no `schedule`), where the list
   // names it. None confers authority: a mission's turns run through the same gate as the person who started it, `work`

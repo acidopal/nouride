@@ -26,9 +26,8 @@ import { useTopOnChange } from "@/commons/hooks/use-top-on-change";
 import { PHONE_CHAT_SPACE, TAB_BAR_SPACE, TabBar } from "@/commons/components/layout/TabBar";
 import { CompactSidebar } from "@/commons/components/layout/CompactSidebar";
 import { FloatingChat } from "@/commons/components/floating-chat/FloatingChat";
-import { isBoolean, useKept } from "@/commons/hooks/use-kept";
 import { chatOpen, onChats } from "@/commons/lib/chat-place";
-import { menuOpenKey } from "@/commons/lib/side-menu-fold";
+import { useMenuFold } from "@/commons/lib/side-menu-fold";
 import { useViewFull } from "@/commons/lib/view-full";
 import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
@@ -129,12 +128,8 @@ export function RootLayout() {
   // The history's own name for the visit drawn: a page gone back to is shown where it was left, one opened new from its top.
   const drawnVisit = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).state.__TSR_key ?? "" });
   useTopOnChange(scroller, `${drawnPath}?${drawnTab}`, drawnVisit);
-  /**
-   * The menu expanded on a page where it folds to icons unless this browser chose otherwise (`side-menu-fold.ts`,
-   * `CompactSidebar`). On a page where it never folds, the key is one nothing writes.
-   */
-  const foldsUnder = menuOpenKey(pathname);
-  const [menuOpen, setMenuOpen] = useKept(foldsUnder ?? "nouride-menu-never-folds", false, isBoolean);
+  // The menu folded to its icons or not: as this browser keeps it, and by itself on Chats and an automation's canvas.
+  const menu = useMenuFold(pathname);
   // A file full screen on the preview page (`view-full.ts`): the menu folded, the page's margins given to the file.
   const view = useViewFull();
   const viewFull = laptop && pathname === "/view" && view.full;
@@ -190,10 +185,14 @@ export function RootLayout() {
   if (chromeless || fullScreen) return <BarePage offline={gate.offline} newBuild={newBuild} whole={fullScreen} />;
 
   const where = { admin: isAdmin(gate.principal), onBox };
-  // On Chats and beside an automation's canvas the menu folds to its icons from a laptop up, unless it was expanded
-  // there; on a phone a conversation is the whole screen (`chat-place.ts`).
+  // On a phone a conversation is the whole screen (`chat-place.ts`).
   const chats = onChats(pathname);
-  const compact = (foldsUnder !== null && !menuOpen) || viewFull;
+  const compact = menu.folded || viewFull;
+  // Expand, pressed on a file full screen, asks for the menu: it leaves full screen too, which is the menu folded.
+  const expandMenu = () => {
+    if (viewFull) view.choose(false);
+    menu.expand();
+  };
   const phoneChat = chatOpen(pathname, search);
 
   /**
@@ -228,7 +227,7 @@ export function RootLayout() {
       toggleTheme={toggleTheme}
       signOut={signOut}
       inSheet={!laptop}
-      {...(foldsUnder !== null && laptop ? { onFold: () => setMenuOpen(false) } : {})}
+      {...(laptop ? { onFold: menu.fold } : {})}
     />
   );
 
@@ -242,7 +241,7 @@ export function RootLayout() {
           sheet is (`Sheet`): its head Nouride's name and a close, a swipe down on it puts it away. */}
       {laptop ? (
         <div className="fixed inset-y-0 left-0 z-30 flex border-r border-base-content/[0.06] bg-base-200">
-          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={() => (viewFull ? view.choose(false) : setMenuOpen(true))} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
+          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={expandMenu} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
         </div>
       ) : (
         // Room at its foot for the tab bar, which stays over it while it is open (`TabBar`).

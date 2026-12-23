@@ -266,8 +266,8 @@ describe("what is left out of the replay", () => {
     // Its own messages are in its history as `assistant`. Replayed as overheard chatter as well, the
     // agent reads its own last answer as something a third party said.
     const context = new GroupContext();
-    context.record(said({ id: "a", text: "sudah gw cek", at: 1_000 }), 20, "nouva");
-    context.record(said({ id: "b", text: "sip", at: 1_100 }), 20, "nox");
+    context.record(said({ id: "a", text: "sudah gw cek", at: 1_000 }), 20, { agent: "nouva" });
+    context.record(said({ id: "b", text: "sip", at: 1_100 }), 20, { agent: "nox" });
 
     expect(replay(context, { excludeAgent: "nouva" }).map((m) => m.text)).toEqual(["sip"]);
   });

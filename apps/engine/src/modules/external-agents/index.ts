@@ -598,7 +598,7 @@ export class ExternalAgents implements RunnerHost {
   }
 
   lends(agentId: string, key: string, tool: string): boolean {
-    return this.lent.definitions({ agentId, key }).some((definition) => definition.name === tool);
+    return this.lent.lendsCall({ agentId, key }, tool);
   }
 
   /**
@@ -666,11 +666,13 @@ export class ExternalAgents implements RunnerHost {
     if (model !== undefined && accountsOf(external).length > 1) this.useKnown(row, this.rotation.accountOf(agentId) ?? accountsOf(external)[0]!);
     const account = this.rotation.accountFor(row, { id: agentId, name: agent.config.displayName, external }, model);
     // Its account's sign-in where it was signed in on the Models page: a newer one there starts its CLI again with it.
-    const stamp = `${secretsStamp(secrets)}|${account}|${row.sharedLogin ? "" : this.signIns.stamp(row, account)}`;
+    // And the machine's groups its pack gives its user: a process keeps the groups it started with. The sign-in stays
+    // last, where `keepSignIn` replaces it.
+    const stamp = `${(agent.config.machineGroups ?? []).join(",")}|${secretsStamp(secrets)}|${account}|${row.sharedLogin ? "" : this.signIns.stamp(row, account)}`;
     const current = this.running.get(agentId);
     if (current && !current.closed && current.row.id === row.id && current.launch.profileDir === launchFor({ row, profile, privateDir: this.privateDir(agentId), secrets: {} }).profileDir) {
       if (this.startedWith.get(agentId) === stamp || current.busy || current.held || this.left.commandsOf(current) > 0) return current;
-      log.info("an external agent's CLI is started again: the secrets it starts with changed", { agent_id: agentId, cli: row.id });
+      log.info("an external agent's CLI is started again: what it starts with changed (its secrets, its account, its sign-in or its user's groups)", { agent_id: agentId, cli: row.id });
     }
     if (current) {
       this.running.delete(agentId);
@@ -1110,16 +1112,33 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
-   * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`): its
-   * line masked of every credential the CLI could have met, as what the CLI says is, and cut to a line.
+   * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`), and
+   * the helpers of the CLI's own at work in them (`own-helpers.ts`): its line masked of every credential the CLI could
+   * have met, as what the CLI says is, and cut to a line.
    */
   leftIn(gatewayId: string, chatId: string): CommandLeft[] {
-    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)()).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
+    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
   }
 
   /** The chats whose CLI's command the last process was stopped with — taken at the start, to be told. */
   interrupted(): OwnChat[] {
     return this.left.interrupted();
+  }
+
+  /**
+   * One agent's CLI stopped where nothing of the agent is at work in it, as a quiet one is, to start again at its next
+   * message as its user is now: a group of the machine's given or taken away reaches a process only when it starts. At
+   * work, it is left, and `connection` starts it again at the agent's first turn where it is not.
+   */
+  async restartIdle(agentId: string): Promise<"now" | "next-turn" | "none"> {
+    const connection = this.running.get(agentId);
+    if (!connection || connection.closed) return "none";
+    if (connection.busy || connection.held || this.left.commandsOf(connection) > 0) return "next-turn";
+    this.left.ended(agentId);
+    this.running.delete(agentId);
+    await connection.close();
+    log.info("an external agent's CLI was stopped: its user's groups changed", { agent_id: agentId, cli: connection.row.id });
+    return "now";
   }
 
   /** Stop one agent's CLI — its pack changed, it was put to sleep. */

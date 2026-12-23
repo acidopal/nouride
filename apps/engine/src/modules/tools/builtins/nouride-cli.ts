@@ -40,6 +40,7 @@ import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
+import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
 import { noteGiven } from "@/modules/tools/given-once.ts";
 
 export interface NourideCliOptions {
@@ -80,6 +81,13 @@ export interface NourideCliOptions {
    * Absent: no give is noted, and no answer is given from here.
    */
   approval?: (id: string) => Pick<ApprovalRequest, "agentId" | "status" | "tool" | "reason" | "resolvedBy" | "hardlineClass"> | null;
+  /** A scheduled job as kept, for `cron rm`: whether it is a proposal still waiting, and whose. */
+  cronJob?: (id: string) => { proposal?: { by: string } | undefined } | null;
+  /**
+   * Why a group of this machine's cannot be given to an agent or taken from it (`setup/machine-groups.ts` `check`),
+   * said before an admin is asked about it. Absent: the command says it, after the answer.
+   */
+  machineGroupRefused?: (agentId: string, group: string, change: "add" | "rm") => string | null;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -181,14 +189,33 @@ function schedulesDirectly(argv: readonly string[]): boolean {
   return false;
 }
 
+/**
+ * `cron rm` of an automation a person turned on, or of another agent's proposal: a person's. Changing one waits for a
+ * person's yes, so removing it, which ends it, did not wait for less. An agent's own waiting proposal is its to withdraw.
+ */
+function removesAutomation(argv: readonly string[], ctx: ToolContext, job: NourideCliOptions["cronJob"]): string | null {
+  if (argv[0] !== "cron" || (argv[1] !== "rm" && argv[1] !== "remove") || !argv[2] || !job) return null;
+  const kept = job(argv[2]);
+  if (!kept || kept.proposal?.by === ctx.agentId) return null;
+  return kept.proposal
+    ? `That is ${kept.proposal.by}'s proposal: a person discards it from its card`
+    : "An agent does not remove an automation a person turned on: say why, and a person removes it from its page. To change it, propose the change with `schedule` and `replaces`, and it keeps running until that is turned on";
+}
+
 export function createNourideCliTool(options: NourideCliOptions): Tool {
   const refused = (args: Record<string, unknown>, ctx: ToolContext): string | null => {
     const argv = cliArgv(args);
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
+    const removes = removesAutomation(argv, ctx, options.cronJob);
+    if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);
     if (answer) return answer;
+    const group = machineGroupWords(argv);
+    const ungiven = group ? options.machineGroupRefused?.(group.agent, group.group, group.change) : null;
+    // The gate puts the full stop.
+    if (ungiven) return ungiven.replace(/\.$/, "");
     if (options.ownCli?.(ctx.agentId) !== undefined && (argv[0] === "restart" || argv[0] === "update") && argv.includes("--now")) return NOT_UNDER_YOUR_TURN;
     if (installsCli(argv)) return options.changesSharedTools?.(ctx.agentId) === true ? null : NOT_THE_ORCHESTRATOR;
     if (argv[0] !== "tools") return null;
@@ -346,8 +373,11 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             const reason = refused(args, ctx);
             if (reason) return { action: "refuse" as const, reason };
             const decision = options.exec.gate!(asExecArgs(args, ctx), withInstallRoot(ctx));
-            // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where.
-            const said = decision.action === "ask" ? secretGiveAsked(cliArgv(args) ?? [], ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) : null;
+            if (decision.action !== "ask") return decision;
+            const argv = cliArgv(args) ?? [];
+            // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
+            // group of this machine's: which agent gets or loses it, and what it may do with it.
+            const said = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ?? machineGroupAsked(argv, ctx.agentId);
             return said ? { ...decision, reason: said } : decision;
           },
         }

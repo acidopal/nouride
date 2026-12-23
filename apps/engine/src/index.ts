@@ -35,9 +35,8 @@ import { LocalGateway } from "@/modules/gateways/local.ts";
 import { adminKeys } from "@/modules/people/match.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
-import { detectSupervisor } from "@/service/supervisor.ts";
-import { agentsSeenState, pausedAgentsState } from "@/commons/daemon-state.ts";
-import { AgentsSeen } from "@/commons/agents-seen.ts";
+import { supervisorHere } from "@/service/systemd-restart.ts";
+import { agentPinsState, pausedAgentsState } from "@/commons/daemon-state.ts";
 import { bootMemory } from "@/boot/memory.ts";
 import { machineFor, reportCommandIsolation } from "@/boot/commands-cgroup.ts";
 import { VaultFormatError } from "@/modules/memory/format.ts";
@@ -161,6 +160,9 @@ export async function runDaemon(): Promise<void> {
     skillsOffGlobally: () => config.skills.off,
     // Kept in the database, so `/stop` holds through a restart.
     pauses: pausedAgentsState(state),
+    // The order agents are listed in, everywhere: the orchestrator, the pinned, then the rest by name.
+    pins: agentPinsState(state),
+    orchestrator: () => config.daemon.orchestrator,
     refuse: refusedByThisInstall(config),
   });
   // An agent on a coding CLI that names no model (an install on a subscription alone): Nouride's own work around it
@@ -173,10 +175,6 @@ export async function runDaemon(): Promise<void> {
     void agentUsers.ready(agents).catch((err: unknown) => log.warn("could not make the agents ready as their own users", { error: String(err) }));
   readyAgents(registry.all());
   registry.onReloaded((agent) => readyAgents([agent]));
-  // The order agents were made in, for Nouride Office (0.8.1): those here now at this start, each new one as it loads.
-  const agentsSeen = new AgentsSeen(agentsSeenState(state));
-  agentsSeen.note(registry.all().map((agent) => agent.config.id));
-  registry.onReloaded((agent) => agentsSeen.note([agent.config.id]));
   // A skill switched on or off reaches an external agent's CLI as it is saved, not as its next message arrives (0.8.1).
   registry.onReloaded((agent) => externalAgents.reloaded(agent));
   // And a skill changed on disk, read again without a reload (0.8.13), reaches it the same way.
@@ -248,7 +246,7 @@ export async function runDaemon(): Promise<void> {
 
   // Detected once at boot: the markers are set by whatever started this process and do not change
   // while it runs.
-  const supervisorInfo = detectSupervisor({ inContainer: await fileExists("/.dockerenv") });
+  const supervisorInfo = await supervisorHere();
   log.info("supervisor detected", {
     kind: supervisorInfo.kind,
     restarts_on_exit: supervisorInfo.restartsOnExit,
@@ -333,7 +331,7 @@ export async function runDaemon(): Promise<void> {
   if (secretStoreTimer) ctx.backgroundTimers.push(secretStoreTimer);
 
   // The machine itself: the MCP servers, the pipeline, the scheduler and the toolset, joined.
-  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
+  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, machineGroups, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
     ctx, config, machine, configPath, progress, registry, gateways, memory, load: upkeep.load, externalAgents, projectSkills, builtinSkillsDir, supervisor: supervisorInfo, startedAt,
   });
 
@@ -379,9 +377,9 @@ export async function runDaemon(): Promise<void> {
     initialAdminPassword,
     gateway: nougate,
     ctx, db, config, configSource: source, secrets, registry, providers, pipeline, approvals,
-    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders,
+    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, machineGroups,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
-    supervisorInfo, reflection, mcpCatalog, skillsCatalog, mcpLogins, agentsSeen, state, agentAccounts: agentUsers,
+    supervisorInfo, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
     builtinTools: tools,
   });
   const { server, streams } = controlPlane;

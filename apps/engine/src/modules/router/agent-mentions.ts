@@ -113,8 +113,6 @@ export function exhaustedNotice(from: string, maxHops: number): string {
 
 /** One peer's line, at most — its name and a role, not a biography. */
 const PEER_LINE_MAX = 180;
-/** Every peer's lines together. Past it the rest are listed by id alone, as all of them were before. */
-const PEER_LINES_TOTAL = 1200;
 
 /** What a peer's line is read from: its display name and its IDENTITY.md — a `LoadedAgent` is one. */
 export interface PeerPack {
@@ -157,23 +155,44 @@ function peerLine(pack: PeerPack): string {
 }
 
 /**
- * Each peer's line, in the order given, until the lines together would pass `PEER_LINES_TOTAL`.
+ * Each peer's line, in the order given: every one named has its line. How many are named is the caller's to bound (a
+ * one-to-one chat names the office's seats, a room its own agents). The lines together were cut at a count of
+ * characters before, and on a box with many agents the last of them were listed by id alone with nothing said of it.
  *
  * Read from the packs as they are loaded — no counts, no times, nothing a turn moves — because this is part of the
  * harness and the harness is in the cached prefix: it changes when a pack's IDENTITY does, and not otherwise.
  */
 export function describePeers(ids: string[], packOf: (id: string) => PeerPack | undefined): Record<string, string> {
   const about: Record<string, string> = {};
-  let total = 0;
   for (const id of ids) {
     const pack = packOf(id);
-    if (!pack) continue;
-    const line = peerLine(pack);
-    if (total + line.length > PEER_LINES_TOTAL) break;
-    about[id] = line;
-    total += line.length;
+    if (pack) about[id] = peerLine(pack);
   }
   return about;
+}
+
+/**
+ * The agents this daemon has beside the ones a list names, and the way to one of them.
+ *
+ * `total` is every other agent that could be asked. `search` is `agent_search` as this agent calls it, where it holds
+ * it: named only then, since a prompt that names a tool the agent was not sent costs a turn finding that out.
+ */
+export interface MoreAgents {
+  total: number;
+  search?: string;
+}
+
+/**
+ * The one line under a list that leaves agents out: how many of how many it names, and that `agent_search` finds the
+ * others. Nothing where the list names them all. A list cut with nothing said reads as the whole of it, and an agent
+ * asked for one it was not told of answered that there was no such agent.
+ */
+function moreLine(named: number, more: MoreAgents | undefined, room?: { absent: number }): string[] {
+  // In a room the ones whose bot cannot read it are said on a line of their own: only an agent on neither is left out.
+  if (!more || more.total <= named + (room?.absent ?? 0)) return [];
+  const count = room ? `- These are the ${named} in this chat, of ${more.total} other agents on this daemon` : `- These are ${named} of the ${more.total} other agents on this daemon`;
+  if (!more.search) return [`${count}.`];
+  return [`${count}. \`${more.search}\` finds the others, by name, id or what one is for, and gives the id to ask it by.`];
 }
 
 /**
@@ -210,7 +229,10 @@ export function mentionConventionLines(input: {
   maxHops: number;
   /** False where this agent's own list leaves `ask_agent` out: a tag it writes hands nothing over, so none is taught. */
   handsOver?: boolean;
+  /** The agents this daemon has beside those of this chat. */
+  more?: MoreAgents;
 }): string[] {
+  const elsewhere = moreLine(input.others.length, input.more, { absent: input.absent?.length ?? 0 });
   const absent = input.absent?.length
     ? [
         `- Not in this chat: ${input.absent.join(", ")}. Their bot cannot read it, so a tag here reaches nobody. Asked to`,
@@ -225,6 +247,7 @@ export function mentionConventionLines(input: {
       `- You share this chat with: ${input.others.map((id) => named(id, input.orchestrator)).join(", ")}.`,
       "- You hand no work to them: a tag you write wakes nobody. Answer what is yours, and where something is",
       "  another agent's, say whose it is so the person can ask it.",
+      ...elsewhere,
       "",
     ];
   }
@@ -242,6 +265,7 @@ export function mentionConventionLines(input: {
     `- You share this chat with: ${input.others.map((id) => `${named(id, input.orchestrator)} (write ${token(id)})`).join(", ")}.`,
     ...purposeLines(input.others, input.about, input.orchestrator),
     ...absent,
+    ...elsewhere,
     // The orchestrator's part in a room: the untagged message is its, and the lines above say whose work it may be.
     ...(input.frontDesk
       ? [
@@ -294,6 +318,8 @@ export function busConventionLines(input: {
   about?: Record<string, string>;
   /** The orchestrator's id, where it is one of the others: marked in the list. */
   orchestrator?: string;
+  /** The agents this daemon has beside those named: a one-to-one chat names the ones the office seats. */
+  more?: MoreAgents;
 }): string[] {
   if (input.others.length === 0) return [];
   const head = [
@@ -301,6 +327,7 @@ export function busConventionLines(input: {
     `- The other agents on this daemon are: ${input.others.map((id) => named(id, input.orchestrator)).join(", ")}. They are not in this`,
     "  conversation: this is a one-to-one chat, and nothing you write here reaches them.",
     ...purposeLines(input.others, input.about, input.orchestrator),
+    ...moreLine(input.others.length, input.more),
     // Said as plainly as possible, because the failure it prevents is invisible from the model's
     // side: it writes the tag, the message goes out, and nothing at all happens.
     "- Writing @their-name here does nothing. It is text in a message to the person you are",

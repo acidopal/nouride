@@ -2,7 +2,7 @@
  * Claude Code, through Anthropic's ACP connector, `claude-agent-acp`, which carries Claude Code itself.
  */
 
-import type { CliRow, CliUse, UseLimit } from "./row.ts";
+import type { CliRow, CliUse, SaidHelpers, UseLimit } from "./row.ts";
 import { field, numberOf, percent, timeOf } from "./read.ts";
 
 const WINDOWS: Readonly<Record<string, { label: string; minutes: number }>> = {
@@ -64,6 +64,25 @@ export function claudeUse(answer: unknown): CliUse | null {
   return limits.length > 0 ? { limits, ...(typeof extra === "boolean" ? { creditsLeft: extra } : {}) } : null;
 }
 
+/**
+ * What claude-agent-acp says of a session's background work, where it was asked to pass that one message of Claude
+ * Code's own on (`background_tasks_changed`): every task of the session still running in the background, the whole set
+ * each time it changes. A helper, an `Agent` call left in the background, is a `local_agent`. A command left there is a
+ * `local_bash`: a process, which the daemon sees for itself.
+ */
+function claudeHelpers(method: string, params: unknown): SaidHelpers | null {
+  const sessionId = field(params, "sessionId");
+  const tasks = field(params, "message", "tasks");
+  if (method !== "_claude/sdkMessage" || typeof sessionId !== "string" || field(params, "message", "subtype") !== "background_tasks_changed" || !Array.isArray(tasks)) return null;
+  const helpers = tasks.flatMap((task) => {
+    const id = field(task, "task_id");
+    const title = field(task, "description");
+    if (field(task, "task_type") !== "local_agent" || typeof id !== "string" || id === "") return [];
+    return [{ id, title: typeof title === "string" && title.trim() ? title.trim() : "A helper" }];
+  });
+  return { sessionId, helpers };
+}
+
 export const claudeCode: CliRow = {
   id: "claude-code",
   name: "Claude Code",
@@ -111,6 +130,10 @@ export const claudeCode: CliRow = {
   // `_meta.claudeCode.parentToolUseId`, the `Agent` call that started it. With no word from the client that it reads
   // a subagent's work after a prompt, it keeps the prompt open until its background subagents end.
   helper: { meta: "claudeCode", parent: "parentToolUseId" },
+  // Read on a real run in the dev sandbox: asked for this one message of Claude Code's own, the connector sends it
+  // as `_claude/sdkMessage` each time the set of a session's background tasks changes, on a session it reopened too,
+  // and sends nothing else of the kind. Without the ask it says nothing of a helper once its prompt has ended.
+  background: { meta: { claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] } }, read: claudeHelpers },
   // 0.107.0, read in its own source on the box: the usage update it sends at a turn's result is the one that
   // carries `cost`; those between steps do not.
   ended: { usage: "cost" },

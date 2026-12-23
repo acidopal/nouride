@@ -707,6 +707,31 @@ describe("[security] credentials", () => {
   });
 });
 
+/** The machine's groups an agent's user is given beside Nouride's own: any the machine has, but the ones never given. */
+describe("[security] machine_groups", () => {
+  const parse = (security: Record<string, unknown>) => parseAgentConfig("ops", { security }, { defaults: DEFAULTS });
+
+  test("listed as written, once each; absent and empty are none", () => {
+    expect(parse({ machine_groups: ["docker", "dialout", "docker"] }).machineGroups).toEqual(["docker", "dialout"]);
+    expect("machineGroups" in parse({})).toBe(false);
+    expect("machineGroups" in parse({ machine_groups: [] })).toBe(false);
+  });
+
+  test("a group that administers the machine, one of Nouride's own, or no name at all is refused at load, by its file and field", () => {
+    const at = "agents/ops/config.toml [security] machine_groups";
+    for (const group of ["root", "sudo", "wheel", "adm", "shadow"]) {
+      expect(() => parse({ machine_groups: ["docker", group] })).toThrow(`${at}: ${group} is a group that administers this machine, and is never given to an agent`);
+    }
+    for (const group of ["nr-agents", "nr-creds", "nr-nouva"]) {
+      expect(() => parse({ machine_groups: [group] })).toThrow(`${at}: ${group} is one of Nouride's own groups`);
+    }
+    for (const group of ["", "-d", "a,b", "two words", "x".repeat(33)]) {
+      expect(() => parse({ machine_groups: [group] })).toThrow(`${at}: ${JSON.stringify(group)} is not a group's name`);
+    }
+    expect(() => parse({ machine_groups: "docker" })).toThrow(`${at} must be an array of strings`);
+  });
+});
+
 /** Whether the orchestrator installs the programs every agent runs (0.8.0): on unless its pack says false. */
 describe("[security] shared_tools", () => {
   const parse = (security: Record<string, unknown>) => parseAgentConfig("ops", { security }, { defaults: DEFAULTS });

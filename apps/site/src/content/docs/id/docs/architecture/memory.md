@@ -191,9 +191,11 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
 - **Tanggal adalah bagian dari kata-katanya.** `(until …)`: begitu harinya lewat, fakta itu gak
   ditampilkan atau ditemukan lagi. `(on YYYY-MM-DD)` adalah satu hari; `(on --MM-DD)` kembali tiap
   tahun. Keduanya muncul di prompt seminggu sebelumnya.
-- **Follow-ups** adalah hal yang seseorang bilang akan dikerjakan nanti, atau minta diingatkan.
-  Semuanya didaftar tersendiri di prompt, dan dihapus ketika percakapan berikutnya (atau agent, lewat
-  `memory_write`) menyatakannya selesai.
+- **Follow-ups** adalah hal yang seseorang bilang akan dia kerjakan nanti, atau minta diingatkan.
+  Langkah yang disarankan agent, janji agent sendiri, dan yang sudah dipegang misi, draf, approval atau
+  automation bukan follow-up. Semuanya didaftar tersendiri di prompt, dan dihapus ketika percakapan
+  berikutnya (atau agent, lewat `memory_write`) menyatakannya selesai atau harinya sudah lewat.
+  Follow-up yang diusulkan dan gak diputuskan siapa pun gugur setelah dua minggu, atau begitu harinya lewat.
 
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab

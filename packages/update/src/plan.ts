@@ -196,7 +196,13 @@ export function planUpdate(input: PlanInput): UpdatePlan {
       reason:
         `nothing would restart this daemon after the swap (supervisor: ${facts.supervisor}), ` +
         `so an update here would be a stop`,
-      instead: ["install a service first: nouride service install", "or update by hand:", ...reinstallByHand(facts.edition, target, tag)],
+      instead: [
+        facts.supervisor === "systemd"
+          ? "its systemd unit does not start it again after a clean exit: set Restart=always in the unit, or"
+          : "install a service first: nouride service install",
+        "or update by hand:",
+        ...reinstallByHand(facts.edition, target, tag),
+      ],
     };
   }
 

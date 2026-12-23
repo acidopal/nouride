@@ -9,8 +9,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { resolveWithin, statFile } from "@nouride/runtime";
-import { clip, createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
+import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { pagePath } from "@/modules/web/links.ts";
 import { choiceRefused } from "@/modules/missions/choice.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -18,15 +17,15 @@ import { BRIEF_FILE, isDraft, signedOffBy, type DraftChange } from "@/modules/mi
 import type { Missions } from "@/modules/missions/missions.ts";
 import { LIMIT_FIELDS, LIMIT_KEYS, type StartRequest } from "@/modules/missions/start.ts";
 import type { Mission } from "@/modules/missions/types.ts";
-import { openQuestion, type AnswerReach } from "@/modules/missions/asking.ts";
+import type { AnswerReach } from "@/modules/missions/asking.ts";
 import { MAX_OPTIONS } from "@/modules/missions/options.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { SENT_MAX } from "@/modules/missions/results.ts";
 import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
 import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
 import type { OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
-import type { MissionFile } from "@nouride/wire";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
+import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
 import { FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, type OwnMissionsDeps } from "./mission-own.ts";
 
 /**
@@ -129,25 +128,8 @@ function said(answer: ToolResult, args: Record<string, unknown>, ctx: ToolContex
   return answer;
 }
 
-function refused(content: string): ToolResult {
-  return { content, isError: true };
-}
-
-/**
- * A claim ends the turn at once, its words the turn's reply (`ToolControl` "end"). Told "end your turn now", a model on
- * the live box went on for 30 more calls — re-claiming, reading the mission back, reading the logs — and a two-line
- * mission cost 1.3M tokens. What it is acted on with is the next turn's page, so nothing after the claim is wanted.
- */
-function claimed(content: string, reply: string): ToolResult {
-  return { content, isError: false, metadata: { control: { finishTurn: "end", note: "mission_claim", reply } } };
-}
-
 function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : undefined;
-}
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
 }
 
 /**
@@ -267,39 +249,6 @@ function followed(missions: Missions, named: string): string | ToolResult {
   if (!named.trim()) return "";
   const first = missions.find(named);
   return first ? first.id : refused(`No mission ${named.trim()} to start after: name it by the id its notice or \`mission\` (action "list") gives.`);
-}
-
-/** The most files one mission hands back: a choice, so a result is something a person can look through. */
-const FILES_MAX = 50;
-
-/**
- * What `done` or `fail` hands back, each a file inside the mission's folder (a link out of it refused, by
- * `resolveWithin`), with whether its chat is sent it; or the refusal, while the agent can still name it right.
- */
-function handedBack(value: unknown, workdir: string, action: "done" | "fail"): MissionFile[] | ToolResult {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) return refused("`files` is a list, each `{ path, send }`.");
-  if (value.length > FILES_MAX) return refused(`\`files\` names ${value.length}, and a mission hands back ${FILES_MAX} at most: name the ones that matter, or put the rest in a folder or an archive.`);
-  const files: MissionFile[] = [];
-  for (const entry of value) {
-    const named = entry && typeof entry === "object" ? (entry as { path?: unknown; send?: unknown }) : null;
-    if (!named || typeof named.path !== "string" || !named.path.trim()) return refused("Each of `files` is `{ path, send }`: `path` inside the mission's folder, `send: true` to send it to the person's chat too.");
-    const file = named.path.trim();
-    let path: string;
-    try {
-      path = resolveWithin(workdir, file);
-    } catch {
-      return refused(`${file} is not inside the mission's folder (${workdir}). Put it there first.`);
-    }
-    // Checked here, while the agent can still name it right: a video named as `worktree/apps/…` from inside the
-    // worktree resolved to a path that was not there, and the person got "Not sent as files" (live, 0.8.12).
-    const found = statFile(path);
-    if (!found || found.isDirectory) {
-      return refused(`${file} is not a file: ${path} ${found ? "is a folder" : "does not exist"}. Relative paths start at the mission's folder, ${workdir}. Name each file where it is, then call ${action} again.`);
-    }
-    files.push({ path, send: named.send === true });
-  }
-  return files;
 }
 
 /** Start it — once git has taken the branch it names, if it names one (`Missions.branchRefusal`). */
@@ -463,8 +412,8 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         type: "object",
         properties: {
           action: { type: "string", enum: ["done", "ask", "fail", "start", ...INSIDE_OWN] },
-          summary: { type: "string", description: "done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In the person's language, in a formal register." },
-          report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person receives it whole as `report.md`. In the person's language, in a formal register." },
+          summary: { type: "string", description: "done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally." },
+          report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person receives it whole as `report.md`. In English, formally, as the brief is." },
           files: {
             type: "array",
             items: { type: "object", properties: { path: { type: "string" }, send: { type: "boolean" } }, required: ["path"] },
@@ -500,24 +449,8 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     const action = ownAction(args);
     if (action) return own(action, args, ctx);
     switch (args.action) {
-      case "done": {
-        const summary = text(args.summary);
-        if (!summary) return refused("`done` needs a `summary`: the result, in two or three sentences, for the chat.");
-        const report = text(args.report);
-        if (!report) return refused("`done` needs a `report`: the whole account of the work, which the person receives as `report.md`.");
-        const files = handedBack(args.files, mission.workdir, "done");
-        if (!Array.isArray(files)) return files;
-        missions.claim(mission.id, { kind: "done", summary, report, files });
-        // Its question still open: said now, while the agent that asked is the one reading.
-        const open = openQuestion(missions.get(mission.id) ?? mission);
-        if (open) {
-          return claimed(
-            `Noted, but your question has no answer yet: "${clip(open.question.trim(), 300)}". If the answer comes before this turn ends, the mission goes on to be checked. If not, the mission waits for the answer, this \`done\` is not kept, and the answer starts your next turn: do what it changes, then call done again.`,
-            `Done: ${summary}`,
-          );
-        }
-        return claimed(mission.checks.length > 0 ? `Noted. This turn ends here and the daemon runs the checks: ${mission.checks.join("; ")}.` : "Noted. This turn ends here and it goes to the person to accept.", `Done: ${summary}`);
-      }
+      case "done":
+        return claimDone(missions, mission, args);
       case "ask": {
         const question = text(args.question);
         if (!question) return refused("`ask` needs one `question`.");
@@ -529,14 +462,8 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         if (asked.meanwhile) return ok(keepsWorking(asked.reach));
         return claimed("Asked. This turn ends here and the mission waits for the answer; it comes back as the next turn.", `Asked: ${question}`);
       }
-      case "fail": {
-        const reason = text(args.reason);
-        if (!reason) return refused("`fail` needs a `reason`.");
-        const files = handedBack(args.files, mission.workdir, "fail");
-        if (!Array.isArray(files)) return files;
-        missions.claim(mission.id, { kind: "fail", reason, report: text(args.report), files });
-        return claimed("Noted. This turn ends here and the mission ends as failed.", `Cannot be done: ${reason}`);
-      }
+      case "fail":
+        return claimFail(missions, mission, args);
       case "start":
         return (await startChecked(missions, { ...startFields(args, ctx), startedBy: mission.startedBy, owner: mission.owner, gatewayId: mission.gatewayId, chatId: mission.chatId, parentId: mission.id, ...(mission.untrusted ? { untrusted: true } : {}) })).answer;
       default:

@@ -16,6 +16,7 @@ import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
 import { fallbacksOf } from "./fallbacks.ts";
 import { memoryCeilingOf } from "./memory-ceiling.ts";
+import { securitySwitchesOf } from "./security-switches.ts";
 import {
   isAgentApprovalLevel,
   ConfigError,
@@ -53,7 +54,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "nouride",
   "skill_write", "skill_search", "skill_install",
   "agent_create", "agent_configure",
-  "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
+  "ask_agent", "agent_search", "mission", "work", "schedule", "persona", "skill_root",
 ];
 
 /**
@@ -112,7 +113,7 @@ export interface RawAgentConfig {
   };
   channels?: unknown;
   tools?: { enabled?: unknown; approval_required?: unknown; blocked?: unknown };
-  security?: { sender_allowlist?: unknown; exec_secrets?: unknown; ssh_agent?: unknown; credentials?: unknown; shared_tools?: unknown; model_guard?: unknown };
+  security?: { sender_allowlist?: unknown; exec_secrets?: unknown; ssh_agent?: unknown; credentials?: unknown; machine_groups?: unknown; shared_tools?: unknown; model_guard?: unknown };
   workspace?: { roots?: unknown; read_only_roots?: unknown; skill_roots?: unknown };
   mcp_servers?: unknown;
   external?: unknown;
@@ -432,20 +433,7 @@ export function parseAgentConfig(
     // when a pack loads. A name that is not stored — or not a valid secret name — never resolves, and
     // `childEnvFor` (`apps/engine/src/boot/child-env.ts`) logs a warning naming the secret each time a command would have got it.
     execSecrets: execSecrets(raw?.security?.exec_secrets, `${where} [security] exec_secrets`),
-    // Absent stays absent, as `approvals` does: both mean off, but only a pack that said `false` has decided — and
-    // the boot note about the socket an upgrade took away is for the packs that have not.
-    ...(() => {
-      const declared = bool(raw?.security?.ssh_agent, `${where} [security] ssh_agent`);
-      return declared === undefined ? {} : { sshAgent: declared };
-    })(),
-    ...(() => {
-      const declared = bool(raw?.security?.credentials, `${where} [security] credentials`);
-      return declared === undefined ? {} : { credentials: declared };
-    })(),
-    ...(() => {
-      const declared = bool(raw?.security?.shared_tools, `${where} [security] shared_tools`);
-      return declared === undefined ? {} : { sharedTools: declared };
-    })(),
+    ...securitySwitchesOf(raw?.security, where),
     // The second look for this agent (0.8.0): absent is the daemon's setting; empty is said to be unset there too.
     ...(() => {
       const declared = raw?.security?.model_guard;

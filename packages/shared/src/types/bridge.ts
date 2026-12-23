@@ -12,7 +12,7 @@
  * Framing: newline-delimited JSON, one message per line, in both directions.
  */
 
-export const BRIDGE_PROTOCOL_VERSION = 4;
+export const BRIDGE_PROTOCOL_VERSION = 5;
 
 /** Engine → bridge. */
 export type BridgeCommand =
@@ -99,6 +99,12 @@ export type BridgeEvent =
    * where the bridge could not ask: a number whose groups are not known is counted as before.
    */
   | { type: "groups"; ids: string[] }
+  /**
+   * (5) Other people added to a group this number is in, or gone from it, removed or by leaving: each by the address a
+   * tag takes, with the name WhatsApp gave where it gave one. This number's own coming and going is `groups`; a
+   * promotion or a demotion is not sent.
+   */
+  | { type: "participants"; chatId: string; action: "add" | "remove"; people: { id: string; name?: string }[] }
   /** (4) A held file, fetched: where it was saved, for the `fetch_media` of that id. The daemon reads it and removes it. */
   | { type: "media"; id: string; path: string }
   | { type: "error"; id?: string; message: string };

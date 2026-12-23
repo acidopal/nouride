@@ -44,7 +44,7 @@
  */
 
 import type { KeyedQueue } from "@nouride/queue";
-import { createLogger, sessionIdFor, type ButtonPress, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
+import { createLogger, sessionIdFor, type ButtonPress, type Gateway, type LlmEffort, type LoadedAgent, type MessageEnvelope, type SessionKey, type Tool } from "@nouride/shared";
 import { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { CronExecutors } from "@/modules/cron/scheduler.ts";
 import type { DaemonRestart } from "@/modules/update/restart.ts";
@@ -74,6 +74,7 @@ import { arrive, type ArrivalParts } from "./arrival.ts";
 import { ChatSecrets } from "./chat-secrets.ts";
 import { EditLedger } from "./edits.ts";
 import { onGatewayEvent } from "./gateway-events.ts";
+import type { GroupPeopleChange } from "./group-people.ts";
 import { chatQueue } from "./chat-queue.ts";
 import { commandMenu, slashCommands } from "./slash-commands.ts";
 import type { RoomMentionChoice } from "./room-mention.store.ts";
@@ -273,8 +274,16 @@ export class Pipeline {
        */
       gateway.onMessage((envelope) => this.turnContext.atomically(() => arrive(parts, gateway, envelope)));
 
-      gateway.onEvent((event) => onGatewayEvent(gateway, event, () => this.commands(), this.deps.notifier));
+      gateway.onEvent((event) => (event.type === "group_people" ? this.groupPeople(gateway, event) : onGatewayEvent(gateway, event, () => this.commands(), this.deps.notifier)));
     }
+  }
+
+  /** Who came to a group or went from it, told to the agent that answers there, where the group asked (`group-people.ts`). */
+  private groupPeople(gateway: Pick<Gateway, "id" | "platform">, change: GroupPeopleChange): void {
+    if (!this.deps.roomPeople?.tells(gateway.platform, change.chatId)) return;
+    // The agent an untagged message there goes to; where such a message needs a tag, the connection's own agent.
+    const agentId = this.inbound.untaggedAnswerer({ gateway: gateway.platform, gatewayId: gateway.id, chatId: change.chatId }) ?? this.deps.config.gateways.find((one) => one.id === gateway.id)?.agent;
+    if (agentId) this.wakes.wakeForGroupPeople(change, agentId);
   }
 
   /** A message the daemon puts back — `/secret undo` — arriving as one from its platform would. */
@@ -516,6 +525,13 @@ export class Pipeline {
     if (choice === null) this.deps.roomMention.clear(platform, chatId);
     else this.deps.roomMention.set(platform, chatId, choice, actor);
     return true;
+  }
+  /** Whether a group's agent is told who comes and goes, for the Groups page; null where nothing keeps it. */
+  roomPeopleTold(platform: string, chatId: string) { return this.deps.roomPeople?.tells(platform, chatId) ?? null; }
+  /** That switch, set from the Groups page. False where nothing keeps it. */
+  setRoomPeopleTold(platform: string, chatId: string, on: boolean): boolean {
+    this.deps.roomPeople?.set(platform, chatId, on);
+    return this.deps.roomPeople !== undefined;
   }
   sayInChat(...args: Parameters<ChatDirectory["sayInChat"]>) { return this.chats.sayInChat(...args); }
 

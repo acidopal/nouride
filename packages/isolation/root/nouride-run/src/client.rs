@@ -219,7 +219,7 @@ fn exec_here(settings: &Settings, request: &Request) -> i32 {
     }
 }
 
-/// `groups`: set what the agent may be granted, exactly.
+/// `groups`: the agent's groups brought to what is asked, leaving the ones nobody asked this helper for.
 pub fn groups(target: &Target, agent: String, groups: Vec<String>) -> i32 {
     let request = Request {
         op: Some(Op::Groups),
@@ -227,8 +227,11 @@ pub fn groups(target: &Target, agent: String, groups: Vec<String>) -> i32 {
         groups,
         ..Default::default()
     };
-    if target.local.is_some() {
-        return match crate::account::set_groups(&request.agent, &request.groups) {
+    if let Some(settings) = &target.local {
+        let Some(service) = crate::account::lookup_user(&settings.service_user) else {
+            return refused(&format!("the service user {} does not exist", settings.service_user));
+        };
+        return match crate::groups::set_groups(&request.agent, &request.groups, service.gid) {
             Ok(()) => 0,
             Err(reason) => refused(&reason),
         };

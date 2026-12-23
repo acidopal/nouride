@@ -1,7 +1,8 @@
 /**
  * Nouride Office: the agents' statuses as a small office (working at a desk, waiting for you with a hand up, idle on
  * the sofa, asleep in bed), each agent a cat in its own look. Drawn at the top of the Agents page, over the list of
- * the same agents: picking a cat here opens that agent's row there.
+ * the same agents: picking a cat here opens that agent's row there. What each drawing means is said by that list's
+ * filter, whose tabs carry the room's own picture of each state (`StatePicture`).
  *
  * Costs the daemon nothing: it reads `/status` every few seconds while the page is open and the tab is seen, draws
  * nothing while it is hidden, and moves nothing for reduced motion. The cats are drawn on a canvas; over each is a
@@ -18,14 +19,13 @@ import { looksOf } from "@/commons/cat/look";
 import { layoutOffice, scaleFor, STACK_BELOW, type Status } from "@/commons/office/lib/layout";
 import { OfficeScene } from "@/commons/office/lib/scene";
 import { roster } from "@/commons/office/lib/roster";
-import { statusOf } from "@/commons/office/lib/status";
+import { cannotWork, statusOf } from "@/commons/office/lib/status";
 import { useOfficeTheme, useReducedMotion, useVisible } from "@/commons/office/lib/hooks";
 
 /** How often the page reads the statuses while it is seen: a few hundred bytes. */
 const POLL_MS = 5_000;
 /** A dozen frames a second is pixel art's pace, and a small box's browser's. */
 const FRAME_MS = 80;
-
 
 const WORDS: Record<Status, string> = { working: "working", waiting: "waiting for you", idle: "idle", asleep: "asleep" };
 
@@ -84,7 +84,7 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
     const now = performance.now();
     scene.current.update(
       layout,
-      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: !!agent.activity?.unavailable, look: looks.get(agent.id)! })),
+      agents.map((agent) => ({ id: agent.id, status: statusOf(agent), unavailable: cannotWork(agent), look: looks.get(agent.id)! })),
       now,
       still,
     );
@@ -114,9 +114,6 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
   // Who in the other office is waiting for you: a status nobody can see there must still be said.
   const awayWaiting = away.filter((agent) => statusOf(agent) === "waiting").length;
 
-  // What the bubbles over the cats mean, said once under the office, in the order a person would look for them.
-  const legend: [symbol: string, words: string][] = [["…", "working"], ["?", "waiting for you"], ["", "idle, on the sofa"], ["z", "asleep, or cannot work"]];
-
   return (
     <div className="space-y-3" data-office>
       {/* Said only where this office does not hold everyone: how many are elsewhere, and who there waits for you. */}
@@ -145,7 +142,9 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
           {agents.map((agent) => {
             const spot = layout.places.get(agent.id);
             if (!spot) return null;
-            const label = `${agent.displayName}, ${WORDS[statusOf(agent)]}${agent.activity?.unavailable ? `, cannot work: ${agent.activity.unavailable}` : ""}`;
+            // One that cannot work is said as its pill says it, wherever its cat is: "asleep" was another state's word.
+            const why = agent.activity?.unavailable;
+            const label = `${agent.displayName}, ${cannotWork(agent) ? `unavailable${why ? `: ${why}` : ""}` : WORDS[statusOf(agent)]}`;
             return (
               <button
                 key={agent.id}
@@ -182,14 +181,6 @@ export function OfficeView({ selected, onSelect }: { selected: string | null; on
         </div>
         {agents.length === 0 && status.data ? <p className="text-base-content/70 mt-4 text-sm">No agents yet: the office is empty.</p> : null}
       </div>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-base-content/70" aria-label="What the office shows">
-        {legend.map(([symbol, words]) => (
-          <li key={words} className="flex items-center gap-1.5">
-            {symbol ? <span className="badge badge-xs badge-ghost font-mono">{symbol}</span> : null}
-            {words}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

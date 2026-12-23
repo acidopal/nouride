@@ -23,7 +23,7 @@ these, gated and audited as below.
 | **Questions** | `ask_choice` (put a question with two to five buttons to the person in the chat) |
 | **Other chats** | `send` with `to` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
 | **People** | `person` (the speaker's name, notes and facts) |
-| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `notes` (its work notes for the conversation, with a checklist of steps) |
+| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `agent_search` (find an agent its prompt does not name), `notes` (its work notes for the conversation, with a checklist of steps) |
 | **Long work** | `mission` (hand long work to a mission, and list, show, run or stop its missions), `work` (its own jobs and approvals), `schedule` (propose work that runs later) |
 | **Skills** | `skill_write` (a new skill, or a correction to one as a draft), `skill_search`, `skill_install` |
 | **Itself** | `agent_create`, `agent_configure`, `nouride` (the CLI: updating the daemon, finding an MCP server and switching a skill go through it), `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |
@@ -32,9 +32,17 @@ Which of them one agent gets is `[tools] enabled` in its pack. Anything not list
 schema at all, the model does not know it exists, which is deliberate: a tool in the schema is a
 promise the model will try to keep. Every tool an agent can hold is a name on that list and a switch
 on its **Tools** tab; only its MCP tools follow the servers it is given instead. `skill_write` brings
-`skill_search` and `skill_install` with it, `send` brings `ask_choice`, and `exec` brings
-`secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
+`skill_search` and `skill_install` with it, `send` brings `ask_choice`, `ask_agent` brings
+`agent_search`, and `exec` brings `secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
 shell is not handed a credential sent in chat until it is kept.
+
+The tab says all of that where you would otherwise have to know it (0.8.71). Under each switch is one line of what
+the tool does, never whether it is on: the switch says that. A tool that comes with another is drawn as the agent
+holds it: ticked and locked while the other is on, with "Comes with exec: turn exec off to take it away", and a
+switch of its own again once the other is off. On an agent a coding CLI answers, `secret_save` is ticked and locked
+whatever else is picked. The New Agent form's switches are the same ones. Before, four switches did nothing while
+another was on, and the lines read as states: "Off, no mission can be started for this agent." stood under a ticked
+`mission`.
 
 Eight tools were handed to every agent whatever its list said, until 0.8.63: `ask_agent`,
 `attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona` and `skill_root`. No list a person
@@ -43,9 +51,9 @@ first start on that release writes them onto every agent's list once, so an inst
 was until a person turns one off; a list that is every tool (`"*"`) holds them already. Some still
 need more than their name: `ask_agent` needs another agent to ask and `[agents] mentions_enabled`,
 and a mission's own turn has the mission's actions, a chat's turn the way to start one. Two switches
-take more with them, and the tab says so beside each: with `ask_agent` off the agent also stops
-handing work to another by tagging it in a group, and with `mission` off no mission can be started
-for it. A tool a later release adds is on for an agent with every tool, and off, marked **New** on
+take more with them, and the tab says so under each, as what turning it off also does: with `ask_agent`
+off the agent also stops handing work to another by tagging it in a group, and with `mission` off no
+mission can be started for it, while a mission that is already running keeps its own. A tool a later release adds is on for an agent with every tool, and off, marked **New** on
 the tab until it is saved, for an agent whose list a person picked.
 
 The skill tools are sent to the model as one (0.8.35): a tool called `skill` that names what each does

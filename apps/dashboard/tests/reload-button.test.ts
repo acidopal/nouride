@@ -1,7 +1,7 @@
 /**
  * The menu's Reload: a browser's reload, for where there is none. Nouride Home's window has no reload of its own, nor
  * has a dashboard installed on a phone, and after an update or a job the person had no way to ask for the page again.
- * In the menu's foot beside the theme and Sign out, in More's sheet on a phone, and in the menu folded to icons.
+ * In the menu's foot beside the theme and Sign out, in More's sheet on a phone, and in the More of the menu folded to icons.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -53,17 +53,20 @@ describe("Reload, in the menu", () => {
     });
   });
 
-  test("folded to icons on Chats, it is a tile with its name under it, and loads the dashboard again too", async () => {
+  test("folded to icons on Chats, it is a line of the menu's More, with its name, and loads the dashboard again too", async () => {
     const reload = watched();
-    // Tall enough for the folded menu's whole foot: on a shorter window it is in More (`compact-sidebar-foot.test.ts`).
-    dom.happyDOM.setViewport({ width: 1024, height: 900 });
     try {
       await renderPage("/chat", async (host) => {
-        await eventually(() => host.querySelector('button[aria-label="Expand the menu"]') !== null && reloads(host).length === 1, 4_000, "the folded menu's tile");
-        const tile = reloads(host)[0]!;
-        expect(tile.textContent?.trim()).toBe("Reload");
-        expect(tile.getAttribute("aria-label")).toBe("Reload the dashboard");
-        tile.click();
+        await eventually(() => host.querySelector('button[aria-label="More"]') !== null, 4_000, "the folded menu's More");
+        // Not a tile of the rail: the rail's height is its pages'.
+        expect(reloads(host)).toEqual([]);
+        host.querySelector<HTMLElement>('button[aria-label="More"]')!.click();
+        const more = () => dom.document.body.querySelector('ul[role="menu"]') as unknown as HTMLElement | null;
+        await eventually(() => more() !== null && reloads(more()!).length === 1, 3_000, "More's Reload");
+        const line = reloads(more()!)[0]!;
+        expect(line.textContent?.trim()).toBe("Reload");
+        expect(line.getAttribute("aria-label")).toBe("Reload the dashboard");
+        line.click();
         expect(reload.count()).toBe(1);
       });
     } finally {

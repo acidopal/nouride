@@ -17,6 +17,8 @@ export interface ListedArtifact {
   /** Null for the one the conversation points at that no turn in its transcript wrote. */
   made: Pick<MadeArtifact, "how" | "when"> | null;
   active: boolean;
+  /** Removed since its turn wrote it (`MadeArtifact.gone`): listed as that, and not asked about. */
+  gone: boolean;
 }
 
 export function useConversationArtifacts(sessionId: string | undefined, agentId: string) {
@@ -31,9 +33,9 @@ export function useConversationArtifacts(sessionId: string | undefined, agentId:
 
   const path = pointed.data?.path ?? null;
   const pointedKey = path === null ? null : keyOf({ agentId, path });
-  const items: ListedArtifact[] = artifactsIn(transcript.data?.turns ?? []).map((one) => ({ key: one.key, at: one.at, made: { how: one.how, when: one.when }, active: one.key === pointedKey }));
+  const items: ListedArtifact[] = artifactsIn(transcript.data?.turns ?? []).map((one) => ({ key: one.key, at: one.at, made: { how: one.how, when: one.when }, active: one.key === pointedKey, gone: one.gone }));
   // Pointed at, and written by no turn the transcript holds (an older one, a page opened from elsewhere): still listed,
   // so it can be let go of.
-  if (path !== null && pointedKey !== null && !items.some((one) => one.active)) items.push({ key: pointedKey, at: { agentId, path }, made: null, active: true });
+  if (path !== null && pointedKey !== null && !items.some((one) => one.active)) items.push({ key: pointedKey, at: { agentId, path }, made: null, active: true, gone: false });
   return { items, count: items.length, letGo: () => letGo.mutate(), letting: letGo.isPending };
 }

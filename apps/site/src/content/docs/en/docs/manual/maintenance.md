@@ -286,7 +286,8 @@ rm -rf ./nouride
 On Linux an install is more than its unit. The installer also made, as root: the helper that runs
 each agent's commands as that agent's own user, with its two units; the package service, where you
 turned it on; the launcher on `PATH`; `/etc/nouride`, which holds the secret store's key; the groups
-`nr-agents` and `nr-creds`, a user for each agent, and the service account. `nouride service
+`nr-agents` and `nr-creds`, a user for each agent (in those groups, and in the machine's groups it was
+given), and the service account. `nouride service
 uninstall` reads which of them your machine has and prints the commands in the order that is safe:
 the program first, then, apart, your data (`@@INSTALL_DIR@@`, the key) and the accounts that own it,
 for when you mean to lose those too. Before either, while Nouride still runs, take back the folders

@@ -92,9 +92,23 @@ export function getUnderCommand(users: AgentUsers, agent: string, args: readonly
   return [...clientPrefix(users, agent, { cwd: "/", ...o }), users.binary, "get", ...args];
 }
 
-/** The command that sets an agent's grantable groups to exactly `groups` (`op: groups`). */
+/**
+ * The command that brings an agent's user to `groups` (`op: groups`): `nr-creds` where it is named, and the machine's
+ * groups named beside it. The helper takes back what an earlier list held and this one does not, and leaves every
+ * group no list ever named.
+ */
 export function groupsCommand(users: AgentUsers, agent: string, groups: readonly string[]): string[] {
   return [users.binary, "groups", ...where(users), "--agent", agent, ...groups.flatMap((group) => ["--group", group])];
+}
+
+/**
+ * What `groups` answered. `old`: a helper of an earlier release, which hands out `nr-creds` alone and refuses a list
+ * that names any other group whole. `refused`: a group it does not give, said, with the rest of the list done.
+ */
+export function groupsOf(answer: HelperAnswer): { how: "set" } | { how: "old" } | { how: "refused"; why: string } {
+  if (answer.exitCode === 0) return { how: "set" };
+  if (/is not a group this helper hands out/.test(answer.stderr)) return { how: "old" };
+  return refusalOf(answer);
 }
 
 /**

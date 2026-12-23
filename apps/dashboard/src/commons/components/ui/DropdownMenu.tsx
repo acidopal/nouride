@@ -16,6 +16,7 @@ export function DropdownMenu({
   width,
   maxHeight = 360,
   align = "end",
+  beside = false,
   menuClassName,
   children,
 }: {
@@ -27,6 +28,8 @@ export function DropdownMenu({
   maxHeight?: number;
   /** Which edge of the button the menu lines up with. */
   align?: "start" | "end";
+  /** Drawn to the right of its button, their feet level: a rail's menu, which over or under its button would cover the rail. */
+  beside?: boolean;
   menuClassName: string;
   children: (close: () => void) => ReactNode;
 }) {
@@ -45,7 +48,12 @@ export function DropdownMenu({
         setOpen(false);
         return;
       }
-      setPlace({ position: "fixed", ...placeMenu(box, { width: window.innerWidth, height: window.innerHeight }, { width, maxHeight }, align) });
+      const [wide, tall] = [window.innerWidth, window.innerHeight];
+      setPlace(
+        beside
+          ? { position: "fixed", left: box.right + 8, bottom: Math.max(8, tall - box.bottom), width: Math.max(0, Math.min(width, wide - box.right - 16)), maxHeight: tall - 16 }
+          : { position: "fixed", ...placeMenu(box, { width: wide, height: tall }, { width, maxHeight }, align) },
+      );
     };
     measure();
     window.addEventListener("resize", measure);
@@ -54,7 +62,7 @@ export function DropdownMenu({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [open, width, maxHeight, align]);
+  }, [open, width, maxHeight, align, beside]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +95,7 @@ export function DropdownMenu({
         {trigger}
       </button>
       {open && place && createPortal(
-        <ul ref={menu} role="menu" style={place} className={`menu z-[1000] flex-nowrap overflow-y-auto ${menuClassName}`}>
+        <ul ref={menu} role="menu" aria-label={ariaLabel} style={place} className={`menu z-[1000] flex-nowrap overflow-y-auto ${menuClassName}`}>
           {children(close)}
         </ul>,
         document.body,

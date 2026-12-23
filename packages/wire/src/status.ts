@@ -183,8 +183,6 @@ export interface AgentPublic {
 
 export interface AgentSummary {
   id: string;
-  /** When the daemon first saw it, ms (0.8.1): the order agents were made in. Null or absent from older daemons. */
-  since?: number | null;
   displayName: string;
   /** What it is for, as its peers read it — the `Headline:` line of its IDENTITY.md. Absent from a daemon before 0.7.18. */
   headline?: string | null;
@@ -200,6 +198,9 @@ export interface AgentSummary {
     missionsWaiting?: number;
     waiting: number;
     unavailable: string | null;
+    /** When the oldest of its running turns began and when its last turn ended, in milliseconds; absent from an older daemon. */
+    workingSince?: number | null;
+    lastWorkedAt?: number | null;
   };
   provider: string;
   model: string;
@@ -263,6 +264,9 @@ export interface StatusPayload {
   dataDir: string;
   /** Who answers a message that names no agent, and is the front desk of rooms (`[daemon] orchestrator`). */
   orchestrator: string | null;
+  /** The pinned agents, in their order, and how many may be pinned: with the orchestrator, the office's seats. */
+  pins: { ids: string[]; limit: number };
+  /** In the box's one order: the orchestrator, the pinned in theirs, then the rest A to Z by name. */
   agents: AgentSummary[];
   /** `waiting`: why one that is not connected yet waits, as a sentence, where it said. */
   gateways: { id: string; platform: string; status: string; waiting?: string }[];

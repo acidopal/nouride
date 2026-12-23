@@ -20,6 +20,12 @@ export interface AgentPresets {
   presets: AgentPresetView[];
   /** Every tool this daemon has, grouped for the switches. */
   groups: { label: string; tools: string[] }[];
-  /** What a tool's switch takes with it or comes with, by tool, said beside the switch. Absent from an older daemon. */
-  hints?: Record<string, string>;
+  /** What each tool does, by tool, in one line: said under its switch. Never whether it is on. */
+  lines: Record<string, string>;
+  /** A tool that comes with another, to that other: while the other is on, the agent holds this one whatever its own switch says. */
+  comesWith: Record<string, string>;
+  /** What turning a tool off ends beside the tool itself, by tool: a sentence said under its switch. */
+  alsoEnds: Record<string, string>;
+  /** The tools an agent on a coding CLI holds whatever its list names. */
+  cliHolds: string[];
 }

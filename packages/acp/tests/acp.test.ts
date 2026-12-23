@@ -89,6 +89,41 @@ describe("a method of the agent's own", () => {
   });
 });
 
+describe("what an agent's own connector is asked, and says by itself", () => {
+  test("a session is opened and reopened with what is asked in `_meta`, and with none where nothing is; a notification of the agent's own is handed on by its method, the protocol's is not", async () => {
+    let client!: AcpClient;
+    const asked: unknown[] = [];
+    const agent = new AcpPeer(
+      { send: (line) => later(() => client.receive(line)) },
+      { request: async (method, params) => (asked.push([method, params]), method === "initialize" ? { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: { loadSession: true } } : { sessionId: "s1" }) },
+    );
+    const own: unknown[] = [];
+    const unclaimed: string[] = [];
+    client = new AcpClient({
+      transport: { send: (line) => later(() => agent.receive(line)) },
+      permission: async () => ({ outcome: "cancelled" }),
+      unclaimed: (sessionId) => unclaimed.push(sessionId),
+      other: (method, params) => own.push([method, params]),
+    });
+    await client.initialize();
+    const meta = { fake: { saysHelpers: true } };
+    await client.newSession("/work", [], undefined, meta);
+    await client.loadSession("s1", "/work", [], undefined, meta);
+    await client.newSession("/work");
+    await client.loadSession("s1", "/work");
+    expect(asked.slice(1)).toEqual([
+      ["session/new", { cwd: "/work", mcpServers: [], _meta: meta }],
+      ["session/load", { sessionId: "s1", cwd: "/work", mcpServers: [], _meta: meta }],
+      ["session/new", { cwd: "/work", mcpServers: [] }],
+      ["session/load", { sessionId: "s1", cwd: "/work", mcpServers: [] }],
+    ]);
+    agent.notify("_fake/helpers", { sessionId: "s1", helpers: [{ id: "t1", title: "Slow count" }] });
+    agent.notify("session/update", { sessionId: "s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } });
+    await eventually(() => unclaimed.length === 1, 4_000, "the protocol's update read");
+    expect(own).toEqual([["_fake/helpers", { sessionId: "s1", helpers: [{ id: "t1", title: "Slow count" }] }]]);
+  });
+});
+
 describe("a prompt", () => {
   test("its updates arrive in order while it runs, then why it stopped; another session's go to unclaimed", async () => {
     const { client, unclaimed } = pair({

@@ -157,6 +157,7 @@ export const approvalHooks: Hook[] = [
               "**Like every level, it also asks about:**",
               "• a program installed for every agent",
               "• a change to an agent's own persona, or to who People says a person is",
+              "• a folder or one of this machine's groups given to an agent",
               "• work nobody watches sending somewhere its job did not name",
               "",
               "`sudo` changes nothing: what it runs is what is asked about (`sudo systemctl stop nouride` still stops this daemon).",

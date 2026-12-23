@@ -85,10 +85,13 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
 
 /**
  * A command a coding CLI left running: its own, not a job of Nouride's, so it has no page here and no stop; it ends by
- * itself, or with its CLI.
+ * itself, or with its CLI. A helper the CLI started itself, at work in its background, is a helper's row by what it was
+ * started for, as much the CLI's own.
  */
 function cliRow(left: CliCommandLeft): RunningJob {
-  return { id: `cli:${left.agentId}:${left.group}`, command: left.line, startedAt: left.startedAt ?? Date.now(), kind: "command", agentId: left.agentId, cli: left.cli, stoppable: false };
+  const own = { startedAt: left.startedAt ?? Date.now(), agentId: left.agentId, cli: left.cli, stoppable: false } as const;
+  if (left.helper !== undefined) return { id: `cli:${left.agentId}:helper:${left.helper}`, command: `helper: ${left.line}`, kind: "helper", task: left.line, state: "working", ...own };
+  return { id: `cli:${left.agentId}:${left.group}`, command: left.line, kind: "command", ...own };
 }
 
 /** A background job's row. `kind`, so the strip can say a helper is one: its `command` is its goal. */

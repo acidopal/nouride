@@ -77,6 +77,8 @@ describe("proposing one that watches", () => {
     expect(words).toContain('To watch something ("tell me when…"), check it on a schedule with `only_changed`: it speaks when what it found changes and is quiet otherwise.');
     // A watch that tells once has an end, said with it: with none, one whose moment never came checked for good.
     expect(words).toContain("Add `once` when it should tell one time and then stop, and `for`, how long it watches before it gives up and says so.");
+    // An agent's own promise is kept by an automation: the nightly pass no longer files it as the person's follow-up.
+    expect(words).toContain('Your own promise to come back later ("I will check tomorrow") is kept only by an automation or a background job');
     const fields = tool.definition.parameters.properties as Record<string, { description?: string; items?: { properties: Record<string, unknown> } }>;
     expect(fields.only_changed?.description).toBe("A `script`, `command` or `prompt` (or a step): goes on only when what it said differs from the last run.");
     expect(fields.once?.description).toBe("Turns itself off after the first run that tells somebody. On a schedule it needs `for`.");
@@ -252,6 +254,56 @@ describe("answering", () => {
     // A change cannot make a schedule a webhook, nor name a job that is not there.
     expect((await propose({ text: undefined, prompt: "x", when: "webhook", replaces: live.id })).content).toContain("keeps the job's trigger");
     expect((await propose({ replaces: "cron_gone" })).content).toContain("There is no job cron_gone");
+  });
+
+  test("a change to its own proposal still waiting rewrites that one: its id, one card, one yes", async () => {
+    expect((await propose({ name: "report", text: undefined, prompt: "first", when: "cron 0 7 * * *" })).isError).toBe(false);
+    const waiting = only();
+    const answer = await propose({ name: "report", text: undefined, prompt: "second", when: "cron 0 8 * * *", replaces: waiting.id });
+    expect(answer).toMatchObject({ isError: false, content: expect.stringContaining(`Your proposal ${waiting.id} is changed, and still waits.`) });
+    expect(store.list({ includeDisabled: true })).toHaveLength(1);
+    // Its first card would turn on what the second says: it loses its buttons.
+    expect(settled).toEqual([{ messageId: "m1", text: "✏️ **report** was changed: its card is below." }]);
+    expect(store.get(waiting.id)).toMatchObject({ enabled: false, payload: { kind: "agentTurn", message: "second" }, trigger: { kind: "cron", expr: "0 8 * * *" }, proposal: { by: "nouva" } });
+    expect((await cards.press(press(`job:on:${waiting.id}`))).notice).toBe("Turned on.");
+    expect(store.get(waiting.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "second" } });
+  });
+
+  test("another agent's proposal is not changed, and is named as one", async () => {
+    expect((await propose({ name: "report", text: undefined, prompt: "first", when: "cron 0 7 * * *" })).isError).toBe(false);
+    const theirs = only();
+    const answer = await propose({ name: "report", text: undefined, prompt: "second", replaces: theirs.id }, { ...DM, agentId: "nox" } as ToolContext);
+    expect(answer).toMatchObject({ isError: true, content: `${theirs.id} is nouva's proposal, still waiting: only nouva changes it.` });
+    expect(store.get(theirs.id)?.payload).toMatchObject({ message: "first" });
+  });
+
+  test("a change to a job that runs says the job keeps running until the change is turned on", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    const answer = await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id });
+    expect(answer.content).toContain(`${live.id} keeps running as it is until then, and this change then replaces it: never remove it.`);
+  });
+
+  test("a change whose automation was removed before the yes is turned on as an automation of its own", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    expect((await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id })).isError).toBe(false);
+    const proposal = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    // The agent removes the old one after proposing its change, as if it were already replaced.
+    store.delete(live.id, "agent:nouva");
+    expect(store.get(proposal.id)?.proposal?.replaces).toBeUndefined();
+    expect((await cards.press(press(`job:on:${proposal.id}`))).notice).toBe("Turned on.");
+    expect(store.get(proposal.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "new" }, trigger: { kind: "cron", expr: "0 8 * * *" }, turnedOnBy: "8142" });
+    expect(store.get(proposal.id)?.proposal).toBeUndefined();
+  });
+
+  test("a change still naming a removed automation is turned on as its own", async () => {
+    const live = store.create({ agentId: "nouva", name: "report", trigger: { kind: "cron", expr: "0 7 * * *" }, payload: { kind: "agentTurn", message: "old" }, target: { gatewayId: "telegram:main", chatId: "8142" }, createdBy: "cli", owner: "telegram:8142" });
+    expect((await propose({ name: "report", text: undefined, prompt: "new", when: "cron 0 8 * * *", replaces: live.id })).isError).toBe(false);
+    const proposal = store.list({ includeDisabled: true }).find((one) => one.proposal)!;
+    // A row left as it was before removal unlinked it: the job it names is not there.
+    db.prepare("DELETE FROM cron_jobs WHERE id = ?").run(live.id);
+    expect(store.get(proposal.id)?.proposal?.replaces).toBe(live.id);
+    expect((await cards.press(press(`job:on:${proposal.id}`))).notice).toBe("Turned on.");
+    expect(store.get(proposal.id)).toMatchObject({ enabled: true, payload: { kind: "agentTurn", message: "new" } });
   });
 
   test("a change to an automation that is someone else's, or nobody's, is its owner's or an admin's to turn on", async () => {

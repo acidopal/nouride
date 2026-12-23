@@ -92,8 +92,9 @@ const size = (name: string) => JSON.stringify(tools.get(name)!.definition).lengt
 // leaves it off, and the daemon cannot tell the step it changed from a new one: what the tool has no word for (a
 // turn's own model, where a command runs) was then dropped from every step. 5,090 for `schedule` saying it proposes an
 // automation, never a mission (5,090): asked for a small mission, a coding CLI agent proposed one of these and called it
-// a mission draft.
-const PER_TOOL = 5_090;
+// a mission draft. 5,250 for `schedule` saying an agent's own promise to come back later is kept by an automation
+// (measured at 5,244): the nightly pass no longer files it as the person's follow-up, which reminded nobody.
+const PER_TOOL = 5_250;
 /** All of them together, which no single agent holds but the default-rich ones come close to. */
 // 32,500 since exec's `service`: a server started as an ordinary job ended the turn and never woke it,
 // and the parameter that fixes it has to say when to use it instead of `background`. 32,800 since
@@ -262,7 +263,11 @@ const PER_TOOL = 5_090;
 // that a skill is never for one task. Each was a line every request carried; here it is read with its tool.
 // 51,660 with `edit` saying it is for every change to a file instead of `sed` or a script (measured at 51,651): Sonnet
 // wrote a Python script for a one-line change in 4 of 5 bench runs without it, and in 2 of 8 with it and the harness's line.
-const TOTAL = 51_660;
+// 52,210 with `agent_search` (measured at 52,204): an agent's prompt names the agents of its chat and no longer every
+// agent of the daemon, and this is the tool that finds the ones it was not told of.
+// 52,370 with `schedule`'s line that an agent's own promise is kept by an automation (measured at 52,367). 52,380 with
+// a mission's brief written formally, as its report is (measured at 52,377).
+const TOTAL = 52_380;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -298,17 +303,19 @@ const TOTAL = 51_660;
  * against 58,863 before, which the numbers above understate as their set built fewer of them). 34,310 with the two
  * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
  * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
- * reason is at `TOTAL`.
+ * reason is at `TOTAL`. 34,450 with `agent_search` behind `use_tool` (measured at 34,445 against 52,204): its line in
+ * that entry, where the tool itself is 553. 34,460 with a mission's brief written formally (measured at 34,455).
  */
-const SENT = 34_350;
+const SENT = 34_460;
 /**
  * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
  * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
  * server's tools were sent as before they went behind `use_tool`; 34,356 behind it, 52 more than the agent without the
  * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
- * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says.
+ * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says. 34,490 with `agent_search`'s
+ * line behind `use_tool` (measured at 34,482). 34,500 with a mission's brief written formally (measured at 34,492).
  */
-const SENT_WITH_MCP = 34_400;
+const SENT_WITH_MCP = 34_500;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

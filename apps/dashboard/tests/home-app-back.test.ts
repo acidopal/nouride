@@ -182,7 +182,7 @@ describe("Back and \"Back to Nouride Home\" are two links", () => {
     expect(header.map(({ href, label }) => ({ href, label }))).toEqual([{ href: "nouridehome://home", label: "Back" }]);
   });
 
-  test("from a laptop's width: the menu's row and the folded menu's tile leave, and nothing but the header's pages back", async () => {
+  test("from a laptop's width: the menu's row and the folded menu's line in More leave, and nothing but the header's pages back", async () => {
     const seen: Record<string, ReturnType<typeof appLinks>> = {};
     answer({});
     await asTheApp(async () => {
@@ -190,10 +190,10 @@ describe("Back and \"Back to Nouride Home\" are two links", () => {
         await eventually(() => appLinks(host).some((link) => link.words === "Back to Nouride Home"), 3_000, "the menu's row");
         seen.menu = appLinks(host);
       });
-      // Tall enough for the folded menu's whole foot: shorter, its Exit is a line of More (below).
-      dom.happyDOM.setViewport({ width: 1024, height: 900 });
       await renderPage("/chat", async (host) => {
-        await eventually(() => appLinks(host).some((link) => link.words === "Exit"), 3_000, "the folded menu's tile");
+        await eventually(() => host.querySelector('button[aria-label="More"]') !== null, 3_000, "the folded menu's More");
+        (host.querySelector('button[aria-label="More"]') as HTMLButtonElement).click();
+        await eventually(() => appLinks(host).some((link) => link.words === "Exit"), 3_000, "More's Exit");
         seen.folded = appLinks(host);
       });
     });
@@ -239,26 +239,21 @@ describe("the menu's way out", () => {
     expect(outside).toEqual([]);
   });
 
-  test("folded beside Chats, the same, as a tile; on a short window a line of its More", async () => {
+  test("folded beside Chats, the same, as the last line of its More, and no tile of the rail", async () => {
+    let rail: ReturnType<typeof closes> = [];
     let seen: ReturnType<typeof closes> = [];
-    let short: ReturnType<typeof closes> = [];
     answer({});
     await asTheApp(async () => {
-      dom.happyDOM.setViewport({ width: 1024, height: 900 });
-      await renderPage("/chat", async (host) => {
-        await eventually(() => closes(host).length > 0, 3_000, "the folded menu's tile");
-        seen = closes(host);
-      });
-      dom.happyDOM.setViewport({ width: 1024, height: 700 });
       await renderPage("/chat", async (host) => {
         await eventually(() => host.querySelector('button[aria-label="More"]') !== null, 3_000, "the folded menu's More");
+        rail = closes(host);
         (host.querySelector('button[aria-label="More"]') as HTMLButtonElement).click();
         await eventually(() => closes(host).length > 0, 3_000, "More's Exit");
-        short = closes(host);
+        seen = closes(host);
       });
     });
-    expect(seen).toContainEqual({ words: "Exit", label: "Back to Nouride Home", scrolls: false });
+    expect(rail).toEqual([]);
     // In More's menu, drawn on the page's body, which scrolls its own lines.
-    expect(short.map(({ words, label }) => ({ words, label }))).toEqual([{ words: "Exit", label: "Back to Nouride Home" }]);
+    expect(seen.map(({ words, label }) => ({ words, label }))).toEqual([{ words: "Exit", label: "Back to Nouride Home" }]);
   });
 });

@@ -26,7 +26,8 @@ import { useSaved } from "@/commons/hooks/use-saved";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
-import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
+import { TellsPeople } from "./components/TellsPeople";
 import { WhoAnswers } from "./components/WhoAnswers";
 
 /** A room nobody named, by a short form of its id: what there is to tell two of them apart. */
@@ -39,7 +40,7 @@ export default function GroupsPage() {
   const groups = useQuery({ queryKey: ["groups"], queryFn: api.groups });
   // The agents a room can be given to, the orchestrator first: what its "who answers" list holds.
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
-  const agents = useOrchestratorFirst(status.data?.agents ?? [], (agent) => agent.id).map((agent) => ({ id: agent.id, name: agent.displayName || agent.id }));
+  const agents = useAgentOrder(status.data?.agents ?? [], (agent) => agent.id).map((agent) => ({ id: agent.id, name: agent.displayName || agent.id }));
   const orchestrator = status.data?.orchestrator ?? null;
   const me = useMe();
   const editable = isAdmin(me.data ?? null);
@@ -201,6 +202,7 @@ function GroupRow({
         ) : (
           <span className="text-base-content/65">Nobody yet</span>
         )}
+        <TellsPeople group={group} editable={editable} onChanged={onChanged} />
       </td>
       <td className={cn("align-top sm:py-3 sm:pr-6 sm:pl-3 sm:text-right", FOLD.whole)}>
         {editable && !editing ? (

@@ -15,7 +15,7 @@ import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouri
 import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
 import type { DaemonContext } from "@/commons/context.ts";
-import { alertCooldownsState, spendAlertsState } from "@/commons/daemon-state.ts";
+import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
 import { Notifier } from "@/commons/notify.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import { boxFull } from "@/commons/box-full.ts";
@@ -38,6 +38,8 @@ import type { Memory } from "@/modules/memory/index.ts";
 import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
+import { RoomPeople } from "@/modules/pipeline/group-people.ts";
+import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
 import { DraftCards } from "@/modules/reflection/draft-cards.ts";
@@ -47,6 +49,7 @@ import { setEffort } from "@/modules/setup/agent-effort.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import { buildFolders } from "@/boot/agent-folders.ts";
+import { buildMachineGroups } from "@/boot/agent-machine-groups.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { keptApprovalsFile } from "@/modules/tools/approvals-kept.ts";
@@ -265,6 +268,11 @@ export function buildTurnParts(
   return { linkFor, missions, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
+/** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */
+function roomSettings(stores: Pick<MachineStores, "db" | "state">): Pick<PipelineDeps, "roomMention" | "roomPeople" | "roomNames"> {
+  return { roomMention: new RoomMentionStore(stores.db), roomPeople: new RoomPeople(groupsToldPeopleState(stores.state)), roomNames: new RoomNameStore(stores.db) };
+}
+
 /** What the machine reads of the stores. */
 type MachineStores = Pick<
   Stores,
@@ -338,6 +346,9 @@ export async function buildTurnMachine(
   // The folders an agent works in beside its own; a restart that opens one is the pipeline's, built below.
   const { folders, folderAsks } = await buildFolders({ registry, files: packFiles, config, finding: stores.agentUsers.finding, approvals, ctx, pipeline: () => pipeline });
 
+  // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
+  const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
+
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
   // The pipeline is constructed before the tools that reference it: `work` (its `status`) needs
@@ -396,9 +407,8 @@ export async function buildTurnMachine(
     usage,
     mcp,
     autoApprove: stores.autoApprove,
-    roomMention: new RoomMentionStore(stores.db),
+    ...roomSettings(stores),
     workDone: new WorkDoneStore(stores.db),
-    roomNames: new RoomNameStore(stores.db),
     childEnv: stores.childEnv,
     heldSecrets: stores.heldSecrets,
     ownSecrets: stores.ownSecrets,
@@ -449,11 +459,12 @@ export async function buildTurnMachine(
   const tools = buildTools({
     config, secrets, registry, providers: stores.providers, pipeline, approvals, grants: stores.grants, toolGrants: stores.toolGrants,
     jobs, memory: input.memory, turns: stores.turns, audit, childEnv: stores.childEnv, heldSecrets: stores.heldSecrets, ownSecrets: stores.ownSecrets,
-    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor,
+    reflection: parts.reflection, mcp, skillsCatalog, notes: stores.notes, linkFor: parts.linkFor, machineGroups,
     configPath: input.configPath,
     isolateHelper: missions.isolateHelper,
     commandLeft: missions.commandLeft,
     missionReportsTo: missions.reportsTo,
+    cronJob: (id) => stores.cron.get(id),
     // Fresh each time: a CLI installed a minute ago is one an agent can be made on now.
     clis: () => externalAgents.scan(true),
     cliModels: (agentId, cli) => ({ name: externalAgents.row(cli)?.name ?? cli, offered: externalAgents.models.of(agentId), runsOn: externalAgents.models.runsOn(agentId) }),
@@ -469,5 +480,5 @@ export async function buildTurnMachine(
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
   routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
-  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, pipeline, scheduler, tools };
+  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, machineGroups, pipeline, scheduler, tools };
 }

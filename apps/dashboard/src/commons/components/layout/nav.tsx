@@ -14,7 +14,7 @@
  */
 
 import { Link } from "@tanstack/react-router";
-import { useRef, type ComponentType } from "react";
+import { useRef, type ComponentType, type CSSProperties, type RefObject } from "react";
 import {
   ArrowLeftRight,
   Activity,
@@ -41,6 +41,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { NavHighlight } from "@/commons/components/layout/NavHighlight";
 import { shownCount, useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
+import { RAIL_GROUP_GAP } from "@/commons/hooks/use-rail-fits";
 import { cn } from "@/commons/lib/utils";
 
 export interface NavItem {
@@ -159,6 +160,22 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
 /** Where the Settings page itself lives. */
 export const SETTINGS_HOME = "/settings";
 
+/**
+ * The folded menu's pages after the daily four: the pages opened now and then, and Settings as one line, which is the
+ * page you are on while any of its own is, with a request to talk to the agents counted on it as on Access once open.
+ * They stand in the rail under the four, as in the menu with its names, and in its More where the rail has no room.
+ */
+export function pagesAfterDaily(where: { admin: boolean; onBox: boolean }): NavItem[] {
+  const settings = SETTINGS.flatMap((group) => visible(group.items, where)).flatMap((item) => [item.to, ...(item.holds ?? [])]);
+  return [...visible(OCCASIONAL, where), { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge, holds: settings }];
+}
+
+/** Whether something waits on one of those pages: said by a dot on More while it holds them, never by a number summed from three pages. */
+export function useWaitsAfterDaily(): boolean {
+  const { skills, facts, documents, requests } = useNeedsYou();
+  return skills + facts + documents.reduce((sum, one) => sum + one.count, 0) + requests > 0;
+}
+
 /** Whether `item` is the page you are on: its own address or one under it, or a page its section holds. */
 export function isCurrent(item: Pick<NavItem, "to" | "holds">, pathname: string): boolean {
   const under = (to: string) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
@@ -175,7 +192,7 @@ const ITEM = "flex min-h-11 items-center gap-3 rounded-[14px] px-3 text-sm trans
 /** Folded to its icon (`CompactSidebar`): the icon over a short name, and what waits there as a count on its corner. */
 const TILE = "relative flex w-16 flex-col items-center gap-1 rounded-[14px] py-2 text-[10px] transition-colors duration-150 active:scale-[0.98]";
 
-function NavLink({ item, pathname, small = false, compact = false, className }: { item: NavItem; pathname: string; small?: boolean; compact?: boolean; className?: string }) {
+function NavLink({ item, pathname, small = false, compact = false, className, style }: { item: NavItem; pathname: string; small?: boolean; compact?: boolean; className?: string; style?: CSSProperties }) {
   const { to, label, icon: Icon, badge: Badge } = item;
   const current = isCurrent(item, pathname);
   if (compact) {
@@ -187,6 +204,7 @@ function NavLink({ item, pathname, small = false, compact = false, className }: 
         aria-label={label}
         title={label}
         className={cn(TILE, current ? "font-semibold text-secondary" : "font-medium text-base-content/70 hover:bg-base-content/[0.05] hover:text-base-content")}
+        style={style}
       >
         <Icon size={18} className="shrink-0" aria-hidden="true" />
         <span aria-hidden="true" className="max-w-full truncate px-1">{label}</span>
@@ -214,25 +232,33 @@ function NavLink({ item, pathname, small = false, compact = false, className }: 
 }
 
 /**
+ * The menu folded to its icons (`CompactSidebar`): the same pages in the same order and the same two groups as the
+ * menu with its names. `whole` is whether the rail has room for them all (`useRailFits`): without it the rail keeps
+ * the four of every day, as a phone's tab bar does, and every other page is in More at its foot. All of them, never
+ * the last few: a menu that kept some would have a person look in two places for a page.
+ */
+export function RailNav({ pathname, where, whole, nav }: { pathname: string; where: { admin: boolean; onBox: boolean }; whole: boolean; nav: RefObject<HTMLElement | null> }) {
+  return (
+    <nav ref={nav} aria-label="Menu" className="relative isolate flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <NavHighlight nav={nav} />
+      {DAILY.map((item) => (
+        <NavLink key={item.to} item={item} pathname={pathname} compact />
+      ))}
+      {whole ? pagesAfterDaily(where).map((item, at) => <NavLink key={item.to} item={item} pathname={pathname} compact {...(at === 0 ? { style: { marginTop: RAIL_GROUP_GAP } } : {})} />) : null}
+    </nav>
+  );
+}
+
+/**
  * The menu itself, the sidebar's and More's: the page you are on is marked by the one highlight under the items, which
  * moves to the item you open. In More, the daily four are left out: the tab bar under it has them.
  */
-export function SidebarNav({ pathname, where, compact = false }: { pathname: string; where: { admin: boolean; onBox: boolean }; compact?: boolean }) {
+export function SidebarNav({ pathname, where }: { pathname: string; where: { admin: boolean; onBox: boolean } }) {
   const nav = useRef<HTMLElement>(null);
   const settings = SETTINGS.map((group) => ({ ...group, items: visible(group.items, where) })).filter((group) => group.items.length > 0);
   const inSettings = pathname === SETTINGS_HOME || settings.some((group) => group.items.some((item) => isCurrent(item, pathname)));
   /** Every address among Settings' pages: what a phone's one Settings line is marked on. */
   const settingsPages = settings.flatMap((group) => group.items).flatMap((item) => [item.to, ...(item.holds ?? [])]);
-  if (compact) {
-    return (
-      <nav ref={nav} aria-label="Menu" className="relative isolate flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <NavHighlight nav={nav} />
-        {[...DAILY, ...visible(OCCASIONAL, where), { to: SETTINGS_HOME, label: "Settings", icon: Settings, badge: AccessBadge }].map((item) => (
-          <NavLink key={item.to} item={item} pathname={pathname} compact />
-        ))}
-      </nav>
-    );
-  }
   return (
     <nav ref={nav} aria-label="Menu" className="relative isolate flex-1 space-y-4 overflow-y-auto px-3 py-4">
       <NavHighlight nav={nav} />

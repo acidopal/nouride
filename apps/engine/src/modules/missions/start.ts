@@ -71,7 +71,7 @@ const REQUEST_MAX = 8000;
  * and is not judged.
  */
 const WRITE_MISSION_IN_ENGLISH =
-  "A mission's goal and review criteria are written in English, whatever language the person speaks. Write them again in English. Names, titles and quoted terms may stay as they are. The report and any question to the person stay in their language.";
+  "A mission's goal and review criteria are written in English, whatever language the person speaks. Write them again in English. Names, titles and quoted terms may stay as they are. Its brief and its report are in English too; only a question to the person is in their language.";
 
 /**
  * "brief" as the thing named — "Full brief, read first:", "the brief at", "brief file" — not as a word about length: "a

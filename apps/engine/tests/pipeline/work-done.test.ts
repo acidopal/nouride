@@ -137,6 +137,7 @@ const sameIn = samePersonIn(PEOPLE);
 
 const sources = (over: Partial<DoneSources> = {}): DoneSources => ({
   at: { gatewayId: "telegram:nix", chatId: "814" },
+  private: true,
   reader: { gatewayId: "telegram:nix", senderId: "814" },
   helped: [],
   talked: [],
@@ -263,9 +264,29 @@ describe("what the asker is told of what followed", () => {
 
   test("nothing of work the helper has not talked of since; at most two", () => {
     expect(talkedNote(asker({ talked: [row()] }))).toBeNull();
-    const many = Array.from({ length: TALKED_SHOWN + 2 }, (_, index) => ({ ...followed, id: index, task: `Task ${index}` }));
+    const many = Array.from({ length: TALKED_SHOWN + 2 }, (_, index) => ({ ...followed, id: index, task: `Task ${index}`, said: `Answer ${index}.` }));
     const note = talkedNote(asker({ talked: many }))!;
     expect(note.match(/Since nix worked for you/g)).toHaveLength(TALKED_SHOWN);
+  });
+
+  test("one answer is said once, whatever number of the helper's jobs it was kept on, and a second answer beside it", () => {
+    // The helper did two jobs for this agent, then answered the person once: the answer is kept on both rows.
+    const twice = [{ ...followed, id: 2, task: "Run step 2 of the benchmark" }, { ...followed, id: 1 }];
+    const note = talkedNote(asker({ talked: twice }))!;
+    expect(note.match(/That answer began/g)).toHaveLength(1);
+    expect(note).toContain('Since nix worked for you on "Run step 2 of the benchmark"');
+    // Told once, it is not said again on the other job's line.
+    expect(talkedNote(asker({ talked: twice, held: (line) => note.includes(line) }))).toBeNull();
+    // Another helper's same words are another answer, and so is this helper's next one.
+    expect(talkedNote(asker({ talked: [twice[0]!, { ...followed, id: 3, helper: "nouva" }] }))!.match(/That answer began/g)).toHaveLength(2);
+    expect(talkedNote(asker({ talked: [{ ...twice[0]!, said: "On second thought, today." }, twice[1]!] }))!.match(/That answer began/g)).toHaveLength(2);
+  });
+
+  test("never in a room, even on a turn that answers the same person: the room keeps the message, and its next turn answers someone else", () => {
+    expect(talkedNote(asker({ private: false }))).toBeNull();
+    // What this agent did for another is said there as before: it holds no words of a private chat.
+    const helped = row({ helper: "nestor", asker: "nouva" });
+    expect(doneNotes(asker({ private: false, helped: [helped] }))).toEqual([helpedNote(asker({ helped: [helped] }))!]);
   });
 
   test("both lines, the helper's first, on one turn's message", () => {
@@ -313,14 +334,14 @@ describe("what is read for a turn, and what is kept as work ends", () => {
     store.said(store.byHelper("nix", 0)[0]!.id, "Agreed.", AT_NIX);
     clock.now = NOW + DONE_WITHIN_MS - 1000;
     const at = { gatewayId: "telegram:nix", chatId: "814" };
-    expect(doneSources(store, { me: "nix", at, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).helped).toHaveLength(1);
-    expect(doneSources(store, { me: "nestor", at, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).talked).toHaveLength(1);
+    expect(doneSources(store, { me: "nix", at, private: true, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).helped).toHaveLength(1);
+    expect(doneSources(store, { me: "nestor", at, private: true, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).talked).toHaveLength(1);
     // A day on, it is not said any more.
     clock.now = NOW + DONE_WITHIN_MS + 1000;
-    expect(doneSources(store, { me: "nix", at, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).helped).toEqual([]);
-    expect(doneSources(store, { me: "nestor", at, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).talked).toEqual([]);
+    expect(doneSources(store, { me: "nix", at, private: true, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).helped).toEqual([]);
+    expect(doneSources(store, { me: "nestor", at, private: true, reader: undefined, people: PEOPLE, now: clock.now, timeZone: "UTC", held: () => false }).talked).toEqual([]);
     // No store, nothing: an install without it says nothing and fails nothing.
-    expect(doneNotes(doneSources(undefined, { me: "nix", at, reader: undefined, people: PEOPLE, now: NOW, timeZone: "UTC", held: () => false }))).toEqual([]);
+    expect(doneNotes(doneSources(undefined, { me: "nix", at, private: true, reader: undefined, people: PEOPLE, now: NOW, timeZone: "UTC", held: () => false }))).toEqual([]);
   });
 
   test("an ask that ended: who did it, who asked, from where, for whom, and how it ended in one line", () => {
@@ -499,7 +520,12 @@ describe("through the real pipeline: one agent asks another, and both are told i
     await d.say("nox: and here?", "m2r", { chatId: "room-1", chatType: "group" });
     expect(d.store.talkedOf("nouva", 0)[0]).toMatchObject({ said: "Yes, v2 is on staging. We agreed to roll it back tomorrow." });
 
-    // 3. The asker's next turn for that person.
+    // The asker, answering that person in a room: nothing of the private answer goes on a message the room keeps.
+    await d.say("nouva: anything else here?", "m2n", { chatId: "room-1", chatType: "group" });
+    expect(lastUser(d.requests("nouva").at(-1)!.body)).toContain("anything else here?");
+    expect(textOf(d.requests("nouva").at(-1)!.body.messages.map((message) => textOf(message.content)).join("\n"))).not.toContain("Since nox worked for you");
+
+    // 3. The asker's next turn for that person, in their own chat.
     await d.say("anything else?", "m3");
     const nouva = lastUser(d.requests("nouva").at(-1)!.body);
     expect(nouva).toContain(`Since nox worked for you on "${DEPLOY}"`);

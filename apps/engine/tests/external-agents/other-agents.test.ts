@@ -124,6 +124,36 @@ describe("in a room", () => {
   });
 });
 
+// A box with more agents than the office seats: a one-to-one chat names the seated, in the box's order.
+describe("in a one-to-one chat on a box with more agents than are named", () => {
+  const OFFICE = (names: string[]) => ({ names, about: { nox: "the infra agent", nouva: "the writer", nexa: "the analyst" }, total: 17, maxHops: 4, channel: "bus" as const });
+  const dm = (names: string[], tools = ["ask_agent", "agent_search"]) => ({ chatType: "dm", toolset: toolset(...tools), otherAgents: OFFICE(names) }) as unknown as Partial<TurnRequest>;
+
+  test("it is told how many of how many it was named, and `agent_search` by its own name, where its turn holds it", async () => {
+    const { runner, req } = setup();
+    const said = (await runner.run(req("who handles the invoices?", dm(["nouva", "nox"])))).text;
+    expect(said).toContain("- The other agents on this daemon are: nouva, nox.");
+    expect(said).toContain("- These are 2 of the 17 other agents on this daemon. `agent_search` finds the others, by name, id or what one is for, and gives the id to ask it by.");
+    // Without the tool, the count alone.
+    const without = situationOf(req("hello", dm(["nouva", "nox"], ["ask_agent"]))).agents;
+    expect([without.includes("- These are 2 of the 17 other agents on this daemon."), without.includes("agent_search")]).toEqual([true, false]);
+  });
+
+  test("said once a session, and again when a pin changes who is named or their order", async () => {
+    const { runner, req } = setup();
+    await runner.run(req("one", dm(["nouva", "nox"])));
+    expect((await runner.run(req("two", dm(["nouva", "nox"])))).text).not.toContain("OTHER AGENTS");
+    // Nexa was pinned: it took the second seat, and the session is told the list as it stands now.
+    const pinned = (await runner.run(req("three", dm(["nouva", "nexa", "nox"])))).text;
+    expect(pinned).toContain("said again only when it changes");
+    expect(pinned).toContain("- The other agents on this daemon are: nouva, nexa, nox.");
+    expect(pinned).toContain("- These are 3 of the 17 other agents on this daemon.");
+    // The same agents in another order are another list.
+    expect(untold(situationOf(req("x", dm(["nexa", "nouva", "nox"]))), situationOf(req("x", dm(["nouva", "nexa", "nox"]))))).toContain("- The other agents on this daemon are: nexa, nouva, nox.");
+    expect(untold(situationOf(req("x", dm(["nouva", "nexa", "nox"]))), situationOf(req("x", dm(["nouva", "nexa", "nox"]))))).toBe("");
+  });
+});
+
 describe("in a turn the daemon started", () => {
   const job = (extra: Partial<TurnRequest> = {}) =>
     ({ toolset: toolset("ask_agent"), gateway: "discord", gatewayId: "discord:coder", chatId: "room-1", chatType: "group", systemEvent: true, ...extra }) as unknown as TurnRequest;

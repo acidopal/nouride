@@ -38,7 +38,7 @@ export function AnsweredBy({ value, onChange }: { value: string | null; onChange
   );
 
   return (
-    <Field label="Answered by" hint="A model through Nouride, or a coding CLI on this server that answers with its own model and sign-in.">
+    <Field group label="Answered by" hint="A model through Nouride, or a coding CLI on this server that answers with its own model and sign-in.">
       <div className="space-y-2">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {option("model", value === null, false, () => onChange(null), <Cpu size={13} aria-hidden="true" />, "A model", "Nouride's profiles, with fallbacks.")}
@@ -95,7 +95,7 @@ export function AccountPicker({ cli, value, onChange }: { cli: string; value: st
             : "not signed in yet"
         : "signs in per agent";
   return (
-    <Field label="Account" hint="Agents on one account share its sign-in and its limits.">
+    <Field group label="Account" hint="Agents on one account share its sign-in and its limits.">
       <div className="flex flex-wrap items-center gap-3">
         <SearchSelect small align="start" label="Account" options={known.map((account) => ({ value: account.name, label: `${account.name} (${state(account)})` }))} value={value} placeholder={value} onChange={onChange} />
         <Link to="/models" search={{ tab: "clis", cli }} className="link link-primary text-xs">Add or sign in an account</Link>

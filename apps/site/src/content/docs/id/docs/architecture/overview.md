@@ -164,6 +164,14 @@ jalan dengan `NoNewPrivileges` dan gak bisa ganti user; helper itu cuma mengerja
 dan cuma untuk user yang dibuatnya sendiri. User tiap agent masuk grup `nr-agents`; yang pack-nya mengizinkan direktori
 kredensial (`[security] credentials`, nyala kecuali ditulis `false`) juga masuk `nr-creds`.
 
+Agent yang butuh sesuatu milik mesinnya, misalnya Docker, mendapatkannya sebagai grup: minta ke agent di chat
+("izinkan Nadine pakai Docker"), atau jalankan `nouride agent machine-group add <id> docker`. Admin ditanya dulu, di
+semua level approval, dan pertanyaannya bilang agent mana yang dapat apa; untuk `docker`, `lxd` dan `disk` ia bilang
+agent itu jadi bisa mengendalikan seluruh mesin, karena anggota grup itu memang bisa. Grupnya ditulis ke pack agent
+(`[security] machine_groups`) dan langsung diberikan, tanpa restart. Helper gak pernah memberi `root`, `sudo`, `wheel`,
+`adm`, `shadow`, grup milik Nouride sendiri, atau grup tempat daemon jalan. Ia cuma mengambil kembali grup yang ia
+berikan: grup yang kamu berikan sendiri ke user agent, pakai `usermod -aG`, tetap ada di tiap start, reload dan update.
+
 Yang jalan sebagai agent:
 
 - perintahnya: `exec`, background job, `session`, perintah terjadwal;

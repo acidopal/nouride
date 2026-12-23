@@ -61,7 +61,9 @@ tercepat mengenalinya. Jalankan dari direktori instalasi, atau set `NOURIDE_URL`
 **`nouride restart` menolak.** Dari terminal gak perlu flag apa pun; cuma agent yang diminta
 `--then "<tindak lanjut>"`. Kalau jawabannya *nothing would restart this daemon*, gak ada yang
 mensupervisinya: restart meminta daemon keluar supaya
-supervisor-nya menghidupkannya lagi, dan tanpa supervisor itu cuma berarti berhenti, jadi ia menolak; `--force` tetap menghentikannya. `nouride service
+supervisor-nya menghidupkannya lagi, dan tanpa supervisor itu cuma berarti berhenti, jadi ia menolak; `--force` tetap menghentikannya. Unit systemd
+yang kamu tulis sendiri cuma dihitung kalau `Restart=always` (atau `on-success`): dengan `on-failure` atau `no`, keluar yang bersih gak dinyalakan
+lagi, jadi restart dan update ditolak dan bilang begitu. Set `Restart=always` di unitnya, atau restart lewat `systemctl restart`. `nouride service
 status` menyatakan dengan jelas apakah ada yang bakal menghidupkannya lagi.
 
 ## Menjangkau dashboard

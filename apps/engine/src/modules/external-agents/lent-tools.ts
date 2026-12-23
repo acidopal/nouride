@@ -46,6 +46,8 @@ const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "glob", "gre
  */
 const LENT = new Set([
   "ask_agent",
+  // The agents its situation does not name: found here, asked with `ask_agent`.
+  "agent_search",
   "delegate",
   "memory",
   "memory_analyze",
@@ -306,6 +308,16 @@ export class LentTools {
   listed(session: Session): ToolDefinition[] {
     const lent = this.definitions(session);
     return this.foldedFor.has(`${session.agentId}|${session.key}`) ? foldDefinitions(lent, "lent") : lent;
+  }
+
+  /**
+   * Whether a call, by the name its CLI makes it under, is to what this conversation is lent: a lent tool, or the entry
+   * its CLI is listed the others behind. A CLI's question about a call names what it calls, so one about a tool behind
+   * the entry names the entry: read as no tool of Nouride's, it went to a person before an agent could look for
+   * another agent, and with nobody there the call failed when its wait ended.
+   */
+  lendsCall(session: Session, called: string): boolean {
+    return [...this.definitions(session), ...this.listed(session)].some((definition) => definition.name === called);
   }
 
   async call(session: Session, called: string, given: Record<string, unknown>): Promise<ToolResult> {

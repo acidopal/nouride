@@ -28,6 +28,20 @@ export interface AgentFolders {
   editable: boolean;
 }
 
+/** The machine's groups an agent's pack lists, and whether this install gives an agent a group at all. */
+export interface AgentMachineGroups {
+  groups: string[];
+  given: boolean;
+}
+
+/** A group of the machine's given to an agent or taken away: its list now, and what to say. */
+export interface MachineGroupChanged {
+  ok: true;
+  group: string;
+  groups: string[];
+  said: string;
+}
+
 /** A folder added, given again or taken away: what to say, and whether Nouride restarts once to open it. */
 export interface FolderChanged {
   ok: true;

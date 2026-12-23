@@ -12,7 +12,7 @@
  */
 
 import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
-import { useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
@@ -48,7 +48,7 @@ function Tokens() {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const people = (known.data?.people ?? []).flatMap((p) => (p.key ? [{ key: p.key, name: p.name }] : []));
   const { picks } = useAgentPicks();
-  const agents = useOrchestratorFirst(status.data?.agents.map((agent) => agent.id) ?? [], (id) => id);
+  const agents = useAgentOrder(status.data?.agents.map((agent) => agent.id) ?? [], (id) => id);
   const [person, setPerson] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [label, setLabel] = useState("");

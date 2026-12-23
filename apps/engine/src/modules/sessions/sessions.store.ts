@@ -211,6 +211,24 @@ export class SessionStore {
   }
 
   /**
+   * The conversation a first message was just taken for, before that message is a turn: its row, not started (0), its
+   * opener the sender, as `keepAnswered` writes one from a turn. A message with a file waits for the rest of its burst
+   * before it is a turn (`BATCH_WINDOW_MS`), and until then the id its sender was answered with named nothing: the
+   * plan, the model and the page beside a new chat were refused, and not asked for again until the turn ended. A row a
+   * choice wrote a moment before takes the opener; a conversation that has started, or is somebody's, is left as it is.
+   */
+  keepOpened(key: SessionKey, openedBy: string | undefined): void {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO sessions (id, agent_id, chat_id, gateway, created_at, started_at, updated_at, opened_by)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET opened_by = COALESCE(sessions.opened_by, excluded.opened_by) WHERE sessions.started_at = 0`,
+      )
+      .run(sessionIdFor(key), key.agentId, key.chatId, key.gatewayId, now, now, openedBy ?? null);
+  }
+
+  /**
    * Name the conversation (107), once: a name it has already is kept. `startedAt`: the conversation named, as it was
    * when its turn began; one started again since (`/new` while the name was asked for) is another, and is not named.
    * False where it had a name, was started again, or is not there.

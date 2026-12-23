@@ -48,7 +48,7 @@ export const START_FIELDS = {
  * What a brief is, as the model reads it in both tools. That the person is sent it is said, so an agent neither pastes
  * it into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it.
  */
-export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice";
+export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice";
 
 /** A chat's own fields (0.8.11): a draft's brief, its own limits, and `edit`'s id. */
 export const CHAT_FIELDS = {

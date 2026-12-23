@@ -14,6 +14,7 @@ import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
 import { JobWakes, type JobWakesDeps } from "./job-wakes.ts";
 import { cliStoppedEnvelope, ownWordsEnvelope } from "./own-words-wake.ts";
+import { groupPeopleEnvelope, type GroupPeopleChange } from "./group-people.ts";
 import { approvalResumeEnvelope } from "./approval-resume.ts";
 import { restartResumeEnvelope, type Cut, type ResumeWhy } from "./restart-resume.ts";
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
@@ -99,6 +100,16 @@ export class WakeUps {
       });
     };
     const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
+    this.pending.add(wake);
+    void wake.then(() => this.pending.delete(wake));
+  }
+
+  /** People came to a group that asked to be told, or went from it: a line there, for its agent (`group-people.ts`). */
+  wakeForGroupPeople(change: GroupPeopleChange, agentId: string): void {
+    const gateway = this.o.deps.gateways.get(change.gatewayId);
+    if (!gateway) return;
+    const push = () => void this.o.queue.push(groupPeopleEnvelope(change, agentId, gateway.platform));
+    const wake = this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
   }

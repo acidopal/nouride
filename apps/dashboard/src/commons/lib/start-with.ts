@@ -10,10 +10,14 @@
  * it from the address, so a reload does not put it back over what the person changed.
  */
 
-/** What `/chat/` takes from its URL: the agent to start with, and a draft for the box, never a message to send. */
+/**
+ * What `/chat/` takes from its URL: the agent to start with, a draft for the box, never a message to send, and what
+ * the pane beside a chat not begun has open (`pane/address.ts`).
+ */
 export interface ChatSearch {
   agent?: string;
   draft?: string;
+  pane?: string;
 }
 
 /** A draft is a message for a person to read before sending, not a document: anything longer is cut here. */
@@ -22,7 +26,8 @@ const DRAFT_LIMIT = 2_000;
 export function parseChatSearch(search: Record<string, unknown>): ChatSearch {
   const agent = typeof search.agent === "string" ? search.agent.trim() : "";
   const draft = typeof search.draft === "string" ? search.draft.trim().slice(0, DRAFT_LIMIT) : "";
-  return { ...(agent ? { agent } : {}), ...(draft ? { draft } : {}) };
+  const pane = typeof search.pane === "string" ? search.pane : "";
+  return { ...(agent ? { agent } : {}), ...(draft ? { draft } : {}), ...(pane ? { pane } : {}) };
 }
 
 /**

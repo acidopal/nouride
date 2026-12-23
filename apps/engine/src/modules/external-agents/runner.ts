@@ -21,7 +21,7 @@ import { instructionsSince, linesChangedNote } from "./instructed.ts";
 import { restartCutNote, StepsAtWork, type RestartCuts } from "./restart-cuts.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
-import { levelOf, offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
+import { levelOf, modelsToKeep, offeredEfforts, pickedNote, type OfferedModels } from "./models.ts";
 import { settleSession, type KeptOwnModels } from "./session-model.ts";
 import { folderReady } from "./launch.ts";
 import { newSessionOpens } from "./earlier-talk.ts";
@@ -137,7 +137,7 @@ export interface RunnerHost {
   /** When a session's prompt runs: whose a command begun then is (`left-running.ts`). */
   promptRuns?(agentId: string, key: string, at: number, ended: boolean): void;
   /** What each conversation's CLI session last said of its context, for `/status` (0.8.8). */
-  readonly contexts?: Pick<CliContexts, "keep">;
+  readonly contexts?: Pick<CliContexts, "keep" | "of">;
   /** Every credential the agent's CLI could have met: what it says is masked of them before it is kept (`kept-masked.ts`). */
   known?(agentId: string): Record<string, string>;
   /** What each conversation's running turn has spent so far, estimated, for a mission's limit (0.8.8). */
@@ -503,6 +503,8 @@ export class ExternalTurnRunner {
       /** What the CLI did not take mid-prompt (`steering.ts`): the next prompt's, in front of what waits. */
       let left: ChatMessage | null = null;
       const situation = await this.situation(cli, req, sessionId);
+      /** Its context fell by half or more: the CLI compacted it, and what its session was told went with it. */
+      let compacted = false;
       while (message && sessionId) {
         /** This prompt's held messages (`steering.ts`), told the moment its last tool call ends. */
         let held: MidPrompt | null = null;
@@ -513,7 +515,7 @@ export class ExternalTurnRunner {
           preamble: (words) => (this.deps.onPreamble ? inOrder(async () => (await this.deps.onPreamble!(words, { own: true })) === true).catch(() => false) : Promise.resolve(false)),
           plan: (entries) => void this.host.keepPlan?.({ agentId, gatewayId: req.gatewayId, chatId: req.chatId }, entries.map((entry) => planStep({ ...entry, content: this.kept.whole(entry.content) }))).catch(() => {}),
           context: (used, size) => {
-            this.host.contexts?.keep(agentId, key, { used, size });
+            compacted = this.contextSaid(key, sessionId!, used, size) || compacted;
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
@@ -599,7 +601,7 @@ export class ExternalTurnRunner {
           spentBefore += answered.usage?.totalTokens ?? read.spent;
           // A command left running past its answer: if the daemon stops before it ends, the chat is told (0.8.6).
           if (chat && (this.host.commandsOf?.(cli) ?? 0) > before) this.host.leftRunning?.(ownKey(agentId, sessionId), chat, promptAt);
-          if (prompts === 0) this.host.told?.set(sessionId, situation);
+          if (prompts === 0 && !compacted) this.host.told?.set(sessionId, situation);
           prompts += 1;
         }
         reader = undefined;
@@ -648,6 +650,18 @@ export class ExternalTurnRunner {
       answeredBy: [cli.row.name, this.answering(req.model, key)].filter(Boolean).join(" · "),
       ...(spoke ? { told: text } : {}),
     };
+  }
+
+  /**
+   * The context its CLI says now, kept for `/status`. Fallen by half or more, the CLI compacted it: told once, the other
+   * agents and who is here were gone from a Claude Code session after its summary, so its next turn tells them again.
+   */
+  private contextSaid(key: string, sessionId: string, used: number, size: number): boolean {
+    const was = this.host.contexts?.of(this.agent.config.id, key);
+    this.host.contexts?.keep(this.agent.config.id, key, { used, size });
+    if (!was || used >= was.used / 2) return false;
+    this.host.told?.delete(sessionId);
+    return true;
   }
 
   /** This turn's situation beside what its session was told: who is here, how its CLI's commands run on the agent's level, and its credentials. */
@@ -701,7 +715,7 @@ export class ExternalTurnRunner {
     const sessionId = await cli.session(key, folder, this.host.keptSession(agentId, key), this.host.mcpServers?.(agentId, key, cli) ?? [], async (id, opened) => {
       // One reopened under other lines of Nouride's has not read them: what it opened on stays until it is told (`toldLines`).
       this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
-      const offered = offeredModels(opened);
+      const offered = await modelsToKeep(cli, id, opened, this.host.models?.of(agentId) ?? []);
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId));
     hold(sessionId);

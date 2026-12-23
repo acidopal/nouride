@@ -194,6 +194,18 @@ because "@bot is this safe?" means nothing without the message it points at.
 **The sender in a group is the participant.** In a DM the chat *is* the sender; collapsing the two
 would give every group member one identity.
 
+**An agent can be told who joins and leaves.** On the dashboard's **Groups** page an admin turns on
+**Tell the agent when someone joins or leaves** for one group. From then on, a person added to that
+group, or one who leaves or is removed, becomes one line in the group's conversation, such as
+`[Dhani (@628123456789) joined the group]`, and the agent that answers there gets a turn for it, so it
+can write a welcome. The tag in the line is the one a reply uses to address that person; WhatsApp
+gives a name for few of the people it adds, so often the tag is all the line has. A promotion or a
+demotion is not told. It is off for every group until you turn it on, because each line is a turn and
+a turn costs: think twice in a large group where people come and go all day. The line asks for a short
+welcome when someone joins, in the group's language, and for nothing when someone leaves, so a leave
+is quiet unless the group asked the agent for a goodbye. To shape the welcome, tell the agent in the
+group what you want it to say.
+
 ## One person, two ids
 
 The same human shows up under two addresses, `…@s.whatsapp.net` and `…@lid`. List both on one

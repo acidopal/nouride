@@ -6,6 +6,15 @@
 const CLIENT_HEADERS = { "user-agent": `nouride/${VERSION}` };
 
 /**
+ * A profile's headers as a call outside a client carries them (the model list, a form's test, a picture, a voice
+ * note): each such call is one of its own, so a header that asks for the conversation's id gets an id of that call,
+ * never the bare `{session}`.
+ */
+export function callHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+  return { ...CLIENT_HEADERS, ...profileHeaders(headers) };
+}
+
+/**
  * Provider profiles → live clients.
  *
  * One client per profile, shared by every agent that names it. The credential is resolved
@@ -197,9 +206,7 @@ export class ProviderRegistry {
       kind: profile.kind,
       baseUrl: profile.baseUrl,
       apiKey: this.secrets.require(profile.apiKeySecret, `[providers.${name}]`),
-      // Asked outside a client (the model list, a picture, a voice note): each such call is one of its own, so a
-      // header that asks for the conversation's id gets an id of that call, never the bare `{session}`.
-      headers: { ...CLIENT_HEADERS, ...profileHeaders(profile.headers) },
+      headers: callHeaders(profile.headers),
     };
   }
 

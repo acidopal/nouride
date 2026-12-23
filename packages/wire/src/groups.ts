@@ -28,6 +28,11 @@ export interface GroupRecord {
   mention?: { requireTag: boolean; answerer?: string };
   /** Who answers such a message now, as the router routes one. Absent where nobody does: a tag is needed, or nobody is named. */
   untagged?: string;
+  /**
+   * Whether its agent is told when a person joins or leaves it, a line that starts a turn. Only where the room's
+   * platform says who comes and goes (a WhatsApp group); absent everywhere else, and there is nothing to switch.
+   */
+  tellsPeople?: boolean;
 }
 
 /** A chat a job's results can go to, as `GET /chats` answers it (`reachableChats` in the engine's `pipeline/send-message.ts`). */

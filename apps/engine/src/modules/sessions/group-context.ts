@@ -91,6 +91,12 @@ export interface OverheardMessage {
   /** Set when one of our own agents wrote it, from the outbound registry. */
   fromAgent?: string;
   /**
+   * The agents whose bots it tagged. A bot's own tag is taken off the words it is handed, and whichever bot's copy
+   * came first is the one held: without this, "ask codex to reply with kiwi", said to another agent, was read by
+   * Codex as words for nobody, and it did them in place of what it was asked.
+   */
+  to?: string[];
+  /**
    * Its sender passed it on from another chat (`MessageEnvelope.forwarded`), and its line says so: read as theirs, an
    * agent's own replies forwarded into a group were taken for how the sender talks, and answered in that register.
    */
@@ -177,7 +183,7 @@ export class GroupContext {
    * rather than with a second `seen` set — the copies are adjacent, and a set would be one more thing
    * to bound and sweep for no additional coverage.
    */
-  record(envelope: MessageEnvelope, limit: number, fromAgent?: string): boolean {
+  record(envelope: MessageEnvelope, limit: number, from: { agent?: string | undefined; to?: string | undefined } = {}): boolean {
     if (limit <= 0) return false;
 
     const text = flattenLine(envelope.text);
@@ -185,7 +191,12 @@ export class GroupContext {
 
     const key = GroupContext.key(envelope.gateway, envelope.chatId);
     const existing = this.rooms.get(key);
-    if (existing?.some((message) => isCopy(message, envelope, text))) return false;
+    const held = existing?.find((message) => isCopy(message, envelope, text));
+    if (held) {
+      // Another bot's copy of it, and that bot is one it tagged.
+      if (from.to && !held.to?.includes(from.to)) held.to = [...(held.to ?? []), from.to];
+      return false;
+    }
 
     const buffer = existing ?? [];
     buffer.push({
@@ -195,7 +206,8 @@ export class GroupContext {
       senderName: envelope.senderName || envelope.senderId,
       text,
       timestamp: envelope.timestamp,
-      ...(fromAgent ? { fromAgent } : {}),
+      ...(from.agent ? { fromAgent: from.agent } : {}),
+      ...(from.to ? { to: [from.to] } : {}),
       ...(envelope.forwarded ? { forwarded: true } : {}),
     });
     // Trimmed against the *current* setting, so lowering it in the dashboard stops holding the
@@ -299,7 +311,7 @@ export class GroupContext {
  * other people asking each other things. Without the label the model answers the chatter instead of
  * the person who tagged it.
  */
-export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | "text" | "forwarded">[], budget = BLOCK_MAX_CHARS): string {
+export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | "text" | "forwarded" | "to">[], budget = BLOCK_MAX_CHARS): string {
   if (messages.length === 0) return "";
 
   /**
@@ -318,8 +330,8 @@ export function formatOverheard(messages: Pick<OverheardMessage, "senderName" | 
     const message = messages[index];
     if (!message) continue;
 
-    // Spent from the budget like the words: a forwarded line's mark is part of the line.
-    const prefix = `${message.senderName}${message.forwarded ? FORWARDED : ""}: `;
+    // Spent from the budget like the words: whom it was to, and a forwarded line's mark, are part of the line.
+    const prefix = `${message.senderName}${message.to ? `, to ${message.to.join(" and ")}` : ""}${message.forwarded ? FORWARDED : ""}: `;
     const room = budget - spent - prefix.length - 1;
     if (room < MIN_USEFUL_CHARS) break;
 

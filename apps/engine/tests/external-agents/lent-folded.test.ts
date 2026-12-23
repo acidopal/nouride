@@ -111,6 +111,24 @@ describe("a coding CLI that sends every lent schema with each request", () => {
     expect((await lent.call(session, "use_tool", { tool: "exec", args: { text: "date" } })).isError).toBe(true);
     expect(ran).toEqual([]);
   });
+
+  test("a call to an entry it is listed is a call to what Nouride lends, as one by a lent tool's name is", () => {
+    // Antigravity's question before a call names what it calls. About `use_tool` it was read as no tool of Nouride's:
+    // an agent asked to find another agent waited five minutes on a person for the search, then failed (the dev sandbox).
+    const { lent, session } = lentTo(true);
+    expect(["use_tool", "skill"].map((name) => lent.lendsCall(session, name))).toEqual([true, true]);
+    // By name: one it is listed, and one behind the entry, which a call by its name still reaches.
+    expect(["notes", "exec", "skill_write"].map((name) => lent.lendsCall(session, name))).toEqual([true, true, true]);
+    expect(["house_lights", "use_tools", "skills", ""].map((name) => lent.lendsCall(session, name))).toEqual([false, false, false, false]);
+    // Another conversation of the agent is lent nothing until a turn of its own begins.
+    expect(lent.lendsCall({ agentId: "coder", key: "c2" }, "use_tool")).toBe(false);
+  });
+
+  test("where the tools are not folded an entry's name is no call to Nouride's, and a tool's own name is", () => {
+    const { lent, session } = lentTo(false);
+    expect(["use_tool", "skill"].map((name) => lent.lendsCall(session, name))).toEqual([false, false]);
+    expect(["notes", "exec", "skill_write"].map((name) => lent.lendsCall(session, name))).toEqual([true, true, true]);
+  });
 });
 
 describe("its instructions", () => {

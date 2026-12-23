@@ -9,8 +9,9 @@
  *
  * On the message and never in the prompt, as `work-now.ts` is, and with its rule for **whose words**: what was asked,
  * how it ended and what was said after are said only where this chat's reader may know them. The helper's answer to a
- * person is told to the asker only on a turn that answers that same person, and only a private chat's is ever kept: a
- * room's words stay in the room.
+ * person is told to the asker only on a turn that answers that same person in a chat of their own, and only a private
+ * chat's is ever kept: a room's words stay in the room, and a private chat's stay out of one. A room keeps the message
+ * a line was said on, and its next turn answers someone else with it in its history.
  *
  * **Once in a chat.** A message is kept as it was sent, so a line on every message of a day would be in the chat's
  * history as many times. Each line is said where the conversation does not hold it yet, as the dashboard's pages are
@@ -36,8 +37,9 @@ export const HELPED_SHOWN = 3;
 export const TALKED_SHOWN = 2;
 
 export interface DoneSources {
-  /** The chat this turn runs in. */
+  /** The chat this turn runs in, and whether it is one person's own. */
   at: { gatewayId: string; chatId: string };
+  private: boolean;
   /** The person this turn answers. None for a turn no person began. */
   reader?: Sender;
   /** What this agent did for others lately, newest first. */
@@ -78,8 +80,18 @@ export function helpedNote(src: DoneSources): string | null {
 
 /** What an agent that worked for this one has since said to the person this turn answers, in a chat of their own. */
 export function talkedNote(src: DoneSources): string | null {
+  if (!src.private) return null;
+  // One answer is kept on each piece of the helper's work of the day (`keepSaid`): it is said once, on the first of them.
+  const answers = new Set<string>();
+  const once = (row: WorkDone): boolean => {
+    const answer = `${row.helper}\n${row.said}`;
+    if (answers.has(answer)) return false;
+    answers.add(answer);
+    return true;
+  };
   const lines = src.talked
     .filter((row) => row.saidAt !== null && row.said && forReader(row, src))
+    .filter(once)
     .slice(0, TALKED_SHOWN)
     .map((row) => `Since ${row.helper} worked for you on "${row.task}" (ended ${clock(row.endedAt, src)}), it has answered the person you are answering in a chat of their own, at ${clock(row.saidAt!, src)}. That answer began: "${row.said}".`)
     .filter((line) => !src.held(line));
@@ -100,11 +112,12 @@ export function doneNotes(src: DoneSources): string[] {
 /** What the daemon holds, as `doneNotes` reads it. Nothing where the store is not there. */
 export function doneSources(
   store: Pick<WorkDoneStore, "byHelper" | "talkedOf"> | undefined,
-  input: { me: string; at: { gatewayId: string; chatId: string }; reader: Sender | undefined; people: readonly Person[]; now: number; timeZone: string; held: (line: string) => boolean },
+  input: { me: string; at: { gatewayId: string; chatId: string }; private: boolean; reader: Sender | undefined; people: readonly Person[]; now: number; timeZone: string; held: (line: string) => boolean },
 ): DoneSources {
   const since = input.now - DONE_WITHIN_MS;
   return {
     at: input.at,
+    private: input.private,
     ...(input.reader ? { reader: input.reader } : {}),
     helped: store?.byHelper(input.me, since) ?? [],
     talked: store?.talkedOf(input.me, since) ?? [],

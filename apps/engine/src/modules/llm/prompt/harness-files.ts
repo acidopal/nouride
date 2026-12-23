@@ -184,6 +184,8 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
 
   if (harness.otherAgents) {
     const others = harness.otherAgents;
+    // How many there are beside the ones named, and the tool that finds them as this agent is sent it.
+    const more = { total: others.total ?? 0, ...(toolNames.includes("agent_search") ? { search: asCalled("agent_search", ctx.tools) } : {}) };
     lines.push(
       ...(others.channel === "bus"
         ? // Told from the tool list, not assumed from the channel. Assuming it cost a live turn: the
@@ -197,6 +199,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             ...(others.orchestrator ? { orchestrator: others.orchestrator } : {}),
             hasTool: toolNames.includes("ask_agent"),
             hasDelegate: toolNames.includes("delegate"),
+            more,
           })
         : mentionConventionLines({
             others: others.names,
@@ -210,6 +213,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             ...(others.absent?.length ? { absent: others.absent } : {}),
             maxHops: others.maxHops,
             handsOver: toolNames.includes("ask_agent"),
+            more,
           })),
     );
   }

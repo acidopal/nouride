@@ -3,7 +3,7 @@
  * included. Out of the adapter's file, which speaks the bridge's protocol: this is a decision about one event.
  */
 
-import { createLogger, type BridgeEvent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, type BridgeEvent, type GatewayEvent, type MessageEnvelope } from "@nouride/shared";
 
 const log = createLogger("gateway.whatsapp");
 
@@ -93,6 +93,22 @@ export function whatsappEnvelope(event: Extract<BridgeEvent, { type: "message" }
     // Nothing platform-specific survives the bridge — the protocol IS the normalisation — so the
     // event itself is the most faithful "original payload" there is.
     raw: event,
+  };
+}
+
+/**
+ * Other people's coming to a group or going from it, as the engine is told: each with the tag a message there
+ * addresses them by. A phone's address is tagged by its digits, a hidden id whole (`mentions.ts` in the bridge reads
+ * both back into a real tag), so an agent's welcome can address whoever joined.
+ */
+export function groupPeople(event: Extract<BridgeEvent, { type: "participants" }>, gatewayId: string): Extract<GatewayEvent, { type: "group_people" }> {
+  const tag = (id: string): string => `@${id.endsWith("@s.whatsapp.net") ? id.slice(0, id.indexOf("@")) : id}`;
+  return {
+    type: "group_people",
+    gatewayId,
+    chatId: event.chatId,
+    action: event.action === "add" ? "joined" : "left",
+    people: event.people.map((person) => ({ ...(person.name ? { name: person.name } : {}), tag: tag(person.id) })),
   };
 }
 

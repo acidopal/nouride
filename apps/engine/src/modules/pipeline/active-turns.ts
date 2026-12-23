@@ -121,7 +121,19 @@ export class ActiveTurns {
   /** How each waiting hand-over came in. It is an agent's message still when its turn comes, at its depth in the chain. */
   readonly handed = new WeakMap<MessageEnvelope, HandedOver>();
 
+  /** When each agent's last turn ended: said by a turn as it ends, and before that read from the records, once. */
+  private readonly ended = new Map<string, number | null>();
+
   constructor(readonly deps: PipelineDeps) {}
+
+  /**
+   * When this agent's last turn ended, or null with none on record: what its card counts "last worked" from. The
+   * records have no index by agent and `/status` asks every few seconds, so they are read once for each agent.
+   */
+  lastWorked(agentId: string): number | null {
+    if (!this.ended.has(agentId)) this.ended.set(agentId, this.deps.turns?.lastEndedFor(agentId) ?? null);
+    return this.ended.get(agentId) ?? null;
+  }
 
   /**
    * Whether this agent already has a turn running in this chat.
@@ -156,6 +168,7 @@ export class ActiveTurns {
     return () => {
       if (this.peerTurns.get(key) !== turn) return;
       this.peerTurns.delete(key);
+      this.ended.set(agentId, Date.now());
       this.handBack(turn);
       this.wakeWaiters(key);
     };
@@ -192,6 +205,7 @@ export class ActiveTurns {
       this.returned.set(merged, turn.agentId);
       this.requeue?.(merged);
     }
+    if (turn) this.ended.set(turn.agentId, Date.now());
     if (turn) this.handBack(turn);
     this.wakeWaiters(turnKey);
   }

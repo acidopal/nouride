@@ -15,7 +15,7 @@ import { api } from "@/commons/lib/api";
 import { NotesModal } from "@/commons/components/ui/NotesModal";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { ListCard } from "@/commons/components/ui/ListCard";
-import { OrchestratorBadge, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
+import { OrchestratorBadge, useOrchestrator, useAgentOrder } from "@/commons/components/agents/AgentName";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
@@ -48,7 +48,7 @@ export function NotesTab({ editable }: { editable: boolean }) {
   const notes = useQuery({ queryKey: ["memory-agent-notes"], queryFn: api.agentNotes });
   const [open, setOpen] = useState<string | null>(null);
   const orchestrator = useOrchestrator();
-  const list = useOrchestratorFirst(notes.data?.agents ?? [], (agent) => agent.id);
+  const list = useAgentOrder(notes.data?.agents ?? [], (agent) => agent.id);
   return (
     <div className="space-y-4">
       {notes.error ? <ErrorNote error={notes.error} /> : null}

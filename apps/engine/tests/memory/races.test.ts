@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { readTextFileIfExists } from "@nouride/runtime";
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { Episode } from "@/modules/memory/episode.ts";
-import { listProposals, propose } from "@/modules/memory/proposals.ts";
+import { expireFollowUps, listProposals, propose } from "@/modules/memory/proposals.ts";
 import { eventually, sleep } from "../helpers.ts";
 import { GADING_DM, at, household, plant, scripted, type Household } from "./fixture.ts";
 
@@ -133,5 +133,19 @@ describe("a tag tidy cut short", () => {
     await h.memory.tags.merge(["reminders"], "reminder", "tester");
     const last = await h.memory.tags.last();
     expect(await readTextFileIfExists(last!.file)).toContain("status: applied");
+  });
+});
+
+describe("proposed follow-ups nobody decided", () => {
+  test("are dropped after two weeks or once their day is past; a fresh one and any other proposal stay", async () => {
+    const provenance = { source: "2026-09-25-0900-nouva", readers: { people: ["gading"] } };
+    const add = (section: string, text: string, when: number) => propose(h.vault, { episode: "2026-09-25-0900-nouva", subject: "gading", operation: { op: "add", section, text }, provenance, why: "review" }, when);
+    await add("Follow-ups", "Tap Start on the draft mission.", at(9) - 15 * 86_400_000);
+    await add("Follow-ups", "Pay the car tax (on 2026-09-20).", at(9));
+    await add("Follow-ups", "Book the dentist (on 2026-10-03).", at(9));
+    await add("Preferences", "Prefers short answers.", at(9) - 30 * 86_400_000);
+
+    expect(await expireFollowUps(h.vault, at(9), "2026-09-25")).toBe(2);
+    expect((await listProposals(h.vault)).map((proposal) => (proposal.operation.op === "add" ? proposal.operation.text : "")).sort()).toEqual(["Book the dentist (on 2026-10-03).", "Prefers short answers."]);
   });
 });

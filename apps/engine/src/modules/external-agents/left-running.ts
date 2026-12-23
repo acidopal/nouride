@@ -15,6 +15,7 @@
 
 import type { CommandUnder } from "@nouride/runtime";
 import type { CliConnection } from "./connection.ts";
+import { helpersIn, type HoldsHelpers, type OwnHelpers } from "./own-helpers.ts";
 import type { OwnChat } from "./own-words.ts";
 
 /**
@@ -35,6 +36,11 @@ export interface CommandLeft extends CommandUnder {
   agentId: string;
   /** The CLI that runs it, as people read its name. */
   cli: string;
+  /**
+   * Set where it is no command but a helper the CLI started itself, at work in its background (`own-helpers.ts`): the
+   * connector's id for it. Its `line` is what it was started for; it is no process, so its `group` says nothing.
+   */
+  helper?: string;
 }
 
 /** Where the chats are written: in the database, so a crash leaves them for the next start (`cliLeftRunningState`). */
@@ -68,10 +74,10 @@ export class LeftRunning {
     this.before = Object.values(file?.load() ?? {});
   }
 
-  /** How many commands a CLI's process runs now. */
-  commandsOf(connection: Pick<CliConnection, "pid">): number {
+  /** How many commands a CLI's process runs now, and helpers of its own at work in its background (`own-helpers.ts`). */
+  commandsOf(connection: Pick<CliConnection, "pid"> & { helpers?: Pick<OwnHelpers, "running"> }): number {
     const pid = connection.pid;
-    return pid === undefined ? 0 : this.commandsUnder(pid);
+    return pid === undefined ? 0 : this.commandsUnder(pid) + (connection.helpers?.running ?? 0);
   }
 
   /**
@@ -123,14 +129,18 @@ export class LeftRunning {
     this.groups.set(key, new Set([...(this.groups.get(key) ?? []), ...mine]));
   }
 
-  /** What the sessions of a chat left running that still runs: each command's line and start, with its agent and CLI. */
-  leftIn(running: ReadonlyMap<string, Pick<CliConnection, "pid"> & { row: { name: string } }>, gatewayId: string, chatId: string, now: number): CommandLeft[] {
-    return Object.entries(this.left).flatMap(([key, chat]) => {
+  /**
+   * What the sessions of a chat left running that still runs: each command's line and start, with its agent and CLI.
+   * After them, with `chatOf` (the chat a session answers), the helpers of the CLI's own at work in those sessions.
+   */
+  leftIn(running: ReadonlyMap<string, HoldsHelpers>, gatewayId: string, chatId: string, now: number, chatOf?: (key: string) => OwnChat | undefined): CommandLeft[] {
+    const commands = Object.entries(this.left).flatMap(([key, chat]) => {
       const groups = this.groups.get(key);
       const connection = running.get(chat.agentId);
       if (chat.gatewayId !== gatewayId || chat.chatId !== chatId || !groups?.size || connection?.pid === undefined) return [];
       return this.listedNow(connection.pid, now).flatMap((command) => (groups.has(command.group) ? [{ ...command, agentId: chat.agentId, cli: connection.row.name }] : []));
     });
+    return chatOf ? [...commands, ...helpersIn(running, chatOf, gatewayId, chatId)] : commands;
   }
 
   private listedNow(pid: number, now: number): readonly CommandUnder[] {

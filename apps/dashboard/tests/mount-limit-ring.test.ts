@@ -4,7 +4,7 @@
  * first a person heard of one.
  *
  * Each case is a way it would mislead: a share or a colour that is not the account's, a full account shown as ready,
- * the accounts out of their order, a ring on an agent on a model, a request repeated for an agent that has none.
+ * the accounts out of their order, a ring on an agent on a model, a request made for an agent that has none.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -17,6 +17,11 @@ useMountHarness();
 const NOW = Date.now();
 const HOUR = 60 * 60_000;
 const ok = (body: unknown) => ({ status: 200, body });
+const STATUS = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+/** An agent's row as the daemon writes it for one a coding CLI answers (`AgentExternal`): only such an agent is asked for. */
+const onCli = (agent: Record<string, unknown>) => ({ ...agent, external: { cli: "claude-code", profile: "default", name: "Claude Code" } });
+/** The agents, the fixture's one on a coding CLI. */
+const CLI_STATUS = ok({ ...STATUS, agents: STATUS.agents.map(onCli) });
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const windowOf = (id: string, label: string, used: number, resetsAt: number) => ({ id, label, windows: [{ usedPercent: used, minutes: 300, resetsAt }] });
 
@@ -43,7 +48,7 @@ const details = () => dom.document.querySelector('[role="dialog"][aria-label="Cl
 
 describe("the limit ring in a coding-CLI agent's chat header", () => {
   test("the share of the account it answers with now; pressed, its windows and the accounts it goes on with, in order", async () => {
-    answer({ "/agents/nouva/cli-limits": ok(limits(62)) });
+    answer({ "/status": CLI_STATUS, "/agents/nouva/cli-limits": ok(limits(62)) });
     const seen: Record<string, unknown> = {};
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
@@ -66,7 +71,7 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
   });
 
   const tone = async (used: number) => {
-    answer({ "/agents/nouva/cli-limits": ok(limits(used)) });
+    answer({ "/status": CLI_STATUS, "/agents/nouva/cli-limits": ok(limits(used)) });
     let seen: unknown = "unread";
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
@@ -88,7 +93,7 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
   test("five hours past the time they started again: the ring is those five hours, empty, and its details say so", async () => {
     const begun = limits(0, { shown: { usedPercent: 0, resetsAt: null } });
     begun.accounts[0]!.use = { limits: [windowOf("five_hour", "5-hour", 51, NOW - 60_000), windowOf("seven_day", "Weekly", 16, NOW + 72 * HOUR)] };
-    answer({ "/agents/nouva/cli-limits": ok(begun) });
+    answer({ "/status": CLI_STATUS, "/agents/nouva/cli-limits": ok(begun) });
     const seen: unknown[] = [];
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => ring(host) !== null, 3_000, "the ring");
@@ -102,7 +107,7 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
   });
 
   test("no ring while nothing of the account's use is known: no \"not known\" in the header", async () => {
-    answer({ "/agents/nouva/cli-limits": ok(limits(0, { shown: null })) });
+    answer({ "/status": CLI_STATUS, "/agents/nouva/cli-limits": ok(limits(0, { shown: null })) });
     let shown: unknown = "unread";
     await renderPage("/chat?agent=nouva", async (host) => {
       await eventually(() => host.querySelector('header button[aria-label^="Model and effort"]') !== null, 3_000, "the header");
@@ -111,32 +116,8 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
     expect(shown).toBeNull();
   });
 
-  test("an agent on a model has no ring: asked once, nothing drawn", async () => {
-    answer({ "/agents/nouva/cli-limits": { status: 404, body: { error: 'no agent "nouva" on a coding CLI here' } } });
-    const asked: string[] = [];
-    const spy = globalThis.fetch;
-    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
-      const url = String(typeof input === "string" ? input : (input as Request).url);
-      if (url.includes("/cli-limits")) asked.push(url);
-      return (spy as typeof fetch)(input as RequestInfo, init);
-    }) as typeof fetch;
-    let shown: unknown = "unread";
-    try {
-      await renderPage("/chat?agent=nouva", async (host) => {
-        await eventually(() => asked.length > 0, 3_000, "the limits asked");
-        await eventually(() => host.querySelector('header button[aria-label^="Model and effort"]') !== null, 3_000, "the header");
-        shown = ring(host);
-      });
-    } finally {
-      globalThis.fetch = spy;
-    }
-    expect(shown).toBeNull();
-    expect(asked).toHaveLength(1);
-  });
-
-  test("a conversation opened by its address asks nothing until it knows its agent, then that agent's", async () => {
-    // The list of agents still on its way: until the conversation has loaded, nothing on the page names an agent.
-    answer({ "/agents/nouva/cli-limits": ok(limits(62)), "/status": { status: 200, body: null, hold: true } });
+  /** `run` with every request for an agent's limits written down, by its address from `/agents/`. */
+  const asking = async (run: (asked: string[]) => Promise<void>): Promise<string[]> => {
     const asked: string[] = [];
     const spy = globalThis.fetch;
     globalThis.fetch = ((input: unknown, init?: RequestInit) => {
@@ -145,19 +126,57 @@ describe("the limit ring in a coding-CLI agent's chat header", () => {
       return (spy as typeof fetch)(input as RequestInfo, init);
     }) as typeof fetch;
     try {
-      await renderPage("/chat/ses_1", async (host) => {
-        await eventually(() => ring(host) !== null, 3_000, "the ring");
-      });
+      await run(asked);
     } finally {
       globalThis.fetch = spy;
     }
+    return asked;
+  };
+
+  test("an agent on a model has no ring and is not asked for one: no 404 in the console of its chat", async () => {
+    // The route answers 404 for an agent no coding CLI answers. Asked once per chat, that was an error line in the
+    // browser's console on every conversation with such an agent.
+    answer({ "/agents/nouva/cli-limits": { status: 404, body: { error: 'no agent "nouva" on a coding CLI here' } } });
+    const seen = { ring: "unread" as unknown, request: "unread" };
+    const asked = await asking(async () => {
+      await renderPage("/chat?agent=nouva", async (host, app) => {
+        await eventually(() => host.querySelector('header button[aria-label^="Model and effort"]') !== null, 3_000, "the header");
+        // The agents are read and its name drawn from them: its row has said that no coding CLI answers it.
+        await eventually(() => host.querySelector("header h2")?.textContent === "Nouva", 3_000, "the agent's name");
+        seen.ring = ring(host);
+        seen.request = app.queryClient.getQueryState(["cli-limits", "nouva"])?.fetchStatus ?? "none";
+      });
+    });
+    // Never sent: by the page's own record of the request, and on the wire.
+    expect(seen).toEqual({ ring: null, request: "idle" });
+    expect(asked).toEqual([]);
+  });
+
+  test("a conversation opened by its address asks nothing until the agents say its agent is on a coding CLI, then that agent's", async () => {
+    // The list of agents still on its way: the conversation has loaded and names its agent, and nothing says yet
+    // whether a coding CLI answers it.
+    answer({ "/agents/nouva/cli-limits": ok(limits(62)), "/status": { status: 200, body: null, hold: true } });
+    let before: unknown[] = ["unread"];
+    const asked = await asking(async (so) => {
+      await renderPage("/chat/ses_1", async (host, app) => {
+        // The conversation is read and its request for the limits made ready for its agent, not sent.
+        await eventually(() => app.queryClient.getQueryState(["cli-limits", "nouva"]) !== undefined, 3_000, "the conversation's agent");
+        before = [...so, app.queryClient.getQueryState(["cli-limits", "nouva"])?.fetchStatus];
+        answer({ "/agents/nouva/cli-limits": ok(limits(62)), "/status": CLI_STATUS });
+        // The request held above is let go of, and asked again: this time it is answered.
+        await app.queryClient.cancelQueries({ queryKey: ["status"] });
+        void app.queryClient.refetchQueries({ queryKey: ["status"] });
+        await eventually(() => ring(host) !== null, 3_000, "the ring");
+      });
+    });
+    expect(before).toEqual(["idle"]);
     expect(asked).toEqual(["/agents/nouva/cli-limits"]);
   });
 
   test("another agent's conversation, still on its way, is not headed by the first agent and asks nothing of it", async () => {
     const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
     const transcript = WIRE["/sessions/ses_1/turns"] as { session: Record<string, unknown> } & Record<string, unknown>;
-    const two = { ...status, orchestrator: "nouva", agents: [status.agents[0]!, { ...status.agents[0]!, id: "rina", displayName: "Rina" }] };
+    const two = { ...status, orchestrator: "nouva", agents: [onCli(status.agents[0]!), onCli({ ...status.agents[0]!, id: "rina", displayName: "Rina" })] };
     const theirs = { ...transcript, session: { ...transcript.session, agentId: "rina" } };
     // Nothing running in it: a turn at work would name its agent before the conversation has loaded.
     const rest = { "/status": ok(two), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }), "/agents/rina/cli-limits": ok(limits(40)), "/agents/nouva/cli-limits": ok(limits(62)) };

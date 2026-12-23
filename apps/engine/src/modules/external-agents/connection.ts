@@ -13,6 +13,7 @@ import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
 import { thoughtLevel } from "./models.ts";
+import { OwnHelpers } from "./own-helpers.ts";
 
 const log = createLogger("external-agents");
 /** How long a message sent as a second prompt waits for the running prompt's first update. */
@@ -106,8 +107,11 @@ export class CliConnection {
    * So the set holds only sessions no prompt of which was ever answered, a few a process at most.
    */
   private readonly anew = new Set<string>();
-  /** What Nouride last set each session to, by session id: a change on the Brain tab is set again where it differs. */
-  private readonly settings = new Map<string, { mode?: string; model?: string; effort?: string; ownEffort?: string }>();
+  /**
+   * What Nouride last set each session to, by session id: a change on the Brain tab is set again where it differs. A
+   * null model: the session was reopened, and what an earlier process had set it to is not known here (`settle`).
+   */
+  private readonly settings = new Map<string, { mode?: string; model?: string | null; effort?: string; ownEffort?: string }>();
   /** Each session's options as the CLI last said them — opened, reopened, or after one was set. */
   private readonly options = new Map<string, SessionConfigOption[]>();
   /** The modes its sessions offer, as the last one opened said: what a preset's mode is picked from (`modeIn`). */
@@ -128,6 +132,8 @@ export class CliConnection {
   lastUsed: number;
   /** What a session says with no prompt running — the CLI going on by itself (`own-words.ts`). */
   onOwnWords?: (sessionId: string, update: SessionUpdate) => void;
+  /** The helpers the CLI started itself that are at work in its background, as its connector says them. */
+  readonly helpers = new OwnHelpers(() => this.now());
   /** What this CLI runs on, read from the files installed as it started (`parts.ts`); none until then, or for a row that names no package. */
   parts: Promise<CliPart[]> = Promise.resolve([]);
   /** The account's use as this CLI last said it in a prompt (`CliRow.use`), and when; null before it said any. */
@@ -197,6 +203,7 @@ export class CliConnection {
         this.lastUsed = this.now();
         this.onOwnWords?.(sessionId, update);
       },
+      other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
       failed: (method, err) => log.warn("an external agent's CLI sent what Nouride could not read; it reads on", { agent_id: this.agentId, cli: this.row.id, method, error: String(err) }),
       clientInfo: { name: "nouride", version: VERSION },
     });
@@ -260,10 +267,11 @@ export class CliConnection {
     if (kept && this.handshake?.agentCapabilities?.loadSession) {
       this.loading.add(kept);
       try {
-        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers), born !== undefined);
+        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, this.row.background?.meta), born !== undefined);
         born?.(started);
         this.loading.delete(kept);
         this.offers(kept, loaded.configOptions);
+        this.settings.set(kept, { model: null });
         this.offersModes((loaded as Partial<NewSessionResult>).modes);
         this.sessions.set(key, kept);
         await setUp(kept, null);
@@ -274,7 +282,7 @@ export class CliConnection {
         log.info("an external agent's kept session could not be reopened; starting a new one", { agent_id: this.agentId, error: String(err) });
       }
     }
-    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers)), born !== undefined);
+    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, this.row.background?.meta)), born !== undefined);
     born?.(started);
     this.sessions.set(key, opened.sessionId);
     this.anew.add(opened.sessionId);
@@ -315,7 +323,7 @@ export class CliConnection {
 
   /** The model Nouride last set a session to (`settle`); none where it set none, or the CLI refused the one it named. */
   modelSet(sessionId: string): string | undefined {
-    return this.settings.get(sessionId)?.model;
+    return this.settings.get(sessionId)?.model ?? undefined;
   }
 
   /** A session's options as the CLI last said them; empty before it said any. */
@@ -355,6 +363,7 @@ export class CliConnection {
     this.sessions.delete(key);
     this.settings.delete(sessionId);
     this.options.delete(sessionId);
+    this.helpers.forget(sessionId);
     if (this.inUse.has(sessionId)) this.closeWhenDone.add(sessionId);
     else this.letGo(sessionId);
   }
@@ -408,7 +417,9 @@ export class CliConnection {
    * The session set to the mode, model and effort the pack names now, each where it differs from what it was last set
    * to: set only when a session opened, a preset changed on the Brain tab never reached a chat already going — one moved
    * off "Free in its folder" ran unasked until the CLI went quiet (0.8.1). `own`: the model is the CLI's own default, set
-   * back only where Nouride had set another.
+   * back only where Nouride had set another, or may have (`model: null`): a session reopened is on the model its
+   * transcript ends on, one picked in its chat before a restart or the default of the version before an update, while
+   * the chat is said to be on the default there is now.
    *
    * The effort after the model, as the session's `thought_level` option offers it then: a CLI whose efforts follow its
    * model offers another list once the model changes. One it does not offer leaves the CLI's own, said once a session
@@ -425,7 +436,8 @@ export class CliConnection {
     if (want.model && was.model !== want.model && (!want.own || was.model !== undefined)) {
       await this.need().setConfigOption(sessionId, "model", want.model).then(
         (set) => {
-          was.model = want.own ? undefined : want.model;
+          if (want.own) delete was.model;
+          else was.model = want.model;
           this.offers(sessionId, set.configOptions);
           // Its levels follow its model, so the level is read again below. Not where the CLI kept the level Nouride
           // had set over the change (Codex does): that level is still Nouride's doing and the CLI's own still known.
@@ -435,7 +447,11 @@ export class CliConnection {
             delete was.ownEffort;
           }
         },
-        (err: unknown) => want.note(`${this.row.name} kept its own model: ${String(err)}`),
+        (err: unknown) => {
+          // Asked once: a reopened session that cannot be put on the default stays where its CLI has it.
+          if (want.own && was.model === null) delete was.model;
+          want.note(`${this.row.name} kept its own model: ${String(err)}`);
+        },
       );
     }
     if (want.effort && was.effort !== want.effort) {

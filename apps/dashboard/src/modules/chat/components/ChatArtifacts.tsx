@@ -11,7 +11,7 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileCode2 } from "lucide-react";
-import { OpenArtifact, PageMark } from "@/commons/components/artifacts/ArtifactCard";
+import { OpenArtifact, PageMark, REMOVED } from "@/commons/components/artifacts/ArtifactCard";
 import { folderName } from "@/commons/components/artifacts/beside";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { useConversationArtifacts, type ListedArtifact } from "@/commons/hooks/use-conversation-artifacts";
@@ -23,11 +23,12 @@ import { canWrite, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 
 function Row({ item, agentId, sessionId, mayLetGo, letGo, letting, close }: { item: ListedArtifact; agentId: string; sessionId: string; mayLetGo: boolean; letGo: () => void; letting: boolean; close: () => void }) {
-  const about = useQuery({ queryKey: ["artifact-about", agentId, item.at.path], queryFn: () => api.artifactAbout(agentId, item.at.path), retry: false, staleTime: 30_000 });
+  // One the transcript says was removed is not asked about: the same question the reply's card asks, and does not ask.
+  const about = useQuery({ queryKey: ["artifact-about", agentId, item.at.path], queryFn: () => api.artifactAbout(agentId, item.at.path), retry: false, staleTime: 30_000, enabled: !item.gone });
   const [unloaded, setUnloaded] = useState<string | null>(null);
   const picture = about.data?.picture && about.data.picture !== unloaded ? about.data.picture : null;
-  const missing = about.error instanceof ApiError && about.error.status === 404;
-  const line = about.isError ? (missing ? "Not there any more" : "Could not be opened") : item.made ? `${item.made.how} ${ago(item.made.when)}` : null;
+  const removed = item.gone || (about.error instanceof ApiError && about.error.status === 404);
+  const line = removed ? REMOVED : about.isError ? "Could not be opened" : item.made ? `${item.made.how} ${ago(item.made.when)}` : null;
   return (
     <li className={cn("grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2.5 py-2 sm:grid-cols-[4rem_minmax(0,1fr)_auto]", item.active && "bg-secondary/[0.08]")} data-chat-artifact={item.at.path} data-active={item.active ? "" : undefined}>
       {picture ? (
@@ -51,7 +52,7 @@ function Row({ item, agentId, sessionId, mayLetGo, letGo, letting, close }: { it
           </span>
         ) : null}
       </span>
-      <OpenArtifact at={item.at} sessionId={sessionId} onOpen={close} />
+      {removed ? null : <OpenArtifact at={item.at} sessionId={sessionId} onOpen={close} />}
     </li>
   );
 }

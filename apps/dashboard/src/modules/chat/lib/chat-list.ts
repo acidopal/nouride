@@ -27,7 +27,7 @@ export interface ChatsView {
   pinned: Extract<ChatRow, { kind: "agent" }> | null;
   /** Agents with a conversation here, rooms and pinned groups, newest first. */
   recent: ChatRow[];
-  /** Agents nobody has talked to here yet. */
+  /** Agents nobody has talked to here yet, in the box's order. */
   untouched: Extract<ChatRow, { kind: "agent" }>[];
   /** Deleted agents with a conversation kept, newest first. One made again under its id is an agent's row again. */
   gone: Extract<ChatRow, { kind: "gone" }>[];
@@ -76,7 +76,8 @@ export function chatsView(input: {
   const pinned = agentRows.find((row) => row.agent.id === orchestrator) ?? null;
   const others = agentRows.filter((row) => row !== pinned);
   const recent = [...others.filter((row) => row.entry?.sessionId), ...rooms, ...groups].sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
-  const untouched = others.filter((row) => !row.entry?.sessionId).sort((a, b) => named(a.agent).localeCompare(named(b.agent)));
+  // In the order the agents came in, which is the box's own: the pinned in their order, then the others A to Z.
+  const untouched = others.filter((row) => !row.entry?.sessionId);
   const known = new Set(agents.map((agent) => agent.id));
   const gone = (list?.gone ?? [])
     .filter((one) => !known.has(one.agentId) && finds(query, [one.agentId, one.last?.text]))

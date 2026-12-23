@@ -137,22 +137,32 @@ export function Field({
   hint,
   children,
   className,
+  group = false,
 }: {
   label: string;
   hint?: string;
   children: ReactNode;
   className?: string;
+  /** Several controls under one name. A label hands a press anywhere in it to its first control: a press on a word among twenty switches ticked the first of them. */
+  group?: boolean;
 }) {
-  return (
-    <label className={cn("block space-y-1.5", className)}>
+  const inner = (
+    <>
       {/* Block, so a control narrower than the row starts below its label rather than beside it. */}
-      <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">
-        {label}
-      </span>
+      <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">{label}</span>
       {children}
-      {hint && <span className="text-base-content/65 block text-xs leading-normal">{hint}</span>}
-    </label>
+      {/* A full line of small words ran under the chat button that floats over the page's edge: it ends before it, by the button's reach into a card at that width. */}
+      {hint && <span className="text-base-content/65 block text-xs leading-normal max-lg:under-chat-button:pr-12 lg:under-chat-button:pr-6">{hint}</span>}
+    </>
   );
+  if (group) {
+    return (
+      <div role="group" aria-label={label} className={cn("block space-y-1.5", className)}>
+        {inner}
+      </div>
+    );
+  }
+  return <label className={cn("block space-y-1.5", className)}>{inner}</label>;
 }
 
 /**

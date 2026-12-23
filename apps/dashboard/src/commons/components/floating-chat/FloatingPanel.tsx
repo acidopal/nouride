@@ -20,7 +20,8 @@ import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { AgentPickList } from "@/commons/components/agents/AgentPickList";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { ChatLoading } from "@/commons/components/chat/ChatLoading";
-import { Conversation, STATUS_TONES, type ConversationNow } from "@/commons/components/chat/Conversation";
+import { ChatStatus } from "@/commons/components/chat/ChatStatus";
+import { Conversation, type ConversationNow } from "@/commons/components/chat/Conversation";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import type { useChatAgents } from "@/commons/hooks/use-chat-agents";
@@ -137,7 +138,7 @@ export function FloatingPanel({
             <span className="truncate font-display text-base font-medium tracking-tight text-base-content">{name}</span>
             <ChevronDown size={15} aria-hidden="true" className={cn("shrink-0 text-base-content/65 transition-transform duration-150", picking && "rotate-180")} />
           </span>
-          {now?.status.words ? <span className={cn("block truncate text-xs font-semibold", STATUS_TONES[now.status.tone])}>{now.status.words}</span> : null}
+          {now ? <ChatStatus status={now.status} compact /> : null}
         </span>
       </button>
       {/* Once the list is read: before it, the panel does not know which conversation a pick would be for. */}

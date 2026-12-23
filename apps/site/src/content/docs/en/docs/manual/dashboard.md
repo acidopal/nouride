@@ -126,10 +126,19 @@ the browser's menu as **Add to Home screen**). On an iPhone, open it in Safari, 
 Screen**. The app keeps its own sign-in, so you sign in once inside it. After the box updates, it opens on the new
 version, as the browser does.
 
-**On Chats** the menu folds to its icons, so the list of chats and the conversation fit side by side. **Expand**, at
-the foot of the folded menu, gives it back, and the browser remembers which way you left it. It folds the same way
-while you make or change an automation (0.8.54), so its canvas has the room, and remembers that choice apart from
-Chats'. Every other page keeps the whole menu, and a phone keeps its tab bar.
+**The menu folds to its icons** on any page (0.8.71): press the button at its top, beside Nouride's name. **Expand**,
+at the foot of the folded menu, gives the names back. The browser remembers which way you left it, so a reload or a new
+tab opens the same way. Folded, the menu holds the same pages in the same order, each with the count of what waits
+there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. A phone keeps
+its tab bar.
+
+**On Chats** the menu folds by itself, so the list of chats and the conversation fit side by side. It folds the same
+way while you make or change an automation (0.8.54), so its canvas has the room. Expand works there too, for as long as
+you stay: it changes nothing about what the browser remembers, and the next page opens the way you left the menu.
+
+On a window too short for every page, the folded menu keeps **Home**, **Chats**, **Work** and **Agents**, as the
+phone's tab bar does, and More holds the rest: Skills, Connectors, Memory, System and Settings, each with its count,
+and under a line the look, Reload and Sign out. A dot on More says something waits on one of its pages.
 
 **The look** is a soft cream by day and a violet grey by night. It follows your device until you choose with the sun or
 moon button beside your name. The Nouride cat greets you on Home, keeps you company on an empty page, and sits beside the title of pages such as
@@ -331,6 +340,11 @@ Under it, **Extra headers** holds what a provider asks for beyond its key, one o
 for nothing. **Use it** for OpenCode Go fills `x-opencode-session: {session}`, where `{session}` becomes an id of the
 conversation on each request, and every line stays yours to change, add or remove. A saved header shows its name only:
 leave its line as it is to keep its value.
+
+**Test Connection** asks the service for its model list with what the form holds: the address, the key and the extra
+headers, as a request through the profile carries them. On a saved profile it needs nothing typed again: a key field
+left empty and a header's line left as it is are tested with what is saved. What is saved is sent only to the address
+it was saved for, so to test another address, type the key and each header's value.
 
 ### Brain
 
@@ -776,7 +790,9 @@ documents close in meaning.
 who answers a message in it that tags nobody: a tag is needed, one of the agents (the orchestrator is marked), or
 **Default**, which follows the connection and the server. It is the same setting `/mention` changes from inside the
 group, so a change in either place shows in the other ([Talking to an agent → Groups](/en/docs/manual/chatting/#groups)).
-A room made in the dashboard has no list: its members answer.
+A room made in the dashboard has no list: its members answer. A WhatsApp group also has a switch, off until an admin
+turns it on, that tells its agent when someone joins or leaves, so it can welcome them
+([WhatsApp → Groups](/en/docs/gateways/whatsapp/#groups)).
 
 [Memory →](/en/docs/architecture/memory/)
 
@@ -825,6 +841,13 @@ opens over the whole screen with an arrow back to the list.
 In the head of a conversation with one agent, its cat and its name lead to that agent on the **Agents** page
 (0.8.50): opened there as one picked in the Office is, its card under the Office and its cat marked. An agent the
 Office has no seat for is opened all the same. The address names it (`/agents?agent=<id>`), so the link can be kept.
+
+**Who an agent is, from the chat** (0.8.71). In a conversation, press an agent's cat, its name over a message, or its
+tag in someone's words (`@nox`): its card opens there, under what you pressed, and on a phone as a sheet from the foot
+of the screen. It shows the agent's cat and name, **Orchestrator** where it is the one, its tag, what it is for, and
+what it is doing now: the same pill as on the Agents page, with where it works and for how long ("In Telegram, 2
+min"), what waits on you, why it cannot work, or when it last worked. It is read again every few seconds while it is
+open. One button leads to the agent's page. Escape or a press outside the card closes it.
 
 The list has two halves, switched at its top:
 
@@ -907,6 +930,11 @@ what is open (`?pane=file:…` or `?pane=artifact:…`), so a reload brings it b
 screen, with an arrow back to the chat in its bar and the chat's field at its foot; its bar has no **Open in a tab**
 there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
 they open opens on a page of its own, as before.
+
+**A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
+you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent
+yet": a picture, a video, a sound, a PDF, markdown, text or a table. A new chat opens it too, before its first message
+is sent. On a phone the file stays a row, since the panel would take the screen and the message with it.
 
 **A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
 the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the

@@ -19,6 +19,7 @@ import { withoutForgedSections } from "@/modules/llm/prompt/index.ts";
 import { createReasoningStream } from "@/modules/llm/reasoning.ts";
 import { failedBecause, fallbackNote } from "./fallback-holds.ts";
 import { createGenerationProgress } from "@/modules/llm/progress.ts";
+import { tailOf } from "./request-tail.ts";
 import type { ExecutorDeps, TurnRequest } from "./types.ts";
 
 const log = createLogger("llm.executor");
@@ -380,7 +381,7 @@ export class ProviderCaller {
       identity: { agentId: agent.config.id, conversation: conversationKey(req.sessionId) },
       // Read now, at every request, so a note written in the step before is in this one (`ChatParams.tail`) — after who
       // is speaking, which is sent there too, out of the cached prefix (`BuiltPrompt.situation`).
-      ...tailOf(prompt, req),
+      ...tailOf(prompt, req, messages),
       ...(toolset.definitions.length > 0 ? { tools: foldDefinitions(toolset.definitions, toolset.compact) } : {}),
       temperature: agent.config.llm.temperature,
       ...this.effortOf(req),
@@ -601,13 +602,3 @@ export class ProviderCaller {
     return "I did the work but could not put an answer together. Ask me again and I will summarize it.";
   }
 }
-
-/**
- * What goes after everything else in a request: who is speaking (`BuiltPrompt.situation`), then the work notes — both
- * read at this request, neither in the cached prefix.
- */
-function tailOf(prompt: { situation?: string }, req: TurnRequest): { tail?: string } {
-  const tail = [prompt.situation, req.notes?.()].filter((part): part is string => Boolean(part && part.trim())).join("\n\n");
-  return tail ? { tail } : {};
-}
-

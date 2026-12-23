@@ -9,8 +9,6 @@ use std::process::Command;
 pub const AGENTS_GROUP: &str = "nr-agents";
 /// The shared credentials directory's group: an agent in it reads the files `exec` uses by path. Optional.
 pub const CREDS_GROUP: &str = "nr-creds";
-/// The groups `op: groups` may hand out, beyond `nr-agents`, which every agent keeps.
-const GRANTABLE: &[&str] = &[CREDS_GROUP];
 
 pub struct User {
     pub uid: libc::uid_t,
@@ -54,6 +52,18 @@ pub fn lookup_group(name: &str) -> Option<libc::gid_t> {
         return None;
     }
     Some(grp.gr_gid)
+}
+
+/// A group's name, by its number.
+pub fn group_name(gid: libc::gid_t) -> Option<String> {
+    let mut grp: libc::group = unsafe { std::mem::zeroed() };
+    let mut buf = vec![0 as libc::c_char; 64 * 1024];
+    let mut result: *mut libc::group = std::ptr::null_mut();
+    let rc = unsafe { libc::getgrgid_r(gid, &mut grp, buf.as_mut_ptr(), buf.len(), &mut result) };
+    if rc != 0 || result.is_null() || grp.gr_name.is_null() {
+        return None;
+    }
+    Some(unsafe { CStr::from_ptr(grp.gr_name) }.to_string_lossy().into_owned())
 }
 
 /// Every group `name` is in, its own first — what the drop sets, read from the system's files as root, before.
@@ -108,7 +118,7 @@ pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
 
 /// The agent's user: found, and checked to be one this helper made — or made now. No login shell, no password, its
 /// home its private folder, in `nr-agents` alone. `nr-creds` is the daemon's to grant where the agent's pack allows it
-/// (`set_groups`): made in it, an agent kept out of the credentials read them until the grant was narrowed.
+/// (`groups::set_groups`): made in it, an agent kept out of the credentials read them until the grant was narrowed.
 pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
     let name = user_of(agent);
     if let Some(user) = lookup_user(&name) {
@@ -181,7 +191,7 @@ pub fn ensure_user(agent: &str, home: &Path) -> Result<User, String> {
 /// Whether a group of this name may be taken away as an agent's own: never the group every agent is in, nor one an agent
 /// is given (the credentials folder's). An agent `creds` had `nr-creds` deleted and made again as its own.
 fn deletable(name: &str) -> bool {
-    name != AGENTS_GROUP && !GRANTABLE.contains(&name)
+    name != AGENTS_GROUP && name != CREDS_GROUP
 }
 
 /// Whether group `name` names no member beside the users it is the own group of.
@@ -592,35 +602,8 @@ fn remove_held(agent: &str, at: &Removal) -> Result<Removed, String> {
     if ours && deletable(&name) && lookup_group(&name) == Some(gid) && no_members(&name) {
         let _ = run("groupdel", &[&name]);
     }
+    crate::groups::forget(agent);
     Ok(Removed::Gone { left })
-}
-
-/// The agent's groups: `nr-agents`, and of what may be granted, exactly `wanted`. Anything else asked for is refused —
-/// the service group, root's, any group of the system's.
-pub fn set_groups(agent: &str, wanted: &[String]) -> Result<(), String> {
-    let name = user_of(agent);
-    let user =
-        lookup_user(&name).ok_or_else(|| format!("{name} does not exist yet — it is made at its first command"))?;
-    if user.gecos != marker(agent) {
-        return Err(format!("a user named {name} exists that nouride did not make"));
-    }
-    let mut groups = vec![AGENTS_GROUP.to_string()];
-    for group in wanted {
-        if group == AGENTS_GROUP {
-            continue;
-        }
-        if !GRANTABLE.contains(&group.as_str()) {
-            return Err(format!(
-                "{group} is not a group this helper hands out — only {}",
-                GRANTABLE.join(", ")
-            ));
-        }
-        if lookup_group(group).is_none() {
-            return Err(format!("this system has no {group} group — run install.sh again"));
-        }
-        groups.push(group.clone());
-    }
-    run("usermod", &["-G", &groups.join(","), &name])
 }
 
 #[cfg(test)]
@@ -733,7 +716,17 @@ mod tests {
             daemon_cgroup: None,
             folders: None,
         };
-        assert_eq!(remove_user("zz-no-such-agent-0841", &at), Ok(Removed::Absent));
+        let removed = remove_user("zz-no-such-agent-0841", &at);
+        // The agent's lock is in the helper's state, root's: anybody else is refused there, before any lookup.
+        if unsafe { libc::geteuid() } != 0 {
+            let refused = removed.unwrap_err();
+            assert!(
+                refused.starts_with("the helper's lock for zz-no-such-agent-0841: "),
+                "{refused}"
+            );
+            return;
+        }
+        assert_eq!(removed, Ok(Removed::Absent));
     }
 
     #[test]

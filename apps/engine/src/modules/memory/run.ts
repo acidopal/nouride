@@ -29,7 +29,7 @@ import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import { fileEpisode, type PassDeps } from "./pass.ts";
 import { factsModeFor, nameOf } from "./people.ts";
-import { applyWaiting } from "./proposals.ts";
+import { applyWaiting, expireFollowUps } from "./proposals.ts";
 import { tagBook } from "./tag-book.ts";
 import type { Vault } from "./vault.ts";
 import { writeEpisode } from "./write.ts";
@@ -238,6 +238,8 @@ export async function runPass(deps: RunDeps, options: { ask: PassDeps["ask"]; st
   // Changes left waiting while someone's `facts` was "ask" are kept once it is "auto" again.
   const auto = (subject: string) => factsModeFor(deps.config, subject) === "auto";
   report.applied += await applyWaiting(deps, auto);
+  const expired = await expireFollowUps(deps.vault, deps.now(), localTime(deps.now(), safeTimeZone(deps.timeZone)).day);
+  if (expired > 0) log.info("proposed follow-ups dropped, never decided in time", { dropped: expired });
 
   const { queue, waiting } = passQueue(deps);
   report.waiting = waiting;

@@ -165,6 +165,9 @@ nouride agent internal <id>       # its model answers it again
 nouride agent delete <id>         # for good, after its id is typed: what makes it run goes, its chats and memories stay
 nouride agent skill-root add <id> <path>   # it takes the skills in that project's .agents/skills as its own
 nouride agent skill-root rm  <id> <path>
+nouride agent machine-group add <id> <group>   # one of this machine's groups for its user, such as docker
+nouride agent machine-group rm  <id> <group>   # taken away; a group you gave by hand is not Nouride's to take
+nouride agent machine-group list <id>          # the groups Nouride gave it
 nouride agent folder add <id> <path> [--read-only]   # a folder it works in beside its own, let in where it is its own user
 nouride agent folder rm  <id> <path>                 # taken away, its rights with it, wherever the folder was moved
 nouride agent folder rm  <id> <path> --now-at <path> # moved and not found: where it is now

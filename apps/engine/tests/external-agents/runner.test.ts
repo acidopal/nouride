@@ -593,6 +593,19 @@ describe("a turn of an external agent", () => {
     expect(third.text).not.toContain("You are talking to Gading");
   });
 
+  test("a session whose CLI compacted its context is told the other agents again at its next turn", async () => {
+    // Told once as the session opened, the other agents were gone from a Claude Code session after its summary: an
+    // agent on it no longer knew who the others were or what each is for.
+    const { runner, req } = setup({ row: { env: { FAKE_MODE: "", FAKE_CONTEXTS: "150000,160000,20000,25000" } } });
+    const others = { otherAgents: { names: ["nouva", "nox"], about: { nox: "Nox. Security and QA" }, mentions: {}, maxHops: 3, channel: "bus" }, toolset: { definitions: [], get: (name: string) => (name === "ask_agent" ? {} : undefined) }, history: [] } as unknown as Partial<TurnRequest>;
+    const turn = async (text: string) => (await runner.run(req(text, others))).text;
+    expect(await turn("first")).toContain("- nox: Nox. Security and QA");
+    expect(await turn("second")).not.toContain("Nox. Security and QA");
+    // Its context fell in this prompt: what it was told went with it.
+    expect(await turn("third")).not.toContain("Nox. Security and QA");
+    expect(await turn("fourth")).toContain("- nox: Nox. Security and QA");
+  });
+
   test("a scheduled job's turn is told how to write where its words go; who is here stands as told (0.8.10)", async () => {
     // A job's session, which no person opened, was told nothing: a report it sent to Telegram had the tables that
     // platform's line is there to stop.

@@ -10,7 +10,7 @@
 import { dirname, fileExists, isWritableDir, runningPlatform } from "@nouride/runtime";
 import { VERSION } from "@/commons/version.ts";
 import { COMPILED, EDITION } from "@/commons/build.ts";
-import { detectSupervisor } from "@/service/supervisor.ts";
+import { supervisorHere } from "@/service/systemd-restart.ts";
 
 /** Mirrors `nouride-update`'s `InstallFacts`, which is declared rather than imported. */
 export interface InstallFacts {
@@ -71,7 +71,7 @@ export function installTarget(facts: Pick<InstallFacts, "platform" | "arch" | "m
 
 export async function gatherInstallFacts(dataDir: string): Promise<InstallFacts> {
   const installDir = installDirFor(dataDir);
-  const supervisor = detectSupervisor({ inContainer: await fileExists("/.dockerenv") });
+  const supervisor = await supervisorHere();
   // Asked of the operating system, not the build's folded `process.platform`/`process.arch` (`runningPlatform`): what
   // decides which tarball an update fetches is the machine, and the swap holds it to the same answer.
   const { platform, arch } = runningPlatform();

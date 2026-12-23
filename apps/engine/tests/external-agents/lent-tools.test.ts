@@ -38,11 +38,11 @@ function tool(name: string, run: (args: Record<string, unknown>, ctx: ToolContex
   } as unknown as Tool;
 }
 
-function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAs?: "grok" | "codex" } = {}) {
+function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAs?: "grok" | "codex"; folded?: boolean; alsoHolds?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-lent-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
-  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}), ...(options.listsAtOpen ? { FAKE_MCP_LISTS: "open" } : {}), ...(options.asksAs ? { FAKE_MCP_ASKS_AS: options.asksAs } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}) };
+  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}), ...(options.listsAtOpen ? { FAKE_MCP_LISTS: "open" } : {}), ...(options.asksAs ? { FAKE_MCP_ASKS_AS: options.asksAs } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}), ...(options.folded ? { mcpEverySchema: true } : {}) };
   let server: HttpServer | undefined;
   const service = new ExternalAgents({
     rows: () => [row],
@@ -62,6 +62,7 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
     ["notes", tool("notes", (args, ctx) => (ran.push({ name: "notes", agentId: ctx.agentId, chatId: ctx.chatId }), `kept: ${String(args.text)}`))],
     // Held by the turn and never lent (`lent-tools.ts`): what a call to it over MCP is answered.
     ["update", tool("update", () => (ran.push({ name: "update", agentId: "", chatId: "" }), "ran"))],
+    ...(options.alsoHolds ?? []).map((name): [string, Tool] => [name, tool(name, () => "ran")]),
   ]);
   // `notes` asks, so a lent call is seen to meet the turn's own gate and approval.
   const toolset = {
@@ -190,6 +191,33 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const other = setup({ asks: "risky", asksFor: "house_lights" });
     await other.runner.run(other.req);
     expect(other.asked[0]).toBe("fake:mcp_nouride_house_lights");
+  });
+
+  test("a CLI listed the tools folded asks before a call to the entry: Nouride answers that too, and a person only where the entry is not its own", async () => {
+    // Antigravity is listed the tools it calls less behind `use_tool`, and its question names the entry. Read as no
+    // tool of Nouride's, the question went to a person: an agent asked to find another agent waited five minutes for
+    // its search, and with nobody there the call failed (the dev sandbox, on Ask when risky).
+    const behind = ["schedule", "agent_search"];
+    const folded = setup({ asks: "risky", asksFor: "use_tool", folded: true, alsoHolds: behind });
+    expect((await folded.runner.run(folded.req)).text).toStartWith("listed=notes,use_tool notes=kept: ");
+    expect(folded.asked).toEqual(["notes"]);
+
+    // On Ask for everything the question is the person's, as for a tool by name.
+    const all = setup({ asks: "all", asksFor: "use_tool", folded: true, alsoHolds: behind });
+    await all.runner.run(all.req);
+    expect(all.asked).toEqual(["fake:mcp_nouride_use_tool", "notes"]);
+
+    // An entry this conversation is not listed is no tool of Nouride's: `skill` with no skill tool held, and
+    // `use_tool` to a CLI listed every tool by name, or with one tool alone behind it.
+    const noSkills = setup({ asks: "risky", asksFor: "skill", folded: true, alsoHolds: behind });
+    await noSkills.runner.run(noSkills.req);
+    expect(noSkills.asked).toEqual(["fake:mcp_nouride_skill", "notes"]);
+    const byName = setup({ asks: "risky", asksFor: "use_tool", alsoHolds: behind });
+    expect((await byName.runner.run(byName.req)).text).toStartWith("listed=notes,schedule,agent_search notes=kept: ");
+    expect(byName.asked).toEqual(["fake:mcp_nouride_use_tool", "notes"]);
+    const one = setup({ asks: "risky", asksFor: "use_tool", folded: true, alsoHolds: ["schedule"] });
+    expect((await one.runner.run(one.req)).text).toStartWith("listed=notes,schedule notes=kept: ");
+    expect(one.asked).toEqual(["fake:mcp_nouride_use_tool", "notes"]);
   });
 
   test("between turns, from another address, or without its session's token, nothing runs", async () => {

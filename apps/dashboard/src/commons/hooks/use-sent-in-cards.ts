@@ -8,7 +8,8 @@
  *
  * Only while the page is there: the card asks the daemon about its artifact (`cardAbout`, the one question the card
  * and this hook share), and a file whose artifact is gone, or is no longer among its pages, is a row again. The copy
- * the chat keeps of it is still the turn's, and still opens.
+ * the chat keeps of it is still the turn's, and still opens. An artifact the transcript says was removed
+ * (`MadeArtifact.gone`) is not asked about at all.
  */
 
 import { useQueries } from "@tanstack/react-query";
@@ -30,11 +31,14 @@ export interface SentInCards {
 export function useSentInCards(turn: Pick<ChatTurn, "steps" | "startedAt" | "endedAt" | "attachments">): SentInCards {
   const cards = artifactsIn([turn]);
   const sent = sentFromCards(turn, cards);
-  const asked = cards.filter((card) => sent.some((one) => one.key === card.key));
+  // A card of an artifact that was removed asks nothing, and names no file: each is a row again.
+  const asked = cards.filter((card) => !card.gone && sent.some((one) => one.key === card.key));
   const abouts = useQueries({ queries: asked.map((card) => cardAbout(card.at)) });
   const named = new Map<string, SentPage[]>();
   for (const one of sent) {
-    const about = abouts[asked.findIndex((card) => card.key === one.key)];
+    const at = asked.findIndex((card) => card.key === one.key);
+    if (at < 0) continue;
+    const about = abouts[at];
     // Not yet answered is there: a row drawn for a moment and taken away again would move the chat under the reader.
     const there = !about?.isError && (about?.data === undefined || about.data.pages.some((page) => page.path === one.at.path));
     if (there) named.set(one.key, [...(named.get(one.key) ?? []), one]);

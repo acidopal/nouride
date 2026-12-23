@@ -25,9 +25,11 @@ async function seen(me: Record<string, unknown>) {
     await eventually(() => host.querySelector('button[aria-label^="Switch to the"]') !== null, 3_000, "the menu's foot");
     count.menu = signOuts();
   });
-  dom.happyDOM.setViewport({ width: 1024, height: 900 });
   await renderPage("/chat", async (host) => {
-    await eventually(() => host.querySelector('button[aria-label="Expand the menu"]') !== null, 3_000, "the folded menu");
+    await eventually(() => host.querySelector('button[aria-label="More"]') !== null, 3_000, "the folded menu");
+    // Folded, the menu's foot is More's lines: the look is there in any session, Sign out by the session.
+    host.querySelector<HTMLElement>('button[aria-label="More"]')!.click();
+    await eventually(() => dom.document.body.querySelector('ul[role="menu"] button[aria-label^="Switch to the"]') !== null, 3_000, "More's lines");
     count.folded = signOuts();
   });
   dom.happyDOM.setViewport({ width: 1024, height: 768 });

@@ -18,4 +18,6 @@ export const groupsApi = {
    */
   setGroupMention: (room: { gatewayId: string; chatId: string } & ({ mention: "required" | "default" } | { mention: "agent"; agent: string })) =>
     post<{ ok: boolean } & Pick<GroupRecord, "mention" | "untagged">>(`${control}/groups/mention`, room),
+  /** Whether a WhatsApp group's agent is told when a person joins or leaves it. An admin's; each such line starts a turn. */
+  setGroupPeople: (room: { gatewayId: string; chatId: string; on: boolean }) => post<{ ok: boolean; tellsPeople: boolean }>(`${control}/groups/people`, room),
 };

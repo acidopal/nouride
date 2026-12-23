@@ -18,13 +18,21 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { mayOpen, readerOf, Spoke } from "../whose.ts";
 
-/** A room's own setting where it has one, and who answers a message there that tags nobody now, by the router. */
-function answerOf(deps: ControlDeps, group: Pick<GroupRecord, "platform" | "gatewayId" | "chatId">): Pick<GroupRecord, "mention" | "untagged"> {
+/** The platforms whose adapter says who comes to a group and goes from it. */
+const SAYS_WHO_COMES = new Set(["whatsapp"]);
+
+/**
+ * A room's own setting where it has one, who answers a message there that tags nobody now, by the router, and, where
+ * its platform says who comes and goes, whether its agent is told.
+ */
+function answerOf(deps: ControlDeps, group: Pick<GroupRecord, "platform" | "gatewayId" | "chatId">): Pick<GroupRecord, "mention" | "untagged" | "tellsPeople"> {
   const own = deps.pipeline.roomMention(group.platform, group.chatId);
   const untagged = deps.pipeline.untaggedAnswerer({ gateway: group.platform as GatewayName, gatewayId: group.gatewayId, chatId: group.chatId });
+  const tells = SAYS_WHO_COMES.has(group.platform) ? deps.pipeline.roomPeopleTold(group.platform, group.chatId) : null;
   return {
     ...(own ? { mention: { requireTag: own.requireMention, ...(own.answerer ? { answerer: own.answerer } : {}) } } : {}),
     ...(untagged ? { untagged } : {}),
+    ...(tells === null ? {} : { tellsPeople: tells }),
   };
 }
 
@@ -70,6 +78,26 @@ export function registerGroupRoutes(control: ControlApp, deps: ControlDeps): voi
     }
     deps.audit.record({ action: "room_mention_set", actor: c.get("principal").actor, details: { gatewayId, chatId, mention: body.mention, ...(body.mention === "agent" ? { agent } : {}) } });
     return c.json({ ok: true, ...answerOf(deps, group) } satisfies { ok: boolean } & Pick<GroupRecord, "mention" | "untagged">);
+  });
+
+  /**
+   * Whether a group's agent is told when a person joins or leaves it: `{ gatewayId, chatId, on }`. Each such line
+   * starts a turn, so it is an admin's to switch on, a group at a time.
+   */
+  control.post("/groups/people", async (c) => {
+    if (!atLeast(c.get("principal"), "admin")) return c.json({ error: "admin only" }, 403);
+    const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
+    const gatewayId = typeof body.gatewayId === "string" ? body.gatewayId.trim() : "";
+    const chatId = typeof body.chatId === "string" ? body.chatId.trim() : "";
+    if (!gatewayId || !chatId) return c.json({ error: "gatewayId and chatId are required" }, 400);
+    if (typeof body.on !== "boolean") return c.json({ error: "on is true or false" }, 400);
+    const group = deps.pipeline.knownRooms().find((one) => one.gatewayId === gatewayId && one.chatId === chatId);
+    if (!group) return c.json({ error: "no such room", plain: "That room is not there any more. Reload the page." }, 404);
+    if (!SAYS_WHO_COMES.has(group.platform) || !deps.pipeline.setRoomPeopleTold(group.platform, chatId, body.on)) {
+      return c.json({ error: "this room's platform does not say who joins or leaves", plain: "This can be switched on for a WhatsApp group only." }, 400);
+    }
+    deps.audit.record({ action: "room_people_told_set", actor: c.get("principal").actor, details: { gatewayId, chatId, on: body.on } });
+    return c.json({ ok: true, tellsPeople: body.on } satisfies { ok: boolean; tellsPeople: boolean });
   });
 
   /** Rename one: `{ gatewayId, chatId, title }`. An empty title clears the rename, and the platform's name is back. */

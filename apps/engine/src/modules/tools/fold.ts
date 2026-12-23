@@ -35,14 +35,15 @@ import { foundByWords, type Behind } from "./fold-words.ts";
  * `ask_choice` 5, and the three were about 3,750 characters of every request: a file that arrives is named in its
  * message and `attachment_read` is for one sent earlier, a choice is offered a few times a month, and the harness
  * line that names a helper names it as the model is sent it. Opening one costs a round trip the first time it is
- * needed in a conversation, which is the price.
+ * needed in a conversation, which is the price. `agent_search` is for the agent a prompt does not name, on a box with
+ * more of them than the office seats: by what it is for, rare.
  *
  * Not here, though as rare: `person`, which a name given in a message leads to at once. Not `mission` or `work`: a
  * mission's own turn calls `mission` every time. Nor `session`: a model that does not reach for it runs the program
  * with `exec`, which can only wait out its timeout at the prompt, and a program that asks cannot wait for a tool to be
  * opened first.
  */
-const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save", "delegate", "attachment_read", "ask_choice"] as const;
+const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "secret_save", "delegate", "attachment_read", "ask_choice", "agent_search"] as const;
 
 /**
  * The tools sent whole on a small window: what an agent reads, writes, finds and runs with, and where it looks things

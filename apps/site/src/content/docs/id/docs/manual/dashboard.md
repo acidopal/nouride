@@ -129,10 +129,20 @@ browser sebagai **Add to Home screen**). Di iPhone, buka di Safari, tekan **Shar
 Aplikasinya punya login sendiri, jadi kamu login sekali di dalamnya. Setelah box di-update, aplikasinya langsung membuka
 versi baru, sama seperti di browser.
 
-**Di Chats** menunya dilipat jadi ikon saja, supaya daftar chat dan percakapannya muat berdampingan. **Expand** di bawah
-menu yang terlipat membukanya lagi, dan browser mengingat pilihan itu. Menunya juga terlipat sendiri waktu kamu membuat
-atau mengubah automation (0.8.54), supaya kanvasnya lega, dan pilihan di sana diingat terpisah dari Chats. Halaman lain
-tetap dengan menu penuh, dan HP tetap dengan bar tab-nya.
+**Menunya bisa dilipat jadi ikon saja** di halaman mana pun (0.8.71): tekan tombol di bagian atasnya, di samping nama
+Nouride. **Expand** di bawah menu yang terlipat mengembalikan nama-namanya. Browser mengingat pilihan terakhirmu, jadi
+reload atau tab baru terbuka dengan keadaan yang sama. Waktu terlipat, menunya berisi halaman yang sama dengan urutan
+yang sama, masing-masing dengan jumlah yang sedang menunggu di sana, lalu **Expand** dan di bawahnya **More**, yang
+membuka tampilan siang atau malam, Reload dan Sign out. HP tetap dengan bar tab-nya.
+
+**Di Chats** menunya terlipat sendiri, supaya daftar chat dan percakapannya muat berdampingan. Begitu juga waktu kamu
+membuat atau mengubah automation (0.8.54), supaya kanvasnya lega. Expand tetap bisa dipakai di sana selama kamu masih
+di halaman itu: yang diingat browser gak berubah, dan halaman berikutnya terbuka sesuai pilihan terakhirmu.
+
+Di jendela yang terlalu pendek untuk semua halaman, menu yang terlipat menampilkan **Home**, **Chats**, **Work** dan
+**Agents** saja, seperti bar tab di HP, dan sisanya ada di More: Skills, Connectors, Memory, System dan Settings,
+masing-masing dengan jumlahnya, dan di bawah garis ada tampilan, Reload dan Sign out. Titik di More berarti ada yang
+menunggu di salah satu halamannya.
 
 **Tampilannya** krem lembut di siang hari dan ungu keabuan di malam hari. Ia mengikuti setelan perangkatmu sampai kamu
 memilih sendiri lewat tombol matahari atau bulan di sebelah namamu. Kucing Nouride menyapa kamu di Home, menemani
@@ -341,6 +351,11 @@ Di bawahnya, **Extra headers** memuat apa yang diminta provider selain key-nya, 
 Kebanyakan gak minta apa-apa. **Use it** untuk OpenCode Go mengisi `x-opencode-session: {session}`, dengan `{session}`
 diganti id percakapan di setiap request, dan setiap baris tetap bisa kamu ubah, tambah, atau hapus. Header yang sudah
 tersimpan hanya menampilkan namanya: biarkan barisnya supaya nilainya tetap.
+
+**Test Connection** meminta daftar model ke layanannya dengan isi form itu: alamat, key, dan extra headers, sama
+seperti request lewat profil itu membawanya. Di profil yang sudah tersimpan gak ada yang perlu diketik ulang: kolom key
+yang dikosongkan dan baris header yang dibiarkan dites dengan yang tersimpan. Yang tersimpan hanya dikirim ke alamat
+tempat ia disimpan, jadi untuk mengetes alamat lain, ketik key-nya dan nilai setiap header.
 
 ### Brain
 
@@ -815,7 +830,8 @@ ruangan di sana, dan memilih siapa yang menjawab pesan di dalamnya yang gak men-
 satu agent (orchestrator diberi tanda), atau **Default**, yang mengikuti koneksi dan server. Ini setelan yang sama
 dengan yang diubah `/mention` dari dalam grup, jadi perubahan di satu tempat terlihat di tempat lainnya
 ([Ngobrol dengan agent → Grup](/id/docs/manual/chatting/#grup)). Room yang dibuat di dashboard gak punya daftar ini:
-anggotanya yang menjawab.
+anggotanya yang menjawab. Grup WhatsApp juga punya satu tombol, mati sampai admin menyalakannya, yang memberi tahu
+agent-nya saat ada yang masuk atau keluar, jadi dia bisa menyambut ([WhatsApp → Grup](/id/docs/gateways/whatsapp/#grup)).
 
 [Memori →](/id/docs/architecture/memory/)
 
@@ -866,6 +882,14 @@ terbuka memenuhi layar dengan panah untuk kembali ke daftar.
 Di kepala percakapan dengan satu agent, kucing dan namanya membawa ke agent itu di halaman **Agents** (0.8.50):
 terbuka di sana seperti agent yang dipilih di Office, kartunya di bawah Office dan kucingnya tersorot. Agent yang gak
 dapat tempat di Office tetap terbuka. Alamatnya menyebut agent itu (`/agents?agent=<id>`), jadi link-nya bisa disimpan.
+
+**Siapa agent ini, langsung dari chat** (0.8.71). Di sebuah percakapan, tekan kucing agent, namanya di atas pesan, atau
+tag-nya di dalam pesan (`@nox`): kartunya terbuka di situ, di bawah yang kamu tekan, dan di HP sebagai lembar yang naik
+dari bawah layar. Isinya kucing dan nama agent, **Orchestrator** kalau memang ia orchestrator-nya, tag-nya, untuk apa
+ia ada, dan apa yang sedang ia kerjakan: pil yang sama dengan di halaman Agents, ditambah di mana ia bekerja dan sudah
+berapa lama ("In Telegram, 2 min"), apa yang menunggu kamu, kenapa ia gak bisa bekerja, atau kapan terakhir ia
+bekerja. Selama terbuka, kartunya dibaca ulang tiap beberapa detik. Satu tombol membawa ke halaman agent itu. Tekan
+Escape atau tekan di luar kartu untuk menutupnya.
 
 Daftarnya punya dua bagian, dipilih di atasnya:
 
@@ -951,6 +975,12 @@ just now". Alamatnya menyebut apa yang terbuka (`?pane=file:…` atau `?pane=art
 mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di bar-nya dan kolom chat di bawahnya;
 bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
 dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
+
+**File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
+yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
+sent yet": gambar, video, suara, PDF, markdown, teks atau tabel. Chat baru juga membukanya, sebelum pesan pertamanya
+dikirim. Di HP file itu tetap berupa baris, karena panelnya akan mengambil seluruh layar beserta pesan yang sedang
+ditulis.
 
 **File yang dikirim dari artifact di balasan yang sama ditampilkan sekali.** Agent yang membuat dokumen lalu mengirim
 PDF-nya menaruh file yang sama dua kali di balasan itu: sebagai file kiriman, dan sebagai halaman artifact yang dibuka

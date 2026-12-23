@@ -555,6 +555,10 @@ itu:
   CLI-nya, "left running", dan perintahnya seperti yang ditulis agent, secret-nya disamarkan (0.8.64). Itu milik CLI-nya
   sendiri: gak punya halaman dan gak ada Stop, selesai sendiri, dan CLI-nya bilang hasilnya di chat. Dibaca di Linux dan
   macOS;
+- helper yang dinyalakan Claude Code sendiri dan ditinggal kerja di background (tool `Agent`-nya), sebagai "Claude
+  Code's helper", "working", dan untuk apa ia dinyalakan (0.8.71). Itu juga milik CLI-nya sendiri, gak punya halaman dan
+  gak ada Stop, dan agent bilang hasilnya di chat. Restart atau update yang diminta menunggunya, seperti perintah yang
+  ditinggal jalan;
 - server (dev server, tunnel), yang bilang ia melayani sampai dihentikan;
 - helper dengan goal-nya, dan agent yang ditanya dengan namanya dan apa yang ditanyakan;
 - mission dengan namanya: working, needs you, atau draft yang belum dimulai.

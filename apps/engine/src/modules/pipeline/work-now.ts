@@ -280,7 +280,7 @@ export function sourcesFrom(ctx: TurnContext, agent: LoadedAgent, envelope: Mess
     parkedHere: (id) => approvals.pending().some((request) => request.agentId === id && request.gateway === envelope.gatewayId && request.chatId === envelope.chatId),
     asleep: (id) => registry.isPaused(id),
     standing: (id) => {
-      const status = statusOf(ctx.deps, ctx.running(), id);
+      const status = statusOf(ctx.deps, ctx.running(), id, ctx.lastWorked(id));
       const here = approvals.pending(id).filter((request) => request.gateway === envelope.gatewayId && request.chatId === envelope.chatId).length;
       return { unavailable: status.unavailable, approvalsElsewhere: Math.max(0, status.waiting - here), missionsWaiting: status.missionsWaiting };
     },

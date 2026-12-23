@@ -156,6 +156,14 @@ On a Linux service installed with `install.sh`, each agent's commands run as a u
 made. Every agent's user is in the group `nr-agents`; one whose pack grants the credentials directory
 (`[security] credentials`, on unless it says `false`) is in `nr-creds` too.
 
+An agent that needs something of the machine's own, Docker for one, gets it as a group: ask an agent in a chat
+("let Nadine use Docker"), or run `nouride agent machine-group add <id> docker`. An admin is asked first, at every
+approval level, and the question says which agent gets what; for `docker`, `lxd` and `disk` it says the agent can then
+control the whole machine, because a member of those can. The group is written into the agent's pack
+(`[security] machine_groups`) and given at once, with no restart. The helper never gives `root`, `sudo`, `wheel`,
+`adm`, `shadow`, Nouride's own groups or the group the daemon runs as. It takes back only a group it gave: one you
+gave an agent's user by hand, with `usermod -aG`, stays through every start, reload and update.
+
 What runs as the agent:
 
 - its commands: `exec`, background jobs, `session`, scheduled commands;

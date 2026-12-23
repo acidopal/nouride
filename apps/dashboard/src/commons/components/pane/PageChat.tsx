@@ -21,7 +21,8 @@ import { Maximize2, Minimize2, Minus, X } from "lucide-react";
 import type { OpenPage } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
-import { Conversation, STATUS_TONES, type ConversationNow } from "@/commons/components/chat/Conversation";
+import { ChatStatus } from "@/commons/components/chat/ChatStatus";
+import { Conversation, type ConversationNow } from "@/commons/components/chat/Conversation";
 import { ICON_BUTTON } from "@/commons/components/floating-chat/FloatingPanel";
 import { footLeft, sideOf, useFootPlace } from "@/commons/components/floating-chat/foot-place";
 import { MoveGrip } from "@/commons/components/floating-chat/MoveGrip";
@@ -178,7 +179,7 @@ function Head({ now, look, expanded, grip, grab, onState }: { now: ConversationN
         {look ? <AgentAvatar look={look} name={now.agentName} size="xs" /> : null}
         <span className="min-w-0 flex-1">
           <span className="block truncate font-display text-base font-medium tracking-tight text-base-content">{now.agentName}</span>
-          {now.status.words ? <span className={cn("block truncate text-xs font-semibold", STATUS_TONES[now.status.tone])}>{now.status.words}</span> : null}
+          <ChatStatus status={now.status} compact />
         </span>
       </div>
       <button type="button" className={ICON_BUTTON} aria-label="Minimize the chat" title="Minimize" onClick={() => onState("minimized")} data-page-chat-minimize>

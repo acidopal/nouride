@@ -22,6 +22,8 @@ export interface MadeArtifact {
   how: PageWritten;
   /** When that turn ended, else began. */
   when: number;
+  /** None of the pages that turn wrote is there any more (`TurnStep.pageGone`): it was removed, and nothing is asked about it. */
+  gone: boolean;
 }
 
 /** `artifacts/pempek/menu.html` and `artifacts/pempek/index.html` are both `artifacts/pempek`; a page loose in `artifacts/` is itself. */
@@ -75,18 +77,20 @@ export function artifactsIn(turns: readonly Pick<ChatTurn, "steps" | "startedAt"
   const found = new Map<string, MadeArtifact>();
   for (const turn of turns) {
     const when = turn.endedAt ?? turn.startedAt;
-    const pages = new Map<string, { wrote: ArtifactAt[]; tools: string[] }>();
+    const pages = new Map<string, { wrote: ArtifactAt[]; there: ArtifactAt[]; tools: string[] }>();
     for (const step of turn.steps) {
       const at = step.kind === "tool_done" && step.page ? artifactOfPage(step.page) : null;
       if (!at) continue;
-      const one = pages.get(keyOf(at)) ?? { wrote: [], tools: [] };
+      const one = pages.get(keyOf(at)) ?? { wrote: [], there: [], tools: [] };
       one.wrote.push(at);
+      if (!step.pageGone) one.there.push(at);
       one.tools.push(step.name?.toLowerCase() ?? "");
       pages.set(keyOf(at), one);
     }
     for (const [key, one] of pages) {
       const before = found.get(key);
-      if (!before || when >= before.when) found.set(key, { key, at: firstOf(one.wrote), how: written(one.tools), when });
+      // It stands at a page that is still there: with its index deleted and its notes left, the notes open.
+      if (!before || when >= before.when) found.set(key, { key, at: firstOf(one.there.length > 0 ? one.there : one.wrote), how: written(one.tools), when, gone: one.there.length === 0 });
     }
   }
   return [...found.values()].sort((a, b) => b.when - a.when);

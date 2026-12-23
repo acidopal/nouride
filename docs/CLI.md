@@ -544,6 +544,31 @@ folder not where it was given, and an agent with one is not deleted until it is 
 relative path is read against where the command runs. Admin only; an agent asks for one itself (`folder`, and its file
 tools refused at a folder), which an admin answers at every approval level.
 
+### `nouride agent machine-group add|rm|list <id> [<group>]`
+
+```bash
+nouride agent machine-group add nadine docker   # nadine's commands can use Docker
+nouride agent machine-group list nadine
+nouride agent machine-group rm nadine docker
+```
+
+The machine's groups an agent's user is in beside Nouride's own, where each agent is its own user: what a group may
+do on the machine (Docker's socket, a serial port, a camera), the agent's commands may. `add` asks the root helper to
+give the group, then writes it into `[security] machine_groups` as the Files tab saves the pack (the version before
+kept, the agent reloaded, the change in the audit log); `rm` takes it back, then the line. Nothing restarts: the
+agent's commands through Nouride hold the change from the next one, and its coding CLI, whose processes keep the
+groups they started with, is stopped where it is idle and starts again at its next message, or at its next turn where
+it is at work. Each prints one sentence: "Nadine is in this machine's docker group now."
+
+Refused, with nothing changed: `root`, `sudo`, `wheel`, `adm` and `shadow`, any of Nouride's own `nr-` groups, the
+group the daemon runs as, a group the machine does not have, and `rm` of a group Nouride did not give. A group an
+administrator gave an agent's user by hand is in no pack, is not listed, and is never taken away. Where the agents
+share Nouride's own user (Docker, macOS, no helper) there is no user to put in a group, and the command says so.
+
+Admin only. Run by an agent through its `nouride` tool, for itself or for another agent, an admin is asked first at
+every approval level, `trusted` too: the question says which agent gets or loses which group, and for `docker`, `lxd`
+and `disk` that the agent can then control the whole machine.
+
 ### `nouride agents scan` · `nouride agents login <id>` · `nouride agents install <cli>` · `nouride agents update <cli>` · `nouride agents uninstall <cli>`
 
 ```bash

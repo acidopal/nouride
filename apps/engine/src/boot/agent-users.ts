@@ -92,7 +92,15 @@ export async function findHelper(folders: HelperFolders, root: boolean = isRoot(
 const SANDBOX = { cwd: "/", env: { PATH: "/usr/bin:/bin" }, timeoutMs: 30_000, maxOutputBytes: 4096 };
 
 /**
- * One agent's user and folders made, and its credentials grant set to what its pack says. The reason its commands
+ * The groups the helper is asked to bring an agent's user to, from its pack: the credentials' unless it says no, and
+ * the machine's groups it lists. Every other group the user is in is the helper's to leave alone.
+ */
+export function groupsFor(agent: Pick<LoadedAgent, "config">): string[] {
+  return [...(agent.config.credentials === false ? [] : [CREDENTIALS_GROUP]), ...(agent.config.machineGroups ?? [])];
+}
+
+/**
+ * One agent's user and folders made, and its groups set to what its pack says. The reason its commands
  * cannot run as its own user, when they cannot. The first command starts where its commands start, the shared
  * workspace: a folder on the way it cannot pass is said here, at boot, and not at its first message.
  */
@@ -104,14 +112,15 @@ async function makeReady(users: AgentUsers, agent: LoadedAgent, prefix: (agent: 
   if (again.how === "refused") return again.why;
   const made = await runCommand([...prefix(id, cwd), "true"], SANDBOX);
   if (made.exitCode !== 0) return made.stderr.trim() || `exit ${made.exitCode}`;
-  const groups = agent.config.credentials === false ? [] : [CREDENTIALS_GROUP];
+  const groups = groupsFor(agent);
   const granted = await runCommand(groupsCommand(users, id, groups), SANDBOX);
   // Said as what it is: its commands run as its own user regardless, and nothing refuses them. A user the helper makes
-  // has no grant until this one is set.
+  // has no grant until this one is set; a group the helper refuses is not given, and the rest is.
   if (granted.exitCode !== 0) {
-    log.warn("an agent's credentials grant could not be set: its commands run as its own user with the grant it already had (none, for a new one)", {
+    log.warn("an agent's groups could not all be set: its commands run as its own user with the groups it has (the credentials' not among them, for a new one)", {
       agent: id,
-      credentials: groups.length > 0,
+      credentials: agent.config.credentials !== false,
+      ...(agent.config.machineGroups?.length ? { machine_groups: agent.config.machineGroups.join(", ") } : {}),
       problem: granted.stderr.trim() || `exit ${granted.exitCode}`,
     });
   }

@@ -29,7 +29,8 @@ const MAC_KEY_FILE = "~/.config/nouride/nouride.env";
 
 export async function service(args: string[]): Promise<void> {
   const action = args[0] ?? "status";
-  const { detectSupervisor, nativeSupervisorFor } = await import("@/service/supervisor.ts");
+  const { nativeSupervisorFor } = await import("@/service/supervisor.ts");
+  const { supervisorHere } = await import("@/service/systemd-restart.ts");
   const {
     systemdUnit,
     launchdPlist,
@@ -78,7 +79,7 @@ export async function service(args: string[]): Promise<void> {
       .then((client) => client.softGet<StatusResponse>("/status"))
       .then((status) => status.supervisor ?? null)
       .catch(() => null);
-    const info = daemon ?? detectSupervisor({ inContainer: await fileExists("/.dockerenv") });
+    const info = daemon ?? (await supervisorHere());
     const evidence = "evidence" in info && info.evidence ? ` ${DIM}(${info.evidence})${RESET}` : "";
     // The answer under `--json` too: `service` never emitted, so a script read `data: null` beside a supervisor.
     emit({ supervisor: info.kind, restartsOnExit: info.restartsOnExit, evidence: "evidence" in info ? (info.evidence ?? null) : null, fromDaemon: daemon !== null });
@@ -87,7 +88,9 @@ export async function service(args: string[]): Promise<void> {
     say(
       info.restartsOnExit
         ? `${GREEN}✓${RESET} the daemon is respawned when it exits, so \`nouride restart\` is safe`
-        : `${YELLOW}!${RESET} nothing respawns it; \`nouride restart\` would stop it for good`,
+        : info.kind === "systemd"
+          ? `${YELLOW}!${RESET} its systemd unit does not start it again after a clean exit, so \`nouride restart\` would stop it: set Restart=always in the unit`
+          : `${YELLOW}!${RESET} nothing respawns it; \`nouride restart\` would stop it for good`,
     );
     const native = nativeSupervisorFor();
     if (info.kind === "none" && native) {

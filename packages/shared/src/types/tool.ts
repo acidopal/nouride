@@ -476,6 +476,12 @@ export type HardlineClass =
    */
   | "folder"
   /**
+   * One of this machine's groups given to an agent's user or taken away (`nouride agent machine-group add|rm`): what
+   * that group may do on the machine, the agent's commands may, and `docker` is the whole machine. Asked at every level,
+   * `trusted` too, and answered in a chat by an admin only, whether an agent asks for itself or for another.
+   */
+  | "machine-group"
+  /**
    * Who People says a person is changed through this daemon's own CLI (0.8.9): `nouride people set|remove`, and
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.

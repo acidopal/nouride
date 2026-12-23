@@ -18,23 +18,57 @@ Each cat is where its agent's status puts it. When more than one is true, the fi
 |---|---|---|---|
 | Waiting for you | At its desk, a hand up | `?` | An approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, stuck, at a limit, or its result to accept. |
 | Working | At its desk, behind its laptop | `…` | It has something running: a turn in a chat, a background job, a command its coding CLI (Claude Code, Codex) left running in the background, or a mission at work, between that mission's turns too, and while it tries its model again by itself. |
-| Asleep | In its bed | `z` | You put it to sleep, or it cannot work (below), with nothing running. |
+| Asleep | In its bed | `z` | You put it to sleep. An agent that cannot work lies there too, with a red `!` over it in place of the `z` (below). |
 | Idle | On its seat, in the lobby | nothing | Awake, nothing running. |
 
-**An agent that cannot work** sleeps until it can: a pack that does not load or is switched off, a model with no
-credential, a coding CLI that is not installed or not signed in. Its label and its card say why, as in "Codey, asleep,
-cannot work: Codex is not signed in". If it is still working or waiting for you when it stops being able to work (a key
-removed mid-task, a CLI signed out), it stays at its desk with a red **`!`** over it, and goes to bed once that is over.
+**An agent that cannot work** has a red **`!`** over it, wherever it is (0.8.71): a pack that does not load or is
+switched off, a model with no credential, a coding CLI that is not installed or not signed in. With nothing running it
+lies in its bed until it can, and the `!` tells it from an agent you put to sleep. Its label and its card say why, as
+in "Codey, unavailable: Codex is not signed in". If it is still working or waiting for you when it stops being able to
+work (a key removed mid-task, a CLI signed out), it stays at its desk with the `!` over it, and goes to bed once that
+is over. Home's line over the office counts it as unavailable, apart from the agents asleep.
 
 When a status changes, the cat walks to its new place through the
 doors and along the hall, its name with it. On a phone the rooms stand one above another, the hall down their left.
 The windows show the sky as it is where you are, day or night.
 
-An office holds twelve agents: the orchestrator always, then the ones made first. With more, the rest are in another
-office (a door at the end of the hall says how many), and the line over the office counts them all, and says how
-many of those elsewhere are waiting for you.
+An office holds twelve agents: the orchestrator always, then the agents you pinned, in their order, then the others
+A to Z until it is full. With more, the rest are in another office (a door at the end of the hall says how many), and
+the line over the office counts them all, and says how many of those elsewhere are waiting for you.
 
-Under the office every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
+The tabs over the list are the office's legend. After **All** come the five states an agent can be in, and beside each
+state's word is a small picture of how the office draws it: **Working** is a cat at its desk with three dots over it,
+**Waiting for you** one with a hand up and a question mark, **Idle** one on the sofa, **Asleep** one in bed with a
+`z`, and **Unavailable** one in bed with a red exclamation mark, which is an agent that could not work if you asked
+it, whatever else it is doing. Each tab counts its agents and narrows the list to them, and the counts add up to
+**All**. The same pill says an agent's state everywhere: on its row, on its page and over a chat with it.
+
+Under that, every agent is a row: its cat, its name, what answers it, where it is reached and what it is doing.
+
+## Pin agents and put them in order
+
+The rows are two lists. **Pinned** starts with the orchestrator, which is always first, and holds the agents you
+pinned, in the order you put them in. **Others** holds the rest, A to Z: the first twenty, and **Show 15 more** under
+them when there are more. With more than five agents, **Find an agent** at the top searches every one of them by name,
+id, what it is for or its model; a search or a tab shows everything it finds, with no button in the way.
+
+- Press the pin at the end of a row to pin that agent; press it again to unpin it.
+- Drag a pinned row by the grip at its start, with a mouse or a finger, to move it. With a keyboard, the up and down
+  arrows on the grip move it one place.
+- Up to eleven agents can be pinned, as many as the office seats beside the orchestrator. With eleven pinned, unpin
+  one to pin another.
+
+The order is one for the whole box, so only an admin changes it. Every list of agents follows it: the office's seats,
+the menu that opens when you type @ in a group, the lists you pick an agent from (a mission's, an automation's,
+**Every agent** over a list), the agents you have not talked to yet in Chats, and what an agent is told of the others
+it can ask. A search keeps the same order. While a tab or a search narrows the rows, the grips rest: show every
+agent to move one.
+
+The pinned agents are also the ones another agent is told of. In a one-to-one chat an agent is told of the office's
+twelve, without itself: the orchestrator, the pinned agents and, while seats are left, the first of the others. In a
+group it is told of every agent of that group, pinned or not. Any other agent it looks up when it needs one, by name
+or by what the agent is for, and asks it as it asks the rest. So with more than twelve agents, pin the ones the others
+should think of first.
 
 Click a cat and that agent's card opens right under the office, above the list: what the agent is doing and where,
 with a link to each chat and mission, and **Details** for its page, **Open chat** for its latest chat (as its line in

@@ -14,7 +14,8 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, History, Plus } from "lucide-react";
 import type { Look } from "@/commons/cat/look";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
-import { STATUS_TONES } from "@/commons/components/chat/Conversation";
+import { ChatStatus } from "@/commons/components/chat/ChatStatus";
+import type { ConversationNow } from "@/commons/components/chat/Conversation";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
@@ -84,7 +85,7 @@ export function AgentHeader({
   name: string;
   look: Look | undefined;
   /** What it is doing, and a longer tail of it for where there is room ("in the background"). */
-  status: { words: string; more?: string; tone: keyof typeof STATUS_TONES };
+  status: ConversationNow["status"];
   sessionId: string | undefined;
   /** A private chat on a chat app: read here, answered there. */
   readOnly?: { platform: string };
@@ -148,12 +149,9 @@ export function AgentHeader({
             </span>
           ) : null}
         </div>
-        <p className={cn("truncate text-xs font-semibold", STATUS_TONES[status.tone])} title={`${status.words}${status.more ?? ""}`}>
-          {gone ? <span className={NARROW_ONLY}>Read-only · </span> : readOnly ? <span className={NARROW_ONLY} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
-          <span className={readOnly && !gone ? "@max-2xl/head:hidden" : undefined}>
-            {status.words}
-            {status.more ? <span className="max-sm:hidden">{status.more}</span> : null}
-          </span>
+        <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-base-content/65">
+          {gone ? <span className={NARROW_ONLY}>Read-only · </span> : readOnly ? <span className={cn(NARROW_ONLY, "truncate")} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
+          <ChatStatus status={status} className={readOnly && !gone ? "@max-2xl/head:hidden" : undefined} />
         </p>
       </div>
 

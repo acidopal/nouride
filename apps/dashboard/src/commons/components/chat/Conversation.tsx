@@ -17,6 +17,7 @@ import { Fragment, useRef, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatTurn, LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
+import { agentState, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
 import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
@@ -28,7 +29,7 @@ import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
-import { doingNow, orchestratorFirst, workingWords } from "@/commons/lib/agents";
+import { orchestratorFirst } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
@@ -52,8 +53,6 @@ function untaggedWords(untagged: string | undefined, nameOf: (agentId: string) =
   return untagged ? `Type @ to tag an agent. No tag: ${nameOf(untagged)} answers.` : "Type @ to tag an agent. No tag: nobody answers here.";
 }
 
-/** The colour of what an agent is doing, in the bar over its conversation. */
-export const STATUS_TONES = { working: "text-success", success: "text-base-content/65", accent: "text-accent", muted: "text-base-content/65" } as const;
 
 /** What a conversation knows of itself now, for the bar over it and the panels beside it, which its caller draws. */
 export interface ConversationNow {
@@ -61,8 +60,11 @@ export interface ConversationNow {
   agentId: string;
   agentName: string;
   look: Look | undefined;
-  /** What that agent is doing, and a longer tail of it for where there is room ("in the background"). */
-  status: { words: string; more?: string; tone: keyof typeof STATUS_TONES };
+  /**
+   * What that agent is doing, for the one pill (`ChatStatus`): its state, none for an agent that was deleted; the
+   * words beside the pill, and a longer tail of them for where there is room ("in the background").
+   */
+  status: { state?: AgentState; title?: string; words?: string; more?: string };
   /** The room, when it is one: nobody may have spoken in it yet. */
   room: Room | null;
   /** The chat app a private chat lives on: read here, answered there. */
@@ -257,13 +259,14 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const prompted = (turn: ChatTurn) => !room && !(elsewhere && askedInLog(turn, oldest));
   // In the background: one a turn still waits on is that turn's work, and its status says so already.
   const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
-  const working = workingWords(busy, helpers);
-  const doing = currentAgent ? doingNow(currentAgent) : undefined;
+  const helping = helpers > 0 ? { words: helpers === 1 ? "1 helper" : `${helpers} helpers`, more: " in the background" } : {};
+  // At work in this conversation, the pill says so whatever the agent does elsewhere; else what `/status` says of it.
+  const doing = currentAgent ? agentState(currentAgent) : undefined;
   const now: ConversationNow = {
     agentId: selectedAgent,
     agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
     look: looks.get(selectedAgent),
-    status: gone ? { words: "Deleted", tone: "muted" } : working ? { words: working, ...(helpers > 0 ? { more: " in the background" } : {}), tone: "working" } : { words: doing?.words ?? "", tone: doing?.tone ?? "muted" },
+    status: gone ? { words: "Deleted" } : busy || helpers > 0 ? { state: "working", ...helping } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}) } : {},
     room,
     elsewhere,
     gone,

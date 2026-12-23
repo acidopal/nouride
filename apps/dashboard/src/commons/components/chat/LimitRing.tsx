@@ -4,9 +4,9 @@
  * starts again. Pressed: that account's windows, and the accounts the agent goes on with when it is full, in order.
  *
  * Asked for in Telegram: a turn refused at a limit was the first a person heard of one. An agent on a model has no ring
- * (the route says 404), and neither has a reader who may not see the accounts (403): nothing is drawn, nothing asked
- * again. Read again every minute while the chat is open; what it reads is kept by the daemon, which asks a maker at
- * most every few minutes (`agent-limits.ts`).
+ * and is not asked for one: its row of the agents says whether a coding CLI answers it. Neither has a reader who may
+ * not see the accounts (403): nothing is drawn, nothing asked again. Read again every minute while the chat is open;
+ * what it reads is kept by the daemon, which asks a maker at most every few minutes (`agent-limits.ts`).
  */
 
 import { useRef, useState } from "react";
@@ -69,14 +69,18 @@ export function LimitRing({
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  // Only an agent a coding CLI answers is asked for: the route answers 404 for any other, and asked of every agent it
+  // left that 404 in the browser's console on each chat with an agent on a model. A conversation opened by its address
+  // names its agent only once it has loaded, and no agent is on a CLI until the agents are read: nothing is asked then.
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const onCli = status.data?.agents.some((agent) => agent.id === agentId && agent.external !== undefined) ?? false;
   const limits = useQuery({
     queryKey: ["cli-limits", agentId],
     queryFn: () => api.agentCliLimits(agentId),
-    // A conversation opened by its address names its agent only once it has loaded: nothing is asked of no agent.
-    enabled: agentId !== "",
+    enabled: onCli,
     retry: false,
     staleTime: 30_000,
-    // An agent on a model, or a reader who may not see accounts, is asked once.
+    // A reader who may not see accounts is asked once.
     refetchInterval: (query) => (query.state.error ? false : 60_000),
   });
   const data = limits.data;

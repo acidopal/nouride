@@ -20,7 +20,7 @@ export type { AgentActivity, AgentStatus };
 export function agentStatus(input: {
   state: AgentRuntimeStatus;
   enabled: boolean;
-  turns: readonly { gatewayId: string; chatId: string }[];
+  turns: readonly { gatewayId: string; chatId: string; startedAt?: number }[];
   jobs: number;
   /** Its missions at work, and those waiting for a person. */
   missions: { atWork: number; waiting: number };
@@ -29,6 +29,8 @@ export function agentStatus(input: {
   credential: boolean | null;
   /** An external agent's (0.8.1): why its coding CLI cannot answer — not installed, not signed in — or null. */
   cli?: string | null;
+  /** When its last turn ended, where that is known. */
+  lastWorkedAt?: number | null;
 }): AgentStatus {
   const unavailable = !input.enabled
     ? "switched off in its pack"
@@ -49,7 +51,19 @@ export function agentStatus(input: {
           : "idle";
   // One entry per conversation: two turns in one chat — a reply and a job's wake-up — are one place.
   const working = [...new Map(input.turns.map((turn) => [`${turn.gatewayId}\u0000${turn.chatId}`, { gatewayId: turn.gatewayId, chatId: turn.chatId }])).values()];
-  return { activity, working, jobs: input.jobs, missions: input.missions.atWork, missionsWaiting: input.missions.waiting, waiting: input.waiting, unavailable };
+  // For how long it has worked is counted from the oldest turn still running: a second chat does not start the count again.
+  const started = input.turns.flatMap((turn) => (turn.startedAt === undefined ? [] : [turn.startedAt]));
+  return {
+    activity,
+    working,
+    jobs: input.jobs,
+    missions: input.missions.atWork,
+    missionsWaiting: input.missions.waiting,
+    waiting: input.waiting,
+    unavailable,
+    workingSince: started.length > 0 ? Math.min(...started) : null,
+    lastWorkedAt: input.lastWorkedAt ?? null,
+  };
 }
 
 /** What a bot shows of its agent (0.8.0): online while it works or waits for a person, idle, or do not disturb asleep. */
@@ -60,8 +74,10 @@ export function presenceFor(activity: AgentActivity): GatewayPresence {
 /** What an agent is doing now, read from what the pipeline holds: `/status`'s line, and how a peer stands for another. */
 export function statusOf(
   deps: Pick<PipelineDeps, "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals">,
-  running: readonly { agentId: string; gatewayId: string; chatId: string; answered?: boolean }[],
+  running: readonly { agentId: string; gatewayId: string; chatId: string; answered?: boolean; startedAt?: number }[],
   agentId: string,
+  /** When its last turn ended (`ActiveTurns.lastWorked`). */
+  lastWorkedAt: number | null,
 ): AgentStatus {
   const agent = deps.registry.get(agentId);
   const provider = agent ? deps.providers.available().find((profile) => profile.name === agent.config.llm.provider) : undefined;
@@ -77,5 +93,6 @@ export function statusOf(
     // An external agent answers on its CLI's sign-in, not its model profile's credential.
     credential: provider && !agent?.config.external ? provider.hasCredential : null,
     cli: agent?.config.external ? (deps.externalAgents?.unavailable?.(agentId) ?? null) : null,
+    lastWorkedAt,
   });
 }

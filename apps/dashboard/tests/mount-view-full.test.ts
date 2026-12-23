@@ -16,6 +16,8 @@ import { eventually } from "./wait.ts";
 useMountHarness();
 
 const KEPT = "nouride-view-full";
+/** The side menu folded, as a person keeps it (`side-menu-fold.ts`). */
+const MENU_FOLDED = "nouride-menu-folded";
 const FILE = "/api/control/sessions/ses_1/turns/turn_1/files/0";
 const at = (name: string) => `/view?${new URLSearchParams({ src: FILE, name }).toString()}`;
 const sent = (type: string, body = "x") => ({ [FILE.replace("/api/control", "")]: { status: 200, body, type } });
@@ -71,6 +73,24 @@ describe("a PDF full screen", () => {
     expect(seen.bar).toEqual([true, true]);
     expect(seen.next).toBe(true);
     expect(seen.expanded).toBe("false");
+  });
+
+  test("with the menu kept folded, Expand on a file full screen leaves full screen and gives the menu its names: one press, not two", async () => {
+    // Leaving full screen alone left the menu folded as kept, and Expand, pressed, had expanded nothing.
+    dom.localStorage.setItem(KEPT, "true");
+    dom.localStorage.setItem(MENU_FOLDED, "true");
+    answer(sent("application/pdf", "%PDF-1.7"));
+    try {
+      await renderPage(at("report.pdf"), async (host) => {
+        await opened(host, "pdf");
+        await eventually(() => isFull(host) && folded(host), 2_000, "the PDF full screen");
+        (host.querySelector('button[aria-label="Expand the menu"]') as HTMLElement).click();
+        await eventually(() => !isFull(host) && !folded(host), 2_000, "out of full screen, the menu with its names");
+      });
+      expect([dom.localStorage.getItem(KEPT), dom.localStorage.getItem(MENU_FOLDED)]).toEqual(["false", "false"]);
+    } finally {
+      dom.localStorage.removeItem(MENU_FOLDED);
+    }
   });
 
   test("an agent's page has it too; a picture has no button, and a full screen chosen before is not put on it", async () => {

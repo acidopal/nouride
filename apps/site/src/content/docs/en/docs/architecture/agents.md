@@ -48,6 +48,15 @@ in a pack without one, its first line that is not a heading, a name or an emoji 
 headline decides whether another agent asks this one for something: write what it is for, not how it behaves; that is
 `SOUL.md`.
 
+Which agents that section names follows the chat (0.8.71). In a one-to-one chat it is the office's twelve, in the
+[box's order](/en/docs/manual/office/#pin-agents-and-put-them-in-order) and without the agent itself: the orchestrator,
+the pinned agents, then the first of the others while seats are left. In a group it is every agent of that group,
+pinned or not, each with its tag. Where agents are left out, a line under the list says how many of how many are
+named, and the agent finds another with `agent_search`, by its name, its id or words of its headline: the answer is a
+list, an agent a line with its id, its name, its headline and what it is doing now, and the agent asks the one it wants
+with `ask_agent`. Before 0.8.71 the section named every agent and cut the lines together at 1,200 characters, so on a
+box of fourteen the last ones were listed by id alone, with nothing saying what they were for.
+
 It is set when the agent is made (in onboarding, the dashboard's New Agent form, `nouride setup --headline`, or by
 `agent_create`) and starts as its preset's when left empty. The Agents list shows it, and its **Settings** tab edits it;
 the other agents read a change from their next message.
@@ -163,6 +172,7 @@ skill_roots = ["/home/you/projects/thing"]
 [security]
 sender_allowlist = []
 ssh_agent = true      # its commands and stdio MCP servers get the daemon's SSH_AUTH_SOCK (off when absent)
+machine_groups = ["docker"]  # groups of this machine its user is in; changed with `nouride agent machine-group add|rm`
 
 [security.exec_secrets]  # secret NAMES whose values reach the commands each is bound to, as variables
 pypi_token = ["twine upload"]

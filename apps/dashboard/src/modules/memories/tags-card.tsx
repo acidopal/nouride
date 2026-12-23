@@ -90,7 +90,8 @@ export function TagsCard() {
     onError: (err) => toast.error("Could not undo", err),
   });
 
-  const fresh = (status.data?.pass?.lastRun?.newTags ?? []).filter((entry) => entry.closest && !dismissed.includes(entry.tag));
+  // A nearest that is the tag itself has nothing to merge into: a night's report from before the pass dropped those.
+  const fresh = (status.data?.pass?.lastRun?.newTags ?? []).filter((entry) => entry.closest && entry.closest !== entry.tag && !dismissed.includes(entry.tag));
   const changes = plan.data?.changes ?? [];
   // What Review would apply as it opens. An R5 merge is shown in the dialog but does not call for it.
   const ready = changes.filter((change) => change.why !== "R5");

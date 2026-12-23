@@ -619,12 +619,22 @@ describe("where background helpers are not offered", () => {
   });
 
   test("an agent asked by another hands work only to helpers it waits for — its answer is the caller's, not the chat's", async () => {
+    // `delegate` is behind `use_tool` here, with `agent_search`, which comes with `ask_agent`: each agent opens it
+    // first, and what it is told `delegate` takes is what this reads.
+    const OPENED = "`use_tool` with tool `delegate`";
+    const told = (body: Asked["body"]) => textOf(body.messages.at(-1)?.content);
     const { fetchImpl, asked } = provider(async (_who, body) => {
       const system = textOf(body.messages[0]?.content);
+      const last = body.messages.at(-1);
+      if (last?.role !== "tool") return { toolCalls: [{ id: "o1", name: "use_tool", args: { tool: "delegate" } }] };
       if (system.includes("agent id: nox")) return { text: "nox's answer" };
-      if (body.messages.at(-1)?.role === "tool") return { text: "done" };
-      return { toolCalls: [{ id: "a1", name: "ask_agent", args: { agent: "nox", task: "check the build" } }] };
+      if (told(body).includes(OPENED)) return { toolCalls: [{ id: "a1", name: "ask_agent", args: { agent: "nox", task: "check the build" } }] };
+      return { text: "done" };
     });
+    const openedParams = (nox: boolean) => {
+      const request = asked.find((one) => textOf(one.body.messages[0]?.content).includes("agent id: nox") === nox && told(one.body).includes(OPENED))!;
+      return Object.keys((JSON.parse(told(request.body).split("`args`:\n")[1]!) as { properties: object }).properties);
+    };
     const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["delegate", "ask_agent"]\n';
     const gateway = new FakeGateway();
     const bench = await pipelineBench({
@@ -650,9 +660,9 @@ describe("where background helpers are not offered", () => {
     bench.pipeline.attach();
     say(gateway, "ask nox", "m1");
     await eventually(() => replies(gateway).includes("done"), 4_000, "the caller's answer");
-    const [caller, peer] = [asked[0]!, asked.find((request) => textOf(request.body.messages[0]?.content).includes("agent id: nox"))!];
-    expect(delegateParams(caller)).toEqual(["tasks", "background", "tier"]);
-    expect(delegateParams(peer)).toEqual(["tasks", "tier"]);
+    expect(asked[0]!.body.tools?.map((tool) => tool.function.name)).toEqual(["ask_agent", "use_tool"]);
+    expect(openedParams(false)).toEqual(["tasks", "background", "tier"]);
+    expect(openedParams(true)).toEqual(["tasks", "tier"]);
   });
 });
 

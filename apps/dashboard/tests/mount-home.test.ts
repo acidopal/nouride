@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { greetingAt } from "@/modules/home/components/Hero";
-import { doingNow } from "@/commons/lib/agents";
 import { askedLine, roadRowLine, summaryLine, waitWords } from "@/modules/home/lib/home-words";
 import { QUIET } from "@/modules/home/moments";
 import type { AgentSummary } from "@nouride/wire";
@@ -76,15 +75,32 @@ describe("the words", () => {
     expect(roadRowLine({ ...at, status: "queued" as const }, "Nix")).toBe("Nix · starts soon");
   });
 
-  test("an agent's line is what it is doing, waiting on you first and missions before plain work", () => {
-    const doing = (activity: AgentSummary["activity"] | undefined, extra: Partial<AgentSummary> = {}) => doingNow({ ...agent("nix", extra), ...(activity ? { activity } : {}) } as AgentSummary);
+  test("an agent's chip says what it is doing with the status pill's dot, its word read aloud", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { StatusDot } = await import("@/commons/components/agents/agent-status-badge");
+    const dot = (activity: AgentSummary["activity"] | undefined, extra: Partial<AgentSummary> = {}) => {
+      const html = renderToStaticMarkup(createElement(StatusDot, { agent: { ...agent("nix", extra), ...(activity ? { activity } : {}) } as AgentSummary }));
+      return [/data-agent-state="([a-z]+)"/.exec(html)?.[1], /class="sr-only">([^<]+)</.exec(html)?.[1]];
+    };
     const base = { working: [], jobs: 0, waiting: 0, unavailable: null };
-    expect(doing({ ...base, activity: "waiting" })).toEqual({ words: "Waiting for you", tone: "accent" });
-    expect(doing({ ...base, activity: "working", missions: 2 })).toEqual({ words: "2 missions running", tone: "success" });
-    expect(doing({ ...base, activity: "working" })).toEqual({ words: "Working", tone: "success" });
-    expect(doing({ ...base, activity: "asleep" })).toEqual({ words: "Asleep", tone: "muted" });
-    expect(doing(undefined, { enabled: false })).toEqual({ words: "Switched off", tone: "muted" });
-    expect(doing(undefined, { state: "error" })).toEqual({ words: "Not running", tone: "muted" });
+    expect(dot({ ...base, activity: "waiting" })).toEqual(["waiting", "Waiting for you"]);
+    expect(dot({ ...base, activity: "working", missions: 2 })).toEqual(["working", "Working"]);
+    expect(dot({ ...base, activity: "asleep" })).toEqual(["asleep", "Asleep"]);
+    expect(dot({ ...base, activity: "idle", unavailable: "No key set" })).toEqual(["unavailable", "Unavailable"]);
+    expect(dot(undefined, { state: "error" })).toEqual(["unavailable", "Unavailable"]);
+  });
+});
+
+describe("Home's line over the office", () => {
+  test("counts an agent that cannot work as unavailable, not among the asleep its cat lies beside", async () => {
+    const doing = (activity: "idle" | "asleep", unavailable: string | null = null) => ({ activity: { activity, working: [], jobs: 0, waiting: 0, unavailable } });
+    answer({ "/status": { status: 200, body: { ...(WIRE["/status"] as object), orchestrator: "nouva", agents: [agent("nouva", doing("idle")), agent("codey", doing("idle", "Codex is not signed in")), agent("sleepy", { state: "paused", ...doing("asleep") })] } } });
+    await renderPage("/", async (host) => {
+      const office = () => host.querySelector('a[aria-label^="Open the Office"]');
+      await eventually(() => office() !== null, 3_000, "Home's office");
+      expect(office()!.getAttribute("aria-label")).toBe("Open the Office: 1 idle · 1 asleep · 1 unavailable");
+    });
   });
 });
 

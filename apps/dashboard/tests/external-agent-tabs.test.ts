@@ -127,7 +127,7 @@ describe("an external agent's tabs", () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
       if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role: "admin" });
-      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], external: { cli: "claude-code", name: "Claude Code", profile: "team", skills: true, model: null, cliDefault: "Opus 5.5" }, activity: { state: "idle", unavailable: "Claude Code is not signed in — sign in on the agent's Brain tab" } }] });
+      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", pins: { ids: [], limit: 11 }, agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], external: { cli: "claude-code", name: "Claude Code", profile: "team", skills: true, model: null, cliDefault: "Opus 5.5" }, activity: { state: "idle", unavailable: "Claude Code is not signed in — sign in on the agent's Brain tab" } }] });
       if (path === "/api/control/gateways") return json({ gateways: [] });
       return json({});
     }) as typeof fetch;

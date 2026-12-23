@@ -121,26 +121,12 @@ export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[]
   { label: "Terminal", tools: ["exec", "session", "secret_save"] },
   { label: "Web", tools: ["web_search", "web_fetch"] },
   { label: "Memory", tools: MEMORY },
-  { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
+  { label: "Planning and other agents", tools: ["notes", "delegate", "ask_agent", "agent_search", "agent_create", "agent_configure"] },
   { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
   { label: "Skills", tools: ["skill_write", "skill_search", "skill_install"] },
   { label: "This daemon", tools: ["nouride"] },
   { label: "Its own persona and skills", tools: ["persona", "skill_root"] },
 ];
-
-/**
- * What a switch takes with it or comes with, said beside it on the Tools tab: a hint, never a lock. Only for a tool
- * whose switch does more than its name says, or less: one that ends something else when it is off, and one that is
- * held through another whatever its own switch says.
- */
-export const TOOL_HINTS: Readonly<Record<string, string>> = {
-  ask_agent: "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
-  mission: "Off, no mission can be started for this agent.",
-  secret_save: "Comes with exec. An agent on a coding CLI always holds it.",
-  skill_search: "Comes with skill_write.",
-  skill_install: "Comes with skill_write.",
-  ask_choice: "Comes with send.",
-};
 
 export function presetOf(id: PresetId): AgentPreset {
   return PRESETS.find((preset) => preset.id === id)!;

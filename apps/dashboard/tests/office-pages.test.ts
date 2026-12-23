@@ -19,7 +19,7 @@ let realFetch: typeof fetch;
  * writes down each call — set here, not inherited: another test file's stand-in, left on happy-dom's canvas, had no
  * pixels, and the Office failed on CI only, where that file ran first.
  */
-const drawn: { method: string; args: unknown[] }[] = [];
+const drawn: { method: string; args: unknown[]; on: unknown }[] = [];
 type Canvas = { prototype: { getContext: (this: unknown, kind: string) => unknown } };
 let realGetContext: Canvas["prototype"]["getContext"];
 
@@ -33,7 +33,7 @@ function paintable(canvas: Canvas): void {
         typeof key !== "string" ? undefined
         : key in target ? target[key]
         : (...args: unknown[]) => {
-            drawn.push({ method: key, args });
+            drawn.push({ method: key, args, on: target.canvas });
             const [width, height] = args.map(Number);
             return key === "createImageData" ? { width, height, data: new Uint8ClampedArray(width! * height! * 4) } : undefined;
           },
@@ -50,6 +50,9 @@ beforeAll(() => {
   realFetch = globalThis.fetch;
   paintable((dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement);
 });
+
+// The filter's pictures are made once and kept: one made by a test file before this one was drawn on its canvas.
+beforeAll(async () => (await import("@/commons/office/lib/state-picture")).forgetStatePictures());
 
 afterAll(() => {
   (dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement.prototype.getContext = realGetContext;
@@ -68,6 +71,8 @@ const STATUS = {
   configSource: null,
   dataDir: "/d",
   orchestrator: "nouva",
+  // As the daemon lists them: the orchestrator, Wren who is pinned, then the others A to Z.
+  pins: { ids: ["wren"], limit: 11 },
   agents: [
     agent("nouva", "Nouva", { activity: activity({ activity: "working", working: [{ gatewayId: "telegram:nouva", chatId: "555" }] }) }),
     agent("wren", "Wren", { activity: activity({ activity: "waiting", waiting: 1 }) }),
@@ -132,14 +137,14 @@ describe("the Office", () => {
     serve();
     const { host, unmount } = await mount("office");
     try {
-      await eventually(() => host.querySelectorAll("button[aria-pressed]").length === 4, 3_000, "a button per cat");
-      const labels = [...host.querySelectorAll("button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
-      // The orchestrator first, then the rest in the order they were made — undated here, so by id.
-      expect(labels).toEqual(["Nouva, working", "Codey, asleep, cannot work: Codex is not signed in", "Sleepy, asleep", "Wren, waiting for you"]);
+      await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
+      const labels = [...host.querySelectorAll("[data-office] button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
+      // The box's order, as the daemon listed them: the orchestrator, the pinned, then the others. The office sorts nothing.
+      expect(labels).toEqual(["Nouva, working", "Wren, waiting for you", "Codey, unavailable: Codex is not signed in", "Sleepy, asleep"]);
       // Each button over its cat, where the scene has it — the same place it follows a walking cat to, frame by frame.
       const { layoutOffice } = await import("@/commons/office/lib/layout");
-      // The orchestrator at the front desk, the others after it by id — none of them dated.
-      const nouva = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }, { id: "wren", status: "waiting" }]).places.get("nouva")!;
+      // The orchestrator at the front desk, the others after it in that order.
+      const nouva = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places.get("nouva")!;
       expect(nouva.key).toBe("desk:lead");
       const button = host.querySelector('button[aria-label="Nouva, working"]') as HTMLButtonElement;
       // The orchestrator's name wears the crown the other pages give it (0.8.15); no one else's does.
@@ -148,18 +153,31 @@ describe("the Office", () => {
       expect([button.style.left, button.style.top]).toEqual([`${(nouva.x + 4) * 2}px`, `${nouva.y * 2}px`]);
       // Drawn, not only labelled: the cats are painted into pixels and copied onto the room.
       await eventually(() => drawn.some((call) => call.method === "drawImage"), 2_000, "the room drawn");
+      // Codey and Sleepy are both in bed, and not drawn alike: the alert's bubble over the one that cannot work (beside
+      // its head, a pixel up and down), the z over the one put to sleep (drifting up from its pillow).
+      const beds = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places;
+      // On the office's own canvas: the filter's pictures are small offices of their own, drawn elsewhere.
+      const office = host.querySelector("[data-office] canvas");
+      const over = (id: string, dx: number, ys: number[]) => drawn.some((call) => call.on === office && call.method === "drawImage" && call.args[1] === beds.get(id)!.x + dx && ys.includes((call.args[2] as number) - beds.get(id)!.y));
+      const [alertAt, zedAt] = [[-9, -8], [2, 1, 0, -1, -2, -3]];
+      expect([beds.get("codey")!.furniture, beds.get("sleepy")!.furniture]).toEqual(["bed", "bed"]);
+      expect([over("codey", 20, alertAt), over("codey", 24, zedAt)]).toEqual([true, false]);
+      expect([over("sleepy", 20, alertAt), over("sleepy", 24, zedAt)]).toEqual([false, true]);
       const painted = drawn.filter((call) => call.method === "putImageData").map((call) => call.args[0] as { data: Uint8ClampedArray });
       expect(painted.some((image) => image.data.some((value, at) => at % 4 === 3 && value === 255))).toBe(true);
       // Under the office, every agent as a row, the orchestrator first: each a line to press, none opened yet.
       const rows = () => [...host.querySelectorAll<HTMLElement>("[data-agent-row]")];
       const row = (id: string) => host.querySelector<HTMLElement>(`[data-agent-row="${id}"]`)!;
-      // In the order the server lists them, the orchestrator first: the list's own order, not the office's seats.
+      // The orchestrator and the pinned, then the others A to Z: the office's seats are the first of the same order.
       expect(rows().map((entry) => entry.dataset.agentRow)).toEqual(["nouva", "wren", "codey", "sleepy"]);
-      // A row is one thing to press, and it opens: the line was a link to the agent's page with a small arrow beside it
-      // that opened, so a press meant for one took the other. Closed, it holds no link at all.
-      expect(rows().map((entry) => [entry.querySelectorAll("a").length, entry.querySelectorAll("button").length, entry.querySelector("button")!.getAttribute("aria-expanded")])).toEqual([[0, 1, "false"], [0, 1, "false"], [0, 1, "false"], [0, 1, "false"]]);
+      // Each row says its agent's state with the one pill: under the name on a phone, beside the line from there up.
+      expect(rows().map((entry) => [...entry.querySelectorAll<HTMLElement>("[data-agent-state]")].map((pill) => pill.dataset.agentState))).toEqual([["working", "working"], ["waiting", "waiting"], ["unavailable", "unavailable"], ["asleep", "asleep"]]);
+      // A row's line is one thing to press, and it opens: the line was a link to the agent's page with a small arrow
+      // beside it that opened, so a press meant for one took the other. Closed, it holds no link at all.
+      const line = (id: string) => row(id).querySelector<HTMLButtonElement>("button[data-agent-line]")!;
+      expect(rows().map((entry) => [entry.querySelectorAll("a").length, entry.querySelectorAll("button[data-agent-line]").length, line(entry.dataset.agentRow!).getAttribute("aria-expanded")])).toEqual([[0, 1, "false"], [0, 1, "false"], [0, 1, "false"], [0, 1, "false"]]);
       // Read as what it shows, not by a name that hides it.
-      expect(row("nouva").querySelector("button")!.getAttribute("aria-label")).toBeNull();
+      expect(line("nouva").getAttribute("aria-label")).toBeNull();
       expect(host.querySelectorAll("[data-agent-actions]")).toHaveLength(0);
       (host.querySelector('button[aria-label="Nouva, working"]') as HTMLButtonElement).click();
       // Picking a cat shows that agent right under the Office, where the press was: what it is doing, and what a person
@@ -169,7 +187,7 @@ describe("the Office", () => {
       expect(picked()!.dataset.agentPicked).toBe("nouva");
       expect(host.querySelectorAll("[data-agent-actions]")).toHaveLength(1);
       expect(rows().map((entry) => entry.querySelector("[data-agent-actions]"))).toEqual([null, null, null, null]);
-      expect(rows().map((entry) => entry.querySelector("button")!.getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false"]);
+      expect(rows().map((entry) => line(entry.dataset.agentRow!).getAttribute("aria-expanded"))).toEqual(["false", "false", "false", "false"]);
       // Under the Office and over the list and its filter: a card of the page, before the row that stays.
       const order = (first: Element, second: Element) => Boolean(first.compareDocumentPosition(second) & 4);
       expect(order(host.querySelector('button[aria-label="Nouva, working"]')!, picked()!)).toBe(true);
@@ -179,9 +197,9 @@ describe("the Office", () => {
       expect(actions().filter((label) => ["Details", "Open chat", "Sleep", "Workspace", "Edit look"].includes(label ?? ""))).toEqual(["Details", "Open chat", "Sleep", "Workspace", "Edit look"]);
       // Details is the agent's own page.
       expect([...host.querySelectorAll("[data-agent-actions] a")].find((link) => link.textContent?.trim() === "Details")!.getAttribute("href")).toBe("/agents/nouva");
-      // The orchestrator's card wears its badge; Wren's, next, does not.
+      // The orchestrator's card wears its chip; Wren's, next, does not.
       const card = () => picked()?.textContent ?? "";
-      expect(card()).toContain("orchestrator");
+      expect(card()).toContain("Orchestrator");
       // Open chat carries on the cat's newest conversation, as its row in the chat list does: it started a new one every
       // time, and the conversation the person was in was left behind.
       const openChat = () => [...host.querySelectorAll("a")].find((link) => (link.textContent ?? "").includes("Open chat"));
@@ -190,7 +208,7 @@ describe("the Office", () => {
       (host.querySelector('button[aria-label="Wren, waiting for you"]') as HTMLButtonElement).click();
       await eventually(() => (openChat()?.getAttribute("href") ?? "").includes("agent=wren"), 2_000, "Wren's Open chat");
       expect(openChat()!.getAttribute("href")).toMatch(/\/chat\/?\?agent=wren$/);
-      expect(card()).not.toContain("orchestrator");
+      expect(card()).not.toContain("Orchestrator");
       expect([host.querySelectorAll("[data-agent-picked]").length, picked()!.dataset.agentPicked, host.querySelectorAll("[data-agent-actions]").length]).toEqual([1, "wren", 1]);
       expect(host.querySelector('button[aria-label="Wren, waiting for you"]')!.getAttribute("aria-pressed")).toBe("true");
       // It closes by its own button, and the cat is no longer the one marked.
@@ -204,7 +222,7 @@ describe("the Office", () => {
       (host.querySelector('button[aria-label="Wren, waiting for you"]') as HTMLButtonElement).click();
       await eventually(() => picked() === null, 2_000, "closed by its cat");
       // A row opens without the office: a press anywhere on its line, on the name as on the line's end, under that row.
-      (row("codey").querySelector("button[aria-expanded] .truncate") as HTMLElement).click();
+      (line("codey").querySelector(".truncate") as HTMLElement).click();
       await eventually(() => row("codey").querySelector("[data-agent-actions]") !== null, 2_000, "opened from its row");
       expect(row("codey").textContent).toContain("Cannot work: Codex is not signed in");
       expect(picked()).toBeNull();
@@ -213,15 +231,15 @@ describe("the Office", () => {
       expect(rows()).toHaveLength(4);
       expect([...row("codey").querySelectorAll("[data-agent-actions] a")].find((link) => link.textContent?.trim() === "Details")!.getAttribute("href")).toMatch(/^\/agents\/codey/);
       // A row pressed does not mark a cat, and it closes by the same press.
-      expect(host.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
+      expect(host.querySelectorAll('[data-office] button[aria-pressed="true"]')).toHaveLength(0);
       // One at a time: a cat picked while a row is open closes the row, and a row pressed closes the card.
       (host.querySelector('button[aria-label="Nouva, working"]') as HTMLButtonElement).click();
       await eventually(() => picked()?.dataset.agentPicked === "nouva", 2_000, "the card, in the row's place");
       expect([host.querySelectorAll("[data-agent-actions]").length, row("codey").querySelector("[data-agent-actions]")]).toEqual([1, null]);
-      (row("wren").querySelector("button[aria-expanded]") as HTMLButtonElement).click();
+      line("wren").click();
       await eventually(() => row("wren").querySelector("[data-agent-actions]") !== null, 2_000, "the row, in the card's place");
       expect([picked(), host.querySelectorAll("[data-agent-actions]").length]).toEqual([null, 1]);
-      (row("wren").querySelector("button[aria-expanded]") as HTMLButtonElement).click();
+      line("wren").click();
       await eventually(() => host.querySelectorAll("[data-agent-actions]").length === 0, 2_000, "closed by the same press");
     } finally {
       unmount();
@@ -230,6 +248,78 @@ describe("the Office", () => {
 
   // A cat picked used to open its row down in the list, and the page was moved to bring the row into view: the page
   // left under the hand that had just pressed. Its card is under the Office now, where the press was.
+  test("the filter over the list is the legend: beside each state's word the room's own picture of it, and no row of pills under the office", async () => {
+    serve();
+    const { host, unmount } = await mount("office");
+    try {
+      await eventually(() => host.querySelectorAll("[data-agent-row]").length === 4, 3_000, "the rows");
+      // The row of five pills said the words the tabs say, and how the room draws each only on a pointer's rest.
+      expect(host.querySelector("[data-office-legend]")).toBeNull();
+      expect(host.querySelectorAll("[data-office] ~ ul [data-agent-state]")).toHaveLength(0);
+      const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')];
+      const picture = (tab: HTMLElement) => tab.querySelector<HTMLCanvasElement>("canvas[data-state-picture]");
+      // All, then the pill's five words in its order, each with its count: Waiting for you has a tab of its own. The
+      // picture adds nothing to a tab's name, and a pointer's rest says the drawing in words.
+      expect(tabs().map((tab) => [tab.textContent, picture(tab)?.dataset.statePicture ?? null, tab.title])).toEqual([
+        ["All4", null, ""],
+        ["Working1", "working", "In the office: at its desk, with three dots over it"],
+        ["Waiting for you1", "waiting", "In the office: a hand up, with a question mark over it"],
+        ["Idle0", "idle", "In the office: on the sofa"],
+        ["Asleep1", "asleep", "In the office: in bed, with a z over it"],
+        ["Unavailable1", "unavailable", "In the office: in bed, with a red exclamation mark over it"],
+      ]);
+      // A tab with a picture starts at the picture, near its edge: six tabs and the search share one line of a laptop's page.
+      expect(tabs().map((tab) => tab.className.split(" ").includes("pl-1.5"))).toEqual([false, true, true, true, true, true]);
+      // Drawing for the eye: hidden from a reader, a pixel of the drawing to one of the page, each a square.
+      const pictures = tabs().slice(1).map((tab) => picture(tab)!);
+      expect(pictures.map((one) => [one.getAttribute("aria-hidden"), one.width, one.height, one.style.width, one.style.height, one.style.imageRendering])).toEqual(pictures.map(() => ["true", 32, 32, "32px", "32px", "pixelated"]));
+      // Each is the Office's own drawing: an office of one cat in that state, the part around the cat copied out.
+      const { layoutOffice } = await import("@/commons/office/lib/layout");
+      const { pictured } = await import("@/commons/office/lib/state-picture");
+      const copies = (onto: unknown) => drawn.filter((call) => call.on === onto && call.method === "drawImage");
+      await eventually(() => pictures.every((one) => copies(one).length > 0), 2_000, "the pictures drawn");
+      // Where the scene draws what is over a cat, from the cat's place: a mark, the three dots, the z.
+      const OVER = [[20, -9], [20, -5], [24, 2]];
+      const seen = pictures.map((shown) => {
+        const state = shown.dataset.statePicture as "working" | "waiting" | "idle" | "asleep" | "unavailable";
+        const cut = copies(copies(shown).at(-1)!.args[0])[0]!;
+        const [room, ...rect] = cut.args;
+        const spot = layoutOffice([{ id: "cat", status: pictured(state).status }]).places.get("cat")!;
+        const over = copies(room).filter((call) => OVER.some(([dx, dy]) => call.args[1] === spot.x + dx! && call.args[2] === spot.y + dy!));
+        return { state, furniture: spot.furniture, rect: rect.map((value, at) => (value as number) - (at === 0 ? spot.x : at === 1 ? spot.y : 0)), over: over.map((call) => [(call.args[1] as number) - spot.x, (call.args[2] as number) - spot.y]), sprite: over[0]?.args[0] };
+      });
+      const whole = [0, -9, 32, 32, 0, 0, 32, 32];
+      expect(seen.map(({ sprite: _sprite, ...rest }) => rest)).toEqual([
+        { state: "working", furniture: "desk", rect: whole, over: [[20, -5]] },
+        { state: "waiting", furniture: "desk", rect: whole, over: [[20, -9]] },
+        { state: "idle", furniture: "sofa", rect: whole, over: [] },
+        { state: "asleep", furniture: "bed", rect: whole, over: [[24, 2]] },
+        { state: "unavailable", furniture: "bed", rect: whole, over: [[20, -9]] },
+      ]);
+      // The mark over the legend's cat is the one over the room's: the question over Wren, the alert over Codey.
+      const office = host.querySelector("[data-office] canvas");
+      const places = layoutOffice([{ id: "nouva", status: "working", lead: true }, { id: "wren", status: "waiting" }, { id: "codey", status: "asleep" }, { id: "sleepy", status: "asleep" }]).places;
+      const markOver = (id: string) => copies(office).find((call) => call.args[1] === places.get(id)!.x + 20 && [-9, -8].includes((call.args[2] as number) - places.get(id)!.y))?.args[0];
+      await eventually(() => markOver("wren") !== undefined && markOver("codey") !== undefined, 2_000, "the room drawn");
+      expect([seen[1]!.sprite === markOver("wren"), seen[4]!.sprite === markOver("codey"), seen[1]!.sprite === seen[4]!.sprite]).toEqual([true, true, false]);
+      // A tab narrows the list to its state, as its word says: one waiting for you is under its own tab, not Working's.
+      const rows = () => [...host.querySelectorAll<HTMLElement>("[data-agent-row]")].map((row) => row.dataset.agentRow);
+      tabs()[2]!.click();
+      await eventually(() => rows().length === 1, 2_000, "the Waiting for you tab");
+      expect(rows()).toEqual(["wren"]);
+      tabs()[1]!.click();
+      await eventually(() => rows()[0] === "nouva", 2_000, "the Working tab");
+      expect(rows()).toEqual(["nouva"]);
+      tabs()[5]!.click();
+      await eventually(() => rows()[0] === "codey", 2_000, "the Unavailable tab");
+      expect(rows()).toEqual(["codey"]);
+      // The counts that wait on a person are coloured while anyone is there; the others are not.
+      expect(tabs().map((tab) => tab.querySelector(".badge")!.className.includes("badge-warning"))).toEqual([false, false, true, false, false, true]);
+    } finally {
+      unmount();
+    }
+  });
+
   test("nothing moves the page: not a cat picked, wherever its row is, and not a row pressed", async () => {
     serve();
     const { host, unmount } = await mount("office");
@@ -237,13 +327,13 @@ describe("the Office", () => {
     const [realScroll, realRect] = [proto.scrollIntoView, proto.getBoundingClientRect];
     const moved: string[] = [];
     try {
-      await eventually(() => host.querySelectorAll("button[aria-pressed]").length === 4, 3_000, "a button per cat");
+      await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
       proto.scrollIntoView = function (this: HTMLElement) { moved.push(this.tagName); };
       // Every row far below the screen: where the page used to be moved.
       proto.getBoundingClientRect = () => ({ top: 2000, bottom: 2060, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) });
       (host.querySelector('button[aria-label="Wren, waiting for you"]') as HTMLButtonElement).click();
       await eventually(() => host.querySelector("[data-agent-picked]") !== null, 2_000, "Wren's card");
-      (host.querySelector('[data-agent-row="codey"] button[aria-expanded]') as HTMLButtonElement).click();
+      (host.querySelector('[data-agent-row="codey"] button[data-agent-line]') as HTMLButtonElement).click();
       await eventually(() => host.querySelector('[data-agent-row="codey"] [data-agent-actions]') !== null, 2_000, "Codey's row, opened");
       (host.querySelector('button[aria-label="Nouva, working"]') as HTMLButtonElement).click();
       await eventually(() => host.querySelector<HTMLElement>("[data-agent-picked]")?.dataset.agentPicked === "nouva", 2_000, "Nouva's card");
@@ -261,7 +351,7 @@ describe("the Office", () => {
       serve(STATUS, role);
       const { host, unmount } = await mount("office");
       try {
-        await eventually(() => host.querySelectorAll("button[aria-pressed]").length === 4, 3_000, "a button per cat");
+        await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
         (host.querySelector('button[aria-label="Wren, waiting for you"]') as HTMLButtonElement).click();
         await eventually(() => (host.textContent ?? "").includes("Edit look"), 2_000, "its row, opened");
         // Sleep is pressable once who is signed in is known, for an operator as for an admin: only then is a button
@@ -279,15 +369,18 @@ describe("the Office", () => {
 });
 
 describe("an office with more agents than it holds", () => {
-  test("shows twelve, the orchestrator among them, and says how many are elsewhere and who there waits for you", async () => {
-    const team = Array.from({ length: 13 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`, `Agent ${i}`, { since: 1_000 + i, activity: activity({ activity: i === 12 ? "waiting" : "idle" }) }));
-    serve({ ...STATUS, orchestrator: "nouva", agents: [...team, agent("nouva", "Nouva", { since: 99_999, activity: activity({}) })] });
+  test("shows the first twelve of the box's order, and says how many are elsewhere and who there waits for you", async () => {
+    const team = Array.from({ length: 12 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`, `Agent ${String(i).padStart(2, "0")}`, { activity: activity({ activity: i === 11 ? "waiting" : "idle" }) }));
+    // Zed is pinned, so the daemon lists it right after the orchestrator, before every name that sorts first.
+    serve({ ...STATUS, orchestrator: "nouva", pins: { ids: ["zed"], limit: 11 }, agents: [agent("nouva", "Nouva", { activity: activity({}) }), agent("zed", "Zed", { activity: activity({}) }), ...team] });
     const { host, unmount } = await mount("office");
     try {
-      await eventually(() => host.querySelectorAll("button[aria-pressed]").length === 12, 3_000, "twelve cats");
-      const labels = [...host.querySelectorAll("button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
-      expect(labels).toContain("Nouva, idle");
-      expect(labels).not.toContain("Agent 12, waiting for you");
+      await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 12, 3_000, "twelve cats");
+      const labels = [...host.querySelectorAll("[data-office] button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
+      // The pinned one has a seat; the last two of the order have none.
+      expect(labels.slice(0, 3)).toEqual(["Nouva, idle", "Zed, idle", "Agent 00, idle"]);
+      expect(labels).not.toContain("Agent 10, idle");
+      expect(labels).not.toContain("Agent 11, waiting for you");
       const badges = [...host.querySelectorAll("[data-office-count] .badge")].map((badge) => badge.textContent);
       expect(badges).toEqual(["14 agents", "12 here", "2 in another office", "1 of them waiting for you"]);
     } finally {

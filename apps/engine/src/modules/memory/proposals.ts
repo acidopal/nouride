@@ -22,6 +22,7 @@
 import { join, listDir, randomHex, readTextFileIfExists, removePath } from "@nouride/runtime";
 import { withFileLock } from "@/commons/file-lock.ts";
 import type { ChangeCause, MemoryChange } from "./changes.ts";
+import { datedBefore, FOLLOW_UPS } from "./fact-dates.ts";
 import { factsOf, readProfile, type FactOperation, type Provenance, type Readers } from "./profile.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
 import { isSegment, SHARED, subjectFile, type Vault } from "./vault.ts";
@@ -220,6 +221,25 @@ export async function approveProposal(deps: ProfileWrites, id: string, cause: Ch
 /** Drop a proposal. */
 export async function denyProposal(vault: Vault, id: string): Promise<Decision> {
   return await decide(vault, id, async (proposal) => ({ status: "denied", subject: proposal.subject }));
+}
+
+/** How long a proposed follow-up waits for a person before it is dropped. */
+const FOLLOW_UP_WAITS_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Drop the proposed follow-ups nobody decided in time: waiting over two weeks, or dated to a day already past. A
+ * follow-up is worth a yes only while it is ahead; on the live box 147 of 211 waiting proposals were follow-ups, most
+ * of them done or moot within a day, and a person faced the whole pile. How many were dropped.
+ */
+export async function expireFollowUps(vault: Vault, now: number, today: string): Promise<number> {
+  let dropped = 0;
+  for (const proposal of await listProposals(vault)) {
+    const { operation } = proposal;
+    if (operation.op !== "add" || operation.section !== FOLLOW_UPS) continue;
+    if (now - (proposal.revisedAt ?? proposal.createdAt) <= FOLLOW_UP_WAITS_MS && !datedBefore(operation.text, today)) continue;
+    if ((await denyProposal(vault, proposal.id)).status === "denied") dropped += 1;
+  }
+  return dropped;
 }
 
 /**

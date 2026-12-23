@@ -47,7 +47,7 @@ describe("the New Agent form", () => {
   test("fills the headline and SOUL.md from what it can do, swaps them with the preset, and keeps what the person wrote", async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (path === "/api/control/setup/presets") return json({ presets: PRESETS, groups: [] });
+      if (path === "/api/control/setup/presets") return json({ presets: PRESETS, groups: [], lines: {}, comesWith: {}, alsoEnds: {}, cliHolds: [] });
       if (path === "/api/control/providers") return json({ providers: [{ name: "gate", hasCredential: true }] });
       if (path.endsWith("/models")) return json({ ok: true, models: ["claude-sonnet-5-5", "bge-m3", "text-embedding-3-small"] });
       return json({ ok: false, models: [] });
@@ -117,7 +117,7 @@ describe("the New Agent form", () => {
         posted.push({ path, body: JSON.parse(String(init.body ?? "{}")) });
         return json({ ok: true, id: "coder" });
       }
-      if (path === "/api/control/setup/presets") return json({ presets: PRESETS, groups: [] });
+      if (path === "/api/control/setup/presets") return json({ presets: PRESETS, groups: [], lines: {}, comesWith: {}, alsoEnds: {}, cliHolds: [] });
       if (path === "/api/control/providers") return json({ providers: [{ name: "gate", hasCredential: true }] });
       if (path === "/api/control/external-clis") return json({ room: { enough: true, bytes: 2 ** 31, needs: 2 ** 29 }, clis: [{ id: "claude-code", name: "Claude Code", command: "claude-agent-acp", installed: true, version: "0.95.0", install: "npm i -g x", login: true }, { id: "codex", name: "Codex", command: "codex-acp", installed: false, install: "npm i -g codex-acp", login: true }, { id: "grok", name: "Grok Build", command: "grok", installed: true, experimental: true, install: "curl x.example.test | bash", login: true }, { id: "grok", name: "Grok Build", command: "grok", installed: false, experimental: true, install: "nouride agents install grok", login: true }] });
       if (path === "/api/control/cli-accounts") return json({ clis: [{ id: "claude-code", name: "Claude Code", installed: true, install: "", shared: true, canLogin: true, accounts: [{ name: "team", signedIn: true, agents: [] }] }] });
@@ -185,7 +185,7 @@ describe("the New Agent form", () => {
     // so a button that opened a form ending in "admin only" would be one more thing to be told no by.
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], activity: { state: "idle" } }] });
+      if (path === "/api/control/status") return json({ gateways: [], orchestrator: "nouva", pins: { ids: [], limit: 11 }, agents: [{ id: "nox", displayName: "Nox", enabled: true, tools: [], activity: { state: "idle" } }] });
       if (path === "/api/control/gateways") return json({ gateways: [] });
       return json({});
     }) as typeof fetch;

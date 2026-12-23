@@ -18,8 +18,9 @@ Dashboard work keeps it that way:
 - uses daisyUI semantic colours only (`base-*`, `primary`, `success`…), never a raw Tailwind palette
   class or hex, so a change of palette stays a change to `main.css` and not to every page;
 - gives `primary` to the main action only: one per view. Lavender (`secondary`) marks where the person is
-  and what is theirs: the page they are on, their chat bubble. Pink (`accent`) means "needs you" and
-  nothing else;
+  and what is theirs: the page they are on, their chat bubble. It is also an agent at work: the Working
+  pill and its dot (`agent-status-badge.tsx`), since peach there sat a few shades from the error's red by
+  night and the two states read as one. Pink (`accent`) means "needs you" and nothing else;
 - respects `prefers-reduced-motion`: one rule in `main.css` stops animations, transitions and the
   transforms a press or a hover applies, and spares the spinners. Motion of a new kind joins that rule;
   `tests/reduced-motion.test.ts` fails on one it does not reach.

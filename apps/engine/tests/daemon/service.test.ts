@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectSupervisor, nativeSupervisorFor } from "@/service/supervisor.ts";
+import { unitOfCgroup } from "@/service/systemd-restart.ts";
 import { compareInstalledUnit, installedUnitParams, parseSystemdVersion } from "@/service/drift.ts";
 import { markPendingUpdate } from "@/modules/update/confirm.ts";
 import { GUARD_STARTS } from "@/service/update-guard.ts";
@@ -32,12 +33,23 @@ describe("detectSupervisor", () => {
   test.each(SYSTEMD_CASES)(
     "systemd is detected from %s",
     (marker) => {
-      const info = detectSupervisor({ env: { [marker]: "abc" } });
+      const info = detectSupervisor({ env: { [marker]: "abc" }, systemdRestart: "always" });
       expect(info.kind).toBe("systemd");
       expect(info.restartsOnExit).toBe(true);
-      expect(info.evidence).toBe(marker);
+      expect(info.evidence).toBe(`${marker}, Restart=always`);
     },
   );
+
+  // A unit written by hand: a restart ends the process cleanly, and only these start it again. The dev sandbox's own
+  // unit had `on-failure`, and a restart asked for there was a stop until someone started it by hand.
+  const UNIT_RESTART_CASES: [string | null, boolean][] = [["always", true], ["on-success", true], ["on-failure", false], ["on-abnormal", false], ["no", false], [null, false]];
+  test.each(UNIT_RESTART_CASES)("a systemd unit with Restart=%s is started again after a restart: %s", (restart, again) => {
+    expect(detectSupervisor({ env: { INVOCATION_ID: "x" }, systemdRestart: restart }).restartsOnExit).toBe(again);
+  });
+
+  test("the unit Nouride wrote is trusted whatever is read: it has Restart=always", () => {
+    expect(detectSupervisor({ env: { NOURIDE_SERVICE_KIND: "systemd", INVOCATION_ID: "x" }, systemdRestart: null }).restartsOnExit).toBe(true);
+  });
 
   const LAUNCHD_CASES: string[][] = [["XPC_SERVICE_NAME"], ["LAUNCH_JOB_LABEL"], ["LAUNCH_JOB_NAME"]];
   test.each(LAUNCHD_CASES)(
@@ -606,5 +618,15 @@ describe("the private /tmp is bounded", () => {
     const unit = sized(undefined);
     expect(unit).toContain("PrivateTmp=true");
     expect(unit).not.toContain("TemporaryFileSystem=");
+  });
+});
+
+describe("unitOfCgroup", () => {
+  test("a system unit, a user unit, and a process in no unit", () => {
+    expect(unitOfCgroup("0::/system.slice/nouride.service\n")).toEqual({ unit: "nouride.service", user: false });
+    expect(unitOfCgroup("0::/user.slice/user-1000.slice/user@1000.service/app.slice/nouride-dev.service\n")).toEqual({ unit: "nouride-dev.service", user: true });
+    expect(unitOfCgroup("0::/user.slice/user-1000.slice/session-3.scope\n")).toBeNull();
+    expect(unitOfCgroup("0::/user.slice/user-1000.slice/user@1000.service/init.scope\n")).toBeNull();
+    expect(unitOfCgroup("")).toBeNull();
   });
 });

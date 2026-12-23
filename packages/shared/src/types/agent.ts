@@ -578,6 +578,14 @@ export interface AgentConfig {
    */
   credentials?: boolean;
   /**
+   * `[security] machine_groups = ["docker"]` — groups of this machine the agent's user is in beside Nouride's own, where
+   * each agent's commands run as its own user: what the group opens (Docker's socket, a serial port) its commands
+   * reach. Given by the root helper, which takes one back once it is off the list and never gives the groups that
+   * administer the machine or the daemon's own. A group an administrator gave by hand is not listed here, and is
+   * left alone. Changed with `nouride agent machine-group add|rm`, which asks an admin first. Absent is none.
+   */
+  machineGroups?: string[];
+  /**
    * `[security] shared_tools = false` — the orchestrator stops installing and updating the programs every agent runs
    * (`nouride tools run`, 0.8.0). Absent is on; only the orchestrator (`[daemon] orchestrator`) ever has it, so in any
    * other agent's pack it changes nothing.

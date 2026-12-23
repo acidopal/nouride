@@ -21,6 +21,10 @@ export interface AgentStatus {
   waiting: number;
   /** Why it could not work if asked, or null. */
   unavailable: string | null;
+  /** When the oldest of the turns it has running began, in milliseconds, or null with none running: for how long it has worked. */
+  workingSince: number | null;
+  /** When its last turn ended, or null with none on record: since when it has had nothing to do. */
+  lastWorkedAt: number | null;
 }
 
 /** The status in a few words, the same in `/status` and `nouride agents`: "working (in 2 chats, 1 job)". */

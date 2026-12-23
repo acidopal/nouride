@@ -293,7 +293,8 @@ rm -rf ./nouride
 Di Linux, instalasi bukan cuma unitnya. Installer juga membuat, sebagai root: helper yang menjalankan
 perintah tiap agent sebagai user agent itu sendiri, dengan dua unitnya; service paket, kalau kamu
 menyalakannya; launcher di `PATH`; `/etc/nouride`, tempat kunci secret store; grup `nr-agents` dan
-`nr-creds`, satu user untuk tiap agent, dan akun service. `nouride service uninstall` membaca mana
+`nr-creds`, satu user untuk tiap agent (di grup-grup itu, dan di grup mesin yang diberikan kepadanya),
+dan akun service. `nouride service uninstall` membaca mana
 saja yang ada di mesin kamu dan mencetak perintahnya dalam urutan yang aman: programnya dulu, lalu,
 terpisah, data kamu (`@@INSTALL_DIR@@`, kuncinya) dan akun-akun pemiliknya, kalau memang mau ikut
 dihapus. Sebelum keduanya, selagi Nouride masih jalan, tarik dulu folder yang kamu berikan ke agent

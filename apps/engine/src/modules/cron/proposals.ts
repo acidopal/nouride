@@ -146,12 +146,14 @@ export function settledCard(job: Pick<Job, "name">, on: boolean, who: string): s
 
 /** Why an agent may not propose this now, or null: too many waiting, or a change to a job that is not there to change. */
 export function proposalRefusal(store: Pick<CronPort, "list" | "get">, agentId: string, input: Pick<JobInput, "trigger">, replaces?: string): string | null {
-  // By who proposed, not by who would run it: counted by the runner, an agent proposing for another had no ceiling.
+  const replaced = replaces === undefined ? null : store.get(replaces);
+  if (replaces !== undefined && !replaced) return `There is no job ${replaces} to change.`;
+  if (replaced?.proposal && replaced.proposal.by !== agentId) return `${replaces} is ${replaced.proposal.by}'s proposal, still waiting: only ${replaced.proposal.by} changes it.`;
+  // By who proposed, not by who would run it: counted by the runner, an agent proposing for another had no ceiling. A
+  // change to one of its own waiting proposals rewrites that one, so it adds none.
   const waiting = store.list({ includeDisabled: true }).filter((job) => job.proposal?.by === agentId).length;
-  if (waiting >= OPEN_PROPOSALS) return `${OPEN_PROPOSALS} of your proposals are waiting already. A person answers those first.`;
-  if (replaces === undefined) return null;
-  const replaced = store.get(replaces);
-  if (!replaced || replaced.proposal) return `There is no job ${replaces} to change.`;
+  if (!replaced?.proposal && waiting >= OPEN_PROPOSALS) return `${OPEN_PROPOSALS} of your proposals are waiting already. A person answers those first.`;
+  if (!replaced) return null;
   // A webhook keeps its URL and a schedule its clock: one cannot become the other in place.
   if ((replaced.trigger.kind === "webhook") !== (input.trigger.kind === "webhook")) {
     return "A change keeps the job's trigger a webhook, or a schedule, as it was: propose a new job for the other.";
@@ -186,11 +188,12 @@ export function turnOnProposal(
   const job = store.get(id);
   if (!job?.proposal) return { refused: "That proposal is no longer waiting." };
   const replaces = job.proposal.replaces;
-  if (replaces) {
+  // A change whose job was removed before this yes holds the whole automation: it is turned on as its own.
+  const replaced = replaces ? store.get(replaces) : null;
+  if (replaces && replaced) {
     // A change rewrites the job it replaces, so the yes is that job's owner's, or an admin's: anyone else who can see
     // the card would change another person's automation with one press.
-    const replaced = store.get(replaces);
-    if (replaced && by.mayChange && !by.mayChange(replaced)) return { refused: NOT_THEIRS_TO_CHANGE };
+    if (by.mayChange && !by.mayChange(replaced)) return { refused: NOT_THEIRS_TO_CHANGE };
     // Changed first, the proposal let go after: a change the store refuses leaves the proposal there to discard.
     const changed = store.update(replaces, { name: job.name, trigger: job.trigger, payload: job.payload, target: job.target, delivery: job.delivery, session: job.session }, by.actor);
     if (!changed) return { refused: `The job it would change, ${replaces}, is gone.` };

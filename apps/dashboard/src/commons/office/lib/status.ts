@@ -3,14 +3,20 @@
  */
 
 import type { AgentSummary } from "@nouride/wire";
+import { agentState } from "@/commons/components/agents/agent-status-badge";
 import type { Status } from "./layout";
+
+/** Whether an agent could not work if asked, read as its pill reads it: the cat the room draws the alert over. */
+export function cannotWork(agent: Pick<AgentSummary, "activity" | "state">): boolean {
+  return agentState(agent).state === "unavailable";
+}
 
 export function statusOf(agent: Pick<AgentSummary, "activity" | "state">): Status {
   const activity = agent.activity?.activity;
   if (activity === "working" || activity === "waiting" || activity === "asleep") return activity;
-  // One that cannot work (its pack failed or is off, its CLI not signed in, no key) is in bed, not on the sofa with an
-  // alert over it: it is not there to be asked. Why stays on its card and in its label.
-  if (agent.activity?.unavailable) return "asleep";
+  // One that cannot work (its pack failed or is off, its CLI not signed in, no key) is in bed, not on the sofa: it is
+  // not there to be asked. The alert over it tells it from one put to sleep; why stays on its card and in its label.
+  if (cannotWork(agent)) return "asleep";
   if (activity === "idle") return "idle";
   return agent.state === "paused" ? "asleep" : "idle";
 }

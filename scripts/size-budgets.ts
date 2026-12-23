@@ -23,35 +23,39 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 576,
-    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
+    lines: 578,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule (+2: machine-group)",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
     lines: 508,
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 448,
-    why: "the dashboard chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers, files, delete, each held to its type and owner",
+    lines: 449,
+    why: "the chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers and gone pages, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 750,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, +7: those a restart stopped, let go with their chat), sign-ins, models, lent tools, versions, installs, use",
+    lines: 760,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use; +10: one stopped as its user's groups change",
+  },
+  "apps/engine/src/modules/external-agents/connection.ts": {
+    lines: 407,
+    why: "one CLI's process over ACP, whole: its start and handshake, sign-in, sessions opened, reopened, set and let go, a prompt run, held or steered, its stop; +5: a reopened one put on the default model",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 557,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+25: what a restart cut off, by its stop or the CLI's own, told), steering, usage",
+    lines: 565,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+33: what a restart cut off, told; told again after a compaction), steering, usage",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
-    lines: 498,
-    why: "the job table, whose a job is, the daemon turning one off with why, where `next_run_at` moves and a lasting job's end is written, a job checked and not written (+3); rules are `validate.ts`",
+    lines: 502,
+    why: "the job table, whose a job is, the daemon turning one off with why, `next_run_at` and a lasting job's end, a job checked unwritten, a removed job's waiting change unlinked; rules: `validate.ts`",
   },
   "apps/engine/src/modules/cron/scheduler.ts": {
     lines: 412,
     why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted; +3: a run told its words are kept), a step run's hands. Step runs `step-runs.ts`, ends `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
-    lines: 472,
+    lines: 461,
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
@@ -80,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 518,
-    why: "the turn record, its question, causes, files (+1: a sent file's artifact page), the clause leaving a delegate's turns out of a chat, queries, asks and answers handed on, marks, a running call's line",
+    lines: 521,
+    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries (+3: an agent's last end), asks handed on, marks, a call's line",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 636,
@@ -120,15 +124,15 @@ export const BUDGET: Record<string, Budget> = {
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
-    lines: 484,
-    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout waited for and checked, a number linked again, links as lines",
+    lines: 487,
+    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout waited for and checked, a number linked again, a group's people said on",
   },
 };
 
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_291,
+    lines: 1_300,
     why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, questions",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {

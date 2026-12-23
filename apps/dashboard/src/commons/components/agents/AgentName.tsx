@@ -1,6 +1,6 @@
 /**
- * An agent's id as every list and chip shows it: the orchestrator — the one that answers when nobody is named — with a
- * crown, and first. One component and one hook, so a page that lists agents cannot forget either.
+ * An agent's id as every list and chip shows it: the orchestrator, the one that answers when nobody is named, with a
+ * crown, and the list in the box's order. One component and one hook, so a page that lists agents cannot forget either.
  */
 
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Crown, Globe } from "lucide-react";
 import type { AgentSummary } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
+import { inBoxOrder } from "@/commons/lib/agent-order";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import { cn } from "@/commons/lib/utils";
 import { RowTag } from "@/commons/components/chat/ConversationRow";
@@ -18,10 +19,16 @@ export function useOrchestrator(): string | null {
   return status.data?.orchestrator ?? null;
 }
 
-/** `items`, the orchestrator's first; `idOf` says which agent each item is. */
-export function useOrchestratorFirst<T>(items: readonly T[], idOf: (item: T) => string): T[] {
-  const orchestrator = useOrchestrator();
-  return orchestratorFirst(items.map((item) => ({ id: idOf(item), item })), orchestrator).map((entry) => entry.item);
+/**
+ * `items` in the box's order, which `/status` lists its agents in: the orchestrator's first, then the pinned agents'
+ * in their order, then the others' A to Z. `idOf` says which agent each item is.
+ */
+export function useAgentOrder<T>(items: readonly T[], idOf: (item: T) => string): T[] {
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  // The orchestrator's first whatever the list says, and before the list is read: an item of it is never lost among the rest.
+  const order = orchestratorFirst(status.data?.agents ?? [], status.data?.orchestrator).map((agent) => agent.id);
+  const orchestrator = status.data?.orchestrator;
+  return inBoxOrder(items, idOf, orchestrator && !order.includes(orchestrator) ? [orchestrator, ...order] : order);
 }
 
 export function AgentName({ id, orchestrator, size = 11 }: { id: string; orchestrator: string | null; size?: number }) {
@@ -30,6 +37,15 @@ export function AgentName({ id, orchestrator, size = 11 }: { id: string; orchest
       {id === orchestrator ? <Crown size={size} className="shrink-0" aria-label="orchestrator" /> : null}
       {id}
     </>
+  );
+}
+
+/** The orchestrator's chip beside its name, in the colour of where a person is: the Agents list and an agent's card. */
+export function OrchestratorChip() {
+  return (
+    <span className="shrink-0 rounded-full bg-secondary/15 px-2 py-0.5 text-[11px] font-semibold text-secondary" data-orchestrator-chip>
+      Orchestrator
+    </span>
   );
 }
 

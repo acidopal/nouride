@@ -3,7 +3,6 @@
  */
 
 import type { ProviderProfileView } from "@nouride/wire";
-import type { ProviderKind } from "@nouride/shared";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ProviderField } from "@/modules/config/settings/providers.ts";
 import { bundledOrigin, bundledState } from "@/modules/config/nougate-profiles.ts";
@@ -65,10 +64,11 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
   });
 
   /**
-   * Probe an endpoint without saving, so the model picker has something to offer.
+   * The provider form's Test Connection: an endpoint tried without saving, with what the form holds.
    *
-   * Shares the setup wizard's prober rather than growing a second one: two implementations of "does
-   * this endpoint answer" drift, and the one that drifts is the one nobody is looking at.
+   * Asked the way a request through the profile is, the form's extra headers included: a gateway that wants one
+   * beside the key refused the test of a profile whose every turn worked. `name` is the saved profile the form edits:
+   * its key and its headers' values, never sent to the page, are used where the form left them as saved.
    */
   control.post("/providers/probe", async (c) => {
     if (!deps.setup) return c.json({ error: "probing is not available" }, 501);
@@ -76,10 +76,13 @@ export function registerProviderRoutes(control: ControlApp, deps: ControlDeps): 
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
-    const result = await deps.setup.probe({
-      kind: String(body.kind ?? "openai") as ProviderKind,
+    const headers = providerHeaders(body.headers);
+    const result = await deps.setup.test({
+      kind: String(body.kind ?? "openai"),
       baseUrl: String(body.baseUrl ?? ""),
       apiKey: String(body.apiKey ?? ""),
+      ...(typeof body.name === "string" ? { name: body.name } : {}),
+      ...(headers ? { headers } : {}),
     });
     return c.json(probed(result) satisfies { ok: boolean; models: string[]; error?: string; plain?: string });
   });

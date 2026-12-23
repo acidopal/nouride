@@ -9,6 +9,7 @@ import type { Client } from "@nouride/cli-kit";
 import { agentsCommand } from "../../../cli/src/commands/agents.ts";
 import { plain } from "../cli-harness.ts";
 import { agentStatus, describeStatus } from "@/modules/pipeline/agent-status.ts";
+import { envelope, eventually } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 const idle = { state: "running" as const, enabled: true, turns: [], jobs: 0, missions: { atWork: 0, waiting: 0 }, waiting: 0, credential: true };
@@ -34,6 +35,17 @@ describe("which status wins", () => {
 
   test("where it works is one entry per conversation", () => {
     expect(agentStatus({ ...idle, turns: [chat("1"), chat("1"), chat("2")] }).working).toEqual([chat("1"), chat("2")]);
+  });
+});
+
+describe("for how long, and since when", () => {
+  test("it has worked since its oldest running turn began, and last worked when it was told; neither is made up", () => {
+    expect(agentStatus(idle)).toMatchObject({ workingSince: null, lastWorkedAt: null });
+    // A second chat does not start the count again.
+    expect(agentStatus({ ...idle, turns: [{ ...chat("1"), startedAt: 5_000 }, { ...chat("2"), startedAt: 3_000 }] }).workingSince).toBe(3_000);
+    // A job with no turn has no start to count from.
+    expect(agentStatus({ ...idle, jobs: 1 })).toMatchObject({ activity: "working", workingSince: null });
+    expect(agentStatus({ ...idle, lastWorkedAt: 9_000 }).lastWorkedAt).toBe(9_000);
   });
 });
 
@@ -107,6 +119,56 @@ describe("what the pipeline reads it from", () => {
     expect(bench.pipeline.agentStatus("nix").activity).toBe("idle");
     expect(bench.pipeline.agentStatus("nox").activity).toBe("idle");
     expect(bench.pipeline.agentStatus("nouva").activity).toBe("idle");
+  });
+});
+
+describe("when it began and when it last worked, from the pipeline", () => {
+  let bench: Bench | undefined;
+  let again: Bench | undefined;
+  afterEach(async () => {
+    await again?.pipeline.drain();
+    await bench?.pipeline.drain();
+    again?.dispose();
+    bench?.dispose();
+    again = bench = undefined;
+  });
+
+  test("a turn at work says when it began; ended, its agent says when; a daemon started again reads that from the records", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    bench = await pipelineBench({
+      agents: ["nouva", "nox"],
+      turns: [{ text: "done" }],
+      fetch: (scripted) => (async (...args: Parameters<typeof fetch>) => (await held, scripted(...args))) as unknown as typeof fetch,
+    });
+    bench.pipeline.setTools(new Map());
+    bench.pipeline.attach();
+    const status = (b: Bench, agentId = "nouva") => b.pipeline.agentStatus(agentId);
+    expect(status(bench)).toMatchObject({ activity: "idle", workingSince: null, lastWorkedAt: null });
+    const before = Date.now();
+    bench.gateway.receive(envelope({ text: "go", mentions: ["nouva"], timestamp: Date.now() }));
+    const at = bench;
+    await eventually(() => status(at).activity === "working");
+    const since = status(bench).workingSince!;
+    expect(since).toBeGreaterThanOrEqual(before);
+    expect(since).toBeLessThanOrEqual(Date.now());
+    // Still at work, it has not "last worked" yet.
+    expect(status(bench).lastWorkedAt).toBeNull();
+    release();
+    await eventually(() => status(at).activity === "idle");
+    const ended = status(bench);
+    expect(ended.workingSince).toBeNull();
+    expect(ended.lastWorkedAt).toBeGreaterThanOrEqual(since);
+    expect(ended.lastWorkedAt).toBeLessThanOrEqual(Date.now());
+    // The other agent did nothing.
+    expect(status(bench, "nox").lastWorkedAt).toBeNull();
+    await bench.pipeline.drain();
+    // A daemon started again holds nothing in memory: the turn's own record says when it ended.
+    const recorded = bench.db.prepare<{ at: number }>("SELECT MAX(ended_at) AS at FROM turn_records WHERE agent_id = 'nouva'").get()!.at;
+    expect(recorded).toBeGreaterThanOrEqual(since);
+    again = await bench.reboot({ turns: [] });
+    expect(status(again)).toMatchObject({ activity: "idle", workingSince: null, lastWorkedAt: recorded });
+    expect(status(again, "nox").lastWorkedAt).toBeNull();
   });
 });
 

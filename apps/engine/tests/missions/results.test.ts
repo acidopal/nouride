@@ -121,10 +121,38 @@ describe("`done`, as the mission's tool asks for it", () => {
     expect(h.store.get(mission.id)).toMatchObject({ summary: "It is written.", report: "All of it." });
   });
 
-  test("its fields say what each is: the result, the whole report as `report.md`, the files on its page and those sent — formally, in their language", () => {
+  test("a summary, a reason or a report not in English is refused and nothing is claimed; a person's words quoted may stay", async () => {
+    // The mission's page reads the same whatever language its person speaks: brief, summary and report in English.
+    const h = await missionsHarness();
+    const mission = await h.start("write it");
+    const ctx = { agentId: "nova", gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, senderId: "8142" } as ToolContext;
+    const { inside } = createMissionTools(h.missions);
+    const indonesian = "Laporan ini sudah selesai dan semua pengecekan sudah dijalankan dengan hasil yang baik untuk kamu.";
+    const english = "The report is written, and every check ran and passed.";
+    const refusals = [
+      [{ action: "done", summary: indonesian, report: english }, "The summary is not in English."],
+      [{ action: "done", summary: english, report: indonesian }, "The report is not in English."],
+      [{ action: "fail", reason: indonesian }, "The reason is not in English."],
+      [{ action: "fail", reason: english, report: indonesian }, "The report is not in English."],
+    ] as const;
+    for (const [args, opening] of refusals) {
+      const answer = await inside.execute({ ...args }, ctx);
+      expect(answer.isError).toBe(true);
+      expect(answer.content).toStartWith(opening);
+      expect(answer.content).toContain("A mission's summary, reason and report are written in English, formally, whatever language the person speaks, as its brief is.");
+    }
+    expect(h.store.get(mission.id)).toMatchObject({ status: "running" });
+    const quoted = `${english} Gading asked for it in his words: "tolong rapikan laporan bulanan dan kirim ke grup keluarga".`;
+    const shape = h.turn(mission, {}, async () => void (await inside.execute({ action: "done", summary: english, report: quoted }, ctx)));
+    expect(shape).not.toBeNull();
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ summary: english, report: quoted });
+  });
+
+  test("its fields say what each is: the result, the whole report as `report.md`, the files on its page and those sent — formally, in English", () => {
     const properties = (createMissionTools({} as never).inside.definition.parameters as { properties: Record<string, { description: string }> }).properties;
-    expect(properties.summary!.description).toBe("done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In the person's language, in a formal register.");
-    expect(properties.report!.description).toContain("The person receives it whole as `report.md`. In the person's language, in a formal register.");
+    expect(properties.summary!.description).toBe("done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally.");
+    expect(properties.report!.description).toContain("The person receives it whole as `report.md`. In English, formally, as the brief is.");
     expect(properties.files!.description).toContain("Every one is on the mission's page, where the report draws a picture by naming it. `send: true` also sends it to the person's chat");
     expect(properties.files!.description).toContain("Not the report, sent as `report.md` already. What git tracks in its worktree stays on its branch and is not sent.");
     // Live, 2026-11-01: a blind test's answer key and six evidence stills went to the group the tested agent reads. They

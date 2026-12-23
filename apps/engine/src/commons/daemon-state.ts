@@ -76,6 +76,18 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
   return { load: () => row.load()?.paused ?? [], save: (ids) => row.save({ paused: [...ids] }) };
 }
 
+/** The pinned agents, in the order they are listed in (`AgentRegistry`): `["nix", "nero"]`. */
+export function agentPinsState(rows: StateRows): { load(): string[]; save(ids: readonly string[]): void } {
+  const row = new StateRow<string[]>(rows, "agent-pins", "the pinned agents", (value) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : null));
+  return { load: () => row.load() ?? [], save: (ids) => row.save([...ids]) };
+}
+
+/** The groups whose agent is told who comes and goes (`pipeline/group-people.ts`), each as `<platform>:<chat id>`. */
+export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
+  const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));
+  return { load: () => row.load() ?? [], save: (rooms) => row.save([...rooms]) };
+}
+
 /** A JSON object of strings, its other entries dropped: what four of the states below hold. */
 function stringsOf(value: unknown): Record<string, string> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -271,12 +283,6 @@ export function morningLinesState(rows: StateRows): { load(): Record<string, str
 function timesOf(value: unknown): Record<string, number> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
-}
-
-/** When the daemon first saw each agent (0.8.1, `agents-seen.ts`): `{ "nouva": 1790000000000 }`. */
-export function agentsSeenState(rows: StateRows): { load(): Record<string, number>; save(seen: Record<string, number>): void } {
-  const row = new StateRow<Record<string, number>>(rows, "agents-seen", "when each agent was first seen", timesOf);
-  return { load: () => row.load() ?? {}, save: (seen) => row.save(seen) };
 }
 
 /** When each alert was last sent (`Notifier`): `{ "gateway_dead:telegram:nouva": 1790000000000 }`. */

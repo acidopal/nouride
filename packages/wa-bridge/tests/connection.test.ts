@@ -85,12 +85,12 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     // Stopped while its connect waits for the version: nothing is opened once the answer comes, and nothing is said.
     stoppedWhileConnecting: { socketsOpened: 0, linked: false, said: [] },
     // The groups it is in, asked once it is linked; then one joined and one it was removed from, each said whole. A
-    // change to another's place in a group says nothing.
+    // change to another's place in a group leaves them as they are, and is said as that person's.
     // Its login cannot be written: said, as this number's, and no rejection left for the daemon to catch.
     aSaveThatFails: { said: ["could not save the session's credentials"], unhandled: 0 },
     itsGroups: {
       fetched: ["groups:g-family@g.us,g-shop@g.us"],
-      after: ["groups:g-family@g.us,g-new@g.us,g-shop@g.us", "groups:g-new@g.us,g-shop@g.us"],
+      after: ["groups:g-family@g.us,g-new@g.us,g-shop@g.us", "groups:g-new@g.us,g-shop@g.us", "participants:remove:g-shop@g.us:628999@s.whatsapp.net"],
     },
     // A day-old file it cannot remove from its media folder: said, and it connects all the same.
     aSweepThatFails: { said: ["old files in the media folder could not be removed"], socketsOpened: 1 },

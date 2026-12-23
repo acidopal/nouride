@@ -225,6 +225,15 @@ export interface CliRow {
    */
   helper?: { meta: string; parent: string };
   /**
+   * How its connector is asked which helpers of the CLI's own still run in the background, and how its answer is
+   * read. `meta` goes in `_meta` with every session opened or reopened. `read` takes each notification that is the
+   * connector's own (any but `session/update`) and gives the session and every helper of it that runs now, the whole
+   * set each time, or null for a notification that says nothing of them. A helper goes on after the prompt that
+   * started it was answered or let go, and nothing else says so: no step is open, and it is no process of its own.
+   * Absent: a helper of this CLI's is not known of past its prompt.
+   */
+  background?: { meta: Readonly<Record<string, unknown>>; read: (method: string, params: unknown) => SaidHelpers | null };
+  /**
    * How its connector says that the CLI's own turn has ended, whatever the prompt then does: a usage update that
    * carries this field. A connector may keep the prompt unanswered long after it, for helpers the CLI started in the
    * background (Claude Code's does, for a client that has not told it otherwise). Read with `helper`: a chat's turn
@@ -262,6 +271,13 @@ export interface CliRow {
    * there is.
    */
   readUse?: UseReader;
+}
+
+/** A session's helpers that run in the background, as its connector says them (`CliRow.background`): all of them. */
+export interface SaidHelpers {
+  sessionId: string;
+  /** Each by the connector's own id for it, and what it was started for, in a few words. */
+  helpers: { id: string; title: string }[];
 }
 
 /** Whether an update is of a helper the CLI started itself, as its connector marks one (`CliRow.helper`). */

@@ -163,7 +163,7 @@ describe("a side call that cannot be answered, read back", () => {
     mountControlRoutes(app, {
       ctx: { config: structuredClone(DEFAULT_CONFIG), machine: { cores: 4, memoryBytes: 4 * 1024 ** 3 }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
       token: TOKEN,
-      registry: { all: () => [], status: () => "running", loadFailures: () => [], enabled: () => [], get: () => undefined } as unknown as AgentRegistry,
+      registry: { all: () => [], pins: () => [], status: () => "running", loadFailures: () => [], enabled: () => [], get: () => undefined } as unknown as AgentRegistry,
       pipeline: anything,
       providers: anything,
       approvals: anything,

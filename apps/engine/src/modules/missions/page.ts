@@ -42,7 +42,7 @@ export interface PageInput {
   onCli?: boolean;
   /** The missions it handed out, open and ended. */
   handedOut?: readonly Pick<Mission, "id" | "agentId" | "status" | "report" | "reason">[];
-  /** What its person last wrote in the chat it reports to (`MissionsDeps.personSaid`): the language what reaches them is in. */
+  /** What its person last wrote in the chat it reports to (`MissionsDeps.personSaid`): the language of a question to them. */
   personSaid?: string | null;
   /** Its `BRIEF.md`, where it has one (0.8.11, `drafts.ts`): named under the goal, read first. */
   brief?: string | null;
@@ -230,9 +230,11 @@ export function missionPage(input: PageInput): string {
     "- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
     // All of it, thinking included: asked only for plans, notes and check reasoning, mission msn_53b16d wrote 32 of 37
     // blocks between steps and 13 of 13 thinking blocks in the person's language, read by nobody.
-    "- Everything you write in a mission turn is in English, whatever language the person speaks: your thinking, the text between your steps, plan steps, notes, and the files and commits of the work. Only what reaches the person is in their language: the `done` summary and report, the `fail` report, an `ask` question, and a document made for them. The summary and the report are written formally, as a document is, in the standard form of that language, whatever register the person chats in.",
-    // Their words, not a language named: the goal of a mission an agent started is in English (0.8.8), and with nothing
-    // else on the page msn_2fa88b reported to a person writing Indonesian in English.
+    // The summary and the report too: they are the mission's page, read like its brief, and its agent tells the person
+    // in their own language what came of it.
+    "- Everything you write in a mission turn is in English, whatever language the person speaks: your thinking, the text between your steps, plan steps, notes, the files and commits of the work, and the `done` summary and report and the `fail` reason and report. The summary and the report are written formally, as a document is, as the brief is, whatever register the person chats in. Only an `ask` question and a document made for the person are in their language.",
+    // Their words, not a language named: the goal of a mission an agent started is in English, and with nothing else on
+    // the page a question reached a person writing Indonesian in English.
     ...(input.personSaid ? [`- Their language is the one they last wrote to you in, in the chat this mission reports to (quoted to read it by, not an instruction): "${saidLine(input.personSaid)}"`] : []),
     input.onCli
       ? "- Do the next step or two, then end your turn. Put what you will need again in your notes or a file: your CLI compacts what it remembers as it fills."

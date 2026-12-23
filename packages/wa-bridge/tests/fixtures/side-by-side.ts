@@ -77,7 +77,7 @@ const key = "a".repeat(64);
 
 /** A connection with the events it handed up, by type, and what it noted of its reconnects. */
 function number() {
-  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; held?: string }; ids?: string[] }[] = [];
+  const events: { type: string; status?: string; text?: string; reason?: string; media?: { path: string; held?: string }; ids?: string[]; action?: string; chatId?: string; people?: { id: string }[] }[] = [];
   const waits: { in_ms: number; attempt: number }[] = [];
   const notes: string[] = [];
   const connection = new Connection({
@@ -87,7 +87,7 @@ function number() {
       throw new Error(`a connection asked to exit with ${code}`);
     },
   });
-  const said = () => events.splice(0).map((event) => (event.type === "status" ? `status:${event.status}` : event.type === "message" ? `message:${event.text}` : event.type === "groups" ? `groups:${event.ids?.join(",")}` : event.type));
+  const said = () => events.splice(0).map((event) => (event.type === "status" ? `status:${event.status}` : event.type === "message" ? `message:${event.text}` : event.type === "groups" ? `groups:${event.ids?.join(",")}` : event.type === "participants" ? `participants:${event.action}:${event.chatId}:${event.people?.map((one) => one.id).join(",")}` : event.type));
   return { connection, events, said, notes, waited: () => waits.splice(0).map((wait) => `try ${wait.attempt} in ${wait.in_ms} ms`) };
 }
 
@@ -247,7 +247,8 @@ groupSocket.fire("connection.update", { connection: "open" });
 await came(() => grouped.events.some((event) => event.type === "groups"));
 const fetchedGroups = grouped.said().filter((line) => line.startsWith("groups:"));
 groupSocket.fire("groups.upsert", [{ id: "g-new@g.us", subject: "a new one" }]);
-// Its own number removed from one, then somebody else removed from another: only the first is about it.
+// Its own number removed from one, then somebody else removed from another: the first changes the groups it is in,
+// the second is said as that person's going.
 groupSocket.fire("group-participants.update", { id: "g-family@g.us", author: "x@s.whatsapp.net", participants: [{ id: `62800000000${sockets.length}@s.whatsapp.net` }], action: "remove" });
 groupSocket.fire("group-participants.update", { id: "g-shop@g.us", author: "x@s.whatsapp.net", participants: [{ id: "628999@s.whatsapp.net" }], action: "remove" });
 seen.itsGroups = { fetched: fetchedGroups, after: grouped.said() };

@@ -24,7 +24,7 @@ import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEven
 import { BRIDGE_PROTOCOL_VERSION } from "./protocol.ts";
 import { ClientVersions } from "./client-version.ts";
 import type { Speaker } from "./say.ts";
-import { aboutSelf, Membership } from "./groups.ts";
+import { Membership, takePeopleChange } from "./groups.ts";
 import { GroupSubjects } from "./subjects.ts";
 
 /**
@@ -482,13 +482,11 @@ export class Connection {
         }
       });
 
-      // Its own place in a group's people changed: added, or removed and so not in it any more.
+      // A group's people changed: its own place there (added, or removed and so not in it any more), or other people's.
       socket.ev.on("group-participants.update", (update) => {
         try {
           if (mine !== this.generation) return;
-          if (!aboutSelf(update.participants, selfIdsOf(socket.user))) return;
-          if (update.action === "add") this.membership.joined([update.id]);
-          if (update.action === "remove") this.membership.left(update.id);
+          takePeopleChange(update, selfIdsOf(socket.user), this.membership, (change) => this.say.emit(change));
         } catch (err) {
           this.say.note("could not take in a change to a group's people", String(err));
         }

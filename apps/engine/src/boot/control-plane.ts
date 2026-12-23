@@ -7,7 +7,6 @@
  * arrive before.
  */
 
-import type { AgentsSeen } from "@/commons/agents-seen.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
@@ -59,6 +58,7 @@ import type { UploadStore } from "@/modules/web/control/uploads.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
+import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import { SetupService } from "@/modules/setup/service.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
@@ -151,6 +151,8 @@ export async function startControlPlane(deps: {
   skillRoots: SkillRoots;
   /** The folders an agent works in beside its own, for its Folders card and `nouride agent folder add|rm|list`. */
   folders: Folders;
+  /** The machine's groups an agent's user is given, for `nouride agent machine-group add|rm|list`. */
+  machineGroups: MachineGroups;
   /** `skills/` beside the executable, so `/skills` lists built-in skills the same way the loader does. */
   builtinSkillsDir: string | undefined;
   autoApprove: AutoApprovePort;
@@ -163,8 +165,6 @@ export async function startControlPlane(deps: {
   externalAgents?: ExternalAgents;
   /** The agents' users on the machine, for deleting an agent (`web/control/agent-delete.ts`). */
   agentAccounts?: Pick<AgentUsersBoot, "remove" | "own">;
-  /** When each agent was first seen (0.8.1): `/status` carries it, for Nouride Office's order. */
-  agentsSeen?: Pick<AgentsSeen, "since">;
   /** The daemon's own state rows (0.8.18): what the last boot advised, which the Overview lists. */
   state?: StateRows;
   turns: TurnsPort;
@@ -409,6 +409,7 @@ export async function startControlPlane(deps: {
               projectSkills,
               skillRoots: deps.skillRoots,
               folders: deps.folders,
+              machineGroups: deps.machineGroups,
               agentAccounts: deps.agentAccounts,
               reflection,
               skillHub: createSkillHub({ config, secrets, reflection, builtinSkillsDir, catalog: deps.skillsCatalog }),
@@ -426,7 +427,6 @@ export async function startControlPlane(deps: {
               ...(notes ? { notes } : {}),
               ...(deps.missions ? { missions: deps.missions } : {}),
               ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
-              ...(deps.agentsSeen ? { agentsSeen: deps.agentsSeen } : {}),
               ...(deps.state ? { state: deps.state } : {}),
               turns,
               turnInspector: new TurnInspector(db),

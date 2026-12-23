@@ -172,6 +172,11 @@ Lalu berikan `.nouride/bin`, `lib`, dan `opt`, beserta isinya, ke grup `nr-agent
 folder-folder-nya setgid, seperti langkah itu, dan aktifkan `nouride-run.socket` sebelum daemon start: saat boot,
 daemon menanyainya sekali apakah perintah agent jalan sebagai user masing-masing. Tanpa helper, perintah semua agent jalan sebagai `nouride`, dan boot serta `nouride doctor`
 bilang begitu.
+
+Agent yang butuh salah satu grup mesin, misalnya `docker`, diberi lewat
+`nouride agent machine-group add <id> docker`, atau dengan meminta ke agent di chat, dan admin menjawab dulu. Grup yang
+kamu berikan sendiri ke user-nya, pakai `usermod -aG docker nr-<agent>`, juga tetap ada: helper cuma mengambil kembali
+grup yang ia berikan, di tiap start, reload dan update.
 [Tiap agent punya user sendiri →](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri)
 
 ## 5. Periksa

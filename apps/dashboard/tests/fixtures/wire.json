@@ -1329,13 +1329,16 @@
     "configSource": "/srv/nouride/data/config.toml",
     "dataDir": "/srv/nouride/data",
     "orchestrator": null,
+    "pins": {
+      "ids": [],
+      "limit": 11
+    },
     "agents": [
       {
         "id": "nouva",
         "displayName": "Nouva",
         "headline": null,
         "enabled": true,
-        "since": null,
         "state": "running",
         "activity": {
           "activity": "idle",
@@ -1344,7 +1347,9 @@
           "missions": 0,
           "missionsWaiting": 0,
           "waiting": 0,
-          "unavailable": null
+          "unavailable": null,
+          "workingSince": null,
+          "lastWorkedAt": 1760000000000
         },
         "provider": "test",
         "model": "test-model",
@@ -1517,6 +1522,7 @@
           "agent_create",
           "agent_configure",
           "ask_agent",
+          "agent_search",
           "mission",
           "work",
           "schedule",
@@ -1667,6 +1673,7 @@
           "notes",
           "delegate",
           "ask_agent",
+          "agent_search",
           "agent_create",
           "agent_configure"
         ]
@@ -1707,14 +1714,54 @@
         ]
       }
     ],
-    "hints": {
-      "ask_agent": "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
-      "mission": "Off, no mission can be started for this agent.",
-      "secret_save": "Comes with exec. An agent on a coding CLI always holds it.",
-      "skill_search": "Comes with skill_write.",
-      "skill_install": "Comes with skill_write.",
-      "ask_choice": "Comes with send."
-    }
+    "lines": {
+      "read": "Reads text files in its folders.",
+      "glob": "Finds files by their names.",
+      "grep": "Finds lines in files by what they say.",
+      "write": "Writes a whole file, a new one or one it has read.",
+      "edit": "Changes part of a file.",
+      "send": "Sends a file into its chat, or a message into another chat.",
+      "ask_choice": "Asks the person a question with answers to pick from.",
+      "attachment_read": "Opens a file sent earlier in the conversation.",
+      "exec": "Runs commands on this machine.",
+      "session": "Runs a program that asks something back, such as a password prompt.",
+      "secret_save": "Keeps a password or a key sent in chat, under a name, for its commands.",
+      "web_search": "Searches the web.",
+      "web_fetch": "Reads a web page.",
+      "memory": "Looks up past conversations and what is remembered.",
+      "memory_write": "Writes down what it should remember.",
+      "memory_analyze": "Counts over past conversations: what came up most, and when.",
+      "person": "Reads and keeps notes about the person it is talking to.",
+      "notes": "Keeps its work notes and its checklist for a conversation.",
+      "delegate": "Hands a piece of work to helpers of its own.",
+      "ask_agent": "Asks another agent to do something, and gets its answer.",
+      "agent_search": "Finds another agent by its name or what it is for.",
+      "agent_create": "Makes a new agent.",
+      "agent_configure": "Changes its own AI service, model and effort.",
+      "mission": "Drafts long work as a mission, and looks after its missions.",
+      "work": "Sees its own background jobs and approvals, and stops a job.",
+      "schedule": "Proposes an automation: work that runs later or again, once a person turns it on.",
+      "skill_write": "Writes a new skill, or a correction to one, as a draft.",
+      "skill_search": "Searches for a ready-made skill.",
+      "skill_install": "Fetches a skill it found, for a person to approve.",
+      "nouride": "Runs this daemon's own commands: agents, connections, people, settings and more.",
+      "persona": "Proposes a change to its own persona, for an admin to approve.",
+      "skill_root": "Asks for a project's skills to be its own, for an admin to approve."
+    },
+    "comesWith": {
+      "skill_search": "skill_write",
+      "skill_install": "skill_write",
+      "secret_save": "exec",
+      "ask_choice": "send",
+      "agent_search": "ask_agent"
+    },
+    "alsoEnds": {
+      "ask_agent": "Turning it off also stops this agent handing work to another agent by tagging it in a group.",
+      "mission": "Turning it off also means no mission can be started for this agent. A mission that is running keeps its own."
+    },
+    "cliHolds": [
+      "secret_save"
+    ]
   },
   "/web-search": {
     "mode": "free",
@@ -1773,7 +1820,7 @@
         "kind": "openai",
         "baseUrl": "https://fake.test/v1",
         "apiKeySecret": "testkey",
-        "hasCredential": false,
+        "hasCredential": true,
         "builtIn": false,
         "headers": {}
       },
@@ -1782,7 +1829,7 @@
         "kind": "openai",
         "baseUrl": "http://127.0.0.1:11434/v1",
         "apiKeySecret": "testkey",
-        "hasCredential": false,
+        "hasCredential": true,
         "builtIn": false,
         "headers": {}
       }

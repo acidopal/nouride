@@ -64,7 +64,11 @@ export class ProposalCards {
       return false;
     }
     const messageId = sent.buttons ? sent.ids.at(-1) : undefined;
+    // A proposal its agent changed is posted again: the card before it loses its buttons, which would turn on the new one.
+    const earlier = this.posted.get(job.id);
+    if (earlier) void this.deps.notifier.settle(earlier, earlier.messageId, `✏️ **${job.name}** was changed: its card is below.`);
     if (messageId) this.posted.set(job.id, { ...target, messageId });
+    else this.posted.delete(job.id);
     log.info("a proposal's card posted", { job: job.id, agent_id: proposal.by, buttons: sent.buttons });
     return true;
   }
