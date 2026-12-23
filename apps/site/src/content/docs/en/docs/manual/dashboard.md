@@ -189,8 +189,8 @@ On every page but Chats, a round button with an agent's face stands in the corne
 above the tab bar. Press it and a small chat opens over the page: a card in the corner on a laptop or a tablet, a
 sheet from the foot of the screen on a phone. The page stays where it is, so you can look at it while you ask. Press
 the button again, press Escape or use the panel's minimize button to put it away: that ends nothing, and an agent at
-work goes on. What you had written and not sent is
-still in the box when you open it again.
+work goes on. What you had written and not sent is still in the box when you open it again, and so are the files you
+attached ([What you write waits for you](#what-you-write-waits-for-you)).
 
 - **Which agent.** The first time it opens on your orchestrator, and after that on the agent you last used there. On
   an agent's own pages it opens on that agent. Press the agent's name at the top of the panel to pick another.
@@ -203,7 +203,8 @@ still in the box when you open it again.
   while the conversation is on a pick of its own.
 - **A new conversation.** The speech bubble with a plus, at the top of the panel, starts a new conversation with the
   agent the panel is on. Your first message begins it, and the panel stays on it. If you close the panel without
-  writing anything, it opens on your newest conversation again.
+  writing anything, it opens on your newest conversation again. With something written, it opens on the new one, until
+  you send it or pick the agent's name again.
 - **The page follows the agent.** When the agent makes or changes something that has a page of its own, such as an
   automation it proposes or a mission it starts, the page under the chat reads its data again by itself, and once
   more when the agent has finished answering. A button under the answer, **Open in Automations** for an automation,
@@ -870,6 +871,20 @@ The list has two halves, switched at its top:
 The **+** at the top starts a chat with an agent or makes a room, and the search finds a chat by its name or its last
 message.
 
+### What you write waits for you
+
+A message you have not sent stays in its chat's box, with the files you attached (0.8.72). Open another page or another
+chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
+included, and the small chat over a page shows the same box as Chats does for the same conversation. It goes once you
+send it or empty the box, and with the conversation when you delete that.
+
+- **It is kept in this browser, for your account.** Another browser does not have it, and somebody else who signs in at
+  this one does not see it.
+- **A file waits seven days.** After that the message is not sent without it: Nouride names the file, and you attach it
+  again. After a reload a file is attached still, but no longer opens from the box.
+- **A message that could not be sent comes back to its box,** files and all, with the reason over it: its agent is asleep,
+  or the connection dropped. If you are on another page by then, a notice says which chat it is in.
+
 **Code in a reply.** A block of code is coloured by its language, in the theme's own colours, and has **Copy** at its
 top: the code goes to your clipboard as it was written. A block that names no language, or one Nouride does not colour,
 stays plain.
@@ -940,7 +955,7 @@ they open opens on a page of its own, as before.
 **A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
 you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent
 yet": a picture, a video, a sound, a PDF, markdown, text or a table. A new chat opens it too, before its first message
-is sent. On a phone the file stays a row, since the panel would take the screen and the message with it.
+is sent. On a phone the file stays a row, since the panel would cover the message you are writing.
 
 **A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
 the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the

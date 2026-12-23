@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { fileExistsSync, readFileBytes, removePath } from "@nouride/runtime";
 import { parseAttachments } from "@/modules/web/control/payloads.ts";
-import { refuseUpload, safeFileName, UploadStore } from "@/modules/web/control/uploads.ts";
+import { refuseAttached, refuseUpload, safeFileName, UploadStore } from "@/modules/web/control/uploads.ts";
 import { tempDir } from "../helpers.ts";
 
 let dir: string;
@@ -122,16 +122,30 @@ describe("an upload as an attachment", () => {
   });
 });
 
-describe("the spare copies", () => {
-  test("are swept once they are older than the window", async () => {
-    const stored = await uploads.save({ name: "a.png", mimeType: "image/png", bytes: new Uint8Array([1]) });
+const DAY = 24 * 60 * 60_000;
 
-    // Nothing is old yet.
-    expect(uploads.sweep(1)).toBe(0);
-    expect(fileExistsSync(stored.path)).toBe(true);
-    // A day and a bit later, from the sweep's point of view.
-    expect(uploads.sweep(1, Date.now() + 25 * 60 * 60_000)).toBe(1);
-    expect(fileExistsSync(stored.path)).toBe(false);
+describe("how long a file stays", () => {
+  const attach = (name: string) => uploads.save({ name, mimeType: "image/png", bytes: new Uint8Array([1]) });
+  const here = (path: string) => fileExistsSync(path);
+
+  test("one not sent waits a week for its message, and is swept after it", async () => {
+    const waiting = await attach("a.png");
+    expect(uploads.sweep()).toBe(0);
+    // Attached on Thursday, sent on Monday: still here.
+    expect(uploads.sweep(undefined, Date.now() + 6.9 * DAY)).toBe(0);
+    expect(here(waiting.path)).toBe(true);
+    expect(uploads.sweep(undefined, Date.now() + 7.1 * DAY)).toBe(1);
+    expect(here(waiting.path)).toBe(false);
+  });
+
+  test("one sent is a spare copy: it goes a day after the send, however long it waited before it", async () => {
+    const [waiting, sent] = [await attach("a.png"), await attach("b.png")];
+    // Sent on its fifth day here. The same sweep a moment later leaves it: the turn may not have read it yet.
+    const at = Date.now() + 5 * DAY;
+    uploads.markSent([{ url: sent.path }], at);
+    expect(uploads.sweep(undefined, at + 60_000)).toBe(0);
+    expect(uploads.sweep(undefined, at + 1.1 * DAY)).toBe(1);
+    expect({ waiting: here(waiting.path), sent: here(sent.path) }).toEqual({ waiting: true, sent: false });
   });
 
   test("a zero window sweeps nothing, rather than everything", async () => {
@@ -139,5 +153,36 @@ describe("the spare copies", () => {
     // is a knob that eventually deletes it all.
     await uploads.save({ name: "a.png", mimeType: "image/png", bytes: new Uint8Array([1]) });
     expect(uploads.sweep(0)).toBe(0);
+  });
+});
+
+describe("files sent with a message", () => {
+  const named = (stored: { path: string; name: string }) => ({ url: stored.path, filename: stored.name });
+
+  test("go when each is an upload that is still here; a message without files has nothing to refuse", async () => {
+    const stored = await uploads.save({ name: "a.png", mimeType: "image/png", bytes: new Uint8Array([1]) });
+    expect(refuseAttached(uploads, [named(stored)])).toBeNull();
+    expect(refuseAttached(uploads, [])).toBeNull();
+    expect(refuseAttached(undefined, [])).toBeNull();
+  });
+
+  test("a path from anywhere else is refused, beside an upload too, and where there is no upload store at all", async () => {
+    const stored = await uploads.save({ name: "a.png", mimeType: "image/png", bytes: new Uint8Array([1]) });
+    const foreign = { url: "/etc/shadow", filename: "shadow" };
+    const refused = { error: "attachments have to be uploaded through /chat/upload first: a path from anywhere else is not accepted here" };
+    expect(refuseAttached(uploads, [named(stored), foreign])).toEqual(refused);
+    expect(refuseAttached(undefined, [named(stored)])).toEqual(refused);
+    expect(refuseAttached(uploads, [{ filename: "no path" }])).toEqual(refused);
+  });
+
+  test("one that is gone is refused by its name, with what to do about it", async () => {
+    const [a, b, c] = await Promise.all(["a.png", "b.pdf", "c.txt"].map((name) => uploads.save({ name, mimeType: "text/plain", bytes: new Uint8Array([1]) })));
+    removePath(b!.path);
+    expect(refuseAttached(uploads, [named(a!), named(b!)])).toEqual({
+      error: '"b.pdf" is no longer in the uploads: a file not sent is kept for 7 days',
+      plain: '"b.pdf" is not here any more: a file waits 7 days for its message to be sent. Take it out of the message and attach it again.',
+    });
+    removePath(c!.path);
+    expect(refuseAttached(uploads, [named(a!), named(b!), named(c!)])?.plain).toBe('"b.pdf", "c.txt" are not here any more: a file waits 7 days for its message to be sent. Take them out of the message and attach them again.');
   });
 });

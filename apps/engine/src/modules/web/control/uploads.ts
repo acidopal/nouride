@@ -15,17 +15,22 @@
  * chat route accepts paths only from inside this directory, and this module is the only thing that
  * writes here.
  *
- * ## Why the copies are short-lived
+ * ## How long a file stays here
  *
- * The durable copy is the agent's attachment store: the intake reads these bytes, writes them into the
- * conversation's own directory, and everything afterwards — the model, `read`, the retention sweep —
- * works from there. What is left here is a spare copy of something already saved, so it goes the next
- * day rather than living out the retention window twice.
+ * A file waits here with the message it was attached to, which the dashboard keeps in its box until the person sends
+ * it: a week, and a send that comes later is refused by the file's name rather than handed to an agent that cannot
+ * open it.
+ *
+ * Once it is sent, the durable copy is the agent's attachment store: the intake reads these bytes, writes them into
+ * the conversation's own directory, and everything afterwards — the model, `read`, the retention sweep — works from
+ * there. What is left here is a spare copy of something already saved, so it goes a day after the send rather than
+ * living out the retention window twice.
  */
 
 import {
   basename,
   ensureDir,
+  fileExistsSync,
   join,
   listDir,
   removePath,
@@ -45,13 +50,16 @@ const log = createLogger("control.uploads");
  */
 export const MAX_FILES_PER_REQUEST = 10;
 
+/** How long a file waits here for its message: a week, as a message left half written over a weekend is still meant. */
+const WAITING_DAYS = 7;
+
 /**
- * How long a spare copy lives here.
+ * How long a spare copy lives here once its message was sent.
  *
  * One day, because that is what it is: a copy of bytes the attachment store already holds. Anything
  * longer keeps two of every screenshot anybody ever sent, in a directory nothing reads.
  */
-const UPLOAD_RETENTION_DAYS = 1;
+const SPARE_DAYS = 1;
 
 export interface StoredUpload {
   /** The name on disk, which is deliberately not the name the person chose. */
@@ -90,7 +98,35 @@ export function refuseUpload(file: { name: string; size: number }, maxBytes: num
   return null;
 }
 
+/** A file as a message names it: its path here, and what the person calls it. */
+type Named = { url?: string; filename?: string };
+
+/**
+ * Why a message cannot take these files with it, or null.
+ *
+ * A browser may only attach what it uploaded. `parseAttachments` takes any path, which is correct for the CLI: it runs
+ * as the operator, on their own machine. From a browser it would mean a dashboard account could name `/etc/shadow` as
+ * an attachment and have the agent read it out. So the path has to be one this daemon wrote itself, in the uploads
+ * directory, and nothing else is accepted. And the file has to be there still: one that waited longer than its week is
+ * gone, and the person is told which.
+ */
+export function refuseAttached(uploads: Pick<UploadStore, "holds"> | undefined, files: readonly Named[]): { error: string; plain?: string } | null {
+  if (files.some(({ url }) => !uploads?.holds(url ?? ""))) {
+    return { error: "attachments have to be uploaded through /chat/upload first: a path from anywhere else is not accepted here" };
+  }
+  const gone = files.filter(({ url }) => !fileExistsSync(url!)).map(({ filename }) => `"${filename}"`);
+  if (gone.length === 0) return null;
+  const [is, it] = gone.length === 1 ? ["is", "it"] : ["are", "them"];
+  return {
+    error: `${gone.join(", ")} ${is} no longer in the uploads: a file not sent is kept for ${WAITING_DAYS} days`,
+    plain: `${gone.join(", ")} ${is} not here any more: a file waits ${WAITING_DAYS} days for its message to be sent. Take ${it} out of the message and attach ${it} again.`,
+  };
+}
+
 export class UploadStore {
+  /** When each file went with a message: from then on what is here is a spare copy. Forgotten by a restart, which keeps it for the week. */
+  private readonly sent = new Map<string, number>();
+
   constructor(readonly dir: string) {}
 
   /**
@@ -122,17 +158,24 @@ export class UploadStore {
     return rest.length > 0 && !rest.includes("/");
   }
 
-  /** Delete spare copies older than `days`. Called from the daily sweep. */
-  sweep(days: number = UPLOAD_RETENTION_DAYS, now: number = Date.now()): number {
+  /** These files went with a message. */
+  markSent(files: readonly Named[], now: number = Date.now()): void {
+    for (const { url } of files) if (url) this.sent.set(url, now);
+  }
+
+  /** Delete what waited longer than `days` for its message, and the spare copies of what was sent. Called from the daily sweep. */
+  sweep(days: number = WAITING_DAYS, now: number = Date.now()): number {
     if (days <= 0) return 0;
-    const cutoff = now - days * 24 * 60 * 60_000;
+    const day = 24 * 60 * 60_000;
     let removed = 0;
     for (const entry of listDir(this.dir)) {
       if (entry.isDirectory) continue;
       const path = join(this.dir, entry.name);
+      const sentAt = this.sent.get(path);
       const stat = statFile(path);
-      if (stat && stat.mtimeMs < cutoff) {
+      if (stat && (sentAt === undefined ? stat.mtimeMs < now - days * day : sentAt < now - SPARE_DAYS * day)) {
         removePath(path);
+        this.sent.delete(path);
         removed += 1;
       }
     }

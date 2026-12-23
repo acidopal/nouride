@@ -5,7 +5,9 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { forgetBox } from "@/commons/lib/chat-box";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
+import { useWho } from "@/commons/lib/session";
 import { useToast } from "@/commons/components/ui/toast";
 
 export interface OpenChat {
@@ -17,11 +19,13 @@ export interface OpenChat {
 export function useOpenChat(input: { sessionId?: string; roomChatId?: string; onLeave: () => void }): OpenChat {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const who = useWho();
   const { sessionId, roomChatId, onLeave } = input;
 
   const removeSession = useMutation({
     mutationFn: (id: string) => api.deleteSession(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      forgetBox(who, { sessionId: id });
       refreshChatLists(queryClient);
       onLeave();
     },
@@ -31,7 +35,8 @@ export function useOpenChat(input: { sessionId?: string; roomChatId?: string; on
   /** A room takes its transcript, its events, its messages and every member's conversation in it. */
   const removeRoom = useMutation({
     mutationFn: (chatId: string) => api.deleteRoom(chatId),
-    onSuccess: (result) => {
+    onSuccess: (result, chatId) => {
+      forgetBox(who, { roomChatId: chatId });
       refreshChatLists(queryClient);
       toast.success("Room deleted", `${result.turns} answer(s) and every member's conversation here went with it.`);
       onLeave();

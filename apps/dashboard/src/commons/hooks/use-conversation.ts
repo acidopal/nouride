@@ -25,6 +25,7 @@ import { usePageVisible } from "@/commons/hooks/use-page-visible";
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
+import type { ReadyAttachment } from "@/commons/lib/chat-box";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
 
 /**
@@ -170,12 +171,30 @@ export interface Conversation {
   /** A send that was refused, or a turn that never started. */
   error: Error | null;
   /** `page`: the dashboard page it is written from, which the agent is then told (the floating chat's alone). */
-  send: (text: string, attachments?: { path: string; mimeType: string; filename: string }[], page?: OpenPage) => void;
+  send: (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
   /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. A mission is stopped on its page. */
   stopWaiting: (job: RunningJob) => void;
   clearError: () => void;
+}
+
+/**
+ * Told what came of a message: the conversation it is in, or why it was refused. `here`: the chat it was sent from is
+ * still the one on screen; the person may have gone to another, or left the page, before the daemon answered.
+ */
+export type Outcome = (came: { here: boolean; sessionId?: string | undefined; error?: Error }) => void;
+
+/** Whether a chat is the one on screen here: no more once another is, or the page it was on is left. */
+function useOnScreen(chat: string | undefined): (chat: string | undefined) => boolean {
+  const shown = useRef<{ chat: string | undefined } | null>(null);
+  useEffect(() => {
+    shown.current = { chat };
+    return () => {
+      shown.current = null;
+    };
+  }, [chat]);
+  return (one) => shown.current !== null && shown.current.chat === one;
 }
 
 export function useConversation(input: {
@@ -189,12 +208,15 @@ export function useConversation(input: {
    */
   roomChatId?: string;
   agentId: string;
-  /** Called with the daemon's session id once a new conversation has one, and the agent the daemon says it is with. */
-  onSession: (sessionId: string, agentId: string) => void;
+  /** This chat's name (`boxOf`), by which a message knows the chat it was sent from: one not begun has no id. */
+  chat?: string;
+  /** Called with the daemon's session id once a new conversation has one, the agent it is with, and `Outcome`'s `here`. */
+  onSession: (sessionId: string, agentId: string, here: boolean) => void;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
   firstChoice?: () => { model?: string; effort?: string };
 }): Conversation {
-  const { sessionId, roomChatId, agentId, onSession } = input;
+  const { sessionId, roomChatId, agentId, onSession, chat = roomChatId ?? sessionId } = input;
+  const onScreen = useOnScreen(chat);
   const queryClient = useQueryClient();
   /** Read when a message is sent, not when the hook was last drawn: the pick may be a moment old. */
   const firstChoice = useRef(input.firstChoice);
@@ -278,7 +300,9 @@ export function useConversation(input: {
   const settled = useRef(new Set<string>());
 
   useEffect(() => {
-    // A different conversation is a different feed. Everything derived from the last one goes.
+    // A different conversation is a different feed. Everything derived from the last one goes, a message on its way
+    // there included: it was drawn in the one opened next until a turn started here, and then said to have none.
+    setPending(null);
     cursor.current = { turnId: "", seq: 0 };
     settled.current = new Set();
     setLive(null);
@@ -390,7 +414,6 @@ export function useConversation(input: {
     }
 
     if (!sessionId) {
-      setPending(null);
       setStartedHere(false);
       return;
     }
@@ -548,13 +571,15 @@ export function useConversation(input: {
      * a room showed the bubble and nothing else, no working card, no steps, until the page was
      * reloaded. The daemon was reporting the running turn within two seconds the whole time.
      */
-  }, [sessionId, roomChatId, queryClient, readForReveal, resetReveal, readRoom, resetRoom]);
+  }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom]);
 
   const sendMutation = useMutation({
     mutationFn: (input: {
       text: string;
-      attachments?: { path: string; mimeType: string; filename: string }[];
+      attachments?: ReadyAttachment[];
       page?: OpenPage;
+      outcome?: Outcome;
+      from: { chat: string | undefined; sessionId: string | undefined };
     }) =>
       /**
        * No sender in the payload, deliberately.
@@ -584,16 +609,20 @@ export function useConversation(input: {
         ...(input.page ? { page: input.page } : {}),
         ...openBeside(roomChatId ? undefined : sessionId),
       }),
-    onSuccess: (result) => {
+    // What came of a message is told of the chat it was sent from (`from`): these are the newest render's, and the chat
+    // on screen by then, with a message of its own on the way, took the other's words, its error and its address.
+    onSuccess: (result, { outcome, from }) => {
+      const here = onScreen(from.chat);
+      outcome?.({ here, sessionId: result.sessionId });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       // From here the placeholder is the message as the daemon kept it, a credential in it a handle, and its turn is
       // known by its id. Files alone keep their count, having no words; a placeholder already gone stays gone.
-      sentId.current = result.messageId;
-      if (result.text) setPending((shown) => (shown === null ? null : result.text));
+      if (here) sentId.current = result.messageId;
+      if (here && result.text) setPending((shown) => (shown === null ? null : result.text));
       // A room stays where it is: it is already addressed by its chat id, and there is no session to
       // navigate to — a member's session appears only once that member has taken a turn.
       if (roomChatId) {
-        void queryClient.invalidateQueries({ queryKey: ["transcript", "room", roomChatId] });
+        void queryClient.invalidateQueries({ queryKey: ["transcript", "room", result.chatId] });
         wake.current();
         return;
       }
@@ -602,22 +631,26 @@ export function useConversation(input: {
        * by the time the send returns (`steer-accept.ts` in the engine), and the poll `send` woke went out before
        * it was — so without this the person's own message appeared a beat after the box had already emptied.
        */
-      if (result.sessionId === sessionId) {
+      if (result.sessionId === from.sessionId) {
         wake.current();
         return;
       }
       // A new conversation, or the same chat with a different agent. Carry the message across the
       // route change so it does not blink out of existence.
       justSent.set(result.sessionId, { text: result.text, messageId: result.messageId, at: Date.now() });
-      onSession(result.sessionId, result.agentId);
+      onSession(result.sessionId, result.agentId, here);
     },
     // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
     // choices held, until the wait for a turn to start ran out; the error says what happened.
-    onError: () => setPending(null),
+    onError: (error, { outcome, from }) => {
+      const here = onScreen(from.chat);
+      if (here) setPending(null);
+      outcome?.({ here, error });
+    },
   });
 
   const send = useCallback(
-    (text: string, attachments?: { path: string; mimeType: string; filename: string }[], page?: OpenPage) => {
+    (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => {
       const trimmed = text.trim();
       // A message may be nothing but files — the same rule the daemon applies.
       if (!trimmed && !attachments?.length) return;
@@ -634,11 +667,13 @@ export function useConversation(input: {
         setPending(trimmed || filesWords(attachments!.length));
         pendingSince.current = Date.now();
       }
-      sendMutation.mutate({ text: trimmed, ...(attachments?.length ? { attachments } : {}), ...(page ? { page } : {}) });
+      sendMutation.mutate({ text: trimmed, from: { chat, sessionId }, ...(attachments?.length ? { attachments } : {}), ...(page ? { page } : {}), ...(outcome ? { outcome } : {}) });
       wake.current();
     },
-    [sendMutation, roomChatId, live?.status],
+    [sendMutation, roomChatId, sessionId, chat, live?.status],
   );
+  /** The last message sent, while the chat it was sent from is the one on screen. */
+  const sent = sendMutation.variables?.from.chat === chat ? sendMutation : undefined;
 
   const stopMutation = useMutation({
     mutationFn: (input: { chatId: string; agent?: string }) =>
@@ -692,11 +727,11 @@ export function useConversation(input: {
       (roomChatId
         ? liveTurns.some((turn) => turn.status === "running")
         : live?.status === "running") ||
-      sendMutation.isPending ||
+      sent?.isPending === true ||
       Boolean(pending),
     loading: transcript.isLoading,
     streaming,
-    error: startError ?? (sendMutation.error as Error | null),
+    error: startError ?? sent?.error ?? null,
     send,
     stop,
     stopWaiting,

@@ -195,8 +195,8 @@ Di setiap halaman selain Chats, ada tombol bulat bergambar wajah agent di pojok 
 tab. Tekan, dan chat kecil terbuka di atas halaman: kartu di pojok kalau di laptop atau tablet, lembar yang naik dari
 bawah layar kalau di HP. Halamannya tetap di tempat, jadi kamu bisa sambil melihatnya waktu bertanya. Tekan tombolnya
 lagi, tekan Escape, atau pakai tombol minimize di panel untuk menyembunyikannya: gak ada yang berakhir, dan agent yang
-sedang bekerja tetap lanjut. Yang sudah kamu tulis tapi belum dikirim masih
-ada di kotaknya waktu kamu buka lagi.
+sedang bekerja tetap lanjut. Yang sudah kamu tulis tapi belum dikirim masih ada di kotaknya waktu kamu buka lagi,
+begitu juga file yang kamu lampirkan ([Tulisanmu menunggu kamu](#tulisanmu-menunggu-kamu)).
 
 - **Agent yang mana.** Pertama kali, chat terbuka dengan orchestrator-mu; setelah itu dengan agent yang terakhir kamu
   pakai di situ. Di halaman milik satu agent, chat terbuka dengan agent itu. Tekan nama agent di atas panel untuk
@@ -210,7 +210,8 @@ ada di kotaknya waktu kamu buka lagi.
   percakapan itu memakai pilihannya sendiri.
 - **Percakapan baru.** Ikon balon chat dengan tanda plus, di atas panel, memulai percakapan baru dengan agent yang
   sedang dipilih di panel. Pesan pertamamu yang memulainya, dan panel tetap di percakapan itu. Kalau panel ditutup
-  tanpa menulis apa-apa, ia terbuka lagi di percakapan terbarumu.
+  tanpa menulis apa-apa, ia terbuka lagi di percakapan terbarumu. Kalau sudah ada yang ditulis, ia terbuka di
+  percakapan baru itu, sampai kamu mengirimnya atau memilih nama agent itu lagi.
 - **Halaman mengikuti agent.** Saat agent membuat atau mengubah sesuatu yang punya halaman sendiri, misalnya
   automation yang ia usulkan atau mission yang ia mulai, halaman di bawah chat memuat ulang datanya sendiri, dan
   sekali lagi setelah agent selesai menjawab. Tombol di bawah jawabannya, **Open in Automations** untuk automation,
@@ -912,6 +913,21 @@ Daftarnya punya dua bagian, dipilih di atasnya:
 Tombol **+** di atas memulai chat dengan agent atau membuat room, dan kolom cari menemukan chat dari namanya atau pesan
 terakhirnya.
 
+### Tulisanmu menunggu kamu
+
+Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72). Buka halaman lain atau
+chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
+dengan tiap agent dan sebuah room, dan chat kecil di atas halaman menampilkan kotak yang sama dengan Chats untuk
+percakapan yang sama. Isinya hilang setelah kamu kirim atau kosongkan, dan ikut terhapus kalau percakapannya kamu
+hapus.
+
+- **Disimpannya di browser ini, untuk akunmu.** Browser lain gak punya, dan orang lain yang login di browser ini gak
+  melihatnya.
+- **File menunggu tujuh hari.** Lewat dari itu pesannya gak dikirim tanpa file itu: Nouride menyebut nama filenya, dan
+  kamu lampirkan lagi. Setelah halaman dimuat ulang, file masih terlampir, tapi gak bisa lagi dibuka dari kotaknya.
+- **Pesan yang gagal terkirim kembali ke kotaknya,** lengkap dengan filenya, dan alasannya tampil di atasnya: agent-nya
+  sedang tidur, atau koneksinya putus. Kalau waktu itu kamu sudah di halaman lain, sebuah notifikasi menyebut chat mana.
+
 **Kode di jawaban.** Blok kode diwarnai sesuai bahasanya, memakai warna tema, dan punya tombol **Copy** di atasnya:
 kodenya masuk clipboard persis seperti ditulis. Blok yang gak menyebut bahasa, atau bahasanya gak diwarnai Nouride,
 tetap polos.
@@ -985,8 +1001,7 @@ dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, sepert
 **File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
 yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
 sent yet": gambar, video, suara, PDF, markdown, teks atau tabel. Chat baru juga membukanya, sebelum pesan pertamanya
-dikirim. Di HP file itu tetap berupa baris, karena panelnya akan mengambil seluruh layar beserta pesan yang sedang
-ditulis.
+dikirim. Di HP file itu tetap berupa baris, karena panelnya akan menutupi pesan yang sedang kamu tulis.
 
 **File yang dikirim dari artifact di balasan yang sama ditampilkan sekali.** Agent yang membuat dokumen lalu mengirim
 PDF-nya menaruh file yang sama dua kali di balasan itu: sebagai file kiriman, dan sebagai halaman artifact yang dibuka

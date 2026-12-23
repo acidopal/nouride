@@ -109,7 +109,7 @@ export function startRetentionSweep(deps: {
   attachmentIndex: ChatAttachmentsPort;
   jobs: JobsPort;
   spill: ToolOutputSpill;
-  /** Spare copies of the dashboard's uploads. Their own short window — see `UPLOAD_RETENTION_DAYS`. */
+  /** Files attached in the dashboard: a week waiting for their message, a day as a spare copy once it was sent. */
   uploads: UploadStore;
   audit: AuditPort;
   /** Settled approval requests. On the audit knob — see the note at the call site. */

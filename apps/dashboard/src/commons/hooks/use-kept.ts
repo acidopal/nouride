@@ -43,19 +43,22 @@ function read<T>(key: string, fallback: T, valid: (value: unknown) => value is T
   return value;
 }
 
+/** `undefined`: kept no more, and read as nothing kept. */
 function write(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
     unstored.delete(key);
+    if (value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    unstored.set(key, value);
+    if (value !== undefined) unstored.set(key, value);
   }
   for (const listener of listeners.get(key) ?? []) listener();
 }
 
 /**
- * What a key holds now, and a write to it, outside a component's render: for a page that keeps what is typed as it is
- * typed and must not be drawn again by its own write. Whoever shows the key through `useKept` follows the write.
+ * What a key holds now, and a write to it (`undefined` takes it away), outside a component's render: for a page that
+ * keeps what is typed as it is typed and must not be drawn again by its own write. Whoever shows the key through
+ * `useKept` follows the write.
  */
 export const keptNow = <T,>(key: string, fallback: T, valid: (value: unknown) => value is T): T => read(key, fallback, valid);
 export const keepNow = (key: string, value: unknown): void => write(key, value);

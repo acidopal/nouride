@@ -12,7 +12,7 @@
  * is held (`use-event-stream.ts`: a browser has six connections to give).
  */
 
-import { useEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronDown, Maximize2, MessageSquarePlus, Minus } from "lucide-react";
@@ -27,7 +27,9 @@ import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import type { useChatAgents } from "@/commons/hooks/use-chat-agents";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
+import { boxHolds, boxOf } from "@/commons/lib/chat-box";
 import { pickFloatingAgent, takeFloatingDraft } from "@/commons/lib/floating-chat";
+import { useWho } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import { SHEET_GRAB } from "@/commons/components/ui/Sheet";
 import { pageOpen } from "./page-open";
@@ -50,11 +52,14 @@ export function conversationOf(listed: string | undefined, started: Started | un
   return started && listed === started.over ? started.id : listed;
 }
 
+/** The agents a new conversation is asked for with, one of them no more. */
+const without = (fresh: Record<string, true>, agentId: string): Record<string, true> => Object.fromEntries(Object.entries(fresh).filter(([id]) => id !== agentId));
+
 export function FloatingPanel({
   agentId,
   chat,
-  box,
   started: [started, setStarted],
+  fresh: [fresh, setFresh],
   draft,
   focusBox,
   onClose,
@@ -62,14 +67,18 @@ export function FloatingPanel({
 }: {
   agentId: string;
   chat: ReturnType<typeof useChatAgents>;
-  /** What is written in the box and not sent, kept by the shell: the panel is not drawn while the chat is closed. */
-  box: RefObject<string>;
   /**
-   * The conversations a first message here started, by agent, kept by the shell too: used while the list below does
-   * not know one yet. The daemon writes a conversation down as its first turn starts, a moment after the list was
+   * The conversations a first message here started, by agent, kept by the shell: the panel is not drawn while the chat
+   * is closed. Used while the list below does not know one yet. The daemon writes a conversation down as its first turn starts, a moment after the list was
    * read again for it, and closed and opened in that moment the panel drew a new chat where one had just begun.
    */
   started: [Record<string, Started>, Dispatch<SetStateAction<Record<string, Started>>>];
+  /**
+   * The agents the person asked a new conversation with, until its first message starts one or they pick the agent
+   * again. Put away, or left for another agent, without a word written, it is forgotten and the panel opens on the
+   * newest conversation; with a message in its box it is the one the panel comes back to.
+   */
+  fresh: [Record<string, true>, Dispatch<SetStateAction<Record<string, true>>>];
   /** A message written for the person to send (`AskAgentButton`). */
   draft: string | null;
   /**
@@ -91,12 +100,14 @@ export function FloatingPanel({
    */
   const list = useQuery({ queryKey: ["chat-list", "mine"], queryFn: () => api.chatList("mine"), retry: false, refetchOnMount: "always" });
   const listed = (agent: string) => list.data?.agents.find((entry) => entry.agentId === agent)?.sessionId;
-  /**
-   * The agent the person asked a new conversation with, until its first message starts one or they pick another agent.
-   * Kept here and not by the shell: put away without a word written, the panel opens on the newest conversation again.
-   */
-  const [fresh, setFresh] = useState<string | null>(null);
-  const sessionId = fresh === agentId ? undefined : conversationOf(listed(agentId), started[agentId]);
+  const sessionId = fresh[agentId] ? undefined : conversationOf(listed(agentId), started[agentId]);
+  const who = useWho();
+  useEffect(
+    () => () => {
+      if (!boxHolds(boxOf(who, { agentId }))) setFresh((was) => without(was, agentId));
+    },
+    [who, agentId, setFresh],
+  );
   /**
    * Nothing can be written before the list was read once: the panel would not know the conversation the person
    * already has with the agent, and their message would start a second one beside it.
@@ -152,7 +163,7 @@ export function FloatingPanel({
         disabled={!ready || sessionId === undefined}
         onClick={() => {
           setPicking(false);
-          setFresh(agentId);
+          setFresh((was) => ({ ...was, [agentId]: true }));
         }}
       >
         <MessageSquarePlus size={17} aria-hidden="true" />
@@ -186,11 +197,10 @@ export function FloatingPanel({
           agents={chat}
           readAs={`agent:${agentId}`}
           narrow
-          box={box}
           onSession={(id, agent) => {
             const over = listed(agent);
             setStarted((was) => ({ ...was, [agent]: { id, ...(over ? { over } : {}) } }));
-            setFresh(null);
+            setFresh((was) => without(was, agent));
           }}
           draft={{ text: draft ?? undefined, onTaken: takeFloatingDraft }}
           firstChoice={() => first}
@@ -222,7 +232,7 @@ export function FloatingPanel({
           current={agentId}
           onPick={(agent) => {
             setPicking(false);
-            setFresh(null);
+            if (agent === agentId) setFresh((was) => without(was, agent));
             pickFloatingAgent(agent);
           }}
         />

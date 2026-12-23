@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { parseChatSearch, startWith } from "@/commons/lib/start-with";
+import { newChatWith, parseChatSearch, startWith } from "@/commons/lib/start-with";
 
 const AGENTS = [{ id: "nouva" }, { id: "nix" }];
 
@@ -21,6 +21,14 @@ describe("the agent a new chat starts with", () => {
     expect(startWith("ghost", undefined, AGENTS)).toBe("");
     expect(startWith("nix", undefined, [])).toBe("");
     expect(startWith(undefined, undefined, AGENTS)).toBe("");
+  });
+
+  test("where the link names none, or one that is not there, is the orchestrator, and on a box with none its first agent", () => {
+    const chat = (orchestrator: string | null, agents = AGENTS) => ({ agents, orchestrator });
+    expect(newChatWith("nix", chat("nouva"))).toBe("nix");
+    expect([newChatWith(undefined, chat("nix")), newChatWith("ghost", chat("nix"))]).toEqual(["nix", "nix"]);
+    expect(newChatWith(undefined, chat(null))).toBe("nouva");
+    expect(newChatWith("nix", chat(null, []))).toBe("");
   });
 });
 

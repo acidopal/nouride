@@ -32,8 +32,9 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
+import { forgetBox } from "@/commons/lib/chat-box";
 import { platformName } from "@/commons/lib/platform";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
 import { DELETE_CONVERSATION, groupByDate, groupByPerson, ownConversations } from "../lib/history";
@@ -94,9 +95,11 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const who = useWho();
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteSession(id),
     onSuccess: (_, id) => {
+      forgetBox(who, { sessionId: id });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["chat-list"] });
       // The one on screen leaves it, where its bar's Delete goes (`useOpenChat`).

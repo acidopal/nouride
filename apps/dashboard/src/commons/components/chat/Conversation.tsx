@@ -13,7 +13,7 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatTurn, LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
@@ -23,6 +23,7 @@ import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
+import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation } from "@/commons/hooks/use-conversation";
 import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
@@ -33,10 +34,11 @@ import { orchestratorFirst } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
+import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
 import { canWrite, useMe } from "@/commons/lib/session";
-import { startWith } from "@/commons/lib/start-with";
+import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
@@ -83,9 +85,9 @@ export interface ConversationProps {
   agents: ChatAgents;
   /**
    * A new chat's first message has a conversation, and the daemon says which agent's: the Chats page goes to its
-   * address, the floating chat keeps its id.
+   * address while that chat is on screen (`here`), the floating chat keeps its id.
    */
-  onSession: (sessionId: string, agentId: string) => void;
+  onSession: (sessionId: string, agentId: string, here: boolean) => void;
   header: (now: ConversationNow) => ReactNode;
   /** Panels beside it, under its bar: an agent's History, its work notes. */
   aside?: (now: ConversationNow) => ReactNode;
@@ -101,8 +103,6 @@ export interface ConversationProps {
   readAs?: string | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
-  /** The box's text in a ref, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
-  box?: RefObject<string>;
   /** Drawn in a panel a phone's width at any window's: what lays itself out by the window's width is told. */
   narrow?: boolean;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
@@ -121,7 +121,7 @@ function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string |
   // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
   // conversation was headed by the wrong name and asked for the wrong limits.
   const unknown = Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents);
-  const selectedAgent = unknown ? "" : sessionAgent || startWith(named, undefined, agents) || orchestrator || agents[0]?.id || "";
+  const selectedAgent = unknown ? "" : sessionAgent || newChatWith(named, { agents, orchestrator });
   // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
   // its id and not as the first agent of the list, which it never was with.
   const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
@@ -129,7 +129,7 @@ function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string |
   return { unknown, selectedAgent, gone, currentAgent };
 }
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -144,6 +144,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const agents = orchestratorFirst(chat.agents, chat.orchestrator);
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
+  /** What is written here and not sent. A chat not begun has its agent's, whichever of the ways to it was taken. */
+  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }) });
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
@@ -158,6 +160,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     ...(sessionId ? { sessionId } : {}),
     ...(roomChatId ? { roomChatId } : {}),
     agentId: chosenAgent,
+    chat: box,
     onSession,
     ...(firstChoice ? { firstChoice } : {}),
   });
@@ -213,7 +216,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    */
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: sessionId });
 
-  const attachments = useAttachments();
+  const attachments = useAttachments(box);
   const drop = useFileDrop({ onFiles: attachments.add, disabled: !writable });
 
   /** A choice pressed under a question: sent as the person's message, as typing it would. */
@@ -222,8 +225,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     scroll.toEnd();
   };
 
-  const send = (text: string, ready: ReturnType<typeof useAttachments>["ready"]) => {
-    conversation.send(text, ready, page?.());
+  const send = (message: Outgoing) => {
+    conversation.send(message.text, message.files, page?.(), outcomeOf(message, now.room?.title ?? now.agentName));
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -358,6 +361,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
             <ConversationComposer
               handleRef={composerRef}
               box={box}
+              known={known}
               draft={draft}
               asks={asks}
               writable={writable}

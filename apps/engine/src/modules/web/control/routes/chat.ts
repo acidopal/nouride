@@ -37,7 +37,7 @@ import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Room } from "@/modules/rooms/rooms.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
 import type { Session } from "@nouride/shared";
-import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
+import { MAX_FILES_PER_REQUEST, refuseAttached, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { askedBy, groupLog } from "../senders.ts";
@@ -219,24 +219,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       return c.json({ error: "`text` or `attachments` is required" }, 400);
     }
 
-    /**
-     * A browser may only attach what it uploaded.
-     *
-     * `parseAttachments` takes any path, which is correct for the CLI — it runs as the operator, on
-     * their own machine. Here it would mean a dashboard account could name `/etc/shadow` as an
-     * attachment and have the agent read it out. So the path has to be one this daemon wrote itself,
-     * in the uploads directory, and nothing else is accepted.
-     */
-    const foreign = attachments.find((attachment) => !deps.uploads?.holds(attachment.url ?? ""));
-    if (foreign) {
-      return c.json(
-        {
-          error:
-            "attachments have to be uploaded through /chat/upload first: a path from anywhere else is not accepted here",
-        },
-        400,
-      );
-    }
+    const unattached = refuseAttached(deps.uploads, attachments);
+    if (unattached) return c.json(unattached, 400);
 
     /**
      * Which conversation this belongs to, resolved from the id the client already has.
@@ -376,6 +360,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       ...(attachments.length > 0 ? { attachments } : {}),
       ...writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true),
     });
+    deps.uploads?.markSent(attachments);
 
     deps.audit.record({
       action: "chat_sent",
@@ -697,6 +682,7 @@ function sendToRoom(
     ...sender,
     ...(attachments.length > 0 ? { attachments } : {}),
   });
+  deps.uploads?.markSent(attachments);
 
   deps.audit.record({
     action: "chat_sent",

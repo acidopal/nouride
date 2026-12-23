@@ -514,6 +514,8 @@ export function useMountHarness(): void {
     // Nor does a change an agent wrote, or one a test answered, wait for the next test's page: both are the whole
     // browser's, and a change is told from another by its id, which the tests give again and again.
     (await import("@/commons/lib/live-edit")).forgetLiveEdits();
+    // Nor a file a test attached and did not send, held for its preview.
+    (await import("@/commons/lib/draft-file")).dropDrafts();
     // Nor a new build's bar (`shell-worker.ts`): up once, it stood over every page after it, in every file.
     (await import("@/commons/lib/shell-worker")).forgetNewBuild();
   });

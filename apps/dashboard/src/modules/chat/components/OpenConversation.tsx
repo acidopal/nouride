@@ -51,6 +51,14 @@ export function OpenConversation(
     setNotesFor(notesOpen ? null : (sessionId ?? null));
   };
 
+  /**
+   * A new chat's first message has its conversation, and the page goes there while that new chat is what the person is
+   * looking at. One who had gone on to another page, or another chat, was pulled back here as the daemon answered.
+   */
+  const goToStarted = (id: string, _agent: string, here: boolean) => {
+    if (here) void navigate({ to: "/chat/$sessionId", params: { sessionId: id }, replace: true });
+  };
+
   const roomEntry = roomChatId ? data.list.data?.rooms.find((one) => one.chatId === roomChatId) : undefined;
 
   /**
@@ -69,7 +77,7 @@ export function OpenConversation(
       agents={data}
       untagged={roomEntry?.untagged}
       lastSeen={lastSeen}
-      onSession={(id) => void navigate({ to: "/chat/$sessionId", params: { sessionId: id }, replace: true })}
+      onSession={goToStarted}
       // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
       {...(draft ? { draft: { text: draft, onTaken: () => void navigate({ to: "/chat", search: agent ? { agent } : {}, replace: true }) } } : {})}
       // What was picked on the page open beside the conversation (`chat-draft.ts`).
