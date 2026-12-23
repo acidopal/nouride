@@ -60,7 +60,8 @@ sh install.sh                            # the free edition
 ```
 
 `pro` is licensed rather than a public download, so for it the script needs `--tarball`. `--variant`
-takes `basic` and `pro`.
+takes `basic` and `pro`. A Community install becomes Pro without the script, on the dashboard's License
+page.
 
 Then open the printed URL. **The daemon boots with no configuration at all** — the provider, its
 credential and the first agent are set in the dashboard wizard, which tests the endpoint before saving
@@ -427,10 +428,11 @@ is there after either kind of upgrade. Back to a build before 0.8.19 it also wri
 them, `secrets.json`, which needs the store's key: run it as root (`sudo nouride update --rollback --apply`), whose
 `/etc/nouride/nouride.env` the launcher hands to the CLI.
 
-**Pro is not on the public channel.** A paired Box takes its updates from Nouverse and
-installs them itself. Anywhere else — a server running a Pro build — `nouride update` says the newer
-release exists and that no build of this edition is published where it looks, and prints the way that
-works: the tarball, its checksum file and the file's signature from that release of the internal
+**Pro is not on the public channel.** Nouverse gives it to an install that has a license: a paired Box, and a
+server whose license was taken on the License page or by the installer. Such an install asks Nouverse for its
+updates and installs them itself overnight, unless its owner turns that off. A Pro with no license is told by
+`nouride update` that the newer release exists and comes with a license, which the License page takes. By
+hand it is the tarball, its checksum file and the file's signature from that release of the internal
 repository, in one directory — the internal release carries the signature from v0.7.10 — then
 
 ```bash
@@ -595,7 +597,7 @@ flow is not in that build at all.
 
 The same workflow builds the native tarballs from the same commit and the same test run: the public
 ones are attached to the public GitHub release, and the licensed ones go to the internal one and to
-the update service, for boxes. The two install shapes are documented here as equals, and a release
+the update service, for boxes and for servers with a license. The two install shapes are documented here as equals, and a release
 that verified only one of them would be claiming something it had not checked.
 
 ```bash
@@ -605,7 +607,7 @@ git tag v0.2.0 && git push origin v0.2.0
 A tag needs four secrets: `SUBMODULE_TOKEN` checks out the submodules the editions build from (Pro's, which is
 private, and the gateway's, which is public and read with the same token in the same step, so a tag with no token builds
 no edition, the free one included), `RELEASES_REPO_TOKEN` publishes the public tarballs and images, `RELEASE_SIGNING_KEY` signs
-every checksum file, and `NOUVERSE_RELEASE_TOKEN` publishes the Pro editions for boxes. The first two
+every checksum file, and `NOUVERSE_RELEASE_TOKEN` publishes the Pro editions for boxes and licensed servers. The first two
 are tried in the workflow's first job, before anything is built. `GITHUB_TOKEN` pushes the private
 image, with `packages: write`. **Pulling needs a credential too**, while the package is private:
 

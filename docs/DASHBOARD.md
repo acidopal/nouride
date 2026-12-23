@@ -62,12 +62,13 @@ Web Search        which search service the agents reach
 My account        username, name, password
 Users             accounts and roles
 My Box            the paired Box — only on one
+License           Nouride Pro: what it adds, taking its license, moving it (0.8.72), a tab of System
 Documentation     a link out to the docs site
 ```
 
 The sidebar heads the blocks above Interact, Monitor, Configure (Agents to Secrets), Connect, Account and Learn. The
 Office has no page of its own since 0.8.38: it is the top of **Agents**, and its old address lands there.
-Models, LLM Gateway, Secrets, Integrations, Web Search, Users and My Box are an admin's, and absent
+Models, LLM Gateway, Secrets, Integrations, Web Search, Users, My Box and License are an admin's, and absent
 from the sidebar for anyone else (§3). `/update` — which version this is, and taking a newer one — hangs off the
 version shown in the sidebar.
 

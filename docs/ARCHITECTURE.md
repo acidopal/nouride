@@ -606,6 +606,7 @@ apps/engine/src/
     ├── gateways/        # the in-process WhatsApp bridge, the in-process LLM gateway, the web gateway
     ├── external-agents/ # a coding CLI answering an agent's turns over ACP (0.8.1): its process, sessions,
     │                    #   sign-in, version check, and Nouride's tools lent to it over /mcp/agent
+    ├── license/         # Pro's license on this install: taken by code or by account, and the change to Pro
     ├── …                # access, attachments, chat-events, rooms, people, users, setup, skills-hub,
     │                    #   mcp-server, system-packages, update
     └── web/
