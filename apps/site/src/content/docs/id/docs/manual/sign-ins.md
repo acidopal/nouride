@@ -30,7 +30,9 @@ yang kamu sebut. Kalau salah satunya sudah punya sign-in sendiri di sana, pertan
 
 ## Apa yang diizinkan
 
-- **Akun itu, untuk agent-agent itu.** Akun lain, atau agent lain, adalah pertanyaan baru.
+- **Akun itu, untuk agent-agent itu.** Akun lain, atau agent lain, adalah pertanyaan baru. Sebuah browser ikut dengan
+  semua situs tempat ia sign in, dan pertanyaannya menyebut yang diketahui Nouride. Kalau sejak itu browser-nya sign in
+  ke satu situs lagi, kamu ditanya lagi sebelum ia diteruskan.
 - **Masing-masing punya salinannya.** Gak ada agent yang diizinkan masuk ke folder pribadi agent lain: salinannya masuk
   ke foldernya sendiri.
 - **Sampai kamu mengambilnya kembali.** Situs sesekali mengakhiri sebuah sign-in. Agent pertama yang menemuinya meminta
@@ -39,8 +41,8 @@ yang kamu sebut. Kalau salah satunya sudah punya sign-in sendiri di sana, pertan
 Pertanyaannya datang di [setiap tingkat approval](/id/docs/manual/approvals/#daftar-tetap), `trusted` juga. Cuma admin
 yang menjawabnya, dan gak ada pilihan "selalu".
 
-Yang ikut disalin adalah apa yang membuat browser itu tetap sign in. Password dan kartu yang disimpan browser itu,
-riwayatnya, dan ekstensinya tetap di tempatnya.
+Yang ikut disalin adalah apa yang membuat browser itu tetap sign in: cookie-nya, dan apa yang disimpan situs di dalamnya.
+Pengaturannya, password dan kartu yang disimpannya, riwayatnya, dan ekstensinya tetap di tempatnya.
 
 Salinan dibuat saat gak ada yang membuka browser-nya. Kalau sedang ada yang terbuka, agent bilang begitu, dan
 salinannya dibuat sendiri begitu browser itu ditutup.
@@ -59,20 +61,23 @@ bisa mengakhirinya sendiri.
   agent. Kalau cuma beberapa yang boleh, pakai salah satu folder kamu dan
   [berikan ke masing-masing](/id/docs/manual/folders/).
 - **File di folder pribadi satu agent disalin, sekali.** Nash butuh catatan yang disimpan Nouva: satu pertanyaan, dan
-  Nash punya salinannya. Sejak itu masing-masing punya sendiri, dan perubahan di satu gak sampai ke yang lain.
+  Nash punya salinannya, di folder `copies/nouva/` miliknya sendiri. Sejak itu masing-masing punya sendiri, dan
+  perubahan di satu gak sampai ke yang lain.
 - **Password atau API key** gak disalin dengan cara ini. Simpan di halaman **Secrets**, dan tentukan di sana agent mana
   yang boleh memakainya.
 
 ## Yang gak dilakukannya
 
-- **Login milik sebuah program gak disalin,** misalnya yang disimpan `gh` atau `aws` di folder tersembunyi, begitu juga
-  apa pun yang akan jalan sendiri atas nama agent lain. Sign in ke situ di masing-masing agent.
+- **Login milik sebuah program gak disalin,** misalnya yang disimpan `gh` atau `aws` di folder tersembunyi. Sign in ke
+  situ di masing-masing agent. Begitu juga apa pun yang tersembunyi, dan file yang jadi instruksi buat agent, seperti
+  `CLAUDE.md`: dari sebuah folder sisanya tetap disalin, dan agent bilang apa yang ditinggal.
 - **Situsnya bisa saja gak suka.** Dua agent di satu akun terlihat seperti satu orang dengan dua browser. Situs bisa
   mengakhiri salah satunya, meminta pemeriksaan, atau mengikat sign-in ke browser tempat ia dibuat. Di situs seperti itu
   tiap agent sign in sendiri.
 - **Ini untuk sebuah sign-in atau folder kecil:** paling banyak 5.000 file dan 256 MB.
 - **[Agent yang terbuka untuk semua orang](/id/docs/manual/access/#agent-yang-terbuka-untuk-semua-orang)** gak memberi
-  salinan dan gak mendapatkannya.
+  salinan dan gak mendapatkannya. Agent yang kamu buka belakangan tetap memegang salinan yang ia punya sampai kamu
+  menghapusnya, dan gak mendapat yang baru.
 
 Sign-in dari sebelum 0.8.72 masuk ke daftar begitu agent-nya memakainya lagi. Sampai saat itu, agent yang butuh situs itu
 bertanya dulu ke agent yang mungkin memilikinya.

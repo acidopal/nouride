@@ -91,6 +91,7 @@ import sessionGivenTitle from "./migrations/108_session_given_title.sql" with { 
 import agentPins from "./migrations/109_agent_pins.sql" with { type: "text" };
 import jobTitle from "./migrations/110_job_title.sql" with { type: "text" };
 import signIns from "./migrations/111_sign_ins.sql" with { type: "text" };
+import signInCircles from "./migrations/112_sign_in_circles.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -154,6 +155,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 109, name: "109_agent_pins.sql", sql: agentPins },
   { version: 110, name: "110_job_title.sql", sql: jobTitle },
   { version: 111, name: "111_sign_ins.sql", sql: signIns },
+  { version: 112, name: "112_sign_in_circles.sql", sql: signInCircles },
 ];
 
 /**

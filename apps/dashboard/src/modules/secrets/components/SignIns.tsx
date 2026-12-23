@@ -26,13 +26,21 @@ interface SiteAccount {
   agents: AgentSignIn[];
 }
 
-/** Each site and account once, by the site and then the account; its agents in the order the list has them. Pure. */
+/** Whether two are the same account at the same site, whichever agent has it and wherever. */
+const sameAccount = (a: AgentSignIn, b: AgentSignIn) => a.site === b.site && a.account === b.account;
+
+/**
+ * Each site and account once, by the site and then the account; its agents in the order the list has them, each once: one
+ * that has it in two browsers, by the newest. Pure.
+ */
 function bySiteAccount(signIns: readonly AgentSignIn[]): SiteAccount[] {
   const groups = new Map<string, SiteAccount>();
   for (const one of signIns) {
     const key = JSON.stringify([one.site, one.account]);
     const group = groups.get(key) ?? { site: one.site, account: one.account, agents: [] };
-    group.agents.push(one);
+    const other = group.agents.findIndex((had) => had.agentId === one.agentId);
+    if (other < 0) group.agents.push(one);
+    else if ((one.signedInAt ?? 0) > (group.agents[other]!.signedInAt ?? 0)) group.agents[other] = one;
     groups.set(key, group);
   }
   return [...groups.values()].sort((a, b) => a.site.localeCompare(b.site) || a.account.localeCompare(b.account));
@@ -49,10 +57,12 @@ function listed(names: readonly string[]): string {
  */
 function removalWords(one: AgentSignIn, all: readonly AgentSignIn[], nameOf: (agentId: string) => string): string[] {
   const name = nameOf(one.agentId);
-  const others = all.filter((other) => other.site === one.site && other.account === one.account && other.agentId !== one.agentId).map((other) => nameOf(other.agentId));
-  const along = all.filter((other) => other.agentId === one.agentId && other.place === one.place && other !== one).map((other) => `${other.site} (${other.account})`);
+  const others = [...new Set(all.filter((other) => sameAccount(other, one) && other.agentId !== one.agentId).map((other) => nameOf(other.agentId)))];
+  const its = all.filter((other) => other.agentId === one.agentId);
+  const places = its.filter((other) => sameAccount(other, one)).map((other) => other.place);
+  const along = [...new Set(its.filter((other) => places.includes(other.place) && !sameAccount(other, one)).map((other) => `${other.site} (${other.account})`))];
   return [
-    `${name}'s copy is deleted, and a browser it has open on it is closed. ${others.length > 0 ? `${listed(others)} ${others.length === 1 ? "stays" : "stay"} signed in.` : "No other agent has it: somebody signs in again to get it back."}`,
+    `${places.length > 1 ? `Each copy ${name} has is` : `${name}'s copy is`} deleted, and a browser it has open on it is closed. ${others.length > 0 ? `${listed(others)} ${others.length === 1 ? "stays" : "stay"} signed in.` : "No other agent has it: somebody signs in again to get it back."}`,
     ...(along.length > 0 ? [`${name} keeps its sign-in to ${listed(along)} in that same browser: that goes too.`] : []),
     `Only signing out at ${one.site} itself is sure to end a sign-in, and that signs every agent out. The site may also end one by itself; one new sign-in then serves every agent that has it.`,
   ];

@@ -1,17 +1,23 @@
 /**
  * What may be copied from one agent's private folder into another's (`agent-copies.ts`), read on the names alone: the
- * site and the account of a sign-in, a place in a private folder, and which files of a browser's profile go.
+ * site and the account of a sign-in, a place in a private folder, and which files go.
  *
- * What runs by itself is never copied. An agent's private folder is its commands' home, so a hidden file or folder at
- * its top, and `bin`, are read or run by its shell and its programs unasked: a copy there would run as the agent that
- * got it. A program's own login under `.config` is one of those, and is signed in to by each agent for itself.
+ * A copy is what its question named, and nothing that acts by itself as the agent that gets it. Of a browser's profile
+ * go its cookies and what sites keep in it, by name: its settings can name a proxy, a start page or an extension, which
+ * the browser of the other agent then takes. A sign-in is in one of the two folders the browser skill keeps them in, so
+ * no other file goes by that name. Any other copy lands in `copies/`, apart from what the agent's own shell, programs
+ * and coding CLI read where they work, and what they read in any folder stays behind.
  */
 
 import { isAbsolute, join, relative, resolve } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 
-/** The file a coding CLI reads as its instructions in the folder it works in. */
-const INSTRUCTIONS: ReadonlySet<string> = new Set(["AGENTS.md", "CLAUDE.md", "GEMINI.md"]);
+/** What a coding CLI takes for its instructions in any folder it comes to, in any writing: macOS tells no two apart. */
+const INSTRUCTIONS = /^(?:agents?|claude|codex|crush|gemini|opencode|qwen|warp)(?:\.[\w-]+)?\.md$/i;
+/** What is not seen, turns the line or the reading, or ends the quotes a name stands in. */
+const NOT_PLAIN = /["\u201c-\u201f\uff02\u2800\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/u;
+/** The longest name a question shows. */
+const MOST_SHOWN = 200;
 /** Where the browser skill keeps a sign-in: a profile a person signed in on, or a login saved from a session. */
 export const KEPT_LOGINS = ["browser/profiles", "browser/state"];
 
@@ -36,11 +42,11 @@ export function sameSite(a: string, b: string): boolean {
 
 /**
  * An account as a person knows it: a handle, an address, a name. On one line and of letters, digits and what such names
- * hold, so that it adds no words of its own to the question it is named in.
+ * hold, each of them seen, so that it adds no words of its own to the question it is named in.
  */
 export function accountOf(given: string): string | null {
   const text = given.trim();
-  return /^(?=.*[\p{L}\p{N}])[\p{L}\p{N}@_+][\p{L}\p{N}@._+-]{0,63}$/u.test(text) ? text : null;
+  return !NOT_PLAIN.test(text) && /^(?=.*[\p{L}\p{N}])[\p{L}\p{N}@_+][\p{L}\p{N}@._+-]{0,63}$/u.test(text) ? text : null;
 }
 
 /** Whether two names are one account's: `@Nouride_AI` and `nouride_ai`. */
@@ -64,15 +70,43 @@ export function placeIn(workspaceDir: string, agentId: string, given: string): s
   return place === "" || place.startsWith("..") || isAbsolute(place) ? null : place;
 }
 
-/** Whether what is at a place would run or be obeyed by itself as the agent whose folder it is in. */
-export function runsByItself(place: string): boolean {
-  const top = place.split("/")[0]!;
-  return top.startsWith(".") || top === "bin" || INSTRUCTIONS.has(place);
+/** Whether a question can show a place as it is, in quotes: nothing in it that is not seen or ends them, and not too long to read. */
+export function saysPlainly(place: string): boolean {
+  return place.length <= MOST_SHOWN && !NOT_PLAIN.test(place);
 }
+
+/**
+ * Whether a path would be run or obeyed by itself wherever a copy of it lands: hidden, or in a hidden folder (a
+ * program's settings and its login, a repository that names a command), a coding CLI's instructions, and `HEAD`, which
+ * makes a folder a repository with nothing hidden in it.
+ */
+export function actsByItself(path: string): boolean {
+  const parts = path.split("/");
+  const name = parts.at(-1)!;
+  return parts.some((part) => part.startsWith(".")) || INSTRUCTIONS.test(name) || name === "HEAD";
+}
+
+/** What of a folder stays behind for it, a hidden folder once and not by its files. */
+export function leftBehind(files: readonly string[]): string[] {
+  const kept = files.filter(actsByItself).map((file) => {
+    const parts = file.split("/");
+    const hidden = parts.findIndex((part) => part.startsWith("."));
+    return hidden < 0 ? file : parts.slice(0, hidden + 1).join("/");
+  });
+  return [...new Set(kept)];
+}
+
+/** Where a file or folder of `giver`'s lands with the agent that gets it. */
+export const landsAt = (giver: string, place: string): string => `copies/${giver}/${place}`;
 
 /** Whether one place is the other, or holds it. */
 export function overlaps(a: string, b: string): boolean {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/** Whether a sign-in can be written down at a place: in a folder the browser skill keeps them in, under a plain name of its own. */
+export function keepsLogin(place: string): boolean {
+  return KEPT_LOGINS.some((kept) => place.startsWith(`${kept}/`)) && !actsByItself(place) && saysPlainly(place);
 }
 
 /** Whether a sign-in is at a place, by where the browser skill keeps them: asked for by its site, never as files. */
@@ -80,34 +114,24 @@ export function holdsLogins(place: string): boolean {
   return KEPT_LOGINS.some((kept) => overlaps(place, kept));
 }
 
-/** A browser's profile, by what Chromium keeps at its top. */
-function isProfile(files: readonly string[]): boolean {
-  return files.some((file) => file === "Local State" || /^Default\/(?:Preferences|Cookies|Network\/Cookies)$/.test(file));
-}
-
-/** What Chromium makes again by itself, by the folder it is in: its caches, and a site's own worker with what it kept. */
-const CACHES = /(?:^|\/)(?:Cache|Code Cache|GPUCache|Dawn[^/]*|Gr(?:Shader|aphite)[^/]*|ShaderCache|Shared Dictionary|Service Worker|Crashpad|BrowserMetrics|Safe Browsing[^/]*|blob_storage)\//;
+/**
+ * What keeps a Chromium signed in: its cookies, and what sites store in it. In `Default`, the profile it opens where
+ * nothing else is said.
+ */
+const SIGNED_IN = /^Default\/(?:(?:Network\/)?Cookies(?:-journal|-wal|-shm)?|Network\/NetworkDataMigrated|(?:Local Storage|IndexedDB|File System|WebStorage)\/.+)$/;
+/** Of that: pages a site kept to show again, and the lock of a database its browser has open. */
+const MADE_AGAIN = /\/CacheStorage\/|\/LOCK$/;
+/**
+ * And where the agent has a browser there already, the parts of it these take the place of: all a site keeps there, its
+ * open pages' and its worker's with it. The rest of that browser stays its own.
+ */
+export const SIGN_IN_PARTS = ["Cookies", "Cookies-journal", "Cookies-wal", "Cookies-shm", "Network", "Local Storage", "IndexedDB", "File System", "WebStorage", "Session Storage", "Service Worker"].map((part) => `Default/${part}`);
 
 /**
- * What Chromium keeps of the person rather than of a site, by the name each file starts with: the passwords, the cards
- * and the form fields it saved, and the pages that were looked at.
+ * The files of a browser's profile that go to the agent given a copy of the sign-in in it: named, and nothing that is
+ * not. What stays is the rest of what that browser is: its settings, extensions and the programs it fetched, the
+ * passwords, cards and form fields it saved, its history and its caches. None: no browser was signed in on it.
  */
-const PERSONS = /^(?:(?:Account )?Login Data|(?:Account )?Web Data|(?:Media )?History|Visited Links|Top Sites|Shortcuts|Favicons)/;
-/** And the extensions with what they keep. */
-const EXTENSIONS = /^(?:Local |Sync )?Extension/;
-
-/**
- * The files of a sign-in that go to the agent given a copy. Of a browser's profile: what keeps it signed in, and nothing
- * it runs. Beside the profile's own folders (`Default`, `Profile 1`) Chromium keeps programs it fetched and links to
- * programs on the machine (`WidevineCdm`, `NativeMessagingHosts`), and in them its extensions: a copy of those would run
- * in the other agent's name. What it saved of the person's is not that sign-in and stays too, and so do its caches and
- * its locks, which it makes again. What is no browser's profile goes whole.
- */
-export function signInFiles(files: string[]): string[] {
-  if (!isProfile(files)) return files;
-  return files.filter((file) => {
-    if (file === "Local State" || file === "Last Version") return true;
-    const inside = /^(?:Default|Profile \d+)\/(.+)$/.exec(file)?.[1];
-    return inside !== undefined && !EXTENSIONS.test(inside) && !PERSONS.test(inside) && !CACHES.test(file) && !/(?:^|\/)LOCK$/.test(file);
-  });
+export function signInFiles(files: readonly string[]): string[] {
+  return files.filter((file) => SIGNED_IN.test(file) && !MADE_AGAIN.test(file));
 }

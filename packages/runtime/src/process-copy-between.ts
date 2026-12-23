@@ -5,7 +5,8 @@
  *
  * Regular files alone go: a link is never followed and never made, so a copy holds nothing its giver could not read and
  * reaches nothing its receiver could not. A folder is built beside its place under a name of its own and moved there
- * whole: the receiver never finds half of one, and what stood there goes only once the new one stands.
+ * whole, or in the parts asked for: the receiver never finds half of one, and what stood there goes only once the new
+ * one stands.
  *
  * Where agents' commands run as the daemon's user the daemon does all of it itself, the same way.
  */
@@ -30,6 +31,11 @@ export interface CopyBetween {
   to: AgentPlace;
   /** Which files of a folder go, by their paths in it; every one where left out. */
   pick?: (files: string[]) => string[];
+  /**
+   * Of a folder that stands at `to` already, the parts the copy takes the place of, by their paths in it: the rest of
+   * it stays. Left out, all of it is replaced. What `pick` lets through is in one of these.
+   */
+  parts?: readonly string[];
   /** Whether what stands at `to` may be written over. */
   replace: boolean;
 }
@@ -38,7 +44,7 @@ export interface CopyBetween {
 export type NotCopied = { why: "missing" | "exists" | "too-many" | "too-large" | "unreadable" | "unwritable"; file?: string };
 export type CopiedBetween = { files: number; bytes: number } | NotCopied;
 
-/** The most one copy holds: a browser's profile without its caches is a few hundred files and some tens of megabytes. */
+/** The most one copy holds: a folder of notes, or what keeps a browser signed in, is some tens of files and megabytes. */
 export const COPY_HOLDS = { files: 5_000, megabytes: 256 };
 const MOST_BYTES = COPY_HOLDS.megabytes * 1024 * 1024;
 /** Files read by one command, then written side by side. */
@@ -57,6 +63,24 @@ if [ -e "$2" ] || [ -L "$2" ]; then
   rm -rf -- "$3" && mv -- "$2" "$3" || exit 1
 fi
 if mv -- "$1" "$2"; then rm -rf -- "$3" || true; else [ -e "$3" ] && mv -- "$3" "$2"; exit 1; fi`;
+/**
+ * The parts named after `$3` in the folder that stands (`$2`), replaced by those of the new one (`$1`): one the new one
+ * has none of is gone. What they were is aside (`$3`) until all are in, and back where one does not go.
+ */
+const PLACE_PARTS = `
+umask 077
+new=$1 at=$2 old=$3; shift 3
+swap() {
+  from=$1 to=$2; shift 2
+  for part; do
+    [ -e "$from/$part" ] || [ -L "$from/$part" ] || continue
+    mkdir -p -- "$to/$(dirname -- "$part")" && mv -- "$from/$part" "$to/$part" || return 1
+  done
+}
+rm -rf -- "$old" && mkdir -- "$old" || exit 1
+if ! swap "$at" "$old" "$@"; then swap "$old" "$at" "$@"; exit 1; fi
+if ! swap "$new" "$at" "$@"; then swap "$at" "$new" "$@"; swap "$old" "$at" "$@"; exit 1; fi
+rm -rf -- "$new" "$old" || true`;
 /** `PLACE`'s exit code for a place that is taken and was not to be written over. */
 const TAKEN = 17;
 
@@ -92,6 +116,14 @@ export async function namesAt(place: AgentPlace): Promise<string[]> {
   return listed.exitCode === 0 ? listed.stdout.split("\n").filter(Boolean) : [];
 }
 
+/** The regular files of a folder by their paths in it, as its agent sees them, links left out; or why they cannot be told. */
+export async function filesAt(place: AgentPlace): Promise<string[] | NotCopied> {
+  const listed = await asAgent(place.agent, FILES, full(place));
+  if (listed.truncated) return { why: "too-many" };
+  if (listed.exitCode !== 0) return { why: "unreadable" };
+  return listed.stdout.split("\0").filter(Boolean).map((file) => file.replace(/^\.\//, ""));
+}
+
 /** The folder a path is in, and its name there. */
 function split(path: string): { folder: string; name: string } {
   const at = path.lastIndexOf("/");
@@ -121,11 +153,9 @@ async function copyFile({ from, to, replace }: CopyBetween): Promise<CopiedBetwe
   return notWritten(wrote, to.path) ?? { files: 1, bytes: read.bytes.length };
 }
 
-async function copyFolder({ from, to, pick, replace }: CopyBetween): Promise<CopiedBetween> {
-  const listed = await asAgent(from.agent, FILES, full(from));
-  if (listed.truncated) return { why: "too-many" };
-  if (listed.exitCode !== 0) return { why: "unreadable" };
-  const all = listed.stdout.split("\0").filter(Boolean).map((file) => file.replace(/^\.\//, ""));
+async function copyFolder({ from, to, pick, parts, replace }: CopyBetween): Promise<CopiedBetween> {
+  const all = await filesAt(from);
+  if ("why" in all) return all;
   const files = pick ? pick(all) : all;
   if (files.length > COPY_HOLDS.files) return { why: "too-many" };
   // A name that is no UTF-8 reads back as another, and its file would be left out with nothing said.
@@ -146,7 +176,9 @@ async function copyFolder({ from, to, pick, replace }: CopyBetween): Promise<Cop
     failed = bytes > MOST_BYTES ? { why: "too-large" } : (went.find((one) => one !== null) ?? null);
   }
   if (!failed) {
-    const placed = await asAgent(to.agent, PLACE, `${to.under}/${fresh}`, full(to), `${to.under}/${beside("old")}`, replace ? "replace" : "new");
+    const folders = [`${to.under}/${fresh}`, full(to), `${to.under}/${beside("old")}`];
+    const into = parts && replace && (await kindAt(to)) === "folder";
+    const placed = await (into ? asAgent(to.agent, PLACE_PARTS, ...folders, ...parts) : asAgent(to.agent, PLACE, ...folders, replace ? "replace" : "new"));
     if (placed.exitCode === 0) return { files: files.length, bytes };
     failed = { why: placed.exitCode === TAKEN ? "exists" : "unwritable" };
   }

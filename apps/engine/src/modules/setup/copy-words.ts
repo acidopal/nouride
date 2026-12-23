@@ -11,6 +11,9 @@ export function listed(names: readonly string[]): string {
   return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
+/** The most sign-ins of one browser that a sentence names. */
+const MOST_NAMED = 5;
+
 /** Who asks, whose it is and who gets it, by the names a person knows them by. */
 export interface CopyParties {
   asks: string;
@@ -18,8 +21,12 @@ export interface CopyParties {
   receivers: readonly string[];
 }
 
-/** "sign-in to x.com (@nouride_ai)" */
+/** "sign-in to x.com (@nouride_ai)", and each of several sites in one browser: "x.com (@nouride_ai) and google.com (anna@shop.example)" */
 export const signInNamed = (site: string, account: string): string => `sign-in to ${site} (${account})`;
+export function sitesNamed(signIns: readonly { site: string; account: string }[]): string {
+  const names = signIns.map(({ site, account }) => `${site} (${account})`);
+  return listed(names.length > MOST_NAMED ? [...names.slice(0, MOST_NAMED - 1), `${names.length - MOST_NAMED + 1} more`] : names);
+}
 
 /** How the question for a sign-in opens, short of its first full stop: also what a no to it is known by. */
 export function signInAsked({ asks, giver, receivers }: CopyParties, site: string, account: string): string {
@@ -27,9 +34,10 @@ export function signInAsked({ asks, giver, receivers }: CopyParties, site: strin
   return asks === giver ? `${asks} asks to give ${listed(receivers)} a copy of its ${what}` : `${asks} asks for a copy of ${giver}'s ${what}`;
 }
 
-/** The same for a file or folder of a private folder. */
-export function fileAsked({ asks, giver, receivers }: CopyParties, place: string): string {
-  return asks === giver ? `${asks} asks to give ${listed(receivers)} a copy of ${place} from its private folder` : `${asks} asks for a copy of ${place} in ${giver}'s private folder`;
+/** The same for a file or folder of a private folder: which of the two it is, and its name in quotes, whatever it reads like. */
+export function fileAsked({ asks, giver, receivers }: CopyParties, kind: "file" | "folder", place: string): string {
+  const what = `a copy of the ${kind} "${place}"`;
+  return asks === giver ? `${asks} asks to give ${listed(receivers)} ${what} from its private folder` : `${asks} asks for ${what} in ${giver}'s private folder`;
 }
 
 /** The end of that sentence: who else it is asked for, where the one that asks is not alone. */
@@ -38,19 +46,23 @@ export function forWhom({ asks, giver, receivers }: CopyParties): string {
   return asks === giver || others.length === 0 ? "." : `, for itself and ${listed(others)}.`;
 }
 
-/** What a sign-in allows, and that a yes lasts for it. `browser`: it is kept in a browser, which may hold others too. */
-export function signInMeans(receivers: readonly string[], browser: boolean): string {
-  const can = `With it ${listed(receivers)} can do all that account can there${browser ? ", and wherever else that browser is signed in" : ""}.`;
+/**
+ * What a sign-in allows, and that a yes lasts for it. A browser goes with all it is signed in to, and so does a login
+ * saved from one: `along` is what else is written down as signed in to in that same one.
+ */
+export function signInMeans(receivers: readonly string[], along: readonly { site: string; account: string }[]): string {
+  const can = `With it ${listed(receivers)} can do all that account can there, and wherever else that browser is signed in${along.length > 0 ? `, ${sitesNamed(along)} among them` : ""}.`;
   return `${can} After a new sign-in there at any agent that has it, the others get that one too, without asking.`;
 }
 
 export const FILES_APART = "After that each has its own: a change in one does not reach the other.";
 
-/** What of theirs is written over: their own sign-ins there, and whatever else stands at the place. */
-export function replacedSaid(signIns: readonly string[], others: readonly string[], place: string): string[] {
+/** What of theirs is written over: their own sign-ins there, whatever else stands at the place, and what else a browser of theirs is signed in to. */
+export function replacedSaid(signIns: readonly string[], others: readonly string[], place: string, along: readonly { name: string; signIns: readonly { site: string; account: string }[] }[] = []): string[] {
   return [
     ...(signIns.length > 0 ? [`The sign-in ${listed(signIns)} ${signIns.length === 1 ? "has" : "have"} there already is replaced.`] : []),
-    ...(others.length > 0 ? [`What ${listed(others)} ${others.length === 1 ? "has" : "have"} at ${place} is replaced.`] : []),
+    ...(others.length > 0 ? [`What ${listed(others)} ${others.length === 1 ? "has" : "have"} at "${place}" is replaced.`] : []),
+    ...along.map((one) => `${one.name} is signed in to ${sitesNamed(one.signIns)} in the browser it replaces: that goes too.`),
   ];
 }
 

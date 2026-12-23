@@ -18,8 +18,9 @@ const DENIAL_HOLDS_MS = 24 * 60 * 60_000;
 /** How long what was looked up before the gate is kept for it. */
 const PLAN_HOLDS_MS = 30_000;
 const PLANS_KEPT = 64;
-/** The most sign-ins one answer lists. */
+/** The most sign-ins one answer lists, and the most names of what of a folder stayed behind. */
 const LISTED = 60;
+const LEFT_NAMED = 5;
 
 export interface AgentCopyDeps {
   copies: Pick<AgentCopies, "plan" | "give" | "keep" | "signIns" | "nameOf">;
@@ -59,9 +60,12 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
     const what = signIn ? signInNamed(signIn.site, signIn.account) : plan.from.place;
     const given = brought.filter((one) => one.state === "given");
     const others = given.filter((one) => one.agentId !== ctx.agentId).map((one) => copies.nameOf(one.agentId));
+    // A sign-in lands where its agent keeps it, which that agent alone is told; a file at one place for all of them.
+    const where = signIn ? "" : `at ${given[0]?.place} `;
+    const left = given[0]?.left ?? [];
     const lines = [
       ...given.filter((one) => one.agentId === ctx.agentId).map((one) => (signIn ? `You have the ${what} now, at ${one.place} in your private folder: open it as any login you keep, and go on with what you were doing.` : `You have your own copy now, at ${one.place} in your private folder. Go on with what you were doing.`)),
-      ...(others.length > 0 ? [`${listed(others)} ${others.length === 1 ? "has" : "have"} a copy of your ${what} now, in ${others.length === 1 ? "its" : "their"} own private folder.`] : []),
+      ...(others.length > 0 ? [`${listed(others)} ${others.length === 1 ? "has" : "have"} a copy of your ${what} now, ${where}in ${others.length === 1 ? "its" : "their"} own private folder.`] : []),
       ...brought.flatMap((one) =>
         one.state === "waiting"
           ? [`Allowed, and not copied yet: ${one.on === ctx.agentId ? "your browser" : `${copies.nameOf(one.on)}'s browser`} is open on it. It is copied for ${one.agentId === ctx.agentId ? "you" : copies.nameOf(one.agentId)} once that is closed, and this same call says whether it is there, with nobody asked again.`]
@@ -69,6 +73,7 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
             ? [`It was not copied for ${one.agentId === ctx.agentId ? "you" : copies.nameOf(one.agentId)}: ${one.why}.${signIn ? "" : " What agents work on together goes in the shared folder."}`]
             : [],
       ),
+      ...(left.length > 0 ? [`Not copied, since it is hidden or would run or be obeyed by itself: ${listed(left.length > LEFT_NAMED ? [...left.slice(0, LEFT_NAMED), `${left.length - LEFT_NAMED} more`] : left)}.`] : []),
     ];
     return { content: lines.join("\n"), isError: given.length === 0 };
   };
@@ -87,7 +92,7 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
   const keep = async (args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> => {
     const kept = await copies.keep(ctx.agentId, { site: text(args.site), account: text(args.account) }, text(args.path));
     if ("refused" in kept) return refusal(kept.refused);
-    const has = kept.others.filter((one) => one.state === "given").map((one) => copies.nameOf(one.agentId));
+    const has = [...new Set(kept.others.filter((one) => one.state === "given").map((one) => copies.nameOf(one.agentId)))];
     const lines = [
       `Written down: ${kept.place} is your sign-in to ${kept.site} as ${kept.account}.`,
       ...(has.length > 0 ? [`${listed(has)} ${has.length === 1 ? "has" : "have"} the new one too: tell the person that nobody signs in there again for ${has.length === 1 ? "it" : "them"}.`] : []),
@@ -110,19 +115,24 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
     const found = await copies.signIns(ctx.agentId, site || undefined);
     if ("refused" in found) return refusal(found.refused);
     const groups = new Map<string, SignIn[]>();
-    for (const row of found.rows.slice(0, LISTED)) groups.set(`${row.site} as ${row.account}`, [...(groups.get(`${row.site} as ${row.account}`) ?? []), row]);
+    // Each place of its own; of another agent, which may have it in two browsers, the newest alone.
+    const newest = [...found.rows].sort((a, b) => b.signedInAt - a.signedInAt);
+    const rows = found.rows.filter((row) => row.agentId === ctx.agentId || row === newest.find((one) => one.agentId === row.agentId && one.site === row.site && one.account === row.account));
+    for (const row of rows.slice(0, LISTED)) groups.set(`${row.site} as ${row.account}`, [...(groups.get(`${row.site} as ${row.account}`) ?? []), row]);
     const one = (row: SignIn) => {
       const mine = row.agentId === ctx.agentId;
       const since = row.signedInAt > 0 ? `signed in ${day(row.signedInAt)}` : "a new one is on its way, once the browser there is closed";
       return `${mine ? "you" : `${copies.nameOf(row.agentId)} (${row.agentId})`}, ${mine ? `at ${row.place} in your private folder, ` : ""}${since}`;
     };
-    const lines = [...groups].map(([name, rows]) => `- ${name}: ${[...rows].sort((a, b) => Number(b.agentId === ctx.agentId) - Number(a.agentId === ctx.agentId)).map(one).join("; ")}`);
+    const lines = [...groups].map(([name, those]) => `- ${name}: ${[...those].sort((a, b) => Number(b.agentId === ctx.agentId) - Number(a.agentId === ctx.agentId)).map(one).join("; ")}`);
     const newer = found.brought.filter((row) => row.state === "given").map((row) => row.place);
+    const behind = found.brought.flatMap((row) => (row.state === "waiting" ? [`A newer sign-in for ${row.place} is copied once ${row.on === ctx.agentId ? "your browser" : `${copies.nameOf(row.on)}'s browser`} there is closed.`] : row.state === "failed" ? [`A newer sign-in was not put at ${row.place}: ${row.why}.`] : []));
     return said(
       [
         ...(site && !found.atSite ? [`${nobody(site, found.unwritten)}${lines.length > 0 ? " Others there are:" : ""}`] : []),
         ...(lines.length > 0 ? lines : site ? [] : ["No sign-in is written down yet."]),
         ...(newer.length > 0 ? [`A newer sign-in was just put at ${newer.join(" and ")}: use that one.`] : []),
+        ...behind,
       ].join("\n"),
     );
   };

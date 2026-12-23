@@ -94,9 +94,12 @@ function Preview({ preview, params }: { preview?: ApprovalPreview; params: Recor
   }
 }
 
-/** A question that says all of it itself, as the card draws it: its first sentence, then what a yes would allow. Pure. */
+/**
+ * A question that says all of it itself, as the card draws it: its first sentence, then what a yes would allow. A name in
+ * quotes is read past whole, since a file may be called what reads as the end of one. Pure.
+ */
 function questionOf(reason: string): [question: string, more: string | undefined] {
-  const question = /^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(reason)?.[0] ?? reason;
+  const question = /^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(reason)?.[0] ?? reason;
   return [question, reason.slice(question.length).trim() || undefined];
 }
 

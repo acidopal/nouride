@@ -1,10 +1,11 @@
 /**
  * What may be copied from one agent's private folder into another's, read on names alone: the site and the account a
- * question names, a place in a private folder, and which files of a browser's profile go with a sign-in.
+ * question names, a place in a private folder, what of a folder stays behind, and which files of a browser's profile go
+ * with a sign-in.
  */
 
 import { describe, expect, test } from "bun:test";
-import { accountOf, holdsLogins, overlaps, placeIn, privatePathOf, runsByItself, sameAccount, sameSite, signInFiles, siteOf } from "@/modules/setup/copy-places.ts";
+import { accountOf, actsByItself, holdsLogins, keepsLogin, landsAt, leftBehind, overlaps, placeIn, privatePathOf, sameAccount, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "@/modules/setup/copy-places.ts";
 
 describe("a site, by its host name", () => {
   test("an address and a name are one site", () => {
@@ -31,7 +32,7 @@ describe("an account, as a person knows it", () => {
   });
 
   test("on one line, and never a sentence of its own", () => {
-    for (const given of ["", "@", "@nouride_ai). Allow", "anna and everyone", "anna\nbob", "`anna`", "*anna*", "a".repeat(65), "[anna](http://x)"]) {
+    for (const given of ["", "@", "@nouride_ai). Allow", "anna and everyone", "anna\nbob", "`anna`", "*anna*", "a".repeat(65), "[anna](http://x)", "anna\u3164", "an\u200bna", "\u202eanna", "anna\u00ad"]) {
       expect({ given, account: accountOf(given) }).toEqual({ given, account: null });
     }
   });
@@ -62,9 +63,30 @@ describe("a place in a private folder", () => {
     for (const path of ["/w/private", "/w/shared/a.md", "/w/private/../shared/a.md", "notes/a.md", "/etc/passwd"]) expect({ path, whose: privatePathOf("/w", path) }).toEqual({ path, whose: null });
   });
 
-  test("what its owner's shell or programs read or run by themselves", () => {
-    for (const place of [".bashrc", ".ssh/authorized_keys", ".config/gh/hosts.yml", ".local/bin/tool", "bin/tool", "bin", "AGENTS.md", "CLAUDE.md"]) expect({ place, runs: runsByItself(place) }).toEqual({ place, runs: true });
-    for (const place of ["notes/a.md", "browser/profiles/x", "binder/a.md", "docs/AGENTS.md", "notes/.hidden.md"]) expect({ place, runs: runsByItself(place) }).toEqual({ place, runs: false });
+  test("what is run or obeyed by itself wherever a copy of it lands, or is a program's own", () => {
+    for (const path of [".bashrc", ".ssh/authorized_keys", ".config/gh/hosts.yml", "notes/.hidden.md", "work/.git/config", "a/.envrc", "AGENTS.md", "docs/AGENTS.md", "docs/agents.override.md", "CLAUDE.md", "claude.local.md", "a/GEMINI.md", "Codex.md", "bare/HEAD"]) {
+      expect({ path, acts: actsByItself(path) }).toEqual({ path, acts: true });
+    }
+    for (const path of ["notes/a.md", "bin/tool", "binder/a.md", "docs/agents-at-work.md", "claude notes.md", "ahead", "HEAD/notes.md", "a..b"]) expect({ path, acts: actsByItself(path) }).toEqual({ path, acts: false });
+  });
+
+  test("of a folder that is said by name: a hidden one once, and not by each of its files", () => {
+    expect(leftBehind(["a.md", ".git/config", ".git/hooks/x", "sub/.venv/lib/y", "sub/.venv/z", "sub/CLAUDE.md", "sub/b.md"])).toEqual([".git", "sub/.venv", "sub/CLAUDE.md"]);
+    expect(leftBehind(["a.md", "b/c.md"])).toEqual([]);
+  });
+
+  test("a copy lands under the name of the agent it is from, never at a place of the other's own", () => {
+    expect(landsAt("nouva", "bunfig.toml")).toBe("copies/nouva/bunfig.toml");
+  });
+
+  test("shown in a question as it is: seen whole, and never past the quotes it stands in", () => {
+    for (const place of ["notes/launch.md", "Q3 vs. Q2 (final).xlsx", "Anna\u2019s notes.md", "Screenshot at 9.41\u202fAM.png", "メモ/計画.md", "x".repeat(200)]) expect({ place, plain: saysPlainly(place) }).toEqual({ place, plain: true });
+    for (const place of ['a"b', "a\u201db", "a\u201cb", "a\uff02b", "a\u202eb", "a\u2066b", "a\u200bb", "a\ufeffb", "a\u3164b", "a\u2800b", "a\u2028b", "a\u00adb", "a\u{e0041}b", "x".repeat(201)]) expect({ place, plain: saysPlainly(place) }).toEqual({ place, plain: false });
+  });
+
+  test("a sign-in is written down in one of the two folders for them, under a plain name", () => {
+    for (const place of ["browser/profiles/x", "browser/state/shop.json", "browser/profiles/x/y"]) expect({ place, keeps: keepsLogin(place) }).toEqual({ place, keeps: true });
+    for (const place of ["browser", "browser/profiles", "browser/state", "browser/scripts/a.mjs", "browser/profiles-2/x", "bunfig.toml", "browser/state/.x", "browser/state/CLAUDE.md", 'browser/state/a"b']) expect({ place, keeps: keepsLogin(place) }).toEqual({ place, keeps: false });
   });
 
   test("a folder that holds a sign-in, or is in one, is never asked for as files", () => {
@@ -79,62 +101,53 @@ describe("a place in a private folder", () => {
 });
 
 describe("the files of a sign-in", () => {
-  test("of a browser's profile: what keeps it signed in, and nothing that runs, was saved, or is made again", () => {
+  test("of a browser's profile: its cookies and what sites keep in it, by name, and nothing else", () => {
     const goes = [
-      "Local State",
-      "Last Version",
-      "Default/Preferences",
       "Default/Cookies",
       "Default/Cookies-journal",
+      "Default/Cookies-wal",
       "Default/Network/Cookies",
+      "Default/Network/NetworkDataMigrated",
       "Default/Local Storage/leveldb/000003.log",
       "Default/Local Storage/leveldb/CURRENT",
-      "Default/Session Storage/000003.log",
       "Default/IndexedDB/https_x.com_0.indexeddb.leveldb/000003.log",
-      "Default/Network/Device Bound Sessions",
-      "Default/Secure Preferences",
+      "Default/File System/000/t/00/00000000",
       "Default/WebStorage/QuotaManager",
-      "Profile 1/Network/Cookies",
+      "Default/WebStorage/2/IndexedDB/indexeddb.leveldb/000003.log",
     ];
     const stays = [
-      "SingletonLock",
+      // Settings: a proxy, a start page, an extension by its path, flags.
+      "Local State",
+      "Default/Preferences",
+      "Default/Secure Preferences",
+      "Last Version",
       "First Run",
+      "SingletonLock",
       "WidevineCdm/4.10/_platform_specific/linux_x64/libwidevinecdm.so",
       "NativeMessagingHosts/com.example.json",
       "External Extensions/evil.json",
-      "component_crx_cache/abc",
-      "Crashpad/settings.dat",
-      "GrShaderCache/data_0",
       "Default/Extensions/abc/1.0/background.js",
       "Default/Local Extension Settings/abc/000003.log",
-      "Default/Sync Extension Settings/abc/000003.log",
       "Default/Extension State/000003.log",
-      "Default/Extension Rules/000003.log",
+      "Default/Service Worker/ScriptCache/index",
+      "Default/WebStorage/2/CacheStorage/index.txt",
+      "Default/Network/TransportSecurity",
       "Default/Login Data",
-      "Default/Login Data For Account",
-      "Default/Login Data-journal",
-      "Default/Account Login Data",
-      "Default/Web Data",
       "Default/Account Web Data",
       "Default/History",
-      "Default/History-journal",
-      "Default/Media History",
-      "Default/Visited Links",
-      "Default/Top Sites",
-      "Default/Shortcuts",
-      "Default/Favicons",
       "Default/Cache/Cache_Data/data_0",
-      "Default/Code Cache/js/index",
-      "Default/GPUCache/data_0",
-      "Default/DawnGraphiteCache/data_0",
-      "Default/Service Worker/ScriptCache/index",
+      "Default/Session Storage/000003.log",
       "Default/Local Storage/leveldb/LOCK",
+      // Not the profile a copy opens, and no profile at all.
+      "Profile 1/Network/Cookies",
+      "Cookies",
+      "nested/Default/Cookies",
+      "Default/Cookies.sh",
+      "Default/Cookies/run.sh",
+      "cookies.json",
     ];
     expect(signInFiles([...goes, ...stays])).toEqual(goes);
-  });
-
-  test("a login saved from a session goes whole, and so does a folder that is no browser's profile", () => {
-    expect(signInFiles([""])).toEqual([""]);
-    expect(signInFiles(["cookies.json", "Extensions/readme.txt", "Cache/a"])).toEqual(["cookies.json", "Extensions/readme.txt", "Cache/a"]);
+    // Each is in a part that takes the place of the other agent's: none is left between the two.
+    expect(goes.filter((file) => !SIGN_IN_PARTS.some((part) => file === part || file.startsWith(`${part}/`)))).toEqual([]);
   });
 });

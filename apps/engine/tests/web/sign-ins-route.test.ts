@@ -33,7 +33,7 @@ let registry: AgentRegistry;
 let app: Hono;
 
 const profile = (agent: string) => join(dir, "workspace", "private", agent, PLACE);
-const row = (agentId: string, more: Partial<Parameters<SignInStore["save"]>[0]> = {}) => store.save({ agentId, ...X, place: PLACE, signedInAt: 1_760_000_000_000, shared: true, givenBy: null, ...more });
+const row = (agentId: string, more: Partial<Parameters<SignInStore["save"]>[0]> = {}) => store.save({ agentId, ...X, place: PLACE, signedInAt: 1_760_000_000_000, circle: 1, givenBy: null, ...more });
 
 function mount(copies: boolean): void {
   app = new Hono();

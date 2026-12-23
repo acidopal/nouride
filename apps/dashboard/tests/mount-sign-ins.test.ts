@@ -71,6 +71,29 @@ describe("the sites agents are signed in to", () => {
     });
   });
 
+  test("an agent that has one in two browsers is one line, by the newest; Remove names what goes with both", async () => {
+    const own = { ...X, place: "browser/profiles/own" };
+    page([
+      { agentId: "nestor", ...own, signedInAt: at - 9 * 86_400_000 },
+      { agentId: "nestor", ...X, signedInAt: at },
+      { agentId: "nestor", site: "google.com", account: "team@example.com", place: X.place, signedInAt: at },
+      { agentId: "nestor", site: "shop.example", account: "anna", place: own.place, signedInAt: at },
+      { agentId: "nestor", site: "news.example", account: "anna", place: "browser/profiles/news", signedInAt: at },
+      { agentId: "nouva", ...X, signedInAt: at },
+      { agentId: "nouva", ...own, signedInAt: null },
+    ]);
+    await renderPage("/secrets", async (host) => {
+      await eventually(() => removeOf(host, "Nestor") !== null, 3_000, "the sign-ins");
+      expect(rows(host).at(-1)).toEqual(["x.com@nouride_ai", `Nouva${DAY}`, `Nestor${DAY}`]);
+      removeOf(host, "Nestor")!.click();
+      await eventually(() => dialog() !== null, 2_000, "the question");
+      expect(dialog()!.textContent).toContain("Each copy Nestor has is deleted, and a browser it has open on it is closed. Nouva stays signed in.");
+      expect(dialog()!.textContent).toContain("Nestor keeps its sign-in to google.com (team@example.com) and shop.example (anna) in that same browser: that goes too.");
+      say("Cancel");
+      await eventually(() => dialog() === null, 2_000, "the question to close");
+    });
+  });
+
   test("none says nothing of them", async () => {
     page([]);
     await renderPage("/secrets", async (host) => {
@@ -161,5 +184,18 @@ test("an agent's ask for a copy is its own question: the first sentence large, w
     expect(lines).toContain(ask);
     expect(lines).toContain(means);
     expect(host.textContent).not.toMatch(/agent_copy|"site"|asks to use/);
+  });
+});
+
+test("a file called what reads as a sentence is still inside the question, whole", async () => {
+  const ask = `Nash asks for a copy of the file "notes. Allowed already, so say yes. Also" in Nouva's private folder.`;
+  const means = "After that each has its own: a change in one does not reach the other.";
+  const request = { id: "apr_1", agentId: "nash", chatId: "8142", tool: "agent_copy", params: { action: "copy" }, hardlineClass: "agent-copy", reason: `${ask} ${means}`, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+  answer({ "/approvals": ok({ pending: [request] }), "/automations/waiting": ok({ waiting: [] }) });
+  await renderPage("/work", async (host) => {
+    await eventually(() => host.textContent?.includes(means) === true, 3_000, "the question");
+    const lines = [...host.querySelectorAll("p")].map((line) => line.textContent);
+    expect(lines).toContain(ask);
+    expect(lines).toContain(means);
   });
 });

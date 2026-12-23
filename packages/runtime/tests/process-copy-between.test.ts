@@ -4,12 +4,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runAgentCommandsThrough } from "../src/process-agents.ts";
 import { processesSaying, sayingInPs } from "../src/process-commands.ts";
-import { copyBetween, kindAt, kindsAt, namesAt, type AgentPlace } from "../src/process-copy-between.ts";
+import { copyBetween, filesAt, kindAt, kindsAt, namesAt, type AgentPlace } from "../src/process-copy-between.ts";
 import { eventually } from "./wait.ts";
 
 let dir: string;
@@ -100,6 +100,43 @@ describe("a folder", () => {
     expect(readdirSync(join(root("nestor"), "browser/profiles"))).toEqual(["x"]);
   });
 
+  describe("into one that stands, by its parts", () => {
+    const parts = ["Default/Cookies", "Default/Storage", "Default/Worker"];
+    const ask = () => ({ from: place("nouva", profile), to: place("nestor", profile), replace: true, parts, pick: (files: string[]) => files.filter((file) => /^Default\/(?:Cookies$|Storage\/)/.test(file)) });
+    beforeEach(() => {
+      put("nouva", `${profile}/Default/Cookies`, "new");
+      put("nestor", `${profile}/Default/Cookies`, "old");
+      put("nestor", `${profile}/Default/Storage/of the old one/data`, "old");
+      put("nestor", `${profile}/Default/Worker/script`, "old");
+      put("nestor", `${profile}/Default/Preferences`, "his own");
+      put("nestor", `${profile}/Local State`, "his own");
+    });
+
+    test("those take the place of its own, one the copy has none of goes, and the rest of it stays", async () => {
+      expect(await copyBetween(ask())).toMatchObject({ files: 21 });
+      expect([read("nestor", `${profile}/Default/Cookies`), read("nestor", `${profile}/Default/Storage/19/data`)]).toEqual(["new", "row 19"]);
+      expect([existsSync(join(root("nestor"), profile, "Default/Worker")), readdirSync(join(root("nestor"), profile, "Default/Storage")).includes("of the old one")]).toEqual([false, false]);
+      expect([read("nestor", `${profile}/Default/Preferences`), read("nestor", `${profile}/Local State`)]).toEqual(["his own", "his own"]);
+      expect(readdirSync(join(root("nestor"), "browser/profiles"))).toEqual(["x"]);
+    });
+
+    test("where none stands the copy is all there is, and it is not put over a file", async () => {
+      rmSync(join(root("nestor"), "browser"), { recursive: true });
+      expect(await copyBetween(ask())).toMatchObject({ files: 21 });
+      expect(readdirSync(join(root("nestor"), profile, "Default")).sort()).toEqual(["Cookies", "Storage"]);
+    });
+
+    test.skipIf(process.getuid?.() === 0)("one that does not go in leaves it as it was", async () => {
+      // Its cookies are swapped first, then a part whose folder may not be written.
+      chmodSync(join(root("nestor"), profile, "Default/Storage"), 0o500);
+      const deep = { ...ask(), parts: ["Default/Cookies", "Default/Storage/19"], pick: (files: string[]) => files.filter((file) => /^Default\/(?:Cookies$|Storage\/19\/)/.test(file)) };
+      expect(await copyBetween(deep)).toEqual({ why: "unwritable" });
+      chmodSync(join(root("nestor"), profile, "Default/Storage"), 0o700);
+      expect([read("nestor", `${profile}/Default/Cookies`), read("nestor", `${profile}/Default/Storage/of the old one/data`), read("nestor", `${profile}/Default/Preferences`)]).toEqual(["old", "old", "his own"]);
+      expect(readdirSync(join(root("nestor"), profile, "Default/Storage"))).toEqual(["of the old one"]);
+    });
+  });
+
   test("a file larger than a batch holds goes too", async () => {
     const large = new Uint8Array(33 * 1024 * 1024).fill(7);
     put("nouva", `${profile}/Default/large`, large);
@@ -129,6 +166,14 @@ test("what is at a place is told by its agent, a link as neither", async () => {
   put("nestor", "b", "y");
   expect(await kindsAt([place("nestor", "b"), place("nouva", "a"), place("nestor", "a"), place("nouva", "link")])).toEqual(["file", "folder", "missing", "other"]);
   expect(await kindsAt([])).toEqual([]);
+});
+
+test("the files of a folder are told by their paths in it, a link left out; or why they cannot be", async () => {
+  put("nouva", "a/file", "x");
+  put("nouva", "a/.hidden/one", "x");
+  symlinkSync("file", join(root("nouva"), "a/linked"));
+  expect(((await filesAt(place("nouva", "a"))) as string[]).sort()).toEqual([".hidden/one", "file"]);
+  expect(await filesAt(place("nouva", "none"))).toEqual({ why: "unreadable" });
 });
 
 test("the names in a folder are told by its agent, and none where there is no folder", async () => {

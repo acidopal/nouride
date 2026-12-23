@@ -6,7 +6,7 @@
 
 import type { SqliteDb } from "@nouride/runtime";
 
-/** One agent's sign-in to one site as one account. */
+/** One agent's sign-in to one site as one account, in one place: it may have the same one in two browsers. */
 export interface SignIn {
   agentId: string;
   /** The site's host name. */
@@ -17,18 +17,21 @@ export interface SignIn {
   place: string;
   /** When a person signed in to what this agent has; 0 before the copy it was given reached it. */
   signedInAt: number;
-  /** A person allowed a copy of it from or to this agent: a new sign-in at one of those reaches the others unasked. */
-  shared: boolean;
+  /**
+   * The circle of agents a person's yes to a copy joined it to, by its number: a new sign-in at one of them reaches the
+   * others unasked. 0: none, the agent signed in for itself and gave it to nobody.
+   */
+  circle: number;
   /** The agent whose sign-in it was given a copy of; null where it signed in itself. */
   givenBy: string | null;
 }
 
 export interface SignInRows {
-  /** Each one, by site, account and agent. */
+  /** Each one, by site, account, agent and place. */
   all(): SignIn[];
-  /** Written, in place of the agent's own for that site and account where it has one. */
+  /** Written, in place of what is written down for that same sign-in at that same place. */
   save(row: SignIn): void;
-  forget(row: Pick<SignIn, "agentId" | "site" | "account">): void;
+  forget(row: Pick<SignIn, "agentId" | "site" | "account" | "place">): void;
 }
 
 interface Row {
@@ -37,7 +40,7 @@ interface Row {
   account: string;
   place: string;
   signed_in_at: number;
-  shared: number;
+  circle: number;
   given_by: string | null;
 }
 
@@ -46,21 +49,21 @@ export class SignInStore implements SignInRows {
 
   all(): SignIn[] {
     return this.db
-      .prepare<Row>("SELECT agent_id, site, account, place, signed_in_at, shared, given_by FROM sign_ins ORDER BY site, account, agent_id")
+      .prepare<Row>("SELECT agent_id, site, account, place, signed_in_at, circle, given_by FROM sign_ins ORDER BY site, account, agent_id, place")
       .all()
-      .map((row) => ({ agentId: row.agent_id, site: row.site, account: row.account, place: row.place, signedInAt: row.signed_in_at, shared: row.shared === 1, givenBy: row.given_by }));
+      .map((row) => ({ agentId: row.agent_id, site: row.site, account: row.account, place: row.place, signedInAt: row.signed_in_at, circle: row.circle, givenBy: row.given_by }));
   }
 
   save(row: SignIn): void {
     this.db
       .prepare(
-        `INSERT INTO sign_ins (agent_id, site, account, place, signed_in_at, shared, given_by) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (agent_id, site, account) DO UPDATE SET place = excluded.place, signed_in_at = excluded.signed_in_at, shared = excluded.shared, given_by = excluded.given_by`,
+        `INSERT INTO sign_ins (agent_id, site, account, place, signed_in_at, circle, given_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (agent_id, site, account, place) DO UPDATE SET signed_in_at = excluded.signed_in_at, circle = excluded.circle, given_by = excluded.given_by`,
       )
-      .run(row.agentId, row.site, row.account, row.place, row.signedInAt, row.shared ? 1 : 0, row.givenBy);
+      .run(row.agentId, row.site, row.account, row.place, row.signedInAt, row.circle, row.givenBy);
   }
 
-  forget(row: Pick<SignIn, "agentId" | "site" | "account">): void {
-    this.db.prepare("DELETE FROM sign_ins WHERE agent_id = ? AND site = ? AND account = ?").run(row.agentId, row.site, row.account);
+  forget(row: Pick<SignIn, "agentId" | "site" | "account" | "place">): void {
+    this.db.prepare("DELETE FROM sign_ins WHERE agent_id = ? AND site = ? AND account = ? AND place = ?").run(row.agentId, row.site, row.account, row.place);
   }
 }
