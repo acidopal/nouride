@@ -975,8 +975,13 @@ the arrow.
 **An agent's chat** opens its latest conversation, to carry on where you left off. **History**, in its header, lists
 only that agent's conversations: the ones in the dashboard, and its private chats on chat apps, each saying where it is
 from. **New chat** starts a fresh one. On a phone, and where the chat stands beside something open, both are in the
-header's own menu (**…**), which leaves the agent's name its room. To delete a conversation, use the menu (**…**) on
-its row in History, or the chat's own menu while it is open; you are asked first, and nothing undoes it.
+header's own menu (**…**), which leaves the agent's name its room.
+
+Each conversation has a name in History: a few words its agent gave it after the first answer. To give it yours, press
+**Rename** in the menu (**…**) on its row, or in the chat's own menu while it is open (0.8.72). Your name stays until
+you change it, also when the conversation starts again with `/new`; leave it empty and the automatic one is back. A
+private chat on a chat app can be renamed here too, and nothing changes in the app. **Delete conversation** is in the
+same two menus; you are asked first, and nothing undoes it.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,

@@ -38,6 +38,7 @@ interface SessionRow {
   updated_at: number;
   opened_by: string | null;
   title: string | null;
+  given_title: string | null;
 }
 
 /**
@@ -235,6 +236,18 @@ export class SessionStore {
    */
   nameOnce(id: string, title: string, startedAt: number): boolean {
     return Number(this.db.prepare("UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL AND started_at = ?").run(title, id, startedAt).changes ?? 0) > 0;
+  }
+
+  /**
+   * The name a person gives it (108), or null to take theirs away: the automatic one (`nameOnce`) is then back, or the
+   * first thing asked in it. A column of its own, so neither writes over the other. Theirs stays through `/new`, `/reset`
+   * and the daily rollover: a chat on Telegram is one row for good, and its name would be gone by the next morning.
+   *
+   * One whose first turn is still running has no row yet, and is given one first (`keepAnswered`).
+   */
+  rename(key: SessionKey, title: string | null): void {
+    this.keepAnswered(key);
+    this.db.prepare("UPDATE sessions SET given_title = ? WHERE id = ?").run(title, sessionIdFor(key));
   }
 
   /** The conversation's active artifact (103): a path in its agent's folder, under `artifacts/`; null for none. */
@@ -477,9 +490,10 @@ export class SessionStore {
         `((SELECT t.prompt FROM turn_records t WHERE t.session_id = s.id ORDER BY t.rowid LIMIT 1)
             LIKE ? ESCAPE '\\'
           OR s.title LIKE ? ESCAPE '\\'
+          OR s.given_title LIKE ? ESCAPE '\\'
           OR ${chat} LIKE ? ESCAPE '\\'${people})`,
       );
-      params.push(like, like, like, ...(openers ? [like, ...openers] : []));
+      params.push(like, like, like, like, ...(openers ? [like, ...openers] : []));
     }
 
     return { where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
@@ -571,6 +585,7 @@ export class SessionStore {
 }
 
 function toSession(row: SessionRow): Session {
+  const title = row.given_title ?? row.title;
   return {
     id: row.id,
     agentId: row.agent_id,
@@ -585,7 +600,7 @@ function toSession(row: SessionRow): Session {
     startedAt: row.started_at,
     updatedAt: row.updated_at,
     ...(row.opened_by ? { openedBy: row.opened_by } : {}),
-    ...(row.title ? { title: row.title } : {}),
+    ...(title ? { title } : {}),
   };
 }
 

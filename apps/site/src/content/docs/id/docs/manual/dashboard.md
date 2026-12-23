@@ -1022,8 +1022,13 @@ panahnya.
 **Chat dengan agent** membuka percakapan terakhirnya, jadi kamu lanjut dari yang tadi. **History** di header-nya hanya
 berisi percakapan agent itu: yang di dashboard, dan chat pribadinya di aplikasi chat, masing-masing dengan asalnya.
 **New chat** memulai yang baru. Di HP, dan saat chat-nya berdiri di samping sesuatu yang terbuka, keduanya ada di menu
-header itu sendiri (**…**), supaya nama agent-nya tetap muat. Untuk menghapus percakapan, pakai menu (**…**) di
-barisnya di History, atau menu chat itu sendiri saat sedang dibuka; kamu ditanya dulu, dan gak ada yang bisa
+header itu sendiri (**…**), supaya nama agent-nya tetap muat.
+
+Setiap percakapan punya nama di History: beberapa kata yang diberikan agent-nya setelah jawaban pertama. Untuk
+memberinya nama pilihanmu, tekan **Rename** di menu (**…**) pada barisnya, atau di menu chat itu sendiri saat sedang
+dibuka (0.8.72). Nama darimu tetap ada sampai kamu ubah, juga saat percakapannya dimulai lagi dengan `/new`; kosongkan,
+dan nama otomatisnya kembali. Chat pribadi di aplikasi chat juga bisa diganti namanya di sini, dan di aplikasinya gak
+ada yang berubah. **Delete conversation** ada di dua menu yang sama; kamu ditanya dulu, dan gak ada yang bisa
 membatalkannya.
 
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud

@@ -30,7 +30,7 @@ import {
 } from "@/modules/turns/transcript.ts";
 import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
-import { chatOfNoticesAlone, conversationNamed } from "../conversation.ts";
+import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
 import { writtenFrom, type WrittenFrom } from "../page.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
@@ -604,9 +604,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
   control.delete("/sessions/:id", async (c) => {
     if (!deps.sessions) return c.json({ error: "not available" }, 501);
     const id = c.req.param("id");
-    // No session, but a chat's notices under the id: removed as the conversation they would have been.
-    const conversation = deps.sessions.find(id) ?? chatOfNoticesAlone({ sessions: deps.sessions, chatEvents: deps.chatEvents, agentIds: deps.registry.all().map((agent) => agent.config.id) }, id);
-    if (!conversation || !mayOpen(deps, readerIn(c), conversation)) return c.json({ error: "no such session" }, 404);
+    const conversation = conversationToChange({ ...deps, sessions: deps.sessions }, readerIn(c), id);
+    if (!conversation) return c.json({ error: "no such session" }, 404);
 
     // A mission's own conversation (0.8.0) takes the mission with it: stopped while its conversation is still there to
     // say so, then removed. Left alone, it went on working with its checklist deleted.
@@ -870,6 +869,7 @@ function transcript(
              * from Telegram or Discord reads here and is answered there.
              */
             writable: !deps.local || session.gatewayId === deps.local.id,
+            ...(isNamed(deps, session) ? { title: shownName(stores, session) } : {}),
           }
         : null,
       earlier,

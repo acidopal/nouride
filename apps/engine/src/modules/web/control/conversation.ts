@@ -15,11 +15,11 @@
  * (`whose.ts`).
  */
 
-import { sessionIdFor } from "@nouride/shared";
+import { sessionIdFor, type Session } from "@nouride/shared";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
-import { mayOpen, type KindSources, type Reader } from "./whose.ts";
+import { kindOf, mayOpen, type KindSources, type Reader } from "./whose.ts";
 
 export interface NamedConversation {
   agentId: string;
@@ -49,6 +49,37 @@ export function conversationFor(
   return named && mayOpen(deps, reader, named) ? named : null;
 }
 
+/** What the chat behind a few notices is looked for in, and whose sessions could hold it. */
+interface NoticeSources {
+  sessions: SessionsPort;
+  chatEvents?: Pick<ChatEventsPort, "forChat">;
+  registry: { all(): { config: { id: string } }[] };
+}
+
+/**
+ * The conversation a person deletes or gives a name, from its row in History or its own menu: one question for both, so
+ * whoever may do the one may do the other. One with no session but a chat's notices under its id is found as the
+ * conversation those would have been.
+ */
+export function conversationToChange(deps: NoticeSources & { turns?: TurnsPort } & KindSources, reader: Reader, sessionId: string): NamedConversation | null {
+  const found = conversationNamed(deps, sessionId) ?? chatOfNoticesAlone(deps, sessionId);
+  return found && mayOpen(deps, reader, found) ? found : null;
+}
+
+/**
+ * Whether a person names it: their private chat, here or on a chat app, and an automation's own conversation. A room
+ * and a group have a name of their own, changed where they are, and a mission's conversation is called by its mission.
+ */
+export function isNamed(deps: KindSources, where: { gatewayId: string; chatId: string }): boolean {
+  const kind = kindOf(deps, where.gatewayId, where.chatId);
+  return kind === "private" || kind === "job";
+}
+
+/** Its name as the lists show it: a person's or a model's (`Session.title`), else the first thing asked in it, cut. */
+export function shownName(deps: { turns?: Pick<TurnsPort, "titles"> }, session: Pick<Session, "id" | "title">): string {
+  return session.title ?? (deps.turns?.titles(session.id).get(session.id) ?? "").slice(0, 120);
+}
+
 /**
  * The chat a conversation id names when no session holds it but its notices are there. A mission started through the
  * control API with a chat id nobody opened writes its notices to that chat's events; the delete answered 404, and the
@@ -56,17 +87,14 @@ export function conversationFor(
  * the chat, and both may hold a colon of their own (`web:dashboard`), so each split is tried and the one with events is
  * the chat. Not one any agent's session holds: those notices are that conversation's.
  */
-export function chatOfNoticesAlone(
-  deps: { sessions: Pick<SessionsPort, "find">; chatEvents?: Pick<ChatEventsPort, "forChat">; agentIds: readonly string[] },
-  sessionId: string,
-): NamedConversation | null {
+function chatOfNoticesAlone(deps: NoticeSources, sessionId: string): NamedConversation | null {
   const [, agentId = "", where = ""] = /^ses_([^:]+):(.+)$/.exec(sessionId) ?? [];
   if (!deps.chatEvents || !agentId) return null;
   for (let at = where.indexOf(":"); at > 0; at = where.indexOf(":", at + 1)) {
     const gatewayId = where.slice(0, at);
     const chatId = where.slice(at + 1);
     if (!chatId || deps.chatEvents.forChat(gatewayId, chatId, 1).length === 0) continue;
-    if (deps.agentIds.some((id) => deps.sessions.find(sessionIdFor({ agentId: id, gatewayId, chatId })))) return null;
+    if (deps.registry.all().some((agent) => deps.sessions.find(sessionIdFor({ agentId: agent.config.id, gatewayId, chatId })))) return null;
     return { agentId, gatewayId, chatId };
   }
   return null;

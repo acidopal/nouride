@@ -842,7 +842,8 @@
       "chatId": "web-1",
       "gatewayId": "web:dashboard",
       "updatedAt": 1760000000000,
-      "writable": true
+      "writable": true,
+      "title": "is the disk full?"
     },
     "earlier": [],
     "messages": [],

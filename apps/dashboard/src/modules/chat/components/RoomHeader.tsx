@@ -11,7 +11,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { AtSign, Check, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus, X } from "lucide-react";
+import { AtSign, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus } from "lucide-react";
 import type { ChatListRoom, Room } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
@@ -25,6 +25,7 @@ import { isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { HEADER_BUTTON } from "./AgentHeader";
+import { NameForm } from "./NameForm";
 import { RoomAnswerChoices, RoomAnswerMenu, useRoomAnswer, type RoomAnswer } from "./RoomAnswer";
 
 const MENU = "rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft";
@@ -43,7 +44,6 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
   const toast = useToast();
   const refresh = useRoomRefresh(room.chatId);
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState("");
   const members = room.members.map((member) => member.agentId);
   const name = room.title ?? members.map(data.nameOf).join(", ");
   const untagged = said?.untagged;
@@ -67,21 +67,7 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
         </Link>
         <StackedAvatars faces={data.faces(members)} />
         {renaming ? (
-          <form
-            className="flex min-w-0 flex-1 items-center gap-1.5 pl-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              rename.mutate(draft.trim() || null);
-            }}
-          >
-            <input autoFocus className="input input-sm h-10 min-w-0 flex-1 rounded-[12px]" value={draft} maxLength={100} aria-label="Room name" placeholder="Room name" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => event.key === "Escape" && setRenaming(false)} />
-            <button type="submit" className="btn btn-primary btn-square size-10 rounded-[12px]" aria-label="Save the name" disabled={rename.isPending}>
-              <Check size={16} />
-            </button>
-            <button type="button" className="btn btn-ghost btn-square size-10 rounded-[12px]" aria-label="Keep the name" onClick={() => setRenaming(false)}>
-              <X size={16} />
-            </button>
-          </form>
+          <NameForm label="Room name" name={room.title ?? ""} placeholder="Room name" saving={rename.isPending} onSave={(title) => rename.mutate(title)} onClose={() => setRenaming(false)} className="flex-1 pl-1" />
         ) : (
           <>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-1">
@@ -99,10 +85,7 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
               data={data}
               refresh={refresh}
               answer={admin ? answer : null}
-              onRename={() => {
-                setDraft(room.title ?? "");
-                setRenaming(true);
-              }}
+              onRename={() => setRenaming(true)}
               onDelete={onDelete}
               deleting={deleting}
             />

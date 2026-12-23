@@ -24,6 +24,7 @@ import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { registerApprovalRoutes } from "@/modules/web/control/routes/approvals.ts";
 import { registerChatListRoutes } from "@/modules/web/control/routes/chat-list.ts";
 import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
+import { registerConversationNameRoutes } from "@/modules/web/control/routes/conversation-name.ts";
 import { registerConversationRoutes } from "@/modules/web/control/routes/conversations.ts";
 import { registerLogRoutes } from "@/modules/web/control/routes/logs.ts";
 import { registerEventRoutes } from "@/modules/web/control/routes/events.ts";
@@ -170,7 +171,7 @@ async function house() {
     c.set("principal", ACCOUNTS[as]);
     await next();
   });
-  for (const register of [registerChatRoutes, registerConversationRoutes, registerChatListRoutes, registerNotesRoutes, registerTurnRoutes, registerEventRoutes, registerRoomRoutes, registerGroupRoutes, registerKnownChatRoutes, registerJobRoutes, registerApprovalRoutes, registerLogRoutes]) {
+  for (const register of [registerChatRoutes, registerConversationRoutes, registerConversationNameRoutes, registerChatListRoutes, registerNotesRoutes, registerTurnRoutes, registerEventRoutes, registerRoomRoutes, registerGroupRoutes, registerKnownChatRoutes, registerJobRoutes, registerApprovalRoutes, registerLogRoutes]) {
     register(app as never, deps as never);
   }
   const ask = async (method: string, path: string, body?: unknown) => {
@@ -192,9 +193,11 @@ describe("an operator asking for another person's conversation", () => {
     expect((await h.ask("GET", `/sessions/${id}/turns/${h.gadingTurn}/files/0`)).status).toBe(404);
     expect((await h.ask("GET", `/sessions/${id}/notes`)).status).toBe(404);
     expect((await h.ask("PUT", `/sessions/${id}/notes`, { text: "- [ ] ikut baca" })).status).toBe(404);
+    expect((await h.ask("PUT", `/sessions/${id}/title`, { title: "Punya Rina" })).status).toBe(404);
     expect((await h.ask("DELETE", `/sessions/${id}`)).status).toBe(404);
     expect(h.ended).toEqual([]);
     expect(h.sessions.find(id)).not.toBeNull();
+    expect(h.sessions.find(id)?.title).toBeUndefined();
   });
 
   test("by its chat, to send into it or stop it: not there, and nothing is sent", async () => {

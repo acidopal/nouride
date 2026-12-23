@@ -86,6 +86,7 @@ export function OpenConversation(
             look={now.look}
             status={now.status}
             sessionId={sessionId}
+            {...(writes && now.title !== undefined ? { title: now.title } : {})}
             {...(now.elsewhere ? { readOnly: { platform: now.elsewhere } } : {})}
             gone={now.gone}
             history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}

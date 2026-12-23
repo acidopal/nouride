@@ -71,6 +71,8 @@ export interface ConversationNow {
   elsewhere: string | undefined;
   /** Its agent was deleted: the chat is kept to read, and nothing is written in it while no agent has the id. */
   gone: boolean;
+  /** What it is called in the lists, where that is a person's to change (`ChatSession.title`). */
+  title?: string;
 }
 
 export interface ConversationProps {
@@ -109,6 +111,24 @@ export interface ConversationProps {
 
 const NO_TURNS: readonly LiveTurn[] = [];
 
+/**
+ * Which agent a conversation belongs to: the daemon's answer (`sessionAgent`), since a conversation is keyed by (agent,
+ * chat) and the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
+ */
+function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
+  const { sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
+  // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
+  // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
+  // conversation was headed by the wrong name and asked for the wrong limits.
+  const unknown = Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents);
+  const selectedAgent = unknown ? "" : sessionAgent || startWith(named, undefined, agents) || orchestrator || agents[0]?.id || "";
+  // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
+  // its id and not as the first agent of the list, which it never was with.
+  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
+  const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
+  return { unknown, selectedAgent, gone, currentAgent };
+}
+
 export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
@@ -144,20 +164,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   // Over a page (the floating chat's): the page follows what the agent does. On Chats there is no page under it.
   usePageFollows(page ? conversation.liveTurns : NO_TURNS);
 
-  /**
-   * Which agent this conversation belongs to: the daemon's answer, since a conversation is keyed by (agent, chat) and
-   * the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
-   */
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
-  // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
-  // conversation was headed by the wrong name and asked for the wrong limits.
-  const unknown = Boolean(sessionId) && !sessionAgent && conversation.loading && !startWith(agent, undefined, agents);
-  const selectedAgent = unknown ? "" : sessionAgent || startWith(agent, undefined, agents) || chat.orchestrator || agents[0]?.id || "";
-  // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
-  // its id and not as the first agent of the list, which it never was with.
-  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
-  const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
+  const { unknown, selectedAgent, gone, currentAgent } = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
   const looks = chat.looks;
 
   const writable = conversation.session?.writable ?? true;
@@ -270,6 +278,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     room,
     elsewhere,
     gone,
+    ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),
   };
 
   const streamAt: StreamContext = { elsewhere, transcriptId, viewer: user?.username, nameOf: chat.nameOf, prompted, onStop: (agentId) => conversation.stop(agentId), onRevealing: conversation.reveals };
