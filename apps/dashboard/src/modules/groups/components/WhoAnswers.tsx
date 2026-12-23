@@ -10,7 +10,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import type { GroupRecord } from "@nouride/wire";
-import { AgentFace } from "@/commons/components/agents/AgentSelect";
+import { AgentFace, findAgents } from "@/commons/components/agents/AgentSelect";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
@@ -56,10 +56,14 @@ export function WhoAnswers({
         options={[
           { value: DEFAULT, label: "Default" },
           { value: REQUIRED, label: "A tag is needed" },
-          ...offered.map((agent) => ({ value: agentChoice(agent.id), label: agent.name, lead: <AgentFace pick={pickOf(agent.id)} />, ...(agent.id === orchestrator ? { detail: "Orchestrator" } : {}) })),
+          ...offered.map((agent) => {
+            const pick = pickOf(agent.id);
+            return { value: agentChoice(agent.id), label: agent.name, lead: <AgentFace pick={pick} />, ...(pick.about ? { about: pick.about } : {}), ...(agent.id === orchestrator ? { detail: "Orchestrator" } : {}) };
+          }),
         ]}
         searchLabel="Find an agent"
-        noMatch={(typed) => `No agent called “${typed}”`}
+        find={findAgents}
+        noMatch={(typed) => `No agent matches “${typed}”`}
         value={picked}
         onChange={(next) => {
           if (next !== picked) set.mutate(next);

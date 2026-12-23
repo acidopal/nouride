@@ -154,7 +154,7 @@ function AddAgentMenu({ room, data, refresh }: { room: Room; data: ChatListData;
       className={cn(HEADER_BUTTON, "font-semibold")}
       width={280}
       disabled={addMember.isPending}
-      picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}
+      picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, about: agent.headline ?? null, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}
       value=""
       onChange={(agentId) => addMember.mutate(agentId)}
     />

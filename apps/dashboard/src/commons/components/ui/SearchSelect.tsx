@@ -21,6 +21,8 @@ export interface SearchSelectOption<V extends string = string> {
   detail?: string;
   /** A small picture before its words, on its row and on the button while it is the one picked: an agent's face. */
   lead?: ReactNode;
+  /** What it is for, where `find` reads that too: a line under its words while something is typed, so a row says why it was found. */
+  about?: string;
 }
 
 /** The row the keys move to from `at`, around the ends; a letter goes to the next row that starts with it. */
@@ -47,6 +49,7 @@ function Rows<V extends string>({
   rows,
   value,
   active,
+  typing,
   short,
   none,
   onActive,
@@ -58,6 +61,8 @@ function Rows<V extends string>({
   rows: readonly SearchSelectOption<V>[];
   value: V;
   active: number;
+  /** Something is typed: each row says what it is for, too. */
+  typing: boolean;
   /** No field over it: the list takes the focus and the keys, and its rows are reached by them, not by Tab. */
   short: boolean;
   none: string;
@@ -77,12 +82,16 @@ function Rows<V extends string>({
               "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm sm:min-h-9",
               index === active ? "bg-base-200" : "hover:bg-base-200/60",
               option.value === value && "font-medium text-secondary",
+              typing && option.about && "py-1",
             )}
             onMouseEnter={() => onActive(index)}
             onClick={() => onPick(option)}
           >
             {option.lead}
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{option.label}</span>
+              {typing && option.about ? <span className="block truncate text-xs font-normal text-base-content/65">{option.about}</span> : null}
+            </span>
             {option.detail ? <span className="shrink-0 font-mono text-xs text-base-content/65">{option.detail}</span> : null}
           </button>
         </li>
@@ -127,6 +136,7 @@ export function SearchSelect<V extends string>({
   label,
   searchLabel,
   named = false,
+  find = (typed, among) => among.filter((option) => option.label.toLowerCase().includes(typed.toLowerCase())),
   noMatch = (typed) => `Nothing called “${typed}”`,
   placeholder = "",
   width = 240,
@@ -145,6 +155,8 @@ export function SearchSelect<V extends string>({
   searchLabel?: string;
   /** Whether the button says what is picked before the choice it holds ("Starts: All"), where nothing beside it does. */
   named?: boolean;
+  /** The options that what is typed finds, in their order. Left out: those whose words hold it. */
+  find?: (typed: string, among: readonly SearchSelectOption<V>[]) => readonly SearchSelectOption<V>[];
   /** The line shown when nothing in the list holds what was typed. */
   noMatch?: (typed: string) => string;
   /** The button's words while `value` is none of the options. */
@@ -169,8 +181,8 @@ export function SearchSelect<V extends string>({
   const list = useRef<HTMLUListElement>(null);
   const place = usePlace(open, trigger, width, maxHeight, align, () => setOpen(false));
 
-  const query = typed.trim().toLowerCase();
-  const rows = query ? options.filter((option) => option.label.toLowerCase().includes(query)) : options;
+  const query = typed.trim();
+  const rows = query ? find(query, options) : options;
 
   // The keys go to the field where there is one, and to the list itself where there is not. Once it is placed: the
   // list is not drawn before that, and a focus given to nothing left a short list deaf to the keys.
@@ -275,8 +287,9 @@ export function SearchSelect<V extends string>({
                 rows={rows}
                 value={value}
                 active={active}
+                typing={query !== ""}
                 short={!searchLabel}
-                none={noMatch(typed.trim())}
+                none={noMatch(query)}
                 onActive={setActive}
                 onPick={pick}
                 onKey={(event) => keys(event, true)}

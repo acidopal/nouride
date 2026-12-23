@@ -13,6 +13,7 @@
 
 import { given } from "@/modules/tools/arguments.ts";
 import type { Tool, ToolContext, ToolResult } from "@nouride/shared";
+import { foundByWords } from "./agent-words.ts";
 
 export interface AgentSearchOptions {
   /** Who can be asked right now, in the box's order, without the caller (`peersFrom`). */
@@ -26,40 +27,38 @@ export interface AgentSearchOptions {
 /** As many as one answer lists: a query that fits more is narrowed, and the answer says how many it left out. */
 export const SEARCH_LINES = 20;
 
-const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}_-]+/u).filter(Boolean);
-
-/**
- * The agents a query finds, in the order given: those that hold every word of it, in their id, name or line; where
- * none holds them all, those that hold any. Every agent for a query with no word in it.
- */
+/** The agents a query finds by their id, their name or what they are for, in the order given (`foundByWords`). */
 export function agentsFound(query: string, ids: readonly string[], about: Record<string, string>): string[] {
-  const words = wordsOf(query);
-  if (words.length === 0) return [...ids];
-  const text = (id: string) => `${id} ${about[id] ?? ""}`.toLowerCase();
-  const all = ids.filter((id) => words.every((word) => text(id).includes(word)));
-  return all.length > 0 ? all : ids.filter((id) => words.some((word) => text(id).includes(word)));
+  return foundByWords(query, ids, (id) => `${id} ${about[id] ?? ""}`);
 }
 
+/**
+ * Where the words find nobody the others are listed all the same. They may be right and in another language than the
+ * headlines are, which no rule on words finds and a model reads at once; told to call again with no query, it answered
+ * the person that there was no such agent.
+ */
 function search(options: AgentSearchOptions, args: Record<string, unknown>, ctx: ToolContext): ToolResult {
   const query = given(args.query) ? String(args.query).trim() : "";
   const ids = options.peers(ctx.agentId);
   if (ids.length === 0) return { content: "There is no other agent on this daemon to find.", isError: false };
   const about = options.about?.(ids) ?? {};
   const found = agentsFound(query, ids, about);
-  if (found.length === 0) {
-    return { content: `No agent's id, name or purpose holds "${query}". There are ${ids.length} other agents: call it with no \`query\` to list them.`, isError: false };
-  }
+  const nobody = found.length === 0;
   const line = (id: string) => {
     const status = options.status?.(id);
     return `- ${id}: ${about[id] ?? id}${status ? ` [${status}]` : ""}`;
   };
-  const listed = found.slice(0, SEARCH_LINES);
-  const left = found.length - listed.length;
+  const shown = nobody ? ids : found;
+  const listed = shown.slice(0, SEARCH_LINES);
+  const left = shown.length - listed.length;
+  const each = "each by its id, its name, what it is for and, in brackets, what it is doing now:";
   return {
     content: [
-      `${found.length} of ${ids.length} other agents${query ? ` for "${query}"` : ""}, each by its id, its name, what it is for and, in brackets, what it is doing now:`,
+      nobody
+        ? `No agent's id, name or purpose holds "${query}". The others are, ${each}`
+        : `${found.length} of ${ids.length} other agents${query ? ` for "${query}"` : ""}, ${each}`,
       ...listed.map(line),
-      ...(left > 0 ? [`${left} more are not listed: narrow the query.`] : []),
+      ...(left > 0 ? [`${left} more are not listed: ${nobody ? "search again in other words, or another language" : "narrow the query"}.`] : []),
       "Ask one with `ask_agent` by its id.",
     ].join("\n"),
     isError: false,

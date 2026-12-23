@@ -146,7 +146,7 @@ export function ResultsFields({
       }
     >
       <Field label="Agent" hint={fresh ? "Whose skills and tools it runs with." : "Chosen when it was made. To hand it to another agent, make a new one."}>
-        <AgentSelect label="Agent" disabled={!fresh} picks={agents.map((agent) => ({ value: agent.id, name: agent.name, look: agent.look }))} value={draft.agentId} placeholder={draft.agentId} onChange={(agentId) => set({ agentId })} />
+        <AgentSelect label="Agent" disabled={!fresh} picks={agents.map((agent) => ({ value: agent.id, name: agent.name, about: agent.about, look: agent.look }))} value={draft.agentId} placeholder={draft.agentId} onChange={(agentId) => set({ agentId })} />
       </Field>
       <ChatPicker gateways={gateways} gatewayId={draft.gatewayId} onGateway={(gatewayId) => set({ gatewayId })} chatId={draft.chatId} onChat={(chatId) => set({ chatId })} />
       {delivery.mode === "webhook" ? (

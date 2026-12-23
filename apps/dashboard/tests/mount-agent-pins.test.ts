@@ -301,4 +301,17 @@ describe("a long list of others", () => {
       expect(host.querySelector("[data-others-more]")).toBeNull();
     });
   });
+
+  test("a search finds an agent by what it is for, in another form of the word than its headline has", async () => {
+    const listed = many() as { agents: Record<string, unknown>[] };
+    listed.agents = listed.agents.map((agent) => ({ ...agent, headline: agent.id === "a31" ? "Financial Strategist & Markets Analyst" : "Assistant" }));
+    answer({ "/status": ok(listed) });
+    await renderPage("/agents", async (host) => {
+      const at = page(host);
+      await at.ready(21);
+      type(host.querySelector<HTMLInputElement>('input[placeholder="Find an agent"]')!, "finance");
+      await eventually(() => at.others().length === 1, 3_000, "the one whose work it is");
+      expect([at.pinned(), at.others()]).toEqual([[], ["a31"]]);
+    });
+  });
 });

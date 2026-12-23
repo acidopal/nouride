@@ -1,7 +1,7 @@
 /**
- * Picking an agent from a list: each with its face, and a field to type its name into. The automation page offered
- * agents as a plain list of names, where every other place an agent is picked shows whose face it is, and seven names
- * are read one by one where two letters find one.
+ * Picking an agent from a list: each with its face, and a field to type its name or what it is for into. The automation
+ * page offered agents as a plain list of names, where every other place an agent is picked shows whose face it is, and
+ * seven names are read one by one where two letters find one.
  *
  * The answer is always an agent of the list (`SearchSelect`): what is typed narrows the list and is no answer itself.
  * Every place one agent is picked draws this: a form's field, a list's filter (`every`), a chat's start. Several are
@@ -10,12 +10,15 @@
 
 import { Users } from "lucide-react";
 import type { Look } from "@/commons/cat/look";
-import { SearchSelect } from "@/commons/components/ui/SearchSelect";
+import { SearchSelect, type SearchSelectOption } from "@/commons/components/ui/SearchSelect";
+import { foundByWords } from "@/commons/lib/agent-words";
 import { AgentAvatar } from "./AgentAvatar";
 
 export interface AgentPick<V extends string = string> {
   value: V;
   name: string;
+  /** What it is for, its headline, which finds it as its name does. Null where there is none; asked for, so no list leaves it out. */
+  about: string | null;
   /** Absent for an agent the daemon no longer has: its name's first letter stands in. */
   look?: Look | undefined;
   /** Its row's words where they say more than its name: "Nouva, who runs this automation". */
@@ -50,6 +53,11 @@ function EveryFace() {
   );
 }
 
+/** The rows that what is typed finds, by an agent's name, its id or what it is for: the rule of the Agents page's own search. */
+export function findAgents<V extends string>(typed: string, among: readonly SearchSelectOption<V>[]): SearchSelectOption<V>[] {
+  return foundByWords(typed, among, (option) => `${option.label} ${option.value} ${option.about ?? ""}`);
+}
+
 export function AgentSelect<V extends string>({
   label,
   picks,
@@ -82,14 +90,15 @@ export function AgentSelect<V extends string>({
     <SearchSelect
       label={label}
       searchLabel="Find an agent"
-      noMatch={(typed) => `No agent called “${typed}”`}
+      find={findAgents}
+      noMatch={(typed) => `No agent matches “${typed}”`}
       align="start"
       small={small}
       className={className ?? "w-full"}
       disabled={disabled}
       options={[
         ...(every !== undefined ? [{ value: "" as V, label: every, lead: <EveryFace /> }] : []),
-        ...picks.map((pick) => ({ value: pick.value, label: pick.words ?? pick.name, lead: <AgentFace pick={pick} />, ...(pick.detail ? { detail: pick.detail } : {}) })),
+        ...picks.map((pick) => ({ value: pick.value, label: pick.words ?? pick.name, lead: <AgentFace pick={pick} />, ...(pick.about ? { about: pick.about } : {}), ...(pick.detail ? { detail: pick.detail } : {}) })),
       ]}
       value={value}
       placeholder={placeholder}

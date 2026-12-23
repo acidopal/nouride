@@ -54,7 +54,9 @@ orchestrator, agent yang di-pin, lalu yang pertama dari sisanya selama masih ada
 itu, di-pin atau gak, masing-masing dengan tag-nya. Kalau ada agent yang gak disebut, satu baris di bawah daftar bilang
 berapa dari berapa yang disebut, dan agent mencari yang lain lewat `agent_search`, berdasarkan nama, id, atau kata dari
 headline-nya: jawabannya daftar, satu agent satu baris berisi id, nama, headline, dan apa yang sedang ia kerjakan, lalu
-agent menanyai yang ia mau lewat `ask_agent`. Sebelum 0.8.71 bagian itu menyebut semua agent dan memotong seluruh
+agent menanyai yang ia mau lewat `ask_agent`. Satu kata juga menemukan bentuk lainnya (0.8.72): "finance" menemukan
+Financial Strategist. Kalau katanya gak menemukan siapa pun, agent yang lain tetap didaftar, karena headline-nya bisa
+saja ditulis dalam bahasa lain. Sebelum 0.8.71 bagian itu menyebut semua agent dan memotong seluruh
 barisnya di 1.200 karakter, jadi di box dengan empat belas agent yang terakhir cuma tercantum id-nya, tanpa keterangan
 untuk apa mereka ada.
 

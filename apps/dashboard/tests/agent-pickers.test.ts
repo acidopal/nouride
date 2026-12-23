@@ -12,9 +12,9 @@ import { eventually } from "./wait.ts";
 useMountHarness();
 
 const PICKS = [
-  { value: "nouva", name: "Nouva", words: "Nouva (orchestrator)" },
-  { value: "nix", name: "Nix" },
-  { value: "nox", name: "Nox", detail: "12" },
+  { value: "nouva", name: "Nouva", about: "Leads the work and plans it", words: "Nouva (orchestrator)" },
+  { value: "nix", name: "Nix", about: null },
+  { value: "nox", name: "Nox", about: "Financial Strategist", detail: "12" },
 ];
 
 /** A component on a page of its own, drawn again by `draw` as its answer changes. React is imported once the harness has its window. */
@@ -68,7 +68,27 @@ test("AgentSelect: a name that is nobody's says so, in the picker's words", asyn
   expect(rowWords("Agent")).toEqual(["Nouva (orchestrator)", "Nix", "Nox"]);
   type(finder()!, "zed");
   await eventually(() => listed("Agent").length === 0, 2_000, "nothing found");
-  expect(document.querySelector('[role="listbox"][aria-label="Agent"]')?.textContent).toBe("No agent called “zed”");
+  expect(document.querySelector('[role="listbox"][aria-label="Agent"]')?.textContent).toBe("No agent matches “zed”");
+  done();
+});
+
+test("AgentSelect: an agent is found by what it is for, in another form of the word too, and its row says what that is while something is typed", async () => {
+  const { React, host, root, done } = await page();
+  const { AgentSelect } = await import("@/commons/components/agents/AgentSelect");
+  root.render(React.createElement(AgentSelect<string>, { label: "Agent", picks: PICKS, value: "nix", onChange: () => {} }));
+  await eventually(() => host.querySelector('button[aria-haspopup="listbox"]') !== null, 2_000, "the button");
+  (host.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement).click();
+  await eventually(() => listed("Agent").length === 3, 2_000, "the list");
+  // Nothing typed: a row is its name, as many of them on a screen as before.
+  expect(document.querySelector('[role="listbox"][aria-label="Agent"]')!.textContent).not.toContain("Financial Strategist");
+  type(finder()!, "finance");
+  await eventually(() => listed("Agent").length === 1, 2_000, "the one whose work it is");
+  expect(rowWords("Agent")).toEqual(["Nox"]);
+  expect(listed("Agent")[0]!.textContent).toContain("Financial Strategist");
+  // By its id as well, which is what a tag types.
+  type(finder()!, "nouva plan");
+  await eventually(() => rowWords("Agent")[0] === "Nouva (orchestrator)", 2_000, "a name and a word of its role together");
+  expect(listed("Agent")).toHaveLength(1);
   done();
 });
 
@@ -116,14 +136,14 @@ test("AgentMultiSelect: with every agent picked there is nothing left to add, an
   done();
 });
 
-test("AgentPickList: a name or an id typed narrows the agents, Enter picks the one the keys are on, and the one the place is on is marked", async () => {
+test("AgentPickList: a name, an id or a role typed narrows the agents, Enter picks the one the keys are on, and the one the place is on is marked", async () => {
   const { React, host, root, done } = await page();
   const { AgentPickList } = await import("@/commons/components/agents/AgentPickList");
   const picked: string[] = [];
   const agents = [
     { id: "nouva", displayName: "Nouva", headline: "Runs the house", access: "pair" as const },
     { id: "helper-7", displayName: "Nix the Fox", headline: null, access: "pair" as const },
-    { id: "nox", displayName: "Nox", headline: null, access: "open" as const },
+    { id: "nox", displayName: "Nox", headline: "Financial Strategist", access: "open" as const },
   ];
   root.render(React.createElement(AgentPickList, { agents, looks: new Map(), orchestrator: "nouva", current: "nox", onPick: (id: string) => void picked.push(id) }));
   const rows = () => [...host.querySelectorAll('[role="listbox"] [role="option"]')];
@@ -142,9 +162,12 @@ test("AgentPickList: a name or an id typed narrows the agents, Enter picks the o
   // By its id too, where its name says something else.
   type(field, "helper");
   await eventually(() => rows().length === 1 && rows()[0]!.textContent!.includes("Nix the Fox"), 2_000, "the list narrowed by an id");
+  // And by what it is for, in another form of the word than its headline has.
+  type(field, "finance");
+  await eventually(() => rows().length === 1 && rows()[0]!.textContent!.includes("Financial Strategist"), 2_000, "the list narrowed by a role");
   type(field, "zzz");
   await eventually(() => rows().length === 0, 2_000, "nobody found");
-  expect(host.querySelector('[role="listbox"]')?.textContent).toBe("No agent called “zzz”");
+  expect(host.querySelector('[role="listbox"]')?.textContent).toBe("No agent matches “zzz”");
   done();
 });
 

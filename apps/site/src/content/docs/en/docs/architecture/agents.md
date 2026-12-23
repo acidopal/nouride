@@ -54,7 +54,8 @@ the pinned agents, then the first of the others while seats are left. In a group
 pinned or not, each with its tag. Where agents are left out, a line under the list says how many of how many are
 named, and the agent finds another with `agent_search`, by its name, its id or words of its headline: the answer is a
 list, an agent a line with its id, its name, its headline and what it is doing now, and the agent asks the one it wants
-with `ask_agent`. Before 0.8.71 the section named every agent and cut the lines together at 1,200 characters, so on a
+with `ask_agent`. A word finds other forms of itself (0.8.72): "finance" finds a Financial Strategist. Where the words
+find nobody, the others are listed, because a headline may be in another language than the question. Before 0.8.71 the section named every agent and cut the lines together at 1,200 characters, so on a
 box of fourteen the last ones were listed by id alone, with nothing saying what they were for.
 
 It is set when the agent is made (in onboarding, the dashboard's New Agent form, `nouride setup --headline`, or by

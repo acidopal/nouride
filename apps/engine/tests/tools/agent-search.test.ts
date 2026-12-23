@@ -42,8 +42,10 @@ describe("which agents a query finds", () => {
   test("by a word of its name, of its id, or of what it is for, whatever the case", () => {
     expect(agentsFound("lyra", others, ABOUT)).toEqual(["writer"]);
     expect(agentsFound("NOX", others, ABOUT)).toEqual(["nox"]);
-    expect(agentsFound("writer", others, ABOUT)).toEqual(["writer"]);
+    expect(agentsFound("documents", others, ABOUT)).toEqual(["writer"]);
     expect(agentsFound("infra", others, ABOUT)).toEqual(["nero"]);
+    // The one whose id it is, and the one whose line says "Writes": either may be the writer that was meant.
+    expect(agentsFound("writer", others, ABOUT)).toEqual(["nexa", "writer"]);
   });
 
   test("every word of it where some agent holds them all; any of them where none does; in the order given", () => {
@@ -57,6 +59,43 @@ describe("which agents a query finds", () => {
     expect(agentsFound("", others, ABOUT)).toEqual(others);
     expect(agentsFound(" , ", others, ABOUT)).toEqual(others);
     expect(agentsFound("accounting", others, ABOUT)).toEqual([]);
+  });
+});
+
+describe("a word in another form than the agent's own line has it", () => {
+  const TEAM: Record<string, string> = {
+    nash: "Nash. Financial Strategist & Markets Analyst",
+    kit: "Kit. Writes code and fixes a bug",
+    ops: "Otto. Infra and deploys",
+    law: "Lexa. Legal counsel",
+    old: "Olga. Keeps the legacy systems",
+    trip: "Petra. Plans trips",
+    boss: "Mona. Manages the house",
+  };
+  const found = (query: string) => agentsFound(query, Object.keys(TEAM), TEAM);
+
+  test("a role is found by the word a person has for it", () => {
+    expect(found("finance")).toEqual(["nash"]);
+    const asked = ["finances", "strategy", "analysis", "analytics", "coding", "coder", "writer", "bugs", "infrastructure", "planning", "management", "manager"];
+    expect(Object.fromEntries(asked.map((word) => [word, found(word)]))).toEqual({
+      finances: ["nash"], strategy: ["nash"], analysis: ["nash"], analytics: ["nash"],
+      coding: ["kit"], coder: ["kit"], writer: ["kit"], bugs: ["kit"],
+      infrastructure: ["ops"], planning: ["trip"], management: ["boss"], manager: ["boss"],
+    });
+  });
+
+  test("words that only begin alike are not forms of one: a lawyer is not found by legacy, nor by contact a contract", () => {
+    expect([found("legal"), found("legacy")]).toEqual([["law"], ["old"]]);
+    const one = (word: string, line: string) => agentsFound(word, ["a"], { a: line }).length;
+    for (const [word, line] of [["contact", "contract"], ["general", "generates"], ["support", "supposes"], ["word", "worst"], ["care", "card"], ["finance", "final"], ["home", "hope"], ["server", "service"]] as const) {
+      expect([word, line, one(word, line)]).toEqual([word, line, 0]);
+    }
+  });
+
+  test("each word of a query in its own form, and the agent that holds them all before one that holds one", () => {
+    expect(found("financial markets")).toEqual(["nash"]);
+    expect(found("coding bugs")).toEqual(["kit"]);
+    expect(found("finance coding")).toEqual(["nash", "kit"]);
   });
 });
 
@@ -90,8 +129,18 @@ describe("what the tool answers", () => {
     expect(SEARCH_LINES).toBe(20);
   });
 
-  test("nobody found is said with how many there are; nobody else on the daemon is said as that", async () => {
-    expect(await ask("accounting")).toBe('No agent\'s id, name or purpose holds "accounting". There are 5 other agents: call it with no `query` to list them.');
+  test("nobody found is said, and the others are listed to be read: the word may be right and in another language than their lines", async () => {
+    const answer = await ask("keuangan");
+    expect(answer.split("\n")[0]).toBe('No agent\'s id, name or purpose holds "keuangan". The others are, each by its id, its name, what it is for and, in brackets, what it is doing now:');
+    expect(ids(answer)).toEqual(["nouva", "nox", "nero", "nexa", "writer"]);
+    expect(answer.split("\n").at(-1)).toBe("Ask one with `ask_agent` by its id.");
+    const many = Array.from({ length: 29 }, (_, at) => `agent-${String(at).padStart(2, "0")}`);
+    const long = await ask("keuangan", { peers: () => many, about: () => ({}) });
+    expect(ids(long)).toEqual(many.slice(0, SEARCH_LINES));
+    expect(long).toContain("9 more are not listed: search again in other words, or another language.");
+  });
+
+  test("nobody else on the daemon is said as that", async () => {
     expect(await ask("nero", { peers: () => [] })).toBe("There is no other agent on this daemon to find.");
   });
 
