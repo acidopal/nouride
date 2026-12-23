@@ -1,7 +1,7 @@
 /**
  * Skills' Explore tab, drawn against the daemon's recorded answers: Nouverse's list of public skills before a word is
- * typed and after a search, and the public lists themselves when Nouverse's does not answer. Installing by a
- * repository's address stays above it.
+ * typed and after a search, and the error alone when it does not answer. Installing by a repository's address stays
+ * above it.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -82,29 +82,20 @@ describe("Skills Explore", () => {
     expect(html).not.toMatch(/data-explore-hits[^>]*overflow-y-auto/);
   });
 
-  test("when Nouverse's list does not answer, the public lists are shown as themselves, and the page says so", async () => {
-    answer({
-      "/skills/hub/popular": { status: 200, body: { hits: [{ ref: "clawhub:p/most-used", source: "clawhub", name: "most-used", description: "Used a lot", url: "https://clawhub.ai/p/most-used", installs: 9 }], from: "hubs" } },
-      "/skills/hub/search": {
-        status: 200,
-        body: {
-          hits: [{ ref: "skills.sh:anthropics/skills/pdf", source: "skills.sh", name: "pdf", description: "from anthropics/skills", url: "https://skills.sh/anthropics/skills/pdf", installs: 205751 }],
-          errors: [{ source: "Nouverse's catalog", error: "service.nouverse.tech did not answer in time" }, { source: "clawhub", error: "HTTP 503 from clawhub.ai" }],
-          from: "hubs",
-          sources: ["skills.sh", "clawhub", "well-known", "github"],
-        },
-      },
-    });
-    const before = await renderPage("/skills", (host) => clickText(host, '[role="tab"]', "Explore"));
-    expect(before).toContain("Most used on ClawHub");
-    expect(before).toContain('data-explore-list="hubs"');
-    expect(before).not.toContain("Nouverse's picks first");
-    const html = await renderPage("/skills", (host) => search(host, "pdf"));
-    expect(html).toContain("skills.sh:anthropics/skills/pdf");
-    expect(html).toContain("205,751 installs");
-    expect(html).toContain("Nouverse's catalog did not answer: service.nouverse.tech did not answer in time");
-    expect(html).toContain("clawhub did not answer");
-    // No count of a whole list: the public lists each answered a page.
-    expect(html).not.toContain("matches in Nouverse's list");
+  test("when Nouverse's list does not answer, the page says so and lists nothing in its place; a repository still installs", async () => {
+    const plain = "The list of skills could not be reached. Try again in a moment. Skills you already have are not affected.";
+    const down = { status: 502, body: { error: "Nouverse's list of skills did not answer: HTTP 503", plain } };
+    answer({ "/skills/hub/popular": down, "/skills/hub/search": down });
+    for (const html of [
+      await renderPage("/skills", (host) => clickText(host, '[role="tab"]', "Explore")),
+      await renderPage("/skills", (host) => search(host, "pdf")),
+    ]) {
+      expect(html.split(plain)).toHaveLength(2);
+      expect(html).not.toContain("data-explore-list");
+      expect(html).not.toContain("ClawHub</span>");
+      // Not reached is not "nothing exists".
+      expect(html).not.toContain("Nothing found");
+      expect(html).toContain("Install from a repository or URL");
+    }
   });
 });

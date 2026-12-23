@@ -2,8 +2,8 @@
  * Explore — skills somebody else wrote: Nouverse's list of public skills, its picks first, or any GitHub repository.
  *
  * The list is Nouverse's catalog, through the daemon, as Connectors' Explore is: before anyone types, its own list,
- * and a search after, on its button. When the catalog does not answer, the daemon asks the public lists themselves
- * and the page says so.
+ * and a search after, on its button. When the catalog does not answer, the page says so and shows nothing in its
+ * place: the public lists hold what nobody at Nouverse looked at. A repository's address still installs.
  *
  * Install here means "fetch it and put it in front of me": the skill becomes a pending draft, already
  * adjusted to Nouride's frontmatter, with where it came from and what was changed beside it. It is
@@ -24,7 +24,7 @@ import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ago } from "@/commons/lib/format";
 
-/** What the list is called over its rows: Nouverse's own before a search, ClawHub's most used when Nouverse's is not there. */
+/** What the list is called over its rows: Nouverse's own before a search, ClawHub's most used where Nouverse's is turned off. */
 export function listLabel(from: SkillHubFrom | undefined, searched: string): string {
   if (searched) return `Matching “${searched}”`;
   return from === "catalog" ? "Nouverse's picks" : "Most used on ClawHub";
@@ -122,16 +122,8 @@ export function ExplorePanel({ editable, onReview }: { editable: boolean; onRevi
         <div data-explore-hits className="space-y-3">
           <ErrorNote error={search.error} />
           {search.isPending ? <ListLoading /> : null}
-          {!searched ? (
-            popular.isPending ? (
-              <ListLoading />
-            ) : popular.data?.error ? (
-              <p className="flex items-center gap-2 text-xs text-warning">
-                <ShieldAlert size={13} /> {popular.data.plain ?? `ClawHub did not answer: ${popular.data.error}`}
-              </p>
-            ) : null
-          ) : null}
-          {!search.isPending && hits.length > 0 ? (
+          {!searched && !search.isPending && !search.error ? popular.isPending ? <ListLoading /> : <ErrorNote error={popular.error} /> : null}
+          {!search.isPending && !search.error && hits.length > 0 ? (
             <div className="space-y-0.5" data-explore-list={list?.from ?? ""}>
               <p className="text-[11px] font-bold uppercase tracking-wider text-base-content/65 font-mono">{listLabel(list?.from, searched ? (search.variables ?? "") : "")}</p>
               {line ? <p className="text-xs text-base-content/65">{line}</p> : null}
@@ -142,10 +134,10 @@ export function ExplorePanel({ editable, onReview }: { editable: boolean; onRevi
               <ShieldAlert size={13} /> {failure.source} did not answer: {failure.error}
             </p>
           ))}
-          {search.isSuccess && hits.length === 0 ? (
+          {(searched ? search.isSuccess : popular.isSuccess && search.isIdle) && hits.length === 0 ? (
             <EmptyState pose="searching" title="Nothing found" description="Try other words, or install straight from a GitHub repository above." />
           ) : null}
-          {(search.isPending ? [] : hits).map((hit) => (
+          {(search.isPending || search.error ? [] : hits).map((hit) => (
             <HitRow
               key={hit.ref}
               hit={hit}

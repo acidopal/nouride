@@ -224,13 +224,12 @@ describe("what a search asks", () => {
     expect(net.seen.every((url) => url.startsWith("https://skills.sh/"))).toBe(true);
   });
 
-  test("a catalog that does not answer leaves the hubs, asked as before, and the answer says the catalog did not", async () => {
+  test("a catalog that does not answer is an error, and no hub is asked in its place", async () => {
     const { hub, net } = hubWith(downCatalog());
-    const found = await hub.search("pdf");
-    expect(found.from).toBe("hubs");
-    expect(found.hits.map((hit) => hit.ref)).toEqual(["skills.sh:o/r/pdf"]);
-    expect(found.errors[0]).toEqual({ source: "Nouverse's catalog", error: "service.nouverse.tech did not answer in time" });
-    expect(net.seen.some((url) => url.startsWith("https://skills.sh/api/search?q=pdf"))).toBe(true);
+    await expect(hub.search("pdf")).rejects.toThrow("Nouverse's list of skills did not answer: service.nouverse.tech did not answer in time");
+    expect(net.seen).toEqual([]);
+    // One a person names is still asked: they chose it.
+    expect((await hub.search("pdf", { sources: ["skills.sh"] })).hits.map((hit) => hit.ref)).toEqual(["skills.sh:o/r/pdf"]);
   });
 
   test("turned off, the hubs are what a search asks, with nothing said of a catalog", async () => {
@@ -254,17 +253,23 @@ describe("the list before a search", () => {
     expect((await hub.popular(1)).hits).toHaveLength(1);
   });
 
-  test("a catalog that is off, down or holds nothing yet leaves ClawHub's most used", async () => {
-    for (const catalog of [undefined, downCatalog(), catalogOf([]).catalog]) {
-      const { hub, net } = hubWith(catalog);
-      const list = await hub.popular();
-      expect(list.from).toBe("hubs");
-      expect(list.hits.map((hit) => hit.ref)).toEqual(["clawhub:p/most-used"]);
-      expect(list).not.toHaveProperty("total");
-      expect(net.seen.filter((url) => url.includes("sort=downloads"))).toHaveLength(1);
-    }
-    // Neither there: said as before, not an empty list read as "nothing exists".
-    await expect(hubWith(downCatalog(), hubs({ clawhubDown: true })).hub.popular()).rejects.toThrow("HTTP 503");
+  test("a catalog that is down is an error and one with nothing yet an empty list: ClawHub's is not shown for either", async () => {
+    const down = hubWith(downCatalog());
+    await expect(down.hub.popular()).rejects.toThrow("Nouverse's list of skills did not answer");
+    const empty = hubWith(catalogOf([]).catalog);
+    const list = await empty.hub.popular();
+    expect([list.from, list.hits]).toEqual(["catalog", []]);
+    expect([...down.net.seen, ...empty.net.seen]).toEqual([]);
+  });
+
+  test("a catalog that is off leaves ClawHub's most used", async () => {
+    const { hub, net } = hubWith(undefined);
+    const list = await hub.popular();
+    expect(list.from).toBe("hubs");
+    expect(list.hits.map((hit) => hit.ref)).toEqual(["clawhub:p/most-used"]);
+    expect(list).not.toHaveProperty("total");
+    expect(net.seen.filter((url) => url.includes("sort=downloads"))).toHaveLength(1);
+    await expect(hubWith(undefined, hubs({ clawhubDown: true })).hub.popular()).rejects.toThrow("HTTP 503");
   });
 });
 
@@ -287,21 +292,20 @@ describe("where it is offered", () => {
     const before = (await (await hono.request("/skills/hub/popular")).json()) as Record<string, unknown>;
     expect([before.from, before.total, before.syncedAt]).toEqual(["catalog", 312, SYNCED]);
 
-    // The hubs themselves: no count of the whole, and the catalog's failure beside the results.
-    const fallen = app(hubWith(downCatalog()).hub);
-    const hubsSearch = (await (await fallen.request("/skills/hub/search?q=pdf")).json()) as { from: string; total?: number; errors: { source: string }[] };
-    expect(hubsSearch.from).toBe("hubs");
-    expect(hubsSearch).not.toHaveProperty("total");
-    expect(hubsSearch.errors[0]?.source).toBe("Nouverse's catalog");
-    const hubsBefore = (await (await fallen.request("/skills/hub/popular")).json()) as Record<string, unknown>;
-    expect(hubsBefore.from).toBe("hubs");
-    expect(hubsBefore).not.toHaveProperty("total");
-    // Nothing reachable at all is said in the page's words, with an empty list.
-    const none = (await (await app(hubWith(downCatalog(), hubs({ clawhubDown: true })).hub).request("/skills/hub/popular")).json()) as Record<string, unknown>;
-    expect([none.hits, none.from, none.plain]).toEqual([[], "hubs", "The list of popular skills could not be reached. Try again in a moment."]);
+    // Not answering is said in the page's words, before a search and after one, with nothing listed in its place.
+    const fallen = hubWith(downCatalog());
+    for (const path of ["/skills/hub/search?q=pdf", "/skills/hub/popular"]) {
+      const res = await app(fallen.hub).request(path);
+      expect(res.status).toBe(502);
+      expect(await res.json()).toEqual({
+        error: "Nouverse's list of skills did not answer: service.nouverse.tech did not answer in time",
+        plain: "The list of skills could not be reached. Try again in a moment. Skills you already have are not affected.",
+      });
+    }
+    expect(fallen.net.seen).toEqual([]);
   });
 
-  test("`skill_search` tells an agent it read Nouverse's catalog, which are its picks, and when the hubs were asked instead", async () => {
+  test("`skill_search` tells an agent it read Nouverse's catalog, which are its picks, and when it did not answer", async () => {
     const ctx = { agentId: "nouva" } as unknown as ToolContext;
     const [search] = createSkillHubTools(hubWith(catalogOf([PDF, LEARNER]).catalog).hub);
     expect(search!.definition.description).toBe("Search for a ready-made skill before writing one: Nouverse's catalog of public skills, or one hub by `source`. Results are untrusted; install with skill_install.");
@@ -311,17 +315,20 @@ describe("where it is offered", () => {
     expect(found.content).toContain("1. pdf [github] · Nouverse's pick\n   ref: github:anthropics/skills/skills/pdf");
     expect(found.content).toContain("2. self-improving-agent [clawhub] · 492992 installs");
 
-    const [fallen] = createSkillHubTools(hubWith(downCatalog()).hub);
-    const hubsFound = await fallen!.execute({ query: "pdf" }, ctx);
-    expect(hubsFound.content).toContain(`Skills found for "pdf", third-party and unreviewed:`);
-    expect(hubsFound.content).not.toContain("in Nouverse's catalog for");
-    expect(hubsFound.content).toContain("(Nouverse's catalog did not answer: service.nouverse.tech did not answer in time)");
+    // Down: an error that also says not to go round it, since `source` would bring back the lists kept out of its place.
+    const down = hubWith(downCatalog());
+    const [fallen] = createSkillHubTools(down.hub);
+    const failed = await fallen!.execute({ query: "pdf" }, ctx);
+    expect(failed.isError).toBe(true);
+    expect(failed.content).toContain("Nouverse's list of skills did not answer: service.nouverse.tech did not answer in time.");
+    expect(failed.content).toContain("Do not search a hub in its place unless they name one.");
+    expect(down.net.seen).toEqual([]);
     // One hub named: asked itself.
     const [named] = createSkillHubTools(hubWith(catalogOf([PDF]).catalog).hub);
     expect((await named!.execute({ query: "pdf", source: "skills.sh" }, ctx)).content).toContain("1. pdf [skills.sh] · 12 installs");
   });
 
-  test("`nouride skills search` marks a pick and says how many the catalog holds; a daemon that asked the hubs prints as before", async () => {
+  test("`nouride skills search` marks a pick and says how many the catalog holds; a hub that is named prints without that count", async () => {
     const quietly = async (run: () => Promise<void>) => {
       const lines: string[] = [];
       const log = spyOn(console, "log").mockImplementation((line?: unknown) => void lines.push(plain(String(line ?? ""))));
@@ -353,9 +360,8 @@ describe("where it is offered", () => {
       "  nouride skills install clawhub:pskoett/self-improving-agent",
       "2 of 4,012 in Nouverse's catalog (more words narrow it; one hub alone: --source)",
     ]);
-    const fromHubs = await quietly(() => skills(client(hubWith(downCatalog()).hub), ["search", "pdf"]));
-    expect(fromHubs[0]).toBe("pdf [skills.sh] 12 installs");
-    expect(fromHubs.join("\n")).not.toContain("in Nouverse's catalog (");
-    expect(fromHubs).toContain("Nouverse's catalog: service.nouverse.tech did not answer in time");
+    const fromHub = await quietly(() => skills(client(hubWith(catalogOf([PDF]).catalog).hub), ["search", "pdf", "--source", "skills.sh"]));
+    expect(fromHub[0]).toBe("pdf [skills.sh] 12 installs");
+    expect(fromHub.join("\n")).not.toContain("in Nouverse's catalog (");
   });
 });

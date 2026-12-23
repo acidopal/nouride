@@ -192,8 +192,9 @@ be installed from a hub: the **Explore** tab on the Skills page, `nouride skills
 **A search asks Nouverse's catalog** (0.8.38). Nouverse keeps a list of public skills (ClawHub's whole list, and the
 skills of the GitHub repositories it follows) in its own order, its picks first. Explore opens on that list and
 searches it, and so do `nouride skills search` and `skill_search`; a pick is marked as one, and a search says how
-many match. When the catalog does not answer, the public lists are asked directly, as before, and the answer says
-so. One list alone is still asked by name, `nouride skills search pdf --source skills.sh`, and
+many match. When the catalog does not answer, the search says so and shows nothing in its place: try again a little
+later. The public lists are not asked instead: anyone can publish to them, and they do not show Nouverse's picks.
+Installed skills keep working. One list alone is still asked by name, `nouride skills search pdf --source skills.sh`, and
 [`NOURIDE_SKILLS_CATALOG_URL`](/en/docs/reference/environment/) set empty turns the catalog off. Nouverse only
 lists: installing fetches from the hub or the repository itself, as below.
 

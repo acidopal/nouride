@@ -77,7 +77,7 @@ export function McpExplore({
 
       {results.isFetching ? <ListLoading /> : null}
 
-      {debounced && entries.length === 0 && !results.isFetching ? (
+      {debounced && entries.length === 0 && !results.isFetching && !results.error ? (
         <EmptyState pose="searching" title="Nothing matches" description={`No connector in the catalog matches “${debounced}”.`} />
       ) : null}
 

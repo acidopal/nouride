@@ -203,8 +203,9 @@ bisa dipasang dari hub: tab **Explore** di halaman Skills, `nouride skills searc
 **Pencarian bertanya ke katalog Nouverse** (0.8.38). Nouverse menyimpan daftar skill publik (seluruh daftar ClawHub,
 dan skill dari repositori GitHub yang diikutinya) dengan urutannya sendiri, pilihannya di depan. Explore dibuka
 dengan daftar itu dan mencarinya, begitu juga `nouride skills search` dan `skill_search`; skill pilihan diberi
-tanda, dan pencarian menyebut berapa yang cocok. Kalau katalognya gak menjawab, daftar-daftar publik ditanya
-langsung seperti sebelumnya, dan jawabannya bilang begitu. Satu daftar saja tetap bisa ditanya dengan menyebut
+tanda, dan pencarian menyebut berapa yang cocok. Kalau katalognya gak menjawab, pencarian bilang begitu dan
+gak menampilkan pengganti: coba lagi sebentar lagi. Daftar-daftar publik gak ditanya sebagai gantinya: siapa saja
+bisa menerbitkan di sana, dan pilihan Nouverse gak kelihatan. Skill yang sudah terpasang tetap jalan. Satu daftar saja tetap bisa ditanya dengan menyebut
 namanya, `nouride skills search pdf --source skills.sh`, dan
 [`NOURIDE_SKILLS_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikan katalognya. Nouverse cuma
 mendaftar: pemasangan tetap mengambil dari hub atau repositorinya sendiri, seperti di bawah.

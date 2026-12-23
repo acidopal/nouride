@@ -2,8 +2,9 @@
  * Skills from elsewhere: find them, and bring one in as a pending draft.
  *
  * A search asks Nouverse's catalog (`catalog.ts`), which keeps the hubs' listings in its own order. The hubs are asked
- * themselves when one is named, when the catalog is turned off, and when it does not answer: a search that works
- * while Nouverse is down is worth the one branch, and the answer says which it was.
+ * themselves only where someone chose that: one is named, or the catalog is turned off. A catalog that does not answer
+ * is an error and never the hubs' own lists instead: anyone publishes to those, malware included, and
+ * nothing there says what Nouverse picked.
  *
  * Installing never writes to the pool. It fetches, normalizes (see `normalize.ts`), checks the name
  * against what is already there, and raises a draft in the same queue an agent's own skills wait in.
@@ -40,7 +41,7 @@ export interface SkillHubDeps extends SourceDeps {
 /** What a search or the list before one came from, and what the catalog said of its whole list. */
 export interface HubFound {
   hits: HubHit[];
-  /** A hub, or the catalog, that did not answer. */
+  /** A hub that did not answer. The catalog's own failure is thrown: nothing is shown in its place. */
   errors: { source: string; error: string }[];
   from: "catalog" | "hubs";
   /** The catalog's alone: how many match in all, and when its copy was last brought up to date. */
@@ -84,8 +85,6 @@ const POPULAR_TTL_MS = 60 * 60_000;
 const POPULAR_KEPT = 24;
 /** The catalog is one list where the hubs were three: it is asked for what three hubs' pages came to (it holds that to what it serves). */
 const HUBS_ASKED = 3;
-/** What the catalog is called where a hub's name goes: beside a failure, on the page and in a tool's answer. */
-const CATALOG_NAME = "Nouverse's catalog";
 
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -93,21 +92,13 @@ export class SkillHub {
   constructor(private readonly deps: SkillHubDeps) {}
 
   /**
-   * Nouverse's catalog, in its order, when no hub is named. Otherwise, and when the catalog does not answer, every
-   * source at once, each with its own deadline, merged in turns so no one hub's ranking buries the others. A source
-   * that fails is reported beside the results, not instead of them: the catalog too.
+   * Nouverse's catalog, in its order, when no hub is named; throws `HubError` when it does not answer. The hubs named,
+   * or all of them where the catalog is off, are asked at once, each with its own deadline, and merged in turns so no
+   * one hub's ranking buries the others. A hub that fails is reported beside the results, not instead of them.
    */
   async search(query: string, options: { sources?: SourceId[]; limit?: number } = {}): Promise<HubFound> {
     const limit = Math.min(Math.max(options.limit ?? 8, 1), 25);
-    const fell: HubFound["errors"] = [];
-    if (!options.sources?.length && this.deps.catalog) {
-      try {
-        const page = await this.deps.catalog.search(query, limit * HUBS_ASKED);
-        return { hits: page.hits, errors: [], from: "catalog", total: page.total, syncedAt: page.syncedAt };
-      } catch (err) {
-        fell.push({ source: CATALOG_NAME, error: said(err) });
-      }
-    }
+    if (!options.sources?.length && this.deps.catalog) return await this.fromCatalog(this.deps.catalog, query, limit * HUBS_ASKED);
     const sources = options.sources?.length ? options.sources : SOURCE_IDS;
     const settled = await Promise.all(
       sources.map(async (source) => {
@@ -125,30 +116,34 @@ export class SkillHub {
     }
     return {
       hits,
-      errors: [...fell, ...settled.flatMap((s) => ("error" in s && s.error ? [{ source: s.source, error: s.error }] : []))],
+      errors: settled.flatMap((s) => ("error" in s && s.error ? [{ source: s.source, error: s.error }] : [])),
       from: "hubs",
     };
   }
 
   /**
-   * What Explore shows before a search: Nouverse's own list, its picks first, kept as the catalog keeps a search. A
-   * catalog that is off, does not answer or holds nothing yet leaves ClawHub's most used, kept an hour, so opening
-   * the tab is one request to ClawHub an hour at most. A failure is not kept: the next open asks again.
+   * What Explore shows before a search: Nouverse's own list, its picks first, kept as the catalog keeps a search. Where
+   * the catalog is off, ClawHub's most used, kept an hour, so opening the tab is one request to ClawHub an hour at most.
+   * Either one that does not answer throws, and is not kept: the next open asks again.
    */
   async popular(limit = 12): Promise<HubFound> {
-    const fell: HubFound["errors"] = [];
     if (this.deps.catalog) {
-      try {
-        const page = await this.deps.catalog.search("", POPULAR_KEPT);
-        if (page.hits.length > 0) return { hits: page.hits.slice(0, limit), errors: [], from: "catalog", total: page.total, syncedAt: page.syncedAt };
-      } catch (err) {
-        fell.push({ source: CATALOG_NAME, error: said(err) });
-        log.warn("the skills catalog did not answer; ClawHub's most used are shown", { error: said(err) });
-      }
+      const list = await this.fromCatalog(this.deps.catalog, "", POPULAR_KEPT);
+      return { ...list, hits: list.hits.slice(0, limit) };
     }
     const now = Date.now();
     if (!this.popularCache || now - this.popularCache.at >= POPULAR_TTL_MS) this.popularCache = { at: now, hits: await popularSkills(POPULAR_KEPT, this.deps) };
-    return { hits: this.popularCache.hits.slice(0, limit), errors: fell, from: "hubs" };
+    return { hits: this.popularCache.hits.slice(0, limit), errors: [], from: "hubs" };
+  }
+
+  private async fromCatalog(catalog: SkillsCatalog, query: string, limit: number): Promise<HubFound> {
+    try {
+      const page = await catalog.search(query, limit);
+      return { hits: page.hits, errors: [], from: "catalog", total: page.total, syncedAt: page.syncedAt };
+    } catch (err) {
+      log.warn("the skills catalog did not answer", { error: said(err) });
+      throw new HubError(`Nouverse's list of skills did not answer: ${said(err)}`);
+    }
   }
 
   private popularCache: { at: number; hits: HubHit[] } | null = null;

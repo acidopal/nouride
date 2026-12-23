@@ -1,13 +1,13 @@
 /**
  * Skills' Explore tab: what its list is called and the line under it, from where the daemon says the list is from:
- * Nouverse's catalog, or the public lists themselves when the catalog is off or does not answer.
+ * Nouverse's catalog, or the public lists themselves when the catalog is off.
  */
 
 import { describe, expect, test } from "bun:test";
 import { listLabel, listLine } from "@/modules/skills/explore.panel";
 
 describe("the list's name", () => {
-  test("is Nouverse's picks before a search, ClawHub's most used when Nouverse's is not there, and the words after one", () => {
+  test("is Nouverse's picks before a search, ClawHub's most used when Nouverse's is turned off, and the words after one", () => {
     expect(listLabel("catalog", "")).toBe("Nouverse's picks");
     expect(listLabel("hubs", "")).toBe("Most used on ClawHub");
     // A daemon from before the catalog says nothing of where its list is from: it asked ClawHub.
