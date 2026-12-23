@@ -3,9 +3,10 @@
  * looks: often while something is under way, and when it is opened otherwise.
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LicenseStatus } from "@nouride/wire";
+import { UPDATE_QUERY_KEY } from "@/commons/hooks/use-update";
 import { licenseApi } from "@/commons/lib/api.license";
 import { restartThrough } from "@/commons/lib/restart";
 
@@ -42,6 +43,15 @@ export function useLicense(enabled: boolean) {
   useEffect(() => {
     if (restarting) void restartThrough(async () => ({ waiting: true, note: "Nouride changes to Pro with this restart." }));
   }, [restarting]);
+
+  /** Which updates come here follows from the license, and is asked once per page load: again where that changed. */
+  const { id, state } = license.data?.license ?? {};
+  const held = license.data && `${id} ${state}`;
+  const known = useRef(held);
+  useEffect(() => {
+    if (known.current && held && known.current !== held) void queryClient.invalidateQueries({ queryKey: UPDATE_QUERY_KEY });
+    known.current = held ?? known.current;
+  }, [held, queryClient]);
 
   return { license, again, code, connect, stop, change };
 }

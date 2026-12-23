@@ -416,6 +416,47 @@ describe("asking Nouverse", () => {
     expect(await asked("unreachable", "Try again")).toEqual(["", "?force=1"]);
   });
 
+  test("which updates come is asked again once the license changed, and not at every look", async () => {
+    const asked = { "/api/control/license": 0, "/api/control/update": 0 };
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (path in asked) asked[path as keyof typeof asked] += 1;
+      return (stub as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    const { restore } = recordPosts({ "/license/code": ok(STATES.pending) });
+    const checks = () => asked["/api/control/update"];
+    /** A press that asks Nouverse again, and the page as it is after the answer. */
+    const again = async (host: HTMLElement, state: StateName, words: string) => {
+      const before = asked["/api/control/license"];
+      answer({ "/license": ok(STATES[state]) });
+      press(host, "Check again");
+      await eventually(() => asked["/api/control/license"] > before, 3_000, "the license to be asked about");
+      await drawn(host, words);
+      await enabled(host, "Check again");
+    };
+    try {
+      await page("unlicensedPro", async (host) => {
+        await eventually(() => checks() === 1, 3_000, "the check of a page load");
+        await again(host, "unlicensedPro", "This Nouride has no license");
+        expect(checks()).toBe(1);
+        type(host.querySelector<HTMLInputElement>("main form input")!, "abcd-1234");
+        await enabled(host, "Enter license code");
+        press(host, "Enter license code");
+        await eventually(() => checks() === 2, 3_000, "a check for the license that was taken");
+        await again(host, "licensed", "This Nouride runs Pro with this license.");
+        await eventually(() => checks() === 3, 3_000, "a check once Nouverse has confirmed it");
+        await again(host, "licensed", "This Nouride runs Pro with this license.");
+        expect(checks()).toBe(3);
+        await again(host, "refunded", "refunded");
+        await eventually(() => checks() === 4, 3_000, "a check once it was refunded");
+      });
+    } finally {
+      restore();
+      globalThis.fetch = stub;
+    }
+  });
+
   test("the daemon's refusal is said, with nothing drawn that it did not answer", async () => {
     answer({ "/license": { status: 501, body: { error: "no license service", plain: "This Nouride cannot take a license from here." } } });
     await renderPage("/license", async (host) => {
