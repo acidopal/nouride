@@ -93,8 +93,11 @@ Two things put Community back in Pro's place, and both keep what is on the insta
 - The public installer, run again, installs the newest Community.
 
 The accounts you made go on signing in, and no new one can be added. The license stays on this machine, and the License
-page then has **Change to Pro**. A Community from before 0.8.72 does not start beside a license, so a rollback to one
-puts the license aside, and the next version that can hold it takes it back.
+page then has **Change to Pro**.
+
+A Community from before 0.8.72 does not start beside a license. A rollback to one puts the license aside by itself, and
+the next version that can hold it takes it back. The installer does not, so do not put one that old over a licensed
+Nouride with `--version`.
 
 ## What Nouverse is told
 

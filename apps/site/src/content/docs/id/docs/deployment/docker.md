@@ -192,7 +192,7 @@ folder yang disimpannya. Langkah-langkah ini untuk mesin Linux. Di Mac, bawa isi
    ```bash
    docker stop nouride
    sudo mkdir -p @@INSTALL_DIR@@
-   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/.nouride
+   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/
    ```
 
 3. Kalau container-mu membaca pengaturan dari `.env`, salin juga, tanpa `HOST`-nya:
@@ -204,9 +204,19 @@ folder yang disimpannya. Langkah-langkah ini untuk mesin Linux. Di Mac, bawa isi
 
    Yang diatur file compose di bawah `environment` masuk ke file yang sama, satu `NAMA=nilai` per baris. Jangan sampai
    `NOURIDE_ENCRYPTION_KEY` ketinggalan kalau kamu mengaturnya: tanpa itu secret-nya gak bisa dibuka. `HOST` gak ikut
-   supaya dashboard-nya cuma menjawab dari mesin ini, sama seperti port yang dipublikasikan di loopback.
+   supaya dashboard-nya cuma menjawab dari mesin ini, sama seperti port yang dipublikasikan di loopback. Kalau
+   container-mu tadinya bisa dibuka dari seluruh jaringanmu, tulis `HOST=0.0.0.0` di file itu.
 4. Jalankan perintah dari Library-mu. Pro terpasang di atas yang kamu salin, berikut lisensinya.
 5. Buka dashboard-nya di alamat yang sama, dan masuk seperti sebelumnya.
+
+Sebagian yang dipakai agent-mu datang bersama image-nya, dan mesinnya butuh punya sendiri:
+
+- **Program.** Node.js, `git`, `ffmpeg`, dan lainnya di [Isi image](#isi-image-dan-apa-yang-gak-ada). `nouride doctor`
+  menyebut mana yang masih kurang untuk skill agent-mu.
+- **Coding CLI.** Yang kamu pasang di dalam container, seperti Claude Code atau Codex, dibuat untuk container-nya. Setelah
+  Node.js ada di mesinnya, tekan **Install** di barisnya di **Models → Coding CLIs**.
+- **Alamat.** Yang tadinya dijangkau container lewat `host.docker.internal`, misalnya server model di mesin yang sama,
+  sekarang ada di `127.0.0.1`.
 
 Container-nya tetap seperti semula, berhenti, dengan foldernya. Itu jalan kembalimu: `sudo systemctl disable --now nouride`,
 lalu `docker start nouride`. Hapus dua-duanya kalau kamu sudah yakin.

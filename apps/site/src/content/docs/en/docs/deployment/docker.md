@@ -188,7 +188,7 @@ one folder it keeps. These steps are for a Linux machine. On a Mac, take them ac
    ```bash
    docker stop nouride
    sudo mkdir -p @@INSTALL_DIR@@
-   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/.nouride
+   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/
    ```
 
 3. If the container gets settings from a `.env`, copy that too, without its `HOST`:
@@ -200,9 +200,19 @@ one folder it keeps. These steps are for a Linux machine. On a Mac, take them ac
 
    What the compose file sets under `environment` goes in the same file, one `NAME=value` on a line. Do not leave out
    `NOURIDE_ENCRYPTION_KEY` where you set one: without it the secrets cannot be opened. `HOST` stays out because the
-   dashboard then answers on this machine alone, as a published loopback port did.
+   dashboard then answers on this machine alone, as a published loopback port did. Where your container answered your
+   whole network, put `HOST=0.0.0.0` in the file instead.
 4. Run the command from your Library. It installs Pro over what you copied, with the license in place.
 5. Open the dashboard at the address it had, and sign in as before.
+
+Some of what your agents used came with the image, and the machine needs its own:
+
+- **Programs.** Node.js, `git`, `ffmpeg` and the others under
+  [What is in the image](#what-is-in-the-image-and-what-is-not). `nouride doctor` names the ones your agents' skills miss.
+- **Coding CLIs.** One you installed in the container, such as Claude Code or Codex, was made for the container. Once
+  Node.js is on the machine, press **Install** on its row under **Models → Coding CLIs**.
+- **Addresses.** What the container reached as `host.docker.internal`, a model server on the same machine for example, is
+  at `127.0.0.1` now.
 
 The container stays as it was, stopped, with its folder. It is your way back: `sudo systemctl disable --now nouride`, then
 `docker start nouride`. Remove both once you are satisfied.

@@ -97,8 +97,11 @@ Dua hal mengembalikan Community ke tempat Pro, dan dua-duanya menyimpan isi inst
 - Installer publik, dijalankan lagi, memasang Community terbaru.
 
 Akun yang sudah kamu buat tetap bisa masuk, dan akun baru gak bisa ditambah. Lisensinya tetap di mesin ini, dan halaman
-License lalu punya tombol **Change to Pro**. Community dari sebelum 0.8.72 gak mau start di samping sebuah lisensi, jadi
-rollback ke sana menyisihkan lisensinya, dan versi berikutnya yang bisa memakainya mengambilnya lagi.
+License lalu punya tombol **Change to Pro**.
+
+Community dari sebelum 0.8.72 gak mau start di samping sebuah lisensi. Rollback ke sana menyisihkan lisensinya sendiri,
+dan versi berikutnya yang bisa memakainya mengambilnya lagi. Installer gak begitu, jadi jangan pasang yang setua itu di
+atas Nouride berlisensi dengan `--version`.
 
 ## Yang diketahui Nouverse
 
