@@ -236,7 +236,7 @@ describe("a drag among the pinned", () => {
         at.grip("zed").dispatchEvent(new view.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
         await eventually(() => posts.held.length === 1, 2_000, "the move sent");
         expect([posts.held[0]!.path, posts.held[0]!.body]).toEqual(["/agents/pins", { pins: ["milo", "zed", "kuro"] }]);
-        expect(at.pinned()).toEqual(["nouva", "milo", "zed", "kuro"]);
+        await eventually(() => at.pinned().join() === "nouva,milo,zed,kuro", 2_000, "the move drawn, before the daemon answers");
         // The first of them has nowhere to go up to: the orchestrator's place is not one of theirs.
         at.grip("milo").dispatchEvent(new view.KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
         answer({ "/status": ok(box(["milo", "zed", "kuro"])) });
@@ -252,7 +252,7 @@ describe("a drag among the pinned", () => {
         pointer("pointerup", dom.window as unknown as EventTarget, 20);
         await eventually(() => posts.held.length === 2, 2_000, "the drag sent");
         expect(posts.held[1]!.body).toEqual({ pins: ["kuro", "milo", "zed"] });
-        expect(at.pinned()).toEqual(["nouva", "kuro", "milo", "zed"]);
+        await eventually(() => at.pinned().join() === "nouva,kuro,milo,zed", 2_000, "the drag drawn, before the daemon answers");
         answer({ "/status": ok(box(["kuro", "milo", "zed"])) });
         posts.held[1]!.release(200, { ok: true, pins: ["kuro", "milo", "zed"] });
       });
