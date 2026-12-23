@@ -171,6 +171,21 @@ describe("the order agents are listed in", () => {
     expect(registry.pins(at.ana)).toEqual(["nix", "nero"]);
   });
 
+  test("a start that finds no agent at all forgets nothing: its folder may only not be there yet", async () => {
+    const at = await install();
+    await five(at.agentsDir);
+    lead.id = "nouva";
+    const registry = await boot(at);
+    registry.setPins(at.ana, ["nix"]);
+    registry.pause("nero");
+
+    const elsewhere = tempDir("not-mounted");
+    cleanup.push(() => removePath(elsewhere));
+    expect(ids((await boot({ ...at, agentsDir: elsewhere })).all())).toEqual([]);
+    const back = await boot(at);
+    expect([back.pins(at.ana), back.isPaused("nero")]).toEqual([["nix"], true]);
+  });
+
   test("an account deleted takes its pins with it, and leaves the others'", async () => {
     const at = await install();
     await five(at.agentsDir);

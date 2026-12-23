@@ -201,9 +201,13 @@ export class AgentRegistry {
    * survive a reload: `/stop` is an operator's decision about the agent, not a property of the files, and un-pausing
    * silently on reload would be a surprise. A pack that failed to load is still that agent: fixed, it comes back
    * paused, and pinned where it was.
+   *
+   * Nothing is forgotten where no agent was found at all, which only a start gets as far as: a folder whose volume is
+   * not there yet reads as an empty one, and taken at its word every mark and every pin was gone when it came back.
    */
   private forgetGone(): void {
     const there = this.everyId();
+    if (there.size === 0) return;
     const paused = [...this.paused].filter((id) => there.has(id));
     if (paused.length < this.paused.size) {
       this.paused = new Set(paused);
