@@ -275,7 +275,7 @@ function FlowCard({
                     ? "Running. You can pause and pick it up later."
                     : paused
                       ? "Paused. Resuming continues where it stopped."
-                      : "Downloaded, and checked that it is the real one."}
+                      : "Gets the new version, and checks that it is the real one."}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
