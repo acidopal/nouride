@@ -34,7 +34,7 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/modules/people/index.page.tsx": { PersonForm: { lines: 178, why: COMPONENT("the form for one person") } },
   "apps/dashboard/src/modules/secrets/index.page.tsx": { SecretsPage: { lines: 175, why: COMPONENT("the secrets page, its search, its list loading, empty, filled, given") } },
   "apps/dashboard/src/modules/setup/index.page.tsx": { KeyForm: { lines: 164, why: COMPONENT("setup's form for a provider's key, with where a key comes from") } },
-  "apps/dashboard/src/modules/users/index.page.tsx": { UsersPage: { lines: 213, why: COMPONENT("the dashboard's users, and the devices that stay signed in") } },
+  "apps/dashboard/src/modules/users/index.page.tsx": { UsersPage: { lines: 206, why: COMPONENT("the dashboard's users, and the devices that stay signed in") } },
   "apps/dashboard/src/modules/web-search/index.page.tsx": { WebSearchPage: { lines: 172, why: COMPONENT("the web search settings: five services, and the key name each one keeps") } },
   "apps/engine/src/boot/control-plane.ts": { startControlPlane: { lines: 281, why: "boot's wiring of the control API and the dashboard: every port their routes take (the catalogs, the agents' users and folders, an open agent's count, guest links, licenses), in the order they need" } },
   "apps/engine/src/boot/memory-pass.ts": { startMemoryPass: { lines: 157, why: "the nightly memory pass wired at boot: its clock, its model and its budget, and the run its timer starts; a line: the weekly tidy of tags goes before the embedding that follows a run" } },

@@ -1,0 +1,49 @@
+/**
+ * What the License page asks and does. The daemon does the work, whether or not a page is open on it, so the page only
+ * looks: often while something is under way, and when it is opened otherwise.
+ */
+
+import { useEffect } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { LicenseStatus } from "@nouride/wire";
+import { licenseApi } from "@/commons/lib/api.license";
+import { restartThrough } from "@/commons/lib/restart";
+
+const LICENSE_QUERY_KEY = ["license"] as const;
+/** A change moves by the second; an approval at Nouverse, or its word on a license just taken, by a few. */
+const CHANGING_MS = 1_000;
+const WAITING_MS = 3_000;
+
+/** How soon to look again, or false where nothing on this page moves by itself. */
+export function lookAgainIn(status: LicenseStatus | undefined): number | false {
+  if (status?.change && status.change.step !== "failed") return CHANGING_MS;
+  return status?.connect?.state === "waiting" || status?.license?.state === "pending" ? WAITING_MS : false;
+}
+
+export function useLicense(enabled: boolean) {
+  const queryClient = useQueryClient();
+  const license = useQuery({
+    queryKey: LICENSE_QUERY_KEY,
+    queryFn: () => licenseApi.licenseStatus(),
+    refetchInterval: (query) => lookAgainIn(query.state.data),
+    retry: false,
+    enabled,
+  });
+  // Each answers with the page as it is afterwards.
+  const onSuccess = (after: LicenseStatus) => queryClient.setQueryData(LICENSE_QUERY_KEY, after);
+  const again = useMutation({ mutationFn: () => licenseApi.licenseStatus(true), onSuccess });
+  const code = useMutation({ mutationFn: licenseApi.enterLicenseCode, onSuccess });
+  const connect = useMutation({ mutationFn: licenseApi.connectLicense, onSuccess });
+  const stop = useMutation({ mutationFn: licenseApi.stopConnectingLicense, onSuccess });
+  const change = useMutation({ mutationFn: licenseApi.changeToPro, onSuccess });
+
+  /** Pro is in place and the daemon is about to go: its restart is followed as any other, on every page of this tab. */
+  const restarting = license.data?.change?.step === "restarting";
+  useEffect(() => {
+    if (restarting) void restartThrough(async () => ({ waiting: true, note: "Nouride changes to Pro with this restart." }));
+  }, [restarting]);
+
+  return { license, again, code, connect, stop, change };
+}
+
+export type LicenseActions = ReturnType<typeof useLicense>;

@@ -39,6 +39,7 @@ export const DASHBOARD_PAGES: readonly (readonly [name: string, path: string])[]
   ["Logs", "/logs"],
   ["Files", "/files"],
   ["Update", "/update"],
+  ["License", "/license"],
   ["Export and import", "/transfer"],
 ];
 

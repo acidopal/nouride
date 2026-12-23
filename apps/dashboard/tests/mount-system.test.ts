@@ -143,16 +143,16 @@ describe("System", () => {
 describe("System in the menu", () => {
   const item = (host: HTMLElement) => [...host.ownerDocument.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Menu"] a')].filter((link) => link.getAttribute("href") === "/dashboard/system");
 
-  test("an admin has it, marked as the page they are on across its four tabs; anyone else does not have it", async () => {
+  test("an admin has it, marked as the page they are on across its five tabs; anyone else does not have it", async () => {
     answer({});
-    for (const page of ["/system", "/logs", "/files", "/update"]) {
+    for (const page of ["/system", "/logs", "/files", "/update", "/license"]) {
       await renderPage(page, async (host) => {
         await eventually(() => item(host).length > 0, 3_000, "System in the menu");
         expect(item(host).some((link) => link.getAttribute("aria-current") === "page")).toBe(true);
         // Its tabs over the page, the one you are on marked.
-        const tabs = [...host.ownerDocument.querySelectorAll<HTMLAnchorElement>("main a")].filter((link) => ["System", "Logs", "Files", "Update"].includes(link.textContent ?? "") && ["/dashboard/system", "/dashboard/logs", "/dashboard/files", "/dashboard/update"].includes(link.getAttribute("href") ?? ""));
-        // The machine first, then what is on it, what is new for it, and its log last.
-        expect(tabs.map((tab) => tab.textContent)).toEqual(["System", "Files", "Update", "Logs"]);
+        const tabs = [...host.ownerDocument.querySelectorAll<HTMLAnchorElement>("main a")].filter((link) => link.getAttribute("href") === `/dashboard/${(link.textContent ?? "").toLowerCase()}`);
+        // The machine first, then what is on it, what is new for it, the license it has, and its log last.
+        expect(tabs.map((tab) => tab.textContent)).toEqual(["System", "Files", "Update", "License", "Logs"]);
         expect(tabs.find((tab) => tab.getAttribute("aria-current") === "page")?.getAttribute("href")).toBe(`/dashboard${page}`);
       });
     }

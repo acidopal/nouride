@@ -599,6 +599,7 @@ export const PAGES: [name: string, path: string][] = [
   ["account", "/account"],
   ["box", "/box"],
   ["update", "/update"],
+  ["license", "/license"],
   ["export and import", "/transfer"],
   // Where a first sign-in with a printed password lands; nothing redirects an admin away from it.
   ["welcome", "/welcome"],

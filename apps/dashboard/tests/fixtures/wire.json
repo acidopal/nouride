@@ -3238,5 +3238,25 @@
         "score": 0.015151515151515152
       }
     ]
+  },
+  "/license": {
+    "edition": "community",
+    "machine": "attic",
+    "install": "self",
+    "license": null,
+    "build": "available",
+    "unreachable": false,
+    "connect": null,
+    "change": null,
+    "product": {
+      "name": "Nouride Pro",
+      "url": "https://app.nouverse.tech/vault/products/nouride-pro"
+    },
+    "targets": [
+      "darwin-arm64",
+      "linux-arm64",
+      "linux-x64"
+    ],
+    "libraryUrl": "https://app.nouverse.tech/vault/library"
   }
 }
