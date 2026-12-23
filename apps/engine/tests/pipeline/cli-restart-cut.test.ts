@@ -5,7 +5,9 @@
  * Two stops reach a CLI at work. A service's stop tells the daemon alone: the turn is waited for, then stopped with
  * the restart as the reason, and the CLI is asked to end its prompt. A stop sent to every process at once (a service
  * whose unit says so, a terminal's interrupt) ends the CLI's prompt first, with the turn's own stop never coming. A
- * walk in the dev sandbox found the second written down nowhere: its session was told nothing of the restart.
+ * walk in the dev sandbox found the second written down nowhere: its session was told nothing of the restart. And a CLI
+ * killed with the daemon, or gone before its last words were read, says nothing of its prompt at all: its turn failed,
+ * and the person was told that the CLI had stopped.
  *
  * What the session is then told is `external-agents/restart-cuts.test.ts`.
  */
@@ -90,5 +92,29 @@ describe("a daemon stopping while a coding CLI runs a command", () => {
     const said = gateway.sent.map((message) => message.text).join("\n");
     expect(said).toContain("[Nouride: the daemon restarted while you were working here, and stopped you with it. The step running then (`ffmpeg -i talk.mp4 cut.mp4`) was cut off by the restart: nobody refused it and the person did not stop you");
     expect(store.cuts.at(-1)).toEqual({});
+  }, 30_000);
+
+  test("its CLI killed with it, with no word on how its prompt ended: written down the same, and the person is told of no failure", async () => {
+    const { bench, service, store } = await atACommand();
+    const pid = (await service.connection(bench.registry.get("nouva")!)).pid!;
+    const stopping = stopTurns({ pipeline: bench.pipeline, pauseMs: 10_000, abortMs: 10_000 });
+    process.kill(pid, "SIGKILL");
+    expect(await stopping).toEqual({ paused: 1, aborted: 0 });
+    expect(store.cuts).toEqual([CUT]);
+    expect(bench.turns.forChat("telegram:main", "chat-1").map((turn) => turn.status)).toEqual(["interrupted"]);
+    const said = bench.gateway.sent.map((message) => message.text).join("\n");
+    expect(said).toContain('I was interrupted by a restart before I could answer "cut the talk"');
+    expect(said).not.toContain("stopped while it answered");
+    // And its agent is not one that cannot answer: the CLI starts again with the daemon.
+    expect(service.unavailable("nouva")).toBeNull();
+  }, 30_000);
+
+  test("a CLI that dies while the daemon runs on was stopped by nothing: its turn failed, and the person is told so", async () => {
+    const { bench, service, store } = await atACommand();
+    process.kill((await service.connection(bench.registry.get("nouva")!)).pid!, "SIGKILL");
+    await eventually(() => bench.gateway.sent.some((message) => message.text.includes("Fake CLI stopped while it answered")), 10_000, "the chat told");
+    expect(bench.turns.forChat("telegram:main", "chat-1").map((turn) => turn.status)).not.toContain("interrupted");
+    expect(store.cuts).toEqual([]);
+    expect(service.unavailable("nouva")).toContain("Fake CLI stopped while it answered");
   }, 30_000);
 });

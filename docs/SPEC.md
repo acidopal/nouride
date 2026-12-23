@@ -336,7 +336,8 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   session is written down as the daemon stops (`daemon_state`, `cli-restart-cuts` row), with the steps of the agent's
   own that were running, and its next prompt, the turn taken up after the restart or the person's next message, opens
   with a note that the daemon restarted, which step was cut off, and that nobody refused it
-  (`external-agents/restart-cuts.ts`).
+  (`external-agents/restart-cuts.ts`). A CLI killed as the daemon stops, which says nothing of how its prompt ended, was
+  stopped with it all the same (0.8.72): its turn ends as one a restart interrupted, not as a failed one.
 - **In a mission** the CLI keeps one session the mission long, works in the mission's folder — in a repository, a
   worktree of its own where the box has room for one (§13.5) — and finishes with the mission's own tool over MCP; its
   plan is the mission's checklist.

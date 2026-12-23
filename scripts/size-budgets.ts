@@ -43,8 +43,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one CLI's process over ACP, whole: its start and handshake, sign-in, sessions opened, reopened, set and let go, a prompt run, held or steered, its stop; +5: a reopened one put on the default model",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 565,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+33: what a restart cut off, told; told again after a compaction), steering, usage",
+    lines: 566,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+34: what a restart cut off, told; told again after a compaction), steering, usage",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 502,

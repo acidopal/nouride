@@ -631,8 +631,10 @@ export class ExternalTurnRunner {
       if (sessionId) this.host.ownWords?.forget(ownKey(agentId, sessionId));
       cli.forget(key);
       // Stopped — and the CLI closed for not stopping: the turn ends as a stopped one with what it said, and the agent is
-      // not unavailable.
-      if (!req.signal?.aborted) throw this.unavailable(err, cli, failedInPrompt(err) ? { model: req.model } : undefined);
+      // not unavailable. The same where the CLI is gone as the daemon stops: it was stopped with it, and a killed one
+      // says nothing of how its prompt ended.
+      if (req.restarting?.() && cli.closed) this.ended = { how: "cancelled", cut: this.atWork.cutWithItsCli() };
+      else if (!req.signal?.aborted) throw this.unavailable(err, cli, failedInPrompt(err) ? { model: req.model } : undefined);
       if (reader) take(reader);
     } finally {
       clearTimeout(deaf);
