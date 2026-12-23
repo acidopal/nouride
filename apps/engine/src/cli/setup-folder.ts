@@ -5,7 +5,7 @@
  * helper does not answer this account, the folder is named and its card's Fix lets the agent in once Nouride runs.
  */
 
-import { expandHome, fileExists, folderReach, isAbsolute, join, resolve, runCommand } from "@nouride/runtime";
+import { expandHome, folderReach, inContainer, isAbsolute, join, resolve, runCommand } from "@nouride/runtime";
 import { grantCommand, grantOf } from "@nouride/isolation";
 import { findHelper, helperFolders } from "@/boot/agent-users.ts";
 import { keptFolders } from "@/boot/kept-folders.ts";
@@ -34,8 +34,7 @@ export async function setupFolder(
     else said = `${path} is named for ${displayName}: its Folders card lets it in (Fix) once Nouride runs.`;
   } else {
     const reach = folderReach(path);
-    const inContainer = (await fileExists("/.dockerenv")) || (await fileExists("/run/.containerenv"));
-    if (reach === "missing" || reach === "file") return { written: false, said: inContainer ? containerSentence(path) : missingSentence(path) };
+    if (reach === "missing" || reach === "file") return { written: false, said: inContainer() ? containerSentence(path) : missingSentence(path) };
   }
   const saved = await editPackFile({ path: join(config.daemon.agentsDir, agentId, "config.toml"), edit: (text) => upsertTomlTable(text, "workspace", { roots: [path] }), reload: async () => {} });
   return saved.ok ? { written: true, said } : { written: false, said: saved.error };

@@ -5,7 +5,7 @@
  */
 
 import { clientPrefix, grantCommand, grantOf, listCommand, listOf, lookCommand, lookOf, revokeCommand, revokeOf, type AgentUsers, type AgentUsersFinding } from "@nouride/isolation";
-import { dirname, expandHome, fileExists, passwdHome, runCommand, userNameOf } from "@nouride/runtime";
+import { dirname, expandHome, inContainer, passwdHome, runCommand, userNameOf } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import type { DaemonContext } from "@/commons/context.ts";
@@ -56,8 +56,7 @@ async function folderHost(finding: AgentUsersFinding): Promise<FolderHost> {
   }
   const user = userNameOf(process.getuid?.() ?? -1) ?? "this account";
   if (process.platform === "darwin") return { kind: "mac", user };
-  const inContainer = (await fileExists("/.dockerenv")) || (await fileExists("/run/.containerenv"));
-  return { kind: inContainer ? "container" : "shared", user };
+  return { kind: inContainer() ? "container" : "shared", user };
 }
 
 /**

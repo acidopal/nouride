@@ -56,7 +56,7 @@ export function variantFor(edition: Edition): string {
  *
  * Read from the supervisor rather than from the edition, because the free edition ships
  * both ways and only the running process knows which one it is. A container reports
- * `docker` from `/.dockerenv`; everything else got here as a tarball.
+ * `docker`, Kubernetes included; everything else got here as a tarball.
  */
 export function deliveryFor(_edition: Edition, supervisor: string): Delivery {
   return supervisor === "docker" ? "container" : "tarball";

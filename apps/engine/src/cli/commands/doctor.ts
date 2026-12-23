@@ -16,7 +16,7 @@ import { procdScriptChecks, rootWrittenChecks } from "@/cli/commands/doctor-root
 import { PROCD_SCRIPT } from "@/service/procd.ts";
 import { softMemoryCeiling, tmpfsCeiling } from "@/cli/commands/service.ts";
 import { commandsStartIn } from "@nouride/persona";
-import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
+import { checkDatabaseFile, dirname, fileExistsSync, fileOwner, freeDiskBytes, hardlinksProtected, inContainer, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
 import { toolchainChecks } from "@/cli/commands/doctor-toolchain.ts";
 import { agentUserChecks, agentUsersChecks, commandProbeCheck, readAccounts, rootReachCheck, rootSetChecks } from "@/cli/commands/doctor-isolation.ts";
@@ -398,8 +398,7 @@ export async function doctor(args: string[] = []): Promise<void> {
 /** The helper as boot finds it, for the daemon's situation — and whether it is expected here: Linux, not a container. */
 async function isolationOf(config: GlobalConfig) {
   const finding = await findHelper(helperFolders(config, keptFolders(config)), fileOwner(config.daemon.dataDir) === 0);
-  const container = (await fileExists("/.dockerenv")) || (await fileExists("/run/.containerenv"));
-  return { finding, expected: process.platform === "linux" && !container };
+  return { finding, expected: process.platform === "linux" && !inContainer() };
 }
 
 function report(results: { level: "ok" | "warn" | "bad"; message: string; hint?: string }[]): void {

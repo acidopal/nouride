@@ -20,7 +20,7 @@ const DEFAULT_INSTALL_DIR = "/srv/nouride";
 
 export interface PackageFacts {
   platform: string;
-  /** `/.dockerenv`: a container, Pro in a pod included. */
+  /** The runtime's `inContainer`: Pro in a pod included. */
   inContainer: boolean;
   /**
    * Nouride's own image, whose entrypoint serves nouride-pkg and keeps what agents install on the volume
