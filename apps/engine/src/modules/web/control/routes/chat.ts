@@ -292,7 +292,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // this chat could not type `/start` after it (found on 0.7.15's run). It is answered, and the answer
     // written down as a turn's record, as on any platform.
     if (deps.registry.isPaused(agent.config.id) && !deps.pipeline.answersWhilePaused(typeof body.text === "string" ? body.text : "")) {
-      return c.json({ error: `${agent.config.id} is asleep. Wake it from Agents, or send /wake` }, 409);
+      return c.json({ error: `${agent.config.id} is asleep. Wake it from Agents, or send /wake`, plain: `${agent.config.displayName} is asleep. Wake it on the Agents page, or send /wake in its chat.` }, 409);
     }
 
     const chatId = existing?.chatId ?? body.chatId?.trim() ?? `web-${Date.now()}`;

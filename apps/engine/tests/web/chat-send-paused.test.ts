@@ -42,7 +42,7 @@ async function mount() {
     sessions: new SessionStore(db),
     turns: turnStore(db),
     registry: {
-      get: (id: string) => ({ config: { id, enabled: true, displayName: id } }),
+      get: (id: string) => ({ config: { id, enabled: true, displayName: "Ren" } }),
       enabled: () => [{ config: { id: "ren", displayName: "Ren" } }],
       isPaused: () => true,
     },
@@ -58,7 +58,7 @@ async function mount() {
   registerChatRoutes(app as never, deps as never);
   const send = async (text: string) => {
     const res = await app.request("/chat/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "ren", chatId: "web-1", text }) });
-    return { status: res.status, body: (await res.json()) as { error?: string } };
+    return { status: res.status, body: (await res.json()) as { error?: string; plain?: string } };
   };
   return { send, dispatched };
 }
@@ -72,7 +72,8 @@ describe("a paused agent, written to from the dashboard's chat", () => {
 
     const words = await h.send("are you there?");
     expect(words.status).toBe(409);
-    expect(words.body.error).toBe("ren is asleep. Wake it from Agents, or send /wake");
+    // What the dashboard shows, on whichever page the person is by then: the agent by its name.
+    expect(words.body).toEqual({ error: "ren is asleep. Wake it from Agents, or send /wake", plain: "Ren is asleep. Wake it on the Agents page, or send /wake in its chat." });
     // A command it does not answer while paused waits for /start, as words do.
     expect((await h.send("/new")).status).toBe(409);
     expect(h.dispatched).toHaveLength(4);
