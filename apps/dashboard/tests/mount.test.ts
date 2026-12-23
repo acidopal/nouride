@@ -913,7 +913,7 @@ describe("agents: orchestrator first, presets, and tools", () => {
   test("the Brain tab says the window its turns are budgeted at and where that comes from, and lists its fallbacks in order (G2, 0.8.0)", async () => {
     // The engine's own answer for an agent on a model nothing knows (fixtures/wire.json): the guess, said as one.
     const guessed = await renderPage("/agents/nouva/brain");
-    expect(guessed).toContain("Reads up to 32,000 tokens at a time (a guess)");
+    expect(guessed).toContain("Reads up to 200,000 tokens at a time (a guess)");
     expect(guessed).toContain("Fallbacks");
     expect(guessed).toContain("None: a turn whose model cannot answer ends with what its provider said.");
     expect(guessed).not.toContain("Remove fallback 1");
