@@ -900,10 +900,12 @@ Escape atau tekan di luar kartu untuk menutupnya.
 
 Daftarnya punya dua bagian, dipilih di atasnya:
 
-- **Chats** berisi semua yang bisa kamu ajak bicara dari dashboard. Orchestrator kamu selalu paling atas. Sesudahnya
-  agent dan room yang pernah kamu ajak bicara, yang terbaru di atas, masing-masing dengan kucingnya, pesan terakhir, dan
-  jamnya. **Working** tampil selagi agent bekerja, plus berapa helper yang sedang jalan, dan titik menandai balasan yang
-  belum kamu baca. Agent yang belum pernah kamu ajak bicara menunggu di bawah, di **Not talked to yet**.
+- **Chats** berisi semua yang bisa kamu ajak bicara dari dashboard. Orchestrator kamu selalu paling atas, lalu agent yang
+  kamu [pin](/id/docs/manual/office/#pin-agent-dan-atur-urutannya), sesuai urutan yang kamu atur: tempatnya tetap, apa
+  pun pesan terakhirnya, dan yang belum pernah kamu ajak bicara pun ada di situ (0.8.72). Di bawah garis tipis ada agent
+  lain dan room yang pernah kamu ajak bicara, yang terbaru di atas. Tiap baris menampilkan kucing agent-nya, pesan
+  terakhir, dan jamnya. **Working** tampil selagi agent bekerja, plus berapa helper yang sedang jalan, dan titik menandai
+  balasan yang belum kamu baca. Agent lain yang belum pernah kamu ajak bicara menunggu di bawah, di **Not talked to yet**.
 - **Groups** berisi grup tempat agent kamu ada di Telegram, Discord, dan WhatsApp, satu baris per grup meski beberapa
   bot agent kamu ada di grup yang sama, masing-masing dengan nama aplikasinya dalam warna aplikasi itu (WhatsApp hijau,
   Telegram biru, Discord nila), dan room yang kamu buat di dashboard. Chip per aplikasi menyaring daftarnya,

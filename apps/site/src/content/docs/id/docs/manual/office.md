@@ -66,8 +66,8 @@ memilih agent mencari dengan cara yang sama, lewat nama, id, dan kegunaan agent-
 
 Pin kamu milik kamu sendiri (0.8.72). Tiap akun dashboard mem-pin untuk dirinya sendiri, apa pun role-nya, dan daftar
 orang lain gak ikut berubah. Semua daftar agent yang kamu lihat mengikutinya: kursi di office,
-menu yang muncul saat kamu mengetik @ di grup, daftar tempat kamu memilih agent (di misi, di automation, **Every agent**
-di atas daftar), dan agent yang belum pernah kamu ajak ngobrol di Chats. Pencarian
+[Chats](/id/docs/manual/dashboard/#chat), tempat agent yang di-pin tetap di atas, menu yang muncul saat kamu mengetik @
+di grup, dan daftar tempat kamu memilih agent (di misi, di automation, **Every agent** di atas daftar). Pencarian
 mengikuti urutan yang sama. Selama tab atau pencarian menyaring barisnya, pegangannya gak bisa dipakai: tampilkan semua
 agent dulu untuk memindahkan.
 

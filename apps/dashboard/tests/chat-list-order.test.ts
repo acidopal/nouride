@@ -1,8 +1,9 @@
 /**
- * The chat list's order and the Groups tab's, as `lib/chat-list.ts` decides them: the orchestrator always first and
- * pinned, then agents, rooms and pinned groups mixed by when they last moved, then the agents nobody has talked to here
- * yet, in the box's own order; Groups newest first, narrowed by an app's chip that counts it, with a group quiet for two weeks folded away;
- * and a group read here as one conversation across the agents in it.
+ * The chat list's order and the Groups tab's, as `lib/chat-list.ts` decides them: the orchestrator always first, then
+ * the agents this account pinned in its order, each kept there whatever it last did; then the other agents, rooms and
+ * pinned groups mixed by when they last moved, then the agents nobody has talked to here yet, A to Z; Groups newest
+ * first, narrowed by an app's chip that counts it, with a group quiet for two weeks folded away; and a group read here
+ * as one conversation across the agents in it.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -35,24 +36,40 @@ const LIST: ChatListPayload = {
 };
 
 const view = (over: Partial<Parameters<typeof chatsView>[0]> = {}) =>
-  chatsView({ agents: AGENTS, orchestrator: "nouva", list: LIST, pinnedGroups: [], query: "", nameOf: (id) => id, ...over });
+  chatsView({ agents: AGENTS, orchestrator: "nouva", pins: [], list: LIST, pinnedGroups: [], query: "", nameOf: (id) => id, ...over });
 const keys = (rows: { key: string }[]) => rows.map((row) => row.key);
 
 describe("Chats", () => {
   test("the orchestrator first, whatever it last did; then the newest; then nobody talked to yet", () => {
     const chats = view();
-    expect(chats.pinned?.key).toBe("agent:nouva");
+    expect(keys(chats.pinned)).toEqual(["agent:nouva"]);
     expect(keys(chats.recent)).toEqual(["agent:nestor", "room:room-1", "agent:nix", "agent:nero"]);
     expect(keys(chats.untouched)).toEqual(["agent:kuro", "agent:nox"]);
   });
 
-  test("nobody talked to yet is in the box's order, as the agents came: a pinned one before a name that sorts first", () => {
-    // Zed is pinned on this box, so the daemon lists it before Abe and Kuro, who are not.
-    const box = [agent("nouva"), agent("zed"), agent("nix"), agent("abe"), agent("kuro")];
+  test("the pinned come after the orchestrator in the order the Agents page has them, each in its place whatever it last did; the rest newest first", () => {
+    // Nero's last word is the oldest of the three that have one, and nobody has talked to Kuro here.
+    const chats = view({ pins: ["nero", "kuro"], pinnedGroups: ["discord:881"] });
+    expect(keys(chats.pinned)).toEqual(["agent:nouva", "agent:nero", "agent:kuro"]);
+    expect(keys(chats.recent)).toEqual(["agent:nestor", "group:discord:881", "room:room-1", "agent:nix"]);
+    // One never talked to is among the pinned, and not under Not talked to yet.
+    expect(keys(chats.untouched)).toEqual(["agent:nox"]);
+    // Its row is what it would be anywhere: its last line, and what it is doing now.
+    expect(chats.pinned.map((row) => [row.entry?.last?.text, row.at])).toEqual([["morning summary", NOW - 5_000_000], ["draft ready", NOW - 900_000], [undefined, 0]]);
+    // Moved since, it keeps its place among them.
+    const moved = { ...LIST, agents: LIST.agents.map((entry) => (entry.agentId === "nero" ? { ...entry, at: NOW } : entry)) };
+    expect(keys(view({ pins: ["kuro", "nero"], list: moved }).pinned)).toEqual(["agent:nouva", "agent:kuro", "agent:nero"]);
+  });
+
+  test("a pin of an agent that is gone, or of the orchestrator, is nobody's row; and an install with no orchestrator starts with the pinned", () => {
+    expect(keys(view({ pins: ["gone", "nouva", "nix"] }).pinned)).toEqual(["agent:nouva", "agent:nix"]);
+    expect(keys(view({ orchestrator: null, pins: ["nix"] }).pinned)).toEqual(["agent:nix"]);
+  });
+
+  test("nobody talked to yet is A to Z by the name a person reads", () => {
+    const box = [agent("nouva"), agent("zed"), agent("nix"), agent("b2", "Kuro"), agent("abe")];
     const chats = view({ agents: box, list: { ...LIST, agents: LIST.agents.filter((entry) => entry.agentId === "nouva" || entry.agentId === "nix") } });
-    expect(keys(chats.untouched)).toEqual(["agent:zed", "agent:abe", "agent:kuro"]);
-    // Narrowed by a search, the same order.
-    expect(keys(view({ agents: box, list: undefined, query: "e" }).untouched)).toEqual(["agent:zed", "agent:abe"]);
+    expect(keys(chats.untouched)).toEqual(["agent:abe", "agent:b2", "agent:zed"]);
   });
 
   test("an agent and a room are one order: a room that moved after an agent comes before it", () => {
@@ -68,7 +85,7 @@ describe("Chats", () => {
 
   test("an orchestrator nobody has talked to is still first, and not under Not talked to yet", () => {
     const chats = view({ list: { ...LIST, agents: LIST.agents.filter((entry) => entry.agentId !== "nouva") } });
-    expect(chats.pinned?.key).toBe("agent:nouva");
+    expect(keys(chats.pinned)).toEqual(["agent:nouva"]);
     expect(keys(chats.untouched)).not.toContain("agent:nouva");
   });
 
@@ -84,19 +101,24 @@ describe("Chats", () => {
     expect(view().gone).toEqual([]);
   });
 
-  test("a search finds names and last lines, in every part of the list", () => {
+  test("a search finds names and last lines, in every part of the list, and keeps the order", () => {
     expect(keys(view({ query: "green" }).recent)).toEqual(["agent:nix"]);
     const kuro = view({ query: "kur" });
-    expect(kuro.pinned).toBeNull();
+    expect(kuro.pinned).toEqual([]);
     expect(keys(kuro.untouched)).toEqual(["agent:kuro"]);
     expect(keys(view({ query: "harness" }).recent)).toEqual(["room:room-1"]);
+    // Nox and Nix are pinned in that order, and Nestor moved last of all: found, each is where it was.
+    const found = view({ query: "n", pins: ["nox", "nix"] });
+    expect([keys(found.pinned), keys(found.recent), keys(found.untouched)]).toEqual([["agent:nouva", "agent:nox", "agent:nix"], ["agent:nestor", "room:room-1", "agent:nero"], []]);
+    // The orchestrator left out by the words, the pinned they find lead.
+    expect(keys(view({ query: "ni", pins: ["nox", "nix"] }).pinned)).toEqual(["agent:nouva", "agent:nix"]);
   });
 
   test("before the list has come, every agent is listed, the orchestrator first and the rest not talked to", () => {
-    const chats = view({ list: undefined });
-    expect(chats.pinned?.key).toBe("agent:nouva");
+    const chats = view({ list: undefined, pins: ["nix"] });
+    expect(keys(chats.pinned)).toEqual(["agent:nouva", "agent:nix"]);
     expect(chats.recent).toEqual([]);
-    expect(chats.untouched).toHaveLength(5);
+    expect(chats.untouched).toHaveLength(4);
   });
 });
 

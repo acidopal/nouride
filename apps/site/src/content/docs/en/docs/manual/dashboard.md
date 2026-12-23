@@ -858,10 +858,12 @@ open. One button leads to the agent's page. Escape or a press outside the card c
 
 The list has two halves, switched at its top:
 
-- **Chats** is everything you can talk to from the dashboard. Your orchestrator is always first. Then come the agents
-  and rooms you talked to, the latest first, each with its cat, the last thing said and when. **Working** shows while an
-  agent works, with how many helpers it has at work, and a dot marks a reply you have not read yet. Agents you have not
-  talked to yet wait at the end, under **Not talked to yet**.
+- **Chats** is everything you can talk to from the dashboard. Your orchestrator is always first, then the agents you
+  [pinned](/en/docs/manual/office/#pin-agents-and-put-them-in-order), in the order you put them in: each keeps its
+  place whatever was said last, and one you have not talked to yet is there too (0.8.72). Under a thin line come the
+  other agents and the rooms you talked to, the latest first. A row has the agent's cat, the last thing said and when.
+  **Working** shows while an agent works, with how many helpers it has at work, and a dot marks a reply you have not
+  read yet. The other agents you have not talked to yet wait at the end, under **Not talked to yet**.
 - **Groups** is the groups your agents are in on Telegram, Discord and WhatsApp, one line per group even when several of
   your agents' bots sit in it, each with its app's name in that app's colour (WhatsApp green, Telegram blue, Discord
   indigo), and the rooms you made in the dashboard. A chip per app narrows the list to it, **Dashboard** to your rooms,

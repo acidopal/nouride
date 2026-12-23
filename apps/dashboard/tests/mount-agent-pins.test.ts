@@ -1,8 +1,8 @@
 /**
  * The Agents page's pins, rendered against a stand-in for the daemon: the orchestrator first and locked there, the
  * pinned in their order with a grip each, the others A to Z; a pin, an unpin and a drag each sending the whole list
- * of pinned agents, drawn where it lands before the daemon answers; the full state; and that whoever is signed in has
- * pins of their own to change.
+ * of pinned agents, drawn where it lands before the daemon answers, on this page and in Chats; the full state; and
+ * that whoever is signed in has pins of their own to change.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -176,6 +176,28 @@ describe("the Agents page's pins", () => {
         expect([posts.held[0]!.path, posts.held[0]!.body, at.pinned()]).toEqual(["/agents/pins", { pins: ["zed", "milo", "abe"] }, ["nouva", "zed", "milo", "abe"]]);
         answer({ "/status": ok(box(["zed", "milo", "abe"])) });
         posts.held[0]!.release(200, { ok: true, pins: ["zed", "milo", "abe"] });
+      });
+    } finally {
+      posts.restore();
+    }
+  });
+
+  test("a pin is followed in Chats at once, before the daemon has answered", async () => {
+    answer({ "/status": ok(box(["zed"])) });
+    const posts = holdPosts();
+    try {
+      await renderPage("/agents", async (host) => {
+        const at = page(host);
+        await at.ready(7);
+        at.pin("milo").click();
+        await eventually(() => posts.held.length === 1, 2_000, "the pin sent");
+        host.querySelector<HTMLElement>('nav[aria-label="Menu"] a[href="/dashboard/chat"]')!.click();
+        const line = () => host.querySelector('aside[aria-label="Chats"] [data-under-pinned]');
+        await eventually(() => line() !== null, 3_000, "the list of chats");
+        const kept: string[] = [];
+        for (let row = line()!.previousElementSibling; row; row = row.previousElementSibling) kept.unshift(row.querySelector(".truncate.font-display")?.textContent?.trim() ?? "");
+        expect(kept).toEqual(["Nouva", "Zed", "Milo"]);
+        posts.held[0]!.release(200, { ok: true, pins: ["zed", "milo"] });
       });
     } finally {
       posts.restore();

@@ -2,7 +2,7 @@
  * The Agents page's two lists, from what `/status` says: the orchestrator and the agents this account pinned in their
  * order, and the others A to Z by the name a person reads. The daemon answers an account with its agents in this order
  * already; the page works it out again from who is pinned, so a pin or a drag is drawn where it lands before the daemon
- * has answered.
+ * has answered. Chats' list keeps the same agents first.
  */
 
 interface Listed {

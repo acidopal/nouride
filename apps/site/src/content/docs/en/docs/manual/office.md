@@ -61,9 +61,9 @@ the same way, by name, id and what the agent is for.
   one to pin another.
 
 Your pins are your own (0.8.72). Each dashboard account pins for itself, whatever its role, and nobody else's lists
-move. Every list of agents you look at follows them: the office's seats, the menu that
-opens when you type @ in a group, the lists you pick an agent from (a mission's, an automation's, **Every agent** over a
-list), and the agents you have not talked to yet in Chats. A search keeps the same order. While a tab or a search
+move. Every list of agents you look at follows them: the office's seats, [Chats](/en/docs/manual/dashboard/#chat), where
+the pinned agents stay on top, the menu that opens when you type @ in a group, and the lists you pick an agent from (a
+mission's, an automation's, **Every agent** over a list). A search keeps the same order. While a tab or a search
 narrows the rows, the grips rest: show every agent to move one.
 
 Before 0.8.72 there was one order for the whole box, which an admin set. Every account that was there at the update

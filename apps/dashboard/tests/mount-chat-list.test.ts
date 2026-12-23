@@ -1,7 +1,7 @@
 /**
- * The chat page as a person meets it: the list beside the conversation (its order, Groups, a group pinned to Chats), a
- * conversation from a chat app read here with nothing to write in, and an agent's History holding only its own
- * conversations.
+ * The chat page as a person meets it: the list beside the conversation (its order, the agents this account pinned,
+ * Groups, a group pinned to Chats), a conversation from a chat app read here with nothing to write in, and an agent's
+ * History holding only its own conversations.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -55,6 +55,45 @@ describe("the list beside the chat", () => {
     expect(text).toContain("Orchestrator");
     expect(text).toContain("Working · 3 helpers");
     expect(text.indexOf("Not talked to yet")).toBeLessThan(text.indexOf("Say hi to Kuro"));
+  });
+
+  test("the pinned after the orchestrator in their order, whatever each last did, with their last line and unread mark; the thin line, then the rest", async () => {
+    // Nestor and the room moved after Nix, and nobody has talked to Kuro.
+    answer({ ...list, "/status": { status: 200, body: { ...status, pins: { ids: ["nix", "kuro"], limit: 11 } } } });
+    dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": NOW }, groups: 0 }));
+    const seen: Record<string, unknown> = {};
+    await renderPage("/chat", async (host) => {
+      await eventually(() => rowNames(host).includes("Kuro"), 3_000, "the list");
+      seen.names = rowNames(host);
+      const line = aside(host)!.querySelector("[data-under-pinned]")!;
+      seen.above = [...line.parentElement!.children].slice(0, [...line.parentElement!.children].indexOf(line)).map((row) => row.querySelector(".truncate.font-display")?.textContent?.trim());
+      seen.notTalkedTo = aside(host)!.textContent?.includes("Not talked to yet");
+      const row = (name: string) => [...aside(host)!.querySelectorAll("a")].find((a) => a.querySelector(".truncate.font-display")?.textContent?.trim() === name)!;
+      seen.nix = [row("Nix").textContent?.includes("PR is green"), row("Nix").querySelector('[aria-label="New reply"]') !== null];
+      seen.kuro = [row("Kuro").textContent?.includes("Say hi to Kuro"), row("Kuro").querySelector('[aria-label="New reply"]') !== null];
+    });
+    expect(seen).toEqual({ names: ["Nouva", "Nix", "Kuro", "Nestor", "Harness research"], above: ["Nouva", "Nix", "Kuro"], notTalkedTo: false, nix: [true, true], kuro: [true, false] });
+  });
+
+  test("a pin moved while the list is open moves its row, and one let go of falls back among the others", async () => {
+    const pinned = (ids: string[]) => ({ ...list, "/status": { status: 200, body: { ...status, pins: { ids, limit: 11 } } } });
+    answer(pinned(["nix", "kuro"]));
+    const orders: unknown[] = [];
+    await renderPage("/chat", async (host, app) => {
+      await eventually(() => rowNames(host).includes("Kuro"), 3_000, "the list");
+      for (const ids of [["kuro", "nix"], ["kuro"], []]) {
+        const before = rowNames(host).join();
+        answer(pinned(ids));
+        await app.queryClient.invalidateQueries({ queryKey: ["status"] });
+        await eventually(() => rowNames(host).join() !== before, 3_000, `the order for ${ids.join() || "none"}`);
+        orders.push(rowNames(host));
+      }
+    });
+    expect(orders).toEqual([
+      ["Nouva", "Kuro", "Nix", "Nestor", "Harness research"],
+      ["Nouva", "Kuro", "Nestor", "Harness research", "Nix"],
+      ["Nouva", "Nestor", "Harness research", "Nix", "Kuro"],
+    ]);
   });
 
   test("an agent's row carries on its newest conversation; one nobody talked to starts a new chat with it", async () => {
