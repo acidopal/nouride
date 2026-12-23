@@ -180,14 +180,14 @@ describe("what its instructions say Nouride's server does", () => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  test("the conversation's earlier files, a credential kept, the household's skills, a new agent, an MCP server", async () => {
+  test("the conversation's earlier files, a credential kept, a sign-in copied, the household's skills, a new agent, an MCP server", async () => {
     const folder = mkdtempSync(join(tmpdir(), "lent-instructions-"));
     dirs.push(folder);
     const agent = { config: { displayName: "Coder" }, persona: { identity: "# IDENTITY" } } as unknown as LoadedAgent;
     // An agent lent `attachment_read`: its file names it. One that is not is told of none (`prompt-names-held-tools.test.ts`).
     await writeInstruction(agent, { row: { name: "Claude Code", instructionFile: "CLAUDE.md" }, launch: {} } as unknown as CliConnection, folder, { attachments: true });
     expect(readFileSync(join(folder, "CLAUDE.md"), "utf8")).toContain(
-      "sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), skills in the household's pool, a new agent, and an MCP server to add.",
+      "sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), a copy of another agent's sign-in to a site (`agent_copy`), skills in the household's pool, a new agent, and an MCP server to add.",
     );
   });
 });

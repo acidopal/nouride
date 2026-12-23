@@ -23,7 +23,7 @@ yang dipinjamkan selama satu giliran jalan adalah tool di sini, ditahan dan diau
 | **Pertanyaan** | `ask_choice` (ajukan pertanyaan dengan dua sampai lima tombol ke orang di chat) |
 | **Chat lain** | `send` dengan `to` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup, bersama file kalau ada. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
 | **Orang** | `person` (nama, notes, dan fakta pembicara) |
-| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `agent_search` (mencari agent yang gak disebut di prompt-nya), `notes` (catatan kerjanya untuk percakapan itu, dengan daftar langkah) |
+| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `agent_search` (mencari agent yang gak disebut di prompt-nya), `agent_copy` (meminta [salinan sign-in atau file agent lain](/id/docs/manual/sign-ins/)), `notes` (catatan kerjanya untuk percakapan itu, dengan daftar langkah) |
 | **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission, lalu lihat daftarnya, tampilkan, jalankan atau hentikan), `work` (job dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
 | **Skill** | `skill_write` (skill baru, atau koreksi untuk satu skill sebagai draft), `skill_search`, `skill_install` |
 | **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride` (CLI-nya: memperbarui daemon, mencari server MCP dan menyalakan atau mematikan skill lewat tool ini), `persona` (usulkan perubahan pada persona-nya sendiri), `skill_root` (minta skill sebuah project) |

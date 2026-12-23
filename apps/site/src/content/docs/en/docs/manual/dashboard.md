@@ -68,7 +68,8 @@ Settings
                     Model tiers (a button): the three tiers, each helper's
                     Open Nougate (a button): the in-process Nougate's page:
                     on or off, accounts, usage
-    Secrets         the credentials, what each is for, the backup password    (admin)
+    Secrets         the credentials, what each is for, the backup password,   (admin)
+                    and the sites your agents are signed in to
   Reaching out
     Integrations    other AI apps reaching memory, one key per app            (admin)
     Web Search      where agents search: free sources, Brave, Exa, SearXNG, own (admin)

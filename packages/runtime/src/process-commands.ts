@@ -111,6 +111,29 @@ function bootedAt(): number | null {
   return seconds ? Number(seconds) * 1000 : null;
 }
 
+/**
+ * Each running process whose command line says `<flag>=<value>`, with that value: a browser names the profile it has
+ * open that way (`--user-data-dir`), whichever user runs it.
+ */
+export function processesSaying(flag: string): { pid: number; value: string }[] {
+  if (process.platform === "darwin") return sayingInPs(psListing(), flag);
+  if (process.platform !== "linux") return [];
+  return listDir("/proc").flatMap((entry) => {
+    if (!/^\d+$/.test(entry.name)) return [];
+    const said = (readOrNull(`/proc/${entry.name}/cmdline`) ?? "").split("\0").find((word) => word.startsWith(`${flag}=`));
+    return said ? [{ pid: Number(entry.name), value: said.slice(flag.length + 1) }] : [];
+  });
+}
+
+/** The same in a `ps` listing, which says a command's words with only spaces between: a value ends at the next flag. */
+export function sayingInPs(text: string, flag: string): { pid: number; value: string }[] {
+  return text.split("\n").flatMap((row) => {
+    const pid = Number(/^\s*(\d+)\s/.exec(row)?.[1]);
+    const at = row.indexOf(` ${flag}=`);
+    return pid && at >= 0 ? [{ pid, value: row.slice(at + flag.length + 2).split(" --")[0]!.trim() }] : [];
+  });
+}
+
 function psListing(): string {
   try {
     return new TextDecoder().decode(Bun.spawnSync([systemProgram("ps"), "-axo", "pid=,ppid=,pgid=,stat=,lstart=,command="]).stdout);

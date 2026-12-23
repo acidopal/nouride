@@ -48,6 +48,7 @@ import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import { setEffort } from "@/modules/setup/agent-effort.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import { buildAgentCopies } from "@/boot/agent-copies.ts";
 import { buildFolders } from "@/boot/agent-folders.ts";
 import { buildMachineGroups } from "@/boot/agent-machine-groups.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
@@ -277,9 +278,20 @@ function roomSettings(stores: Pick<MachineStores, "db" | "state">): Pick<Pipelin
 type MachineStores = Pick<
   Stores,
   | "db" | "state" | "secrets" | "accounts" | "cron" | "watch" | "jobWakes" | "providers" | "sessions" | "turns" | "durable" | "chatEvents" | "rooms"
-  | "roomMessages" | "grants" | "toolGrants" | "attachments" | "attachmentIndex" | "access" | "openDoor" | "jobs" | "spill" | "notes"
+  | "roomMessages" | "grants" | "toolGrants" | "signIns" | "attachments" | "attachmentIndex" | "access" | "openDoor" | "jobs" | "spill" | "notes"
   | "usage" | "autoApprove" | "childEnv" | "heldSecrets" | "ownSecrets" | "audit" | "credentialsDir" | "agentUsers"
 >;
+
+/**
+ * Every agent's MCP servers connected, and an agent's again whenever its pack is reloaded, so that its edited switches
+ * (`mcp.toml`) actually take effect. `connectAgent` disconnects first: the old child is replaced, never added to.
+ */
+async function connectServers(mcp: McpManager, registry: AgentRegistry): Promise<void> {
+  await mcp.connectAll(registry.all());
+  registry.onReloaded((agent) => {
+    void mcp.connectAgent(agent).catch((err: unknown) => log.error("mcp reconnect after reload failed", { agent_id: agent.config.id, error: String(err) }));
+  });
+}
 
 export async function buildTurnMachine(
   stores: MachineStores,
@@ -322,21 +334,7 @@ export async function buildTurnMachine(
     people: () => config.people,
   });
   input.progress.phase = "connecting MCP servers";
-  await mcp.connectAll(registry.all());
-
-  // Reconnect whenever a pack is reloaded, so an agent's edited MCP switches (`mcp.toml`) actually take effect.
-  // `connectAgent` disconnects first, so this replaces the old child rather than accumulating them.
-  registry.onReloaded((agent) => {
-    void mcp
-      .connectAgent(agent)
-      .catch((err: unknown) =>
-        log.error("mcp reconnect after reload failed", {
-          agent_id: agent.config.id,
-          error: String(err),
-        }),
-      );
-  });
-
+  await connectServers(mcp, registry);
   ctx.mcp = mcp;
 
   // The Files tab's one write to an agent's pack, for what writes it from elsewhere: an agent's persona change once an
@@ -345,6 +343,9 @@ export async function buildTurnMachine(
   const skillRoots = new SkillRoots({ registry, files: packFiles, credentialsDir: stores.credentialsDir, projectSkills: input.projectSkills });
   // The folders an agent works in beside its own; a restart that opens one is the pipeline's, built below.
   const { folders, folderAsks } = await buildFolders({ registry, files: packFiles, config, finding: stores.agentUsers.finding, approvals, ctx, pipeline: () => pipeline });
+
+  // What one agent has of another's, a sign-in or a file, by a copy an admin allowed.
+  const { agentCopies, agentCopyTool } = buildAgentCopies({ registry, stores, config, approvals, ctx });
 
   // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
   const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
@@ -400,6 +401,7 @@ export async function buildTurnMachine(
     skillRootTool: createSkillRootTool({ roots: skillRoots }),
     folderTool: createFolderTool(folderAsks),
     folderAsks,
+    agentCopyTool,
     audit,
     externalAgents,
     // `/effort … lock` writes the agent's own effort the way its Brain tab does, audited.
@@ -480,5 +482,5 @@ export async function buildTurnMachine(
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
   routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
-  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, machineGroups, pipeline, scheduler, tools };
+  return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, pipeline, scheduler, tools };
 }

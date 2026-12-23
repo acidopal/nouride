@@ -12,7 +12,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { FieldChange, SecretEntry, SecretImportDone, SecretImportRead, SecretLock } from "@nouride/wire";
+import type { AgentSignIn, FieldChange, SecretEntry, SecretImportDone, SecretImportRead, SecretLock } from "@nouride/wire";
 
 export const secretsApi = {
   /** `sealedInSnapshots`: whether the config snapshots hold the store, sealed to the backup passphrase (0.8.18). */
@@ -70,4 +70,11 @@ export const secretsApi = {
     request<{ deleted: boolean }>(`${control}/secrets/${encodeURIComponent(name)}`, {
       method: "DELETE",
     }),
+
+  /** Which agent is signed in to which site, as which account; never what a sign-in holds. */
+  signIns: () => request<{ signIns: AgentSignIn[] }>(`${control}/sign-ins`),
+
+  /** That agent's copy of a sign-in deleted, with every other it keeps in the same browser; the other agents keep theirs. Admin. */
+  signInRemove: ({ agentId, site, account }: Pick<AgentSignIn, "agentId" | "site" | "account">) =>
+    request<{ ok: true }>(`${control}/sign-ins?${new URLSearchParams({ agent: agentId, site, account }).toString()}`, { method: "DELETE" }),
 };

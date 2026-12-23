@@ -239,6 +239,35 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
   });
 });
 
+describe("another agent's private folder", () => {
+  test("is never asked for: its file tools and `folder` are told whose it is, where shared work goes, and what can be copied", async () => {
+    mkdirSync(join(root, "agents", "nouva"), { recursive: true });
+    writeFileSync(join(root, "agents", "nouva", "IDENTITY.md"), "# IDENTITY\n- Name: Nouva\n");
+    writeFileSync(join(root, "agents", "nouva", "config.toml"), PACK);
+    await registry.reload("nouva");
+    const install = join(root, "install", ".nouride", "workspace");
+    const note = join(install, "private", "nouva", "notes", "launch.md");
+    mkdirSync(join(install, "private", "nouva", "notes"), { recursive: true });
+    writeFileSync(note, "Friday\n");
+    // What the helper would say, which knows only that the folder is Nouride's own: it is not asked.
+    looked = { refused: `${join(root, "install", ".nouride")} is Nouride's own: no agent is given it.` };
+    const said = (path: string) =>
+      `${path} is in Nouva's private folder, which no other agent is let into. What agents work on together goes in ${join(install, "shared")}, which each of them reads and writes. For a copy of a file there, or of that agent's sign-in to a site, ask with \`agent_copy\`.`;
+    for (const [tool, args, path] of [
+      ["read", { path: note }, note],
+      ["write", { path: note, content: "Monday\n" }, note],
+      ["folder", { path: join(install, "private", "nouva"), access: "write" }, join(install, "private", "nouva")],
+    ] as const) {
+      const { result, asked } = await call(tool, args);
+      expect({ tool, asked, result }).toEqual({ tool, asked: [], result: { content: `${tool === "folder" ? "Refused:" : `${path} is outside your folders.`} ${said(path)}`, isError: true } });
+    }
+    expect(granted).toEqual([]);
+    expect(readFileSync(note, "utf8")).toBe("Friday\n");
+    // Its own is no other's: nothing of this is said there.
+    expect((await call("read", { path: join(install, "private", "nix", "a.md") })).result.content).not.toContain("private folder, which");
+  });
+});
+
 describe("a path that does not answer", () => {
   test("its lookup is made off the daemon's thread and given up after three seconds: the call refused, nobody asked, nothing looked up again", async () => {
     const hung = join(root, "hung");

@@ -44,6 +44,7 @@ import { ownSecretValues, setDataDir } from "@/modules/tools/credential-files.ts
 import { setSecretFields } from "@/modules/tools/exec-secrets.ts";
 import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
+import { SignInStore } from "@/modules/setup/sign-ins.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
@@ -270,6 +271,6 @@ export async function openStores(input: {
     dbPath, vaultFormat, db, state, agentUsers, secrets, heldSecrets, ownSecrets, knownSecrets, providers, sessions,
     events, turns, durable, chatEvents, rooms, roomMessages, attachmentIndex, recoveredTurns, orphanedTurns, usage,
     integrity, audit, credentialsDir, keptFolders: kept, childEnv, cron, watch, logs, logStore, attachments, access, openDoor, jobWakes, jobs, uploads, spill,
-    notes, accounts, drafts, autoApprove, grants, toolGrants,
+    notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db),
   };
 }

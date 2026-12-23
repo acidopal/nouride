@@ -94,6 +94,12 @@ function Preview({ preview, params }: { preview?: ApprovalPreview; params: Recor
   }
 }
 
+/** A question that says all of it itself, as the card draws it: its first sentence, then what a yes would allow. Pure. */
+function questionOf(reason: string): [question: string, more: string | undefined] {
+  const question = /^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(reason)?.[0] ?? reason;
+  return [question, reason.slice(question.length).trim() || undefined];
+}
+
 export function ApprovalCard({
   request,
   onAnswer,
@@ -107,9 +113,10 @@ export function ApprovalCard({
   mascot?: boolean;
 }) {
   const agent = useAgentName(request.agentId);
-  // An agent asking for a folder: its question is the whole of it ("Nouva asks to read and write /home/peb/projects."),
-  // not a tool's use with the question under it.
-  const question = request.hardlineClass === "folder" ? request.reason : undefined;
+  // An agent asking for a folder, or for a copy of what is another's: its question is the whole of it ("Nouva asks to
+  // read and write /home/peb/projects."), not a tool's use with the question under it.
+  const copy = request.hardlineClass === "agent-copy";
+  const [question, more] = request.reason && (copy || request.hardlineClass === "folder") ? questionOf(request.reason) : [undefined, request.reason];
   return (
     <div className="flex w-full flex-col gap-3 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5">
       <div className="flex items-start gap-3">
@@ -125,7 +132,7 @@ export function ApprovalCard({
               </>
             )}
           </p>
-          {request.reason && !question && <p className="text-sm text-base-content/70"><Words text={request.reason} /></p>}
+          {more && <p className="text-sm text-base-content/70"><Words text={more} /></p>}
           {/* A chat is asked one question at a time, and every pending one is listed here: without this, the ones
               still waiting their turn there read as prompts lost on the way. */}
           {request.queued && (
@@ -135,7 +142,8 @@ export function ApprovalCard({
         {mascot && <Mascot pose="pointing" decorative className="w-16 max-sm:hidden" />}
       </div>
 
-      <Preview {...(request.preview ? { preview: request.preview } : {})} params={request.params} />
+      {/* A copy's question names whose it is, what it is and who gets it: its arguments under it say it again. */}
+      {copy ? null : <Preview {...(request.preview ? { preview: request.preview } : {})} params={request.params} />}
 
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn btn-primary btn-sm gap-1.5 max-sm:flex-1" onClick={() => onAnswer(request, "allow-once")} disabled={pending}>

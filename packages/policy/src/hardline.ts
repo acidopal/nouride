@@ -34,8 +34,9 @@ import { programName } from "./shell-segments.ts";
  * Four from the start — a `config.toml` changed, someone given access, the daemon stopped, a stored secret replaced or
  * deleted — and two more that are older than it and stay: a credential leaving (the secret guard, "off only under
  * `trusted`"), and the daemon's own state on an install where nothing else stands in front of it. Since then: what
- * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `people`), and this machine's packages
- * changed as root (`system-packages`, 0.8.15). Everything else on the list is `careful`'s alone.
+ * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy`,
+ * `people`), and this machine's packages changed as root (`system-packages`, 0.8.15). Everything else on the list is
+ * `careful`'s alone.
  *
  * A class added here is a line in every text that names what `balanced` asks: the prompt's, `/approvals`, the
  * dashboard's and the docs' — `tests/llm/harness-levels.test.ts` fails until the prompt's names it.
@@ -54,6 +55,7 @@ export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
   "persona",
   "folder",
   "machine-group",
+  "agent-copy",
   "people",
 ]);
 
@@ -1124,6 +1126,11 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     examples: ["folder, an agent's ask for a folder it was refused at", "nouride agent folder add|rm"],
   },
   { class: "machine-group", what: "One of this machine's groups given to an agent's user or taken away; asked under trusted too, and answered in a chat by an admin only", examples: ["nouride agent machine-group add|rm"] },
+  {
+    class: "agent-copy",
+    what: "One agent's sign-in at a site, or a file of its private folder, copied to another; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["agent_copy, asked by the agent that needs it or by the one that has it"],
+  },
   {
     class: "people",
     what: "Who People says a person is, changed (an admin is one); asked under trusted too, and answered in a chat by an admin only",

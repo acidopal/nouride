@@ -404,6 +404,8 @@ export interface ToolsetDeps {
   folderTool?: Tool;
   /** And the same ask raised by its file tools themselves, where one is refused at a folder outside its own. */
   folderAsks?: FolderAsks;
+  /** `agent_copy`: what another agent has, a sign-in or a file, asked for as a copy (`tools/builtins/agent-copy.ts`). */
+  agentCopyTool?: Tool;
   /** Where a call of a tool this turn is given, which the registry does not hold, is recorded as the registry's are. */
   audit?: Pick<AuditPort, "record">;
   /** A mission's turn in a worktree of its own (0.8.1): `delegate` offers `isolated`. Absent: its schema has none. */
@@ -480,7 +482,7 @@ function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, T
  */
 export const TURN_GIVEN_TOOLS: readonly string[] = ["mission", "work", "schedule", "persona", "skill_root"];
 /** With the three the registry builds only where the daemon has their parts: on every list brought forward, so never a mistake. */
-const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "agent_search", "attachment_read", "notes", "folder"]);
+const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "agent_search", "attachment_read", "notes", "folder", "agent_copy"]);
 
 export function resolveToolset(
   agent: LoadedAgent,
@@ -585,6 +587,8 @@ export function resolveToolset(
   // asks, and an admin decides. A list that had to name it would leave the agent asked for a folder writing instructions.
   const reaches = ASKING_TOOLS.some((name) => resolved.has(name)) || resolved.has("exec") || agent.config.external !== undefined;
   if (deps?.folderTool && reaches) resolved.set("folder", asGiven("folder", deps.folderTool));
+  // `agent_copy` with it, for the same reason: what is another agent's is asked for, never found by itself.
+  if (deps?.agentCopyTool && reaches) resolved.set("agent_copy", asGiven("agent_copy", deps.agentCopyTool));
   // And a file tool refused at a folder outside the agent's own asks for it itself.
   for (const name of deps?.folderAsks ? ASKING_TOOLS : []) {
     const tool = resolved.get(name);

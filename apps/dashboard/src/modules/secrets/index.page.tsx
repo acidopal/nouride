@@ -38,6 +38,7 @@ import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { BackupPasswordCard } from "./components/BackupPasswordCard";
 import { LockNote } from "./components/LockNote";
 import { SecretForm } from "./components/SecretForm";
+import { SignIns } from "./components/SignIns";
 import { plainUse, SecretRow } from "./components/SecretRow";
 import { useSecretGiving } from "./components/GivenTo";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
@@ -57,9 +58,35 @@ function deleteConsequence(entry: SecretEntry): string {
   return `${users}. A saved secret cannot be shown, so it cannot be brought back from here.`;
 }
 
+/**
+ * The one thing a person is here to fix, before the list they would have to scan for it.
+ *
+ * A credential that nothing sets does not announce itself: it surfaces as a gateway that will not connect, hours later,
+ * looking like a platform problem.
+ */
+function NeededNotSet({ missing }: { missing: SecretEntry[] }) {
+  if (missing.length === 0) return null;
+  return (
+    <Card
+      title={`${missing.length} ${missing.length === 1 ? "secret is" : "secrets are"} needed but not set`}
+      description="Something in your settings needs these and nothing gives them a value, so it cannot sign in. Add them here."
+    >
+      <ul className="space-y-1.5">
+        {missing.map((entry) => (
+          <li key={entry.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+            <code className="font-mono text-error">{entry.name}</code>
+            <span className="text-base-content/65">{entry.usedBy.map(plainUse).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export default function SecretsPage() {
   const me = useMe();
   const secrets = useQuery({ queryKey: ["secrets"], queryFn: api.secrets });
+  const signIns = useQuery({ queryKey: ["sign-ins"], queryFn: api.signIns });
   const queryClient = useQueryClient();
 
   /** The name being written, or `null`. A name means replace; the empty string means add. */
@@ -69,7 +96,7 @@ export default function SecretsPage() {
   const admin = isAdmin(me.data ?? null);
   // A file of credentials, a .env or a key file, imported whole: its names shown first, never a value.
   const importing = useSecretImport();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["secrets"] });
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["secrets"] }), queryClient.invalidateQueries({ queryKey: ["sign-ins"] })]);
 
   const save = useMutation({
     mutationFn: ({ name, value, fields }: { name: string; value: string; fields?: FieldChange }) => api.secretSet(name, value, fields),
@@ -114,7 +141,6 @@ export default function SecretsPage() {
   };
 
   const entries = secrets.data?.secrets ?? [];
-  const missing = entries.filter((entry) => entry.origin === "missing");
   // A secret found by its name, what uses it, or what is said about it: with forty of them, the one to replace was a
   // long scroll away.
   const [filter, setFilter] = useState("");
@@ -156,27 +182,7 @@ export default function SecretsPage() {
         </div>
       ) : null}
 
-      {/**
-       * The one thing a person is here to fix, before the list they would have to scan for it.
-       *
-       * A credential that nothing sets does not announce itself: it surfaces as a gateway that will
-       * not connect, hours later, looking like a platform problem.
-       */}
-      {missing.length > 0 ? (
-        <Card
-          title={`${missing.length} ${missing.length === 1 ? "secret is" : "secrets are"} needed but not set`}
-          description="Something in your settings needs these and nothing gives them a value, so it cannot sign in. Add them here."
-        >
-          <ul className="space-y-1.5">
-            {missing.map((entry) => (
-              <li key={entry.name} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
-                <code className="font-mono text-error">{entry.name}</code>
-                <span className="text-base-content/65">{entry.usedBy.map(plainUse).join(" · ")}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
+      <NeededNotSet missing={entries.filter((entry) => entry.origin === "missing")} />
 
       {/* Above the list: under it, at the foot of a page as long as the secrets are many, nobody saw that their backups
           held no secrets until they needed one. */}
@@ -202,6 +208,9 @@ export default function SecretsPage() {
         />
       ) : null}
 
+      {/* Above the list, as the backup password is: under forty secrets nobody would find who is signed in where. */}
+      {signIns.data?.signIns?.length ? <SignIns signIns={signIns.data.signIns} admin={admin} /> : null}
+
       {/* The search stays at the top of the window while the list scrolls under it. */}
       {entries.length > 0 ? (
         <StickyBar label="Which secrets">
@@ -223,7 +232,8 @@ export default function SecretsPage() {
           </button>
         }
       >
-        {secrets.isPending ? (
+        {/* Until the sign-ins above it are in too, which would push it down under a finger. */}
+        {secrets.isPending || signIns.isPending ? (
           <ListLoading />
         ) : entries.length === 0 ? (
           <EmptyState

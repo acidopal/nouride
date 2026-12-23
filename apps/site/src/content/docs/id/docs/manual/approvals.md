@@ -74,7 +74,7 @@ daftar tetap berisi apa yang selalu bertanya.
 |---|---|
 | `careful` | Perintah atau perubahan baru bertanya sekali, dan *allow always* mengingatnya. Semua yang ada di [daftar tetap](#daftar-tetap) bertanya setiap kali |
 | `balanced` | Cuma mengubah `config.toml`, memberi seseorang akses, menghentikan daemon ini, mengganti atau menghapus secret yang tersimpan, kredensial yang keluar dari mesin ini, dan mengubah paket sistemnya yang bertanya, begitu juga semua yang ditanyakan `trusted`; di tempat agent berbagi user daemon, hapus rekursif di luar workspace juga. Sisanya jalan. Ini yang dipakai instalasi baru, dan setiap agent yang dibuat setup |
-| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), dan perubahan agent pada [siapa seseorang menurut People](#daftar-tetap) |
+| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), [sign-in atau file milik satu agent](/id/docs/manual/sign-ins/) yang disalin ke agent lain, dan perubahan agent pada [siapa seseorang menurut People](#daftar-tetap) |
 
 Instalasi baru `balanced` seluruhnya: agent yang dibuat `nouride setup` dan dashboard menyebutnya sendiri, dan tingkat
 milik instalasinya, yang dipakai agent yang tidak menyebut tingkat apa pun, juga `balanced`. Sampai 0.8.34 setup
@@ -181,7 +181,7 @@ Atau `/grants` di chat.
 
 Beberapa hal bertanya **setiap kali** dan gak pernah bisa jadi izin permanen: `/approve always` pada salah satunya
 menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung tingkatnya: `careful` semuanya,
-`balanced` yang bertanda, `trusted` cuma `shared-tools`, `persona`, `folder` dan `people`.
+`balanced` yang bertanda, `trusted` cuma `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy` dan `people`.
 
 | | Bertanya di `balanced` | Contoh |
 |---|---|---|
@@ -203,6 +203,7 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `persona`: persona agent sendiri diubah | ✔ | tool `persona`, satu-satunya cara agent mengubah `SOUL.md`, `IDENTITY.md` atau `AGENTS.md` miliknya; dan `skill_root` (mulai 0.8.24), permintaannya atas folder project yang skill-nya jadi instruksinya, begitu juga `nouride agent skill-root add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
 | `folder`: folder mesin ini diberikan ke agent, atau diambil kembali | ✔ | [permintaan agent atas folder](/id/docs/manual/folders/#saat-agent-memintanya): tool file-nya ditolak di salah satunya, atau tool `folder`; dan `nouride agent folder add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
 | `machine-group`: salah satu grup mesin ini diberikan ke agent, atau diambil kembali | ✔ | `nouride agent machine-group add|rm` yang dijalankan lewat tool `nouride` agent, untuk dirinya sendiri atau agent lain: apa yang boleh dilakukan grup itu di mesin, jadi boleh dilakukan perintah agent itu, dan pertanyaannya bilang begitu (`docker`, `lxd` dan `disk` berarti seluruh mesin). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga |
+| `agent-copy`: sign-in atau file milik satu agent, disalin ke agent lain | ✔ | agent yang meminta [sign-in agent lain ke sebuah situs](/id/docs/manual/sign-ins/) atau file di folder pribadinya, atau memberikan miliknya sendiri. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.72) |
 | `people`: siapa seseorang menurut People, diubah | ✔ | `nouride people set`, `people remove`, dan `access approve <kode>` dengan `--as <key>`, `--me` atau `--new`, yang menaruh pengirim kode itu pada seseorang. Admin adalah orang di People yang memegang akun dashboard admin, jadi chat yang tertaut ke mereka menjawab sebagai admin. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya: di chat, di chat satu-satu juga, dan di dashboard, tempat akun operator gak bisa (sejak 0.8.9) |
 
 Di instalasi tempat agent berjalan sebagai user daemon, perintah yang menyebut state daemon sendiri juga bertanya

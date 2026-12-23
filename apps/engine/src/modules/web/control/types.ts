@@ -53,6 +53,7 @@ import type { SetupService } from "@/modules/setup/service.ts";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import type { Licenses } from "@/modules/license/index.ts";
@@ -198,6 +199,8 @@ export interface ControlDeps {
   skillRoots?: SkillRoots;
   /** The folders an agent works in beside its own (`routes/folders.ts`). */
   folders?: Folders;
+  /** The sites agents are signed in to, listed and taken away (`routes/sign-ins.ts`). */
+  agentCopies?: Pick<AgentCopies, "standing" | "remove">;
   /** The machine's groups an agent's user is given (`routes/machine-groups.ts`). */
   machineGroups?: MachineGroups;
   /** Guest links to copies of artifacts (`routes/artifact-shares.ts`). */

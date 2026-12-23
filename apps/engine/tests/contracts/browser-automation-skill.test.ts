@@ -265,7 +265,7 @@ describe("a link that would not open", () => {
     const rungs = [
       "1. **The site's own public reader.**",
       "2. **The browser, signed out**",
-      "3. **The person's login**, offered and never assumed: §6.",
+      "3. **A login**: one kept here already, yours or another agent's, else the person's, offered and never assumed: §6.",
       "4. **The person**: ask them to paste the words or send a screenshot.",
     ];
     const at = rungs.map((rung) => skill.indexOf(rung));
@@ -414,21 +414,21 @@ describe("a virtual browser the person can see and use", () => {
 
   test("it is closed at once, the port proven gone, and by a close the browser can write its login through", () => {
     expect(reference).toContain("## 6. Close it at once");
-    expect(reference).toContain("The moment they say they are done, or the task is over, three things, all in that turn and before you answer:");
+    expect(reference).toContain("The moment they say they are done, or the task is over, four things, all in that turn and before you answer:");
     expect(reference).toContain("**1. Close it.**");
     expect(reference).toContain("**2. Prove the port is gone**, and say so: the password died with it.");
     expect(referenceSource).toContain("curl -s -m 3 -o /dev/null http://127.0.0.1:6080/vnc.html || echo closed");
     expect(reference).toContain("**Never `kill -9` or `docker rm -f` on an open one**");
     expect(reference).toContain("If they never came back to an open one, close it the next time you have a turn in that conversation");
     // The launcher says the three at the moment it opens: its output is what the agent reads last before the close.
-    expect(launcher).toContain("When the person is done, three things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, keep how to come back.");
+    expect(launcher).toContain("When the person is done, four things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, write the sign-in down, keep how to come back.");
   });
 
   test("how to come back is kept in the turn it is closed: the next conversation knows nothing of this one", () => {
     // Seen live: with nothing kept, a new conversation fetched the page, got the sign-in page, read the profile's
     // cookie file and then answered from the site's source on the same machine, with the skill unread.
     // And again with the paragraph there but unnumbered: the browser was closed, the port checked, and nothing kept.
-    expect(reference).toContain("**3. Keep how to come back**");
+    expect(reference).toContain("**4. Keep how to come back**");
     expect(reference).toContain("a skill of the site's own (`skill_write`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
     expect(skill).toContain("closed the moment they are done, with how to come back kept for your next conversation");
     expect(reference).toContain("Never the password, the code or an email address:");
@@ -556,7 +556,7 @@ describe("a login", () => {
   test("becomes a skill of the site's own, which the next conversation's list holds: a fetch of that site would only get its sign-in page", () => {
     // Seen live: a login saved and reported with nothing kept of it, which the next conversation then knew nothing of.
     // A skill and not a line in memory: a skill is in the list of every conversation, with how to come back.
-    expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and make the site a skill of its own.");
+    expect(skill).toContain("Three things, all in the turn you signed in and before you answer: save it, write it down, and make the site a skill of its own.");
     // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
     expect(skill).toContain("**Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
     // Seen live: the tool called with `instructions` for `body`, refused, and a line in memory written in its place.

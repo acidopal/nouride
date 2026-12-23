@@ -227,7 +227,7 @@ open() {
 
   echo "OPEN http://$bind:$port/vnc.html?autoconnect=1&resize=scale"
   echo "PASSWORD $password"
-  echo "It answers on $bind only. When the person is done, three things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, keep how to come back."
+  echo "It answers on $bind only. When the person is done, four things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, write the sign-in down, keep how to come back."
   [ "$bind" = 127.0.0.1 ] && echo "From another computer the person first runs: ssh -N -L $port:127.0.0.1:$port <their user>@$(hostname 2>/dev/null || echo '<this machine>')"
   # A wait a signal can end: the shell runs its trap only between commands.
   while alive "$web"; do
@@ -241,6 +241,7 @@ close_it() {
   [ -f "$STATE/main.pid" ] || { echo "CLOSED: none was open"; return 0; }
   main=$(cat "$STATE/main.pid")
   address=$(cat "$STATE/address" 2>/dev/null || echo "127.0.0.1 6080")
+  profile=$(cat "$STATE/profile" 2>/dev/null || true)
   kill -TERM "$main" 2>/dev/null || true
   tries=0
   while alive "$main" && [ "$tries" -lt 60 ]; do tries=$((tries + 1)); sleep 0.5; done
@@ -249,6 +250,7 @@ close_it() {
   # shellcheck disable=SC2086
   if port_taken $address; then echo "STILL OPEN: something answers on $(echo "$address" | tr ' ' :)"; return 1; fi
   echo "CLOSED: nothing answers on $(echo "$address" | tr ' ' :), and its password is dead"
+  [ -z "$profile" ] || echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
 }
 
 run() {

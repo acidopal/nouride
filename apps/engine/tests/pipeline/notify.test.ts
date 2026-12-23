@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Gateway, OutboundMessage } from "@nouride/shared";
-import { Notifier, approvalPrompt } from "@/commons/notify.ts";
+import { Notifier, approvalPrompt, approvalSettledLine } from "@/commons/notify.ts";
 
 function fakeGateway(id: string, options: { failing?: boolean } = {}) {
   const sent: OutboundMessage[] = [];
@@ -266,5 +266,38 @@ describe("approvalPrompt", () => {
       request: { id: "apr_7", agentId: "nouva", tool: "exec", params: { command: ["ls"], cwd: "/srv/app" }, preview: { kind: "command", command: "ls", cwd: "/srv/app", clipped: false } },
     });
     expect(text).toContain("```\nls\n(in /srv/app)\n```");
+  });
+});
+
+describe("a question that says all of it itself: a copy of another agent's sign-in or file", () => {
+  const reason = "Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor can do all that account can there.";
+  const params = { action: "copy", site: "x.com", account: "@nouride_ai" };
+  const request = { id: "apr_1", agentId: "nestor", tool: "agent_copy", params, hardlineClass: "agent-copy" } as const;
+  const asked = (more: Partial<Parameters<typeof approvalPrompt>[0]> = {}) => approvalPrompt({ request, grantable: false, adminOnly: true, reason, ...more });
+
+  test("is asked in those words, first, with no tool's name and no arguments; who answers and how stay under it", () => {
+    const [first, second, , ...rest] = asked({}).split("\n");
+    expect(first).toBe("⏸ Nestor asks for a copy of Nouva's sign-in to x.com \\(@nouride\\_ai\\). With it Nestor can do all that account can there.");
+    expect(second).toBe("Only an admin can answer this one.");
+    expect(rest.join("\n")).toContain("`/approve` · `/deny`");
+    expect(asked()).not.toMatch(/agent_copy|"site"|Why I am asking/);
+    expect(asked()).toContain("id: `apr_1`");
+  });
+
+  test("where it was asked is said when that is not here and now: a mission, before a restart, another chat", () => {
+    expect(asked({ mission: { id: "2db94d", title: "Post it" } })).toContain("\nAsked from mission 2db94d (Post it).\n");
+    expect(asked({ kept: true })).toContain("\nIt was asked before the daemon restarted, and is still open.\n");
+    const copy = asked({ elsewhere: true });
+    expect(copy).toContain("\nIt was asked in another chat, where only an admin can answer it; you are one.\n");
+    expect(copy).not.toContain("Only an admin can answer this one.");
+  });
+
+  test("settled, it says how, by whom, and what was asked by its first sentence", () => {
+    const settled = (more: Partial<Parameters<typeof approvalSettledLine>[0]>, who?: string) => approvalSettledLine({ ...request, reason, grantable: false, status: "approved", ...more }, who);
+    const what = "\nNestor asks for a copy of Nouva's sign-in to x.com \\(@nouride\\_ai\\).";
+    expect(settled({ decision: "allow-once" }, "Gading")).toBe(`✅ Approved by Gading${what}`);
+    expect(settled({ status: "denied", decision: "deny" }, "Gading")).toBe(`🚫 Denied by Gading${what}`);
+    expect(settled({ status: "expired", resolvedBy: "timeout" })).toBe(`⌛ Nobody answered in time${what}`);
+    expect(settled({ status: "expired", resolvedBy: "stopped" })).toBe(`⌛ No longer waiting${what}`);
   });
 });

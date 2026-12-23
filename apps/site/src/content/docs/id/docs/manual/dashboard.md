@@ -69,7 +69,8 @@ Settings
                     Model tiers (tombol): tiga tingkat, milik tiap helper
                     Open Nougate (tombol): halaman Nougate di dalam daemon:
                     nyala atau mati, akun, pemakaian
-    Secrets         kredensial, untuk apa masing-masing, password backup      (admin)
+    Secrets         kredensial, untuk apa masing-masing, password backup,     (admin)
+                    dan situs tempat agent kamu sudah sign in
   Reaching out
     Integrations    aplikasi AI lain yang menjangkau memori, satu key per aplikasi (admin)
     Web Search      tempat agent mencari: sumber gratis, Brave, Exa, SearXNG, sendiri (admin)

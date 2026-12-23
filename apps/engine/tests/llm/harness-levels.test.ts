@@ -32,7 +32,7 @@ describe("the TOOLS block's level line", () => {
   test("balanced names what still stops — the same few as the exec lines, never 0.7.x's list", () => {
     const text = tools("balanced");
     expect(text).toContain(
-      "What still stops for a human, every time: changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, and changing who People says a person is.",
+      "What still stops for a human, every time: changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, copying one agent's sign-in or file to another, and changing who People says a person is.",
     );
     expect(text).not.toContain("recursive deletes");
   });
@@ -69,7 +69,7 @@ describe("the TOOLS block's level line", () => {
   test("trusted says only what every level asks still asks — config changes and stopping this daemon do not", () => {
     const text = tools("trusted");
     expect(text).toContain(
-      "**Almost nothing will ask**: only installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, and changing who People says a person is.",
+      "**Almost nothing will ask**: only installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, copying one agent's sign-in or file to another, and changing who People says a person is.",
     );
     expect(text).toContain("including deletes, config changes and stopping this daemon");
   });
@@ -91,6 +91,7 @@ const SAID: Record<string, string> = {
   persona: "changing your own persona",
   folder: "giving yourself a folder outside your own",
   "machine-group": "putting an agent in one of this machine's groups",
+  "agent-copy": "copying one agent's sign-in or file to another",
   people: "changing who People says a person is",
   replace: "replacing this daemon",
   database: "reading this daemon's database",
@@ -106,7 +107,7 @@ const SAID: Record<string, string> = {
  */
 const UNSAID = new Set(["own-state", "unwatched", "shared-delete"]);
 /** What `trusted` asks too. */
-const EVERY_LEVEL = new Set(["shared-tools", "persona", "folder", "machine-group", "people"]);
+const EVERY_LEVEL = new Set(["shared-tools", "persona", "folder", "machine-group", "agent-copy", "people"]);
 const named = HARDLINE_SUMMARY.map((row) => row.class).filter((cls) => !UNSAID.has(cls));
 
 describe("each class on the fixed list is named where its level asks it", () => {

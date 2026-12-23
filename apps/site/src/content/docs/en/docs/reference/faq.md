@@ -151,7 +151,8 @@ it says so first, instead of answering from search results alone.
 A link to a post on X is read from X's own public embed: no login, no browser, and it works on the
 smallest board. It gives the post, the post it quotes and its pictures, not the replies under it. A
 page that only wanted its scripts run is opened in the browser, signed out. The agent asks about a
-login only once it has seen a sign-in page: you send the words or a screenshot yourself, or it signs
+login only once it has seen a sign-in page. Where another agent is signed in there, it asks you for
+[a copy of that sign-in](/en/docs/manual/sign-ins/). Where none is, you send the words or a screenshot yourself, or it signs
 in as you. It says once what that can cost, since a site may limit an account it sees a program
 drive, so an account made for this is safer than your main one.
 

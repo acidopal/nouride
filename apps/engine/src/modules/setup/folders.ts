@@ -16,7 +16,8 @@ import { expandHome, folderReach, isAbsolute, join, parseToml, privacyKept, priv
 import type { AgentRegistry } from "@nouride/persona";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { FileService } from "./files.ts";
-import { folderRefused, within } from "./folder-rules.ts";
+import { privatePathOf } from "./copy-places.ts";
+import { folderRefused, privateRefused, within } from "./folder-rules.ts";
 import {
   canSentence,
   closedSentence,
@@ -248,9 +249,18 @@ export class Folders {
     const path = fullPath(given);
     if (!path) return { refused: "path", error: `"${given}" is not a full path: name the folder as it is on this machine, from /.` };
     const { nouride, workspaceDir, ownHome } = this.deps.places;
+    const theirs = this.privateOf(agentId, path);
+    if (theirs) return { refused: "refused", error: theirs };
     const own = [join(workspaceDir, "shared"), join(workspaceDir, "private", agentId)];
     const refused = folderRefused(path, { nouride, own, ...(ownHome ? { ownHome } : {}) });
     return refused ? { refused: "refused", error: refused } : { path };
+  }
+
+  /** Why another agent's private folder is not given, for a path in one; null for any other. */
+  private privateOf(agentId: string, path: string): string | null {
+    const { workspaceDir } = this.deps.places;
+    const whose = privatePathOf(workspaceDir, path)?.agentId;
+    return whose && whose !== agentId ? privateRefused(path, this.nameOf(whose), workspaceDir) : null;
   }
 
   /**
@@ -263,6 +273,8 @@ export class Folders {
     const checked = this.check(agentId, given);
     const path = "path" in checked ? checked.path : fullPath(given);
     if (!path) return checked as { refused: FolderRefusal; error: string };
+    const theirs = this.privateOf(agentId, path);
+    if (theirs) return { refused: "refused", error: theirs };
     const host = this.deps.host;
     if (host.kind === "users") {
       const found = await host.helper.look(agentId, path);

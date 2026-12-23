@@ -76,7 +76,9 @@ resolved first, so a link cannot point it somewhere else, and it refuses, in one
   refused too: dotfiles in `~/.dotfiles`, an editor's setup in `~/.vim` or `~/.emacs.d`, scripts in `~/bin`. For an
   agent to work on one, give it a clone elsewhere (`git clone ~/.dotfiles ~/projects/dotfiles`) and bring its changes
   back yourself, reading them first: what is in those folders runs as you;
-- Nouride's own `.nouride`, and a folder that holds it;
+- Nouride's own `.nouride`, and a folder that holds it. That is another agent's private folder too: what agents work on
+  together goes in the shared workspace, and a file or a sign-in of another agent's is
+  [asked for as a copy](/en/docs/manual/sign-ins/);
 - a folder inside one the agent has already, and one around a folder it may write when you give only reading;
 - a filesystem that keeps no ACLs (some USB drives and network shares): Nouride never changes who owns your files to
   get around it.

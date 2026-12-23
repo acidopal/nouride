@@ -57,6 +57,7 @@ import { registerGroupRoutes } from "./routes/groups.ts";
 import { registerKnownChatRoutes } from "./routes/known-chats.ts";
 import { registerJobRoutes } from "./routes/jobs.ts";
 import { registerCronRoutes } from "./routes/cron.ts";
+import { registerSignInRoutes } from "./routes/sign-ins.ts";
 import { registerWebhookRoutes } from "./routes/webhooks.ts";
 import { registerAutomationRoutes } from "./routes/automations.ts";
 import { registerDraftRoutes } from "./routes/drafts.ts";
@@ -139,6 +140,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerGatewayRoutes(control, deps);
   registerProviderRoutes(control, deps);
   registerSecretRoutes(control, deps);
+  registerSignInRoutes(control, deps);
   registerUserRoutes(control, deps);
   registerApprovalRoutes(control, deps);
   registerAccessRoutes(control, deps);

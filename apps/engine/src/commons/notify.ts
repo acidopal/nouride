@@ -21,6 +21,7 @@ import {
   clip,
   createLogger,
   type Gateway,
+  type HardlineClass,
   type MessageButton,
   previewHeadline,
 } from "@nouride/shared";
@@ -247,6 +248,7 @@ export interface ApprovalNoticeLike {
     tool: string;
     params: Record<string, unknown>;
     preview?: ApprovalPreview;
+    hardlineClass?: HardlineClass;
   };
   grantable: boolean;
   /** *Always* allows it for a job's runs, not the agent (0.8.0) — the prompt says what it allows. */
@@ -292,17 +294,23 @@ const MAX_COMMAND_CHARS = 300;
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
 /**
- * The message a human sees when a tool is waiting on them.
- *
- * Written to be answerable from a phone, in one glance, without opening anything else. That rules
- * out a JSON dump: an operator who cannot read what they are approving either approves blindly or
- * ignores it, and both end with the gate switched off.
- *
- * The full arguments are never truncated away silently — a shortened command is not something
- * anyone can meaningfully approve, so an over-long one is marked as clipped and the id is there to
- * inspect it properly with `nouride approvals`.
+ * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
+ * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"). Asked in those words alone: the tool's name and its
+ * arguments beside them tell a person nothing more.
  */
-export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean } = {}): string {
+const SAYS_ITSELF: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass | undefined>(["agent-copy"]);
+
+/** Such a question, and where it was asked when that is not here and now. */
+function itselfLines(notice: ApprovalNoticeLike): string[] {
+  const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
+  if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
+  if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
+  else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
+  return lines;
+}
+
+/** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
+function toolLines(notice: ApprovalNoticeLike): string[] {
   const { request } = notice;
   const from = notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : "";
   const lines = [
@@ -338,6 +346,23 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
   // or a backtick in it was read as markup and turned the rest of the prompt into italics or code.
   // A reason that is a whole sentence already ("Nouva asks to read /home/peb/photos.") keeps its own stop: it read "..".
   if (notice.reason) lines.push(`Why I am asking: ${escapeMarkdown(notice.reason)}${/[.!?]$/.test(notice.reason) ? "" : "."}`);
+  return lines;
+}
+
+/**
+ * The message a human sees when a tool is waiting on them.
+ *
+ * Written to be answerable from a phone, in one glance, without opening anything else. That rules
+ * out a JSON dump: an operator who cannot read what they are approving either approves blindly or
+ * ignores it, and both end with the gate switched off.
+ *
+ * The full arguments are never truncated away silently — a shortened command is not something
+ * anyone can meaningfully approve, so an over-long one is marked as clipped and the id is there to
+ * inspect it properly with `nouride approvals`.
+ */
+export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean } = {}): string {
+  const { request } = notice;
+  const lines = SAYS_ITSELF.has(request.hardlineClass) ? itselfLines(notice) : toolLines(notice);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.
@@ -394,12 +419,17 @@ export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: bo
  * `who` is a name a person reads; nobody is named for a request that expired.
  */
 export function approvalSettledLine(
-  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy">,
+  request: Pick<ApprovalRequest, "agentId" | "tool" | "params" | "preview" | "status" | "decision" | "grantable" | "resolvedBy" | "hardlineClass" | "reason">,
   who?: string,
   /** Its *always* allowed it for a job's runs (0.8.0), not for the agent. */
   forJob = false,
 ): string {
   const by = who ? ` by ${who}` : "";
+  if (SAYS_ITSELF.has(request.hardlineClass) && request.reason) {
+    const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
+    // What was asked, by its first sentence: the rest said what a yes would allow.
+    return `${how}\n${escapeMarkdown(/^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
+  }
   const agent = `**${request.agentId}**`;
   const tool = `**${request.tool}**`;
   const head =

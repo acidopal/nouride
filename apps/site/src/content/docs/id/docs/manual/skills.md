@@ -139,7 +139,8 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **browser-automation**: browser sungguhan yang dikendalikan dengan Playwright untuk login, menelusuri
   dan mengisi situs. Link yang gak mau terbuka, misalnya sebuah post di X, dibaca dulu dari pembaca
   publik milik situs itu atau di browser tanpa login, sebelum siapa pun diminta login. Kalau memang
-  ada halaman login yang menghalangi, ia bertanya dulu, login sekali saja (dengan password-mu, atau
+  ada halaman login yang menghalangi, ia melihat dulu apakah agent lain sudah login di sana, dan meminta
+  [salinannya](/id/docs/manual/sign-ins/) ke kamu. Kalau gak ada, ia bertanya dulu, login sekali saja (dengan password-mu, atau
   dengan sesi dari browser tempat kamu sudah login, disimpan sebagai secret) dan menyimpan login itu
   untuk kunjungan berikutnya, dengan satu skill khusus untuk situs itu supaya tiap percakapan berikutnya
   tahu ia sudah login di sana (satu baris di memory-nya sendiri, kalau agent itu gak punya tool untuk

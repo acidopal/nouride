@@ -67,6 +67,7 @@ const KINDS = {
   setup: { names: "agent_configure,persona", doing: "Changing", done: "Changed", to: "change", of: "how an agent works" },
   folder: { names: "folder", doing: "Asking for", done: "Asked for", to: "ask for", of: some("a folder", "folders") },
   secret: { names: "secret_save", doing: "Keeping", done: "Kept", to: "keep", of: some("a credential", "credentials") },
+  signin: { names: "agent_copy", doing: "Working on", done: "Worked on", to: "work on", of: some("a sign-in", "sign-ins") },
   other: { names: "", doing: "Using", done: "Used", to: "use", of: (n: number, what: string) => times(what || "a tool")(n) },
 } satisfies Record<string, Kind>;
 type KindName = keyof typeof KINDS;

@@ -132,7 +132,8 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **browser-automation**: a real browser driven with Playwright to log in, click through and fill in
   sites. A link that would not open, a post on X for one, is read from the site's own public reader or
   in the browser signed out before anyone is asked to sign in. Where a sign-in is really in the way it
-  asks first, signs in once (with your password, or with the session of a browser you are already
+  looks whether another agent is signed in there, and asks you for
+  [a copy of that](/en/docs/manual/sign-ins/). Where none is, it asks first, signs in once (with your password, or with the session of a browser you are already
   signed in on, kept as a secret) and keeps that login for later visits, with a skill of that site's own
   so every later conversation knows it is signed in there (a line in its own memory, where the agent has
   no tool that writes skills). It uploads a file where a form asks for one.

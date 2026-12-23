@@ -75,6 +75,8 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
     // know, and the JSON of eight steps said nothing (0.7.26).
     // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
     if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "notes")) return stepsSaid(args.steps);
+    // `agent_copy`: which sign-in or file, and what was asked of it.
+    if (name === "agent_copy") return [args.action, args.site, args.account, args.path].filter((part) => typeof part === "string" && part).join(" ");
     // `notes`: what was done to which task.
     if (typeof args.action === "string" && typeof args.title === "string") return `${args.action} "${args.title}"`;
     if (typeof args.path === "string") return args.path;

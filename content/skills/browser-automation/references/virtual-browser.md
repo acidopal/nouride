@@ -102,8 +102,8 @@ sign-in page keeps. A login that `state-save` holds well needs none of this.
 
 ## 5. Open it for the person
 
-Offered, never assumed, as the skill's step 6 says: tell them what you will open and why, and ask where they will
-look from. Then start it with `service: true`, so that it outlives your turn. On this machine's own programs:
+Offered, never assumed, and only once you have looked whether another agent is signed in there already, as the
+skill's step 6 says: tell them what you will open and why, and ask where they will look from. Then start it with `service: true`, so that it outlives your turn. On this machine's own programs:
 
 ```sh
 sh VB open --profile <private>/browser/profiles/<account> --url https://shop.example/login
@@ -155,7 +155,7 @@ While they sign in, the browser is theirs: you run nothing on that profile.
 
 ## 6. Close it at once
 
-The moment they say they are done, or the task is over, three things, all in that turn and before you answer:
+The moment they say they are done, or the task is over, four things, all in that turn and before you answer:
 
 **1. Close it.**
 
@@ -174,7 +174,12 @@ sign-in made seconds before was not in its files (seen on a test site).
 curl -s -m 3 -o /dev/null http://127.0.0.1:6080/vnc.html || echo closed
 ```
 
-**3. Keep how to come back**, the way the skill's step 6 does for a saved login: a skill of the site's own
+**3. Write the sign-in down**, where you have the `agent_copy` tool and the browser is closed: the action
+`keep_sign_in`, the `site`, the `account` as the person knows it (the handle or the address the site shows) and the
+`path`, `browser/profiles/<account>`. That is how the other agents find it, and how those that had it before get the
+new one. Tell the person what its answer asks you to, in that one line, and ask nothing.
+
+**4. Keep how to come back**, the way the skill's step 6 does for a saved login: a skill of the site's own
 (`skill_write`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no
 tool that writes a skill. Your next conversation knows nothing of this one. Without those lines it fetches the page,
 gets the sign-in page, and tells the person there is no login, or goes looking through the profile's files. Never the
@@ -211,7 +216,12 @@ docker run --rm --network host --shm-size 1g --user "$(id -u):$(id -g)" -v <priv
 
 It prints the page's title, its address and its content. **Look at the title and the address before the content: the
 sign-in page coming back means the login has ended. Only then is the window opened again** (step 5), for the person to
-sign in once more. You do not try to sign in for them with anything you saw.
+sign in once more. You do not try to sign in for them with anything you saw. That one sign-in serves every agent that
+has it: look with `sign_ins` first, which puts a newer one in your folder where another agent was signed in since, and
+afterwards write it down by the same `site` and `account` (step 6).
+
+**A profile you were given a copy of** is one of yours from then on: these same commands, in whichever of the two ways
+this machine lets you run, and the lines of step 6 kept for it.
 
 **What will be done again is a script**, from the skill's template (step 7), which takes the profile's folder in
 `BROWSER_PROFILE` in place of a saved state and reads the browser config as before:

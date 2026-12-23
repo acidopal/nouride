@@ -178,6 +178,10 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
   { table: "sender_access", column: "sender_id", kind: "sender" },
   { table: "sender_access", column: "chat_id", kind: "chatId" },
 
+  // A site an agent is signed in to, and the agent whose sign-in it was given a copy of.
+  { table: "sign_ins", column: "agent_id", kind: "agent" },
+  { table: "sign_ins", column: "given_by", kind: "agent" },
+
   { table: "sessions", column: "id", kind: "session" },
   { table: "sessions", column: "agent_id", kind: "agent" },
   { table: "sessions", column: "gateway", kind: "gateway" },
@@ -331,6 +335,9 @@ export const ON_AGENT_DELETE: Readonly<Record<string, AgentDeleteRule>> = {
   // Its chats.
   "sessions.agent_id": "kept",
   "turn_records.agent_id": "kept",
+  // Its sign-ins at sites, which went with its private folder; a copy another agent was given of one stays that agent's.
+  "sign_ins.agent_id": "deleted",
+  "sign_ins.given_by": "kept",
   // Skills proposed from its work wait for a person's decision of their own.
   "skill_candidates.agent_id": "kept",
   "skill_drafts.agent_id": "kept",

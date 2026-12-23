@@ -58,6 +58,7 @@ import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments
 import type { UploadStore } from "@/modules/web/control/uploads.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import { SetupService } from "@/modules/setup/service.ts";
@@ -153,6 +154,8 @@ export async function startControlPlane(deps: {
   skillRoots: SkillRoots;
   /** The folders an agent works in beside its own, for its Folders card and `nouride agent folder add|rm|list`. */
   folders: Folders;
+  /** The sites agents are signed in to, for the Sign-ins on the Secrets page. */
+  agentCopies: AgentCopies;
   /** The machine's groups an agent's user is given, for `nouride agent machine-group add|rm|list`. */
   machineGroups: MachineGroups;
   /** `skills/` beside the executable, so `/skills` lists built-in skills the same way the loader does. */
@@ -413,6 +416,7 @@ export async function startControlPlane(deps: {
               projectSkills,
               skillRoots: deps.skillRoots,
               folders: deps.folders,
+              agentCopies: deps.agentCopies,
               machineGroups: deps.machineGroups,
               agentAccounts: deps.agentAccounts,
               licenses: deps.licenses,

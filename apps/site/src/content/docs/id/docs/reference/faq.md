@@ -158,7 +158,8 @@ tidak bisa mendapatkan browser, ia mengatakannya lebih dulu, bukan menjawab dari
 Link ke sebuah post di X dibaca dari embed publik milik X sendiri: tanpa login, tanpa browser, dan
 jalan di board paling kecil. Yang didapat post itu, post yang dikutipnya dan gambarnya, bukan
 balasan di bawahnya. Halaman yang cuma butuh script-nya dijalankan dibuka di browser, tanpa login.
-Agent baru bertanya soal login setelah ia melihat sendiri halaman login: kamu kirim sendiri
+Agent baru bertanya soal login setelah ia melihat sendiri halaman login. Kalau agent lain sudah login di
+sana, ia meminta [salinan login itu](/id/docs/manual/sign-ins/) ke kamu. Kalau gak ada, kamu kirim sendiri
 kata-katanya atau screenshot, atau ia login sebagai kamu. Ia bilang sekali apa risikonya: sebuah
 situs bisa membatasi akun yang dilihatnya dikendalikan program, jadi akun yang dibuat khusus untuk
 ini lebih aman daripada akun utamamu.

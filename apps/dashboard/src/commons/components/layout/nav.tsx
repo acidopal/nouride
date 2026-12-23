@@ -125,7 +125,7 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
     items: [
       // Nougate's page is opened from Models, where its two providers are: Models is the page you are on there.
       { to: "/models", label: "Models", icon: Cpu, adminOnly: true, holds: ["/llm-gateway"], about: "Which AI each agent thinks with, and the accounts it is reached through." },
-      { to: "/secrets", label: "Secrets", icon: KeyRound, adminOnly: true, about: "Passwords and keys the agents use, kept encrypted on this box." },
+      { to: "/secrets", label: "Secrets", icon: KeyRound, adminOnly: true, about: "Passwords and keys the agents use, kept encrypted on this box, and the sites they are signed in to." },
     ],
   },
   {
