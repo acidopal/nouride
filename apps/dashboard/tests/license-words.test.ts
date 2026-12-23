@@ -107,13 +107,18 @@ describe("the machines Pro is made for", () => {
   test("are named as a person would, from what Nouverse says it publishes", () => {
     expect(madeFor(["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64"])).toBe("Linux (x64 and ARM64) and Macs with Apple silicon");
     expect(madeFor(["linux-arm64-musl"])).toBe("Linux (ARM64)");
-    expect(madeFor(["linux-x64", "darwin-arm64", "darwin-x64"])).toBe("Linux (x64) and Macs");
+    expect(madeFor(["linux-x64", "linux-x64-musl", "darwin-arm64", "darwin-x64"])).toBe("Linux (x64) and Macs");
     expect(madeFor(["darwin-x64"])).toBe("Intel Macs");
     expect(madeFor([])).toBeNull();
   });
 
+  test("a Pro for Linux with none for Alpine says so, which an Alpine reads as being Linux too", () => {
+    expect(madeFor(["linux-x64", "linux-arm64", "darwin-arm64"])).toBe("Linux (x64 and ARM64, not Alpine) and Macs with Apple silicon");
+    expect(buildSaid("none", ["linux-x64"])).toBe("There is no Pro for this kind of machine yet. It is made for Linux (x64, not Alpine).");
+  });
+
   test("none for this one says which there are, and with none at all names none", () => {
-    expect(buildSaid("none", ["linux-arm64"])).toBe("There is no Pro for this kind of machine yet. It is made for Linux (ARM64).");
+    expect(buildSaid("none", ["linux-arm64", "linux-arm64-musl"])).toBe("There is no Pro for this kind of machine yet. It is made for Linux (ARM64).");
     expect(buildSaid("none", [])).toBe("There is no Pro for this kind of machine yet.");
     expect(buildSaid("available", ["linux-arm64"])).toBeNull();
     expect(buildSaid(null, [])).toBeNull();

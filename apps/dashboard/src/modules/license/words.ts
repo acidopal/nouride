@@ -109,7 +109,9 @@ export function madeFor(targets: readonly string[]): string | null {
   const has = (start: string) => targets.some((target) => target.startsWith(start));
   const linux = [has("linux-x64") && "x64", has("linux-arm64") && "ARM64"].filter(Boolean).join(" and ");
   const mac = has("darwin-arm64") ? (has("darwin-x64") ? "Macs" : "Macs with Apple silicon") : has("darwin-x64") ? "Intel Macs" : "";
-  return [linux && `Linux (${linux})`, mac].filter(Boolean).join(" and ") || null;
+  // Alpine has a C library of its own: a Pro built for the usual one does not run there, on the same processor.
+  const alpine = targets.some((target) => target.endsWith("-musl"));
+  return [linux && `Linux (${linux}${alpine ? "" : ", not Alpine"})`, mac].filter(Boolean).join(" and ") || null;
 }
 
 /** Why this machine cannot become Pro now, where that is about the Pro there is. Null where it can. */
