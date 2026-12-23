@@ -64,20 +64,3 @@ describe("the Update page below a release's floor", () => {
     expect(renderToString(createElement(FloorCard, { check: { current: "0.7.11", latest: "v0.7.12", newer: true, publishedAt: null, notesUrl: null } }))).toBe("");
   });
 });
-
-/**
- * A Pro licence past its year of updates: newer releases exist and none is offered. It is said as what it is — the
- * install keeps working, critical releases still come — and not as "Up to date", nor as the channel being unreachable.
- */
-describe("the Update page past a licence's year of updates", () => {
-  const NOTICE =
-    "this licence's updates ended on 2027-10-27 — Nouride keeps working as it is, and releases marked critical still come; newer releases come with a renewal";
-
-  test("says the updates ended and that the install keeps working, not 'Up to date'", () => {
-    const html = page({ current: "0.8.4", latest: "0.8.4", newer: false, publishedAt: null, notesUrl: null, notice: NOTICE });
-    expect(html).toContain("This licence&#x27;s updates ended on 2027-10-27 — Nouride keeps working as it is");
-    expect(html).toContain("Newest for this licence");
-    expect(html).not.toContain("Up to date");
-    expect(html).not.toContain("could not be reached");
-  });
-});

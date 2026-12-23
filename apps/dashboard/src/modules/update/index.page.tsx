@@ -363,6 +363,25 @@ function FlowCard({
 
 /** A version exists and this install cannot take it. Say why, and what does work. */
 function BlockedCard({ plan }: { plan: NonNullable<NonNullable<UpdateStatus["check"]>["plan"]> }) {
+  if (plan.waitsFor === "nouverse") {
+    return (
+      <Card title={`${plan.to} comes from Nouverse`}>
+        <p className="text-sm text-base-content/80">Nouverse runs this Nouride for you and puts new versions on it. There is nothing to do here.</p>
+      </Card>
+    );
+  }
+  if (plan.waitsFor === "license") {
+    return (
+      <Card title={`${plan.to} comes with a license`} className="border-warning/40 bg-warning/5">
+        <div className="space-y-4">
+          <p className="text-sm text-base-content/80">This Nouride has none, and Pro updates come only with one. Everything on it goes on as it is.</p>
+          <Link to="/license" className="btn btn-primary btn-sm">
+            Open License
+          </Link>
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card
       title={`${plan.to} cannot be installed from here`}

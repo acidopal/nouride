@@ -32,6 +32,7 @@ declare module "nouride-update" {
     supervisor: string;
     restartsOnExit: boolean;
     compiled: boolean;
+    hosted?: boolean;
     platform: string;
     arch: string;
     musl: boolean;
@@ -50,7 +51,7 @@ declare module "nouride-update" {
         /** The checksum file's signature, when the source publishes one. */
         signatureUrl?: string;
       }
-    | { can: false; from: string; to: string; reason: string; instead: string[] };
+    | { can: false; from: string; to: string; reason: string; instead: string[]; waitsFor?: "license" | "nouverse" };
 
   export interface UpdateCheck {
     current: string;
@@ -69,8 +70,6 @@ declare module "nouride-update" {
     blockedReason?: string;
     /** Set when the channel could not be reached and this is the last answer it gave. */
     stale?: string;
-    /** What the channel says about this install that is not an outage: a licence whose updates ended. */
-    notice?: string;
     /** Why no update comes to this install at all, where that is the answer and not an outage. */
     refused?: string;
     plan?: UpdatePlan;
@@ -106,7 +105,6 @@ declare module "nouride-update" {
     checksumUrl(tag: string, checksums: string): string;
     signatureUrl?(tag: string, checksums: string): string;
     staleness(): string | null;
-    notice?(): string | null;
     /** Why this install is offered nothing, where that is the source's answer and not an outage. */
     refusal?(): string | null;
   }

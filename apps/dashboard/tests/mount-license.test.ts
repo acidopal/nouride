@@ -10,7 +10,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { LicenseStatus } from "@nouride/wire";
-import { answer, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, enabled, press, recordPosts, renderPage, RESPONSES, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { STATES, type StateName } from "./license-states.ts";
 import { eventually } from "./wait.ts";
 
@@ -341,6 +341,39 @@ describe("the license there is", () => {
 });
 
 describe("the ways to it", () => {
+  const UPDATE = RESPONSES["/update"] as { check: Record<string, unknown> } & Record<string, unknown>;
+  const update = (check: Record<string, unknown>) => answer({ "/update": ok({ ...UPDATE, install: { ...(UPDATE.install as object), edition: "pro" }, check: { ...UPDATE.check, ...check } }) });
+
+  test("from Update, where a license that is over or held back is why none comes: said, with no word of being up to date", async () => {
+    update({ latest: "0.7.9", newer: false, plan: undefined, refused: "its license was refunded" });
+    await renderPage("/update", async (host) => {
+      await drawn(host, "No updates come to this Nouride: its license was refunded. Everything on it goes on as it is.");
+      expect([...host.querySelectorAll("main .badge")].map((badge) => badge.textContent?.trim())).toContain("No updates");
+      expect(text(host)).not.toContain("Up to date");
+      expect(link(host, "Open License")!.getAttribute("href")).toBe("/dashboard/license");
+    });
+  });
+
+  test("from Update, where a Pro has none: the new version is said to come with one, not to be put in by hand", async () => {
+    update({ plan: { can: false, from: "0.7.9", to: "v0.7.10", reason: "it has no license, and pro builds go only to an install that has one", instead: ["or by hand:", "sh install.sh"], waitsFor: "license" } });
+    await renderPage("/update", async (host) => {
+      await drawn(host, "v0.7.10 comes with a license");
+      expect(mains(host)).toEqual(["Open License"]);
+      expect(link(host, "Open License")!.getAttribute("href")).toBe("/dashboard/license");
+      expect(text(host)).not.toContain("install.sh");
+    });
+  });
+
+  test("and none where Nouverse runs it: the new version is Nouverse's to put on it", async () => {
+    update({ plan: { can: false, from: "0.7.9", to: "v0.7.10", reason: "Nouverse runs this Nouride, and updates it", instead: ["nothing here: the new version comes by itself"], waitsFor: "nouverse" } });
+    await renderPage("/update", async (host) => {
+      await drawn(host, "v0.7.10 comes from Nouverse");
+      expect(text(host)).toContain("There is nothing to do here.");
+      expect(link(host, "Open License")).toBeUndefined();
+      expect(text(host)).not.toContain("Whoever runs this server");
+    });
+  });
+
   test("from Users, on Community, where more than one account is what Pro adds; on Pro nothing is offered", async () => {
     const users = [{ id: "u1", username: "tester", role: "admin", createdAt: 0, mustChangePassword: false }];
     answer({ "/users": ok({ multiUser: false, users }) });

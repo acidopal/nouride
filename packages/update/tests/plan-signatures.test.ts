@@ -49,10 +49,10 @@ describe("a source that publishes no signature", () => {
     ]);
   });
 
-  test("refuses a private edition, and sends it to pairing rather than to the public installer", () => {
+  test("refuses a private edition, and sends it to its license rather than to the public installer", () => {
     const plan = planUpdate({ facts: { ...INSTALLED, edition: "pro" }, tag: "v0.7.4", source: UNSIGNED_SOURCE });
     if (plan.can) throw new Error("an unsigned private build was planned");
-    expect(plan.instead).toEqual(["check that this box is paired with Nouverse (My Box), then check for updates again"]);
+    expect(plan.instead).toEqual(["check this install's license on the dashboard, under System, then License, and check for updates again"]);
   });
 });
 
@@ -70,10 +70,18 @@ describe("a release that lists a signature", () => {
 });
 
 describe("an edition the channel does not publish", () => {
-  test("a private edition is pointed at its box first; a public one is not", () => {
+  test("a Pro install with no license is told so, and where it gets one, before the way by hand; a public edition is not", () => {
     const pro = planUpdate({ facts: { ...INSTALLED, edition: "pro" }, tag: "v0.7.4", source: SIGNED_SOURCE, unpublished: "edition" });
     if (pro.can) throw new Error("unreachable");
-    expect(pro.instead[0]).toBe("a Nouride Box takes its updates from Nouverse once it is paired (My Box)");
+    expect(pro.reason).toBe("it has no license, and pro builds go only to an install that has one");
+    expect(pro.instead).toEqual([
+      "get a license for it on the dashboard, under System, then License: it takes its updates from Nouverse from then on",
+      "or by hand:",
+      "put nouride-pro-linux-x64.tar.gz, SHA256SUMS-pro and SHA256SUMS-pro.sig from the v0.7.4 release of the internal repository in one directory, then there:",
+      "sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro",
+    ]);
+    // A server is never sent to a Box's own page, which it does not have.
+    expect(pro.instead.join(" ")).not.toContain("My Box");
     const router = planUpdate({ facts: { ...INSTALLED, edition: "router" }, tag: "v0.7.4", source: SIGNED_SOURCE, unpublished: "edition" });
     if (router.can) throw new Error("unreachable");
     expect(router.instead).toEqual(["curl -fsSL https://get.nouride.com/install.sh | sudo sh -s -- --variant router"]);

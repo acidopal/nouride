@@ -1,5 +1,5 @@
 /**
- * `nouride update` when the newest release needs a newer version first (the upgrade floor).
+ * `nouride update` when the newest release needs a newer version first (the upgrade floor), and when none comes at all.
  *
  * The check offers the stepping stone as `latest`; the command says why it is not the newest release, `--start` takes
  * the stone and never the release that needs it, and with no stone it does not call the install up to date.
@@ -74,15 +74,13 @@ describe("nouride update, below a release's floor", () => {
   });
 });
 
-/** A Pro licence past its year of updates: not "up to date" — newer releases exist — and not an outage. */
-describe("nouride update, past a licence's year of updates", () => {
-  test("says the updates ended and that the install keeps working", async () => {
-    const notice =
-      "this licence's updates ended on 2027-10-27 — Nouride keeps working as it is, and releases marked critical still come; newer releases come with a renewal";
-    const client = daemon({ current: "0.8.4", latest: "0.8.4", newer: false, publishedAt: null, notesUrl: null, notice });
+describe("nouride update, where no update comes to this install", () => {
+  test("says why and where there is more about it, rather than that it is up to date", async () => {
+    const client = daemon({ current: "0.8.72", latest: "0.8.72", newer: false, publishedAt: null, notesUrl: null, refused: "its license ended, by a refund on 2026-12-23" });
     await update(client, []);
     const out = plain(client.lines);
-    expect(out).toContain(`! ${notice}.`);
+    expect(out).toContain("! no updates come to this Nouride: its license ended, by a refund on 2026-12-23.");
+    expect(out).toContain("The License page, under System on the dashboard, says more.");
     expect(out).not.toContain("up to date");
   });
 });

@@ -132,8 +132,6 @@ export interface UpdateCheck {
   blockedReason?: string;
   /** Set when the channel could not be reached and this is the last answer it gave. */
   stale?: string;
-  /** What the channel says about this install that is not an outage: a licence whose updates ended. */
-  notice?: string;
   /** Why nothing is offered to this install, where that is the channel's answer and not an outage: a license that is suspended, or over. */
   refused?: string;
   /** What an update would do here, or why it cannot. Present whenever something is newer. */
@@ -304,8 +302,6 @@ export async function checkForUpdate(options: CheckOptions): Promise<UpdateCheck
   }
   const stale = source.staleness();
   if (stale) check.stale = stale;
-  const notice = source.notice?.();
-  if (notice) check.notice = notice;
   const refused = source.refusal?.();
   if (refused) check.refused = refused;
   return check;

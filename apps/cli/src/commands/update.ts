@@ -64,8 +64,8 @@ interface CheckView {
   plan?: PlanView;
   /** A newer release needs a newer version first; `latest` is then the stepping stone. */
   floor?: { release: string; needs: string; message: string };
-  /** What the channel says about this install that is not an outage: a licence whose updates ended. */
-  notice?: string;
+  /** Why no update comes to this install at all: a license that is suspended, or over. */
+  refused?: string;
   /** The track this check followed, `[update] track` (0.8.18); absent from a daemon before it. */
   track?: "latest" | "lts";
   /** The other track's newest release, when it is newer than this version and is not `latest`. */
@@ -140,9 +140,10 @@ export async function update(client: Client, args: string[]): Promise<void> {
     return;
   }
 
-  if (!check.newer && check.notice) {
-    // Not "up to date" either: newer releases exist, past the year of updates this licence was sold with.
-    say(`${YELLOW}!${RESET} ${check.notice}.`);
+  if (!check.newer && check.refused) {
+    // Not "up to date" either: what is out there is not offered to it.
+    say(`${YELLOW}!${RESET} no updates come to this Nouride: ${check.refused}.`);
+    say(`${DIM}  The License page, under System on the dashboard, says more.${RESET}`);
     return;
   }
 

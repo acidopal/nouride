@@ -131,7 +131,7 @@ describe("what the check says", () => {
     const { impl } = channel([apiRelease("v0.3.3", FREE)]);
     const check = await checkForUpdate({ facts: { ...INSTALLED, edition: "pro" }, fetchImpl: impl });
     expect(check).toMatchObject({ newer: true, latest: "v0.3.3" });
-    expect(check.plan?.can === false && check.plan.reason).toBe("no pro build is published on this release channel");
+    expect(check.plan?.can === false && check.plan.reason).toBe("it has no license, and pro builds go only to an install that has one");
   });
 
   test("a platform is unpublished when any release carries the edition, not only when all do", async () => {

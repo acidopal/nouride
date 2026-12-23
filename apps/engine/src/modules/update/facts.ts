@@ -10,6 +10,7 @@
 import { dirname, fileExists, isWritableDir, runningPlatform } from "@nouride/runtime";
 import { VERSION } from "@/commons/version.ts";
 import { COMPILED, EDITION } from "@/commons/build.ts";
+import { hostedByNouverse } from "@/service/supervisor.ts";
 import { supervisorHere } from "@/service/systemd-restart.ts";
 
 /** Mirrors `nouride-update`'s `InstallFacts`, which is declared rather than imported. */
@@ -21,6 +22,7 @@ export interface InstallFacts {
   supervisor: string;
   restartsOnExit: boolean;
   compiled: boolean;
+  hosted?: boolean;
   platform: string;
   arch: string;
   musl: boolean;
@@ -90,6 +92,7 @@ export async function gatherInstallFacts(dataDir: string): Promise<InstallFacts>
     supervisor: supervisor.kind,
     restartsOnExit: supervisor.restartsOnExit,
     compiled: COMPILED,
+    ...(hostedByNouverse(EDITION) ? { hosted: true } : {}),
     platform,
     arch,
     musl: platform === "linux" ? await detectMusl(arch) : false,
