@@ -92,8 +92,22 @@ describe("the model began a tool call", () => {
       [{ type: "text", delta: "All fine." }, { type: "usage", usage }, { type: "done", stopReason: "stop" }],
     ]);
     // Once for the first request, however many pieces its arguments came in; never for the reply.
-    expect(seen).toEqual(["text:Let me look. ", "call", "text:All fine."]);
+    expect(seen).toEqual(["text:Let me look. ", "call", "text:\n\n", "text:All fine."]);
     expect(result.text).toContain("All fine.");
+  });
+
+  test("and what it says after one is a thought of its own to whoever reads along: not against the full stop before it", async () => {
+    const said = (words: string[], call = true): StreamChunk[] => [
+      ...words.map((delta): StreamChunk => ({ type: "text", delta })),
+      ...(call ? [{ type: "tool_call", call: { id: "c1", name: "look", arguments: {} } } as StreamChunk] : []),
+      { type: "usage", usage },
+      { type: "done", stopReason: call ? "tool_calls" : "stop" },
+    ];
+    const { seen, result } = await run([said(["Is a login ", "kept here?"]), said([]), said(["", "Fina has one."]), said(["It is posted."], false)]);
+    const read = seen.filter((one) => one !== "call").map((one) => one.slice("text:".length)).join("");
+    expect(read).toBe("Is a login kept here?\n\nFina has one.\n\nIt is posted.");
+    // The reply itself is the last words alone, as it was.
+    expect(result.text).toBe("It is posted.");
   });
 
   test("and when a call arrives whole, with nothing said of its arguments first", async () => {

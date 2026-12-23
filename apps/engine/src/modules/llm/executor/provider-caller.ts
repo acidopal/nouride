@@ -100,6 +100,9 @@ export class ProviderCaller {
    */
   private readonly midReply = new WeakSet<LLMError>();
 
+  /** Turns whose model has said something to whoever reads along, keyed as `fellBack` is: its next words are another thought. */
+  private readonly spoken = new WeakSet<TurnRequest>();
+
   /** Turns already looked at for a model held over for its fallback (`startHeld`), keyed as `fellBack` is. */
   private readonly lookedAtHolds = new WeakSet<TurnRequest>();
 
@@ -425,9 +428,13 @@ export class ProviderCaller {
       for await (const chunk of provider.stream(params)) {
         switch (chunk.type) {
           case "text":
+            // The reply as it is written, for whoever is watching. Never the gateways — see `onText`. What is said after
+            // a call is no more of the sentence before it, and stood against its full stop.
+            if (!chunk.delta) break;
+            if (!text && this.spoken.has(req)) this.deps.onText?.("\n\n");
+            this.spoken.add(req);
             text += chunk.delta;
             progress.add(chunk.delta);
-            // The reply as it is written, for whoever is watching. Never the gateways — see `onText`.
             this.deps.onText?.(chunk.delta);
             break;
           case "reasoning":
