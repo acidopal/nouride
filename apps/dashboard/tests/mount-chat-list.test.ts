@@ -434,8 +434,8 @@ describe("a deleted agent's chats", () => {
     answer(wire);
     const seen: Record<string, unknown> = {};
     await renderPage("/chat/ses_rex", async (host) => {
-      await eventually(() => host.querySelector("[data-agent-deleted]") !== null, 3_000, "the note");
-      seen.note = host.querySelector("[data-agent-deleted]")!.textContent;
+      await eventually(() => host.querySelector('[data-nothing-written="deleted"]') !== null, 3_000, "the note");
+      seen.note = host.querySelector('[data-nothing-written="deleted"]')!.textContent;
       seen.box = host.querySelector("textarea") !== null;
       seen.name = host.querySelector("header h2")?.textContent;
       seen.header = host.querySelector("header h2")?.closest("header")?.textContent;
@@ -459,7 +459,7 @@ describe("a deleted agent's chats", () => {
     const seen: Record<string, unknown> = {};
     await renderPage("/chat/ses_1", async (host) => {
       await eventually(() => host.querySelector("textarea") !== null, 3_000, "the box");
-      seen.note = host.querySelector("[data-agent-deleted]") !== null;
+      seen.note = host.querySelector('[data-nothing-written="deleted"]') !== null;
       seen.newChat = host.querySelector('header a[aria-label^="New chat with"]') !== null;
     });
     expect(seen.note).toBe(false);

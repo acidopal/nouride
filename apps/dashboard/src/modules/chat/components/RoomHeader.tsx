@@ -21,7 +21,7 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useToast } from "@/commons/components/ui/toast";
 import { api } from "@/commons/lib/api";
-import { isAdmin, useMe } from "@/commons/lib/session";
+import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { HEADER_BUTTON } from "./AgentHeader";
@@ -48,7 +48,8 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
   const name = room.title ?? members.map(data.nameOf).join(", ");
   const untagged = said?.untagged;
   // An admin's to change, as `/mention` in the room is: anyone else reads who answers.
-  const admin = isAdmin(useMe().data ?? null);
+  const me = useMe().data ?? null;
+  const admin = isAdmin(me);
   const answer = useRoomAnswer(room, said, { name, nameOf: data.nameOf, refresh });
   const rename = useMutation({
     mutationFn: (title: string | null) => api.renameRoom(room.chatId, title),
@@ -79,16 +80,13 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
                 </span>
               </p>
             </div>
-            <AddAgentMenu room={room} data={data} refresh={refresh} />
-            <RoomMenu
-              room={room}
-              data={data}
-              refresh={refresh}
-              answer={admin ? answer : null}
-              onRename={() => setRenaming(true)}
-              onDelete={onDelete}
-              deleting={deleting}
-            />
+            {/* Neither for an account that only looks: all in them would be refused. */}
+            {canWrite(me) ? (
+              <>
+                <AddAgentMenu room={room} data={data} refresh={refresh} />
+                <RoomMenu room={room} data={data} refresh={refresh} answer={admin ? answer : null} onRename={() => setRenaming(true)} onDelete={onDelete} deleting={deleting} />
+              </>
+            ) : null}
           </>
         )}
       </div>

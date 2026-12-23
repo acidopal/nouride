@@ -6,10 +6,10 @@
  *
  * A private chat on a chat app opens read-only here: it is answered on its app.
  *
- * Each row has a menu at its end. Rename puts a field in the row's place (`NameForm`), and a name given there stays
- * until it is changed or emptied, whatever the agent would have called the conversation. Delete is asked as the
- * conversation's own bar asks it (`DELETE_CONVERSATION`): the owner looked for it on the rows, as History had it before
- * the chat page was rebuilt, not only on the conversation open on screen.
+ * Each row has a menu at its end, but for an account that only looks. Rename puts a field in the row's place
+ * (`NameForm`), and a name given there stays until it is changed or emptied, whatever the agent would have called the
+ * conversation. Delete is asked as the conversation's own bar asks it (`DELETE_CONVERSATION`), and is here too since a
+ * row is where one is looked for, not only the conversation open on screen.
  *
  * The reader's own conversations with the agent. An admin can read everyone's too, set apart by person, or one
  * person's (`useWhose`), picked beside the search: the same choice as on the chat list.
@@ -33,6 +33,7 @@ import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
 import { platformName } from "@/commons/lib/platform";
+import { canWrite, useMe } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
 import { DELETE_CONVERSATION, groupByDate, groupByPerson, ownConversations } from "../lib/history";
@@ -111,6 +112,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     setRenaming(null);
   };
   const rename = useRename(doneRenaming);
+  const writes = canWrite(useMe().data ?? null);
 
   return (
     <>
@@ -163,7 +165,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                     }
                     tone={session.running ? "working" : "said"}
                     current={session.id === current}
-                    menu={
+                    menu={!writes ? undefined : (
                       <DropdownMenu
                         trigger={<Ellipsis size={16} aria-hidden="true" />}
                         triggerClassName="btn btn-ghost btn-square size-11 rounded-xl text-base-content/65 hover:text-base-content sm:size-9"
@@ -199,7 +201,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                           </>
                         )}
                       </DropdownMenu>
-                    }
+                    )}
                   />
                 );
               })}

@@ -103,7 +103,8 @@ export function AgentHeader({
    * reader cannot write here: an account that only reads, a chat that lives on a chat app.
    */
   choice?: { first: FirstChoice; onFirst: (next: FirstChoice) => void };
-  onDelete: () => void;
+  /** Absent for an account that only looks. */
+  onDelete?: (() => void) | undefined;
   deleting: boolean;
 }) {
   // A phone's bar keeps the way back, the agent, its artifacts and More, which holds the rest (`ConversationMore`).

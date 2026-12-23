@@ -44,7 +44,8 @@ export interface MoreProps {
   packed?: boolean;
   notes?: { open: boolean; count: number; toggle: () => void };
   choice?: { first: FirstChoice; onFirst: (next: FirstChoice) => void };
-  onDelete: () => void;
+  /** Absent for an account that only looks: nothing it can do to the conversation is refused, so none is offered. */
+  onDelete?: (() => void) | undefined;
   deleting: boolean;
   /** The bar's button look. */
   buttonClassName: string;
@@ -66,7 +67,7 @@ export function ConversationMore(props: MoreProps) {
   const toast = useToast();
   const { ask, dialog } = useConfirm();
   const remove = async () => {
-    if (await ask(DELETE_CONVERSATION)) props.onDelete();
+    if (await ask(DELETE_CONVERSATION)) props.onDelete?.();
   };
   const anchor = useRef<HTMLButtonElement | null>(null);
   const [naming, setNaming] = useState(false);
@@ -91,8 +92,9 @@ export function ConversationMore(props: MoreProps) {
   );
 }
 
-function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionId, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
-  if (!notes && !sessionId && !packed) return null;
+function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionId, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
+  const removes = Boolean(sessionId && onDelete);
+  if (!notes && !removes && !packed) return null;
   return (
     <DropdownMenu
       trigger={<Ellipsis size={17} aria-hidden="true" />}
@@ -133,7 +135,7 @@ function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionI
               </button>
             </li>
           ) : null}
-          {sessionId ? (
+          {removes ? (
             <li>
               <button type="button" className="min-h-11 gap-3 rounded-xl text-sm text-error" disabled={deleting} onClick={() => { close(); onRemove(); }}>
                 <Trash2 size={16} aria-hidden="true" /> Delete conversation
@@ -146,7 +148,7 @@ function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionI
   );
 }
 
-function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, history, notes, choice, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
+function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, history, notes, choice, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   /** A row that does its thing once the sheet has gone. */
@@ -168,7 +170,7 @@ function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, history, n
             </Link>
           )}
           {notes ? <SheetRow icon={<NotebookPen size={17} />} title={notesWords(notes)} detail={notes.open ? undefined : notesCount(notes.count)} onClick={then(notes.toggle)} /> : null}
-          {sessionId ? (
+          {sessionId && onDelete ? (
             <>
               <hr className="mx-2.5 my-1.5 border-base-content/[0.08]" />
               {title !== undefined ? <SheetRow icon={<Pencil size={17} />} title="Rename" detail={title} onClick={then(onRename)} /> : null}

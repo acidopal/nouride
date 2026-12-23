@@ -91,8 +91,7 @@ export function OpenConversation(
             gone={now.gone}
             history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}
             {...(workNotes.data ? { notes: { open: notesOpen, count: workNotes.data.tasks.length, toggle: () => { setHistoryOpen(false); toggleNotes(); } } } : {})}
-            {...(writes ? { choice: { first, onFirst: setFirst } } : {})}
-            onDelete={open.deleteOnScreen}
+            {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteOnScreen } : {})}
             deleting={open.deleting}
           />
           </>
@@ -107,7 +106,7 @@ export function OpenConversation(
               sessionId={sessionId}
               notes={workNotes.data}
               error={workNotes.error}
-              editable={canWrite(me.data ?? null)}
+              editable={writes}
               onClose={closeNotes}
             />
           ) : null}

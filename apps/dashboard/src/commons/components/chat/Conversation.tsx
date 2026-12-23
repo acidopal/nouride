@@ -35,7 +35,7 @@ import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
-import { useMe } from "@/commons/lib/session";
+import { canWrite, useMe } from "@/commons/lib/session";
 import { startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
@@ -168,7 +168,10 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const { unknown, selectedAgent, gone, currentAgent } = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
   const looks = chat.looks;
 
-  const writable = conversation.session?.writable ?? true;
+  /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
+  const looksOnly = me.data !== undefined && !canWrite(me.data);
+  const answeredHere = conversation.session?.writable ?? true;
+  const writable = answeredHere && !looksOnly;
   /**
    * The conversation a file belongs to.
    *
@@ -261,7 +264,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     conversation.jobs.length === 0;
 
   /** A private chat on a chat app: read here, answered on its app, and its composer is a note saying so. */
-  const elsewhere = !writable && conversation.session ? conversation.session.gatewayId : undefined;
+  const elsewhere = !answeredHere && conversation.session ? conversation.session.gatewayId : undefined;
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
   const prompted = (turn: ChatTurn) => !room && !(elsewhere && askedInLog(turn, oldest));
@@ -304,7 +307,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 room={room}
                 senderName={senderName}
                 narrow={narrow}
-                onPick={(prompt) => composerRef.current?.pickPrompt(prompt)}
+                onPick={looksOnly ? undefined : (prompt) => composerRef.current?.pickPrompt(prompt)}
               />
             ) : (
               <div ref={streamRef} className="max-w-3xl mx-auto w-full space-y-5 py-6 pb-6">
@@ -349,7 +352,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
           {!room && <PlanStrip plan={workNotes.data?.plan} />}
 
-          {gone || elsewhere ? (
+          {gone || elsewhere || looksOnly ? (
             <NothingWritten gone={gone ? selectedAgent : undefined} platform={elsewhere} />
           ) : (
             <ConversationComposer
