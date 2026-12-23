@@ -168,6 +168,8 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
   });
 
   control.get("/status", (c) => {
+    // Whose lists these are. The control token (the CLI) is no account's, and pins nothing.
+    const account = c.get("principal").user?.id;
     const gateways = [...deps.ctx.gateways.values()].filter((gateway) => !gateway.internal).map((gateway) => ({
       id: gateway.id,
       platform: gateway.platform,
@@ -188,10 +190,10 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
       dataDir: deps.ctx.config.daemon.dataDir,
       // Who answers a message that names no agent, and is the front desk of rooms (`default_agent` before 0.7.18).
       orchestrator: deps.ctx.config.daemon.orchestrator ?? null,
-      // Who is pinned, in their order, and how many may be. `agents` below is already in the box's order: the
-      // orchestrator, these, then the rest by name.
-      pins: { ids: deps.registry.pins(), limit: PINS_MAX },
-      agents: deps.registry.all().map((agent) => ({
+      // Whom this account pinned, in its order, and how many it may. `agents` below is already as its own lists have
+      // them: the orchestrator, these, then the rest by name.
+      pins: { ids: account ? deps.registry.pins(account) : [], limit: PINS_MAX },
+      agents: (account ? deps.registry.allFor(account) : deps.registry.all()).map((agent) => ({
         id: agent.config.id,
         displayName: agent.config.displayName,
         // What it is for, as its peers read it: the `Headline:` line of its IDENTITY.md, or the line standing in for one.

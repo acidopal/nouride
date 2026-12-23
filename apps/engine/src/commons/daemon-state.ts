@@ -77,12 +77,6 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
   return { load: () => row.load()?.paused ?? [], save: (ids) => row.save({ paused: [...ids] }) };
 }
 
-/** The pinned agents, in the order they are listed in (`AgentRegistry`): `["nix", "nero"]`. */
-export function agentPinsState(rows: StateRows): { load(): string[]; save(ids: readonly string[]): void } {
-  const row = new StateRow<string[]>(rows, "agent-pins", "the pinned agents", (value) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : null));
-  return { load: () => row.load() ?? [], save: (ids) => row.save([...ids]) };
-}
-
 /** The groups whose agent is told who comes and goes (`pipeline/group-people.ts`), each as `<platform>:<chat id>`. */
 export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
   const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));

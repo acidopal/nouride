@@ -65,8 +65,8 @@ describe("the Office's layout", () => {
 describe("who is in this office", () => {
   const agent = (id: string) => ({ id });
 
-  test("is the first twelve of the box's order, the orchestrator among them, the rest in another office", () => {
-    // As the daemon lists them: the orchestrator, two pinned whose names sort last, then the others A to Z.
+  test("is the first twelve of this account's order, the orchestrator among them, the rest in another office", () => {
+    // As the daemon lists them for it: the orchestrator, two it pinned whose names sort last, then the others A to Z.
     const others = Array.from({ length: 47 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`));
     const box = [agent("nouva"), agent("zed"), agent("yan"), ...others];
     const { here, away } = roster(box, "nouva");

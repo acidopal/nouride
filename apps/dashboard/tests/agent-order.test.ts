@@ -1,17 +1,17 @@
 /**
- * The box's one order of agents, as the dashboard reads it: the Agents page's two lists worked out from who is pinned,
- * a list that came from somewhere other than `/status` put in the daemon's order, and the lists a person picks an
- * agent from left in the order the daemon gave.
+ * An account's order of agents, as the dashboard reads it: the Agents page's two lists worked out from who is pinned,
+ * a list that came from somewhere other than `/status` put in the order that gives, and the lists a person picks an
+ * agent from left in it.
  */
 
 import { describe, expect, test } from "bun:test";
 import type { Room } from "@nouride/wire";
-import { inBoxOrder, moved, pinSections } from "@/commons/lib/agent-order";
+import { inOrderOf, moved, pinSections } from "@/commons/lib/agent-order";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import { matchMentions, orderMentions } from "@/commons/components/chat/MentionMenu";
 
 const agent = (id: string, displayName = id[0]!.toUpperCase() + id.slice(1)) => ({ id, displayName });
-/** As the daemon lists them on a box where Zed then Milo are pinned: the orchestrator, the pinned, the rest by name. */
+/** As the daemon lists them for an account that pinned Zed then Milo: the orchestrator, the pinned, the rest by name. */
 const BOX = [agent("nouva"), agent("zed"), agent("milo"), agent("abe"), agent("b2", "Kuro"), agent("nix")];
 const ids = (list: { id: string }[]) => list.map((one) => one.id);
 
@@ -49,13 +49,13 @@ describe("the Agents page's two lists", () => {
 });
 
 describe("a list of agents from somewhere else", () => {
-  test("is put in the box's order, and one the box does not list comes after, as it came", () => {
+  test("is put in the order /status has, and one it does not list comes after, as it came", () => {
     const holders = [{ agent: "nix" }, { agent: "ghost" }, { agent: "abe" }, { agent: "zed" }, { agent: "other" }, { agent: "nouva" }];
-    expect(inBoxOrder(holders, (one) => one.agent, ids(BOX)).map((one) => one.agent)).toEqual(["nouva", "zed", "abe", "nix", "ghost", "other"]);
+    expect(inOrderOf(holders, (one) => one.agent, ids(BOX)).map((one) => one.agent)).toEqual(["nouva", "zed", "abe", "nix", "ghost", "other"]);
   });
 
-  test("before the box's order is read, it is left as it came", () => {
-    expect(inBoxOrder(["nix", "abe"], (id) => id, [])).toEqual(["nix", "abe"]);
+  test("before that order is read, it is left as it came", () => {
+    expect(inOrderOf(["nix", "abe"], (id) => id, [])).toEqual(["nix", "abe"]);
   });
 });
 
@@ -66,10 +66,10 @@ describe("the lists a person picks an agent from", () => {
     expect(ids(orchestratorFirst([...BOX.slice(1), BOX[0]!], "nouva"))).toEqual(ids(BOX));
   });
 
-  test("the @ menu offers a room's agents in the box's order, narrowed by what is typed, and only moves the busy last", () => {
+  test("the @ menu offers a room's agents in this account's order, narrowed by what is typed, and only moves the busy last", () => {
     const room = { members: [{ agentId: "nix" }, { agentId: "abe" }, { agentId: "zed" }, { agentId: "nouva" }] } as Room;
     const candidates = BOX.map((one) => ({ agentId: one.id, displayName: one.displayName }));
-    // The room's members were added in another order: the menu follows the box's.
+    // The room's members were added in another order: the menu follows the account's.
     expect(orderMentions(matchMentions(room, candidates, "")).map((one) => one.agentId)).toEqual(["nouva", "zed", "abe", "nix"]);
     expect(orderMentions(matchMentions(room, candidates, "n")).map((one) => one.agentId)).toEqual(["nouva", "nix"]);
     const busy = candidates.map((one) => ({ ...one, busy: one.agentId === "zed" }));

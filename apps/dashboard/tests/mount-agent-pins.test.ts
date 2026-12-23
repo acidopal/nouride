@@ -1,7 +1,8 @@
 /**
  * The Agents page's pins, rendered against a stand-in for the daemon: the orchestrator first and locked there, the
  * pinned in their order with a grip each, the others A to Z; a pin, an unpin and a drag each sending the whole list
- * of pinned agents, drawn where it lands before the daemon answers; the full state; and who may change any of it.
+ * of pinned agents, drawn where it lands before the daemon answers; the full state; and that whoever is signed in has
+ * pins of their own to change.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -25,7 +26,7 @@ const TEAM: Record<string, { name: string; activity: Record<string, unknown>; st
   wren: { name: "Wren", activity: doing() },
 };
 
-/** `/status` as the daemon lists a box where `pins` are pinned: the orchestrator, the pinned, the others A to Z. */
+/** `/status` as the daemon answers an account that pinned `pins`: the orchestrator, the pinned, the others A to Z. */
 function box(pins: string[], team: typeof TEAM = TEAM): Record<string, unknown> {
   const others = Object.keys(team).filter((id) => id !== "nouva" && !pins.includes(id)).sort((a, b) => team[a]!.name.localeCompare(team[b]!.name));
   const agents = ["nouva", ...pins, ...others].map((id) => ({ ...BASE.agents[0]!, id, displayName: team[id]!.name, model: "m1", state: team[id]!.state ?? "running", activity: team[id]!.activity }));
@@ -87,7 +88,7 @@ describe("the Agents page's pins", () => {
         ["wren", "false", "Pin Wren", false],
       ]);
       expect([...host.querySelectorAll<HTMLButtonElement>("[data-grip]")].map((grip) => [grip.dataset.grip, grip.title, grip.disabled])).toEqual([["zed", "Drag to reorder", false], ["milo", "Drag to reorder", false]]);
-      expect([host.querySelector("[data-pins-full]"), host.querySelector("[data-pins-locked]")]).toEqual([null, null]);
+      expect(host.querySelector("[data-pins-full]")).toBeNull();
     });
   });
 
@@ -158,19 +159,27 @@ describe("the Agents page's pins", () => {
     });
   });
 
-  test("someone who is not an admin reads the order and changes none of it", async () => {
+  test("are whoever is signed in's own: an account that only looks pins, unpins and orders as an admin does", async () => {
     const me = WIRE["/auth/me"] as { user: Record<string, unknown> } & Record<string, unknown>;
-    answer({ "/status": ok(box(["zed", "milo"])), "/auth/me": ok({ ...me, role: "operator", user: { ...me.user, role: "operator" } }) });
-    await renderPage("/agents", async (host) => {
-      const at = page(host);
-      await at.ready(7);
-      await eventually(() => host.querySelector("[data-pins-locked]") !== null, 2_000, "who is signed in");
-      expect(host.querySelector("[data-pins-locked]")?.textContent).toBe("Only an admin changes which agents are pinned and their order.");
-      expect(at.pins().map(([, , , disabled]) => disabled)).toEqual([true, true, true, true, true, true]);
-      expect([at.pin("abe").title, at.grip("zed").disabled, at.grip("zed").title]).toEqual(["Only an admin changes which agents are pinned and their order.", true, "Only an admin changes which agents are pinned and their order."]);
-      // The order itself is read by anyone.
-      expect(at.pinned()).toEqual(["nouva", "zed", "milo"]);
-    });
+    answer({ "/status": ok(box(["zed", "milo"])), "/auth/me": ok({ ...me, role: "viewer", user: { ...me.user, role: "viewer" } }) });
+    const posts = holdPosts();
+    try {
+      await renderPage("/agents", async (host) => {
+        const at = page(host);
+        await at.ready(7);
+        // Who is signed in has arrived: making an agent is an admin's, and is not offered.
+        await eventually(() => [...host.querySelectorAll<HTMLButtonElement>("button")].some((button) => button.textContent?.trim() === "New Agent" && button.disabled), 2_000, "who is signed in");
+        expect(at.pins().map(([, , , disabled]) => disabled)).toEqual([false, false, false, false, false, false]);
+        expect([at.pin("abe").title, at.grip("zed").disabled, at.grip("zed").title]).toEqual(["Pin Abe", false, "Drag to reorder"]);
+        at.pin("abe").click();
+        await eventually(() => posts.held.length === 1, 2_000, "the pin sent");
+        expect([posts.held[0]!.path, posts.held[0]!.body, at.pinned()]).toEqual(["/agents/pins", { pins: ["zed", "milo", "abe"] }, ["nouva", "zed", "milo", "abe"]]);
+        answer({ "/status": ok(box(["zed", "milo", "abe"])) });
+        posts.held[0]!.release(200, { ok: true, pins: ["zed", "milo", "abe"] });
+      });
+    } finally {
+      posts.restore();
+    }
   });
 
   test("a tab or a search narrows the list in its order, each agent under one tab, and while it does nothing is dragged", async () => {
@@ -183,7 +192,7 @@ describe("the Agents page's pins", () => {
       expect(tabs().map((tab) => tab.textContent)).toEqual(["All7", "Working1", "Waiting for you1", "Idle3", "Asleep1", "Unavailable1"]);
       const find = host.querySelector<HTMLInputElement>('input[aria-label="Find an agent"]')!;
       type(find, "n");
-      // Found in the box's order: Wren, pinned, before Nix, whose name sorts first.
+      // Found in this account's order: Wren, pinned, before Nix, whose name sorts first.
       await eventually(() => host.querySelectorAll("[data-agent-row]").length === 3, 2_000, "the search");
       expect([at.pinned(), at.others()]).toEqual([["nouva", "wren"], ["nix"]]);
       // A place among the rows shown is not a place among the pinned: the grip says how to get it back.

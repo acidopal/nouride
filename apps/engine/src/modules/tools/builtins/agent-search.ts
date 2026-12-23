@@ -1,13 +1,13 @@
 /**
  * `agent_search`: find another agent of this daemon by its name, its id or what it is for.
  *
- * An agent's prompt names the agents the office seats, or the ones of its room, and says how many more there are. On
- * a box with many agents the rest were listed by id alone, then not at all, and an agent asked to hand work to one it
- * was not told of answered that no such agent existed. This is how it finds that one: a few words in, one agent a
- * line out, with the id `ask_agent` takes.
+ * An agent's prompt names a dozen agents at most, or the ones of its room, and says how many more there are. On a box
+ * with many agents the rest were listed by id alone, then not at all, and an agent asked to hand work to one it was not
+ * told of answered that no such agent existed. This is how it finds that one: a few words in, one agent a line out,
+ * with the id `ask_agent` takes.
  *
- * It reads what the prompt's own list reads (`peersFrom`: who can be asked now, in the box's order, each with its
- * name and what its IDENTITY.md says it is for) and adds what each is doing now. It changes nothing and starts
+ * It reads what the prompt's own list reads (`peersFrom`: who can be asked now, the orchestrator and then A to Z, each
+ * with its name and what its IDENTITY.md says it is for) and adds what each is doing now. It changes nothing and starts
  * nothing, so nobody is asked before it runs.
  */
 
@@ -16,7 +16,7 @@ import type { Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { foundByWords } from "./agent-words.ts";
 
 export interface AgentSearchOptions {
-  /** Who can be asked right now, in the box's order, without the caller (`peersFrom`). */
+  /** Who can be asked right now, the orchestrator and then A to Z, without the caller (`peersFrom`). */
   peers: (callerId: string) => string[];
   /** Agent id to its line: its display name, then what it is for (`describePeers`). Absent: ids alone. */
   about?: (ids: string[]) => Record<string, string>;

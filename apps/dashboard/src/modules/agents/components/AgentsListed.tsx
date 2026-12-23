@@ -51,18 +51,16 @@ export function AgentsListed({
   agents,
   orchestrator,
   pins,
-  admin,
   looks,
   platformsOf,
   open,
   onOpen,
   sheet,
 }: {
-  /** Every agent, in the box's order. */
+  /** Every agent, in this account's order. */
   agents: AgentSummary[];
   orchestrator: string | null;
   pins: StatusPayload["pins"];
-  admin: boolean;
   looks: Map<string, Look>;
   platformsOf: (agentId: string) => string[];
   open: string | null;
@@ -132,7 +130,6 @@ export function AgentsListed({
             pinning={{
               count: pinnedIds.length,
               limit: pins.limit,
-              locked: admin ? null : "Only an admin changes which agents are pinned and their order.",
               narrowed,
               onPin: (agentId, pinned) => pin.mutate(pinned ? [...pinnedIds, agentId] : pinnedIds.filter((id) => id !== agentId)),
               onMove: (from, to) => pin.mutate(moved(pinnedIds, from, to)),

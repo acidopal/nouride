@@ -505,9 +505,10 @@ What each of those does for a CLI that it could not do itself:
   does not have yet, rather than asking the person for them again.
 - **In a room**, it is told each agent there with the exact text that tags it (on Discord, the bot's id), what each is
   for, and how many hand-offs a chain may run: a tag hands the work over where everyone sees it. In a DM it is told that
-  `ask_agent` reaches them and a tag does not, and of the office's twelve: with more agents than that, a line says how
-  many are named and that `agent_search` finds the others. Said once a conversation, and again when the room's agents
-  change or a pin changes who is named.
+  `ask_agent` reaches them and a tag does not, and of twelve at most, the agents
+  [the person pinned](/en/docs/manual/office/#pin-agents-and-put-them-in-order) among them: with more agents than that, a
+  line says how many are named and that `agent_search` finds the others. Said once a conversation, and again when the
+  room's agents change or a pin changes who is named.
 
 A helper started with `delegate` runs on the agent's own model, or, for an agent on a
 [subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model

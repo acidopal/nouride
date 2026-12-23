@@ -38,12 +38,12 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 /**
- * What an account changes of itself alone, one that only looks included: its password and its name, and that it is
- * signed in. Each of these acts on the caller's own account and on nothing else. Shut to a viewer, the first page an
- * account made on the Users page opens (it replaces the password it was handed) refused every try, and the dashboard
- * opens nothing before that is done.
+ * What an account changes of itself alone, one that only looks included: its password and its name, that it is signed
+ * in, and which agents it pinned for its own lists. Each of these acts on the caller's own account and on nothing else.
+ * Shut to a viewer, the first page an account made on the Users page opens (it replaces the password it was handed)
+ * refused every try, and the dashboard opens nothing before that is done.
  */
-const OWN_PATHS = new Set(["/auth/password", "/auth/profile", "/auth/logout"]);
+const OWN_PATHS = new Set(["/auth/password", "/auth/profile", "/auth/logout", "/agents/pins"]);
 
 /** The path of a control route, as the sets above name it. */
 const pathOf = (c: Context): string => new URL(c.req.url).pathname.replace(/^\/api\/control/, "");

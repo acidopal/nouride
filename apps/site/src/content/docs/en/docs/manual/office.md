@@ -60,16 +60,21 @@ the same way, by name, id and what the agent is for.
 - Up to eleven agents can be pinned, as many as the office seats beside the orchestrator. With eleven pinned, unpin
   one to pin another.
 
-The order is one for the whole box, so only an admin changes it. Every list of agents follows it: the office's seats,
-the menu that opens when you type @ in a group, the lists you pick an agent from (a mission's, an automation's,
-**Every agent** over a list), the agents you have not talked to yet in Chats, and what an agent is told of the others
-it can ask. A search keeps the same order. While a tab or a search narrows the rows, the grips rest: show every
-agent to move one.
+Your pins are your own (0.8.72). Each dashboard account pins for itself, whatever its role, and nobody else's lists
+move. Every list of agents you look at follows them: the office's seats, the menu that
+opens when you type @ in a group, the lists you pick an agent from (a mission's, an automation's, **Every agent** over a
+list), and the agents you have not talked to yet in Chats. A search keeps the same order. While a tab or a search
+narrows the rows, the grips rest: show every agent to move one.
 
-The pinned agents are also the ones another agent is told of. In a one-to-one chat an agent is told of the office's
-twelve, without itself: the orchestrator, the pinned agents and, while seats are left, the first of the others. In a
-group it is told of every agent of that group, pinned or not. Any other agent it looks up when it needs one, by name
-or by what the agent is for, and asks it as it asks the rest. So with more than twelve agents, pin the ones the others
+Before 0.8.72 there was one order for the whole box, which an admin set. Every account that was there at the update
+starts from it, and changes it for itself from then on. An account made later starts with nothing pinned.
+
+Your pins also decide which other agents the one you talk to is told of. In a one-to-one chat that is twelve at most:
+the orchestrator, the agents pinned by the person the chat is with and, while there is room, the first of the rest from
+A to Z. In a chat app your pins count too, where your person under **People** is linked to your dashboard account. In a
+chat with somebody who has no account, nobody's pins are used. In a group an agent is told of every agent of that
+group, pinned or not. Any other agent it looks up when it needs one, by name or by what the agent is for, and asks it as
+it asks the rest, so an agent you did not pin can still be asked for. With more than twelve agents, pin the ones yours
 should think of first.
 
 Click a cat and that agent's card opens right under the office, above the list: what the agent is doing and where,

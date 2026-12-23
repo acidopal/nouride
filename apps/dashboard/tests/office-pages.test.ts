@@ -139,7 +139,7 @@ describe("the Office", () => {
     try {
       await eventually(() => host.querySelectorAll("[data-office] button[aria-pressed]").length === 4, 3_000, "a button per cat");
       const labels = [...host.querySelectorAll("[data-office] button[aria-pressed]")].map((button) => button.getAttribute("aria-label"));
-      // The box's order, as the daemon listed them: the orchestrator, the pinned, then the others. The office sorts nothing.
+      // As the daemon listed them for this account: the orchestrator, the pinned, then the others. The office sorts nothing.
       expect(labels).toEqual(["Nouva, working", "Wren, waiting for you", "Codey, unavailable: Codex is not signed in", "Sleepy, asleep"]);
       // Each button over its cat, where the scene has it — the same place it follows a walking cat to, frame by frame.
       const { layoutOffice } = await import("@/commons/office/lib/layout");
@@ -369,7 +369,7 @@ describe("the Office", () => {
 });
 
 describe("an office with more agents than it holds", () => {
-  test("shows the first twelve of the box's order, and says how many are elsewhere and who there waits for you", async () => {
+  test("shows the first twelve of this account's order, and says how many are elsewhere and who there waits for you", async () => {
     const team = Array.from({ length: 12 }, (_, i) => agent(`a${String(i).padStart(2, "0")}`, `Agent ${String(i).padStart(2, "0")}`, { activity: activity({ activity: i === 11 ? "waiting" : "idle" }) }));
     // Zed is pinned, so the daemon lists it right after the orchestrator, before every name that sorts first.
     serve({ ...STATUS, orchestrator: "nouva", pins: { ids: ["zed"], limit: 11 }, agents: [agent("nouva", "Nouva", { activity: activity({}) }), agent("zed", "Zed", { activity: activity({}) }), ...team] });

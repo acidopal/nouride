@@ -156,7 +156,7 @@ function peerLine(pack: PeerPack): string {
 
 /**
  * Each peer's line, in the order given: every one named has its line. How many are named is the caller's to bound (a
- * one-to-one chat names the office's seats, a room its own agents). The lines together were cut at a count of
+ * one-to-one chat names as many as the office seats, a room its own agents). The lines together were cut at a count of
  * characters before, and on a box with many agents the last of them were listed by id alone with nothing said of it.
  *
  * Read from the packs as they are loaded — no counts, no times, nothing a turn moves — because this is part of the
@@ -318,7 +318,7 @@ export function busConventionLines(input: {
   about?: Record<string, string>;
   /** The orchestrator's id, where it is one of the others: marked in the list. */
   orchestrator?: string;
-  /** The agents this daemon has beside those named: a one-to-one chat names the ones the office seats. */
+  /** The agents this daemon has beside those named: a one-to-one chat names as many as the office seats. */
   more?: MoreAgents;
 }): string[] {
   if (input.others.length === 0) return [];

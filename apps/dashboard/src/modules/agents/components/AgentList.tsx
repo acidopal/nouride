@@ -1,8 +1,8 @@
 /**
- * The agents under the Office, in the box's one order: **Pinned**, the orchestrator first and locked there, then the
- * agents somebody pinned, dragged by a grip into their order; and **Others**, A to Z. What is pinned here is who the
- * office seats, and the order every list of agents follows (a picker, the chat's @ menu, what an agent is told of the
- * others), so it is an admin's to change.
+ * The agents under the Office, in this account's order: **Pinned**, the orchestrator first and locked there, then the
+ * agents it pinned, dragged by a grip into their order; and **Others**, A to Z. What is pinned here is who the office
+ * seats and the order every list of agents this account sees follows (Chats, a picker, the @ menu), and it is nobody
+ * else's: each account pins for itself.
  *
  * A row is three things to press, each its own: the grip that moves it, the line that opens what a person does with
  * the agent (its page first), and the pin, drawn between the agent's state and the line's arrow. On a phone the line
@@ -25,8 +25,6 @@ export interface Pinning {
   /** How many are pinned, of how many may be: every pinned agent, whatever the filter shows. */
   count: number;
   limit: number;
-  /** Why the pins and the order are not this person's to change, or null where they are. */
-  locked: string | null;
   /** A filter or a search narrows the list: nothing is dragged. */
   narrowed: boolean;
   onPin: (agentId: string, pinned: boolean) => void;
@@ -53,7 +51,7 @@ function Heading({ title, more }: { title: string; more: string }) {
   );
 }
 
-function PinButton({ row, pinned, why, onPin }: { row: AgentRow; pinned: boolean; /** Why it cannot be pressed, or null. */ why: string | null; onPin: Pinning["onPin"] }) {
+function PinButton({ row, pinned, full, onPin }: { row: AgentRow; pinned: boolean; /** Why it cannot be pressed: as many are pinned as may be. */ full?: string | undefined; onPin: Pinning["onPin"] }) {
   const words = `${pinned ? "Unpin" : "Pin"} ${nameOf(row)}`;
   return (
     <button
@@ -61,8 +59,8 @@ function PinButton({ row, pinned, why, onPin }: { row: AgentRow; pinned: boolean
       className={cn("btn btn-ghost btn-square size-11 shrink-0 rounded-xl", pinned ? "text-secondary" : "text-base-content/65")}
       aria-pressed={pinned}
       aria-label={words}
-      title={why ?? words}
-      disabled={why !== null}
+      title={full ?? words}
+      disabled={full !== undefined}
       onClick={() => onPin(row.agent.id, !pinned)}
       data-pin={row.agent.id}
     >
@@ -110,7 +108,7 @@ const CARD = "overflow-hidden rounded-2xl border border-base-content/[0.08] bg-b
 export function AgentList({ lead, pinned, others, pinning, ...shared }: Shared & { lead: AgentRow | undefined; pinned: AgentRow[]; others: AgentRow[]; pinning: Pinning }) {
   const full = pinning.count >= pinning.limit;
   const leadName = lead ? nameOf(lead) : "the orchestrator";
-  const still = pinning.locked ?? (pinning.narrowed ? "Show every agent to change the order" : null);
+  const still = pinning.narrowed ? "Show every agent to change the order" : null;
   return (
     <div className="space-y-5" data-agent-rows>
       {lead || pinned.length > 0 ? (
@@ -142,7 +140,7 @@ export function AgentList({ lead, pinned, others, pinning, ...shared }: Shared &
                       <GripVertical size={16} aria-hidden="true" />
                     </button>
                   }
-                  pin={<PinButton row={row} pinned why={pinning.locked} onPin={pinning.onPin} />}
+                  pin={<PinButton row={row} pinned onPin={pinning.onPin} />}
                 />
               )}
             </ReorderList>
@@ -152,7 +150,6 @@ export function AgentList({ lead, pinned, others, pinning, ...shared }: Shared &
               {pinning.limit} pinned, as many as the office seats beside {leadName}. Unpin one to pin another.
             </p>
           ) : null}
-          {pinning.locked ? <p className="mt-2 px-1 text-xs text-base-content/65" data-pins-locked>{pinning.locked}</p> : null}
         </section>
       ) : null}
       {others.length > 0 ? (
@@ -166,7 +163,7 @@ export function AgentList({ lead, pinned, others, pinning, ...shared }: Shared &
                   first={index === 0}
                   shared={shared}
                   grip={null}
-                  pin={<PinButton row={row} pinned={false} why={pinning.locked ?? (full ? `${pinning.limit} are pinned already: unpin one first` : null)} onPin={pinning.onPin} />}
+                  pin={<PinButton row={row} pinned={false} full={full ? `${pinning.limit} are pinned already: unpin one first` : undefined} onPin={pinning.onPin} />}
                 />
               </li>
             ))}

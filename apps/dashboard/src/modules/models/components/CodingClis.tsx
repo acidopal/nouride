@@ -28,6 +28,7 @@ import { cliLabel } from "@/commons/lib/api.external-agents";
 import type { CliAccountsView, CliAccountView, CliPreset } from "@nouride/wire";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { AccountSignIn } from "@/commons/components/agents/AccountSignIn";
+import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { CliMemoryHint } from "@/commons/components/agents/CliMemoryHint";
 import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
 import { CODING_CLIS_ASK } from "@/commons/components/agents/page-asks";
@@ -187,7 +188,7 @@ function CliRow({ cli, admin, open, linked, onToggle, onChanged, onRecheck }: { 
   useEffect(() => {
     if (linked) row.current?.scrollIntoView?.({ block: "nearest" });
   }, [linked]);
-  const agents = [...new Set(cli.accounts.flatMap((account) => account.agents.map((agent) => agent.name)))];
+  const agents = [...new Set(useAgentOrder(cli.accounts.flatMap((account) => account.agents), (agent) => agent.id).map((agent) => agent.name))];
   const signedIn = cli.accounts.some((account) => accountStands(account) !== "out");
 
   return (
@@ -329,6 +330,7 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
   const start = useShownMutation({ mutationFn: () => api.startAccountLogin(cli.id, account.name), onSuccess: onSignIn });
   const remove = useShownMutation({ mutationFn: () => api.removeCliAccount(cli.id, account.name), onSuccess: onChanged });
   const stands = accountStands(account);
+  const agents = useAgentOrder(account.agents, (agent) => agent.id);
   return (
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -365,7 +367,7 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
       <AccountUse cli={cli.id} account={account.name} names={Object.fromEntries(account.agents.map((agent) => [agent.id, agent.name]))} />
       {account.agents.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
-          {account.agents.map((agent) => (
+          {agents.map((agent) => (
             <li key={agent.id} className="flex items-center gap-1.5 rounded-lg border border-base-content/10 px-2 py-1 text-xs" title={checkedWords(agent)} data-agent-sign-in={signInStands(agent)}>
               {/* What was last found, kept while its CLI is asked again; a spinner only where nothing is known yet. */}
               {signInStands(agent) === "answers" ? (
@@ -386,7 +388,7 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
         <p className="text-base-content/65 text-xs">No agent uses it yet. Pick it on an agent's Brain tab, or when you make one.</p>
       )}
       {/* Signed in, and refused all the same: an account in a mode its maker does not serve said so only in the chat. */}
-      {account.agents
+      {agents
         .filter((agent) => agent.refused)
         .map((agent) => (
           <p key={agent.id} className="text-warning flex items-start gap-1.5 text-xs break-words" data-agent-refused={agent.id}>

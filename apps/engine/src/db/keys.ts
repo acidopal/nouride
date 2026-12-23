@@ -57,6 +57,8 @@ export interface KeyColumn {
 }
 
 export const KEY_COLUMNS: readonly KeyColumn[] = [
+  // An agent an account pinned.
+  { table: "agent_pins", column: "agent_id", kind: "agent" },
   // A guest link to a copy of an agent's artifact.
   { table: "artifact_shares", column: "agent_id", kind: "agent" },
   { table: "approvals", column: "gateway", kind: "gateway" },
@@ -288,6 +290,8 @@ export const ON_CONVERSATION_DELETE: Readonly<Record<string, "deleted" | "expire
 export type AgentDeleteRule = "deleted" | "unlisted" | "stopped" | "expired" | "kept";
 
 export const ON_AGENT_DELETE: Readonly<Record<string, AgentDeleteRule>> = {
+  // Its place in the lists of those who pinned it: an agent made later under the id is pinned by nobody.
+  "agent_pins.agent_id": "deleted",
   // An approval still pending would be answered into nothing; a settled one is the record of what was asked.
   "approvals.agent_id": "expired",
   // Its guest links: they open nothing once it is gone, and their copies go with the rows.

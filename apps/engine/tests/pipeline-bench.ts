@@ -39,6 +39,7 @@ import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import type { TurnJournalStore } from "@/modules/turns/journal.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
+import { AgentPinStore } from "@/modules/users/agent-pins.store.ts";
 import { AutoApprovalGate, FakeGateway, isolateInstallPaths, noSleep, scriptedOpenAI, tempDir, writeAgentPack, type AgentPackSpec } from "./helpers.ts";
 
 /**
@@ -200,7 +201,8 @@ async function boot(install: Install, options: RebootOptions): Promise<Bench> {
     knownGateways: [...new Set([...config.gateways.map((g) => g.id), ...gateways.keys()])],
     skillsOffGlobally: () => config.skills.off,
     pauses: pausedAgentsState(new DaemonStateStore(db)),
-    // As boot has it: the orchestrator is first in the box's order of agents, whatever is pinned.
+    // As boot has it: what each account pinned, and the orchestrator first in every list, whatever is pinned.
+    pins: new AgentPinStore(db),
     orchestrator: () => config.daemon.orchestrator,
   });
   // As boot has it: one event stream, which the turn store writes through and whose transaction the durable stores share.

@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { CatalogSkill } from "@nouride/wire";
-import { skillIsLive } from "../src/modules/skills/pool.list.tsx";
+import { skillIsLive } from "../src/modules/skills/pool.facts.ts";
 import { answer, overrides, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 

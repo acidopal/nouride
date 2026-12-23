@@ -505,9 +505,10 @@ export class UserStore {
   }
 
   /**
-   * Every account and every session, in one transaction (and every device token, which goes with its account: 091) — the setup console's "Reset accounts" on a box, after
-   * which the next start offers the card's first sign-in again. Asked of the daemon that owns the database; the
-   * plugin used to open the file and delete the rows itself, beside a daemon writing it.
+   * Every account and every session, in one transaction, and what goes with an account: its device tokens (091) and the
+   * agents it pinned (109). The setup console's "Reset accounts" on a box, after which the next start offers the card's
+   * first sign-in again. Asked of the daemon that owns the database; the plugin used to open the file and delete the
+   * rows itself, beside a daemon writing it.
    */
   resetAll(): number {
     const db = this.options.db;

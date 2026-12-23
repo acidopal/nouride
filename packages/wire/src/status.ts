@@ -264,9 +264,12 @@ export interface StatusPayload {
   dataDir: string;
   /** Who answers a message that names no agent, and is the front desk of rooms (`[daemon] orchestrator`). */
   orchestrator: string | null;
-  /** The pinned agents, in their order, and how many may be pinned: with the orchestrator, the office's seats. */
+  /**
+   * The agents the account that asked pinned, in its order, and how many it may: with the orchestrator, the office's
+   * seats. None for the control token, which is no account's.
+   */
   pins: { ids: string[]; limit: number };
-  /** In the box's one order: the orchestrator, the pinned in theirs, then the rest A to Z by name. */
+  /** As that account's lists have them: the orchestrator, those it pinned in their order, then the rest A to Z by name. */
   agents: AgentSummary[];
   /** `waiting`: why one that is not connected yet waits, as a sentence, where it said. */
   gateways: { id: string; platform: string; status: string; waiting?: string }[];

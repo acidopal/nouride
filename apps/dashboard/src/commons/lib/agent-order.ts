@@ -1,7 +1,8 @@
 /**
- * The Agents page's two lists, from what `/status` says: the orchestrator and the pinned agents in their order, and
- * the others A to Z by the name a person reads. The daemon lists its agents in this order already; the page works
- * it out again from who is pinned, so a pin or a drag is drawn where it lands before the daemon has answered.
+ * The Agents page's two lists, from what `/status` says: the orchestrator and the agents this account pinned in their
+ * order, and the others A to Z by the name a person reads. The daemon answers an account with its agents in this order
+ * already; the page works it out again from who is pinned, so a pin or a drag is drawn where it lands before the daemon
+ * has answered.
  */
 
 interface Listed {
@@ -26,10 +27,10 @@ export function listedWith<Agent extends Listed>(agents: readonly Agent[], orche
 }
 
 /**
- * `items` in the box's order: as `order` lists the agent of each, and one it does not list after them, as it came.
- * For a list of agents that came from somewhere other than `/status` (who holds a skill, who uses a server).
+ * `items` as `order` lists the agent of each, and one it does not list after them, as it came. For a list of agents
+ * that came from somewhere other than `/status` (who holds a skill, who uses a server).
  */
-export function inBoxOrder<T>(items: readonly T[], idOf: (item: T) => string, order: readonly string[]): T[] {
+export function inOrderOf<T>(items: readonly T[], idOf: (item: T) => string, order: readonly string[]): T[] {
   const place = new Map(order.map((id, index) => [id, index]));
   return [...items].sort((a, b) => (place.get(idOf(a)) ?? order.length) - (place.get(idOf(b)) ?? order.length));
 }

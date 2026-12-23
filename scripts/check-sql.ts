@@ -272,6 +272,7 @@ export const SCANS_ALLOWED: Record<string, string> = {
   skill_drafts: "proposals awaiting a decision, swept once decided",
   tool_grants: "standing grants an operator made by hand — a handful",
   users: "dashboard accounts — a handful",
+  agent_pins: "at most eleven rows an account; read whole when the agents are loaded again, to let go of the pins of those that are gone",
   cron_jobs: "a handful of jobs; only the gateway rename tool's LIKE reads it whole, once, by hand",
   mcp_tokens: "one row per MCP client a person connected — a handful, listed whole",
   user_sessions: "dashboard sign-ins, swept on expiry; deleting a user reaches it through the foreign key",

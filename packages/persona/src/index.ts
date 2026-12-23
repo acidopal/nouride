@@ -60,7 +60,7 @@ export { assertCredentialsUnreadable, type CredentialsGuardInput } from "./crede
 export { OutboundRegistry } from "./outbound-registry.ts";
 export { ProjectSkills, projectSkillNames, projectSkillReadRoots } from "./project-skills.ts";
 export { AgentRegistry, type AgentFailure, type RegistryOptions } from "./registry.ts";
-export { PINS_MAX } from "./agent-order.ts";
+export { PINS_MAX, type AgentPins } from "./agent-order.ts";
 export {
   deleteSupportFile,
   listSupportFiles,

@@ -109,7 +109,7 @@ export interface HarnessFacts {
      */
     about?: Record<string, string>;
     /**
-     * Every other agent that could be asked, however many `names` holds: a one-to-one chat names the ones the office
+     * Every other agent that could be asked, however many `names` holds: a one-to-one chat names as many as the office
      * seats and a room its own, and the list says how many of how many it is. Absent: `names` is all of them.
      */
     total?: number;

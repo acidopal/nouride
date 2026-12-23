@@ -14,7 +14,7 @@ import {
   type LoadedAgent,
 } from "@nouride/shared";
 import { join, readTextFileSync, statFile } from "@nouride/runtime";
-import { AgentOrder, OFFICE_SEATS } from "./agent-order.ts";
+import { inOrder, OFFICE_SEATS, pinsRefused, type AgentPins } from "./agent-order.ts";
 import { discoverAgents, loadAgent, MEMORY_FILE, reloadSkills } from "./loader.ts";
 
 const log = createLogger("agents.registry");
@@ -47,11 +47,8 @@ export interface RegistryOptions {
    * again the next morning. Absent — a command that loads the packs once and exits — they are this process's only.
    */
   pauses?: { load(): readonly string[]; save(ids: readonly string[]): void };
-  /**
-   * Where the pinned agents are kept, in their order (`agent-order.ts`), so the order agents are listed in is the same
-   * after a restart. Absent, nothing is pinned for longer than this process.
-   */
-  pins?: { load(): readonly string[]; save(ids: readonly string[]): void };
+  /** What each account pinned (`agent-order.ts`). Absent, as in a command that loads the packs once, nobody pins. */
+  pins?: AgentPins;
   /** Who the orchestrator is now, first in every list. A function: the setting changes while the daemon runs. */
   orchestrator?: () => string | null | undefined;
   /**
@@ -71,11 +68,9 @@ export class AgentRegistry {
   private agents = new Map<string, LoadedAgent>();
   private paused: Set<string>;
   private failures: AgentFailure[] = [];
-  private readonly order: AgentOrder;
 
   private constructor(private readonly options: RegistryOptions) {
     this.paused = new Set(options.pauses?.load() ?? []);
-    this.order = new AgentOrder(options.pins, options.orchestrator ?? (() => null));
   }
 
   /** Options with `knownProviders` resolved now, rather than whenever the registry was built. */
@@ -187,17 +182,7 @@ export class AgentRegistry {
     this.agents = new Map(agents.map((agent) => [agent.config.id, agent]));
     this.failures = failures;
 
-    // Pause marks survive a reload: /stop is an operator decision about the agent, not
-    // a property of the files, and un-pausing silently on reload would be a surprise.
-    // A pack that failed to load is still that agent — fixed, it comes back paused; only one gone is forgotten.
-    let forgot = false;
-    for (const id of this.paused) {
-      if (this.agents.has(id) || failures.some((failure) => failure.id === id)) continue;
-      this.paused.delete(id);
-      forgot = true;
-    }
-    if (forgot) this.savePauses();
-    this.order.forget((id) => this.agents.has(id) || failures.some((failure) => failure.id === id));
+    this.forgetGone();
 
     for (const failure of failures) {
       log.error("agent pack failed to load", { agent_id: failure.id, error: failure.error });
@@ -209,6 +194,22 @@ export class AgentRegistry {
     });
 
     for (const agent of this.agents.values()) this.announce(agent);
+  }
+
+  /**
+   * What is kept about agents that are gone, let go of: their pause marks and every account's pins of them. Both
+   * survive a reload: `/stop` is an operator's decision about the agent, not a property of the files, and un-pausing
+   * silently on reload would be a surprise. A pack that failed to load is still that agent: fixed, it comes back
+   * paused, and pinned where it was.
+   */
+  private forgetGone(): void {
+    const there = this.everyId();
+    const paused = [...this.paused].filter((id) => there.has(id));
+    if (paused.length < this.paused.size) {
+      this.paused = new Set(paused);
+      this.savePauses();
+    }
+    this.options.pins?.keepOnly([...there]);
   }
 
   /** Reload one pack in place (§14.3 SPEC, `/reload`). */
@@ -266,44 +267,62 @@ export class AgentRegistry {
 
   /**
    * An agent taken out, for one that was deleted: no longer listed, routed to or reloaded, its pause mark and any load
-   * failure under its id forgotten. Its pack is the caller's to delete; a pack still on disk comes back at the next
-   * `reloadAll`. False when there was none.
+   * failure under its id forgotten. Its pack is the caller's to delete, and so are its rows, the pins of it among them;
+   * a pack still on disk comes back at the next `reloadAll`. False when there was none.
    */
   remove(id: string): boolean {
     const had = this.agents.delete(id);
     const failed = this.failures.length;
     this.failures = this.failures.filter((failure) => failure.id !== id);
     if (this.paused.delete(id)) this.savePauses();
-    this.order.forget((pinned) => pinned !== id);
     if (had) log.info("agent removed", { agent_id: id });
     return had || this.failures.length !== failed;
   }
 
   /**
-   * Every loaded pack, including disabled ones — the dashboard shows those too. In the box's one order
-   * (`agent-order.ts`), so whatever lists agents lists them the same way.
+   * Every loaded pack, including disabled ones — the dashboard shows those too. The orchestrator first, then A to Z
+   * (`agent-order.ts`): the order of whatever no account looks at, so nobody's pins reach another person's prompt.
    */
   all(): LoadedAgent[] {
-    return this.order.of([...this.agents.values()]).map((agent) => this.withOwnMemory(agent));
+    return this.listed([]);
+  }
+
+  /** The same agents as this account's own lists have them: what it pinned after the orchestrator, then the rest. */
+  allFor(account: string): LoadedAgent[] {
+    return this.listed(this.pins(account));
+  }
+
+  private listed(pins: readonly string[]): LoadedAgent[] {
+    return inOrder([...this.agents.values()], this.orchestrator(), pins).map((agent) => this.withOwnMemory(agent));
+  }
+
+  private orchestrator(): string | null {
+    return this.options.orchestrator?.() ?? null;
   }
 
   /**
-   * The agents the office has a seat for: the first of the box's order. They are who an agent is told of in a
-   * one-to-one chat, so the list a person sees in the office and the list an agent reads are one.
+   * Who an agent is told of in a one-to-one chat with the person whose accounts these are, by id: as many as the office
+   * has seats for, of the agents that can be asked. The orchestrator, what they pinned (the first of their accounts that
+   * pinned anything), and the places left A to Z. Nobody's accounts is nobody's pins.
+   *
+   * A set: pins say who is among them and never in what order they are told, which is that of `all()`. So with no more
+   * agents than seats the list is the same for everybody.
    */
-  seated(): LoadedAgent[] {
-    return this.all().slice(0, OFFICE_SEATS);
+  seated(accounts: readonly string[]): ReadonlySet<string> {
+    const pins = accounts.map((account) => this.pins(account)).find((ids) => ids.length > 0) ?? [];
+    return new Set(inOrder(this.enabled(), this.orchestrator(), pins).slice(0, OFFICE_SEATS).map((agent) => agent.config.id));
   }
 
-  /** The pinned agents, in their order. */
-  pins(): string[] {
-    return this.order.pins((id) => this.agents.has(id));
+  /** What this account pinned, in its order. Never the orchestrator: it is first whatever is pinned. */
+  pins(account: string): string[] {
+    const lead = this.orchestrator();
+    return (this.options.pins?.of(account) ?? []).filter((id) => id !== lead && this.agents.has(id));
   }
 
-  /** Pins these agents, in this order, in place of what was pinned; or why they cannot be, with nothing changed. */
-  setPins(ids: readonly string[]): string | null {
-    const refused = this.order.set(ids, (id) => this.agents.has(id));
-    if (!refused) log.info("agents pinned", { agent_ids: [...ids] });
+  /** Pins these agents for this account, in this order, in place of what it had; or why they cannot be, with nothing changed. */
+  setPins(account: string, ids: readonly string[]): string | null {
+    const refused = pinsRefused(ids, this.orchestrator(), (id) => this.agents.has(id));
+    if (!refused) this.options.pins?.save(account, ids);
     return refused;
   }
 

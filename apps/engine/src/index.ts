@@ -36,13 +36,14 @@ import { adminKeys } from "@/modules/people/match.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
 import { supervisorHere } from "@/service/systemd-restart.ts";
-import { agentPinsState, pausedAgentsState } from "@/commons/daemon-state.ts";
+import { pausedAgentsState } from "@/commons/daemon-state.ts";
 import { bootMemory } from "@/boot/memory.ts";
 import { machineFor, reportCommandIsolation } from "@/boot/commands-cgroup.ts";
 import { VaultFormatError } from "@/modules/memory/format.ts";
 import { refusedByThisInstall, runPreflightChecks } from "@/boot/preflight.ts";
 import { oauthReady, resolveOauthSupport } from "@/modules/users/oidc.ts";
 import { resolveMultiUserSupport } from "@/modules/users/multi-user.ts";
+import { AgentPinStore } from "@/modules/users/agent-pins.store.ts";
 import { resolveLinkedPlugins } from "@/boot/linked-plugins.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { startPresence } from "@/boot/presence.ts";
@@ -161,8 +162,8 @@ export async function runDaemon(): Promise<void> {
     skillsOffGlobally: () => config.skills.off,
     // Kept in the database, so `/stop` holds through a restart.
     pauses: pausedAgentsState(state),
-    // The order agents are listed in, everywhere: the orchestrator, the pinned, then the rest by name.
-    pins: agentPinsState(state),
+    // What each account pinned: its own lists have those after the orchestrator, then the rest by name.
+    pins: new AgentPinStore(db),
     orchestrator: () => config.daemon.orchestrator,
     refuse: refusedByThisInstall(config),
   });

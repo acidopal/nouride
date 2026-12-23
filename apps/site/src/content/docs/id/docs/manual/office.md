@@ -64,17 +64,23 @@ memilih agent mencari dengan cara yang sama, lewat nama, id, dan kegunaan agent-
 - Paling banyak sebelas agent bisa di-pin, sebanyak kursi office di samping orchestrator. Kalau sudah sebelas, lepas
   satu dulu untuk mem-pin yang lain.
 
-Urutannya satu untuk seluruh box, jadi cuma admin yang bisa mengubahnya. Semua daftar agent mengikutinya: kursi di
-office, menu yang muncul saat kamu mengetik @ di grup, daftar tempat kamu memilih agent (di misi, di automation,
-**Every agent** di atas daftar), agent yang belum pernah kamu ajak ngobrol di Chats, dan apa yang diberitahukan ke
-agent tentang agent lain yang bisa ia tanya. Pencarian mengikuti urutan yang sama. Selama tab atau pencarian
-menyaring barisnya, pegangannya gak bisa dipakai: tampilkan semua agent dulu untuk memindahkan.
+Pin kamu milik kamu sendiri (0.8.72). Tiap akun dashboard mem-pin untuk dirinya sendiri, apa pun role-nya, dan daftar
+orang lain gak ikut berubah. Semua daftar agent yang kamu lihat mengikutinya: kursi di office,
+menu yang muncul saat kamu mengetik @ di grup, daftar tempat kamu memilih agent (di misi, di automation, **Every agent**
+di atas daftar), dan agent yang belum pernah kamu ajak ngobrol di Chats. Pencarian
+mengikuti urutan yang sama. Selama tab atau pencarian menyaring barisnya, pegangannya gak bisa dipakai: tampilkan semua
+agent dulu untuk memindahkan.
 
-Agent yang di-pin juga agent yang diberitahukan ke agent lain. Di chat satu lawan satu, agent diberi tahu dua belas
-agent office, tanpa dirinya sendiri: orchestrator, agent yang di-pin, dan, selama masih ada kursi, yang pertama dari
-sisanya. Di grup, ia diberi tahu semua agent di grup itu, di-pin atau gak. Agent lain ia cari saat butuh, berdasarkan
-nama atau kegunaannya, lalu ia tanya seperti yang lain. Jadi kalau agent kamu lebih dari dua belas, pin yang perlu
-diingat agent lain lebih dulu.
+Sebelum 0.8.72 urutannya satu untuk seluruh box, dan admin yang mengaturnya. Semua akun yang sudah ada saat update
+mulai dari urutan itu, lalu mengubahnya untuk dirinya sendiri. Akun yang dibuat sesudahnya mulai tanpa pin.
+
+Pin kamu juga menentukan agent lain mana yang diberitahukan ke agent yang kamu ajak bicara. Di chat satu lawan satu,
+paling banyak dua belas: orchestrator, agent yang di-pin oleh orang yang sedang chat dengannya, dan,
+selama masih ada tempat, yang pertama dari sisanya, dari A sampai Z. Di aplikasi chat pin kamu juga dipakai, kalau di
+**People** kamu terhubung ke akun dashboard kamu. Di chat dengan orang yang gak punya akun, pin siapa pun gak dipakai.
+Di grup, ia diberi tahu semua agent di grup itu, di-pin atau gak. Agent lain ia cari saat butuh, berdasarkan nama atau
+kegunaannya, lalu ia tanya seperti yang lain, jadi agent yang gak kamu pin tetap bisa kamu minta. Kalau agent kamu lebih
+dari dua belas, pin yang perlu diingat agent kamu lebih dulu.
 
 Klik kucing dan kartu agent itu terbuka tepat di bawah office, di atas daftar: agent-nya lagi ngapain dan di mana,
 dengan link ke tiap chat dan misi, lalu **Details** untuk halamannya, **Open chat** untuk chat terakhirnya (sama seperti

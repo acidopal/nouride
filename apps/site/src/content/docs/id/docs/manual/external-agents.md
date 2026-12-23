@@ -529,10 +529,10 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   meminta key itu lagi ke orangnya.
 - **Di grup**, ia diberi tahu setiap agent di sana beserta teks persis untuk men-tag-nya (di Discord, id bot-nya), apa
   tugas masing-masing, dan berapa kali tugas boleh dioper: tag menyerahkan pekerjaan di tempat semua orang melihatnya.
-  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak, dan yang disebut adalah dua belas agent
-  office: kalau agent-nya lebih banyak dari itu, satu baris bilang berapa yang disebut dan bahwa `agent_search` mencari
-  sisanya. Disampaikan sekali per percakapan, dan lagi kalau agent di ruang itu berubah atau sebuah pin mengubah siapa
-  yang disebut.
+  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak, dan yang disebut paling banyak dua belas agent,
+  termasuk yang [di-pin orang itu](/id/docs/manual/office/#pin-agent-dan-atur-urutannya): kalau agent-nya lebih banyak
+  dari itu, satu baris bilang berapa yang disebut dan bahwa `agent_search` mencari sisanya. Disampaikan sekali per
+  percakapan, dan lagi kalau agent di ruang itu berubah atau sebuah pin mengubah siapa yang disebut.
 
 Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, atau, untuk agent yang
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau
