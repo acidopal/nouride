@@ -451,6 +451,15 @@ describe("Community as the page shows it", () => {
     expect(asked[1]).toMatchObject({ target: "linux-arm" });
   });
 
+  test("a container asks for the machine under it, whatever C library its image has", async () => {
+    const asked: { target: string }[] = [];
+    for (const arch of ["x64", "arm64"]) {
+      const { licenses } = daemon({ service: { offer: async (asking) => (asked.push(asking), OFFER) }, facts: async () => ({ ...SERVER, supervisor: "docker", musl: true, arch }) });
+      expect(await licenses.status()).toMatchObject({ install: "container", build: "available" });
+    }
+    expect(asked.map((asking) => asking.target)).toEqual(["linux-x64", "linux-arm64"]);
+  });
+
   test("Nouverse out of reach is said, with nothing to buy and the Library where it always is", async () => {
     const { licenses } = daemon({ service: { offer: async () => Promise.reject(new LicenseUnreachable("away")) } });
     expect(await licenses.status()).toMatchObject({ product: null, build: null, unreachable: true, libraryUrl: "https://app.nouverse.tech/vault/library" });

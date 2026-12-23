@@ -185,8 +185,10 @@ export class Licenses {
 
   private async asking(): Promise<Asking> {
     const facts = await this.facts();
+    // The C library in a container is its image's, and Pro goes on the machine under it, about which it says nothing.
+    const musl = facts.musl && installKind(facts, this.deps.env) !== "container";
     // Named all the same where no build is: Nouverse says there is none, and for which machines there are.
-    return { version: this.deps.version, target: installTarget(facts) ?? `${facts.platform}-${facts.arch}`, track: this.deps.track() };
+    return { version: this.deps.version, target: installTarget({ ...facts, musl }) ?? `${facts.platform}-${facts.arch}`, track: this.deps.track() };
   }
 
   private async asMachine(secret: string): Promise<Machine> {
