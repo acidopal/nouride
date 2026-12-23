@@ -24,6 +24,12 @@ import { redact } from "@nouride/secrets";
 const log = createLogger("tools");
 
 /**
+ * What stands where an argument was given and deliberately not kept. Named, not omitted: "there was a value here" is a
+ * different fact from "no value was passed", and an investigation needs to tell them apart.
+ */
+export const NOT_RECORDED = "[not recorded]";
+
+/**
  * A tool's arguments as the audit log may keep them.
  *
  * Two rules, and the first is absolute: **`stdin` is never recorded.** That parameter exists so a
@@ -39,9 +45,7 @@ export function auditableArgs(args: Record<string, unknown>): Record<string, unk
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(args)) {
     if (key === "stdin") {
-      // Named, not omitted: "there was a value here and it was deliberately not kept" is a different
-      // fact from "no value was passed", and an investigation needs to tell them apart.
-      out[key] = "[not recorded]";
+      out[key] = NOT_RECORDED;
       continue;
     }
     if (typeof value === "string") {

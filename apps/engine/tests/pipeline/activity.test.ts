@@ -37,6 +37,13 @@ describe("describeToolCall", () => {
     expect(describeToolCall("mystery", { alpha: 1 })).toContain("alpha");
   });
 
+  test("a credential's call is said by the name it is kept under, whatever else a model put in it", () => {
+    expect(describeToolCall("secret_save", { name: "shop_login", from: "$TMP_SECRET_3F9A1C2B7D4E" })).toBe("secret_save shop_login");
+    // Seen in a sandbox: a model sent the value in a field of its own making, and the line kept it with the turn.
+    expect(describeToolCall("secret_save", { name: "shop_login", value: "correct horse battery" })).toBe("secret_save shop_login");
+    expect(describeToolCall("secret_save", { value: "correct horse battery" })).toBe("secret_save");
+  });
+
   test("a tool with no arguments is just its name", () => {
     expect(describeToolCall("ask_choice", {})).toBe("ask_choice");
   });

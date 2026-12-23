@@ -27,6 +27,9 @@ const DETAIL_MAX = 120;
  * for when they want precision instead.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
+  // A credential's call is said by the name it is kept under and nothing else in it: a model that sends the value
+  // itself, which the tool refuses, had it in the step's line for as long as its turn is kept.
+  if (name === "secret_save") return typeof args.name === "string" && args.name ? `${name} ${elide(args.name, DETAIL_MAX)}` : name;
   // A list with nothing in it names nothing: a model that fills every field sends `urls: []` beside its `url`, and the
   // line read "web_fetch 0 pages:" for a page that was fetched, or lost the query of a search.
   const listed = (value: unknown): unknown[] | null => (Array.isArray(value) && value.length > 0 ? value : null);
