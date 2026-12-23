@@ -106,5 +106,6 @@ version it is and what kind of machine it runs on, which is how the page knows w
 license also sends the machine's name and a secret the machine made for itself, by which Nouverse knows it from then on.
 
 A licensed Pro asks Nouverse for its updates every twenty minutes and about its license every hour. It sends the
-license's number and that secret, its version, the kind of machine, a fingerprint that tells this machine from another,
-its address on your own network, and how its last update went. Nothing about your agents, chats, files or settings is sent.
+license's number and that secret, its version, the machine's name and kind, a fingerprint that tells this machine from
+another, its address on your own network, and how its last update went. Nothing about your agents, chats, files or
+settings is sent.

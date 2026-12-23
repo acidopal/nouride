@@ -111,6 +111,6 @@ Memasang lisensi juga mengirim nama mesinnya dan sebuah rahasia yang dibuat mesi
 Nouverse untuk mengenalinya.
 
 Pro yang punya lisensi bertanya ke Nouverse soal update-nya tiap dua puluh menit, dan soal lisensinya tiap jam. Yang
-dikirim adalah nomor lisensi dan rahasia itu, versinya, jenis mesinnya, sidik jari yang membedakan mesin ini dari yang
-lain, alamatnya di jaringanmu sendiri, dan bagaimana update terakhirnya berjalan. Gak ada yang dikirim tentang agent,
-chat, file, atau pengaturanmu.
+dikirim adalah nomor lisensi dan rahasia itu, versinya, nama dan jenis mesinnya, sidik jari yang membedakan mesin ini
+dari yang lain, alamatnya di jaringanmu sendiri, dan bagaimana update terakhirnya berjalan. Gak ada yang dikirim tentang
+agent, chat, file, atau pengaturanmu.
