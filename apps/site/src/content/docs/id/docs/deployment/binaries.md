@@ -24,8 +24,9 @@ Edisi Router, yaitu Community dengan gateway menyala, sudah menjadi bagian dari 
 Community, lalu nyalakan Nougate dari dashboard. Instalasi Router dari sebelumnya pindah ke Community sendiri lewat
 update-nya, dengan Nougate tetap menyala.
 
-Pro menambahkan akun multi-user, masuk dengan Nouverse, dan pairing Nouride Box, plus gateway LLM yang
-sama, mati sampai `[nougate] in_process = true`. Pro gak publik: gak ada unduhan atau image publik untuknya.
+Pro menambahkan akun untuk tiap orang, dengan peran dan chat-nya sendiri, dan masuk dengan Nouverse. Gateway LLM-nya
+sama, mati sampai `[nougate] in_process = true`. Pro gak punya unduhan atau image publik: install Community jadi Pro
+dari dashboard-nya sendiri, begitu punya lisensi. [Nouride Pro →](/id/docs/deployment/pro/)
 
 ---
 

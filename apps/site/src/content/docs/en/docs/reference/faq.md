@@ -43,7 +43,13 @@ models (`service.nouverse.tech/model-catalog`), at most once a day, when your en
 much a model can read or write, and, when the dashboard's update badge or `nouride update` asks, the
 public release list on GitHub. Those last two requests send nothing about your install or your models. The
 list of models is fetched whole, and
-[`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) set empty turns it off.
+[`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) set empty turns it off. Opening **System**, then
+**License**, asks Nouverse whether there is a Pro for this kind of machine, and a Pro with a license asks it for
+updates: [what Nouverse is told](/en/docs/deployment/pro/#what-nouverse-is-told).
+
+**Is there a paid version?**
+Yes. Nouride Pro adds an account for each person who shares one Nouride, each with chats and automations of
+their own. Everything else is in Community, which is free. [Nouride Pro →](/en/docs/deployment/pro/)
 
 **Is it open source?**
 The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), which is not open source yet: you may use

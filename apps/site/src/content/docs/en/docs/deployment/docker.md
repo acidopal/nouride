@@ -132,7 +132,7 @@ One is public, and this page names it throughout. The other is private:
 | Package | What it carries | Notes |
 |---|---|---|
 | `@@DOCKER_IMAGE@@` | The Community edition, with the Nougate gateway in the same process, off until chosen | The standard image for self-hosting |
-| `@@DOCKER_IMAGE@@-pro` | The Pro edition: multi-user accounts and Nouverse sign-in | **Private**, not pullable without access |
+| `@@DOCKER_IMAGE@@-pro` | The Pro edition: multi-user accounts and Nouverse sign-in | **Private**, not pullable without access. On your own machine Pro is an install: [Moving to Pro](#moving-to-pro) |
 
 Setting `NOURIDE_OAUTH_ISSUER` against the public image is **refused at boot**, with a sentence
 saying this build has no external sign-in. It is not ignored, and there is no environment variable
@@ -173,6 +173,39 @@ same image, so its first start keeps Nougate on and its accounts as they are. No
 
 An install from the Router tarball needs nothing: one on 0.8.28 or later already updates as Community, and an older
 one updates to 0.8.51 first, the last release under Router's name, and goes on from there by itself.
+
+## Moving to Pro
+
+[Nouride Pro](/en/docs/deployment/pro/) has no image you can pull. It runs on the machine itself, as a service, and goes
+on with everything your container holds: the agents, the chats, the files, the settings and the secrets are all in the
+one folder it keeps. These steps are for a Linux machine. On a Mac, take them across as a file:
+[Move Nouride to another machine](/en/docs/deployment/move-to-another-machine/).
+
+1. Buy it in the [Nouverse Vault](https://app.nouverse.tech/vault). In your **Library** there, press **Get a code** on the
+   license, and keep the command it shows for step 4.
+2. Stop the container, and copy what it holds to where the install goes:
+
+   ```bash
+   docker stop nouride
+   sudo mkdir -p @@INSTALL_DIR@@
+   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/.nouride
+   ```
+
+3. If the container gets settings from a `.env`, copy that too, without its `HOST`:
+
+   ```bash
+   sudo install -m 600 .env @@INSTALL_DIR@@/.env
+   sudo sed -i '/^HOST=/d' @@INSTALL_DIR@@/.env
+   ```
+
+   What the compose file sets under `environment` goes in the same file, one `NAME=value` on a line. Do not leave out
+   `NOURIDE_ENCRYPTION_KEY` where you set one: without it the secrets cannot be opened. `HOST` stays out because the
+   dashboard then answers on this machine alone, as a published loopback port did.
+4. Run the command from your Library. It installs Pro over what you copied, with the license in place.
+5. Open the dashboard at the address it had, and sign in as before.
+
+The container stays as it was, stopped, with its folder. It is your way back: `sudo systemctl disable --now nouride`, then
+`docker start nouride`. Remove both once you are satisfied.
 
 ## The registry
 

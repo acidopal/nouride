@@ -59,6 +59,7 @@ System                                                                        (a
   Logs              Daemon · Audit · Schedule · Helpers
   Files             what Nouride keeps on this machine: to read, download, clear
   Update            the version running, the newest release, installing it
+  License           Nouride Pro: getting it, the license this Nouride has, moving it
 
 Settings
   Models and keys
@@ -74,7 +75,7 @@ Settings
   People and sign-in
     Access          who may talk to the agents: Pending · Approved · Denied · Blocked · History
     Open agents     the agents anyone may write to, one at a time: who wrote, who was let in, who is blocked
-    Users           accounts and roles (Pro editions)                         (admin)
+    Users           accounts and roles (Pro)                                  (admin)
     My Account      username, name, password
   This box
     My Box          the appliance itself (a paired Box only)                  (admin)
@@ -640,8 +641,8 @@ Afterwards the page leads with what came and what did not, and the connections a
 
 ## System
 
-For whoever runs the box, **System** in the menu holds four tabs: System, Files, Update and Logs. Only an admin has
-it; for anyone else, **Logs** stays under Settings with its two tabs, and **Update** beside it.
+For whoever runs the box, **System** in the menu holds five tabs: System, Files, Update, License and Logs. Only an
+admin has it; for anyone else, **Logs** stays under Settings with its two tabs, and **Update** beside it.
 
 **System** says what the machine is using right now, each figure a bar with a sentence beside it:
 
@@ -659,6 +660,11 @@ it; for anyone else, **Logs** stays under Settings with its two tabs, and **Upda
 
 From three quarters full a bar turns and says **Getting full**; from nine tenths, **Nearly full**. A figure the
 machine does not give is said as not known. It is never drawn as an empty bar.
+
+**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. It shows what Pro adds,
+leads to where it is bought, and takes the license with your Nouverse account or with a code. With one, it says whose
+the license is and which machine it is for, and leads to moving it. [Nouride Pro](/en/docs/deployment/pro/) has the
+steps.
 
 **Logs** also says why a conversation cost more than the one before it (0.8.36). A provider keeps the front of a
 conversation, so the next request pays a fraction for what it has read before; when something in that front changes,

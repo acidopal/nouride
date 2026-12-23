@@ -60,6 +60,7 @@ System                                                                        (a
   Logs              Daemon · Audit · Schedule · Helpers
   Files             apa yang disimpan Nouride di mesin ini: dibaca, diunduh, dibersihkan
   Update            versi yang jalan, rilis terbaru, dan cara memasangnya
+  License           Nouride Pro: mendapatkannya, lisensi milik Nouride ini, memindahkannya
 
 Settings
   Models and keys
@@ -75,7 +76,7 @@ Settings
   People and sign-in
     Access          siapa yang boleh bicara dengan agent: Pending · Approved · Denied · Blocked · History
     Open agents     agent yang boleh ditulis siapa saja, satu per satu: siapa yang menulis, yang diizinkan, yang diblokir
-    Users           akun dan peran (edisi Pro)                                (admin)
+    Users           akun dan peran (Pro)                                      (admin)
     My Account      username, nama, password
   This box
     My Box          perangkatnya sendiri (hanya Box yang sudah dipasangkan)   (admin)
@@ -674,8 +675,8 @@ automation menunggu **Go live**.
 
 ## System
 
-Untuk yang mengurus box, **System** di menu berisi empat tab: System, Files, Update, dan Logs. Hanya admin yang punya;
-untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **Update** di sebelahnya.
+Untuk yang mengurus box, **System** di menu berisi lima tab: System, Files, Update, License, dan Logs. Hanya admin yang
+punya; untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **Update** di sebelahnya.
 
 **System** bilang apa yang sedang dipakai mesin sekarang, tiap angka berupa batang dengan satu kalimat di sebelahnya:
 
@@ -692,6 +693,11 @@ untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **U
 
 Mulai tiga perempat penuh, batangnya berubah dan bilang **Getting full**; mulai sembilan persepuluh, **Nearly full**.
 Angka yang gak diberikan mesin ditulis sebagai gak diketahui. Gak pernah digambar sebagai batang kosong.
+
+**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Halamannya menunjukkan apa yang
+ditambahkan Pro, mengantar ke tempat membelinya, dan memasang lisensinya lewat akun Nouverse-mu atau lewat kode. Kalau
+lisensinya sudah ada, ia bilang itu milik siapa dan untuk mesin mana, dan mengantar ke cara memindahkannya. Langkahnya
+ada di [Nouride Pro](/id/docs/deployment/pro/).
 
 **Logs** juga bilang kenapa sebuah percakapan jadi lebih mahal dari sebelumnya (0.8.36). Penyedia model menyimpan
 bagian depan percakapan, jadi request berikutnya hanya membayar sebagian kecil untuk yang sudah pernah dibacanya; kalau

@@ -24,8 +24,9 @@ The Router edition, which was Community with the gateway on, is part of Communit
 and turn Nougate on from the dashboard. A Router install from before updates onto Community by itself, with Nougate
 kept on.
 
-Pro adds multi-user accounts, Nouverse sign-in and Nouride Box pairing, and carries the same LLM gateway,
-off until `[nougate] in_process = true`. It is not public: there is no public download or image for it.
+Pro adds an account for each person, with a role and with chats of their own, and Nouverse sign-in. It carries the
+same LLM gateway, off until `[nougate] in_process = true`. It has no public download or image: a Community install
+becomes Pro from its own dashboard, once it has a license. [Nouride Pro →](/en/docs/deployment/pro/)
 
 ---
 

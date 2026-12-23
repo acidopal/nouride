@@ -125,6 +125,7 @@ const sidebar = [
       { label: 'Homelab & mini PCs', slug: 'docs/deployment/homelab', translations: { id: 'Homelab & Mini PC' } },
       { label: 'Nouride Home', slug: 'docs/deployment/nouride-home' },
       { label: 'An Android phone as a server', slug: 'docs/deployment/android-server', translations: { id: 'HP Android Jadi Server' } },
+      { label: 'Nouride Pro', slug: 'docs/deployment/pro' },
       { label: 'Sign in with Nouverse', slug: 'docs/deployment/sign-in', translations: { id: 'Masuk dengan Nouverse' } },
       { label: 'Updating', slug: 'docs/deployment/updating', translations: { id: 'Memperbarui' } },
       { label: 'Move to another machine', slug: 'docs/deployment/move-to-another-machine', translations: { id: 'Pindah ke Mesin Lain' } },

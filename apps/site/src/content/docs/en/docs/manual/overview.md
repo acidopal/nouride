@@ -111,6 +111,7 @@ Some things happen whether or not anyone is watching, and it is worth knowing wh
 - **Retention sweeps.** Old conversations, audit rows, job runs and scratch files age out on the
   schedule in `[retention]`.
 - **The nightly memory pass**, if you switched memory on.
-- **Updates, on a Nouride Box.** It installs a new release by itself between 2 and 5 at night, while
-  nobody is using it, unless you turn that off on **My Box**.
+- **Updates, on a Nouride Box and on a licensed [Pro](/en/docs/deployment/pro/#updates).** A new release is
+  installed by itself between 2 and 5 at night, while nobody is using it, unless you turn that off: on
+  **My Box**, or on **License** under **System**.
 - **Nothing else.** An agent does not act unless a message, a job or a webhook wakes it.
