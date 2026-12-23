@@ -103,6 +103,24 @@ describe("an update download that stops moving", () => {
     expect(done.error).toBe("downloading https://example.invalid/v9.9.9/nouride-linux-x64.tar.gz stopped moving: nothing came for 0 s, 5 tries");
   }, LIMIT);
 
+  test("an address that opens for a while is named without what opens it, whatever went wrong", async () => {
+    // A licensed build's address carries its signature in the query, and these sentences reach the journal, a chat and
+    // the fleet's reports. `404` answers, `never` stops moving, and a connection that breaks fails.
+    const url = "https://builds.example/v9.9.9/nouride-pro-linux-x64.tar.gz?X-Amz-SignedHeaders=host&X-Amz-Signature=0123abcd";
+    const broken = (async () => {
+      throw new TypeError("the connection was closed");
+    }) as unknown as typeof fetch;
+    for (const [fetchImpl, said] of [
+      [server([404]).fetchImpl, "answered 404"],
+      [server(["never"]).fetchImpl, "stopped moving: nothing came for 0 s, 5 tries"],
+      [broken, "failed: the connection was closed, 5 tries"],
+    ] as const) {
+      const { dl, request } = download(fetchImpl);
+      await dl.start({ ...request, url });
+      expect((await dl.settle()).error).toBe(`downloading https://builds.example/v9.9.9/nouride-pro-linux-x64.tar.gz ${said}`);
+    }
+  }, LIMIT);
+
   test("a release that is not there is an answer: one try, failed", async () => {
     const net = server([404]);
     const { dl, request } = download(net.fetchImpl);

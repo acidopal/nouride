@@ -322,6 +322,25 @@ describe("what a failed install is reported as", () => {
     expect(failureOutcome("fetching checksums answered 404 (https://releases.example/v0.7.11/SHA256SUMS.sig)")).toBe("failed_download");
   });
 
+  test("a transfer that stalled on an address that opens for a while is a transfer that failed", async () => {
+    // Its query names `X-Amz-SignedHeaders` and a signature: read with the message, a line that went quiet was reported
+    // to the fleet as a release that did not verify, and the box refused that release until it restarted.
+    const { ReleaseDownload } = await import("../../../../packages/update/src/download.ts");
+    const dir = mkdtempSync(join(tmpdir(), "nouride-presigned-"));
+    const quiet = ((_url: string, init?: RequestInit) =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }))) as unknown as typeof fetch;
+    try {
+      const download = new ReleaseDownload();
+      const url = "https://builds.example/v9.9.9/nouride-pro-linux-x64.tar.gz?X-Amz-SignedHeaders=host&X-Amz-Signature=0123abcd";
+      await download.start({ installDir: dir, url, tag: "v9.9.9", artifact: "nouride-pro-linux-x64", fetchImpl: quiet, stallMs: 10, retryWaitsMs: [] });
+      const { error } = await download.settle();
+      expect(error).toContain("stopped moving");
+      expect(failureOutcome(`the download did not finish: ${error}`)).toBe("failed_download");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("a transfer that did not finish is a download failure, and anything else an install failure", () => {
     expect(failureOutcome("the download did not finish: downloading https://example.test/nouride.tar.gz answered 503")).toBe("failed_download");
     expect(failureOutcome("the swap failed and was rolled back: EACCES")).toBe("failed_install");

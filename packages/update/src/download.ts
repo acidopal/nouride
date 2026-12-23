@@ -30,6 +30,7 @@
  */
 
 import { ensureDir, join, openFileWriter, removePath, statFile } from "@nouride/runtime";
+import { shownAddress } from "./address.ts";
 
 export type DownloadStatus = "idle" | "downloading" | "paused" | "ready" | "failed";
 
@@ -223,10 +224,11 @@ export class ReleaseDownload {
         tryAbort.abort();
       }, stallMs);
     };
+    const shown = shownAddress(request.url);
     const why = (error: unknown): Error => {
-      if (stalled) return new PassingFailure(`downloading ${request.url} stopped moving: nothing came for ${Math.round(stallMs / 1000)} s`);
+      if (stalled) return new PassingFailure(`downloading ${shown} stopped moving: nothing came for ${Math.round(stallMs / 1000)} s`);
       if (this.status === "paused") return error instanceof Error ? error : new Error(String(error));
-      return new PassingFailure(`downloading ${request.url} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return new PassingFailure(`downloading ${shown} failed: ${error instanceof Error ? error.message : String(error)}`);
     };
 
     arm();
@@ -238,7 +240,7 @@ export class ReleaseDownload {
         throw why(error);
       }
       if (!response.ok) {
-        const said = `downloading ${request.url} answered ${response.status}`;
+        const said = `downloading ${shown} answered ${response.status}`;
         throw response.status === 429 || response.status >= 500 ? new PassingFailure(said) : new Error(said);
       }
       arm();
@@ -277,7 +279,7 @@ export class ReleaseDownload {
       }
       // A body that ended early is a try that broke: the length said more was coming.
       if (this.total !== null && this.received < this.total && this.status !== "paused") {
-        throw new PassingFailure(`downloading ${request.url} ended at ${this.received} of ${this.total} bytes`);
+        throw new PassingFailure(`downloading ${shown} ended at ${this.received} of ${this.total} bytes`);
       }
     } finally {
       if (timer) clearTimeout(timer);

@@ -20,12 +20,12 @@ function scripted(answers: (number | "drop")[]) {
 }
 
 /** Up to the checksum fetch and no further: the tarball's own checks come after, and any error past it means it got there. */
-async function install(fetchImpl: typeof fetch): Promise<string> {
+async function install(fetchImpl: typeof fetch, checksumUrl = "https://example.invalid/v9.9.9/CHECKSUMS-router"): Promise<string> {
   try {
     await installStaged({
       installDir: "/nonexistent-install",
       tarball: import.meta.path,
-      checksumUrl: "https://example.invalid/v9.9.9/CHECKSUMS-router",
+      checksumUrl,
       artifact: "nouride-linux-x64",
       swap: ["nouride"],
       host: { platform: "linux", arch: "x64" },
@@ -56,6 +56,11 @@ describe("the checksum file, asked for again on a passing failure", () => {
     const net = scripted([504]);
     expect(await install(net.fetchImpl)).toBe("fetching checksums answered 504 (https://example.invalid/v9.9.9/CHECKSUMS-router), 4 tries");
     expect(net.calls()).toBe(4);
+  });
+
+  test("an address that opens for a while is named without what opens it", async () => {
+    const said = await install(scripted([403]).fetchImpl, "https://builds.example/v9.9.9/CHECKSUMS-pro?X-Amz-SignedHeaders=host&X-Amz-Signature=0123abcd");
+    expect(said).toBe("fetching checksums answered 403 (https://builds.example/v9.9.9/CHECKSUMS-pro)");
   });
 
   test("a 404 is an answer: one try", async () => {
