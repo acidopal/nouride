@@ -294,7 +294,7 @@ describe("`folder`, for what the file tools do not see", () => {
     looked = { refused: "/etc is the system's own: no agent is given it." };
     const refused = await call("folder", { path: "/etc", access: "read" });
     expect(refused.asked).toEqual([]);
-    expect(refused.result.content).toContain("/etc is the system's own");
+    expect(refused.result.content).toBe("Refused: /etc is the system's own: no agent is given it.");
   });
 
   test("every agent that holds a file tool or exec has it, or a coding CLI's; one with neither does not; a CLI is lent it", () => {
