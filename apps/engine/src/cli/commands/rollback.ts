@@ -22,6 +22,7 @@ import { backupDirFor } from "@/commons/backup-dir.ts";
 import { listBackups, restoreDatabase } from "@/db/backup.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { identityOn, putLicenseAside } from "@/modules/license/index.ts";
+import { rolledBackFrom } from "@/modules/update/confirm.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, rollbackRefusal, rootPartsOnRollback, stopsAtLicense, swapBack } from "@/modules/update/rollback.ts";
 
@@ -39,7 +40,7 @@ export async function rollback(args: string[]): Promise<void> {
   // as that account already.
   if (!kept.version || !kept.edition) {
     const said = await buildOf(join(installDir, ".nouride-previous", "nouride"));
-    kept.edition = editionKept(kept, said.edition, EDITION);
+    kept.edition = editionKept(kept, said.edition, EDITION, rolledBackFrom(installDir));
     kept.version ??= said.version;
   }
   const refusal = rollbackRefusal(kept, VERSION, EDITION);

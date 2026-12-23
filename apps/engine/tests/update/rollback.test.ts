@@ -16,7 +16,7 @@ import { VERSION } from "@/commons/version.ts";
 import { restoreDatabase } from "@/db/backup.ts";
 import { offBoxHealthy } from "@/boot/appliance.ts";
 import type { DaemonContext } from "@/commons/context.ts";
-import { provedHealthy, rolledBackFrom } from "@/modules/update/confirm.ts";
+import { provedHealthy, rememberRollback, rolledBackFrom } from "@/modules/update/confirm.ts";
 import { stagedSignatureUrl } from "@/modules/update/index.ts";
 import { applyRollback, editionKept, keptBuild, planRollback, readsPlainSecrets, recordKeptBuild, rollbackRefusal, stopsAtLicense, swapBack, type KeptBuild } from "@/modules/update/rollback.ts";
 import { namedBuilds, readBuild } from "@/cli/commands/rollback.ts";
@@ -212,6 +212,10 @@ describe("which builds refuse to start beside a license", () => {
     expect(editionKept({ version: null, edition: null }, null, "pro")).toBeNull();
     // An update from before one could change it: a licensed Pro going back a version keeps its license.
     expect(editionKept({ version: "0.8.71", edition: null }, null, "pro")).toBe("pro");
+    expect(editionKept({ version: "0.8.71", edition: null }, null, "pro", "v0.8.70")).toBe("pro");
+    // Kept by a rollback, not by an update: it was gone back to, and may have been of the other edition.
+    expect(editionKept({ version: "0.8.71", edition: null }, null, "pro", "v0.8.71")).toBeNull();
+    expect(editionKept({ version: "0.8.72", edition: "pro" }, null, "basic", "v0.8.72")).toBe("pro");
   });
 });
 
@@ -387,12 +391,14 @@ describe("rolling back", () => {
 
   /** The CLI, spawned against this install, without what the checkout's `.env` put in this process. */
   async function cli(...args: string[]): Promise<{ code: number; out: string }> {
-    const { code, out, err } = await runCli(["update", "--rollback", ...args], { cwd: root, config: join(install, ".nouride", "config.toml"), env: cliKey });
+    const { code, out, err } = await runCli(["update", "--rollback", ...args], { cwd: root, config: join(install, ".nouride", "config.toml"), env: cliKey, ...(cliAs ? { preload: cliAs } : {}) });
     return { code, out: out + err };
   }
   /** The store's key in the CLI's environment, as the launcher hands root's to it; none unless a test gives one. */
   let cliKey: Record<string, string> = {};
-  afterEach(() => (cliKey = {}));
+  /** A file that stamps the spawned CLI with an edition, as a build does; none, and it is a checkout's. */
+  let cliAs: string | null = null;
+  afterEach(() => void ((cliKey = {}), (cliAs = null)));
 
   /**
    * As `install.sh` leaves it: who put it aside, and not the old version, which it does not run as root. Put aside
@@ -495,6 +501,20 @@ describe("rolling back", () => {
 
     writeFileSync(identity, text);
     recordKeptBuild(join(install, ".nouride-previous"), { version: "0.8.72", by: VERSION, edition: "basic" });
+    expect((await cli()).out).not.toContain("put aside, as");
+  }, 30_000);
+
+  test("gone back to and come forward from by its own hand, an old Community is not taken for a Pro: the license is put aside for it again", async () => {
+    cliAs = join(root, "as-pro.ts");
+    writeFileSync(cliAs, 'Object.assign(globalThis, { NOURIDE_BUILD_EDITION: "pro" });\n');
+    mkdirSync(join(dirname(dbPath), "appliance"), { recursive: true });
+    writeFileSync(join(dirname(dbPath), "appliance", "device.json"), JSON.stringify({ deviceId: "NRD-SERV-TEST-0002", deviceSecret: "s".repeat(43), endpoint: "https://service.nouverse.tech", appUrl: "https://app.nouverse.tech", kind: "server" }));
+    // As a rollback of that age leaves it: its own version, no edition, and itself as the version gone back from.
+    recordKeptBuild(join(install, ".nouride-previous"), { version: "0.8.60", by: VERSION });
+    rememberRollback(install, "0.8.60");
+    expect((await cli()).out).toContain("license   put aside, as v0.8.60 does not start beside one");
+    // The same record from an update of that age: a Pro, which runs on its license.
+    rememberRollback(install, "0.8.59");
     expect((await cli()).out).not.toContain("put aside, as");
   }, 30_000);
 

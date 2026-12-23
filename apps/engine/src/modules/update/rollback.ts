@@ -131,10 +131,13 @@ export function stopsAtLicense(kept: Pick<KeptBuild, "version" | "edition">): bo
 
 /**
  * The kept build's edition: as its record has it, else as the build says it (`said`). An update that recorded a version
- * and no edition is from before one could change it, so what it kept was of the edition that runs now. Pure.
+ * and no edition is from before one could change it, so what it kept was of the edition that runs now. Not one a
+ * rollback kept (`leftBy`, the version last gone back from): a Community that old, gone back to from Pro, came forward
+ * by its own rollback, which writes no edition, and read as a Pro it was given a license it does not start beside. Pure.
  */
-export function editionKept(kept: Pick<KeptBuild, "version" | "edition">, said: string | null, current: string): string | null {
-  return kept.edition ?? said ?? (kept.version ? current : null);
+export function editionKept(kept: Pick<KeptBuild, "version" | "edition">, said: string | null, current: string, leftBy: string | null = null): string | null {
+  const byAnUpdate = kept.version !== null && (leftBy === null || bare(leftBy) !== bare(kept.version));
+  return kept.edition ?? said ?? (byAnUpdate ? current : null);
 }
 
 /**
