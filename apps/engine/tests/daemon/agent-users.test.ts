@@ -119,7 +119,8 @@ test("the machine's groups a pack lists are asked of the helper beside the crede
   const nox = fakeAgent({ config: { ...fakeAgent().config, id: "nox", credentials: false, machineGroups: ["docker"] } });
   const boot = await settleAgentUsers({ config, kept: keptFolders(config), agent: () => undefined, find: async () => ({ users, reason: "found" }) });
   await boot.ready([nouva, nox]);
-  const asked = readFileSync(log, "utf-8").split("\n").filter((line) => line.startsWith("groups "));
+  // Asked for both at once, so in either order.
+  const asked = readFileSync(log, "utf-8").split("\n").filter((line) => line.startsWith("groups ")).sort();
   expect(asked).toEqual(["groups --socket /run/x.sock --agent nouva --group nr-creds --group docker --group dialout", "groups --socket /run/x.sock --agent nox --group docker"]);
   expect(groupsFor(fakeAgent())).toEqual(["nr-creds"]);
 });
