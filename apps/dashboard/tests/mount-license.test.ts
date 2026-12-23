@@ -390,6 +390,18 @@ describe("the ways to it", () => {
 });
 
 describe("asking Nouverse", () => {
+  /** How often the page asked for the license and for the updates. */
+  function counted() {
+    const asked = { "/api/control/license": 0, "/api/control/update": 0 };
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const path = new URL(String(input), "http://localhost").pathname;
+      if (path in asked) asked[path as keyof typeof asked] += 1;
+      return (stub as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    return { asked, uncounted: () => void (globalThis.fetch = stub) };
+  }
+
   /** What the page asked of `/license`, and with what. */
   async function asked(state: StateName, words: string): Promise<string[]> {
     const urls: string[] = [];
@@ -417,13 +429,7 @@ describe("asking Nouverse", () => {
   });
 
   test("which updates come is asked again once the license changed, and not at every look", async () => {
-    const asked = { "/api/control/license": 0, "/api/control/update": 0 };
-    const stub = globalThis.fetch;
-    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
-      const path = new URL(String(input), "http://localhost").pathname;
-      if (path in asked) asked[path as keyof typeof asked] += 1;
-      return (stub as typeof fetch)(input as RequestInfo, init);
-    }) as typeof fetch;
+    const { asked, uncounted } = counted();
     const { restore } = recordPosts({ "/license/code": ok(STATES.pending) });
     const checks = () => asked["/api/control/update"];
     /** A press that asks Nouverse again, and the page as it is after the answer. */
@@ -453,7 +459,42 @@ describe("asking Nouverse", () => {
       });
     } finally {
       restore();
-      globalThis.fetch = stub;
+      uncounted();
+    }
+  });
+
+  test("and at the first look where they are not what this license brings: it changed with no page open on it", async () => {
+    const UPDATE = RESPONSES["/update"] as { check: Record<string, unknown> } & Record<string, unknown>;
+    const NONE = { newer: false, plan: undefined };
+    const answered = { offered: {}, refused: { ...NONE, refused: "its license is suspended" }, unlicensed: { plan: { can: false, from: "0.7.9", to: "v0.7.10", reason: "it has no license", instead: [], waitsFor: "license" } } };
+    const first: [StateName, keyof typeof answered, number][] = [
+      ["suspended", "offered", 2],
+      ["refunded", "offered", 2],
+      ["licensed", "refused", 2],
+      ["licensed", "unlicensed", 2],
+      // They go together, or have nothing to do with each other: the one check of a page load stands.
+      ["suspended", "refused", 1],
+      ["licensed", "offered", 1],
+      ["unlicensedPro", "unlicensed", 1],
+      ["community", "offered", 1],
+    ];
+    for (const [state, updates, checks] of first) {
+      answer({ "/update": ok({ ...UPDATE, check: { ...UPDATE.check, ...answered[updates] } }) });
+      const { asked, uncounted } = counted();
+      try {
+        // Update first, as the tab has it from its load; then License, by its tab.
+        await renderPage("/update", async (host) => {
+          await eventually(() => asked["/api/control/update"] === 1, 3_000, "the check of a page load");
+          answer({ "/license": ok(STATES[state]) });
+          link(host, "License")!.click();
+          await eventually(() => asked["/api/control/license"] === 1, 3_000, "the license to be asked about");
+          await enabled(host, "Check again");
+          await eventually(() => asked["/api/control/update"] >= checks, 3_000, `${state}, with updates ${updates}: ${checks} checks`);
+          expect({ state, updates, checks: asked["/api/control/update"] }).toEqual({ state, updates, checks });
+        });
+      } finally {
+        uncounted();
+      }
     }
   });
 

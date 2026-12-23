@@ -5,7 +5,7 @@
 
 import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LicenseStatus } from "@nouride/wire";
+import type { LicenseStatus, UpdateStatus } from "@nouride/wire";
 import { UPDATE_QUERY_KEY } from "@/commons/hooks/use-update";
 import { licenseApi } from "@/commons/lib/api.license";
 import { restartThrough } from "@/commons/lib/restart";
@@ -19,6 +19,13 @@ const WAITING_MS = 3_000;
 export function lookAgainIn(status: LicenseStatus | undefined): number | false {
   if (status?.change && status.change.step !== "failed") return CHANGING_MS;
   return status?.connect?.state === "waiting" || status?.license?.state === "pending" ? WAITING_MS : false;
+}
+
+/** Whether the updates on offer are what this license brings: refused where it does not stand, and only there. */
+function goTogether({ edition, license }: LicenseStatus, updates: UpdateStatus | undefined): boolean {
+  if (edition !== "pro" || !license || !updates?.check) return true;
+  const { refused, plan } = updates.check;
+  return (license.state === "active") !== (refused !== undefined || plan?.waitsFor === "license");
 }
 
 export function useLicense(enabled: boolean) {
@@ -44,13 +51,19 @@ export function useLicense(enabled: boolean) {
     if (restarting) void restartThrough(async () => ({ waiting: true, note: "Nouride changes to Pro with this restart." }));
   }, [restarting]);
 
-  /** Which updates come here follows from the license, and is asked once per page load: again where that changed. */
-  const { id, state } = license.data?.license ?? {};
-  const held = license.data && `${id} ${state}`;
+  /**
+   * Which updates come here follows from the license, and is asked once per page load: again where the license changed.
+   * It does so with no page open on it too, so the first look is held against the updates themselves.
+   */
+  const now = license.data;
+  const held = now && `${now.license?.id} ${now.license?.state}`;
   const known = useRef(held);
   useEffect(() => {
-    if (known.current && held && known.current !== held) void queryClient.invalidateQueries({ queryKey: UPDATE_QUERY_KEY });
-    known.current = held ?? known.current;
+    if (!now) return;
+    const changed = known.current !== undefined && known.current !== held;
+    if (changed || !goTogether(now, queryClient.getQueryData(UPDATE_QUERY_KEY))) void queryClient.invalidateQueries({ queryKey: UPDATE_QUERY_KEY });
+    known.current = held;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each license and standing, not at every look
   }, [held, queryClient]);
 
   return { license, again, code, connect, stop, change };
