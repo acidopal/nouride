@@ -530,15 +530,16 @@ a mission were listed on other pages, and in the chat you knew of them only by t
 - a command in the background, by its own line;
 - a command an agent's coding CLI left running past its answer (Claude Code's `run_in_background`), by the CLI's
   name, "left running" and the command as the agent wrote it, its secrets masked (0.8.64). It is the CLI's own: it has
-  no page and no Stop, it ends by itself, and the CLI says what came of it in the chat. It is read on Linux and macOS;
+  no Stop, it ends by itself, and the CLI says what came of it in the chat. It is read on Linux and macOS;
 - a helper Claude Code started itself and left at work in the background (its `Agent` tool), as "Claude Code's
-  helper", "working" and what it was started for (0.8.71). It is the CLI's own too, with no page and no Stop, and the
-  agent says what came of it. A restart or an update that was asked for waits for it, as for a command left running;
+  helper", "working" and what it was started for (0.8.71). It is the CLI's own too, with no Stop, and the agent says
+  what came of it. A restart or an update that was asked for waits for it, as for a command left running;
 - a server (a dev server, a tunnel), which says that it serves until stopped;
 - a helper by its goal, and an agent asked by its name and what it was asked;
 - a mission by its name: working, needs you, or a draft that has not started.
 
-Each row says since when and how it stands, and pressing it opens its own page: the job's, or the mission's.
+Each row says since when and how it stands, and pressing it opens its own page: the mission's, or
+[the job's](/en/docs/manual/dashboard/#helpers), what a coding CLI left running among them (0.8.72).
 One a turn still waits on has no page yet. Stop asks once and then stops it. It is not drawn where you may
 not stop it: an account that only reads stops nothing, and a mission is stopped by whoever may change it.
 The strip's line counts each kind and folds the list away. It follows what starts and ends by itself, with

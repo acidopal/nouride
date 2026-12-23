@@ -321,6 +321,10 @@
       }
     },
     "tool": {
+      "about": {
+        "optional": true,
+        "type": "string"
+      },
       "by": {
         "optional": true,
         "type": "string"
@@ -625,5 +629,5 @@
       }
     }
   },
-  "version": "1.12"
+  "version": "1.13"
 }

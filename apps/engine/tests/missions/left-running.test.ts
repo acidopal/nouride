@@ -242,7 +242,7 @@ describe("the mission and the command", () => {
     // Both builders of `exec`: every agent's shared one, and a pack's own with its blocked patterns.
     expect(machine.match(/commandLeft: missions\.commandLeft,/g)).toHaveLength(2);
     // And the jobs: a long command is made one without being asked.
-    expect(machine).toContain("wireJobs({ jobs, registry, config: () => ctx.config, pipeline, commandLeft: missions.commandLeft })");
+    expect(machine).toContain("wireJobs({ jobs, registry, config: () => ctx.config, pipeline, naming: stores, commandLeft: missions.commandLeft })");
     expect(told).toHaveLength(1);
   }, 15_000);
 

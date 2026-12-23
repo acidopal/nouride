@@ -90,7 +90,7 @@ describe("what the pipeline reads it from", () => {
       agents: ["nouva", "nox"],
       deps: {
         approvals: { pending: (agentId?: string) => (agentId && waitingFor.has(agentId) ? [{ id: "a1" }] : []) } as never,
-        jobs: { running: (agentId: string) => (agentId === "nox" ? [{ id: "j1" }, { id: "j2" }] : []) } as never,
+        jobs: { runningWith: (agentId: string) => (agentId === "nox" ? [{ id: "j1" }, { id: "j2" }] : []) } as never,
       },
     });
     expect(bench.pipeline.agentStatus("nouva")).toMatchObject({ activity: "waiting", waiting: 1, jobs: 0, unavailable: null });
@@ -102,12 +102,12 @@ describe("what the pipeline reads it from", () => {
   test("a command its coding CLI left running, and a mission at work, are working (0.8.15)", async () => {
     // Nix, on Claude Code, ran `sleep 30` in the CLI's own background: no turn, no job of Nouride's, and the Office put
     // it on the lobby's sofa until the CLI woke it (2026-11-03).
-    let left = [{ id: "cli:nix", command: "nix's Claude Code", startedAt: 0 }];
+    let left = [{ agentId: "nix", cli: "Claude Code", group: 11, line: "sleep 30", startedAt: 0 }];
     let atWork = new Map([["nox", { atWork: 1, waiting: 0 }], ["nouva", { atWork: 0, waiting: 1 }]]);
     bench = await pipelineBench({
       agents: ["nix", "nox", "nouva"],
       deps: {
-        externalAgents: { runnerFor: () => null, working: () => left } as never,
+        externalAgents: { runnerFor: () => null, leftNow: (agentId: string) => left.filter((one) => one.agentId === agentId) } as never,
         missionCommands: { load: () => ({ running: 0, atOnce: 2 }), forStatus: (agentId: string) => atWork.get(agentId) ?? { atWork: 0, waiting: 0 } } as never,
       },
     });

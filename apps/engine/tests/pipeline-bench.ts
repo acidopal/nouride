@@ -34,13 +34,12 @@ import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import type { InboxStore } from "@/modules/pipeline/inbox.store.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
-import { NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import type { TurnJournalStore } from "@/modules/turns/journal.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { AgentPinStore } from "@/modules/users/agent-pins.store.ts";
-import { AutoApprovalGate, FakeGateway, isolateInstallPaths, noSleep, scriptedOpenAI, tempDir, writeAgentPack, type AgentPackSpec } from "./helpers.ts";
+import { AutoApprovalGate, FakeGateway, isNaming, isolateInstallPaths, noSleep, scriptedOpenAI, tempDir, writeAgentPack, type AgentPackSpec } from "./helpers.ts";
 
 /**
  * The machine every bench runs on unless a test names its own (`deps.machine`): four cores and 4 GiB, which gives two
@@ -248,8 +247,8 @@ function listing(fetchImpl: typeof fetch, models: Record<string, unknown>[], scr
   return (async (url: string | URL | Request, init?: RequestInit) => {
     const asked = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
     if ((init?.method ?? "GET") === "GET" && /\/models$/.test(asked)) return Response.json({ data: models });
-    // The call that names a conversation is the daemon's own, as the listing is: a test's `fetch` sees the turns'.
-    if (String(init?.body ?? "").includes(NAMING_ASK)) return await scripted(url, init);
+    // The call that names a conversation or a job is the daemon's own, as the listing is: a test's `fetch` sees the turns'.
+    if (isNaming(String(init?.body ?? ""))) return await scripted(url, init);
     return await fetchImpl(url, init);
   }) as typeof fetch;
 }

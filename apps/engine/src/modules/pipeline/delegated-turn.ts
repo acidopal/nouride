@@ -51,6 +51,8 @@ export interface DelegatedEnd {
 export interface DelegatedTurn {
   readonly id: string;
   step(kind: ActivityKind, text: string, detail?: Record<string, unknown>): void;
+  /** Its words as it writes them, its record's reply until it ends: what a page says of it so far. */
+  said(delta: string): void;
   /** What one of its model requests carried — its own turn's line, unmarked, as a chat turn's is. */
   context(line: ContextLine): void;
   finish(outcome: HelperOutcome, end?: DelegatedEnd): void;
@@ -104,6 +106,9 @@ export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): stri
   return record?.id;
 }
 
+/** How often its words are written while it runs: nobody reads them letter by letter, and each write is a commit. */
+const WORDS_EVERY = { ms: 3_000, chars: 2_000 };
+
 /** Start one, and name it in the job's log. Undefined where nothing records turns, or the record could not be begun. */
 export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedStart, pages?: { carried(conversation: string, page: string): void }): DelegatedTurn | undefined {
   const record = TurnRecorder.begin(turns, {
@@ -114,8 +119,10 @@ export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedSta
     ...(start.senderId ? { senderId: start.senderId } : {}),
     prompt: start.prompt,
     cause: { via: start.via, job: start.job.id, ...(start.parent ? { parent: start.parent } : {}) },
-  });
+  }, WORDS_EVERY);
   if (!record) return undefined;
+  /** Whether it took a step since its last words: the next are a message of their own. */
+  let stepped = false;
   // Whose conversation a page its steps carry is (`PagesOwed.carried`), as a turn begun by a message is told.
   if (pages) record.onPage = (page) => pages.carried(start.sessionId, page);
   start.job.log(`· its turn is ${record.id}: \`nouride turns show ${record.id}\``);
@@ -125,6 +132,11 @@ export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedSta
       // A call's audit row is the asking turn's, where `audit_log` keeps it — the step goes without it.
       const { audit: _audit, ...rest } = detail ?? {};
       record.step(kind, text, rest);
+      if (kind === "tool") stepped = true;
+    },
+    said: (delta) => {
+      record.delta(stepped ? `\n\n${delta}` : delta);
+      stepped = false;
     },
     context: (line) => record.context(line),
     finish: (outcome, end = {}) => {

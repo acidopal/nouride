@@ -83,6 +83,8 @@ export interface TurnStep {
   /** The call a step pairs by, and the tool — absent on a turn recorded before 0.7.6. */
   callId?: string;
   name?: string;
+  /** What a call is for, in its caller's own words: a coding CLI says one of the commands it runs (stream 1.13). */
+  about?: string;
   /** A result's failure, and how — `exit` is a command answering no, the rest the call not doing its job. */
   error?: boolean;
   outcome?: TurnEventData["tool_done"]["outcome"];

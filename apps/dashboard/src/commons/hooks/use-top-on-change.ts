@@ -9,6 +9,10 @@
  * is what the scroller last said under that visit, kept for as long as the page is open. A visit never seen before
  * (a link pressed, an address typed) has none and opens from its top, the same address or not.
  *
+ * What a visit opened beside what was there already (`inPlace`: a row of Helpers, whose panel stands beside the list)
+ * is another address of the page on screen, not another place: the list stays where the person is reading it. Gone back
+ * to from another page it is a visit like any other.
+ *
  * Not on arrival: the first place is drawn where the browser put it. Before the paint, so the page is never seen at
  * the old depth first.
  */
@@ -26,6 +30,9 @@ const KEPT = 100;
 const TRIES = 120;
 /** What a person does to move the page themselves, which ends the trying: the page is theirs. */
 const THEIRS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/** The page a place is of, by its first word: `/jobs?`, `/jobs/job_1?` and `/jobs?running` are all of one. */
+const pageOf = (place: string): string => /^\/[^/?]*/.exec(place)?.[0] ?? "";
 
 const depthOf = (scroller: Scroller): number => (scroller === "window" ? window.scrollY : scroller.scrollTop);
 
@@ -53,8 +60,11 @@ function standAt(scroller: Scroller, depth: number): () => void {
   return stop;
 }
 
-/** `entry`: the history's name for the visit on screen, where the place is a page of the history; absent, every change opens from the top. */
-export function useTopOnChange(scroller: Scroller | null, place: string, entry?: string): void {
+/**
+ * `entry`: the history's name for the visit on screen, where the place is a page of the history; absent, every change
+ * opens from the top. `inPlace`: that visit opened something beside what its page showed already.
+ */
+export function useTopOnChange(scroller: Scroller | null, place: string, entry?: string, inPlace = false): void {
   const last = useRef(place);
   /** The visit on screen: what the scroller's depth is kept under as it moves. */
   const shown = useRef(entry);
@@ -62,17 +72,20 @@ export function useTopOnChange(scroller: Scroller | null, place: string, entry?:
   const trying = useRef<(() => void) | null>(null);
   const keeps = entry !== undefined;
 
+  /** The depth `visit` is gone back to. */
+  const keepDepth = (visit: string, depth: number) => {
+    const kept = depths.current;
+    // Newest last, so the oldest is the first to go.
+    kept.delete(visit);
+    kept.set(visit, depth);
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
+  };
+
   useEffect(() => {
     if (!scroller || !keeps) return;
     const target = scroller === "window" ? window : scroller;
     const keep = () => {
-      const visit = shown.current;
-      if (visit === undefined) return;
-      const kept = depths.current;
-      // Newest last, so the oldest is the first to go.
-      kept.delete(visit);
-      kept.set(visit, depthOf(scroller));
-      if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
+      if (shown.current !== undefined) keepDepth(shown.current, depthOf(scroller));
     };
     target.addEventListener("scroll", keep, { passive: true });
     return () => target.removeEventListener("scroll", keep);
@@ -80,16 +93,22 @@ export function useTopOnChange(scroller: Scroller | null, place: string, entry?:
 
   useLayoutEffect(() => {
     // From here what the scroller says is the new visit's: set before it is moved, so the move is kept under it.
+    const another = shown.current !== entry;
     shown.current = entry;
-    if (last.current === place) return;
+    const stays = last.current === place || (inPlace && pageOf(last.current) === pageOf(place));
     last.current = place;
+    if (stays) {
+      // Nothing moves, so nothing says how deep this visit stands: gone back to, it is where it was opened.
+      if (another && scroller && entry !== undefined) keepDepth(entry, depthOf(scroller));
+      return;
+    }
     trying.current?.();
     trying.current = null;
     if (!scroller) return;
     const left = entry === undefined ? undefined : depths.current.get(entry);
     if (left) trying.current = standAt(scroller, left);
     else moveTo(scroller, 0);
-  }, [scroller, place, entry]);
+  }, [scroller, place, entry, inPlace]);
 
   useEffect(() => () => trying.current?.(), []);
 }

@@ -615,6 +615,8 @@ export function useConversation(input: {
       const here = onScreen(from.chat);
       outcome?.({ here, sessionId: result.sessionId });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      // What had come back on Helpers and waited for an answer has it now: its page does not go on saying it needs one.
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
       // From here the placeholder is the message as the daemon kept it, a credential in it a handle, and its turn is
       // known by its id. Files alone keep their count, having no words; a placeholder already gone stays gone.
       if (here) sentId.current = result.messageId;

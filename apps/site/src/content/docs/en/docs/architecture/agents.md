@@ -533,9 +533,9 @@ the agent waits for it to finish, and its answer says why it took so long.
   gets 1, a 4-core 4 GB box 2, a 6-core 8 GB box 4; `nouride doctor` says the number in force and where it
   came from. A helper that moved there after its 45 seconds counts too. At 0, a helper the agent waits for
   is waited for to the end.
-- **Each helper is a job**: in `nouride jobs` and under Work → Helpers in the dashboard, with its goal,
-  and in the chat's strip while it runs. `/stop` in the chat stops the agent's helpers there; `nouride jobs
-  kill <id>` stops one.
+- **Each helper is a job**: in `nouride jobs`, in the chat's strip while it runs, and on
+  [the Helpers page](/en/docs/manual/dashboard/#helpers), with what it was given, each step it took and what came of
+  it. `/stop` in the chat stops the agent's helpers there; `nouride jobs kill <id>` stops one.
 - **An approval it needs** is asked in your chat, naming it and its goal: "a background task (job_…:
   …) wants to run this". Unanswered, it stops there and says so.
 - **On a busy machine it waits before it starts** (0.8.0): the CPUs more than 70% busy over the last

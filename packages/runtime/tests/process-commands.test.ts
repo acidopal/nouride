@@ -98,8 +98,9 @@ describe("what macOS answers", () => {
     expect(commandsInPs(listing, 500)).toEqual([{ group: 520, line: "whisper talk.mp3 --model small", startedAt: new Date("Sun Dec 13 14:01:00 2026").getTime() }]);
     expect(commandsInPs(listing, 600)).toEqual([]);
     expect(commandsInPs("", 500)).toEqual([]);
-    // One a command left running began later, a group of its own: when that command began, beside its own start.
+    // One a command left running began later, a group of its own: part of that command, and no second one. Listed by
+    // itself, it was the chat's whose prompt ran as it began, whichever chat had left the command.
     const spawned = `${listing}\n  540   521   540 Ss   Sun Dec 13 14:05:00 2026 worker --spawned`;
-    expect(commandsInPs(spawned, 500).find((one) => one.group === 540)).toEqual({ group: 540, line: "worker --spawned", startedAt: new Date("Sun Dec 13 14:05:00 2026").getTime(), aboveAt: new Date("Sun Dec 13 14:01:00 2026").getTime() });
+    expect(commandsInPs(spawned, 500)).toEqual(commandsInPs(listing, 500));
   });
 });

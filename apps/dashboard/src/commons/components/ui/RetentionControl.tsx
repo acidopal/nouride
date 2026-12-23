@@ -1,6 +1,6 @@
 /**
- * How many days of a record to keep, set where the record is read: each Logs panel, and Helpers & jobs (0.8.12),
- * which shows the same rows the jobs panel does and is where the owner looks for them.
+ * How many days of a record to keep, set where the record is read: on each Logs panel. The Helpers page only says how
+ * long what ended stays, and names the panel where that is changed.
  */
 
 import { useState } from "react";

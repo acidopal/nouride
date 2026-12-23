@@ -6,8 +6,8 @@
 
 import { useRef, type ReactNode } from "react";
 import type { JobRunSummary } from "@nouride/wire";
+import { usePanelRoom } from "@/commons/hooks/use-panel-room";
 import { OPEN_RESULTS, OPEN_START, type Editor } from "../hooks/use-editor";
-import { usePanelRoom } from "../hooks/use-panel-room";
 import { savesAsList, type Draft, type DraftProblem } from "../lib/draft";
 import { whenWords } from "../lib/runs";
 import type { Mark } from "../lib/suggested";

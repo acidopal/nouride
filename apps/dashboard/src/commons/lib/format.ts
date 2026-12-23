@@ -28,6 +28,21 @@ export function howLong(ms: number): string {
   return `${days} day${days === 1 ? "" : "s"}`;
 }
 
+/** How long something took, to the second while that says something: "under 1s", "23s", "1 min 14s", "2 h 5 min", "3 days". */
+export function lasted(ms: number): string {
+  if (ms < 1000) return "under 1s";
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60}s`;
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return howLong(ms);
+  return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+}
+
+/** A number of things, the word in its number: "1 background job", "14 days". */
+export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 /** How long ago: "just now" under a minute, then "5 min ago", "3 days ago". */
 export const ago = (at: number, now = Date.now()) => (now - at < MINUTE ? "just now" : `${howLong(now - at)} ago`);
 

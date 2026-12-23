@@ -14,7 +14,7 @@ import { isProcessAlive, removePath, type SqliteDb } from "@nouride/runtime";
 import { addLogSink, type LogEntry } from "@nouride/shared";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { openAndMigrate } from "@/db/index.ts";
-import { JobDeadlines } from "@/modules/jobs/deadline.ts";
+import { DEADLINE, JobDeadlines } from "@/modules/jobs/deadline.ts";
 import { JobStore, startJobFor, type JobCompletion, type JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { jobFailureNotice, jobReportRequirement, jobWakeMessage } from "@/modules/jobs/wake-text.ts";
 import { jobStarted } from "@/modules/tools/builtins/exec-started.ts";
@@ -137,6 +137,7 @@ describe("a job that runs past job_max_ms", () => {
     expect(Date.now() - started).toBeLessThan(3_000);
     expect(finished.status).toBe("killed");
     expect(stop).toEqual({ by: "deadline", limitMs: 300 });
+    expect(finished.stoppedBy).toBe(DEADLINE);
     expect(audit.ofActions(["job_deadline"]).map((entry) => entry.details)).toEqual([{ job: job.id, command: LIKE_SSH.join(" "), max_ms: 300 }]);
   }, 10_000);
 
@@ -249,7 +250,7 @@ describe("what the deadline leaves alone", () => {
     await sleep(100);
     s.kill(job.id, "cli");
     const { job: finished, stop } = await done;
-    expect(finished.status).toBe("killed");
+    expect(finished).toMatchObject({ status: "killed", stoppedBy: "cli" });
     expect(stop).toBeUndefined();
     expect(audit.ofActions(["job_deadline"])).toEqual([]);
   }, 10_000);

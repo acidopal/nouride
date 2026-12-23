@@ -6,8 +6,9 @@
 
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderOpen, MessageSquare, Moon, Palette, SquareArrowOutUpRight, Sun, Target } from "lucide-react";
+import { FolderOpen, Layers, MessageSquare, Moon, Palette, SquareArrowOutUpRight, Sun, Target } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { plural } from "@/commons/lib/format";
 import type { AgentSummary } from "@nouride/wire";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { useAgentChatLink } from "@/commons/hooks/use-agent-chat";
@@ -27,13 +28,14 @@ export function AgentActions({ agent, status }: { agent: AgentSummary; status: S
   });
   const chat = useAgentChatLink(agent.id);
   const working = agent.activity?.working ?? [];
+  const jobs = agent.activity?.jobs ?? 0;
   const asleep = status === "asleep";
 
   return (
     <div className="space-y-3" data-agent-actions>
       {agent.activity?.unavailable ? <p className="text-error text-xs">Cannot work: {agent.activity.unavailable}</p> : null}
 
-      {working.length > 0 || (agent.activity?.jobs ?? 0) > 0 || (agent.activity?.waiting ?? 0) > 0 ? (
+      {working.length > 0 || jobs > 0 || (agent.activity?.waiting ?? 0) > 0 ? (
         <ul className="space-y-1 text-sm">
           {working.map((place) =>
             place.gatewayId === MISSION_GATEWAY ? (
@@ -50,7 +52,14 @@ export function AgentActions({ agent, status }: { agent: AgentSummary; status: S
               </li>
             ),
           )}
-          {(agent.activity?.jobs ?? 0) > 0 ? <li className="text-base-content/70">{agent.activity!.jobs} background job(s)</li> : null}
+          {/* What it counts: each has a row there, what its coding app left running too. */}
+          {jobs > 0 ? (
+            <li>
+              <Link to="/jobs" search={{ tab: "running", agent: agent.id }} className="link link-hover inline-flex items-center gap-1.5" data-agent-jobs={jobs}>
+                <Layers size={14} aria-hidden="true" /> {plural(jobs, "background job")}
+              </Link>
+            </li>
+          ) : null}
           {(agent.activity?.waiting ?? 0) > 0 ? <li className="text-warning">{agent.activity!.waiting} waiting for a person</li> : null}
         </ul>
       ) : (

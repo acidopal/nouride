@@ -30,7 +30,7 @@ Work
   Automations       everything that runs on its own, on a schedule, when a webhook is called or by hand:
                     make one, change its steps, run it now, see how each run went
   Missions          long work agents finish alone: what needs you, what runs, what ended; Limits
-  Helpers           helpers, commands and asked agents an agent left running: each one's steps, Stop
+  Helpers           what agents handed to each other or left running: what came of each, its steps, Stop
 Agents
   Agents            the Office, every agent as a row under it, New Agent (admin), and daemon-wide Settings
     └ <agent>
@@ -279,6 +279,39 @@ and **Accept** and **Discard**. **Current** and **Suggested** switch the cards b
 steps marked.
 
 Schedule and Webhooks used to be two pages. They are this one page now, and their old addresses still open it.
+
+## Helpers
+
+**Work → Helpers** lists the work your agents handed to each other or left running, and what came of it: a helper an
+agent started, an agent another one asked, a command or a server left running, and what a coding CLI started by itself.
+A row says who handed it to whom, what it is called, what came of it or how far it is, and when. Where it is not simply
+done it says how it stands: Running, Needs you, Failed, Not finished or Stopped. What runs is first, then the rest by
+the day it ended. The name is a few words the agent's small model gives the work as it starts (0.8.72); until they are
+there, a row opens with what the work was given.
+
+**Running** and **Needs a look** narrow the list to what works now, and to what waits for a person or did not get to
+its end. **Search** looks in all a row says and in what the work was given. With more than one agent you can also pick
+one. Press an agent's row on the Agents page and its number of background jobs is a link that opens this list on that
+agent, under **Running**.
+
+Press a row to read it, beside the list on a wide window and in its place on a narrower one or a phone. From the top:
+
+- **What came of it**, in the words of whoever did the work, or **So far** while it runs. Where it did not get to its
+  end, the heading and the first line say so and why. What you can do about it is here: a question it waits on is
+  answered in place; **Answer** opens a chat with its agent over the page, your message begun; **Open the chat** leads
+  to where it reported, or to its mission or automation; **Stop it** ends one that runs. Once you have written to the
+  agent, from here or in that chat, the row no longer says **Needs you**.
+- **What it was given**: a helper's brief, what the other agent was asked, or the command.
+- **How it went**, for a helper or an agent that was asked: each step in plain words, such as "Read 6 files", with how
+  long it took. What Claude Code says a command is for is the step's own words: "Run the test suite". Open a step for
+  its lines in the log and the page it made.
+- **Technical details**, folded: its id, the chat it reports to, the folder it worked in, the files it wrote, how a
+  command ended, the whole log, and the record of its turn.
+
+What a coding CLI started by itself is listed while it runs. Its page says what is known of it, without a log or
+**Stop it**: the CLI holds those. An admin sees every agent's work here, and another account the work of the chats it
+may open. What has ended is kept for `[retention] job_log_days`, 3 unless changed, also set under **System → Logs →
+Helpers**.
 
 ## An agent is the module
 

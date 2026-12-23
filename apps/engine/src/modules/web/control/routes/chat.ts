@@ -33,6 +33,7 @@ import { jsonBody, parseAttachments } from "../payloads.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
 import { writtenFrom, type WrittenFrom } from "../page.ts";
+import { wroteFrom } from "../job-rows.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Room } from "@/modules/rooms/rooms.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
@@ -352,14 +353,16 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
     if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
 
+    const from = writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true);
     const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),
       chatId,
       agent: agent.config.id,
       ...sender,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true),
+      ...from,
     });
+    wroteFrom(deps, readerIn(c), agent.config.id, from.page?.path);
     deps.uploads?.markSent(attachments);
 
     deps.audit.record({

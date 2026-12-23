@@ -8,6 +8,9 @@
  * CLI runs in its own session is not counted. And what such a command is, for the chat it was left running in: its
  * line and when it began, where nothing else said it ran but the agent's "Working".
  *
+ * What a command starts in a session of its own is part of that command, and is not listed beside it: a build that
+ * starts a worker is one thing left running, and a worker begun while another chat was answered is not that chat's.
+ *
  * Nothing on another system, or where nothing can be read: the caller then goes by the time alone, as before.
  */
 
@@ -26,11 +29,6 @@ export interface CommandUnder {
   line: string;
   /** Milliseconds since the epoch; null where the system did not say. */
   startedAt: number | null;
-  /**
-   * When the nearest command above it began, where one leads its own group between it and the root: one begun by a
-   * command another chat left running, not by this chat's prompt.
-   */
-  aboveAt?: number | null;
 }
 
 /** One process as the listing reads it. `leads`: it leads a session (Linux) or a process group (macOS) of its own. */
@@ -53,23 +51,21 @@ export function commandsListedUnder(pid: number): CommandUnder[] {
   return commandsAmong(listed, commandGroupOf(pid));
 }
 
-/** The leaders among `listed` with `root` up their parents: the commands it started. */
+/** The leaders among `listed` with `root` up their parents and no other leader on the way: the commands it started. */
 function commandsAmong(listed: Listed[], root: number): CommandUnder[] {
-  const parents = new Map(listed.map((one) => [one.pid, one.parent]));
   const byPid = new Map(listed.map((one) => [one.pid, one]));
   const commands: CommandUnder[] = [];
   for (const one of listed) {
     if (!one.leads || one.pid === root) continue;
-    let at = parents.get(one.pid);
-    let above: Listed | undefined;
+    let at: number | undefined = one.parent;
     for (let depth = 0; at !== undefined && at > 1 && depth < MAX_DEPTH; depth += 1) {
       if (at === root) {
-        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt, ...(above ? { aboveAt: above.startedAt } : {}) });
+        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt });
         break;
       }
-      const there = byPid.get(at);
-      if (!above && there?.leads) above = there;
-      at = parents.get(at);
+      const above = byPid.get(at);
+      if (above?.leads) break;
+      at = above?.parent;
     }
   }
   return commands;

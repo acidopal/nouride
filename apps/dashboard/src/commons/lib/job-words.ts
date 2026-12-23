@@ -9,11 +9,23 @@ export type JobKind = "helper" | "command" | "ask";
 
 export const kindOf = (job: BackgroundJob): JobKind => job.kind ?? "command";
 
-/** What it was asked to do: a helper's goal, an ask's agent and task, a command as it was run. */
+/** How long a name made of a job's own words may be: two lines of a row, the "…" included. */
+const OPENING = 90;
+
+/** The first of what it was given, as a name: its first line without Markdown's marks, cut at a word. */
+function opening(text: string): string {
+  const line = (text.split("\n").find((entry) => entry.trim()) ?? "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  if (line.length <= OPENING) return line;
+  const cut = line.slice(0, OPENING - 1);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > OPENING / 2 ? cut.lastIndexOf(" ") : undefined)}…`;
+}
+
+/** What it is called: the few words its agent's model gave it, and before they are in, the first of what it was given. */
 export function jobTitle(job: BackgroundJob): string {
-  if (job.brief?.goal) return job.brief.goal;
-  if (job.ask) return `${job.ask.agent}: ${job.ask.task}`;
-  return job.command.replace(/^helper: /, "");
+  if (job.title) return job.title;
+  if (job.brief?.goal) return opening(job.brief.goal);
+  if (job.ask) return opening(job.ask.task);
+  return kindOf(job) === "helper" ? opening(job.command.replace(/^helper: /, "")) : commandLine(job.command);
 }
 
 /** How long a command's line in a chat's strip may be, the "…" included: two lines of the row at a laptop's width. */

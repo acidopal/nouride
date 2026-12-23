@@ -203,8 +203,8 @@ describe("the conversation in the floating chat", () => {
       floatButton(host)!.click();
       await eventually(() => card() === null, 3_000, "the panel put away");
       // Waited for: what a component sets up it takes down a moment after it is gone from the page, and one run in
-      // six read the count in that moment. Counted, not listed: a failure that prints an element prints its page.
-      await eventually(() => WatchedGrowth.all.reduce((sum, one) => sum + one.watching.size, 0) === 0, 2_000, "nothing watched any more");
+      // six read it in that moment. The page under it watches its own tabs' size; what was the panel's is gone from it.
+      await eventually(() => WatchedGrowth.all.every((one) => [...one.watching].every((element) => element.isConnected)), 2_000, "nothing watched any more");
     });
   });
 });

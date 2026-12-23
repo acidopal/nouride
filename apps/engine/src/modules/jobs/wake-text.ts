@@ -124,7 +124,7 @@ const ERROR_WORDS =
   /\b(error|fatal|failed|failure|cannot|can't|unable|not found|no such|denied|refused|timed? out|traceback|exception|panic|abort|EPERM|EACCES|ENOENT|ECONN|killed)\b|^\s*at\s+\S+:\d+/i;
 
 /** A log tail's lines, as a person would read them: no colour codes, no blank lines, no known noise. */
-function logLines(tail: string): string[] {
+export function logLines(tail: string): string[] {
   return (
     stripAnsi(tail)
       // `\r` too. `git clone` redraws one line — "Updating files: 33% (225165/668037)" — thousands of

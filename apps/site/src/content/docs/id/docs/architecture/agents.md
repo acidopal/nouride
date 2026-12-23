@@ -557,9 +557,10 @@ selesai, dan jawabannya menyebut kenapa lama.
   kecil, minimal 1 dan maksimal 4. Box 4 core 2 GB dapat 1, 4 core 4 GB dapat 2, 6 core 8 GB dapat 4;
   `nouride doctor` menyebut angka yang berlaku dan asalnya. Helper yang pindah ke sana setelah 45 detiknya
   ikut dihitung. Kalau 0, helper yang ditunggu agent ditunggu sampai selesai.
-- **Tiap helper adalah sebuah job**: muncul di `nouride jobs` dan di Work → Helpers di dashboard
-  dengan tujuannya, dan di strip chat selama berjalan. `/stop` di chat menghentikan helper agent di
-  chat itu; `nouride jobs kill <id>` menghentikan satu.
+- **Tiap helper adalah sebuah job**: muncul di `nouride jobs`, di strip chat selama berjalan, dan di
+  [halaman Helpers](/id/docs/manual/dashboard/#helpers), dengan apa yang diminta, tiap langkahnya, dan
+  apa hasilnya. `/stop` di chat menghentikan helper agent di chat itu; `nouride jobs kill <id>`
+  menghentikan satu.
 - **Approval yang dibutuhkannya** ditanyakan di chatmu, dengan nama dan tujuannya: "a background task
   (job_…: …) wants to run this". Kalau gak dijawab, ia berhenti di situ dan bilang begitu.
 - **Kalau mesinnya lagi sibuk, ia menunggu sebelum mulai** (0.8.0): saat CPU terpakai lebih dari 70% selama

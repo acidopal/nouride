@@ -26,16 +26,17 @@ import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { useToast } from "@/commons/components/ui/toast";
 import { useKnownChats } from "@/commons/hooks/use-known-chats";
 import { usePageSubject } from "@/commons/hooks/use-page-subject";
+import { useRoomBeside } from "@/commons/hooks/use-room-beside";
 import { useWaitingSteps } from "@/commons/hooks/use-waiting-steps";
 import { api } from "@/commons/lib/api";
 import { answeredBy, readsOnly } from "@/commons/lib/by-person";
+import { CANVAS_BESIDE } from "@/commons/lib/panel-room";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { useAgentChoices } from "../hooks/use-agent-choices";
 import { useDrawn, type AutomationDetail } from "../hooks/use-drawn";
 import { OPEN_OWNER, useEditor, type Editor } from "../hooks/use-editor";
 import { useGoToLack } from "../hooks/use-go-to-lack";
 import { useOpenChange } from "../hooks/use-open-change";
-import { useRoomBeside } from "../hooks/use-room-beside";
 import { useSave, type Saving } from "../hooks/use-save";
 import { draftOf, draftProblems, turnsIntoList, type Draft } from "../lib/draft";
 import { NEW, keptKey } from "../lib/kept-draft";
@@ -79,7 +80,7 @@ export function AutomationView({ detail, blank, home }: { detail: AutomationDeta
   // own width says, which the menu beside it takes from: on a laptop's window with the whole menu, a panel left the
   // canvas 300px and its boxes too narrow for their own titles.
   const page = useRef<HTMLDivElement>(null);
-  const laptop = useRoomBeside(page);
+  const laptop = useRoomBeside(page, CANVAS_BESIDE);
   // Whether this page may change it: the account may change automations, and this one is not another person's.
   const [writable, admin] = [canWrite(me.data ?? null) && !(automation && readsOnly(automation)), isAdmin(me.data ?? null)];
   const gateways = useQuery({ queryKey: ["gateways"], queryFn: api.gateways, retry: false });

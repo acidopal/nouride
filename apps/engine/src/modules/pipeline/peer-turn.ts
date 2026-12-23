@@ -246,6 +246,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       if (kind === "waiting") return progress?.seal("waiting for you");
     },
     onRequest: (line) => (job ? record?.context(line) : lines?.(line)),
+    onText: (delta) => record?.said(delta),
     onGrantUsed: (agentId, grantKey) => {
       if (!grantKey) return;
       ctx.deps.grants?.touch(agentId, grantKey);

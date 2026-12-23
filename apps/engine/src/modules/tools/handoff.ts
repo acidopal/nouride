@@ -71,6 +71,8 @@ export interface SubAgentHandoff {
   status: HandoffStatus;
   /** The worker's own words. The only field it authors. */
   summary: string;
+  /** The last message of them, where there is more before it (`TurnResult.conclusion`). For a person: the agent that asked is handed `summary`. */
+  conclusion?: string;
   /** Paths it wrote or edited, in the order first touched. Derived from its tool calls. */
   files: string[];
   /** Full outputs of its calls that were too large to keep inline, on disk. Derived, like `files`. */
@@ -90,6 +92,7 @@ export interface HandoffSource {
   /** Absent when the run never produced one — see `error`. */
   result?: {
     text: string;
+    conclusion?: string;
     toolCalls: number;
     iterations: number;
     approvalsRefused: number;
@@ -119,7 +122,7 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
     };
   }
 
-  const { text, toolCalls, iterations, approvalsRefused, toolSteps, stopReason, wrappedUp } = source.result;
+  const { text, conclusion, toolCalls, iterations, approvalsRefused, toolSteps, stopReason, wrappedUp } = source.result;
 
   // First touched wins the ordering, and a file edited three times appears once.
   const files: string[] = [];
@@ -142,6 +145,7 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
     agentId: source.agentId,
     status,
     summary: text.trim(),
+    ...(conclusion ? { conclusion } : {}),
     files,
     spills,
     metrics: { toolCalls, steps: iterations, ms },
@@ -253,8 +257,13 @@ export function renderHandoff(handoff: SubAgentHandoff): string {
  * start of a line, bold or not. Both, so a report that only mentions being blocked on the way is not taken for one.
  */
 export function isBlocked(summary: string | undefined): boolean {
-  if (!summary) return false;
-  return /^[\s*_>-]*blocked[\s*_]*:/im.test(summary) && /^[\s*_>-]*to unblock[\s*_]*:/im.test(summary);
+  return blockedBy(summary) !== null;
+}
+
+/** What a blocked report says stops it and what a person can do, from its first label on; null where it is not one. */
+export function blockedBy(summary: string | undefined): string | null {
+  const from = summary?.search(/^[ \t*_>-]*blocked[ \t*_]*:/im) ?? -1;
+  return from >= 0 && /^[ \t*_>-]*to unblock[ \t*_]*:/im.test(summary!) ? summary!.slice(from) : null;
 }
 
 /** What the agent that asked is told under a blocked report: the person is the one who can move it. */

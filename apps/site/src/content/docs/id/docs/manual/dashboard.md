@@ -31,7 +31,7 @@ Work
   Automations       semua yang jalan sendiri, sesuai jadwal, saat webhook dipanggil, atau manual:
                     buat, ubah langkahnya, jalankan sekarang, lihat hasil tiap run
   Missions          kerjaan panjang yang diselesaikan agent sendiri: yang butuh kamu, yang jalan, yang selesai; Limits
-  Helpers           helper, perintah dan agent yang ditanya, yang dibiarkan agent jalan: langkahnya, Stop
+  Helpers           yang diserahkan agent satu sama lain atau ditinggal jalan: hasilnya, langkahnya, Stop
 Agents
   Agents            Office, tiap agent sebagai satu baris di bawahnya, New Agent (admin), dan Settings seluruh daemon
     └ <agent>
@@ -288,6 +288,41 @@ dan dihapus, serta tombol **Accept** dan **Discard**. **Current** dan **Suggeste
 keduanya, dengan langkah yang berubah ditandai.
 
 Schedule dan Webhooks dulu dua halaman. Sekarang keduanya jadi satu halaman ini, dan alamat lamanya masih membukanya.
+
+## Helpers
+
+**Work → Helpers** mendaftar pekerjaan yang diserahkan agent-mu satu sama lain atau ditinggal jalan, dan apa hasilnya:
+helper yang dinyalakan sebuah agent, agent yang ditanya agent lain, perintah atau server yang ditinggal jalan, dan apa
+yang dinyalakan sendiri oleh CLI coding. Tiap baris bilang siapa menyerahkannya ke siapa, apa namanya, apa hasilnya atau
+sudah sampai mana, dan kapan. Kalau belum benar-benar beres, baris itu bilang keadaannya: Running, Needs you, Failed,
+Not finished, atau Stopped. Yang sedang jalan ada di atas, lalu sisanya menurut hari selesainya. Namanya adalah beberapa
+kata dari model kecil si agent saat pekerjaan itu mulai (0.8.72); selama belum ada, barisnya dibuka dengan apa yang
+diminta.
+
+**Running** dan **Needs a look** menyempitkan daftarnya ke yang sedang jalan, dan ke yang menunggu orang atau tidak
+sampai selesai. **Search** mencari di semua yang ditulis barisnya dan di apa yang diminta. Kalau agent-nya lebih dari
+satu, kamu juga bisa memilih satu. Tekan baris sebuah agent di halaman Agents, dan jumlah background job-nya adalah link
+yang membuka daftar ini untuk agent itu, di bawah **Running**.
+
+Tekan satu baris untuk membacanya, di samping daftar di jendela yang lebar, dan menggantikannya di jendela yang lebih
+sempit atau di HP. Dari atas:
+
+- **What came of it**, dengan kata-kata yang mengerjakannya, atau **So far** selagi masih jalan. Kalau tidak sampai
+  selesai, judul dan baris pertamanya bilang begitu dan kenapa. Yang bisa kamu lakukan ada di sini: pertanyaan yang
+  ditunggunya dijawab di tempat; **Answer** membuka chat dengan agent-nya di atas halaman, pesanmu sudah dimulai;
+  **Open the chat** menuju tempat ia melapor, atau ke mission atau automation-nya; **Stop it** menghentikan yang masih
+  jalan. Setelah kamu menulis ke agent-nya, dari sini atau di chat itu, barisnya gak lagi bilang **Needs you**.
+- **What it was given**: brief sebuah helper, apa yang ditanyakan ke agent lain, atau perintahnya.
+- **How it went**, untuk helper atau agent yang ditanya: tiap langkah dalam kata biasa, misalnya "Read 6 files", dengan
+  berapa lama. Untuk apa sebuah perintah menurut Claude Code jadi kata-kata langkahnya: "Run the test suite". Buka satu
+  langkah untuk baris log-nya dan halaman yang dibuatnya.
+- **Technical details**, dilipat: id-nya, chat tempat ia melapor, folder tempat ia bekerja, file yang ditulisnya,
+  bagaimana sebuah perintah berakhir, log lengkapnya, dan catatan gilirannya.
+
+Apa yang dinyalakan sendiri oleh CLI coding ada di daftar selagi jalan. Halamannya bilang apa yang diketahui soal itu,
+tanpa log dan tanpa **Stop it**: keduanya dipegang CLI-nya. Admin melihat pekerjaan semua agent di sini, dan akun lain
+melihat pekerjaan dari chat yang boleh dibukanya. Yang sudah selesai disimpan selama `[retention] job_log_days`, 3 hari
+kalau gak diubah, juga diatur di **System → Logs → Helpers**.
 
 ## Agent adalah modulnya
 

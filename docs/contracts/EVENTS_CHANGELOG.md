@@ -4,6 +4,12 @@ Every change to [events.lock.json](./events.lock.json) is a line here, under the
 in [../EVENTS.md](../EVENTS.md); `apps/engine/tests/contracts/events-contract.test.ts` refuses a version with no
 heading here.
 
+## 1.13 — Nouride 0.8.72
+
+- `tool` may carry `about`: what a coding CLI says a command is for, in its own words, where the command's input says
+  so, as Claude Code's `description` does. A reader that knows no `about` reads the step by its line, as before.
+- `usage.purpose` `title` is also the call that names a background job as it starts, under the turn that started it.
+
 ## 1.12 — Nouride 0.8.68
 
 - `usage.purpose` may be `title`: the call that names a person's private conversation after its first answer, a few

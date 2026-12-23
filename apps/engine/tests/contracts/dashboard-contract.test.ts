@@ -79,9 +79,9 @@ describe("the dashboard's calls", () => {
     // The few with none are addresses handed to the browser to fetch itself, or built apart from their `request`: the
     // event stream, a file's own bytes for a picture or a player and the file to keep (System's Files), a picture of a
     // mission's result its report draws, the picture on an artifact's card, the two previews of HTML a frame is given (a reply's block, a file), an
-    // export's file to keep (Export and import), a file uploaded into the workspace with its progress (an
-    // `XMLHttpRequest`, whose method is named before its address), and three of the second kind.
-    expect(calls.filter((call) => call.method !== null).length).toBeGreaterThan(calls.length - 13);
+    // export's file to keep (Export and import), a helper's log to keep, a file uploaded into the workspace with its
+    // progress (an `XMLHttpRequest`, whose method is named before its address), and three of the second kind.
+    expect(calls.filter((call) => call.method !== null).length).toBeGreaterThan(calls.length - 14);
   });
 });
 

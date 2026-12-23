@@ -8,7 +8,7 @@ import { BUILT_IN_CLIS, type PlanEntry, type SessionUpdate } from "@nouride/acp"
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import { eventually } from "../wait.ts";
 
-function reader(sent = false, quietMs?: number, says: ConstructorParameters<typeof UpdateReader>[2] = {}) {
+function reader(sent = false, quietMs?: number, says: ConstructorParameters<typeof UpdateReader>[2] = {}, wordsMs?: number) {
   const said: string[] = [];
   const preambles: string[] = [];
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
@@ -19,6 +19,7 @@ function reader(sent = false, quietMs?: number, says: ConstructorParameters<type
     () => now,
     says,
     quietMs,
+    wordsMs,
   );
   return { read, said, steps, plans, preambles, tick: (ms: number) => void (now += ms) };
 }
@@ -190,6 +191,78 @@ describe("a call Claude Code reports while its input still streams (0.8.5)", () 
     r.read.announce("t2", "rm -rf build");
     r.read.announce("t2", "rm -rf build");
     expect(r.steps.map((step) => step.text)).toEqual(["Terminal", "rm -rf build"]);
+  });
+});
+
+describe("what a command is for, in its CLI's own words", () => {
+  /** A command as claude-agent-acp 0.119 reports it: its input as it is written, the whole of it last, and what stays the same left out. */
+  const opens = (id: string): SessionUpdate => ({ sessionUpdate: "tool_call", toolCallId: id, title: "Terminal", kind: "execute", name: "Bash", status: "pending", rawInput: {} });
+  const command = (id: string, line: string): SessionUpdate => ({ sessionUpdate: "tool_call_update", toolCallId: id, title: line, rawInput: { command: line } });
+  const whole = (id: string, line: string, more: Record<string, unknown>): SessionUpdate => ({ sessionUpdate: "tool_call_update", toolCallId: id, rawInput: { command: line, ...more } });
+  /** Longer than any test runs: what ends the wait in one is never the clock. */
+  const NEVER_MS = 60_000;
+
+  test("goes with its step, which waits for it: the command is reported before the words for it are written", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "bun test"));
+    expect(r.steps).toEqual([]);
+    r.read.read(whole("t1", "bun test", { timeout: 60_000 }));
+    expect(r.steps).toEqual([]);
+    r.read.read(whole("t1", "bun test", { timeout: 60_000, description: "Run the test suite" }));
+    expect(r.steps).toEqual([{ kind: "tool", text: "bun test", detail: { callId: "t1", name: "Bash", like: "exec", about: "Run the test suite" } }]);
+  });
+
+  test("a command that came without any is said a moment later, and once", async () => {
+    const r = reader(false, undefined, {}, 5);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "git status"));
+    expect(r.steps).toEqual([]);
+    await eventually(() => r.steps.length > 0);
+    r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+    expect(r.steps.map(({ kind, text, detail }) => [kind, text, detail?.about])).toEqual([["tool", "git status", undefined], ["tool_done", "Bash ok · 0ms", undefined]]);
+  });
+
+  test("and at once when anything else comes first, so the steps keep their order", () => {
+    const after: [string, (r: ReturnType<typeof reader>) => void][] = [
+      ["another call", (r) => r.read.read({ sessionUpdate: "tool_call", toolCallId: "t2", title: "Read notes.md", kind: "read", name: "Read", status: "in_progress" })],
+      ["a message", (r) => r.read.read(text("agent_message_chunk", "Meanwhile."))],
+      ["it runs", (r) => r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "in_progress" })],
+      ["it ends", (r) => r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" })],
+      ["the prompt ends", (r) => r.read.end()],
+    ];
+    for (const [what, comes] of after) {
+      const r = reader(false, undefined, {}, NEVER_MS);
+      r.read.read(opens("t1"));
+      r.read.read(command("t1", "git status"));
+      comes(r);
+      expect({ what, first: r.steps[0] }).toEqual({ what, first: { kind: "tool", text: "git status", detail: { callId: "t1", name: "Bash", like: "exec" } } });
+      expect(r.steps.filter((step) => step.kind === "tool" && step.text === "git status")).toHaveLength(1);
+    }
+  });
+
+  test("a question about it says it at once, with the words the question brought", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "rm -rf build"));
+    r.read.asked({ sessionId: "s1", options: [], toolCall: { toolCallId: "t1", title: "rm -rf build", kind: "execute", status: "pending", rawInput: { command: "rm -rf build", description: "Remove the old build" } } });
+    expect(r.steps.map((step) => step.detail?.about)).toEqual(["Remove the old build"]);
+  });
+
+  test("whole at its first report, under either name, it waits for nothing; an empty one is none", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    const at = (id: string, input: Record<string, unknown>): SessionUpdate => ({ sessionUpdate: "tool_call", toolCallId: id, title: "bun test", kind: "execute", name: "Bash", rawInput: { command: "bun test", ...input }, status: "pending" });
+    r.read.read(at("t1", { description: " Run the test suite " }));
+    r.read.read(at("t2", { command_description: "Run it again" }));
+    r.read.read(at("t3", { description: "   " }));
+    expect(r.steps.map((step) => step.detail?.about)).toEqual(["Run the test suite", "Run it again", undefined]);
+  });
+
+  test("another tool's `description` is one of its arguments, and says nothing of what the call is for", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read({ sessionUpdate: "tool_call", toolCallId: "t1", title: "mcp__github__create_issue", kind: "other", name: "mcp__github__create_issue", status: "pending", rawInput: {} });
+    r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", title: "github: create issue", rawInput: { title: "Login fails", description: "The whole report of a person" } });
+    expect(r.steps).toEqual([{ kind: "tool", text: "github: create issue", detail: { callId: "t1", name: "mcp__github__create_issue" } }]);
   });
 });
 

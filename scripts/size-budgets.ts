@@ -35,16 +35,16 @@ export const BUDGET: Record<string, Budget> = {
     why: "the chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers and gone pages, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 760,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use; +10: one stopped as its user's groups change",
+    lines: 771,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use; +11: what they left running, for Helpers",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
     lines: 407,
     why: "one CLI's process over ACP, whole: its start and handshake, sign-in, sessions opened, reopened, set and let go, a prompt run, held or steered, its stop; +5: a reopened one put on the default model",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 566,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt, what a session is told first (+34: what a restart cut off, told; told again after a compaction), steering, usage",
+    lines: 579,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, what it leaves running), what it is told first, steering, usage, what it says of a call",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 502,
@@ -59,8 +59,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
-    lines: 563,
-    why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (a job the last daemon left settled by its exit file too), its log sweep, services, who started it",
+    lines: 547,
+    why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (one the last daemon left settled by its exit file too), its log sweep, services, who answered",
   },
 
   "apps/engine/src/boot/missions.ts": {
@@ -84,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 521,
-    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries (+3: an agent's last end), asks handed on, marks, a call's line",
+    lines: 522,
+    why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, an agent's last end, asks handed on, marks, a call's words",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 636,
@@ -132,8 +132,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_300,
-    why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, questions",
+    lines: 1_302,
+    why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts and the one its usage keeps, earlier talk, lent tools, its last words",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,

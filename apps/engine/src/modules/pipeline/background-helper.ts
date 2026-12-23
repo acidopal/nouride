@@ -155,6 +155,7 @@ async function runBackgroundHelper(ctx: TurnContext, parent: LoadedAgent, reques
       record?.step(kind, text, detail);
     },
     onRequest: (line) => record?.context(line),
+    onText: (delta) => record?.said(delta),
     approvals: askingFor(ctx.deps.approvals, job.id, request.brief.goal),
   });
   /** How it ended, written to its record too — whichever way out it took. */

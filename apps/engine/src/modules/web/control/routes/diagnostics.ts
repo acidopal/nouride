@@ -15,6 +15,8 @@ import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusP
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { openOf } from "../agent-open.ts";
+import { doingFor } from "../job-rows.ts";
+import { readerOf } from "../whose.ts";
 import { contextWindowFor } from "@/modules/llm/executor/context-window.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { sideCallTrouble } from "@/modules/llm/side-trouble.ts";
@@ -170,6 +172,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
   control.get("/status", (c) => {
     // Whose lists these are. The control token (the CLI) is no account's, and pins nothing.
     const account = c.get("principal").user?.id;
+    const doing = doingFor(deps, readerOf(c.get("principal"), deps.ctx.config.people));
     const gateways = [...deps.ctx.gateways.values()].filter((gateway) => !gateway.internal).map((gateway) => ({
       id: gateway.id,
       platform: gateway.platform,
@@ -201,7 +204,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         enabled: agent.config.enabled,
         state: deps.registry.status(agent.config.id),
         // What it is doing now: waiting for you, working, paused or idle, and why it could not work if asked (0.7.18).
-        activity: deps.pipeline.agentStatus(agent.config.id),
+        activity: doing(agent.config.id),
         provider: agent.config.llm.provider,
         model: agent.config.llm.model,
         // Who answers when the model cannot, in order — empty for none.

@@ -97,6 +97,8 @@ export interface TurnStep {
   /** The call a `tool`, `tool_done` or `waiting` step pairs by, and the tool — from the stream; absent before 0.7.6. */
   callId?: string;
   name?: string;
+  /** What the call is for, in its caller's own words (`tool.about`, 1.13): a coding CLI's own description of a command. */
+  about?: string;
   /** A result: whether it failed, and how (`tool_done.outcome`, 1.1). */
   error?: boolean;
   outcome?: TurnEventData["tool_done"]["outcome"];

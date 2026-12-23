@@ -47,6 +47,24 @@ const WORDS_WHILE_WORKING_QUIET_MS = 2_000;
  */
 const LIKE: Partial<Record<ToolKind, string>> = { execute: "exec", read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", fetch: "web_fetch" };
 
+/**
+ * How long a command's step waits for what its CLI says the command is for. Claude Code writes that after the command,
+ * and its connector reports the input as it is written: the command comes a moment before the words for it, and runs
+ * only once both are there.
+ */
+const WORDS_FOR_COMMAND_MS = 1_500;
+
+/**
+ * What a command's own input says it is for, its CLI's words for a person ("Run the test suite"), under either name
+ * Claude Code takes it by. Asked of a command alone: another tool's `description` is one of its arguments.
+ */
+function aboutOf(call: Pick<OpenCall, "like" | "seen">): string | undefined {
+  const input = call.seen.rawInput;
+  if (call.like !== "exec" || input === null || typeof input !== "object") return undefined;
+  const { description, command_description } = input as Record<string, unknown>;
+  return [description, command_description].find((words): words is string => typeof words === "string" && words.trim() !== "")?.trim();
+}
+
 interface OpenCall {
   name: string;
   title: string;
@@ -103,6 +121,8 @@ export class UpdateReader {
   private readonly spend = new PromptSpend();
   /** Words written while a step of the agent's own runs, waiting for the CLI to go quiet (`whileWorking`). */
   private quiet: ReturnType<typeof setTimeout> | undefined;
+  /** The command whose step waits for what it is for (`moreOf`). */
+  private wordless: { callId: string; timer: ReturnType<typeof setTimeout> } | undefined;
 
   constructor(
     private readonly sink: UpdateSink,
@@ -120,6 +140,7 @@ export class UpdateReader {
      */
     private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; notice?: CliRow["notice"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null; madeSince?: (since: number) => string | null; masked?: () => (piece: string) => string } = {},
     private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
+    private readonly wordsMs = WORDS_FOR_COMMAND_MS,
   ) {}
 
   /** A message's text without what the CLI says of itself at its start (`CliRow.notice`), each such line logged. */
@@ -216,8 +237,9 @@ export class UpdateReader {
    * codex:execute" about nothing they could see. Its step is announced first, so it stands above the question.
    */
   asked(request: RequestPermissionParams): RequestPermissionParams {
-    const seen = this.open.get(request.toolCall.toolCallId)?.seen;
-    const toolCall = seen ? { ...request.toolCall, ...seenWith(seen, request.toolCall) } : request.toolCall;
+    const open = this.open.get(request.toolCall.toolCallId);
+    if (open) open.seen = seenWith(open.seen, request.toolCall);
+    const toolCall = { ...request.toolCall, ...open?.seen };
     this.announce(toolCall.toolCallId, toolCall.title);
     return { ...request, toolCall };
   }
@@ -229,6 +251,8 @@ export class UpdateReader {
   }
 
   read(update: SessionUpdate): void {
+    // Steps keep their order: a command's that waits for its words is out before anything that follows it.
+    if (this.wordless && !("toolCallId" in update && update.toolCallId === this.wordless.callId)) this.sayWordless();
     // Whose it is: a helper's, by its mark or by the call it reports on, or the agent's own, which is at work again.
     const helpers = helpersUpdate(this.says.helper, update) || (update.sessionUpdate === "tool_call_update" && this.open.get(update.toolCallId)?.own === false);
     if (helpers) this.helperAt = this.now();
@@ -275,10 +299,7 @@ export class UpdateReader {
         if (call) this.place(call, update);
         if (call && update.status !== "completed" && update.status !== "failed") this.outputOf(update.toolCallId, call, update);
         if (!call) this.started(update);
-        // Claude Code's first report of a call comes while its input still streams, titled "Terminal"; the command
-        // comes in an update. Announced at the title that says what it is, or once it runs — every command read
-        // "🔧 Terminal" and the bubble, one unchanged line, looked stuck (0.8.5).
-        else if (!call.announced && ((update.title?.trim() && update.title.trim() !== call.title) || (update.status && update.status !== "pending"))) this.announced(update.toolCallId, call, update.title);
+        else if (!call.announced) this.moreOf(update, call);
         if (update.status === "completed" || update.status === "failed") this.finished(update);
         return;
       }
@@ -321,6 +342,7 @@ export class UpdateReader {
   /** The end of the prompt: a thought still open is written, and a call the agent never closed is closed as cut off. */
   end(): void {
     clearTimeout(this.quiet);
+    this.sayWordless();
     this.flushThought();
     for (const [id, call] of this.open) {
       // A helper's call still open goes on behind the turn: it is not cut off, and is not said to be.
@@ -397,12 +419,41 @@ export class UpdateReader {
     open.output.lines.piece(open.output.mask(piece));
   }
 
+  /**
+   * More of a call whose step is not out: Claude Code's first report of one comes while its input still streams, titled
+   * "Terminal"; the command comes in an update. Announced at the title that says what it is, or once it runs — every
+   * command read "🔧 Terminal" and the bubble, one unchanged line, looked stuck (0.8.5). A command with no words for it
+   * yet waits for them, `wordsMs` at most: they are the next report of it.
+   */
+  private moreOf(update: ToolCall, call: OpenCall): void {
+    const runs = Boolean(update.status) && update.status !== "pending";
+    const title = update.title?.trim();
+    if (!runs && this.wordless?.callId !== update.toolCallId && (!title || title === call.title)) return;
+    if (title) call.title = title;
+    if (runs || call.like !== "exec" || aboutOf(call)) return this.announced(update.toolCallId, call);
+    clearTimeout(this.wordless?.timer);
+    const timer = setTimeout(contained(log, "could not say a CLI's command that came without words for it", () => this.sayWordless()), this.wordsMs);
+    timer.unref?.();
+    this.wordless = { callId: update.toolCallId, timer };
+  }
+
+  /** The step of the command that waits for its words, said without them. */
+  private sayWordless(): void {
+    const call = this.wordless && this.open.get(this.wordless.callId);
+    if (this.wordless && call) this.announced(this.wordless.callId, call);
+  }
+
   /** Its `tool` step, after the reply's words before it — said to the chat first, so they stand above the bubble. */
   private announced(callId: string, call: OpenCall, title?: string): void {
     call.announced = true;
+    if (this.wordless?.callId === callId) {
+      clearTimeout(this.wordless.timer);
+      this.wordless = undefined;
+    }
     if (title?.trim()) call.title = title.trim();
+    const about = aboutOf(call);
     this.offerRest();
-    this.sink.activity("tool", call.title, { callId, name: call.name, ...(call.like ? { like: call.like } : {}) });
+    this.sink.activity("tool", call.title, { callId, name: call.name, ...(call.like ? { like: call.like } : {}), ...(about ? { about } : {}) });
   }
 
   /**

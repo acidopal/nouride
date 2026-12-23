@@ -64,7 +64,7 @@ import type { NewestVersions } from "./newest.ts";
 import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
 import { KeptMasked } from "./kept-masked.ts";
-import { LeftRunning, type CommandLeft, type LeftRunningFile } from "./left-running.ts";
+import { LeftRunning, type CommandLeft, type LeftRunningFile, type PromptLeft } from "./left-running.ts";
 import { RestartCuts, type RestartCutsFile } from "./restart-cuts.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
 import { CliSkills } from "./skills.ts";
@@ -693,9 +693,12 @@ export class ExternalAgents implements RunnerHost {
         // What a helper the CLI started does behind a turn is not the agent's word: it wakes no chat and is in no
         // turn. The agent's own, once the helper has ended, is.
         if (helpersUpdate(row.helper, update)) return;
+        const key = ownKey(agentId, sessionId);
+        const at = (this.deps.now ?? Date.now)();
+        this.ownWords.heard(key, update);
+        if (this.ownWords.unread(key)) this.left.wentOn(agentId, key, at);
         // It says what came of it: a stop from here cuts nothing of that session's off.
-        if (update.sessionUpdate === "agent_message_chunk") this.left.reported(ownKey(agentId, sessionId));
-        this.ownWords.heard(ownKey(agentId, sessionId), update);
+        if (update.sessionUpdate === "agent_message_chunk") this.left.reported(key, connection, at);
       };
       try {
         await connection.open();
@@ -714,6 +717,8 @@ export class ExternalAgents implements RunnerHost {
       }
       connection.parts = this.parts.started(row, launch.env, runCommand);
       this.rotation.started(agentId, account);
+      // A process of its own: what the last one ran ended with it.
+      this.left.ended(agentId);
       this.running.set(agentId, connection);
       this.startedWith.set(agentId, stamp);
       if (given.length > 0) this.given.set(agentId, { row, account, target, paths: given });
@@ -1102,22 +1107,32 @@ export class ExternalAgents implements RunnerHost {
     return this.left.commandsOf(connection);
   }
 
-  leftRunning(key: string, chat: OwnChat, since: number): void {
-    this.left.note(key, chat, this.running.get(chat.agentId), since);
+  leftRunning(agentId: string, key: string, left: PromptLeft): void {
+    this.left.note(agentId, key, left);
   }
 
-  promptRuns(agentId: string, key: string, at: number, ended: boolean): void {
+  promptRuns(agentId: string, key: string, at: number, ended: boolean, place?: Pick<OwnChat, "gatewayId" | "chatId">): void {
     if (ended) this.left.promptEnded(agentId, key, at);
-    else this.left.promptStarted(agentId, key, at);
+    else this.left.promptStarted(agentId, key, at, place);
   }
 
   /**
    * The commands a chat's CLI sessions left running that still run, each a row for the chat (`left-running.ts`), and
-   * the helpers of the CLI's own at work in them (`own-helpers.ts`): its line masked of every credential the CLI could
-   * have met, as what the CLI says is, and cut to a line.
+   * the helpers of the CLI's own at work in them (`own-helpers.ts`).
    */
   leftIn(gatewayId: string, chatId: string): CommandLeft[] {
-    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((command) => ({ ...command, line: clip(new KeptMasked(() => this.known(command.agentId)).whole(command.line), LEFT_LINE) }));
+    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((left) => this.shownLeft(left));
+  }
+
+  /** The same of every conversation, for one agent or all: what Helpers lists and an agent's status counts. */
+  leftNow(agentId?: string): CommandLeft[] {
+    const own = agentId === undefined ? this.running : new Map([...this.running].filter(([id]) => id === agentId));
+    return this.left.leftNow(own, (this.deps.now ?? Date.now)()).map((left) => this.shownLeft(left));
+  }
+
+  /** A row of what was left running as a page may show it: its line masked of every credential the CLI could have met, as what the CLI says is, and cut to a line. */
+  private shownLeft(left: CommandLeft): CommandLeft {
+    return { ...left, line: clip(new KeptMasked(() => this.known(left.agentId)).whole(left.line), LEFT_LINE) };
   }
 
   /** The chats whose CLI's command the last process was stopped with — taken at the start, to be told. */

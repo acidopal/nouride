@@ -19,7 +19,8 @@ export interface AgentFace {
   orchestrator?: boolean;
 }
 
-export function useAgentFace(agentId: string | undefined): AgentFace | null {
+/** Any agent's face, for a list that draws many. */
+export function useAgentFaces(): (agentId: string) => AgentFace {
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const agents = status.data?.agents;
   const looks = useMemo(() => looksOf(agents ?? []), [agents]);
@@ -27,10 +28,16 @@ export function useAgentFace(agentId: string | undefined): AgentFace | null {
     () => agentTints([...looks].map(([id, look]) => ({ id, look })), status.data?.orchestrator),
     [looks, status.data?.orchestrator],
   );
-  if (!agentId) return null;
-  const name = agents?.find((agent) => agent.id === agentId)?.displayName || agentId;
-  const look = looks.get(agentId);
-  const orchestrator = status.data?.orchestrator === agentId ? { orchestrator: true } : {};
-  if (!look) return { name, ...orchestrator };
-  return { name, look, tint: tints.get(agentId)!, ...orchestrator };
+  return (agentId) => {
+    const name = agents?.find((agent) => agent.id === agentId)?.displayName || agentId;
+    const look = looks.get(agentId);
+    const orchestrator = status.data?.orchestrator === agentId ? { orchestrator: true } : {};
+    if (!look) return { name, ...orchestrator };
+    return { name, look, tint: tints.get(agentId)!, ...orchestrator };
+  };
+}
+
+export function useAgentFace(agentId: string | undefined): AgentFace | null {
+  const faceOf = useAgentFaces();
+  return agentId ? faceOf(agentId) : null;
 }

@@ -60,7 +60,7 @@ export async function jobs(client: Client, args: string[]): Promise<void> {
           : `${RED}✗${RESET}`;
     const live = [
       alive(job),
-      job.logBytes !== undefined ? `log ${formatBytes(job.logBytes)}` : null,
+      job.logBytes !== undefined && !job.cli ? `log ${formatBytes(job.logBytes)}` : null,
       job.logUpdatedAt ? `updated ${formatAge(job.logUpdatedAt)}` : null,
     ]
       .filter(Boolean)
@@ -98,9 +98,11 @@ const COMMAND_WIDTH = 100;
 
 /**
  * Whether what a running job is still runs. A command's process; a helper's turn, or an asked agent's (0.7.19), which
- * runs in the daemon — the kind says which, so neither is read as a process that exited.
+ * runs in the daemon — the kind says which, so neither is read as a process that exited. What an agent's coding CLI
+ * left running is the CLI's: Nouride neither logs nor stops it.
  */
-function alive(job: { kind?: string; status: string; processAlive: boolean | null }): string | null {
+function alive(job: { kind?: string; cli?: string; status: string; processAlive: boolean | null }): string | null {
+  if (job.cli) return `${job.cli}'s own, with no log here`;
   if (job.kind === "helper" || job.kind === "ask") {
     const what = job.kind === "ask" ? "ask" : "helper";
     return job.status !== "running" ? what : job.processAlive === true ? `${what} at work` : `${what} (not running in this daemon)`;

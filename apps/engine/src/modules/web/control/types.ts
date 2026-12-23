@@ -58,6 +58,7 @@ import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import type { Licenses } from "@/modules/license/index.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
+import type { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
@@ -219,6 +220,8 @@ export interface ControlDeps {
   turns?: TurnsPort;
   /** One turn read whole — its calls, cost, latency and audit rows, joined by its id (`nouride turns show`). */
   turnInspector?: TurnInspector;
+  /** What the turns say of the background jobs: what came of each, and its steps (`job-rows.ts`). */
+  backgroundTurns?: BackgroundTurns;
   /** What turns do, as one stream — read a page at a time, or followed (`routes/events.ts`). */
   events?: EventsPort;
   /** The event streams open now, which a shutdown ends before stopping the server (`streams.ts`). */

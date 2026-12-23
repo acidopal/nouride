@@ -2,9 +2,9 @@
  * The job store and the pipeline, joined — after both exist, because each needs the other: the store
  * wakes the pipeline, and the pipeline starts jobs. A constructor argument either way would be a cycle.
  *
- * Three things go through here: a job that ends, the watchdog for the ones still running
- * (`modules/jobs/watchdog.ts`), and — later, once the inbox is reopened — the jobs the previous daemon left
- * behind.
+ * Four things go through here: a job that starts and gets its title (`pipeline/job-name.ts`), one that ends, the
+ * watchdog for the ones still running (`modules/jobs/watchdog.ts`), and — later, once the inbox is reopened — the jobs
+ * the previous daemon left behind.
  */
 
 import type { AgentRegistry } from "@nouride/persona";
@@ -15,13 +15,14 @@ import { INTERRUPTED_REPORT_MAX, INTERRUPTED_REPORT_WINDOW_MS, type JobRecord, t
 import type { JobWakePort } from "@/modules/jobs/wakes.store.ts";
 import { JobWatchdog, quietJobMessage } from "@/modules/jobs/watchdog.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
+import { jobNamer, type JobNamerDeps } from "@/modules/pipeline/job-name.ts";
 
 const log = createLogger("jobs.watchdog");
 
 /** Enough of the log to judge "still running normally" by. */
 const TAIL_BYTES = 1500;
 
-/** Wires the first two, and returns the watchdog's timer for shutdown to clear. */
+/** Wires the first three, and returns the watchdog's timer for shutdown to clear. */
 export function wireJobs(params: {
   jobs: JobStore;
   registry: Pick<AgentRegistry, "get">;
@@ -30,10 +31,13 @@ export function wireJobs(params: {
   pipeline: Pick<Pipeline, "wakeForJob" | "wakeForQuietJob">;
   /** Who is told what a mission's job left running as it ended by itself (`boot/mission-left.ts`). */
   commandLeft?: (at: { gatewayId: string; chatId: string }) => ((left: LeftRunning) => void) | undefined;
+  /** What a job's title is asked of its agent's small model with. */
+  naming?: Pick<JobNamerDeps, "providers" | "usage" | "turns">;
 }): ReturnType<typeof setInterval> {
   const { jobs, registry, pipeline } = params;
   jobs.setOnComplete((completion) => pipeline.wakeForJob(completion));
   if (params.commandLeft) jobs.setLeftBy(params.commandLeft);
+  if (params.naming) jobs.setOnStarted(jobNamer({ jobs, registry, config: params.config, providers: params.naming.providers, usage: params.naming.usage, turns: params.naming.turns }));
 
   const watchdog = new JobWatchdog({
     // Newest first and capped at a hundred: running jobs are recent, and a daemon with a hundred

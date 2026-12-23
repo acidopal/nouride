@@ -23,7 +23,7 @@ import { retryAt } from "@/modules/missions/decide.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import { isFinal, type Mission } from "@/modules/missions/types.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
-import type { CliCommandLeft } from "./brain.ts";
+import { cliLeftId, type CliCommandLeft } from "./brain.ts";
 import type { WaitedWork } from "./waited.ts";
 
 /** Where each kind is read from. One that is absent has nothing: a process without background jobs, or without missions. */
@@ -84,14 +84,14 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
 }
 
 /**
- * A command a coding CLI left running: its own, not a job of Nouride's, so it has no page here and no stop; it ends by
- * itself, or with its CLI. A helper the CLI started itself, at work in its background, is a helper's row by what it was
- * started for, as much the CLI's own.
+ * A command a coding CLI left running: its own, not a job of Nouride's, so nothing here stops it. It ends by itself, or
+ * with its CLI, and its row opens what is known of it on the Helpers page. A helper the CLI started itself, at work in
+ * its background, is a helper's row by what it was started for, as much the CLI's own.
  */
 function cliRow(left: CliCommandLeft): RunningJob {
   const own = { startedAt: left.startedAt ?? Date.now(), agentId: left.agentId, cli: left.cli, stoppable: false } as const;
-  if (left.helper !== undefined) return { id: `cli:${left.agentId}:helper:${left.helper}`, command: `helper: ${left.line}`, kind: "helper", task: left.line, state: "working", ...own };
-  return { id: `cli:${left.agentId}:${left.group}`, command: left.line, kind: "command", ...own };
+  if (left.helper !== undefined) return { id: cliLeftId(left), command: `helper: ${left.line}`, kind: "helper", task: left.line, state: "working", ...own };
+  return { id: cliLeftId(left), command: left.line, kind: "command", ...own };
 }
 
 /** A background job's row. `kind`, so the strip can say a helper is one: its `command` is its goal. */

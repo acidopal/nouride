@@ -110,6 +110,8 @@ export function RootLayout() {
    * document, as every other does.
    */
   const fillsViewport = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillsViewport === true) });
+  /** A page of two columns beside each other (`roomy`), given more of a wide window than one that is read down. */
+  const roomy = useMatches({ select: (matches) => matches.some((match) => match.staticData.roomy === true) });
   /** A page that is the whole window (`fullScreen`): signed in, with nothing of the shell around it. */
   const fullScreen = useMatches({ select: (matches) => matches.some((match) => match.staticData.fullScreen === true) });
   const gate = useGate(pathname, search);
@@ -127,7 +129,8 @@ export function RootLayout() {
   const drawnTab = useRouterState({ select: (s) => String(((s.resolvedLocation ?? s.location).search as { tab?: unknown }).tab ?? "") });
   // The history's own name for the visit drawn: a page gone back to is shown where it was left, one opened new from its top.
   const drawnVisit = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).state.__TSR_key ?? "" });
-  useTopOnChange(scroller, `${drawnPath}?${drawnTab}`, drawnVisit);
+  const inPlace = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).state.inPlace === true });
+  useTopOnChange(scroller, `${drawnPath}?${drawnTab}`, drawnVisit, inPlace);
   // The menu folded to its icons or not: as this browser keeps it, and by itself on Chats and an automation's canvas.
   const menu = useMenuFold(pathname);
   // A file full screen on the preview page (`view-full.ts`): the menu folded, the page's margins given to the file.
@@ -285,7 +288,7 @@ export function RootLayout() {
         ) : (
           <div ref={setScroller} className={SCROLLS}>
             {phoneHeader}
-            <main className={`mx-auto w-full max-w-6xl space-y-6 px-4 pt-2 sm:px-6 sm:pt-4 lg:p-8 ${PAGE_BOTTOM} *:animate-fade`}>
+            <main className={`mx-auto w-full ${roomy ? "max-w-[83rem]" : "max-w-6xl"} space-y-6 px-4 pt-2 sm:px-6 sm:pt-4 lg:p-8 ${PAGE_BOTTOM} *:animate-fade`}>
               <PageTop pathname={pathname} admin={where.admin} />
               <Outlet />
             </main>

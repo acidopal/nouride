@@ -308,6 +308,18 @@ export function stepsOfTurn(db: SqliteDb, turnId: string): TurnStep[] {
   return stepsOf(db, [turnId]).get(turnId) ?? [];
 }
 
+/**
+ * What a helper or an asked agent did while a turn still waited on it, between two times: rows of that turn's, marked
+ * whose they are (`stepsInto`), and here without the mark their lines carry in its list.
+ */
+export function stepsWaitedOn(db: SqliteDb, turnId: string, of: { via: string; by: string; from: number; to: number }): TurnStep[] {
+  const rows = stepRows(db, [turnId]).filter((row) => {
+    const data = row.at >= of.from && row.at <= of.to ? parse(row.data) : null;
+    return data?.via === of.via && data.by === of.by;
+  });
+  return assemble(rows).map((step) => ({ ...step, text: step.text.replace(/^(↳ |\[[^\]]+\] )/, "") }));
+}
+
 /** Each turn's steps, read from the stream. */
 function stepsOf(db: SqliteDb, turnIds: readonly string[]): Map<string, TurnStep[]> {
   const byTurn = new Map<string, StepEventRow[]>();
@@ -350,6 +362,7 @@ function assemble(rows: readonly StepEventRow[]): TurnStep[] {
         // What a reader pairs a call by and reads a result off, so it never parses the line's words for them.
         ...(typeof data.callId === "string" ? { callId: data.callId } : {}),
         ...(typeof data.name === "string" ? { name: data.name } : {}),
+        ...(typeof data.about === "string" ? { about: data.about } : {}),
         ...(typeof data.error === "boolean" ? { error: data.error } : {}),
         ...(outcomeOf(data.outcome) ? { outcome: outcomeOf(data.outcome) } : {}),
         ...(typeof data.page === "string" ? { page: data.page } : {}),

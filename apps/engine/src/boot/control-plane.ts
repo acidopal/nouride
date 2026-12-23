@@ -88,6 +88,7 @@ import type { WebServer } from "@/modules/web/server.ts";
 import { LLM_GATEWAY_PREFIX, mountLlmGateway } from "@/modules/web/llm-gateway.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { localIPv4Addresses } from "@nouride/runtime";
+import { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { OpenStreams } from "@/modules/web/control/streams.ts";
 import type { AgentUsersBoot } from "@/boot/agent-users.ts";
@@ -434,6 +435,7 @@ export async function startControlPlane(deps: {
               ...(deps.state ? { state: deps.state } : {}),
               turns,
               turnInspector: new TurnInspector(db),
+              backgroundTurns: new BackgroundTurns(db),
               events,
               streams,
               mcpTokens,

@@ -118,6 +118,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       steps?.(kind, text, detail);
     },
     onRequest: (line) => (job ? record?.context(line) : lines?.(line)),
+    onText: (delta) => record?.said(delta),
     approvals: sayingWho(ctx.deps.approvals, () => (job ? helperAsking(job.id, request.brief.goal) : null)),
   });
 
@@ -363,7 +364,7 @@ export function helperExecutor(
   ctx: TurnContext,
   parent: LoadedAgent,
   request: SubagentRequest,
-  run: Pick<ExecutorDeps, "onActivity"> & Partial<Pick<ExecutorDeps, "approvals" | "onRequest">>,
+  run: Pick<ExecutorDeps, "onActivity"> & Partial<Pick<ExecutorDeps, "approvals" | "onRequest" | "onText">>,
 ): TurnBrain {
   /**
    * The parent's level, resolved the way the parent's is. With none the executor read `careful`: a person on
@@ -398,6 +399,7 @@ export function helperExecutor(
     }),
     ...(run.onActivity ? { onActivity: run.onActivity } : {}),
     ...(run.onRequest ? { onRequest: run.onRequest } : {}),
+    ...(run.onText ? { onText: run.onText } : {}),
     onGrantUsed: (agentId, grantKey) => {
       if (!grantKey) return;
       ctx.deps.grants?.touch(agentId, grantKey);

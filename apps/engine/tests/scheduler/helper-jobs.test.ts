@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { removePath, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
+import { DEADLINE } from "@/modules/jobs/deadline.ts";
 import { JobStore, type JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import type { HelperOutcome, RunningHelper, StartHelper } from "@/modules/jobs/helper-jobs.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
@@ -190,7 +191,7 @@ describe("stopping one", () => {
     expect(s.kill(started.started.id, "cli")).toBe(true);
     expect(turn.job.signal.aborted).toBe(true);
     await eventually(() => seen.length === 1);
-    expect(seen[0]!.job.status).toBe("killed");
+    expect(seen[0]!.job).toMatchObject({ status: "killed", stoppedBy: "cli" });
     expect(seen[0]!.stop).toBeUndefined();
   });
 
@@ -201,7 +202,7 @@ describe("stopping one", () => {
     helper(s, { run: turn.run });
     await eventually(() => seen.length === 1);
     expect(turn.job.signal.reason).toBe("deadline");
-    expect(seen[0]!.job.status).toBe("killed");
+    expect(seen[0]!.job).toMatchObject({ status: "killed", stoppedBy: DEADLINE });
     expect(seen[0]!.stop).toEqual({ by: "deadline", limitMs: 30 });
   });
 });

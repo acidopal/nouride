@@ -20,7 +20,7 @@ const WHAT: Record<SideJob, string> = {
   image: "Reading an image",
   learning: "Learning a skill",
   "side question": "A side question (/btw)",
-  name: "Naming a conversation",
+  name: "Naming a conversation or a background job",
 };
 
 const isSideJob = (job: string): job is SideJob => job in WHAT;

@@ -13,7 +13,8 @@
  * - **Every route file declares the route its filename promises.** TanStack's file routes are
  *   matched by convention, so a file whose `createFileRoute` path disagrees with its name is a
  *   route that silently never matches.
- * - **Every route has a page.** A route file that renders nothing is a blank screen with no error.
+ * - **Every route has a page.** A route file that renders nothing is a blank screen with no error, but for one whose
+ *   page the route over it draws.
  *
  * That every page module imports is `mount.test.ts`'s: it regenerates the route tree from `src/routes` and
  * mounts it, which imports every route file, so a module that cannot load fails every test there.
@@ -46,6 +47,14 @@ const files = readdirSync(ROUTES)
   .filter((name) => name.endsWith(".tsx") && name !== "__root.tsx")
   .sort();
 
+const sourceOf = (file: string) => readFileSync(join(ROUTES, file), "utf8");
+const draws = (file: string) => /component\s*:/.test(sourceOf(file));
+/** Under a route that is the page for every address below it: it draws one, and no `<Outlet>` for theirs. */
+function drawnAbove(file: string): boolean {
+  const over = `${file.split(".")[0]}.tsx`;
+  return over !== file && files.includes(over) && draws(over) && !sourceOf(over).includes("<Outlet");
+}
+
 describe("the route files", () => {
   test("there are some, so the rest of this means something", () => {
     // The fail-open shape: a directory that stopped being read would make every `for` below pass.
@@ -56,7 +65,7 @@ describe("the route files", () => {
     const wrong: string[] = [];
 
     for (const file of files) {
-      const source = readFileSync(join(ROUTES, file), "utf8");
+      const source = sourceOf(file);
       const declared = /createFileRoute\(\s*["'`]([^"'`]+)["'`]\s*\)/.exec(source)?.[1];
       const expected = pathFromFilename(file);
 
@@ -71,12 +80,12 @@ describe("the route files", () => {
   test("each renders something", () => {
     // A route with no component is a blank screen and no error in the console — the hardest kind of
     // breakage to notice, because nothing anywhere says anything.
-    const empty = files.filter((file) => {
-      const source = readFileSync(join(ROUTES, file), "utf8");
-      return !/component\s*:/.test(source) && !/loader\s*:/.test(source) && !/beforeLoad\s*:/.test(source);
-    });
+    const empty = files.filter((file) => !draws(file) && !/loader\s*:|beforeLoad\s*:/.test(sourceOf(file)));
+    expect(empty.filter((file) => !drawnAbove(file))).toEqual([]);
+  });
 
-    expect(empty).toEqual([]);
+  test("one under a route that draws its page itself draws nothing: it would be seen by nobody", () => {
+    expect(files.filter((file) => drawnAbove(file) && draws(file))).toEqual([]);
   });
 });
 

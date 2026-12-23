@@ -25,11 +25,14 @@ async function mount(knows?: string[]) {
   const db = await openAndMigrate(join(dataDir, "test.db"));
   cleanup.push(() => db.close());
   const dispatched: Record<string, unknown>[] = [];
+  /** Jobs whose end somebody wrote about from their page. */
+  const answered: string[] = [];
   const deps = {
     local: { id: "web:dashboard", dispatch: (request: Record<string, unknown>) => (dispatched.push(request), { messageId: "msg_1", chatId: String(request.chatId) }) },
     sessions: new SessionStore(db),
     turns: turnStore(db),
     registry: { get: (id: string) => ({ config: { id, enabled: true, displayName: id } }), enabled: () => [{ config: { id: "ren", displayName: "Ren" } }], isPaused: () => false },
+    jobs: { getSnapshot: (id: string) => (id === "job_1" ? { id, agentId: "ren", gatewayId: "telegram:ren", chatId: "555" } : undefined), keepAnswered: (id: string) => answered.push(id) },
     pipeline: { answersWhilePaused: () => false, ...(knows ? { liveEdits: () => ({ knows: (kind: string) => knows.includes(kind) }) } : {}) },
     audit: { record: () => undefined },
     ctx: { config: { daemon: { defaultAgent: "ren" } } },
@@ -44,7 +47,7 @@ async function mount(knows?: string[]) {
     const res = await app.request("/chat/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "ren", chatId: "web-1", text: "what about this one?", ...extra }) });
     return res.status;
   };
-  return { send, dispatched };
+  return { send, dispatched, answered };
 }
 
 describe("the page a message was written from", () => {
@@ -62,6 +65,20 @@ describe("the page a message was written from", () => {
       expect("page" in h.dispatched.at(-1)!).toBe(false);
     }
     expect(h.dispatched).toHaveLength(4);
+  });
+});
+
+describe("a message written from a background job's own page", () => {
+  test("to the agent it reported to has answered it, whatever chat it reported to; a message from any other page answers none", async () => {
+    const h = await mount();
+    expect(await h.send({ page: { path: "/dashboard/jobs", title: "Helpers" } })).toBe(200);
+    expect(await h.send({ page: { path: "/dashboard/missions/msn_1", title: "Missions" } })).toBe(200);
+    expect(h.answered).toEqual([]);
+    expect(await h.send({ page: { path: "/dashboard/jobs/job_1", title: "Helpers", subject: "The card at the sign-in" } })).toBe(200);
+    expect(h.answered).toEqual(["job_1"]);
+    // One the daemon refused was never said.
+    expect(await h.send({ text: "", page: { path: "/dashboard/jobs/job_1", title: "Helpers" } })).not.toBe(200);
+    expect(h.answered).toEqual(["job_1"]);
   });
 });
 

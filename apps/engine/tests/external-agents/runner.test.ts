@@ -1154,6 +1154,9 @@ describe("a CLI that keeps its prompt open for a helper it started in the backgr
     const started = Date.now();
     const result = await runner.run(req("do it in the background", { asked: true } as Partial<TurnRequest>));
     expect(result.text).toBe("Started.\n\nHelper done.");
+    // Its last message, apart: what a page says came of the work. A turn of one message has nothing apart from it.
+    expect(result.conclusion).toBe("Helper done.");
+    expect((await setup().runner.run(req("push the fix", { asked: true } as Partial<TurnRequest>))).conclusion).toBeUndefined();
     expect(Date.now() - started).toBeGreaterThanOrEqual(380);
   });
 

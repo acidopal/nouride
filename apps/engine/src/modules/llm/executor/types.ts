@@ -354,6 +354,11 @@ export interface TurnResult {
    */
   told?: string;
   /**
+   * Its last message alone, where `text` says more: a coding CLI's words between its steps are in the text of a turn
+   * nobody watched, before its answer. What a page says came of the work.
+   */
+  conclusion?: string;
+  /**
    * A coding CLI's turn (0.8.7): the tokens it reported spending, over ACP — or null where it reported none, which is
    * unknown, not zero. Absent for a turn of the agent's own model, whose tokens are `usage`. A mission counts them
    * against its own limit; each prompt's is recorded as the CLI's through `onUsage` (0.8.8), outside the daily caps.

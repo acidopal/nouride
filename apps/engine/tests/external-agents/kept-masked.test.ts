@@ -99,7 +99,11 @@ describe("a turn of a coding CLI that printed a credential", () => {
     const steps: string[] = [];
     const pieces: string[] = [];
     const openings: string[] = [];
-    const deps = { onActivity: (_kind: string, said: string) => void steps.push(said), onText: (delta: string) => void pieces.push(delta), onPreamble: (words: string) => (openings.push(words), true) } as unknown as ExecutorDeps;
+    const deps = {
+      onActivity: (_kind: string, said: string, detail?: Record<string, unknown>) => void steps.push(said, ...(typeof detail?.about === "string" ? [`about: ${detail.about}`] : [])),
+      onText: (delta: string) => void pieces.push(delta),
+      onPreamble: (words: string) => (openings.push(words), true),
+    } as unknown as ExecutorDeps;
     const req = { agent, toolset: { definitions: [], get: () => undefined }, history: [], userMessage: { role: "user", content: "check the token" }, gateway: "telegram", gatewayId: "telegram:coder", chatId: "555", senderId: "555", senderName: "Mira" } as unknown as TurnRequest;
     const result = await service.runnerFor(agent, deps)!.run(req);
     return { result, steps, pieces, openings, everything: JSON.stringify({ result, steps, pieces, openings }) };
@@ -133,6 +137,15 @@ describe("a turn of a coding CLI that printed a credential", () => {
     const kept: string[] = [];
     await turn([{ sessionUpdate: "plan", entries: [{ content: `export GITHUB_TOKEN=${VALUE}`, priority: "high", status: "pending" }] }, chunk("Planned.")], KNOWN, (entries) => void kept.push(...entries));
     expect(kept).toEqual([`export GITHUB_TOKEN=${MASK}`]);
+  });
+
+  test("a call's own words for what it is for are masked as its line is", async () => {
+    const { steps } = await turn([
+      { sessionUpdate: "tool_call", toolCallId: "t1", title: `cat ${VALUE}`, kind: "execute", name: "Bash", status: "in_progress", rawInput: { command: `cat ${VALUE}`, description: `Check that ${VALUE} is set` } },
+      { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "ok" } }] },
+    ]);
+    // Its last line says how long the call took, which is the machine's.
+    expect(steps.slice(0, 2)).toEqual([`cat ${MASK}`, `about: Check that ${MASK} is set`]);
   });
 
   test("with nothing known to mask, every word is kept as the CLI said it", async () => {

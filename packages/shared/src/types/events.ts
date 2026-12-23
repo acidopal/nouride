@@ -39,7 +39,7 @@
  *   `replyChars` are the authority on what was sent.
  */
 
-export const EVENT_PROTOCOL_VERSION = "1.12";
+export const EVENT_PROTOCOL_VERSION = "1.13";
 
 type FieldType = "string" | "number" | "boolean" | "object" | "array";
 
@@ -97,9 +97,10 @@ export const EVENT_CONTRACT = {
     reasoning: { step, text, ...delegated },
     /**
      * A tool call started: its line, the call it pairs by, and the tool. (1.6) `like`: a coding CLI's step, the tool of
-     * Nouride's its kind is like — its `name` is the CLI's own (`Bash`), which names none of them.
+     * Nouride's its kind is like — its `name` is the CLI's own (`Bash`), which names none of them. (1.13) `about`: what a
+     * coding CLI says a command is for, in its own words, where it says so (Claude Code's `description`).
      */
-    tool: { step, text, callId: { type: "string", identity: true }, name: { type: "string", identity: true }, like: { type: "string", optional: true, values: ["exec", "read", "edit", "search", "web_fetch"] }, ...delegated },
+    tool: { step, text, callId: { type: "string", identity: true }, name: { type: "string", identity: true }, like: { type: "string", optional: true, values: ["exec", "read", "edit", "search", "web_fetch"] }, about: optionalString, ...delegated },
     /**
      * A tool call ended: its line — how it went, how long it took — and whether it failed. `outcome` (1.1) says how:
      * `exit` is a command that ran and answered with a non-zero exit — `which` saying no — where `failed`, `timed_out`
