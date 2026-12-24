@@ -140,7 +140,7 @@ export function Composer(props: ComposerProps) {
             onHover={setSlashActive}
           />
           <AttachButton onFiles={attachments.add} disabled={!writable} />
-          <button aria-hidden="true"
+          <button
             type="button"
             title="Commands that start with /: answered by Nouride itself, with no AI call"
             aria-label="Slash commands"

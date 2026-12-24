@@ -12,12 +12,12 @@ import { crossSiteWrite } from "@/modules/web/same-origin.ts";
 import type { ControlDeps } from "./types.ts";
 
 /**
- * Routes reachable without a credential.
+ * Routes reachable without a credential: what the dashboard's first screen needs, and the other two ways in.
  *
- * Exactly two, and both exist so the dashboard can render its first screen: logging in, and asking
- * whether this instance has been set up yet. `/setup/state` answers with three booleans and nothing
- * else — an unconfigured instance is not a secret, and the alternative is a browser that cannot tell a
- * fresh install from a locked one and shows a login form nobody can satisfy.
+ * The first two are that screen's: logging in, and asking whether this instance has been set up yet.
+ * `/setup/state` answers with three booleans and nothing else — an unconfigured instance is not a secret, and
+ * the alternative is a browser that cannot tell a fresh install from a locked one and shows a login form
+ * nobody can satisfy.
  */
 const PUBLIC_PATHS = new Set([
   "/auth/login",

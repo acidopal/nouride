@@ -87,7 +87,6 @@ export function OpenConversation(
         now.room ? (
           <RoomHeader room={now.room} data={data} said={roomEntry} onDelete={open.deleteOnScreen} deleting={open.deleting} />
         ) : (
-          <>
           <AgentHeader
             agentId={now.agentId}
             name={now.agentName}
@@ -102,7 +101,6 @@ export function OpenConversation(
             {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteOnScreen } : {})}
             deleting={open.deleting}
           />
-          </>
         )
       }
       aside={(now) => (

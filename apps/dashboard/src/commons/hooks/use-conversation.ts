@@ -176,7 +176,6 @@ export interface Conversation {
   stop: (agent?: string) => void;
   /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. A mission is stopped on its page. */
   stopWaiting: (job: RunningJob) => void;
-  clearError: () => void;
 }
 
 /**
@@ -737,9 +736,5 @@ export function useConversation(input: {
     send,
     stop,
     stopWaiting,
-    clearError: () => {
-      setStartError(null);
-      sendMutation.reset();
-    },
   };
 }
