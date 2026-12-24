@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyFileAtomic, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
+import { copyFileAtomic, linkAt, namesIn, readPlainTextFile, resolveWithin, writeFileAtomic, writeTextFileAtomic } from "../src/fs.ts";
 
 describe("resolveWithin", () => {
   // On macOS /tmp is a symlink to /private/tmp. resolveWithin now resolves symlinks, so the
@@ -79,6 +79,32 @@ describe("readPlainTextFile", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("a look at what is in a folder", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "nouride-look-"));
+    writeFileSync(join(dir, "notes.md"), "x");
+    symlinkSync("../elsewhere", join(dir, "link"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("says where a link leads as it was written, that anything else is none, and that nothing is there", () => {
+    expect(["link", "notes.md", ".", "missing", "missing/link", "notes.md/link"].map((name) => linkAt(join(dir, name)))).toEqual(["../elsewhere", null, null, undefined, undefined, undefined]);
+  });
+
+  test("names what is in it, and nothing where there is no such folder", () => {
+    expect(namesIn(dir)?.toSorted()).toEqual(["link", "notes.md"]);
+    expect(["missing", "notes.md", "link"].map((name) => namesIn(join(dir, name)))).toEqual([[], [], []]);
+  });
+
+  test.skipIf(process.getuid?.() === 0)("tells one that may not be read from one with nothing in it", () => {
+    mkdirSync(join(dir, "closed"), { mode: 0o300 });
+    expect(namesIn(join(dir, "closed"))).toBeNull();
+    chmodSync(join(dir, "closed"), 0o700);
+    expect(namesIn(join(dir, "closed"))).toEqual([]);
   });
 });
 

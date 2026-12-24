@@ -2,10 +2,11 @@
  * Every place a command's words name, each from the folder its command runs in.
  *
  * A line is followed as a shell follows it, as far as words go: `cd`, `cd -`, `pushd` and `popd` move what comes after
- * them, but in brackets, in a pipe or left in the background. Where the line itself goes one way or another (`||`, `if`,
- * `case`, a loop) what follows is read from each. A quoted text, a comment and what stands under a `<<EOF` are each a
- * text of its own, and a `cd` in one ends with it. Where only the shell knows the folder (`cd "$DIR"`), a relative path
- * names no place.
+ * them, but in brackets, in a pipe or left in the background. Where the line itself goes one way or another (`||`, a
+ * test before an `&&`, `if`, `case`, a loop) what follows is read from each. A `cd` is taken to have worked, and so is a
+ * command before one, but for a test and for what an `||` right after it asks. A quoted text, a comment and what stands
+ * under a `<<EOF` are each a text of its own, and a `cd` in one ends with it. Where only the shell knows the folder
+ * (`cd "$DIR"`), a relative path names no place.
  *
  * For a rule that adds a reason to ask (`private-folders.ts`), never for one that allows: it does not see everything.
  */
@@ -25,6 +26,8 @@ const OURS = /[\u0000-\u0004]/g;
 const LONGEST = 1_024;
 /** As many links, one from another, as the system follows: a ring of them ends here. */
 const LINKS = 40;
+/** The names in one folder that are looked at one by one: past them it is listed, once, as a line may hold thousands of words. */
+const ONE_BY_ONE = 64;
 /** The folders one command may be in that are read, at most: a line of nothing but `cd a || cd b` doubles them each time. */
 const FOLDERS = 8;
 /** How many texts deep, each in another, one is still read as a line of its own. */
@@ -43,6 +46,19 @@ type Folders = readonly Place[];
 
 /** Says where a path leads from a place. */
 export type Walk = (from: Place, path: string) => Place;
+
+/** Where links are looked for, and how. */
+export interface Links {
+  /** What is in this folder is looked at, and nothing else is. */
+  in: string;
+  /** Where a link says it leads, null where a path is none, undefined where nothing is there. */
+  at: (path: string) => string | null | undefined;
+  /** Each name in a folder, null where it may not be read. */
+  names: (folder: string) => readonly string[] | null;
+}
+
+/** What only the shell completes. A `}` or a `]` alone is a letter, as at the end of a line of JSON. */
+export const HALF_SAID = /[$*?[{~`]/;
 
 /** What the places a command names are read from. */
 export interface From {
@@ -77,13 +93,18 @@ interface Along {
   line: Spot;
   pipe: Spot;
   piped: boolean;
-  /** Where each command joined by `&&` began: any of them may be the one that fails, and what stands after an `||` runs from there. */
-  tried: Spot;
-  /** The same of the last line that ended, for an `if` whose test it was, and whether that asks for the opposite (`!`). */
-  failed: Spot;
+  /** Of the command that is read: whether there is one yet, it goes somewhere itself, is a test, and asks for the opposite (`!`). */
+  said: boolean;
+  goes: boolean;
+  tests: boolean;
   not: boolean;
-  /** Where what stands before an `||` left off: the line goes on from there, or from where its other side did. */
+  /** Where the line is if what stands before an `||` was enough, if a command joined by `&&` failed, and if a test there said no. */
   went: Spot | null;
+  failed: Spot | null;
+  refused: Spot | null;
+  /** Where the last line that ended left off if it worked, and if it did not: for an `if` whose test it was. */
+  yes: Spot;
+  no: Spot;
   /** What began it, what it stands in, and the bracket or text it is or stands in, past the groups. */
   by: string;
   up: Along | null;
@@ -91,11 +112,8 @@ interface Along {
   /** Of a group: where its next branch begins, whether it is sure to take one, and where any before this one left off. */
   branch: Spot;
   sure: boolean;
-  left: Spot;
+  left: Spot | null;
 }
-
-/** Nothing goes on from here, so the line goes on from the other one there is. */
-const NOWHERE: Spot = { here: [], before: [], pushed: null, over: true };
 
 /** A group is one command of its line, and runs in the line's own shell: what ends each, by what begins it. */
 const GROUPS = new Map([["{", "}"], ["if", "fi"], ["for", "done"], ["while", "done"], ["until", "done"], ["case", "esac"]]);
@@ -103,7 +121,8 @@ const GROUPS = new Map([["{", "}"], ["if", "fi"], ["for", "done"], ["while", "do
 function begun(by: string, now: Spot, up: Along | null): Along {
   // A loop may not run at all, and a `case` may match nothing.
   const sure = by === "{";
-  const at: Along = { now, line: now, pipe: now, piped: false, tried: now, failed: now, not: false, went: null, by, up, inside: up?.inside ?? null, branch: now, sure, left: NOWHERE };
+  const command = { piped: false, said: false, goes: false, tests: false, not: false };
+  const at: Along = { now, line: now, pipe: now, ...command, went: null, failed: null, refused: null, yes: now, no: now, by, up, inside: up?.inside ?? null, branch: now, sure, left: null };
   if (by === "(" || by === QUOTE) at.inside = at;
   return at;
 }
@@ -116,11 +135,13 @@ export function* placesIn(text: string, from: From): Generator<Place> {
     if (index % 2 === 0) {
       const words = part.split(/[\s`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
       at = inGroups(words, at, parts[index - 1] === ")");
+      at.said ||= words.length > 0;
       for (const word of words) for (const one of waysToRead(word)) yield* placesOf(one, { ...from, here: at.now.here });
       follow(words.map(joined), at, from);
-    } else if (part === "(") at = begun(part, at.now, at);
-    else if (part === QUOTE) at = begun(part, { ...at.now, pushed: null }, at);
-    else if (part === UNQUOTE) {
+    } else if (part === "(" || part === QUOTE) {
+      at.said = true;
+      at = begun(part, part === "(" ? at.now : { ...at.now, pushed: null }, at);
+    } else if (part === UNQUOTE) {
       // With the brackets left open in it.
       while (at.inside && at.inside.by !== QUOTE) at = at.inside.up!;
       at = at.inside?.up ?? at;
@@ -141,11 +162,8 @@ function inGroups(words: readonly string[], at: Along, isFunction: boolean): Alo
       const { now, left, branch, sure } = at;
       at = at.up;
       at.now = either(now, sure ? left : either(left, branch));
-      // One that fails may have gone somewhere before it did.
-      at.tried = either(at.tried, at.now);
     } else if (word === "!") at.not = true;
-    // `if ! cd app; then exit; fi` is `cd app || exit`.
-    else if (at.by === "if" && word === "then") [at.now, at.branch] = at.not ? [at.failed, at.now] : [at.now, at.failed];
+    else if (at.by === "if" && word === "then") [at.now, at.branch] = [at.yes, at.no];
     else if (at.by === "if" && (word === "else" || word === "elif")) at = turned(at, word === "else");
     else if (word !== "do") break;
   }
@@ -199,7 +217,7 @@ function apart(text: string, depth: number): string {
       const last = new RegExp(`^[ \\t]*${ends.replaceAll(".", "\\.")}$`, "gm");
       last.lastIndex = marks.lastIndex;
       const end = last.exec(text);
-      read += `\n${inside(text.slice(marks.lastIndex, end?.index))}`;
+      read += `${inside(text.slice(marks.lastIndex, end?.index))}\n`;
       marks.lastIndex = end ? last.lastIndex : text.length;
       ends = undefined;
     } else if (whole.startsWith("#")) read += `${QUOTE}${whole.replace(/['"]/g, " ")}${UNQUOTE}`;
@@ -212,11 +230,14 @@ function apart(text: string, depth: number): string {
 
 /** Go where a command goes, when it is one that does. */
 function follow(words: readonly string[], at: Along, from: From): void {
-  const index = words.findIndex((word, before) => GOES.test(word) && (before === 0 || BEFORE_A_COMMAND.test(words[before - 1]!)));
+  const index = words.findIndex((word, before) => (GOES.test(word) || TESTS.test(word)) && (before === 0 || BEFORE_A_COMMAND.test(words[before - 1]!)));
   if (index < 0) return;
+  const by = words[index]!;
+  at.tests = TESTS.test(by);
+  at.goes = !at.tests;
+  if (at.tests) return;
   const { here, before, pushed } = at.now;
   const to = words.slice(index + 1).find((word) => !/^-[A-Za-z-]/.test(word));
-  const by = words[index];
   if (by === "cd" || by === "pushd") {
     at.now = { here: to === "-" ? before : goneTo(to, { ...from, here }), before: here, pushed: by === "pushd" ? { to: here, then: pushed } : pushed };
   } else if (by !== "popd") at.now = { ...at.now, over: true };
@@ -224,30 +245,41 @@ function follow(words: readonly string[], at: Along, from: From): void {
 }
 
 const GOES = /^(?:cd|pushd|popd|exit|return|break|continue)$/;
+/** A command that says no as often as yes: `[ -d app ] && cd app`. */
+const TESTS = /^(?:\[\[?|test)$/;
 
 /** What the end of a command says of where the next one runs. */
 function endOf(by: string, at: Along): void {
+  // Nothing stands between two ends, as after `cd app ||` at the end of its line.
+  if (!at.said) return;
   const piped = by.startsWith("|") && by !== "||";
-  if (at.piped || piped) at.now = at.pipe;
-  at.piped = piped;
+  if (at.piped || piped) [at.now, at.goes, at.tests] = [at.pipe, false, false];
+  [at.piped, at.said] = [piped, false];
   if (piped) return;
-  if (at.went) at.now = either(at.went, at.now);
-  at.went = null;
-  if (by === "&") at.now = at.line;
-  const tried = either(at.tried, at.pipe);
-  if (by === "||") {
-    at.went = at.now;
-    at.now = tried;
+  // One that fails is where it had gone by then, and a `cd` where it began: before an `&&` that one is taken to have worked.
+  const fell = either(at.goes ? null : at.now, by === "&&" && !at.not ? null : at.pipe);
+  const [works, fails] = at.not ? [fell!, at.now] : [at.now, fell];
+  const worked = either(at.went, works);
+  const failed = either(at.failed, fails);
+  const refused = either(at.refused, at.tests || at.not ? fails : null);
+  if (by === "&&") [at.now, at.went, at.failed, at.refused] = [worked, null, failed, refused];
+  else if (by === "||") [at.now, at.went, at.failed, at.refused] = [failed!, worked, null, null];
+  else {
+    [at.yes, at.no] = [worked, failed!];
+    at.now = by === "&" ? at.line : either(worked, refused);
+    [at.line, at.went, at.failed, at.refused] = [at.now, null, null, null];
   }
-  at.tried = by === "&&" ? tried : at.now;
   at.pipe = at.now;
-  if (by === "&&" || by === "||") at.not = false;
-  else [at.line, at.failed] = [at.now, tried];
+  at.goes = at.tests = at.not = false;
 }
 
 /** After `cd app || cd site` in either; after `cd app || exit` in `app`. */
-function either(one: Spot, other: Spot): Spot {
-  if (one === other || other.over) return one;
+function either(one: Spot, other: Spot | null): Spot;
+function either(one: Spot | null, other: Spot): Spot;
+function either(one: Spot | null, other: Spot | null): Spot | null;
+function either(one: Spot | null, other: Spot | null): Spot | null {
+  if (!one || !other || one === other) return one ?? other;
+  if (other.over) return one;
   if (one.over) return other;
   return { here: both(one.here, other.here), before: both(one.before, other.before), pushed: one.pushed ?? other.pushed };
 }
@@ -263,7 +295,7 @@ const AT_HOME = /^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/;
 /** The folder a `cd` goes to: home with nothing said, and none where only the shell knows it. */
 function goneTo(word: string | undefined, from: From): Folders {
   if (word === undefined) return from.home;
-  if (/[$*?[\]{}~]/.test(word.replace(AT_HOME, ""))) return [];
+  if (HALF_SAID.test(word.replace(AT_HOME, ""))) return [];
   return placesOf(word, from).filter((one) => one.said.length <= LONGEST && one.opened.length <= LONGEST);
 }
 
@@ -272,31 +304,53 @@ function placesOf(word: string, { all, walk, home, here }: From): Folders {
   const at = word.indexOf(THERE);
   // What stands before is no part of a path, or the word is another path that goes on in the same words (`/backup/srv/…`).
   if (at >= 0 && !/[\w.~}]$/.test(word.slice(0, at))) return [walk(ROOT, all + word.slice(at + 1))];
-  // A flag's letter or an `@` may stand right before a path: `-C../site`, `@../trip.md`.
-  const path = word.replaceAll(THERE, all).replace(/^(?:-{1,2}[\w-]*|[\w.-]*@)(?=\.{0,2}\/|\.\.$|\$\{?HOME|\u0001)/, "");
+  // A flag's letter, an `@` or a list's bracket may stand right before a path: `-C../site`, `@../trip.md`, `{../a,../b}`.
+  const path = word.replaceAll(THERE, all).replace(/^(?:\{|-{1,2}[\w-]*|[\w.-]*@)(?=\.{0,2}\/|\.\.$|\$\{?HOME|\u0001)/, "");
   if (AT_HOME.test(path)) return home.map((one) => walk(one, path.replace(AT_HOME, "")));
   if (path.startsWith("/")) return [walk(ROOT, path)];
   return here.map((one) => walk(one, path.startsWith(HERE) ? path.slice(1) : path));
 }
 
+/** A folder as far as it was looked at: where a name in it leads (a link elsewhere, any other to itself), and every name there is. */
+interface Looked {
+  leads: Map<string, string | undefined>;
+  names?: ReadonlySet<string> | null;
+}
+
 /** Each link on the way is followed as the system does, and each name in a folder is looked at once. */
-export function walker(link: ((path: string) => string | null) | undefined): Walk {
-  const known = new Map<string, Map<string, string | null>>();
-  const into = (folder: string, name: string, links: number): string => {
-    const place = `${folder === "/" ? "" : folder}/${name}`;
-    let names = known.get(folder);
-    if (!names) known.set(folder, (names = new Map()));
-    if (!names.has(name) && links < LINKS) {
-      const to = link?.(place) ?? null;
-      names.set(name, to === null ? null : open(to.startsWith("/") ? "/" : folder, to, links + 1));
+export function walker(links: Links | undefined): Walk {
+  const known = new Map<string, Looked>();
+  const inside = links && `${links.in}/`;
+  /** Where a name in a folder leads, undefined where nothing is there. */
+  const leadsTo = (folder: string, name: string, place: string, followed: number): string | undefined => {
+    if (!links || !inside || (folder !== links.in && !folder.startsWith(inside))) return place;
+    let looked = known.get(folder);
+    if (!looked) known.set(folder, (looked = { leads: new Map() }));
+    if (looked.leads.has(name)) return looked.leads.get(name);
+    if (looked.names === undefined && looked.leads.size >= ONE_BY_ONE) {
+      const names = links.names(folder);
+      looked.names = names && new Set(names.map((one) => one.toLowerCase()));
     }
-    return names.get(name) ?? place;
+    // By its small letters, as a Mac's disk finds it: what is not listed is not there.
+    if (looked.names?.has(name.toLowerCase()) === false) return undefined;
+    const to = links.at(place);
+    let leads: string | undefined = to === undefined ? undefined : place;
+    if (to && followed < LINKS) leads = open(to.startsWith("/") ? "/" : folder, to, followed + 1);
+    looked.leads.set(name, leads);
+    return leads;
   };
-  const open = (from: string, path: string, links: number): string => {
+  const open = (from: string, path: string, followed: number): string => {
     let at = from;
+    // Under a name that is not there is nothing to look at either.
+    let there = true;
     for (const part of path.split("/")) {
       if (part === "" || part === ".") continue;
-      at = part === ".." ? at.slice(0, at.lastIndexOf("/")) || "/" : into(at, part, links);
+      if (part === "..") [at, there] = [at.slice(0, at.lastIndexOf("/")) || "/", true];
+      else {
+        const place = `${at === "/" ? "" : at}/${part}`;
+        const leads: string | undefined = there ? leadsTo(at, part, place, followed) : undefined;
+        [at, there] = [leads ?? place, leads !== undefined];
+      }
     }
     return at;
   };

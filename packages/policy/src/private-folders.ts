@@ -10,7 +10,7 @@
  * look everywhere, names no folder and is not seen: this is for what an agent does in the open, and no wall.
  */
 
-import { placesIn, resolvedFrom, ROOT, walker, type From } from "./command-places.ts";
+import { HALF_SAID, placesIn, resolvedFrom, ROOT, walker, type From, type Links } from "./command-places.ts";
 
 /** What is the asking agent's own, where the agents share one user. */
 export interface OwnFolders {
@@ -22,8 +22,8 @@ export interface OwnFolders {
   folders: readonly string[];
   /** What `~` is in its commands. */
   home?: string;
-  /** What a link says it leads to, null where a path is none: one in the agent's own folder may lead into another's. */
-  link?: (path: string) => string | null;
+  /** The links there are: one in the agent's own folder may lead into another's. */
+  links?: Links;
 }
 
 /**
@@ -31,7 +31,7 @@ export interface OwnFolders {
  * are in or a pattern. Null where they name none but the agent's own, or one it was given.
  */
 export function anothersFolder(said: readonly string[], cwd: string | undefined, own: OwnFolders): string | null {
-  const walk = walker(own.link);
+  const walk = walker(own.links);
   const all = walk(ROOT, resolvedFrom("/", `${own.privateDir}/..`));
   // One that holds them all, a person's home or the workspace, gives nobody's private folder with it.
   const given = own.folders.map((folder) => walk(ROOT, folder)).filter((one) => !within(all.said, one.said) && !within(all.opened, one.opened));
@@ -60,7 +60,7 @@ function whoseIs(path: string, { all, mine, beside }: { all: string; mine: reado
   if (!within(path, all) || mine.some((folder) => within(path, folder))) return null;
   const name = path.slice(all.length + 1).split("/", 1)[0]!;
   // The folder they are all in, or a name that only the shell completes.
-  if (name === "" || /[$*?[\]{}~`]/.test(name)) return beside().length > 0 ? "" : null;
+  if (name === "" || HALF_SAID.test(name)) return beside().length > 0 ? "" : null;
   return beside().find((one) => one.toLowerCase() === name.toLowerCase()) ?? null;
 }
 

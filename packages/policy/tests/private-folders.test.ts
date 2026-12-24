@@ -72,12 +72,24 @@ describe("a command that names another agent's private folder", () => {
     ["on a line that goes on", sh("cd app \\\n || cat ../fina/trip.md"), `${ALL}/nash`],
     // Where the line itself goes one way or another, it is read from each.
     ["after a cd that may have failed, where the line goes on", sh("cd app || echo none; cat ../fina/trip.md"), `${ALL}/nash`],
-    ["on the other side of a cd and what ran after it", sh("cd app && make || cat ../fina/trip.md"), `${ALL}/nash`],
-    ["the same, from where the cd went", sh("cd app && make || cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["on the other side of a cd and what ran after it", sh("cd app && make || cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["the same, where what may have failed stood before the cd", sh("git pull && cd app && make || cat ../fina/trip.md"), `${ALL}/nash`],
+    ["the same, where it stood behind the cd", sh("git pull && cd app && make || cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["the same, where it stood between two", sh("cd app && make && cd lib && make || cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["after brackets on the other side of a cd", sh("cd app || (echo none); cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["the same, on the lines after them", sh("cd app ||\n  mkdir app &&\n  cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a test that may have said no", sh("[ -d build ] && cd build; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["the same, from where the cd went", sh("[ -d build ] && cd build; cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["the same, a test in double brackets", sh("[[ -d build ]] && cd build\ncat ../fina/trip.md"), `${ALL}/nash`],
+    ["the same, a test by its name", sh("test -f x && cd app && make; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a cd that is not to work", sh("! cd app; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["the same, from where it went", sh("! cd app; cat ../../fina/trip.md"), `${ALL}/nash`],
+    ["the same, where that is asked for by an &&", sh("! cd app && cat ../fina/trip.md"), `${ALL}/nash`],
     ["after an if that went elsewhere", sh(`if test -d app; then cd ${WORKSPACE}; fi; cat private/fina/trip.md`), SHARED],
     ["the same, where it did not", sh("if test -d app; then cd app; fi; cat ../fina/trip.md"), `${ALL}/nash`],
     ["the same, by its first branch", sh(`if test -d app; then cd ${WORKSPACE}; else cd app; fi; cat private/fina/trip.md`), SHARED],
     ["in an else", sh("if cd app; then make; else cat ../fina/trip.md; fi"), `${ALL}/nash`],
+    ["the same, on a line of its own", sh("if cd app;\nthen make\nelse cat ../fina/trip.md\nfi"), `${ALL}/nash`],
     ["the same, from where the test left off", sh("if cd app && make; then ls; else cat ../../fina/trip.md; fi"), `${ALL}/nash`],
     ["the same, after a group that failed where it went", sh("{ cd app && make; } || cat ../../fina/trip.md"), `${ALL}/nash`],
     ["the same, in a loop", sh("for one in a b; do if cd app; then make; else cat ../fina/trip.md; fi; done"), `${ALL}/nash`],
@@ -102,6 +114,7 @@ describe("a command that names another agent's private folder", () => {
     ["with a quote in the middle of its name", sh('cat ../fi"na"/trip.md'), `${ALL}/nash`],
     ["the same, by its whole path", sh(`cat ${ALL}/f'i'na/trip.md`), SHARED],
     ["with home alone in quotes", sh('cat "$HOME"/.nouride/workspace/private/fina/trip.md'), SHARED],
+    ["in a list of two", sh("cat {../fina,../lib}/trip.md"), `${ALL}/nash`],
     ["with a part of its path in quotes", sh(`cat "${WORKSPACE}"/private/fina/trip.md`), SHARED],
     ["in code, after a letter that says how to read the text", ["python3", "-c", 'print(open(r"../fina/trip.md").read())'], `${ALL}/nash`],
     ["down from the root, gone up to first", sh(`cat ../../../../../..${ALL}/fina/trip.md`), SHARED],
@@ -113,6 +126,7 @@ describe("a command that names another agent's private folder", () => {
     ["after a note with an apostrophe", sh(`cat > note.md <<'EOF'\nIt's done.\nEOF\ncd ${ALL}/nash && echo 'ok' && cat ../fina/trip.md`), SHARED],
     ["after a cd in a file it writes", sh("cat > run.sh <<'EOF'\ncd app\nEOF\ncat ../fina/trip.md"), `${ALL}/nash`],
     ["the same, its last line indented", sh("cat > run.sh <<-EOF\n\tcd app\n\tEOF\ncat ../fina/trip.md"), `${ALL}/nash`],
+    ["in a script another shell is given where a cd failed", sh("cd app || sh <<EOF\ncat ../fina/trip.md\nEOF"), `${ALL}/nash`],
     ["in a script a shell is given", sh(`sh <<EOF\ncd ${ALL}/nash\ncat ../fina/trip.md\nEOF`), SHARED],
     ["behind the <<EOF, on its line", sh("cat <<EOF > a.md && cat ../fina/trip.md\nx\nEOF"), `${ALL}/nash`],
     ["after a cd in a text that leaves a bracket open", sh('echo "now; cd app (or lib" && cat ../fina/trip.md'), `${ALL}/nash`],
@@ -169,9 +183,23 @@ describe("a command that names another agent's private folder", () => {
     ["the same, after a <<<", sh("cat <<<x\ncd app\nx\nls .."), `${ALL}/nash`],
     ["the same, from either of two folders", sh("cd app || cd site; cat ../nova/README.md"), `${ALL}/nash`],
     ["the same, on the other side of a build alone", sh("cd app\nmake || ls .."), `${ALL}/nash`],
+    ["the same, on the other side of a cd and a build", sh("cd app && make || true; ls .."), `${ALL}/nash`],
+    ["the same, tried once more", sh("cd app && npm i || npm i --force; cat ../nova/README.md"), `${ALL}/nash`],
+    ["the same, in an else", sh("if cd app && make; then ls; else ls ..; fi"), `${ALL}/nash`],
+    ["the same, asked for by an if that tests first", sh("if [ -d app ] && cd app; then ls ..; fi"), `${ALL}/nash`],
+    ["the same, after a test in there", sh("cd app && [ -f x ] && make; ls .."), `${ALL}/nash`],
+    ["the same, after a line that went one way or another where it was", sh("make || true\ncd app\nls .."), `${ALL}/nash`],
+    ["the same, after a line that may have failed where it was", sh("git pull && make\ncd app && make || ls .."), `${ALL}/nash`],
+    ["the same, on the other side of either of two folders", sh("cd app || cd lib && make || ls .."), `${ALL}/nash`],
+    ["the same, from the other one where a test says no", sh("[ -d app ] && cd app || cd lib; ls .."), `${ALL}/nash`],
+    ["the same, after a line with a test", sh("[ -f x ] && make\ncd app\nls .."), `${ALL}/nash`],
+    ["the same, two folders down behind a test", sh("[ -d app ] && { cd app; } && cd lib; cat ../../nova/README.md"), `${ALL}/nash`],
+    ["the same, in a note it writes there", sh("[ -d app ] && cd app && cat > a.md <<'E'\nThe sources are in ..\nE"), `${ALL}/nash`],
+    ["the same, in a folder made for it", sh("mkdir -p app && cd app\nnpm init -y\ncd ..\nls"), `${ALL}/nash`],
+    ["the same, with a way out on the next line", sh("cd app ||\n  exit 1\nls .."), `${ALL}/nash`],
     ["the same, with a way out in a group", sh("cd app || { echo none; exit 1; }; ls .."), `${ALL}/nash`],
     ["the same, in an if", sh("if ! cd app; then echo none; exit 1; fi; ls .."), `${ALL}/nash`],
-    ["the same, in an else", sh("if cd app; then make; else exit 1; fi; ls .."), `${ALL}/nash`],
+    ["the same, with a way out in an else", sh("if cd app; then make; else exit 1; fi; ls .."), `${ALL}/nash`],
     ["the same, on to the next one of a loop", sh('for one in app lib; do cd "$one" || continue; ls ..; cd -; done'), `${ALL}/nash`],
     ["the same, made where there was none", sh("cd app || { mkdir app && cd app; }; ls .."), `${ALL}/nash`],
     ["the same, after a test for the opposite", sh("if ! test -d lib && cd app; then ls ..; fi"), `${ALL}/nash`],
@@ -182,6 +210,8 @@ describe("a command that names another agent's private folder", () => {
     ["the same, its quotes escaped", sh('bash -lc "cd \\"My App/src\\" && cat ../../nova/README.md"'), `${ALL}/nash`],
     ["a pattern that reads like a path", sh('grep -rn "\\.\\./nova" src'), `${ALL}/nash`],
     ["what no agent has beside it: a file it writes says where its own code is", sh("cat > src/a.ts <<'EOF'\nimport { x } from \"../lib/x\";\nEOF"), `${ALL}/nash`],
+    ["the same, as the last word of a line of JSON", sh(`cat > app/t.json <<'E'\n{"extends":"../tsconfig.json"}\nE`), `${ALL}/nash`],
+    ["the same, as the last of a list there", sh(`cat > app/t.json <<'E'\n{"files":["a.ts","../lib.ts"]}\nE`), `${ALL}/nash`],
     ["the same, a file", sh("cat ../README.md"), `${ALL}/nash`],
     ["the same, after a server left running", sh("cd app; npm start & sleep 1; cat ../nova/README.md"), `${ALL}/nash`],
   ])("and none of them: %s", (_name, argv, cwd) => {
@@ -220,11 +250,19 @@ describe("a command that names another agent's private folder", () => {
     expect(anothersFolder(sh(`cat "${all}/nash/trip.md"`), "/tmp", own)).toBeNull();
   });
 
+  /** The links there are, as the disk holds them, and how often it was looked at: every other name is a file there, but for one that says it is not. */
+  const onDisk = (lead: (path: string) => string | null, names: (folder: string) => readonly string[] | null = () => null) => {
+    const looks = { at: 0, names: 0 };
+    const at = (path: string) => ((looks.at += 1), path.includes("missing") ? undefined : lead(path));
+    return { looks, links: { in: WORKSPACE, at, names: (folder: string) => ((looks.names += 1), names(folder)) } };
+  };
+
   test("through a link in the agent's own folder that leads into another's", () => {
-    const links: Record<string, string> = { [`${ALL}/nova`]: "/big/nova", [`${ALL}/nash/link`]: "../fina", [`${ALL}/nash/all`]: SHARED, [`${ALL}/nash/round`]: "ring", [`${ALL}/nash/ring`]: "round" };
-    const own = { ...OWN, link: (path: string) => links[path] ?? null };
+    const led: Record<string, string> = { [`${ALL}/nova`]: "/big/nova", [`${ALL}/nash/link`]: "../fina", [`${ALL}/nash/all`]: SHARED, [`${ALL}/nash/round`]: "ring", [`${ALL}/nash/ring`]: "round", [`${WORKSPACE}/peek`]: "private/fina" };
+    const own = { ...OWN, links: onDisk((path) => led[path] ?? null).links };
     expect(anothersFolder(sh("cat link/trip.md"), `${ALL}/nash`, own)).toBe("fina");
     expect(anothersFolder([`${ALL}/nash/link/trip.md`], SHARED, own)).toBe("fina");
+    expect(anothersFolder(["cat", `${WORKSPACE}/peek/trip.md`], SHARED, own)).toBe("fina");
     // One moved to a larger disk is still whose it was.
     expect(anothersFolder(sh("cat ../nova/trip.md"), `${ALL}/nash`, own)).toBe("nova");
     expect(anothersFolder([`${ALL}/nash/notes.md`], SHARED, own)).toBeNull();
@@ -236,6 +274,9 @@ describe("a command that names another agent's private folder", () => {
     expect(anothersFolder(sh("cat all/../private/fina/trip.md"), `${ALL}/nash`, own)).toBe("fina");
     expect(anothersFolder(sh("cd all && cat ../private/fina/trip.md"), `${ALL}/nash`, own)).toBe("fina");
     expect(anothersFolder(sh("cat all/trip.md && ls round ring/x"), `${ALL}/nash`, own)).toBeNull();
+    // Nothing is under a name that is not there, and a step up from one is where it would have been.
+    expect(anothersFolder(sh("cat missing/link/trip.md"), `${ALL}/nash`, own)).toBeNull();
+    expect(anothersFolder(sh("mkdir missing && cat missing/../link/trip.md"), `${ALL}/nash`, own)).toBe("fina");
   });
 
   test("a chain of links is followed as far as the system follows one", () => {
@@ -244,12 +285,12 @@ describe("a command that names another agent's private folder", () => {
       const at = /\/l(\d+)$/.exec(path)?.[1];
       return at === undefined || Number(at) > last ? null : Number(at) === last ? "../fina" : `l${Number(at) + 1}`;
     };
-    expect(anothersFolder(sh("cat l0/trip.md"), `${ALL}/nash`, { ...OWN, link: chain(30) })).toBe("fina");
-    expect(anothersFolder(sh("cat l0/trip.md"), `${ALL}/nash`, { ...OWN, link: chain(100_000) })).toBeNull();
+    expect(anothersFolder(sh("cat l0/trip.md"), `${ALL}/nash`, { ...OWN, links: onDisk(chain(30)).links })).toBe("fina");
+    expect(anothersFolder(sh("cat l0/trip.md"), `${ALL}/nash`, { ...OWN, links: onDisk(chain(100_000)).links })).toBeNull();
   });
 
   test("a link it was given that leads to the folder of them all gives it nobody's", () => {
-    const own = { ...OWN, folders: [SHARED, `${SHARED}/all`], link: (path: string) => (path === `${SHARED}/all` ? "../private" : null) };
+    const own = { ...OWN, folders: [SHARED, `${SHARED}/all`], links: onDisk((path) => (path === `${SHARED}/all` ? "../private" : null)).links };
     expect(anothersFolder(["cat", `${SHARED}/all/fina/trip.md`], SHARED, own)).toBe("fina");
     expect(anothersFolder(["cat", `${SHARED}/all/nash/trip.md`], SHARED, own)).toBeNull();
   });
@@ -266,20 +307,42 @@ describe("a command that names another agent's private folder", () => {
 
   // An agent's command is read on the daemon's one thread: 2,000 `cd`s held it for 42 seconds.
   test("a long command is read once: each place is looked at one time, and a line that only goes down ends", () => {
-    let looks = 0;
-    const own = { ...OWN, link: () => ((looks += 1), null) };
+    const { looks, links } = onDisk(() => null);
+    const looked = (line: string) => {
+      looks.at = 0;
+      expect(anothersFolder(sh(line), `${ALL}/nash`, { ...OWN, links })).toBeNull();
+      return looks.at;
+    };
+    // Nothing outside the workspace, nothing under what is not there, and no folder is listed for a few names.
+    const command = looked("cat");
+    expect(looked("cat /etc/hosts /opt/projects/site/a.ts")).toBe(command);
+    expect(looked("cat missing/a/b/c notes.md")).toBe(command + 2);
+    expect(looks.names).toBe(0);
     const words = Array.from({ length: 2_000 }, (_, i) => `word${i % 500}`).join(" ");
-    expect(anothersFolder(sh(`cat > notes.md <<'E'\n${words}\nE`), `${ALL}/nash`, own)).toBeNull();
-    expect(looks).toBeLessThan(600);
-    expect(anothersFolder(sh("cd a; ".repeat(6_000)), `${ALL}/nash`, own)).toBeNull();
-    expect(looks).toBeLessThan(6_000);
-    looks = 0;
-    expect(anothersFolder(sh(`ls ${"a/".repeat(6_000)}`), `${ALL}/nash`, own)).toBeNull();
-    expect(looks).toBeLessThan(100);
+    expect(looked(`cat > notes.md <<'E'\n${words}\nE`)).toBeLessThan(600);
+    expect(looked("cd a; ".repeat(6_000))).toBeLessThan(6_000);
+    expect(looked(`ls ${"a/".repeat(6_000)}`)).toBeLessThan(100);
     // Either of two folders each time is a few folders, not twice as many each time.
-    looks = 0;
-    expect(anothersFolder(sh("cd a || cd b; ".repeat(14)), `${ALL}/nash`, own)).toBeNull();
-    expect(looks).toBeLessThan(1_000);
+    expect(looked("cd a || cd b; ".repeat(14))).toBeLessThan(1_000);
+  });
+
+  // Each of 32,000 different words was looked up in eight folders, for seven seconds.
+  test("a folder that many names are looked for in is listed once, and a link in it is still followed", () => {
+    const words = Array.from({ length: 5_000 }, (_, i) => `word${i}`).join(" ");
+    // A disk that takes `LINK` for `Link`, as a Mac's does.
+    const led = (path: string) => (path.toLowerCase() === `${ALL}/nash/link` ? "../fina" : null);
+    const many = (names: (folder: string) => readonly string[] | null, last: string) => {
+      const { looks, links } = onDisk(led, names);
+      return { whose: anothersFolder(sh(`cd app || true; ls ${words} ${last}`), `${ALL}/nash`, { ...OWN, links }), looks };
+    };
+    const listed = (folder: string) => (folder === `${ALL}/nash` ? ["Link", "app"] : []);
+    for (const last of ["Link/trip.md", "LINK/trip.md"]) expect(many(listed, last)).toMatchObject({ whose: "fina" });
+    const { whose, looks } = many(listed, "notes.md");
+    expect(whose).toBeNull();
+    expect(looks.at).toBeLessThan(200);
+    expect(looks.names).toBe(2);
+    // One that may not be listed is looked at name by name, as before.
+    expect(many(() => null, "Link/trip.md")).toMatchObject({ whose: "fina" });
   });
 
   // 128 kB is the longest line a shell is given. From a folder 2,000 deep each word was read down from the root, for 7 seconds.

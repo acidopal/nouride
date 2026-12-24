@@ -6,7 +6,7 @@
 
 import type { OthersFolders } from "@nouride/acp";
 import type { OwnFolders } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, basename, dirname, linkTarget, listDir } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, dirname, linkAt, listDir, namesIn } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 
 export function sharedUserFolders(ctx: Pick<ToolContext, "privateDir" | "ownFolders">): { own?: OwnFolders } {
@@ -19,9 +19,8 @@ export function ownFoldersOf({ privateDir, ownFolders }: Pick<ToolContext, "priv
   if (!privateDir) return undefined;
   // The workspace's own links alone, which are what an agent can put there: a look at one elsewhere can wait on a disk that
   // is away, or on a question the system asks about a folder of the person's.
-  const workspace = dirname(dirname(privateDir));
-  const link = (path: string) => (path.startsWith(`${workspace}/`) ? linkTarget(path) : null);
-  return { privateDir, beside: () => besideIt(privateDir), folders: ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}), link };
+  const links = { in: dirname(dirname(privateDir)), at: linkAt, names: namesIn };
+  return { privateDir, beside: () => besideIt(privateDir), folders: ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}), links };
 }
 
 /** Each name beside an agent's private folder that may be another's: a link too, as one moved to a larger disk is. */

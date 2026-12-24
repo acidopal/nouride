@@ -57,6 +57,10 @@ describe("exec", () => {
     expect(asks({ command: "cat link/trip.md", cwd: NASH })).toMatchObject({ hardlineClass: "agent-copy", reason: "names fina's private folder, which is closed to every other agent" });
     expect(asks({ command: "cd link && cat trip.md", cwd: NASH })).toMatchObject({ hardlineClass: "agent-copy" });
     expect(asks({ command: "cat ./notes.md", cwd: NASH })).toMatchObject({ action: "run" });
+    // Behind more names than are looked at one by one, too.
+    const names = Array.from({ length: 100 }, (_, i) => `note-${i}.md`).join(" ");
+    expect(asks({ command: `cat ${names} link/trip.md`, cwd: NASH })).toMatchObject({ hardlineClass: "agent-copy" });
+    expect(asks({ command: `cat ${names} notes.md`, cwd: NASH })).toMatchObject({ action: "run" });
     rmSync(join(NASH, "link"));
   });
 
