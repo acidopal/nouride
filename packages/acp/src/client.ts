@@ -128,6 +128,15 @@ export class AcpClient {
     return (await this.peer.call<SessionOptions | null>("session/load", { sessionId, cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, { timeoutMs })) ?? {};
   }
 
+  /**
+   * A copy of a session the agent keeps, under an id of its own: it holds all that one holds, and what either goes on
+   * with is in that one alone. Only where the agent said `sessionCapabilities.fork`; answers as a new session does.
+   */
+  async forkSession(sessionId: string, cwd: string, mcpServers: McpServer[] = [], timeoutMs = OPEN_TIMEOUT_MS, meta?: Readonly<Record<string, unknown>>): Promise<NewSessionResult> {
+    if (!this.agent?.agentCapabilities?.sessionCapabilities?.fork) throw new AcpError(METHOD_NOT_FOUND, "session/fork: this agent does not copy sessions");
+    return await this.peer.call<NewSessionResult>("session/fork", { sessionId, cwd, mcpServers, ...(meta ? { _meta: meta } : {}) }, { timeoutMs });
+  }
+
   /** Let a session go — its process and memory in the agent. Only where it said `sessionCapabilities.close`. */
   async closeSession(sessionId: string): Promise<void> {
     if (!this.agent?.agentCapabilities?.sessionCapabilities?.close) throw new AcpError(METHOD_NOT_FOUND, "session/close: this agent does not close sessions");

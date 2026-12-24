@@ -121,8 +121,11 @@ export interface AuthMethod {
 
 export interface AgentCapabilities {
   loadSession?: boolean;
-  /** What it does with a session beyond prompting it — `close`: `session/close` lets one go (its process, its memory). */
-  sessionCapabilities?: { close?: object };
+  /**
+   * What it does with a session beyond prompting it — `close`: `session/close` lets one go (its process, its memory);
+   * `fork`: `session/fork` copies one, and both go on.
+   */
+  sessionCapabilities?: { close?: object; fork?: object };
   promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean };
   mcpCapabilities?: { http?: boolean; sse?: boolean };
 }
