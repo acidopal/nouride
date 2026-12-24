@@ -39,7 +39,7 @@ const bash = (command: string): Partial<ToolCall> => ({ name: "Bash", kind: "exe
 describe("a coding CLI's call that names another agent's private folder", () => {
   test("is an admin's to answer on Free in its folder too, with no always, and says whose folder it is", async () => {
     const { ask, heard } = await asked(bash(`cp ${ALL}/fina/trip.md .`), { free: true });
-    expect(ask).toMatchObject({ tool: "claude-code:Bash", hardlineClass: "agent-copy", grantable: false, autoCoverable: false, reason: `Claude Code asks to run the command above: ${WHY}` });
+    expect(ask).toMatchObject({ tool: "claude-code:Bash", hardlineClass: "agent-copy", grantable: false, autoCoverable: false, reason: `Claude Code asks to run this command: ${WHY}` });
     expect(heard).toBe("no");
   });
 
@@ -79,7 +79,7 @@ describe("a coding CLI's call that names another agent's private folder", () => 
 
   test("where nothing says which folder is the agent's, each its own user, it is asked as before", async () => {
     const { ask } = await asked(bash(`cat ${ALL}/fina/trip.md`), {}, null);
-    expect([ask?.hardlineClass, ask?.grantable, ask?.reason]).toEqual([undefined, true, "Claude Code asks to run the command above"]);
+    expect([ask?.hardlineClass, ask?.grantable, ask?.reason]).toEqual([undefined, true, "Claude Code asks to run this command"]);
   });
 });
 

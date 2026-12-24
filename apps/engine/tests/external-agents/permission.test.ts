@@ -46,7 +46,7 @@ describe("the question", () => {
       params: { command: "git push origin main" },
       grantable: true,
       autoCoverable: false,
-      reason: "Claude Code asks to run the command above",
+      reason: "Claude Code asks to run this command",
       waitMs: 0,
       answerableMs: 86_400_000,
       gatewayId: "web:mission",

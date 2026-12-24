@@ -162,7 +162,7 @@ describe("a turn of an external agent", () => {
     expect(result.toolCalls).toBe(2);
     expect(result.messages.map((message) => `${message.role}:${message.content}`)).toEqual(["user:earlier", `user:push the fix\n\n${CLOCK}`, `assistant:Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`]);
     expect(plans).toEqual([[{ text: "push it", state: "done" }]]);
-    expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run the command above", chatId: "555" });
+    expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run this command", chatId: "555" });
   });
 
   test("a question that names its call by id alone is asked about that call: its name, its input, said as Nouride's tool", async () => {

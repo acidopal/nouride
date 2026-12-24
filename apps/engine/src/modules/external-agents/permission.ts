@@ -174,7 +174,7 @@ export const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "pa
 /**
  * Why the question is asked, in the prompt's "Why I am asking" line. A CLI's title is often its command itself, which
  * the prompt already shows in a code block: said twice, the command read as two different things (0.8.7). Then the
- * line says only who asks. A call on a file is said by what it does and the path it names: Antigravity titles a read
+ * line says only who asks, and not where the block is: a chat shows it above the line, the dashboard under it. A call on a file is said by what it does and the path it names: Antigravity titles a read
  * `File ../../../../../../../etc/hostname`, a path from its own folder, and the line read "asks to File …".
  */
 export function reasonFor(cliName: string, title: string, params: Record<string, unknown>, kind?: string | null, lent?: string | null): string {
@@ -184,7 +184,7 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   const command = params.command ?? params.CommandLine;
   const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
   const said = title.replace(/^`+|`+$/g, "").trim();
-  if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run the command above`;
+  if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
   const path = PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
   if (verb && path) return `${cliName} asks to ${verb} ${path.trim()}`;
