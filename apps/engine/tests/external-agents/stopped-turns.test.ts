@@ -13,6 +13,20 @@ import { setup, stopAll } from "./fixtures/two-accounts.ts";
 afterEach(stopAll);
 
 describe("a coding CLI's turn, stopped", () => {
+  test("as its session opens: nothing is read there, and what the CLI had said by itself is left for the next", async () => {
+    const stop = new AbortController();
+    const run = setup({ limited: "" });
+    const here = run.chat("1");
+    await here.send("LEAVES:download");
+    run.open("download");
+    await eventually(() => run.said("p1s1"), 4_000, "what came of the command said");
+    const syncSkills = run.service.syncSkills.bind(run.service);
+    run.service.syncSkills = async (...asked) => (stop.abort(), await syncSkills(...asked));
+    expect((await here.send("push the fix", { signal: stop.signal })).text).toBe("");
+    expect((await here.send("is it there?")).text).toStartWith("Finished: download\n\nDone: ");
+    expect(run.sent("push the fix")).toEqual([]);
+  });
+
   test("as its chat is told what the CLI had said by itself: that is the turn's, and the message is kept as it came, and not sent", async () => {
     const stop = new AbortController();
     const run = setup({ limited: "" });
