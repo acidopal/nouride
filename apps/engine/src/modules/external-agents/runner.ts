@@ -182,8 +182,6 @@ const NO_COMPACTION = { threshold: Number.MAX_SAFE_INTEGER, limit: Number.MAX_SA
 
 export class ExternalTurnRunner {
   private readonly deps: ExecutorDeps;
-  /** What the attempt at work ran on, and whether it has done a step (`account-moves.ts`). */
-  private ran: Attempt | undefined;
   /** What the CLI says, masked of the credentials it could have met before any of it is kept. */
   private readonly kept: KeptMasked;
   /** The reply's pieces as the turn's deps take them, for what the mask held back to a prompt's end. */
@@ -205,7 +203,6 @@ export class ExternalTurnRunner {
   ) {
     const kept = new KeptMasked(() => host.known?.(agent.config.id) ?? {});
     const said: NonNullable<ExecutorDeps["onActivity"]> = (kind, text, detail) => {
-      if (kind === "tool" && this.ran) this.ran.worked = true;
       const callId = typeof detail?.callId === "string" ? detail.callId : undefined;
       if (kind === "tool" && callId) this.atWork.began(callId, kept.whole(text));
       if (kind === "tool_done" && callId) this.atWork.ended(callId, detail?.error === true);
@@ -280,7 +277,7 @@ export class ExternalTurnRunner {
     const attempt = (ran: Attempt) => {
       const within = spoke;
       spoke = undefined;
-      return this.attempt(turn, so, (this.ran = ran), moves, within);
+      return this.attempt(turn, so, ran, moves, within);
     };
     return await moves.run(turn, attempt, instead);
   }
@@ -396,7 +393,7 @@ export class ExternalTurnRunner {
     // A turn the daemon started for what the CLI said by itself reads it in the session it was said in. One gone since —
     // the CLI stopped, the conversation ended — has nothing to read, and the turn says nothing. Not once a message that
     // came meanwhile was refused: that one is what goes on to the next account.
-    let follow = req.ownWords === true && ran.sends === req.userMessage;
+    const follow = req.ownWords === true && ran.sends === req.userMessage;
     // The session this turn works in, held from when it has one to its end (0.8.8): a `/new` that lands between its
     // prompts lets the conversation go, and the session is closed once the turn is done with it rather than under it.
     let letSession: (() => void) | undefined;
@@ -406,11 +403,12 @@ export class ExternalTurnRunner {
         sessionId = cli.sessionOf(key);
         if (sessionId) hold(sessionId);
       } else sessionId = await this.open(cli, req, key, hold);
+      ran.session = sessionId;
       let message: ChatMessage | null = req.signal?.aborted || !sessionId ? null : ran.sends;
       const situation = await this.situation(cli, req, sessionId);
       /** Its context fell by half or more: the CLI compacted it, and what its session was told went with it. */
       let compacted = false;
-      while (message && sessionId) {
+      for (let alone = follow; message && sessionId; alone = false) {
         /** This prompt's held messages (`steering.ts`), told the moment its last tool call ends. */
         let held: MidPrompt | null = null;
         const read = new UpdateReader({
@@ -427,8 +425,7 @@ export class ExternalTurnRunner {
         }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), ...(cli.row.notice ? { notice: cli.row.notice } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) ?? null, madeSince: (since) => this.deps.projects?.madeSince(req, since) ?? null, masked: () => this.kept.printed() });
         reader = read;
         let reason: AcpStopReason = "end_turn";
-        if (follow) {
-          follow = false;
+        if (alone) {
           const end = cli.follow(sessionId, permit(read));
           const ended = this.atPrompt(cli, req, sessionId);
           try {
@@ -437,12 +434,11 @@ export class ExternalTurnRunner {
             ended();
             end();
           }
-          moves.cutShort(ran, sessionId);
         } else {
           // What the CLI said by itself that no turn read yet comes first, in the order it was said, as its own message.
           const kept = this.host.ownWords?.take(ownKey(agentId, sessionId)) ?? [];
           for (const update of kept) read.read(update);
-          if (kept.length > 0) await read.apart();
+          if (kept.length > 0) await read.apart(cli.refused.get(sessionId)?.said);
           // What it says by itself from now on wakes this chat — where the chat is the agent's own.
           const chat = ownChatOf(agentId, req);
           this.host.ownWords?.answers(ownKey(agentId, sessionId), chat);
@@ -467,6 +463,7 @@ export class ExternalTurnRunner {
                   replying: () => req.steerReplying?.() === true,
                   taken: (said, outcome) => {
                     so.messages.push(said);
+                    ran.sends = merged(ran.sends, said);
                     log.info("a message went into a CLI's running prompt", { agent_id: agentId, outcome });
                   },
                   ...(this.host.steerHoldMs !== undefined ? { holdMs: this.host.steerHoldMs } : {}),
@@ -490,6 +487,7 @@ export class ExternalTurnRunner {
             lookout?.stop();
             unlisten?.();
             ran.left = (await mid?.end()) ?? null;
+            ran.worked = read.worked;
           }
           if (answered.held) log.info("a turn ended where its agent's own work did: helpers its CLI started work on", { agent_id: agentId, cli: cli.row.id });
           reason = (this.ended = { how: answered.stopReason, cut: this.atWork.cutWithItsCli() }).how;
@@ -513,10 +511,8 @@ export class ExternalTurnRunner {
         const stopped = reason === "cancelled" || req.signal?.aborted === true;
         // The line in the agent's own words, said before the next prompt reads what it answers — as mid-prompt.
         if (!stopped) await untilSaid(() => req.steerReplying?.() === true, this.host.steerHoldMs);
-        const waiting = stopped || ran.cut ? null : (req.steer?.() ?? null);
         if (stopped && ran.left) so.messages.push(ran.left);
-        const next: ChatMessage | null = stopped ? null : ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
-        ran.left = null;
+        const next = stopped ? null : await moves.follows(ran, alone, () => req.steer?.() ?? null);
         // This prompt's answer said now, where the next one's follows: the two went out as one message (0.8.5).
         if (next) await read.sayRest();
         take(read);
@@ -538,8 +534,7 @@ export class ExternalTurnRunner {
       else if (!req.signal?.aborted) {
         // What it said before it failed stays in the turn as it is written, what follows apart from it; and what it did.
         if (reader?.text) this.deps.onText?.("\n\n");
-        reader?.end();
-        if (reader) so.failed(reader);
+        if (reader) await so.failed(reader, (words) => this.kept.whole(words), !ran.worked);
         throw this.unavailable(err, cli, failedInPrompt(err) ? { model: req.model } : undefined);
       }
       letGo();

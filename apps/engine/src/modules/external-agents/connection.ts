@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from "@/commons/version.ts";
-import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
+import { AcpClient, AcpError, AUTH_REQUIRED, endsTurn, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
 import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
@@ -139,8 +139,11 @@ export class CliConnection {
   parts: Promise<CliPart[]> = Promise.resolve([]);
   /** The account's use as this CLI last said it, in a prompt or by itself (`CliRow.use`), and when; null before it said any. */
   accountUse: { use: CliUse; at: number } | null = null;
-  /** The sessions refused for a limit as the CLI went on there by itself, and when that ends (`CliUse.refusedUntil`): until a turn has read it, or a prompt. */
-  readonly refusedAlone = new Map<string, number>();
+  /**
+   * The sessions with a request refused for a limit, as the CLI said it beside the account's use: when that ends
+   * (`CliUse.refusedUntil`), and whether it has said anything since. Until one of the session's own is answered (`hears`).
+   */
+  readonly refused = new Map<string, { until: number; said: boolean }>();
 
   constructor(
     readonly row: CliRow,
@@ -188,10 +191,18 @@ export class CliConnection {
     return this.stderr;
   }
 
-  private hears(update: SessionUpdate): CliUse | null {
-    const said = this.row.use?.(update, this.now()) ?? null;
-    if (said) this.accountUse = { use: said, at: this.now() };
-    return said;
+  /**
+   * What an update says of the account's use, and of a request refused for a limit. That may be one of a helper the CLI
+   * started itself, on another model: the session's own are answered all the same, and it counts its context anew for
+   * each that is, beside no use and ending no turn (claude-agent-acp 0.119.2, a real run).
+   */
+  private hears(sessionId: string, update: SessionUpdate): void {
+    const use = this.row.use?.(update, this.now()) ?? null;
+    if (use) this.accountUse = { use, at: this.now() };
+    const refused = this.refused.get(sessionId);
+    if (use?.refusedUntil) this.refused.set(sessionId, { until: use.refusedUntil, said: refused?.said ?? false });
+    else if (refused && update.sessionUpdate === "agent_message_chunk") refused.said = true;
+    else if (!use && update.sessionUpdate === "usage_update" && !endsTurn(this.row.ended, update)) this.refused.delete(sessionId);
   }
 
   /** Start the CLI and shake hands. Fails with what the CLI said, its stderr kept. */
@@ -210,8 +221,7 @@ export class CliConnection {
         if (this.loading.has(sessionId)) return;
         // Working, though nobody prompted it: the idle sweep counts from its last word.
         this.lastUsed = this.now();
-        const refused = this.hears(update)?.refusedUntil;
-        if (refused) this.refusedAlone.set(sessionId, refused);
+        this.hears(sessionId, update);
         this.onOwnWords?.(sessionId, update);
       },
       other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
@@ -395,6 +405,7 @@ export class CliConnection {
   end(sessionId: string): void {
     this.settings.delete(sessionId);
     this.options.delete(sessionId);
+    this.refused.delete(sessionId);
     this.helpers.forget(sessionId);
     if (this.inUse.has(sessionId)) this.closeWhenDone.add(sessionId);
     else this.letGo(sessionId);
@@ -559,7 +570,6 @@ export class CliConnection {
   async prompt(sessionId: string, blocks: ContentBlock[], onUpdate: (update: SessionUpdate) => void, onPermission: PermissionHandler, held?: Promise<unknown>): Promise<PromptAnswer & { held?: true }> {
     const client = this.need();
     this.running += 1;
-    this.refusedAlone.delete(sessionId);
     this.permissions.set(sessionId, onPermission);
     let letGo = false;
     let begin = () => {};
@@ -568,7 +578,7 @@ export class CliConnection {
     try {
       const answering = client.promptAnswer(sessionId, blocks, (update) => {
         begin();
-        this.hears(update);
+        this.hears(sessionId, update);
         onUpdate(update);
       });
       if (!held) return await answering;

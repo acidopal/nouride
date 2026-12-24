@@ -372,6 +372,58 @@ describe("words a CLI writes while a step of its own runs", () => {
   });
 });
 
+describe("a prompt refused for its account's limit, the limit said in the agent's words at its end", () => {
+  const LIMIT = text("agent_message_chunk", "You have hit your limit.");
+  const counts: SessionUpdate = { sessionUpdate: "usage_update", used: 1_000, size: 200_000 };
+  const step = (id: string): SessionUpdate[] => [
+    { sessionUpdate: "tool_call", toolCallId: id, title: "git status", kind: "execute", name: "Bash", status: "in_progress" },
+    { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" },
+  ];
+  const after = (...updates: SessionUpdate[]) => {
+    const r = reader();
+    for (const update of updates) r.read.read(update);
+    return r.read;
+  };
+
+  test("that is taken back, and its other words stand; with the whole of it, each message back to the one the chat was offered before a step", () => {
+    const words = [text("agent_message_chunk", "Looking."), ...step("t1"), text("agent_message_chunk", "On it."), counts, LIMIT];
+    const [last, whole] = [after(...words), after(...words)];
+    last.takeBack(false);
+    whole.takeBack(true);
+    expect([last.text, whole.text]).toEqual(["Looking.\n\nOn it.", "Looking."]);
+    expect([last.unsaid, whole.last]).toEqual(["Looking.\n\nOn it.", "Looking."]);
+  });
+
+  test("nothing is, where it said nothing since a step: its last words are the agent's", () => {
+    for (const whole of [false, true]) {
+      const read = after(text("agent_message_chunk", "Looking."), ...step("t1"));
+      read.takeBack(whole);
+      expect(read.text).toBe("Looking.");
+    }
+  });
+
+  test("what was read in front of it stays, and its steps are none of the prompt's; refused itself, it is offered without that sentence", async () => {
+    const r = reader(true);
+    for (const update of [text("agent_message_chunk", "Reading its log."), ...step("t1"), text("agent_message_chunk", "The download ended."), counts, LIMIT]) r.read.read(update);
+    await r.read.apart(true);
+    expect([r.preambles, r.read.worked]).toEqual([["Reading its log.", "The download ended."], false]);
+    r.read.read(text("agent_message_chunk", "On it."));
+    r.read.takeBack(true);
+    expect(r.read.text).toBe("Reading its log.\n\nThe download ended.");
+    for (const update of step("t2")) r.read.read(update);
+    expect(r.read.worked).toBe(true);
+  });
+
+  test("a step of a helper's that works on beside it is none of the prompt's, which is sent again whole; its own is", () => {
+    const { helper } = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!;
+    const { read } = reader(false, undefined, { helper });
+    read.read({ sessionUpdate: "tool_call", toolCallId: "h1", title: "bun test", kind: "execute", name: "Bash", status: "in_progress", _meta: { claudeCode: { parentToolUseId: "agent_1" } } });
+    expect([read.toolCalls, read.worked]).toEqual([1, false]);
+    for (const update of step("t1")) read.read(update);
+    expect([read.toolCalls, read.worked]).toEqual([2, true]);
+  });
+});
+
 describe("what a prompt has spent while it runs (0.8.8)", () => {
   // claude-agent-acp 0.95.0 sends `usage_update` at each model call's start and as its output streams: `used` is the
   // call's input, cache and output together. msn_3d28e0's CLI spent 140M tokens in one prompt that nothing could see.

@@ -310,6 +310,11 @@ export function helpersUpdate(helper: CliRow["helper"], update: object): boolean
   return typeof startedBy === "string" && startedBy !== "";
 }
 
+/** Whether an update says that the CLI's own turn has ended, as its connector says it (`CliRow.ended`). */
+export function endsTurn(ended: CliRow["ended"], update: object): boolean {
+  return ended !== undefined && (update as Record<string, unknown>)[ended.usage] !== undefined;
+}
+
 /** One window of a limit: the share used in percent, how long the window is in minutes, and when it starts again in ms. */
 export interface UseWindow {
   usedPercent: number;

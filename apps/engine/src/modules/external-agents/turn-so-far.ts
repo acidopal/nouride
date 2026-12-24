@@ -38,7 +38,8 @@ export class TurnSoFar {
   /** What its ended prompts spent, for the estimate while it runs: as reported, else as it was estimated then. */
   spent = 0;
   private words: Words = { own: "", told: "", answer: "", last: "", spoke: false };
-  private before = this.words;
+  /** The last prompt that ended, and what was said before it: the end of its words may yet be taken back (`unsay`). */
+  private heard: { read: UpdateReader; mask: (words: string) => string; before: Words } | undefined;
 
   constructor(message: ChatMessage) {
     this.messages = [message];
@@ -46,21 +47,32 @@ export class TurnSoFar {
 
   /** A prompt that has ended: its words, by `mask` as the conversation keeps them, and its steps. */
   reads(read: UpdateReader, mask: (words: string) => string): void {
-    this.did(read);
-    const { own, told, answer, last, spoke } = (this.before = this.words);
-    const said = mask(read.text);
-    this.words = { own: joined(own, said), told: joined(told, said), answer: joined(answer, mask(read.unsaid)), last: mask(read.last) || last, spoke: spoke || read.spoke };
+    this.calls += read.toolCalls;
+    this.steps.push(...read.steps);
+    this.heard = { read, mask, before: this.words };
+    this.hear();
   }
 
-  /** A prompt that was refused: its steps, and what it spent. Not its words: the last of them are the limit's own sentence. */
-  failed(read: UpdateReader): void {
-    this.did(read);
+  /** A prompt that was refused: the same, once each line of it on its way to the chat is there, but for the end of its words (`unsay`); and what it spent. */
+  async failed(read: UpdateReader, mask: (words: string) => string, whole: boolean): Promise<void> {
+    read.end();
+    await read.settled();
+    this.reads(read, mask);
+    this.unsay(whole);
     this.spends(undefined, read.spent);
   }
 
-  private did(read: UpdateReader): void {
-    this.calls += read.toolCalls;
-    this.steps.push(...read.steps);
+  private hear(): void {
+    if (!this.heard) return;
+    const { read, mask, before } = this.heard;
+    const said = mask(read.text);
+    this.words = {
+      own: joined(before.own, said),
+      told: joined(before.told, said),
+      answer: joined(before.answer, mask(read.unsaid)),
+      last: mask(read.last) || before.last,
+      spoke: before.spoke || read.spoke,
+    };
   }
 
   /** What a prompt spent: as its CLI reported it, or, where it reported none, `estimated`. */
@@ -69,9 +81,10 @@ export class TurnSoFar {
     this.spent += reported ?? estimated;
   }
 
-  /** What the last prompt said is taken back: the maker's sentence of a spent account, said as an answer (`CliRow.spentAsAnswer`). */
-  unsay(): void {
-    this.words = this.before;
+  /** The last prompt was refused, or its answer was its maker's: the limit's own sentence is taken back (`UpdateReader.takeBack`). */
+  unsay(whole: boolean): void {
+    this.heard?.read.takeBack(whole);
+    this.hear();
   }
 
   /** Something said of its account; `out`: to its chat already, and not again with the answer. */

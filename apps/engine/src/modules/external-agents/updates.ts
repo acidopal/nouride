@@ -7,7 +7,7 @@
  * runner feeds it updates and hands what comes out to the turn's sinks.
  */
 
-import { blockText, helpersUpdate, type CliRow, type PlanEntry, type RequestPermissionParams, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
+import { blockText, endsTurn, helpersUpdate, type CliRow, type PlanEntry, type RequestPermissionParams, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
 import { clip, contained, createLogger } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
 import { lentToolOf, PATH_KEYS } from "./permission.ts";
@@ -118,6 +118,8 @@ export class UpdateReader {
   private readonly parts: Part[] = [];
   private readonly offers: Promise<unknown>[] = [];
   private calls = 0;
+  /** Whether its prompt did a step: none of what was read in front of it (`apart`), and none of a helper's at work beside it. */
+  worked = false;
   private readonly spend = new PromptSpend();
   /** Words written while a step of the agent's own runs, waiting for the CLI to go quiet (`whileWorking`). */
   private quiet: ReturnType<typeof setTimeout> | undefined;
@@ -207,6 +209,19 @@ export class UpdateReader {
     return this.parts.at(-1)?.text.trim() ?? "";
   }
 
+  /**
+   * The end of what it said taken back: its last message, where a CLI refused for its account's limit says that in the
+   * agent's words. `whole`: all of it since what was read in front of the prompt, or since its last step, as its
+   * message is sent again and answered anew. Never a message the chat was offered: that is the agent's.
+   */
+  takeBack(whole: boolean): void {
+    do {
+      if (this.parts.at(-1)?.offered !== false) break;
+      this.parts.pop();
+    } while (whole);
+    this.reply = this.parts.map((part) => part.text.trim()).filter(Boolean).join("\n\n");
+  }
+
   /** Every line offered to the chat, answered: `unsaid` is final after this. */
   async settled(): Promise<void> {
     await Promise.all(this.offers);
@@ -220,11 +235,14 @@ export class UpdateReader {
 
   /**
    * What it said so far offered to the chat now, and what it says next a message of its own: what the CLI said by
-   * itself, read before a prompt's own answer (`own-words.ts`) — joined to it, the two read as one sentence.
+   * itself, read before a prompt's own answer (`own-words.ts`) — joined to it, the two read as one sentence. `refused`:
+   * its account's limit ended that, and the limit's sentence at the end of it is not the agent's to offer.
    */
-  async apart(): Promise<void> {
+  async apart(refused = false): Promise<void> {
     this.flushThought();
+    if (refused) this.takeBack(false);
     this.offerRest();
+    this.worked = false;
     this.stepped = this.stepped || this.reply !== "";
     this.ended = this.stepped;
     await this.settled();
@@ -309,7 +327,7 @@ export class UpdateReader {
         return;
       case "usage_update":
         // The CLI's own turn has ended, as its connector says it: the prompt's answer may be long in coming (`heldFor`).
-        if (this.says.ended && (update as unknown as Record<string, unknown>)[this.says.ended.usage] !== undefined) this.endedAt = this.now();
+        if (endsTurn(this.says.ended, update)) this.endedAt = this.now();
         if (!Number.isFinite(update.used) || !Number.isFinite(update.size)) return;
         this.spend.context(update.used, this.open.size);
         this.sink.context?.(update.used, update.size);
@@ -365,6 +383,7 @@ export class UpdateReader {
     this.open.set(call.toolCallId, open);
     this.place(open, call);
     this.calls += 1;
+    this.worked ||= own;
     // Told as the call begins, not as it ends: the page is being read from here, a CLI may never say that a call ended
     // well, and what the turn calls of Nouride's next must already meet it. By the tool's own name, else by Nouride's
     // word for a call the CLI names by its kind alone: a person reads it in the question.

@@ -903,7 +903,7 @@
   "apps/engine/tests/external-agents/cli-versions.test.ts": { "version": 2 },
   "apps/engine/tests/external-agents/clock-writing.test.ts": { "version": 1 },
   "apps/engine/tests/external-agents/fixtures/clock.ts": { "version": 1 },
-  "apps/engine/tests/external-agents/fixtures/fake-cli.ts": { "version": 8 },
+  "apps/engine/tests/external-agents/fixtures/fake-cli.ts": { "version": 7 },
   "apps/engine/tests/external-agents/fixtures/fake-raw-setup-token.ts": { "version": 1 },
   "apps/engine/tests/external-agents/fixtures/stderr.ts": { "date": 1 },
   "apps/engine/tests/external-agents/inside-delete.test.ts": { "version": 1 },

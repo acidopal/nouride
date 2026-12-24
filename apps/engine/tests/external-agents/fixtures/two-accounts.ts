@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CliRow } from "@nouride/acp";
+import type { CliRow, CliUse } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { spawnInteractive, spawnLongLived } from "@nouride/runtime";
@@ -52,6 +52,8 @@ interface Options {
   broken?: string;
   /** How long the CLI is quiet before what it said by itself is all of it. */
   quietMs?: number;
+  /** Its CLI says a spent account as its answer; and how much of each account's limit is used, in percent, as its maker says when asked: a test may change it as it goes. */
+  used?: Record<string, number | Promise<number>>;
 }
 
 /** An agent on accounts `first` and `second` of one CLI, each conversation of it at work on a test's word. */
@@ -80,6 +82,8 @@ export function setup(options: Options = {}) {
     ...(options.files ? { signInFiles: ["auth.json"] } : { sharedLogin: { args: ["-e", "console.log('tok-signed-in-again-on-this-account')"], env: "FAKE_TOKEN", tokenPrefix: "tok-" } }),
     limit: { key: "errorKind", value: "rate_limit", resets: "rateLimit.resetsAt" },
     use: saidUse,
+    ended: { usage: "cost" },
+    ...(options.used ? { spentAsAnswer: true as const, readUse: { kind: "http" as const, method: "GET" as const, url: "https://maker.example.test/usage", token: [{ env: "FAKE_TOKEN" }], parse: (answer: unknown) => answer as CliUse } } : {}),
     login: ["-e", "0"],
   };
   const audits: { action: string; details?: unknown }[] = [];
@@ -97,6 +101,7 @@ export function setup(options: Options = {}) {
     interactive: (cmd, opts) => spawnInteractive(cmd, { ...opts, tty: false }),
     spawn: (cmd, opts) => spawnLongLived(options.broken && opts.env.FAKE_TOKEN === options.broken ? ["/bin/false"] : cmd, opts),
     ...(options.leftRunning ? { leftRunning: options.leftRunning } : {}),
+    ...(options.used ? { fetch: makerOf(options.used) } : {}),
     knownSecrets: () => options.known ?? {},
     audit: { record: ({ action, details }) => void audits.push({ action, details }) },
     accounts: { tokens: { get: (name: string) => name.replace(/^cli-fake-/, "tok-"), set: async () => {}, delete: async () => false } },
@@ -114,11 +119,11 @@ export function setup(options: Options = {}) {
   const accountFor = service.rotation.accountFor.bind(service.rotation);
   service.rotation.accountFor = (...asked) => ((looks += 1), accountFor(...asked));
 
-  /** One conversation of the agent's: its messages sent, what its turn has written so far, and, with `posts`, each message sent there before an answer. */
-  const chat = (chatId: string, posts?: string[]) => {
+  /** One conversation of the agent's: its messages sent, what its turn has written so far, and, with `posts`, each message sent there before an answer, kept in that or handed to it. */
+  const chat = (chatId: string, posts?: string[] | ((words: string) => Promise<boolean>)) => {
     let read = "";
     const approvals = { available: true, request: async () => ({ status: "approved", by: "555", decision: "allow-once" }) };
-    const onPreamble = posts && ((words: string) => posts.push(words) > 0);
+    const onPreamble = Array.isArray(posts) ? (words: string) => posts.push(words) > 0 : posts;
     const deps = { ...clockDeps, now: () => new Date(clockDeps.now().getTime() + later), approvals, onText: (delta: string) => void (read += delta), onActivity: () => {}, onPreamble } as unknown as ExecutorDeps;
     const request = { agent, toolset: { definitions: [], get: () => undefined }, history: [], gateway: "telegram", gatewayId: "telegram:coder", chatId, senderId: "555", senderName: "Mira" };
     const send = (text: string, extra: Partial<TurnRequest> = {}) => service.runnerFor(agent, deps)!.run({ ...request, userMessage: { role: "user", content: text }, ...extra } as unknown as TurnRequest);
@@ -176,6 +181,13 @@ export function setup(options: Options = {}) {
     },
   };
 }
+
+/** The accounts' maker, asked for the use of one: its window starts again in an hour. */
+const makerOf = (used: NonNullable<Options["used"]>) =>
+  (async (_url: string, init: RequestInit) => {
+    const account = (init.headers as Record<string, string>).authorization!.replace("Bearer tok-", "");
+    return Response.json({ limits: [{ id: "short", label: "short", windows: [{ usedPercent: (await used[account]) ?? 0, minutes: 300, resetsAt: Date.now() + 3_600_000 }] }], creditsLeft: false });
+  }) as unknown as typeof fetch;
 
 /** The stand-in's word of its account's use (`FAKE_USE`, `FAKE_LIMIT_SAID`), read into the one shape. */
 function saidUse(update: unknown) {

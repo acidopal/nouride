@@ -227,7 +227,8 @@ A move was seen on a real account at its limit for Claude Code. For the others i
 really says; Grok Build has answered on an account here, and has not yet been seen at a limit.
 
 - A limit is often one model's alone, so it is kept per account and model: an account at its limit for one model still
-  answers on another.
+  answers on another. Where a helper that Claude Code started itself, on another model, reaches that model's limit, the
+  agent stays on its account and is told by Claude Code that the helper stopped.
 - An account at its limit is passed over until the limit ends, where the CLI said when. Where it did not, it can be
   tried again after an hour. This is kept across a restart.
 - An agent that moved stays on the account it moved to, for as long as that one is not at a limit itself. After a

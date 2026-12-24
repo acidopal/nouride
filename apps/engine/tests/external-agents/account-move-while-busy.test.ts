@@ -122,11 +122,24 @@ describe("an account at its limit, with other sessions of the agent in its CLI",
     const env = { FAKE_LIMIT_SAID: String(Math.floor(Date.now() / 1000) + 2 * 3_600) };
     expect((await setup({ env }).chat("1").send("hello")).text).toStartWith(told);
     const { chat, open, said } = setup({ env });
-    const here = chat("1");
+    const posts: string[] = [];
+    const here = chat("1", posts);
     await here.send("LEAVES:download");
     open("download");
     await eventually(() => said("p1s1"), 4_000, "its CLI refused as it went on by itself");
     expect((await here.send("hello")).text).toStartWith(told);
+    // The sentence it was refused with by itself is not sent to the chat as the agent's.
+    expect(posts).toEqual([]);
+  });
+
+  test("the end of a limit its CLI met in another conversation, a helper's there, is not this one's", async () => {
+    const { chat, open, said } = setup({ limited: "", env: { FAKE_LIMIT_SAID: String(Math.floor(Date.now() / 1000) + 2 * 3_600) } });
+    await chat("1").send("LEAVES:download");
+    open("download.says", "helper last");
+    open("download");
+    await eventually(() => said("p1s1"), 4_000, "the other conversation's helper refused");
+    open("now", "tok-first");
+    expect((await chat("2").send("HOLD:now")).text).toBe(`${NOTE}On it.Held: now`);
   });
 
   test("the next account's CLI does not start: the chat is told the limit that sent it there, and why it goes no further", async () => {
@@ -223,12 +236,12 @@ describe("the process on the account the agent left", () => {
   });
 
   test("nor for good where that turn never comes: an hour after its CLI's last word it is stopped, and the conversation is told at its next message", async () => {
-    const { chat, open, opened, ran, service, waits, quiet, sweeps, woken } = setup();
+    const { chat, open, opened, ran, service, waits, quiet, sweeps, said } = setup();
     const here = chat("1");
     await here.send("LEAVES:download");
     await here.send("push the fix");
     open("download");
-    await eventually(() => ran("download") && woken.length > 0 && quiet(), 4_000, "the command ended, and said to have");
+    await eventually(() => ran("download") && said("p1s1") && quiet(), 4_000, "the command ended, and said to have");
     const running = () => service.processes.running("coder").map((one) => one.account);
     waits(55 * 60_000);
     await sweeps();
@@ -746,6 +759,30 @@ describe("what was written, answered and done before a turn moves to the next ac
     expect([done.text, done.told]).toEqual([`${NOTE}On it.Held: two`, `On it.Held: one\n\n${NOTE}On it.Held: two`]);
   });
 
+  test("one handed over after a message that was worked on, and refused before any work on it, goes to the next account itself: a word to go on would lose it", async () => {
+    const { chat, open, opened, sent } = setup({ limited: "" });
+    open("two", "tok-first");
+    const done = await chat("1").send("push the fix", coming("HOLD:two"));
+    expect([sent("HOLD:two"), opened(GO_ON)]).toEqual([["tok-first prompt p1s1", "tok-second prompt p1s1"], []]);
+    expect(done.text).toEndWith(`\n\n${NOTE}On it.Held: two`);
+  });
+
+  test("what the CLI had said before a step stays where the prompt is then refused; a line still on its way to the chat then is told there once", async () => {
+    const env = { FAKE_LIMITED_AFTER: "words" };
+    const done = await setup({ env }).chat("1").send("push the fix");
+    expect(done.text).toStartWith(`Looking.\n\n${NOTE}Done: `);
+    expect(kept(done.turnMessages, "assistant")[0]).toStartWith("Looking.\n\nDone: ");
+
+    let arrived!: (sent: boolean) => void;
+    const slow = setup({ env }).chat("1", () => new Promise<boolean>((resolve) => (arrived = resolve)));
+    const turn = slow.send("push the fix");
+    await eventually(() => slow.read().endsWith("You have hit your limit.\n\n"), 4_000, "the refusal read, with the line not there yet");
+    arrived(true);
+    const said = await turn;
+    expect(said.text).toStartWith(`${NOTE}Done: `);
+    expect(said.told).toStartWith(`Looking.\n\n${NOTE}Done: `);
+  });
+
   test("a message that comes as the chat is told what its CLI said by itself, and is refused, goes to the next account too, with that told", async () => {
     const { chat, open, said, sent } = setup({ limited: "" });
     const here = chat("1");
@@ -760,8 +797,8 @@ describe("what was written, answered and done before a turn moves to the next ac
     expect(kept(done.turnMessages)).toEqual(["(woken)", "HOLD:now"]);
   });
 
-  test("one sent into the prompt that is then refused goes with it to the next account where its CLI did not take it, and is kept either way", async () => {
-    for (const [outcome, again] of [["promptRequired", "HOLD:one\n\nand the totals"], ["startedNewTurn", "HOLD:one"]] as const) {
+  test("one sent into the prompt that is then refused goes with it to the next account, whether its CLI took it or not", async () => {
+    for (const outcome of ["promptRequired", "startedNewTurn"]) {
       const { service, chat, open, opened, waits } = setup({ env: { FAKE_MODE: "steer", FAKE_STEER: outcome } });
       const waiting: string[] = [];
       let poke = () => {};
@@ -777,7 +814,7 @@ describe("what was written, answered and done before a turn moves to the next ac
       const done = await turn;
       // As it was first sent, not as it was sent again a minute later.
       expect(done.turnMessages[0]!.content).toEndWith(CLOCK);
-      expect(opened("HOLD:one").map((prompt) => prompt.slice(prompt.indexOf("HOLD:one"), prompt.indexOf("\n\n(Sent")))).toEqual(["HOLD:one", again]);
+      expect(opened("HOLD:one").map((prompt) => prompt.slice(prompt.indexOf("HOLD:one"), prompt.indexOf("\n\n(Sent")))).toEqual(["HOLD:one", "HOLD:one\n\nand the totals"]);
       expect(kept(done.turnMessages)).toEqual(["HOLD:one", "and the totals"]);
     }
   });

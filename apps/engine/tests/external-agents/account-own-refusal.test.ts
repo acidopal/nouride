@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { GO_ON } from "@/modules/external-agents/account-moves.ts";
 import { eventually } from "../wait.ts";
-import { setup, stopAll } from "./fixtures/two-accounts.ts";
+import { NOTE, setup, stopAll } from "./fixtures/two-accounts.ts";
 
 afterEach(stopAll);
 
@@ -50,10 +50,53 @@ describe("a CLI refused for its account's limit as it goes on by itself", () => 
     await eventually(() => here.read().includes("It has ended: reading its log."), 4_000, "the turn follows what its CLI does");
     open("download.read");
     const done = await turn;
-    expect(done.text).toStartWith(`${MOVED}Done: `);
+    expect(done.text).toStartWith(`It has ended: reading its log.\n\n${MOVED}Done: `);
     expect(sent(`[telegram] ${GO_ON}`)).toEqual([ON_SECOND]);
     // The log it read by itself, and the two steps of the answer on the next account.
     expect(done.toolSteps).toHaveLength(3);
+  });
+
+  test("not where a helper it started was, on another model with a limit of its own, before its answer or after it: that stands, and nothing moves", async () => {
+    for (const when of ["helper first", "helper last"]) {
+      const { here, ends, open, audits, starts, service } = await left({ limited: "" });
+      open("download.says", when);
+      await ends();
+      expect([when, (await here.woken()).text, starts()]).toEqual([when, "Finished: download", ["tok-first"]]);
+      expect([audits, service.rotation.says("fake", "first")]).toEqual([[], []]);
+    }
+  });
+
+  test("nor where a helper was while a message was being answered: that is answered", async () => {
+    const { here, open, starts } = await left({ limited: "" });
+    open("now", "helper");
+    expect((await here.send("HOLD:now")).text).toBe("On it.\n\nHeld: now");
+    expect(starts()).toEqual(["tok-first"]);
+  });
+
+  test("what it had said and done by itself, read in front of a message that is refused, stays in the answer; and the message goes to the next account, not a word to go on", async () => {
+    for (const how of ["", "reads", "helper last"]) {
+      const { here, ends, open, sent } = await left();
+      open("download.says", how);
+      open("download.read");
+      await ends("download", "room");
+      open("now", "tok-first");
+      const done = await here.send("HOLD:now");
+      const reads = how === "reads";
+      // The stand-in names an end the once: where that was its helper's, the message's own refusal says none.
+      expect([how, done.text]).toEqual([how, `${reads ? "It has ended: reading its log.\n\n" : ""}Finished: download\n\n${how === "helper last" ? NOTE : MOVED}On it.Held: now`]);
+      expect([sent("HOLD:now"), done.toolSteps.length]).toEqual([["tok-first prompt p1s1", ON_SECOND], reads ? 1 : 0]);
+    }
+  });
+
+  test("and it is kept masked of every credential its commands could have met, as an answer is", async () => {
+    const { here, ends, open } = await left({ known: { DEPLOY_KEY: "k3y_of_the_deploy" } });
+    await here.send("LEAVES:k3y_of_the_deploy");
+    await ends("k3y_of_the_deploy", "room");
+    open("now", "tok-first");
+    const done = await here.send("HOLD:now");
+    expect(done.text).toStartWith("Finished: ");
+    expect(done.text).toEndWith("On it.Held: now");
+    expect(JSON.stringify(done)).not.toContain("k3y");
   });
 
   test("a message the person wrote meanwhile goes to the next account too, after what its CLI goes on with", async () => {

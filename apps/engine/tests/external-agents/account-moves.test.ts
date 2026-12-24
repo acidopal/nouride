@@ -4,11 +4,12 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { CliRow, CliUse } from "@nouride/acp";
+import type { CliRow, CliUse, SessionUpdate } from "@nouride/acp";
 import { AccountMoves, GO_ON } from "@/modules/external-agents/account-moves.ts";
 import { AccountRotation } from "@/modules/external-agents/rotation.ts";
 import type { RunnerHost } from "@/modules/external-agents/runner.ts";
 import { TurnSoFar } from "@/modules/external-agents/turn-so-far.ts";
+import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import type { TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import type { LoadedAgent } from "@nouride/shared";
 import { refusal } from "./fixtures/refusal.ts";
@@ -42,7 +43,8 @@ describe("what a turn sends on its next account", () => {
     await moves.run({ userMessage: MESSAGE } as unknown as TurnRequest, async (ran) => {
       sends.push(ran.sends.content);
       if (sends.length === 2) return { text: "" } as TurnResult;
-      Object.assign(ran, { account: "first", worked: true, left: { role: "user", content: "and the totals" } });
+      // What went into its prompt as it ran is in its session, as the message is.
+      Object.assign(ran, { account: "first", worked: true, sends: { role: "user", content: "push the fix\n\nand the docs" }, left: { role: "user", content: "and the totals" } });
       throw new Error("refused");
     });
     expect(sends).toEqual(["push the fix", `${GO_ON}\n\nand the totals`]);
@@ -104,6 +106,34 @@ describe("where the next account's CLI does not start", () => {
   test("the chat is told of the limit that sent the turn there, and nothing of a move that was only to be early", async () => {
     expect(await told("at its limit")).toEqual(["at its limit"]);
     expect(await told("early")).toEqual([]);
+  });
+});
+
+describe("a turn whose CLI goes on by itself, and ends on the limit's sentence", () => {
+  const says = (text: string): SessionUpdate => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+  const COUNTS: SessionUpdate = { sessionUpdate: "usage_update", used: 1_000, size: 200_000 };
+
+  /** Attempted until it ends, on a host that says to move each time: how often it was, and what its CLI said that is kept. */
+  async function cutEachTime() {
+    const host = { row: () => ({ id: "fake", name: "Fake CLI" }), rotation: { marked: () => "moved", early: () => null, used: () => {} } } as unknown as RunnerHost;
+    const so = new TurnSoFar(MESSAGE);
+    const moves = new AccountMoves(AGENT, host, "default", so, { note: () => {}, post: async () => true });
+    const cli = { refused: new Map([["s1", { until: 1, said: true }]]) };
+    let attempts = 0;
+    await moves.run({ userMessage: MESSAGE } as unknown as TurnRequest, async (ran) => {
+      if ((attempts += 1) > 9) throw new Error("it goes on for ever");
+      Object.assign(ran, { account: `account ${attempts}`, session: "s1", cli });
+      await moves.follows(ran, true, () => null);
+      const read = new UpdateReader({ text: () => {}, activity: () => {}, plan: () => {}, preamble: async () => false });
+      for (const update of [says(`Log ${attempts} is whole.`), COUNTS, says("You have hit your limit.")]) read.read(update);
+      so.reads(read, (words) => words);
+      return { text: "" } as TurnResult;
+    });
+    return { attempts, own: so.own };
+  }
+
+  test("ends at the agent's accounts; what it had said before that stays, and the sentence only where the turn goes no further", async () => {
+    expect(await cutEachTime()).toEqual({ attempts: 2, own: "Log 1 is whole.\n\nLog 2 is whole.\n\nYou have hit your limit." });
   });
 });
 

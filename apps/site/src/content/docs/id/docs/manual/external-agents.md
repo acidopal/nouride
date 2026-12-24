@@ -238,7 +238,8 @@ atas apa yang benar-benar dikatakan tiap CLI; Grok Build sudah menjawab di sebua
 terlihat kena limit.
 
 - Limit sering cuma milik satu model, jadi dicatat per akun dan per model: akun yang kena limit untuk satu model masih
-  menjawab di model lain.
+  menjawab di model lain. Kalau helper yang dimulai Claude Code sendiri, di model lain, kena limit model itu, agent-nya
+  tetap di akunnya dan diberi tahu Claude Code bahwa helper itu berhenti.
 - Akun yang kena limit dilewati sampai limitnya berakhir, kalau CLI menyebut kapan. Kalau tidak, akun itu bisa dicoba
   lagi setelah satu jam. Catatan ini bertahan setelah restart.
 - Agent yang sudah pindah tetap di akun tujuannya, selama akun itu sendiri belum kena limit. Setelah Nouride restart,

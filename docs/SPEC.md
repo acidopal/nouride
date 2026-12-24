@@ -244,18 +244,19 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   stays open there, and its conversation goes on in a copy (`session/fork`, where the CLI offers it): it is told that
   what it left goes on, and what was said of it there once it has ended (`external-agents/moved-sessions.ts`). A
   refusal marks the account of the process that refused, and the chat is told where the turn goes on once it has its
-  CLI there (`external-agents/account-moves.ts`). One that had done a step is told there to go on from it, not sent its
-  message again. The conversation keeps what the person wrote, with what came while the turn worked; of that, what the
-  CLI had not taken goes along. What the turn had answered before the refused message, the steps it did and the tokens
-  it spent stay its own (`external-agents/turn-so-far.ts`). Refused as it goes on by itself, after a command it left
-  running has ended, the CLI has only the limit's sentence to say: where it says of a session that it was refused
-  (`CliUse.refusedUntil`), the turn woken for that goes on from there with the next account, and that sentence is not its
-  answer. A CLI whose account is files in the agent's folder has one process:
-  the turn waits, however long, until nothing is at work in it and its CLI has said what came of what ended, or nothing
-  for half a minute. Its chat is told at once for what: a command it left running itself by its line, anything else as
-  the agent's other work. Stopped, or its agent put to sleep, as it waits, the turn is over with nothing sent. An ask of
-  another agent's and a helper's turn, which that work may be waiting for, are refused with the same words
-  (`external_accounts_spent`).
+  CLI there (`external-agents/account-moves.ts`). A message its CLI had done a step for is not sent again: the turn is
+  told there to go on from that. Any other is, with what went into its prompt as it ran. The conversation keeps what the
+  person wrote, with what came while the turn worked; what the CLI had not taken goes along. What the turn had said
+  before the refusal, the steps it did and the tokens it spent stay its own, and the limit's sentence does not
+  (`external-agents/turn-so-far.ts`). Refused as it goes on by itself, after a command it left running has ended, the
+  CLI has only that sentence to say: where it says of a session that it was refused (`CliUse.refusedUntil`), and answers
+  nothing there after it, the turn woken for that goes on from there with the next account. A helper the CLI started
+  itself may be at the limit of another model, said in the same session: the session is answered, and nothing moves. A
+  CLI whose account is files in the agent's folder has one process: the turn waits, however long, until nothing is at
+  work in it and its CLI has said what came of what ended, or nothing for half a minute. Its chat is told at once for
+  what: a command it left running itself by its line, anything else as the agent's other work. Stopped, or its agent put
+  to sleep, as it waits, the turn is over with nothing sent. An ask of another agent's and a helper's turn, which that
+  work may be waiting for, are refused with the same words (`external_accounts_spent`).
 - **Whether an account is signed in (0.8.54):** asked of the CLI as the agent (its status words, or a session opened),
   and what was found is kept by `agent|account` (`external-agents/sign-in-checks.ts`; `cli-sign-ins` in
   `daemon_state`, so a restart keeps it). The lists (`GET /cli-accounts`, `GET /agents/:id/cli/profiles`) answer at

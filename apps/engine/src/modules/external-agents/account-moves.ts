@@ -37,16 +37,17 @@ export const asNote = (words: string): string => `_${words}_\n\n`;
 
 /** What one attempt at a turn ran on, written as it goes. */
 export interface Attempt {
-  /** Its CLI and the account that one is on; none where the attempt had no CLI. */
+  /** Its CLI, the account that one is on and the session it works in; none where the attempt had no CLI. */
   cli?: CliConnection;
   account?: string;
-  /** What its CLI is sent, the newest of it: refused, that is what goes to the next account, or `GO_ON` in its place. */
+  session?: string;
+  /** What its CLI is sent, the newest of it with what went into its prompt: refused, that goes to the next account, or `GO_ON` in its place. */
   sends: ChatMessage;
   /** What came while its CLI worked and that one did not take: its next prompt's, or the next account's. */
   left: ChatMessage | null;
-  /** Whether it did a step: sent again, the turn is told to go on instead of being handed the message once more. */
+  /** Whether it did a step of that, or its CLI was going on by itself: the turn is then told to go on instead of being handed the message once more. */
   worked: boolean;
-  /** Its CLI was refused for a limit as it went on by itself, with nothing sent, and the turn can go on elsewhere: what is said of that. */
+  /** Its account is spent, though nothing was refused, and the turn can go on elsewhere: what is said of that (`spent`). */
   cut?: string | null;
   /** Lets go of the session it failed in. Not for a limit: that session goes on, with what it left running. */
   letGo?: () => void;
@@ -63,6 +64,8 @@ export interface MovesSaid {
 export class AccountMoves {
   private readonly agent: { id: string; name: string; external: ExternalAgentConfig } | null;
   private readonly row: CliRow | undefined;
+  /** On how many accounts more it may be attempted, with the one it is on. */
+  private moves = 0;
   /** The account the turn leaves and what is to be said of it, until it has its CLI on another. */
   private leaving: { account: string; words: string; early?: true } | null = null;
 
@@ -88,39 +91,37 @@ export class AccountMoves {
     let sends = instead === undefined ? req.userMessage : inPlace(instead);
     let renewed = false;
     const again = (ran: Attempt) => {
-      sends = ran.worked || ran.cut ? inPlace(GO_ON) : ran.sends;
+      sends = ran.worked ? inPlace(GO_ON) : ran.sends;
       if (!ran.left) return;
       this.turn.messages.push(ran.left);
       sends = merged(sends, ran.left);
     };
     // Each move marks an account, so the moves end by themselves; counted all the same, so nothing can move for ever.
-    for (let moves = this.accounts.length; ; moves -= 1) {
+    for (this.moves = this.accounts.length; ; this.moves -= 1) {
       const ran: Attempt = { worked: false, sends, left: null };
       let words: string | null;
       try {
         const answered = await attempt(ran);
-        // A CLI that says a spent account as its answer: the turn ended, and what it "answered" may be its maker's
-        // sentence. Its account's use says which, and where a window is used up the turn goes again on the next.
-        words = moves > 1 && !req.signal?.aborted ? (ran.cut ?? (await this.spentAsAnswer(ran))) : null;
+        words = req.signal?.aborted ? null : (ran.cut ?? null);
         if (!words) {
           // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
           if (this.row && this.agent && ran.cli && ran.account !== undefined) this.host.rotation?.used(this.row, this.agent, ran.account, this.host.accountUse?.(ran.cli) ?? null);
           return answered;
         }
-        this.turn.unsay();
+        this.turn.unsay(!ran.worked);
       } catch (err) {
         // Signed out on a sign-in its account has since renewed: another agent's CLI on the account renewed the token
         // while this one ran on the older, which its maker then refused. Its CLI is started again on the account's
         // (`connection`), and the message sent again, once: a person was asked to sign in again for it before.
         if (!renewed && !req.signal?.aborted && this.agent && this.row && this.host.signInRenewed?.(this.agent.id) && signedOut(this.row, causeOf(err))) {
           renewed = true;
-          moves += 1;
+          this.moves += 1;
           log.info("an agent's CLI was signed out on a sign-in its account has renewed since: started again on the newer one", { agent_id: this.agent.id, cli: this.row.id });
           ran.letGo?.();
           again(ran);
           continue;
         }
-        words = req.signal?.aborted || moves <= 0 ? null : await this.movedBy(ran, err);
+        words = req.signal?.aborted || this.moves <= 0 ? null : await this.movedBy(ran, err);
         if (!words) {
           if (!this.isLimit(err)) ran.letGo?.();
           throw this.held(err);
@@ -132,17 +133,31 @@ export class AccountMoves {
   }
 
   /**
-   * The CLI of `ran` has gone on by itself in a session as far as it could. Refused there for a limit, its account is
-   * marked as for any refusal, and what it was at goes on with the agent's next one. With none free, what it said stands:
-   * the limit's own sentence.
+   * What the CLI of `ran` is prompted with next, having ended what it was at: what came meanwhile that it did not take,
+   * with what `waits`, as one. Null for nothing, and where its account turns out spent: what waits is not asked of that
+   * one, and goes along to the next.
    */
-  cutShort(ran: Attempt, sessionId: string): void {
+  async follows(ran: Attempt, alone: boolean, waits: () => ChatMessage | null): Promise<ChatMessage | null> {
+    await this.spent(ran, alone);
+    if (ran.cut) return null;
+    const waiting = waits();
+    return ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
+  }
+
+  /**
+   * The CLI of `ran` has ended what it was at, with nothing refused. Its account may be spent all the same: a CLI that
+   * goes on by itself (`alone`) says beside the account's use that it was refused, with the limit's sentence for its
+   * answer; and one says a spent account as its answer to a prompt (`CliRow.spentAsAnswer`). What it was at goes on with
+   * the agent's next account then. With none free, what it said stands.
+   */
+  private async spent(ran: Attempt, alone: boolean): Promise<void> {
     const { row, agent } = this;
-    const until = ran.cli?.refusedAlone.get(sessionId);
-    ran.cli?.refusedAlone.delete(sessionId);
-    if (until === undefined || !row || !agent || ran.account === undefined) return;
+    if (alone) ran.worked = true;
+    if (!row || !agent || ran.account === undefined || ran.session === undefined) return;
+    const refused = alone ? ran.cli?.refused.get(ran.session) : undefined;
     try {
-      ran.cut = this.host.rotation?.marked(row, agent, ran.account, { until, known: true }, this.model);
+      const words = refused?.said ? this.host.rotation?.marked(row, agent, ran.account, { until: refused.until, known: true }, this.model) : await this.spentAsAnswer(row, agent, ran.account);
+      ran.cut = this.moves > 1 ? words : null;
     } catch {
       ran.cut = null;
     }
@@ -187,7 +202,7 @@ export class AccountMoves {
   private async movedBy(ran: Attempt, err: unknown): Promise<string | null> {
     const { row, agent } = this;
     if (!row || !agent || !this.host.rotation || ran.account === undefined) return null;
-    const said = ran.cli?.accountUse?.use.refusedUntil;
+    const said = ran.session === undefined ? undefined : ran.cli?.refused.get(ran.session)?.until;
     try {
       const named = limitOf(row, causeOf(err), Date.now(), said)?.known;
       const words = named ? null : await this.movedByUse(row, agent, ran.account);
@@ -210,26 +225,20 @@ export class AccountMoves {
   }
 
   /**
-   * A turn that ended on a CLI that says a spent account as its answer (`CliRow.spentAsAnswer`): the account's use,
+   * A prompt answered by a CLI that says a spent account as its answer (`CliRow.spentAsAnswer`): the account's use,
    * asked of its maker now, and where a window of it for the model is used up, the move as a refusal makes it. Asked
    * only once the use last read was near its end, or none was read: a read is a few seconds of a program started, and
-   * an account with room pays none. Null where it has room, where the agent has the one account, and where every
-   * other account is spent too: the answer stands as it was said, which then is the maker's own sentence.
+   * an account with room pays none. Null where it has room, and where the turn has no other account to go on with.
    */
-  private async spentAsAnswer(ran: Attempt): Promise<string | null> {
-    const { row, agent } = this;
-    if (!row?.spentAsAnswer || !agent || ran.account === undefined || !this.host.useNow || this.accounts.length < 2) return null;
+  private async spentAsAnswer(row: CliRow, agent: NonNullable<AccountMoves["agent"]>, account: string): Promise<string | null> {
+    if (!row.spentAsAnswer || !this.host.useNow || this.moves < 2) return null;
     // An agent whose pack names no model runs on the CLI's own pick, and a maker's limits are by its models' names:
     // the one its session said it runs on is the one whose window counts (seen live: the orchestrator named none).
     const ranOn = this.model === OWN_MODEL ? (this.host.models?.runsOn(agent.id) ?? this.model) : this.model;
-    const known = this.host.useKnownOf?.(row, ran.account) ?? null;
+    const known = this.host.useKnownOf?.(row, account) ?? null;
     if (known && fullestFor(known, ranOn, Date.now()) < NEAR_ITS_END) return null;
-    const use = await this.host.useNow(row, ran.account).catch(() => null);
-    try {
-      return this.host.rotation?.refusedAt(row, agent, ran.account, use, this.model, ranOn) ?? null;
-    } catch {
-      return null;
-    }
+    const use = await this.host.useNow(row, account).catch(() => null);
+    return this.host.rotation?.refusedAt(row, agent, account, use, this.model, ranOn) ?? null;
   }
 
   private isLimit(err: unknown): boolean {

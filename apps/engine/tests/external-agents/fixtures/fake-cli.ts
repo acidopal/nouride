@@ -62,7 +62,7 @@
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
- * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work; `=fetch`: as it reads a page, whose end it never says. Each prompt goes to stderr as
+ * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work; `=words`: the same, with "Looking." said before it; `=fetch`: as it reads a page, whose end it never says. Each prompt goes to stderr as
  * `prompted-as:<token> in <the profile folder's name>`. `FAKE_LIMIT_SAID`, in seconds: when the limit ends is said beside
  * the use instead, once, as it is first met in a prompt or with none running (`_meta["fake/use"].refused`), as Claude Code does.
  *
@@ -99,7 +99,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
 import { sleep } from "../../wait.ts";
-import { Gates, LIMIT } from "./fake-gates.ts";
+import { Gates, LIMIT, type Speaks } from "./fake-gates.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
 /** The command a default turn asks permission for. */
@@ -245,7 +245,7 @@ const server = new AcpServer({
     },
     prompt: async ({ sessionId, prompt }, channel) => {
       if (closed.has(sessionId)) throw new Error(`Session not found: ${sessionId}`);
-      if (await answeredAtGate(sessionId, text(prompt), channel)) return "end_turn";
+      if (await answeredAtGate(sessionId, text(prompt), channel)) return ended();
       // `FAKE_FAIL_FIRST=1`: the process's first prompt is refused as an overloaded model's is, and the ones after it are answered.
       if (process.env.FAKE_FAIL_FIRST === "1" && !refusedOnce) {
         refusedOnce = true;
@@ -382,14 +382,7 @@ const server = new AcpServer({
         const windows = { short: { share, starts: seconds + 3_600 }, long: { share: 0.1, starts: seconds + 86_400 } };
         channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows } } } as never);
       }
-      if (limited) {
-        if (process.env.FAKE_LIMITED_AFTER === "step") {
-          channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
-          channel.update({ sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "clean" } }] });
-        }
-        if (process.env.FAKE_LIMITED_AFTER === "fetch") channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "Fetch https://example.com", kind: "fetch", name: "WebFetch", status: "in_progress" });
-        limitReached(sessionId, channel);
-      }
+      if (limited) limitReached(sessionId, channel, process.env.FAKE_LIMITED_AFTER);
       channel.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking first." } });
       channel.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "echo hi", kind: "execute", name: "Bash", status: "in_progress" });
       channel.update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "hi" } }] });
@@ -402,8 +395,7 @@ const server = new AcpServer({
       channel.update({ sessionUpdate: "tool_call_update", toolCallId: "t2", status: allowed ? "completed" : "failed" });
       channel.update({ sessionUpdate: "plan", entries: [{ content: "push it", priority: "high", status: allowed ? "completed" : "pending" }] });
       channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Done: ${text(prompt)}` } });
-      // `usage`: what the turn spent, as ACP's unstable `PromptResponse.usage` says it (0.8.7).
-      return mode === "usage" ? { stopReason: "end_turn", usage: { totalTokens: 1234, inputTokens: 100, outputTokens: 234, cachedReadTokens: 800, cachedWriteTokens: 100 } } : "end_turn";
+      return ended();
     },
     cancel: (sessionId) => {
       process.stderr.write(`cancel:${sessionId}\n`);
@@ -417,19 +409,30 @@ const server = new AcpServer({
   },
 });
 
+/** A prompt answered; `usage`: with what it spent, as ACP's unstable `PromptResponse.usage` says it. */
+const ended = () => (mode === "usage" ? ({ stopReason: "end_turn", usage: { totalTokens: 1234, inputTokens: 100, outputTokens: 234, cachedReadTokens: 800, cachedWriteTokens: 100 } } as const) : ("end_turn" as const));
+
 /** A prompt that is the gates' to answer (`fake-gates.ts`), answered or refused as they say; false for any other. */
 async function answeredAtGate(sessionId: string, prompt: string, channel: SessionChannel): Promise<boolean> {
-  const says = (words: string) => {
-    if (words === LIMIT) saysEnd(channel);
-    channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  // Its context is counted as each of its messages starts, not for a request refused, and once more as a turn of its own ends.
+  const counted = { sessionUpdate: "usage_update", used: 1_000, size: 200_000 } as const;
+  const adds = (words: string) => channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  const cli: Speaks = {
+    says: (words) => {
+      if (words === LIMIT) saysEnd(channel);
+      else channel.update(counted);
+      adds(words);
+    },
+    adds,
+    reads: (status) =>
+      channel.update(status === "in_progress" ? { sessionUpdate: "tool_call", toolCallId: "r1", title: "cat its.log", kind: "read", status } : { sessionUpdate: "tool_call_update", toolCallId: "r1", status }),
+    // Its model's own limit: the account's windows, said beside it, have room.
+    helperRefused: () => saysEnd(channel, 0.4),
+    ends: () => channel.update({ ...counted, cost: { amount: 0.01, currency: "USD" } } as never),
   };
-  const reads = (status: "in_progress" | "completed") =>
-    channel.update(status === "in_progress" ? { sessionUpdate: "tool_call", toolCallId: "r1", title: "cat its.log", kind: "read", status } : { sessionUpdate: "tool_call_update", toolCallId: "r1", status });
-  const gated = await gates?.prompted(sessionId, prompt, says, reads);
-  if (!gated) return false;
-  if (gated.refused) limitReached(sessionId, channel);
-  says(gated.answer);
-  return true;
+  const came = await gates?.prompted(sessionId, prompt, cli);
+  if (came === "refused") limitReached(sessionId, channel);
+  return came === "answered";
 }
 
 /** The id of a session begun here: `s1`, `s2`, and under `FAKE_GATES` its process's too, as no two real sessions share one. */
@@ -438,16 +441,22 @@ function nextId(): string {
   return `${gates?.ids ?? ""}s${sessions}`;
 }
 
-/** When the limit ends, beside the use (`FAKE_LIMIT_SAID`): the first time alone. */
-function saysEnd(channel: SessionChannel): void {
+/** When the limit ends, beside the use (`FAKE_LIMIT_SAID`), of which `share` is used: the first time alone. */
+function saysEnd(channel: SessionChannel, share = 1): void {
   const starts = Number(process.env.FAKE_LIMIT_SAID ?? 0);
   if (!starts || saidEnd) return;
   saidEnd = true;
-  channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows: { short: { share: 1, starts } }, refused: starts } } } as never);
+  channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows: { short: { share, starts } }, refused: starts } } } as never);
 }
 
-/** A prompt refused as an account at its limit is (`FAKE_LIMITED`): said as a message, then refused with the limit in its data. */
-function limitReached(sessionId: string, channel: SessionChannel): never {
+/** A prompt refused as an account at its limit is (`FAKE_LIMITED`), `after` some work: said as a message, then refused with the limit in its data. */
+function limitReached(sessionId: string, channel: SessionChannel, after?: string): never {
+  if (after === "words") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Looking." } });
+  if (after === "step" || after === "words") {
+    channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
+    channel.update({ sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "clean" } }] });
+  }
+  if (after === "fetch") channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "Fetch https://example.com", kind: "fetch", name: "WebFetch", status: "in_progress" });
   gates?.refused(sessionId);
   saysEnd(channel);
   channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: LIMIT } });

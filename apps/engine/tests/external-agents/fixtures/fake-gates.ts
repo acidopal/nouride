@@ -4,14 +4,16 @@
  * whose CLI runs on two accounts has two processes of it, and the log is where a test reads which of them was asked what.
  *
  * - `HOLD:<name>` in a prompt: it says "On it." and works until `<folder>/<name>` is there. Where that file names the
- *   process's token, the account reached its limit meanwhile and the prompt is refused; else it answers "Held: <name>".
+ *   process's token, the account reached its limit meanwhile and the prompt is refused; else it answers "Held: <name>",
+ *   and where the file says "helper", a helper the CLI started itself was refused before that, as below.
  * - `LEAVES:<name>`: it starts a command that runs until `<folder>/<name>` is there and then writes `<name>.ran`, and
  *   answers "Left: <name>". The command is a real process, in a session of its own as Claude Code's are, and it is
  *   stopped with its session and with the CLI, as theirs are: `<name>.ran` then never comes. Once it has ended by itself
  *   the CLI goes on with no prompt: "Finished: <name>", or the limit's sentence on an account at its limit, unless the
  *   file says "room": that limit has ended. Where it says "quiet", only once `<folder>/<name>.says` is there: what a CLI says of a command comes seconds after its end.
  *   Where that one says "reads", in two parts, with a step between them open until `<folder>/<name>.read` is there; a
- *   session closed meanwhile says no more.
+ *   session closed meanwhile says no more. Where it says "helper first" or "helper last", a helper the CLI started itself
+ *   is refused for a limit of its own model, before it says that or after.
  * - `HISTORY`: it answers what its session holds, each prompt's words and what it said by itself.
  *
  * Its sessions are kept in the folder, one file each, as a CLI keeps a transcript there: whoever writes last leaves its
@@ -31,10 +33,17 @@ export const LIMIT = "You have hit your limit.";
 /** How long a gate may stay shut: longer than any test, so a test that forgot one fails by its own limit. */
 const SHUT_MS = 60_000;
 
-export interface Gated {
-  answer: string;
-  /** Refused as an account at its limit is, not answered. */
-  refused?: boolean;
+/** What the CLI says in a session, as its connector says it. */
+export interface Speaks {
+  /** A message of its own, or the limit's sentence for a request refused. */
+  says(words: string): void;
+  /** More of that message. */
+  adds(words: string): void;
+  reads(status: "in_progress" | "completed"): void;
+  /** A helper of its own is refused for a limit. */
+  helperRefused(): void;
+  /** The turn it began by itself has ended. */
+  ends(): void;
 }
 
 export class Gates {
@@ -87,48 +96,60 @@ export class Gates {
     this.log(`closed ${id}`);
   }
 
-  /** What a prompt is answered with on a test's word; null for one that holds none, once it is written down. */
-  async prompted(id: string, text: string, says: (words: string) => void, reads: (status: "in_progress" | "completed") => void): Promise<Gated | null> {
+  /** A prompt answered on a test's word, or refused as an account at its limit is; null for one that holds none, once it is written down. */
+  async prompted(id: string, text: string, cli: Speaks): Promise<"answered" | "refused" | null> {
     const held = this.held.get(id);
     if (!held) throw new Error(`Session not found: ${id}`);
     this.log(`prompt ${id} ${JSON.stringify(text)}`);
-    if (text.includes("HISTORY")) return { answer: `History: ${held.join(" | ")}` };
+    if (text.includes("HISTORY")) {
+      cli.says(`History: ${held.join(" | ")}`);
+      return "answered";
+    }
     const [, does, name] = /\b(HOLD|LEAVES):(\w+)/.exec(text) ?? [];
     held.push(name ? `${does}:${name}` : text);
     this.write(id);
     if (!does || !name) return null;
     const gate = join(this.folder, name);
     if (does === "LEAVES") {
-      this.leave(id, name, gate, says, reads);
-      return { answer: `Left: ${name}` };
+      this.leave(id, name, gate, cli);
+      cli.says(`Left: ${name}`);
+      return "answered";
     }
-    says("On it.");
+    cli.says("On it.");
     await eventually(() => existsSync(gate), SHUT_MS, `the gate ${name}`);
-    return readFileSync(gate, "utf8").includes(this.token) ? { answer: "", refused: true } : { answer: `Held: ${name}` };
+    const how = readFileSync(gate, "utf8");
+    if (how.includes(this.token)) return "refused";
+    if (how === "helper") cli.helperRefused();
+    cli.adds(`Held: ${name}`);
+    return "answered";
   }
 
   refused(id: string): void {
     this.log(`refused ${id}`);
   }
 
-  private leave(id: string, name: string, gate: string, says: (words: string) => void, reads: (status: "in_progress" | "completed") => void): void {
+  private leave(id: string, name: string, gate: string, cli: Speaks): void {
     // In a session of its own, as Claude Code starts one (`commandsListedUnder` counts those).
     const command = spawn("/bin/sh", ["-c", `while [ ! -e '${gate}' ]; do sleep 0.02; done; : > '${gate}.ran'`], { detached: true, stdio: "ignore" });
     this.commands.set(id, [...(this.commands.get(id) ?? []), command]);
     command.on("exit", async (code) => {
       if (code !== 0) return;
       if (readFileSync(gate, "utf8") === "quiet") await eventually(() => existsSync(`${gate}.says`), SHUT_MS, `the word of ${name}`);
-      if (existsSync(`${gate}.says`) && readFileSync(`${gate}.says`, "utf8") === "reads") {
-        says("It has ended: reading its log.");
-        reads("in_progress");
+      const how = existsSync(`${gate}.says`) ? readFileSync(`${gate}.says`, "utf8") : "";
+      if (how === "reads") {
+        cli.says("It has ended: reading its log.");
+        cli.reads("in_progress");
         await eventually(() => existsSync(`${gate}.read`), SHUT_MS, `the log of ${name} read`);
         if (!this.held.has(id)) return;
-        reads("completed");
+        cli.reads("completed");
       }
+      if (how === "helper first") cli.helperRefused();
       const said = this.limited && readFileSync(gate, "utf8") !== "room" ? LIMIT : `Finished: ${name}`;
       this.held.get(id)?.push(said);
       this.write(id, "went on in");
-      says(said);
+      cli.says(said);
+      cli.ends();
+      if (how === "helper last") cli.helperRefused();
     });
   }
 

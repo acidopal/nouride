@@ -18,6 +18,7 @@
 
 export {
   BUILT_IN_CLIS,
+  endsTurn,
   helpersUpdate,
   modeIn,
   modesOf,

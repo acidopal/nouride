@@ -39,11 +39,11 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: which process a turn goes to and what it waits for, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use",
   },
   "apps/engine/src/modules/external-agents/connection.ts": {
-    lines: 428,
-    why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, the use it says, its stop",
+    lines: 430,
+    why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, use and refusals said, its stop",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 528,
+    lines: 524,
     why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, what it leaves running), what it is told first, steering, usage, what it says of a call",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
