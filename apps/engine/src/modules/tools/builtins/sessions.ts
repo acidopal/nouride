@@ -371,7 +371,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         const argv = input.trim() ? ["sh", "-c", input] : null;
         const ownSecret = argv && ownSecretNamed(argv, ctx.workspaceDir, process.env.HOME);
         if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
-        return interactiveAsk("types into a running program", argv, ctx);
+        return interactiveAsk("types into a running program", argv, ctx, ctx.workspaceDir);
       }
       return { action: "run", via: "ceiling" };
     },

@@ -5,11 +5,14 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import type { GateAsk, ToolContext } from "@nouride/shared";
 import { runAgentCommandsThrough } from "@nouride/runtime";
 import { skipsApproval } from "@nouride/policy";
 import { commandEnv, createExecTool, findBlocked, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
+import { tempDir } from "../helpers.ts";
 
 const WORKSPACE = "/w/.nouride/workspace";
 const FINA = `${WORKSPACE}/private/fina`;
@@ -46,6 +49,17 @@ describe("exec", () => {
     expect(asks({ command: `cat ${FINA}/trip.md` }, given).hardlineClass).toBe("agent-copy");
   });
 
+  test("follows a link the agent made: allowed once to be made, it opened the other's folder to every command after it", () => {
+    const workspace = join(tempDir("anothers-link"), "workspace");
+    const own = join(workspace, "private/nash");
+    for (const folder of ["private/fina", "private/nash", "shared"]) mkdirSync(join(workspace, folder), { recursive: true });
+    symlinkSync("../fina", join(own, "link"));
+    const ctx = nash({ workspaceDir: join(workspace, "shared"), workspaceRoots: [join(workspace, "shared"), own], ownFolders: [join(workspace, "shared"), own], privateDir: own });
+    expect(asks({ command: "cat link/trip.md", cwd: own }, ctx)).toMatchObject({ hardlineClass: "agent-copy", reason: "names fina's private folder, which is closed to every other agent" });
+    expect(asks({ command: "cat ./notes.md", cwd: own }, ctx)).toMatchObject({ action: "run" });
+    rmSync(join(workspace, ".."), { recursive: true });
+  });
+
   test("asks nothing of it where each agent is its own user: the folder's permissions refuse the command there", () => {
     runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     expect(asks({ command: `cat ${FINA}/trip.md` })).toMatchObject({ action: "run" });
@@ -59,6 +73,7 @@ describe("session", () => {
     expect(reached({ action: "start", command: `tail -f ${FINA}/log.txt` })).toMatchObject({ grantable: false, hardlineClass: "agent-copy", reason: "starts a program and keeps its input open: names fina's private folder, which is closed to every other agent" });
     expect(reached({ action: "start", command: "bash", cwd: NASH }).hardlineClass).toBe("interactive");
     expect(reached({ action: "send", id: "s1", input: `cat ${FINA}/trip.md` })).toMatchObject({ grantable: false, hardlineClass: "agent-copy" });
+    expect(reached({ action: "send", id: "s1", input: "cat ../private/fina/trip.md" }).hardlineClass).toBe("agent-copy");
     expect(reached({ action: "send", id: "s1", input: `cat ${NASH}/notes.md` }).hardlineClass).toBe("interactive");
   });
 });

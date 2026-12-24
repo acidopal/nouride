@@ -6,12 +6,16 @@
 
 import type { OthersFolders } from "@nouride/acp";
 import type { OwnFolders } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, basename, dirname, listDir } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, dirname, listDir, realPath } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 
 export function sharedUserFolders(ctx: Pick<ToolContext, "privateDir" | "ownFolders">): { own?: OwnFolders } {
   if (!ctx.privateDir || agentCommandsHaveOwnUsers()) return {};
-  return { own: { privateDir: ctx.privateDir, folders: ctx.ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}) } };
+  // The workspace's own links alone, which are what an agent can put there: a look at one elsewhere can wait on a disk that
+  // is away, or on a question the system asks about a folder of the person's.
+  const workspace = dirname(dirname(ctx.privateDir));
+  const real = (path: string) => (`${path}/`.startsWith(`${workspace}/`) ? realPath(path) : path);
+  return { own: { privateDir: ctx.privateDir, folders: ctx.ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}), real } };
 }
 
 /**
