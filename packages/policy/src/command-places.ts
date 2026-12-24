@@ -4,9 +4,9 @@
  * A line is followed as a shell follows it, as far as words go: `cd`, `cd -`, `pushd` and `popd` move what comes after
  * them, but in brackets, in a pipe or left in the background. Where the line itself goes one way or another (`||`, a
  * test before an `&&`, `if`, `case`, a loop) what follows is read from each. A `cd` is taken to have worked, and so is a
- * command before one, but for a test and for what an `||` right after it asks. A quoted text, a comment and what stands
- * under a `<<EOF` are each a text of its own, and a `cd` in one ends with it. Where only the shell knows the folder
- * (`cd "$DIR"`), a relative path names no place.
+ * command before one, but for a test and where an `||` or an `if`'s `then` stands right after it. A quoted text, a
+ * comment and what stands under a `<<EOF` are each a text of its own, and a `cd` in one ends with it. Where only the
+ * shell knows the folder (`cd "$DIR"`), a relative path names no place.
  *
  * For a rule that adds a reason to ask (`private-folders.ts`), never for one that allows: it does not see everything.
  */
@@ -57,7 +57,7 @@ export interface Links {
   names: (folder: string) => readonly string[] | null;
 }
 
-/** What only the shell completes. A `}` or a `]` alone is a letter, as at the end of a line of JSON. */
+/** What only the shell completes. A `]` alone is a letter, as at the end of a list in JSON. */
 export const HALF_SAID = /[$*?[{~`]/;
 
 /** What the places a command names are read from. */
@@ -135,11 +135,15 @@ export function* placesIn(text: string, from: From): Generator<Place> {
     if (index % 2 === 0) {
       const words = part.split(/[\s`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
       at = inGroups(words, at, parts[index - 1] === ")");
-      at.said ||= words.length > 0;
+      // `:` is a command too, though no word of it names a place.
+      at.said ||= /\S/.test(part);
       for (const word of words) for (const one of waysToRead(word)) yield* placesOf(one, { ...from, here: at.now.here });
       follow(words.map(joined), at, from);
     } else if (part === "(" || part === QUOTE) {
-      at.said = true;
+      // A comment is no command: a line goes on after one, as after `cd app || # or`.
+      at.said ||= !parts[index + 1]!.startsWith("#");
+      // `((n > 0))` is a test, and `$((n + 1))` a number.
+      at.tests ||= part === "(" && parts[index + 1] === "" && parts[index + 2] === "(" && !parts[index - 1]!.endsWith("$");
       at = begun(part, part === "(" ? at.now : { ...at.now, pushed: null }, at);
     } else if (part === UNQUOTE) {
       // With the brackets left open in it.
@@ -173,11 +177,11 @@ function inGroups(words: readonly string[], at: Along, isFunction: boolean): Alo
 /** On to a group's next branch, which begins where none was taken yet. */
 const turned = (at: Along, sure: boolean): Along => ({ ...begun(at.by, at.branch, at.up), sure, left: either(at.now, at.left) });
 
-/** A word as the shell joins it: `../ni"x"` is `../nix`. */
-const joined = (word: string): string => word.replace(/['"]+/g, "");
+/** A word as the shell joins it: `../ni"x"` is `../nix`, and the last of a list goes on after its bracket (`{app,../nix}/a`). */
+const joined = (word: string): string => word.replace(/['"]+/g, "").replace(/(\{[^{}]*\})|\}/g, "$1");
 
 /** That, and what stands between its quotes, for a text that is code: `r"../nix"` joins nothing there. */
-const waysToRead = (word: string): Iterable<string> => (/['"]/.test(word) ? new Set([joined(word), ...word.split(/['"]+/)].filter((one) => one !== "")) : [word]);
+const waysToRead = (word: string): Iterable<string> => (/['"}]/.test(word) ? new Set([word, ...word.split(/['"]+/)].map(joined).filter((one) => one !== "")) : [word]);
 
 /** What a text is told apart by, in its order: an escape, a quoted text, backticks, a comment, the start of a `<<EOF`, a line's end. */
 const MARKS = /\\.|"((?:[^"\\]|\\.)*)"|'([^']*)'|`((?:[^`\\]|\\.)*)`|(?<![^\s;|&()])#[^\n]*|(?<!<)<<-?[ \t]*[\\"']?([A-Za-z_][\w.-]*)["']?|\n/gs;
@@ -188,7 +192,9 @@ function plain(text: string, all: string): string {
     text
       .replace(OURS, " ")
       .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
-      .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE),
+      .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE)
+      // What stands in for a variable that is not set is a word too: `${DIR:-../nix}/a`.
+      .replace(/\$\{\w+:?[-+]/g, "$,"),
     0,
   );
 }
@@ -304,8 +310,8 @@ function placesOf(word: string, { all, walk, home, here }: From): Folders {
   const at = word.indexOf(THERE);
   // What stands before is no part of a path, or the word is another path that goes on in the same words (`/backup/srv/…`).
   if (at >= 0 && !/[\w.~}]$/.test(word.slice(0, at))) return [walk(ROOT, all + word.slice(at + 1))];
-  // A flag's letter, an `@` or a list's bracket may stand right before a path: `-C../site`, `@../trip.md`, `{../a,../b}`.
-  const path = word.replaceAll(THERE, all).replace(/^(?:\{|-{1,2}[\w-]*|[\w.-]*@)(?=\.{0,2}\/|\.\.$|\$\{?HOME|\u0001)/, "");
+  // A list's bracket, an `@` or a flag's letter may stand right before a path: `{../a,../b}`, `@trip.md`, `-C../site`.
+  const path = word.replaceAll(THERE, all).replace(/^(?:\{+|[\w.-]*@|-[\w-]*)/, "");
   if (AT_HOME.test(path)) return home.map((one) => walk(one, path.replace(AT_HOME, "")));
   if (path.startsWith("/")) return [walk(ROOT, path)];
   return here.map((one) => walk(one, path.startsWith(HERE) ? path.slice(1) : path));
@@ -314,7 +320,7 @@ function placesOf(word: string, { all, walk, home, here }: From): Folders {
 /** A folder as far as it was looked at: where a name in it leads (a link elsewhere, any other to itself), and every name there is. */
 interface Looked {
   leads: Map<string, string | undefined>;
-  names?: ReadonlySet<string> | null;
+  names?: ReadonlySet<string>;
 }
 
 /** Each link on the way is followed as the system does, and each name in a folder is looked at once. */
@@ -327,10 +333,8 @@ export function walker(links: Links | undefined): Walk {
     let looked = known.get(folder);
     if (!looked) known.set(folder, (looked = { leads: new Map() }));
     if (looked.leads.has(name)) return looked.leads.get(name);
-    if (looked.names === undefined && looked.leads.size >= ONE_BY_ONE) {
-      const names = links.names(folder);
-      looked.names = names && new Set(names.map((one) => one.toLowerCase()));
-    }
+    // In a folder that may be entered and not listed no more is looked at.
+    if (looked.leads.size >= ONE_BY_ONE) looked.names ??= new Set((links.names(folder) ?? []).map((one) => one.toLowerCase()));
     // By its small letters, as a Mac's disk finds it: what is not listed is not there.
     if (looked.names?.has(name.toLowerCase()) === false) return undefined;
     const to = links.at(place);

@@ -27,8 +27,17 @@ export interface OwnFolders {
 }
 
 /**
+ * As much as is read of one command, in letters of the paths it names, or a line made to be in many deep folders at once
+ * holds the daemon for seconds. The longest a shell takes is a fifth of it, from a folder an agent works in.
+ */
+const MOST_READ = 32_000_000;
+/** Whose a folder is in a command that was not read to its end: it may be anybody's. */
+const UNREAD = "?";
+
+/**
  * Whose private folder a command's words name, by its agent's id: `""` where they name all of them, by the folder they
- * are in or a pattern. Null where they name none but the agent's own, or one it was given.
+ * are in or a pattern, and `UNREAD` where there is too much to read. Null where they name none but the agent's own, or
+ * one it was given.
  */
 export function anothersFolder(said: readonly string[], cwd: string | undefined, own: OwnFolders): string | null {
   const walk = walker(own.links);
@@ -46,10 +55,13 @@ export function anothersFolder(said: readonly string[], cwd: string | undefined,
     home: own.home === undefined ? [] : [walk(ROOT, own.home)],
     here: cwd === undefined ? [] : [walk(ROOT, cwd)],
   };
+  let read = 0;
   for (const text of said) {
     for (const place of placesIn(text, from)) {
       const whose = whoseIs(place.said, asSaid) ?? whoseIs(place.opened, asOpened);
       if (whose !== null) return whose;
+      read += place.said.length;
+      if (read > MOST_READ) return beside().length > 0 ? UNREAD : null;
     }
   }
   return null;
@@ -66,6 +78,7 @@ function whoseIs(path: string, { all, mine, beside }: { all: string; mine: reado
 
 /** Why a command that names one is asked about, as the question says it. */
 export function anothersFolderSaid(whose: string): string {
+  if (whose === UNREAD) return "is too long to be read to its end, and may name another agent's private folder";
   return whose === "" ? "names the agents' private folders, each closed to every other agent" : `names ${whose}'s private folder, which is closed to every other agent`;
 }
 
