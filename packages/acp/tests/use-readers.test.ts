@@ -53,6 +53,8 @@ describe("an account's use, read from what its maker answers", () => {
     expect(said("rejected")).toMatchObject({ limits: [{ id: "five_hour" }, { id: "seven_day" }], refusedUntil: 1_798_131_342_000 });
     expect(said("allowed")).not.toHaveProperty("refusedUntil");
     expect(said("rejected", { resetsAt: undefined })).not.toHaveProperty("refusedUntil");
+    // Past its window and answered, paid for as extra usage: said as rejected all the same.
+    expect(said("rejected", { isUsingOverage: true, overageStatus: "allowed" })).not.toHaveProperty("refusedUntil");
   });
 
   test("Codex: the short window and the weekly one, their lengths in minutes, and whether credits are left", () => {

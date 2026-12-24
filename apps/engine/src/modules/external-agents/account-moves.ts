@@ -43,6 +43,8 @@ export interface Attempt {
   left: ChatMessage | null;
   /** Whether it did a step: sent again, the turn is told to go on instead of being handed the message once more. */
   worked: boolean;
+  /** Its CLI was refused for a limit as it went on by itself, with nothing sent, and the turn can go on elsewhere: what is said of that. */
+  cut?: string | null;
   /** Lets go of the session it failed in. Not for a limit: that session goes on, with what it left running. */
   letGo?: () => void;
 }
@@ -83,7 +85,7 @@ export class AccountMoves {
     let sends = instead === undefined ? req.userMessage : inPlace(instead);
     let renewed = false;
     const again = (ran: Attempt) => {
-      sends = ran.worked ? inPlace(GO_ON) : ran.sends;
+      sends = ran.worked || ran.cut ? inPlace(GO_ON) : ran.sends;
       if (!ran.left) return;
       this.turn.messages.push(ran.left);
       sends = merged(sends, ran.left);
@@ -96,7 +98,7 @@ export class AccountMoves {
         const answered = await attempt(ran);
         // A CLI that says a spent account as its answer: the turn ended, and what it "answered" may be its maker's
         // sentence. Its account's use says which, and where a window is used up the turn goes again on the next.
-        words = moves > 1 && !req.signal?.aborted ? await this.spentAsAnswer(ran) : null;
+        words = moves > 1 && !req.signal?.aborted ? (ran.cut ?? (await this.spentAsAnswer(ran))) : null;
         if (!words) {
           // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
           if (this.row && this.agent && ran.cli && ran.account !== undefined) this.host.rotation?.used(this.row, this.agent, ran.account, this.host.accountUse?.(ran.cli) ?? null);
@@ -123,6 +125,23 @@ export class AccountMoves {
       }
       this.leaving = { account: ran.account!, words };
       again(ran);
+    }
+  }
+
+  /**
+   * The CLI of `ran` has gone on by itself in a session as far as it could. Refused there for a limit, its account is
+   * marked as for any refusal, and what it was at goes on with the agent's next one. With none free, what it said stands:
+   * the limit's own sentence.
+   */
+  cutShort(ran: Attempt, sessionId: string): void {
+    const { row, agent } = this;
+    const until = ran.cli?.refusedAlone.get(sessionId);
+    ran.cli?.refusedAlone.delete(sessionId);
+    if (until === undefined || !row || !agent || ran.account === undefined) return;
+    try {
+      ran.cut = this.host.rotation?.marked(row, agent, ran.account, { until, known: true }, this.model);
+    } catch {
+      ran.cut = null;
     }
   }
 

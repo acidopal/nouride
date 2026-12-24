@@ -8,8 +8,8 @@
  * - `LEAVES:<name>`: it starts a command that runs until `<folder>/<name>` is there and then writes `<name>.ran`, and
  *   answers "Left: <name>". The command is a real process, in a session of its own as Claude Code's are, and it is
  *   stopped with its session and with the CLI, as theirs are: `<name>.ran` then never comes. Once it has ended by itself
- *   the CLI goes on with no prompt: "Finished: <name>", or the limit's sentence on an account at its limit. Where the file
- *   says "quiet", only once `<folder>/<name>.says` is there: what a CLI says of a command comes seconds after its end.
+ *   the CLI goes on with no prompt: "Finished: <name>", or the limit's sentence on an account at its limit, unless the
+ *   file says "room": that limit has ended. Where it says "quiet", only once `<folder>/<name>.says` is there: what a CLI says of a command comes seconds after its end.
  *   Where that one says "reads", in two parts, with a step between them open until `<folder>/<name>.read` is there; a
  *   session closed meanwhile says no more.
  * - `HISTORY`: it answers what its session holds, each prompt's words and what it said by itself.
@@ -125,7 +125,7 @@ export class Gates {
         if (!this.held.has(id)) return;
         reads("completed");
       }
-      const said = this.limited ? LIMIT : `Finished: ${name}`;
+      const said = this.limited && readFileSync(gate, "utf8") !== "room" ? LIMIT : `Finished: ${name}`;
       this.held.get(id)?.push(said);
       this.write(id, "went on in");
       says(said);

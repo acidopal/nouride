@@ -243,7 +243,8 @@ conversations nor a command it left running:
 - **Claude Code** goes on with the next account at once, in a second Claude Code beside the first. What is at work in
   the first goes on there until it ends, or until the limit refuses it too and it moves as well; then the first one is
   closed. A conversation that left a command running goes on with the next account too, and is told once that command
-  has ended.
+  has ended. Claude Code then works on by itself, on what came of the command: refused at the limit there, it goes on
+  with the next account as well.
 - **The other CLIs** read their sign-in from the agent's folder, so each runs on one account at a time. The message
   waits until the agent's other work is done, and the chat says what it waits for. Another agent that asks this one
   meanwhile is told so at once.

@@ -79,7 +79,7 @@ export interface RunnerHost {
   forTurn?(agent: LoadedAgent, turn?: TurnThatWaits, model?: string, waits?: (account: string, words: string) => Promise<void>): Promise<TurnCli | null>;
   /** The agent's CLI as this install knows it, and the accounts at a limit: a refused message may move the agent (`rotation.ts`). */
   row?(id: string): CliRow | undefined;
-  rotation?: Pick<AccountRotation, "refused" | "refusedAt" | "early" | "used" | "freeAt" | "limited">;
+  rotation?: Pick<AccountRotation, "refused" | "refusedAt" | "marked" | "early" | "used" | "freeAt" | "limited">;
   /** An account's use, asked of its maker now, for a message just refused on it. */
   useNow?(row: CliRow, account: string): Promise<CliUse | null>;
   /** The same as last read, asking nothing: what says whether a turn's end is worth a read (`spentAsAnswer`). */
@@ -437,6 +437,7 @@ export class ExternalTurnRunner {
             ended();
             end();
           }
+          moves.cutShort(ran, sessionId);
         } else {
           // What the CLI said by itself that no turn read yet comes first, in the order it was said, as its own message.
           const kept = this.host.ownWords?.take(ownKey(agentId, sessionId)) ?? [];
@@ -512,7 +513,7 @@ export class ExternalTurnRunner {
         const stopped = reason === "cancelled" || req.signal?.aborted === true;
         // The line in the agent's own words, said before the next prompt reads what it answers — as mid-prompt.
         if (!stopped) await untilSaid(() => req.steerReplying?.() === true, this.host.steerHoldMs);
-        const waiting = stopped ? null : (req.steer?.() ?? null);
+        const waiting = stopped || ran.cut ? null : (req.steer?.() ?? null);
         if (stopped && ran.left) so.messages.push(ran.left);
         const next: ChatMessage | null = stopped ? null : ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
         ran.left = null;

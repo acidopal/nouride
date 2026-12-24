@@ -50,6 +50,8 @@ interface Options {
   secrets?: () => Record<string, string>;
   /** The account, by its token, on which the CLI does not start. */
   broken?: string;
+  /** How long the CLI is quiet before what it said by itself is all of it. */
+  quietMs?: number;
 }
 
 /** An agent on accounts `first` and `second` of one CLI, each conversation of it at work on a test's word. */
@@ -91,7 +93,7 @@ export function setup(options: Options = {}) {
     // Kept, as the daemon keeps them: without, a session is opened to ask for them each time one is reopened.
     models: { load: () => ({}), save: () => {} },
     now: () => Date.now() + later,
-    quietMs: 30,
+    quietMs: options.quietMs ?? 30,
     interactive: (cmd, opts) => spawnInteractive(cmd, { ...opts, tty: false }),
     spawn: (cmd, opts) => spawnLongLived(options.broken && opts.env.FAKE_TOKEN === options.broken ? ["/bin/false"] : cmd, opts),
     ...(options.leftRunning ? { leftRunning: options.leftRunning } : {}),

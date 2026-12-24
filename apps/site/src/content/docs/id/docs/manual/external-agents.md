@@ -256,7 +256,8 @@ percakapannya yang lain maupun perintah yang ia tinggal di background:
 - **Claude Code** langsung lanjut di akun berikutnya, di Claude Code kedua di samping yang pertama. Yang sedang
   dikerjakan di yang pertama jalan terus di sana sampai selesai, atau sampai ikut ditolak karena limit lalu pindah
   juga; setelah itu yang pertama ditutup. Percakapan yang meninggalkan perintah di background juga lanjut di akun
-  berikutnya, dan diberi tahu begitu perintah itu selesai.
+  berikutnya, dan diberi tahu begitu perintah itu selesai. Claude Code lalu melanjutkan sendiri dari hasil perintah itu:
+  kalau di situ dia ditolak karena limit, dia juga lanjut di akun berikutnya.
 - **CLI lainnya** membaca login dari folder agent, jadi masing-masing cuma bisa jalan di satu akun dalam satu waktu.
   Pesannya menunggu sampai pekerjaan lain agent itu selesai, dan chat-nya menyebut apa yang ditunggu. Agent lain yang
   bertanya ke agent ini sementara itu langsung diberi tahu.

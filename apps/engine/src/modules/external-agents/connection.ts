@@ -139,6 +139,8 @@ export class CliConnection {
   parts: Promise<CliPart[]> = Promise.resolve([]);
   /** The account's use as this CLI last said it, in a prompt or by itself (`CliRow.use`), and when; null before it said any. */
   accountUse: { use: CliUse; at: number } | null = null;
+  /** The sessions refused for a limit as the CLI went on there by itself, and when that ends (`CliUse.refusedUntil`): until a turn has read it, or a prompt. */
+  readonly refusedAlone = new Map<string, number>();
 
   constructor(
     readonly row: CliRow,
@@ -186,9 +188,10 @@ export class CliConnection {
     return this.stderr;
   }
 
-  private hears(update: SessionUpdate): void {
-    const said = this.row.use?.(update, this.now());
+  private hears(update: SessionUpdate): CliUse | null {
+    const said = this.row.use?.(update, this.now()) ?? null;
     if (said) this.accountUse = { use: said, at: this.now() };
+    return said;
   }
 
   /** Start the CLI and shake hands. Fails with what the CLI said, its stderr kept. */
@@ -207,7 +210,8 @@ export class CliConnection {
         if (this.loading.has(sessionId)) return;
         // Working, though nobody prompted it: the idle sweep counts from its last word.
         this.lastUsed = this.now();
-        this.hears(update);
+        const refused = this.hears(update)?.refusedUntil;
+        if (refused) this.refusedAlone.set(sessionId, refused);
         this.onOwnWords?.(sessionId, update);
       },
       other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
@@ -555,6 +559,7 @@ export class CliConnection {
   async prompt(sessionId: string, blocks: ContentBlock[], onUpdate: (update: SessionUpdate) => void, onPermission: PermissionHandler, held?: Promise<unknown>): Promise<PromptAnswer & { held?: true }> {
     const client = this.need();
     this.running += 1;
+    this.refusedAlone.delete(sessionId);
     this.permissions.set(sessionId, onPermission);
     let letGo = false;
     let begin = () => {};

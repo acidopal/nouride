@@ -22,12 +22,13 @@ function limitNamed(key: string): { label: string; minutes: number; models?: str
  * What claude-agent-acp says of the account's use with every count of the context: each window of
  * `_meta["_claude/rateLimit"].unifiedWindows`, its share used from 0 to 1 and when it starts again in seconds. Of a
  * request that was refused, the same with `status: "rejected"`, and beside it when the limit that did it ends. Claude
- * Code says that once: the refusal of a second message in the session names no end (0.119.2, seen on a real run).
+ * Code says that once: the refusal of a second message in the session names no end (0.119.2, seen on a real run). It
+ * says `rejected` too of an account past its window that goes on, paid for as extra usage: that one refused nothing.
  */
 export function claudeSaid(update: unknown): CliUse | null {
   const said = field(update, "_meta", "_claude/rateLimit");
   const windows = field(said, "unifiedWindows");
-  const until = field(said, "status") === "rejected" ? numberOf(field(said, "resetsAt")) : null;
+  const until = field(said, "status") === "rejected" && field(said, "isUsingOverage") !== true ? numberOf(field(said, "resetsAt")) : null;
   const limits: UseLimit[] = [];
   for (const [key, value] of Object.entries(windows && typeof windows === "object" ? windows : {})) {
     const used = field(value, "utilization");

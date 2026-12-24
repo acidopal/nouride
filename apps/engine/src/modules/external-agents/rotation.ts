@@ -376,7 +376,7 @@ export class AccountRotation {
    * agent has another account that is not. Recorded by the first message it refused: those of other conversations, sent
    * before the agent moved, are refused after it, and one that names no end takes away none that is known.
    */
-  private marked(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, limit: LimitMark, model: string): string | null {
+  marked(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, limit: LimitMark, model: string): string | null {
     const accounts = accountsOf(agent.external);
     const before = this.limited(row.id, account, model);
     const mark = limit.known || !before?.known ? limit : before;
