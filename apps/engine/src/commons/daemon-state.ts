@@ -17,6 +17,7 @@ import { createLogger } from "@nouride/shared";
 import type { StateName, StateRows } from "@/commons/daemon-state.store.ts";
 import type { NewestRead } from "@/modules/external-agents/newest.ts";
 import type { KeptPublicModels } from "@/modules/llm/public-models.ts";
+import type { FirstCopiesKept, FirstCopy } from "@/modules/setup/first-copies.ts";
 
 const log = createLogger("daemon");
 
@@ -81,6 +82,14 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
 export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
   const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));
   return { load: () => row.load() ?? [], save: (rooms) => row.save([...rooms]) };
+}
+
+/** The first copies of a sign-in allowed and not made yet (`setup/first-copies.ts`), each with what it takes the place of. */
+export function firstCopiesState(rows: StateRows): FirstCopiesKept {
+  const row = new StateRow<FirstCopy[]>(rows, "first-sign-in-copies", "the sign-in copies that wait", (value) =>
+    Array.isArray(value) ? value.filter((one): one is FirstCopy => typeof one?.agentId === "string" && typeof one.place === "string" && typeof one.over === "boolean" && Array.isArray(one.had)) : null,
+  );
+  return { load: () => row.load() ?? [], save: (copies) => row.save([...copies]) };
 }
 
 /** A JSON object of strings, its other entries dropped: what four of the states below hold. */

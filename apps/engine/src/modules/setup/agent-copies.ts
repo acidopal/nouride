@@ -19,6 +19,7 @@ import { contained, createLogger, isOpenAgent } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { actsByItself, besides, holdsLogins, KEPT_LOGINS, landsAt, leftBehind, loginKind, overlaps, placeIn, privatePathOf, sameSite, saysPlainly, SIGN_IN_PARTS, signInFiles, siteOf } from "./copy-places.ts";
 import { fileAsked, FILES_APART, forWhom, notCopiedSaid, replacedSaid, signInAsked, signInMeans, signInNamed, sitesNamed, writtenOver, type CopyParties } from "./copy-words.ts";
+import { FirstCopies, type FirstCopiesKept } from "./first-copies.ts";
 import { LOOK_MS, OpenBrowsers } from "./open-browsers.ts";
 import { joined, keyOf, SignInCircles, type Named } from "./sign-in-circles.ts";
 import type { SignIn, SignInRows } from "./sign-ins.store.ts";
@@ -42,7 +43,7 @@ export interface CopyWant {
   to: readonly string[];
 }
 
-/** One agent that gets a copy: where, and whether something of its own is there now. */
+/** One agent that gets a copy: where, and whether something of its own is there now that goes with it, as the question says. */
 interface Receiver {
   agentId: string;
   place: string;
@@ -79,6 +80,8 @@ export interface AgentCopiesDeps {
   now?: () => number;
   /** How long a call waits for a browser to close. */
   closesWithinMs?: number;
+  /** What is known of a first copy that waits, kept over a restart. */
+  firstCopies?: FirstCopiesKept;
 }
 
 export class AgentCopies {
@@ -89,15 +92,12 @@ export class AgentCopies {
   private readonly waitMs: number;
   /** Copies allowed and not made yet, for an open browser: looked at again while there are any. */
   private readonly later = new Set<string>();
-  /**
-   * First copies allowed and not made yet: the sign-ins each is to take the place of, put back where it is never made,
-   * and whether its question said that what is there goes. After a restart neither is known, and nothing there is touched.
-   */
-  private readonly first = new Map<string, { had: SignIn[]; over: boolean }>();
+  private readonly first: FirstCopies;
 
   constructor(private readonly deps: AgentCopiesDeps) {
     this.browsers = new OpenBrowsers(deps.browsers);
     this.circles = new SignInCircles(deps.signIns);
+    this.first = new FirstCopies(deps.firstCopies);
     this.waitMs = deps.closesWithinMs ?? CLOSES_WITHIN_MS;
   }
 
@@ -215,7 +215,7 @@ export class AgentCopies {
       ...replacedSaid(over.map((one) => this.nameOf(one.agentId)), receivers.filter((one) => one.there && one.loses.length > 0).map((one) => ({ name: this.nameOf(one.agentId), signIns: one.loses }))),
     ].join(" ");
     const asked = new Set([from, ...receivers].flatMap((one) => this.circles.inOne(one)).map(keyOf));
-    return { from: { agentId: from.agentId, place: from.place, signIn: from }, to: receivers.map(({ agentId, place, there }) => ({ agentId, place, there })), question: receivers.every((one) => one.covered) ? null : question, openings, named: asked };
+    return { from: { agentId: from.agentId, place: from.place, signIn: from }, to: receivers.map(({ agentId, place, there, had, loses }) => ({ agentId, place, there: there && ((had?.signedInAt ?? 0) > 0 || loses.length > 0) })), question: receivers.every((one) => one.covered) ? null : question, openings, named: asked };
   }
 
   private async planFile(given: string, by: string, named: string | undefined, to: string[]): Promise<CopyPlan | Refused> {
@@ -281,16 +281,16 @@ export class AgentCopies {
     if (since.length > 0) return `that browser is signed in to ${sitesNamed(since)} too since this was asked: ask again`;
     const had = this.circles.allow(from, to);
     if (!had) return TAKEN_AWAY;
-    this.first.set(keyOf({ ...from, agentId: to.agentId, place: to.place }), { had, over: to.there });
+    this.first.allow(to, had, to.there);
     return null;
   }
 
   /** A first copy that is not going to be made leaves its agent what it had there. One for an agent switched off waits for it to be back. */
   private giveUp(row: Named): void {
-    const mine = this.circles.inOne(row).find((one) => keyOf(one) === keyOf(row));
-    if (mine?.signedInAt === 0 && this.apart(row.agentId)) return;
-    if (mine?.signedInAt === 0) this.circles.putBack(row, this.first.get(keyOf(row))?.had ?? []);
-    this.first.delete(keyOf(row));
+    const waits = this.circles.inOne(row).some((one) => keyOf(one) === keyOf(row) && one.signedInAt === 0);
+    if (!waits || this.apart(row.agentId)) return;
+    this.circles.putBack(row, this.first.get(row)?.had ?? []);
+    this.first.over(row);
   }
 
   private async giveFile(plan: CopyPlan, one: Receiver, by: string, details: Record<string, string>): Promise<Brought> {
@@ -397,7 +397,7 @@ export class AgentCopies {
         for (const one of this.circles.inOne(row)) {
           this.deps.signIns.forget(one);
           this.later.delete(keyOf(one));
-          this.first.delete(keyOf(one));
+          this.first.over(one);
           this.deps.audit.record({ action: "sign_in_removed", agentId: one.agentId, actor: input.actor, details: { site: one.site, account: one.account } });
         }
       }
@@ -452,7 +452,7 @@ export class AgentCopies {
         }
         // A first copy goes over what is there only where its question said so.
         const its = mine.signedInAt === 0 ? [mine] : [mine, ...this.circles.of(mine.site, mine.account).filter((row) => row.agentId === mine.agentId && joined(row, mine))];
-        const lands = await this.lands(mine.agentId, from.place, its.map((row) => row.place), mine.signedInAt > 0 || this.first.get(keyOf(mine))?.over === true);
+        const lands = await this.lands(mine.agentId, from.place, its.map((row) => row.place), mine.signedInAt > 0 || this.first.get(mine)?.over === true);
         if (!lands) {
           why ??= `something else is at ${from.place}, and at each name beside it`;
           continue;
@@ -480,7 +480,7 @@ export class AgentCopies {
         }
         // One allowed with it that the giver has not got any more is not waited for.
         for (const row of this.circles.inOne(mine)) if (row.signedInAt === 0) this.deps.signIns.forget(row);
-        this.first.delete(keyOf(mine));
+        this.first.over(mine);
         for (const row of gets) this.deps.signIns.save(row);
         this.deps.audit.record({ action: "sign_in_copied", agentId: mine.agentId, actor: "daemon", details: { from: from.agentId, site: mine.site, account: mine.account, files: copied.files, bytes: copied.bytes } });
         return { ...about, place, state: "given" };

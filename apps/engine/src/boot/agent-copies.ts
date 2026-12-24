@@ -8,6 +8,8 @@ import type { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig, Tool } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
+import { firstCopiesState } from "@/commons/daemon-state.ts";
+import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { SignInRows } from "@/modules/setup/sign-ins.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
@@ -15,12 +17,12 @@ import { createAgentCopyTool } from "@/modules/tools/builtins/agent-copy.ts";
 
 export function buildAgentCopies(input: {
   registry: AgentRegistry;
-  stores: { signIns: SignInRows; audit: Pick<AuditPort, "record"> };
+  stores: { signIns: SignInRows; audit: Pick<AuditPort, "record">; state: StateRows };
   config: GlobalConfig;
   approvals: Pick<SqliteApprovalGate, "deniedReasons" | "get">;
   ctx: Pick<DaemonContext, "backgroundTimers">;
 }): { agentCopies: AgentCopies; agentCopyTool: Tool } {
-  const agentCopies = new AgentCopies({ registry: input.registry, signIns: input.stores.signIns, audit: input.stores.audit, workspaceDir: input.config.daemon.workspaceDir });
+  const agentCopies = new AgentCopies({ registry: input.registry, signIns: input.stores.signIns, audit: input.stores.audit, workspaceDir: input.config.daemon.workspaceDir, firstCopies: firstCopiesState(input.stores.state) });
   input.ctx.backgroundTimers.push(agentCopies.start());
   const agentCopyTool = createAgentCopyTool({
     copies: agentCopies,
