@@ -74,9 +74,9 @@ itself.
 - **In Docker, on a Mac, or on Linux without the helper, a private folder is guarded by a question.** Every agent runs as
   one user there, so the system does not keep them apart. A command that names another agent's private folder asks an
   admin first, at every approval level. Only the command's words are checked: a script that does not name the folder can
-  still get past it, and so can an agent on a coding CLI set to **Free in its folder**. Where
-  [each agent runs as its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the system itself keeps the
-  others out.
+  still get past it, and so can an agent on a coding CLI other than Claude Code that is set to **Free in its folder**.
+  Where [each agent runs as its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the system itself
+  keeps the others out.
 - **[An agent open to everyone](/en/docs/manual/access/#an-agent-open-to-everyone)** neither gives a copy nor gets one. One
   you open later keeps the copy it has until you remove it, and gets no new one.
 

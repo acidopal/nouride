@@ -234,6 +234,12 @@ export interface CliRow {
    */
   background?: { meta: Readonly<Record<string, unknown>>; read: (method: string, params: unknown) => SaidHelpers | null };
   /**
+   * What a session is opened with, in `_meta` beside `background`'s, so that the CLI asks before its own tools touch the
+   * other agents' private folders, in whatever mode it runs: where the agents share one user nothing else closes them,
+   * and a CLI on *Free in its folder* asks nothing by itself. Absent: this CLI has no such rule, and does it unasked.
+   */
+  asksAbout?: (folders: OthersFolders) => Readonly<Record<string, unknown>>;
+  /**
    * How its connector says that the CLI's own turn has ended, whatever the prompt then does: a usage update that
    * carries this field. A connector may keep the prompt unanswered long after it, for helpers the CLI started in the
    * background (Claude Code's does, for a client that has not told it otherwise). Read with `helper`: a chat's turn
@@ -271,6 +277,22 @@ export interface CliRow {
    * there is.
    */
   readUse?: UseReader;
+}
+
+/** The other agents' private folders, for a CLI to be told of: their names, and the full path of the folder they are in. */
+export interface OthersFolders {
+  all: string;
+  names: readonly string[];
+}
+
+/** What a session of the CLI is opened or reopened with in `_meta`: what `background` asks for, and the folders it asks about. */
+export function sessionMeta(row: Pick<CliRow, "background" | "asksAbout">, others?: OthersFolders): Readonly<Record<string, unknown>> | undefined {
+  const about = others && row.asksAbout?.(others);
+  if (!about) return row.background?.meta;
+  const meta: Record<string, unknown> = { ...row.background?.meta };
+  // Both may be under the connector's one key.
+  for (const [key, value] of Object.entries(about)) meta[key] = { ...(meta[key] as object | undefined), ...(value as object) };
+  return meta;
 }
 
 /** A session's helpers that run in the background, as its connector says them (`CliRow.background`): all of them. */

@@ -216,8 +216,8 @@ bisa ditanyakan: di instalasi seperti ini mereka masih bisa menjangkaunya.
 
 Perintah yang menyebut folder pribadi agent lain juga ditanyakan di sana (sejak 0.8.72): di setiap tingkat, cuma
 dijawab admin, dan jawaban ya-nya gak diingat. Yang diperiksa cuma kata-kata di perintahnya. Skrip yang gak menyebut
-foldernya masih bisa lolos, begitu juga pencarian di seluruh workspace. CLI coding yang disetel **Free in its folder**
-bisa menjalankan perintah tanpa bertanya ke siapa pun, dan yang ini pun jadi gak ditanyakan. Di tempat
+foldernya masih bisa lolos, begitu juga pencarian di seluruh workspace. Claude Code tetap bertanya soal folder ini di
+**Free in its folder**; CLI coding lain yang disetel begitu bisa menjalankannya tanpa bertanya ke siapa pun. Di tempat
 [tiap agent punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), foldernya tertutup buat
 semua itu.
 

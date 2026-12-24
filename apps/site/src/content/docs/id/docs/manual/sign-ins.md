@@ -78,9 +78,9 @@ bisa mengakhirinya sendiri.
 - **Di Docker, di Mac, atau di Linux tanpa helper, folder pribadi dijaga oleh sebuah pertanyaan.** Di sana semua agent
   berjalan sebagai satu user, jadi sistemnya gak memisahkan mereka. Perintah yang menyebut folder pribadi agent lain
   bertanya dulu ke admin, di setiap tingkat approval. Yang diperiksa cuma kata-kata di perintahnya: skrip yang gak
-  menyebut foldernya masih bisa lolos, begitu juga agent di CLI coding yang disetel **Free in its folder**. Di tempat
-  [tiap agent punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), sistemnya sendiri yang
-  menjaga agar agent lain gak masuk.
+  menyebut foldernya masih bisa lolos, begitu juga agent di CLI coding selain Claude Code yang disetel **Free in its
+  folder**. Di tempat [tiap agent punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri),
+  sistemnya sendiri yang menjaga agar agent lain gak masuk.
 - **[Agent yang terbuka untuk semua orang](/id/docs/manual/access/#agent-yang-terbuka-untuk-semua-orang)** gak memberi
   salinan dan gak mendapatkannya. Agent yang kamu buka belakangan tetap memegang salinan yang ia punya sampai kamu
   menghapusnya, dan gak mendapat yang baru.

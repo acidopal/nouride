@@ -33,7 +33,7 @@ import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
-import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
+import { othersBeside, sharedUserFolders } from "@/modules/tools/shared-user.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
 import { promptOf, promptTakes } from "./prompt.ts";
 import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL, type AccountRotation } from "./rotation.ts";
@@ -738,7 +738,7 @@ export class ExternalTurnRunner {
       this.host.keepSession(agentId, key, id, opened === null && since === "lines" ? (this.host.instructedWith(agentId, key) ?? instructions) : instructions);
       const offered = await modelsToKeep(cli, id, opened, this.host.models?.of(agentId) ?? []);
       if (offered) this.host.models?.keep(agentId, offered);
-    }, this.host.born?.(agentId, req.gatewayId, req.chatId));
+    }, this.host.born?.(agentId, req.gatewayId, req.chatId), othersBeside(own));
     hold(sessionId);
     // One that began new read the lines as it opened; what a restart cut off it is told all the same.
     const held = !cli.beganNew(sessionId);

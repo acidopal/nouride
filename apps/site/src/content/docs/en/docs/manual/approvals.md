@@ -207,8 +207,8 @@ file tools and an agent's stdio MCP servers run no command to ask about: on such
 
 A command naming another agent's private folder is asked there as well (from 0.8.72): at every level, by an admin only,
 and no yes is remembered. Only the command's words are checked. A script that does not name the folder can still get
-past it, and so can a search of the whole workspace. A coding CLI set to **Free in its folder** may run a command
-without asking anyone, and then nobody is asked about this either. Where
+past it, and so can a search of the whole workspace. Claude Code asks about these folders on **Free in its folder** too;
+another coding CLI set to that may run such a command without asking anyone. Where
 [each agent runs as its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the folder is closed to all
 of these.
 

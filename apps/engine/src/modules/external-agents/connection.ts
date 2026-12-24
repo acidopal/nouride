@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from "@/commons/version.ts";
-import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, modeIn, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
+import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
 import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
@@ -258,16 +258,16 @@ export class CliConnection {
    * The conversation's session: the one this process opened for it, else the one it kept from before (where the CLI
    * reopens sessions), else a new one — `setUp` runs on a session this process has not used yet (its mode, its model).
    * `born` is told the processes the CLI started for a session opened here, or null where that cannot be told
-   * (`bornWhile`); not for a session already open.
+   * (`bornWhile`); not for a session already open. `others`: the folders its CLI is told to ask about (`CliRow.asksAbout`).
    */
-  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void): Promise<string> {
+  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void, others?: OthersFolders): Promise<string> {
     const client = this.need();
     const known = this.sessions.get(key);
     if (known) return known;
     if (kept && this.handshake?.agentCapabilities?.loadSession) {
       this.loading.add(kept);
       try {
-        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, this.row.background?.meta), born !== undefined);
+        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, sessionMeta(this.row, others)), born !== undefined);
         born?.(started);
         this.loading.delete(kept);
         this.offers(kept, loaded.configOptions);
@@ -282,7 +282,7 @@ export class CliConnection {
         log.info("an external agent's kept session could not be reopened; starting a new one", { agent_id: this.agentId, error: String(err) });
       }
     }
-    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, this.row.background?.meta)), born !== undefined);
+    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, sessionMeta(this.row, others))), born !== undefined);
     born?.(started);
     this.sessions.set(key, opened.sessionId);
     this.anew.add(opened.sessionId);

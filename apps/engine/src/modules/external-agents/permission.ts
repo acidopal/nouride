@@ -88,7 +88,8 @@ export async function askPermission(input: {
   /**
    * Where the agents share one user: what is this agent's, and the folder its CLI works in. A call that names another
    * agent's private folder is then an admin's question on every preset, *Free in its folder* too, with no always, since
-   * the CLI's own would hold for more than this call. What a CLI runs without asking comes with no question to answer.
+   * the CLI's own would hold for more than this call. A CLI that asks nothing on that preset asks about these where it
+   * can be told to (`CliRow.asksAbout`), and what another runs unasked never comes here.
    */
   own?: OwnFolders;
   folder?: string;

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow, PermissionOption, ToolCall } from "@nouride/acp";
@@ -16,6 +16,8 @@ import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { askPermission } from "@/modules/external-agents/permission.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { ApprovalAsk, ApprovalGate } from "@/modules/tools/approval.ts";
+import { othersBeside } from "@/modules/tools/shared-user.ts";
+import { stderrSaid } from "./fixtures/stderr.ts";
 
 const OPTIONS: PermissionOption[] = [
   { optionId: "once", name: "Allow", kind: "allow_once" },
@@ -93,21 +95,47 @@ describe("a turn on a coding CLI", () => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
 
-  /** What one turn of an agent on Free in its folder asked, its CLI asking to run `command`. */
-  async function turn(command: (workspace: string) => string, given: string[] = []): Promise<ApprovalAsk[]> {
-    const workspace = mkdtempSync(join(tmpdir(), "external-anothers-"));
+  /** What a start leaves for the next: each conversation's session, and what it was opened on. */
+  interface Kept {
+    sessions: Record<string, string>;
+    instructions: Record<string, string>;
+  }
+
+  /** One turn of an agent on Free in its folder, its CLI asking to run `command`: what was asked, and what its CLI said. */
+  async function run(command: (workspace: string) => string, given: string[] = [], workspace = mkdtempSync(join(tmpdir(), "external-anothers-")), kept: Kept = { sessions: {}, instructions: {} }) {
     dirs.push(workspace);
     mkdirSync(privateWorkspace(workspace, "nash"), { recursive: true });
-    const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "", FAKE_RUNS: command(workspace) }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md" };
-    const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => workspace, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
+    const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "", FAKE_RUNS: command(workspace) }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md", asksAbout: (folders) => ({ fake: { asksAbout: folders } }) };
+    const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => workspace, secretsFor: () => ({}), sessions: { load: () => kept.sessions, save: (sessions) => void (kept.sessions = sessions) }, instructions: { load: () => kept.instructions, save: (instructions) => void (kept.instructions = instructions) } });
     services.push(service);
     const agent = { config: { id: "nash", displayName: "Nash", external: { cli: "fake", permissions: "folder" }, workspaceRoots: given.map((folder) => join(workspace, folder)) }, persona: { identity: "# IDENTITY\nNash" }, dir: workspace } as unknown as LoadedAgent;
     const asks: ApprovalAsk[] = [];
     const deps = { onActivity: () => {}, approvals: { available: true, request: async (ask: ApprovalAsk) => (asks.push(ask), { status: "denied", by: "555" }) } } as unknown as ExecutorDeps;
     const req = { agent, toolset: { definitions: [], get: () => undefined }, history: [], userMessage: { role: "user", content: "go" }, gateway: "telegram", gatewayId: "telegram:nash", chatId: "555", senderId: "555", senderName: "Mira", privateDir: privateWorkspace(workspace, "nash") } as unknown as TurnRequest;
     await service.runnerFor(agent, deps)!.run(req);
-    return asks;
+    const about = async () => (await stderrSaid(await service.connection(agent), (line) => line.startsWith("asks-about:"), 1)).map((line) => JSON.parse(line.slice("asks-about:".length)) as unknown);
+    return { asks, about, kept, service, agent };
   }
+  const turn = async (...of: Parameters<typeof run>): Promise<ApprovalAsk[]> => (await run(...of)).asks;
+
+  /**
+   * Claude Code on Free in its folder asks nothing by itself: it read another agent's file with nobody asked, where a
+   * CLI that asks was held. Told of the folders as its session opens, it asks about those alone (`CliRow.asksAbout`).
+   */
+  test("tells the CLI which folders to ask about as its session opens, and again when it is opened again", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "external-anothers-"));
+    for (const other of ["fina", "nova"]) mkdirSync(privateWorkspace(workspace, other), { recursive: true });
+    writeFileSync(join(workspace, "private/README.md"), "no agent's folder");
+    const told = [{ all: join(workspace, "private"), names: ["fina", "nova"] }];
+    const first = await run(() => "ls", [], workspace);
+    const names = (about: unknown[]) => about.map((one) => ({ ...(one as { all: string }), names: [...(one as { names: string[] }).names].sort() }));
+    expect(names(await first.about())).toEqual(told);
+    // A restart: the kept session is reopened, and told the same.
+    await first.service.stopAll();
+    const again = await run(() => "ls", [], workspace, first.kept);
+    expect(names(await again.about())).toEqual(told);
+    expect((await again.service.connection(again.agent)).stderrTail).toContain("loaded:s1");
+  });
 
   test("asks an admin where the agents share one user, reads a relative path from the CLI's folder, and leaves a folder it was given alone", async () => {
     expect((await turn((workspace) => `cat ${workspace}/private/fina/trip.md`)).map((ask) => ask.hardlineClass)).toEqual(["agent-copy"]);
@@ -118,6 +146,10 @@ describe("a turn on a coding CLI", () => {
 
   test("asks nothing of it where each agent is its own user", async () => {
     runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
-    expect(await turn((workspace) => `cat ${workspace}/private/fina/trip.md`)).toEqual([]);
+    const workspace = mkdtempSync(join(tmpdir(), "external-anothers-"));
+    mkdirSync(privateWorkspace(workspace, "fina"), { recursive: true });
+    const { asks } = await run(() => `cat ${workspace}/private/fina/trip.md`, [], workspace);
+    expect(asks).toEqual([]);
+    expect(othersBeside(privateWorkspace(workspace, "nash"))).toBeUndefined();
   });
 });

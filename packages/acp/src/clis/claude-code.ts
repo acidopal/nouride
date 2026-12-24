@@ -2,7 +2,7 @@
  * Claude Code, through Anthropic's ACP connector, `claude-agent-acp`, which carries Claude Code itself.
  */
 
-import type { CliRow, CliUse, SaidHelpers, UseLimit } from "./row.ts";
+import type { CliRow, CliUse, OthersFolders, SaidHelpers, UseLimit } from "./row.ts";
 import { field, numberOf, percent, timeOf } from "./read.ts";
 
 const WINDOWS: Readonly<Record<string, { label: string; minutes: number }>> = {
@@ -83,6 +83,19 @@ function claudeHelpers(method: string, params: unknown): SaidHelpers | null {
   return { sessionId, helpers };
 }
 
+/**
+ * Claude Code's own `ask` rules for the other agents' folders, in a session's settings: they hold in every mode,
+ * `bypassPermissions` too, which asks nothing else (real runs in the dev sandbox: with them the question came, without
+ * them the file was read). A command is matched on its words, by the folder's path or from the one beside it, and its
+ * file tools by the path. Not the whole folder they are in: its own is there, and each of its calls would be asked.
+ */
+function claudeAsksAbout({ all, names }: OthersFolders): Readonly<Record<string, unknown>> {
+  const tail = all.split("/").slice(-2).join("/");
+  const each = names.flatMap((name) => [`Bash(*${tail}/${name}*)`, `Bash(*../${name}*)`, `Read(/${all}/${name}/**)`, `Edit(/${all}/${name}/**)`]);
+  const ask = [...each, `Bash(*${tail})`, `Bash(*${tail}/)`, `Bash(*${tail} *)`, `Bash(*${tail}/ *)`];
+  return { claudeCode: { options: { settings: { permissions: { ask } } } } };
+}
+
 export const claudeCode: CliRow = {
   id: "claude-code",
   name: "Claude Code",
@@ -134,6 +147,7 @@ export const claudeCode: CliRow = {
   // as `_claude/sdkMessage` each time the set of a session's background tasks changes, on a session it reopened too,
   // and sends nothing else of the kind. Without the ask it says nothing of a helper once its prompt has ended.
   background: { meta: { claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] } }, read: claudeHelpers },
+  asksAbout: claudeAsksAbout,
   // 0.107.0, read in its own source on the box: the usage update it sends at a turn's result is the one that
   // carries `cost`; those between steps do not.
   ended: { usage: "cost" },

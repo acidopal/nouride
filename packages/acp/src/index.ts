@@ -25,6 +25,8 @@ export {
   type CliPreset,
   type CliRow,
   type CliUse,
+  sessionMeta,
+  type OthersFolders,
   type SaidHelpers,
   type UseLimit,
   type UseReader,

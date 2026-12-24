@@ -116,6 +116,11 @@ const heldSessions = new Map<string, () => void>();
 /** `forks` mode: the sessions asked to say their helpers, as each was opened or reopened. */
 const saysHelpers = new Set<string>();
 const asksHelpers = (meta: unknown) => (meta as { fake?: { saysHelpers?: unknown } } | undefined)?.fake?.saysHelpers === true;
+/** The folders a session was told to ask about, said on stderr. */
+const saysFolders = (meta: unknown): void => {
+  const about = (meta as { fake?: { asksAbout?: unknown } } | undefined)?.fake?.asksAbout;
+  if (about) process.stderr.write(`asks-about:${JSON.stringify(about)}\n`);
+};
 /** `steer` mode: each running prompt's ear for the words a steer brings. */
 const steered = new Map<string, (words: string) => void>();
 /** `byprompt` mode: each running prompt's end, by session, and the sessions waiting on a permission. */
@@ -166,6 +171,7 @@ const server = new AcpServer({
       if (mode === "overloaded") process.stderr.write("[mcp] server 'github' not found\n");
       servers.set(`s${sessions}`, mcpServers);
       if (asksHelpers(meta)) saysHelpers.add(`s${sessions}`);
+      saysFolders(meta);
       for (const given of mcpServers) if ("headers" in given) process.stderr.write(`mcp-headers:${given.headers.map((header) => header.value).join(" ")}\n`);
       if (mode === "mcp" && process.env.FAKE_MCP_LISTS === "open") listedAtOpen.set(`s${sessions}`, await nourideRpc(mcpServers)("tools/list", {}).then((result) => result?.tools?.map((tool) => tool.name).join(",") ?? ""));
       return {
@@ -187,6 +193,7 @@ const server = new AcpServer({
             // One begun after it is another session, as a real CLI's ids are.
             sessions = Math.max(sessions, Number(/^s(\d+)$/.exec(sessionId)?.[1] ?? 0));
             if (asksHelpers(meta)) saysHelpers.add(sessionId);
+            saysFolders(meta);
             if (mode === "background") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Said long ago." } });
             if (process.env.FAKE_RESUMED_ON) {
               settings.set(sessionId, { model: process.env.FAKE_RESUMED_ON });
