@@ -163,7 +163,9 @@ describe("a command that names another agent's private folder", () => {
     expect(looks).toBeLessThan(600);
     expect(anothersFolder(sh("cd a; ".repeat(6_000)), `${ALL}/nash`, own)).toBeNull();
     expect(looks).toBeLessThan(6_000);
-    expect(anothersFolder(sh(`ls ${"a/".repeat(60_000)}`), `${ALL}/nash`, own)).toBeNull();
+    looks = 0;
+    expect(anothersFolder(sh(`ls ${"a/".repeat(6_000)}`), `${ALL}/nash`, own)).toBeNull();
+    expect(looks).toBeLessThan(100);
   });
 
   // Said in the docs as it is here: the words are all that is read.

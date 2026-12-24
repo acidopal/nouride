@@ -71,6 +71,12 @@ describe("exec", () => {
     rmSync(join(WORKSPACE, "private/nova"));
   });
 
+  test("one the system refused at such a folder says what there is to ask for, and one refused elsewhere the ask for a folder", async () => {
+    const said = async (path: string) => (await exec.execute({ command: ["sh", "-c", `echo "cat: ${path}: Permission denied" >&2; exit 1`] }, nash({ signal: new AbortController().signal }))).content;
+    expect(await said(`${FINA}/trip.md`)).toContain("ask with `agent_copy`");
+    expect(await said("/srv/other/trip.md")).toContain("ask for it with `folder`");
+  });
+
   test("asks nothing of it where each agent is its own user: the folder's permissions refuse the command there", () => {
     runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     expect(asks({ command: `cat ${FINA}/trip.md` })).toMatchObject({ action: "run" });
