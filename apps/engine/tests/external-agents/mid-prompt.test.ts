@@ -322,15 +322,30 @@ describe("a coding CLI's turn, steered while its prompt runs", () => {
     expect([after, t.req.steer!()]).toEqual([0, say("and the totals")]);
   });
 
-  test("a stop that comes as the words are taken for the next prompt: they stay in the transcript, and are not sent", async () => {
-    const t = setup({ FAKE_STEER_OFFER: "no", FAKE_STEER_WAIT_MS: "100" });
+  test("a stop that comes as the words go to the next prompt, taken then or not taken by the CLI before: they stay in the transcript, once, and are not sent", async () => {
+    for (const [offer, look] of [[{ FAKE_STEER_OFFER: "no" }, 1], [{ FAKE_STEER: "promptRequired" }, 2]] as const) {
+      const t = setup({ ...offer, FAKE_STEER_WAIT_MS: "100" });
+      const stop = new AbortController();
+      const steer = t.req.steer!;
+      let looks = 0;
+      t.send("and the totals");
+      const result = await t.runner.run({ ...t.req, signal: stop.signal, steer: () => ((looks += 1) === look && stop.abort(), steer()) });
+      // Sent, nothing would end that prompt but its CLI closed, under every conversation at work there.
+      expect(result.text).toEndWith(CLOCK);
+      expect(result.turnMessages.filter((message) => message.role === "user").map((message) => message.content)).toEqual([`first\n\n${CLOCK}`, "and the totals"]);
+    }
+  });
+
+  test("stopped as they are held behind a command: not sent once that ends, and still there for the next turn", async () => {
+    const t = setup({ FAKE_STEER: "injected", FAKE_TOOL_MS: "300", FAKE_STEER_WAIT_MS: "1000" });
     const stop = new AbortController();
-    const steer = t.req.steer!;
-    t.send("and the totals");
-    const result = await t.runner.run({ ...t.req, signal: stop.signal, steer: () => (stop.abort(), steer()) });
-    // Sent, nothing would end that prompt but its CLI closed, under every conversation at work there.
-    expect(result.text).toEndWith(CLOCK);
-    expect(result.turnMessages.filter((message) => message.role === "user").map((message) => message.content)).toEqual([`first\n\n${CLOCK}`, "and the totals"]);
+    const running = t.runner.run({ ...t.req, signal: stop.signal });
+    await t.commandOpen();
+    t.send("do not tag it yet");
+    stop.abort();
+    await running;
+    const said = await stderrSaid(await t.service.connection(t.agent), (line) => line === "tool-done" || line.startsWith("steer:"), 1);
+    expect([said, t.req.steer!()]).toEqual([["tool-done"], say("do not tag it yet")]);
   });
 
   test("steps back to back, milliseconds apart: sent as the first ends, not after the last — a look every half second missed every gap", async () => {

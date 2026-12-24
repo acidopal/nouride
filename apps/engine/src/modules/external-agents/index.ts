@@ -785,7 +785,7 @@ export class ExternalAgents implements RunnerHost {
         if (!spent) release = at.cli.hold();
       });
       const notYet = notStartedWith(secrets, this.deps.secretsFor(agent.config.id, [cli.row.command, ...cli.row.args]));
-      if (!spent && (notYet.length === 0 || !blocked || this.processes.commandsOf(cli) > 0 || now() >= deadline)) return { cli, account, notYet, release };
+      if (!over() && !spent && (notYet.length === 0 || !blocked || this.processes.commandsOf(cli) > 0 || now() >= deadline)) return { cli, account, notYet, release };
       release();
       if (spent && !told && !over()) {
         told = true;

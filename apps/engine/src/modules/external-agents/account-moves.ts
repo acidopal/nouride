@@ -137,17 +137,15 @@ export class AccountMoves {
    * What the CLI of `ran` is prompted with next, having ended what it was at: what came meanwhile that it did not take,
    * with what waits (`TurnRequest.steer`), as one. Null for nothing, and where its account turns out spent: what waits is
    * not asked of that one, and goes along to the next. Null for a turn that was `stopped` too, before this or as it asked:
-   * what waits is left there, and what its CLI did not take is the conversation's at least.
+   * what waits is left there.
    */
   async follows(ran: Attempt, alone: boolean, req: Pick<TurnRequest, "signal" | "steer">, stopped: () => boolean): Promise<ChatMessage | null> {
     if (!stopped()) await this.spent(ran, alone, req.signal);
-    if (ran.cut) return null;
-    if (stopped()) {
-      if (ran.left) this.turn.messages.push(ran.left);
-      return null;
-    }
+    if (ran.cut || stopped()) return null;
     const waiting = req.steer?.() ?? null;
-    return ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
+    const { left } = ran;
+    ran.left = null;
+    return left && waiting ? merged(left, waiting) : (left ?? waiting);
   }
 
   /**

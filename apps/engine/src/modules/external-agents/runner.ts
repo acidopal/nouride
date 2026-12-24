@@ -444,21 +444,28 @@ export class ExternalTurnRunner {
           const chat = ownChatOf(agentId, req);
           this.host.ownWords?.answers(ownKey(agentId, sessionId), chat);
           const opening = first && notYet.length > 0 ? { ...req, reminders: [...(req.reminders ?? []), notYetNote(notYet)] } : req;
-          // The time and the turn's notes, read by the CLI in this prompt, are kept with the message as a model's are
-          // (`reminders.ts`, "Kept as sent"). Kept without them, the conversation never held a note the turn had read,
-          // and each note said "where the conversation does not hold it yet" was said again on every message.
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
-          if (clock && so.messages[0] === req.userMessage) so.messages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
           const owed = first ? this.owed : null;
           const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (owed?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          // Stopped as it was put together: not sent either, and a project's note read for it was not told.
+          if (req.signal?.aborted) {
+            this.deps.projects?.forget(req.sessionId);
+            take(read);
+            break;
+          }
+          // The time and the turn's notes, read by the CLI in this prompt, are kept with the message as a model's are
+          // (`reminders.ts`, "Kept as sent"). Kept without them, the conversation never held a note the turn had read,
+          // and each note said "where the conversation does not hold it yet" was said again on every message.
+          if (clock && so.messages[0] === req.userMessage) so.messages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;
           const mid =
             req.steer && req.steerListen && cli.steers
               ? new MidPrompt({
-                  take: () => req.steer?.() ?? null,
+                  // Not into a prompt that is stopped: it is the next turn's, as whatever waits at a turn's end is.
+                  take: () => (req.signal?.aborted ? null : (req.steer?.() ?? null)),
                   send: async (said) => await cli.steer(open, await promptOf(said, undefined, "", promptTakes(cli.info), this.deps.maxImageBytes)),
                   busy: () => read.running > 0,
                   replying: () => req.steerReplying?.() === true,
@@ -548,6 +555,8 @@ export class ExternalTurnRunner {
       endLending?.();
       req.signal?.removeEventListener("abort", cancel);
     }
+    // Over with something its CLI had not taken, a turn that was stopped keeps it at least; one that moves takes it along.
+    if (ran.left && !ran.cut) so.messages.push(ran.left);
     return {
       ...this.result(req, so, stop, req.pause?.() === true),
       externalTokens: so.tokens,
