@@ -101,6 +101,14 @@ export class ApprovalPrompts {
 
   constructor(private readonly deps: ApprovalPromptsDeps) {}
 
+  /**
+   * The question, in one chat. Never with a card of a page it names: a chat app opens the address to draw one, before
+   * anybody has said yes to it, and under a sign-in's question it stood as big as the question.
+   */
+  private ask(target: { gatewayId: string; chatId: string }, notice: ApprovalNoticeLike, buttons: MessageButton[]) {
+    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried }), buttons, false);
+  }
+
   /** A press is this one's when its data is an approval's (`approval:…`) — `gateways/presses.ts` routes it here. */
   owns(data: string): boolean {
     return data.startsWith("approval:");
@@ -129,7 +137,7 @@ export class ApprovalPrompts {
     const shown = { ...notice, ...(mission ? { mission } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
     const buttons = approvalButtons(shown);
     const asksItself = this.deps.gateways.get(notice.gatewayId)?.promptsApprovals === true;
-    const sent = asksItself ? null : await this.deps.notifier.ask(target, (carried) => approvalPrompt(shown, { buttons: carried }), buttons);
+    const sent = asksItself ? null : await this.ask(target, shown, buttons);
     // Whether the question reached the chat, said on its own line. "Waiting for a human" above said only that one was
     // asked: a prompt that never arrived looked the same in the journal as one nobody answered (0.7.17, live).
     if (asksItself) {
@@ -211,7 +219,7 @@ export class ApprovalPrompts {
     for (const chat of this.deps.adminChats()) {
       if (chat.chatId === asked.chatId && platform(chat.gatewayId) === platform(asked.gatewayId)) continue;
       const voice = this.deps.voice(request.agentId, chat.gatewayId, chat.chatId);
-      const ask = (gatewayId: string) => this.deps.notifier.ask({ gatewayId, chatId: chat.chatId }, (carried) => approvalPrompt(copy, { buttons: carried }), buttons);
+      const ask = (gatewayId: string) => this.ask({ gatewayId, chatId: chat.chatId }, copy, buttons);
       let on = voice;
       let sent = await ask(voice);
       if (!sent && voice !== chat.gatewayId) {

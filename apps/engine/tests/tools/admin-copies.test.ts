@@ -83,6 +83,8 @@ describe("an admin-only question", () => {
     const outcome: Promise<ApprovalOutcome> = gate.request(people());
     await eventually(() => gateway.sent.length >= 2, 2_000, "the question and the admin's copy");
     const [asked, copy] = gateway.sent;
+    // Neither draws a card of a page it names, which a chat app opens to draw it.
+    expect([asked?.suppressPreview, copy?.suppressPreview]).toEqual([true, true]);
     expect(asked).toMatchObject({ chatId: "555", text: expect.stringContaining("Only an admin can answer this one.") });
     expect(copy).toMatchObject({ chatId: "814" });
     expect(copy!.text).toContain("is waiting on an admin before running **nouride**. It was asked in another chat, where only an admin can answer it; you are one.");

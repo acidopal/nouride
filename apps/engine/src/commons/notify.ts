@@ -109,10 +109,11 @@ export class Notifier {
 
   /**
    * Ask the person in this conversation something: as `toChat`, and the message carries `buttons` where the connection
-   * can (`Gateway.buttons`). `text` is told whether they go, so it says how to answer without them. The ids of what
-   * was posted and whether it has its buttons — or null when nothing was.
+   * can (`Gateway.buttons`). `text` is told whether they go, so it says how to answer without them. `preview` false:
+   * no card is drawn of an address in it. The ids of what was posted and whether it has its buttons — or null when
+   * nothing was.
    */
-  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[]): Promise<{ ids: string[]; buttons: boolean } | null> {
+  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[], preview = true): Promise<{ ids: string[]; buttons: boolean } | null> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cannot ask: unknown gateway", { gateway_id: target.gatewayId });
@@ -121,7 +122,7 @@ export class Notifier {
     const carried = gateway.buttons === true && buttons.length > 0;
     try {
       const said = text(carried);
-      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(this.options.previewOff?.(said) ? { suppressPreview: true } : {}) });
+      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(!preview || this.options.previewOff?.(said) ? { suppressPreview: true } : {}) });
       return { ids, buttons: carried };
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
