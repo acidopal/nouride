@@ -303,6 +303,17 @@ function aboutPage(query: URLSearchParams): unknown {
   const path = query.get("path") ?? "";
   return { ok: true, title: null, kind: "html", bytes: 0, pages: [{ path, kind: "html" }], sha256: "", picture: null };
 }
+/**
+ * One piece of work as its own page is answered (`GET /jobs/:id`), from the list there is: a wide Helpers opens the first
+ * by itself, so a test of the list alone is asked for it too. Answered with no job in it, the page broke once that was
+ * in, and such a test passed only where it had read the list before.
+ */
+function jobPage(bare: string): unknown {
+  const id = /^\/jobs\/([^/]+)$/.exec(bare)?.[1];
+  const { jobs } = (overrides["/jobs"]?.body ?? RESPONSES["/jobs"] ?? {}) as { jobs?: { id: string }[] };
+  const job = id === undefined ? undefined : jobs?.find((one) => one.id === decodeURIComponent(id));
+  return job ? { job, steps: [] } : undefined;
+}
 /** What a page asked Preview's frame address with, oldest first, from the POSTs a test recorded. */
 export const viewsAsked = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body as { agent: string; path: string; channel: string });
 
@@ -443,7 +454,7 @@ function install(): void {
     if (bare === "/artifacts/about") return Promise.resolve(new Response(JSON.stringify(aboutPage(query)), { status: 200, headers: { "content-type": "application/json" } }));
     const absent = NOT_THERE[bare];
     if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
-    const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);
+    const body = sinceCursor(bare, query, RESPONSES[path] ?? jobPage(bare) ?? EMPTY);
     return Promise.resolve(
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
     );

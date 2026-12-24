@@ -166,13 +166,19 @@ describe("the first one in an empty list", () => {
     const started = Date.now() - 60_000;
     const job = { id: "job_1", agentId: "nouva", gatewayId: null, chatId: "555", command: "helper: Render the video", kind: "helper", cwd: "/srv/work", status: "running", pid: null, exitCode: null, startedAt: started, endedAt: null, logBytes: 0, logUpdatedAt: started, processAlive: true, brief: null, report: null, turnId: null };
     let row: string[] = [];
+    let stays = false;
     await renderPage("/jobs", async (host, app) => {
       await eventually(() => host.textContent?.includes("Nothing has run in the background yet") ?? false, 4_000, "no jobs");
       answer({ "/jobs": { status: 200, body: { jobs: [job] } } });
       await app.queryClient.invalidateQueries();
       await eventually(() => host.querySelector('a[href$="/jobs/job_1"]') !== null, 4_000, "the first job");
       row = classes(host.querySelector('a[href$="/jobs/job_1"]'));
+      // It opens beside the list, and stands there once its own answer is in.
+      await eventually(() => app.queryClient.getQueryState(["jobs", "detail", "job_1"])?.status === "success", 4_000, "its own answer");
+      await app.queryClient.refetchQueries({ queryKey: ["jobs"] });
+      stays = host.querySelector('a[href$="/jobs/job_1"]') !== null && host.querySelector('[data-job-panel="job_1"]') !== null;
     });
     expect(row).toContain("animate-enter");
+    expect(stays).toBe(true);
   });
 });
