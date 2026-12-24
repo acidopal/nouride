@@ -107,15 +107,15 @@ export function fullestFor(use: CliUse | null, model: string, now: number): numb
 }
 
 /**
- * A refusal that is a limit of the account, as the row says its connector marks one, with when it ends; null for any
- * other failure, and for a CLI whose row says nothing of limits. Only of a message the CLI had taken: a start that
- * fails is not a limit, whatever its data.
+ * A refusal that is a limit of the account, as the row says its connector marks one, with when it ends: as the refusal
+ * names it, else as its CLI `said` it (`CliUse.refusedUntil`). Null for any other failure, and for a CLI whose row says
+ * nothing of limits. Only of a message the CLI had taken: a start that fails is not a limit, whatever its data.
  */
-export function limitOf(row: CliRow, error: unknown, now: number): LimitMark | null {
+export function limitOf(row: CliRow, error: unknown, now: number, said = 0): LimitMark | null {
   if (!row.limit || !failedInPrompt(error) || !(error instanceof AcpError)) return null;
   if (at(error.data, row.limit.key) !== row.limit.value) return null;
   const seconds = row.limit.resets ? at(error.data, row.limit.resets) : undefined;
-  const until = typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : 0;
+  const until = typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : said;
   return until > now ? { until, known: true } : { until: now + UNSAID_END_MS, known: false };
 }
 
@@ -338,11 +338,11 @@ export class AccountRotation {
    * A message the agent's CLI refused on `account`. Where the refusal is a limit, that account is marked for the model,
    * for every agent on it; and where the agent has another account to go on with, what the chat is told of the limit.
    * Null for any other failure, and for an agent with the one account, whose failure says what it said. Every account
-   * spent is thrown as that.
+   * spent is thrown as that. `said`: when that limit ends as its CLI said it, for a refusal that names no end.
    */
-  refused(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, error: unknown, model: string): string | null {
+  refused(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, error: unknown, model: string, said?: number): string | null {
     const cause = error instanceof NourideError && error.cause !== undefined ? error.cause : error;
-    const limit = limitOf(row, cause, this.now());
+    const limit = limitOf(row, cause, this.now(), said);
     return limit ? this.marked(row, agent, account, limit, model) : null;
   }
 

@@ -25,6 +25,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { eventually } from "../../wait.ts";
 
+/** All a CLI has to say on an account at its limit. */
+export const LIMIT = "You have hit your limit.";
+
 /** How long a gate may stay shut: longer than any test, so a test that forgot one fails by its own limit. */
 const SHUT_MS = 60_000;
 
@@ -122,7 +125,7 @@ export class Gates {
         if (!this.held.has(id)) return;
         reads("completed");
       }
-      const said = this.limited ? "You have hit your limit." : `Finished: ${name}`;
+      const said = this.limited ? LIMIT : `Finished: ${name}`;
       this.held.get(id)?.push(said);
       this.write(id, "went on in");
       says(said);

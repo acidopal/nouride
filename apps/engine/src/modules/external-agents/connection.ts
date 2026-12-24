@@ -137,7 +137,7 @@ export class CliConnection {
   readonly helpers = new OwnHelpers(() => this.now());
   /** What this CLI runs on, read from the files installed as it started (`parts.ts`); none until then, or for a row that names no package. */
   parts: Promise<CliPart[]> = Promise.resolve([]);
-  /** The account's use as this CLI last said it in a prompt (`CliRow.use`), and when; null before it said any. */
+  /** The account's use as this CLI last said it, in a prompt or by itself (`CliRow.use`), and when; null before it said any. */
   accountUse: { use: CliUse; at: number } | null = null;
 
   constructor(
@@ -186,6 +186,11 @@ export class CliConnection {
     return this.stderr;
   }
 
+  private hears(update: SessionUpdate): void {
+    const said = this.row.use?.(update, this.now());
+    if (said) this.accountUse = { use: said, at: this.now() };
+  }
+
   /** Start the CLI and shake hands. Fails with what the CLI said, its stderr kept. */
   async open(): Promise<InitializeResult> {
     if (this.handshake) return this.handshake;
@@ -202,6 +207,7 @@ export class CliConnection {
         if (this.loading.has(sessionId)) return;
         // Working, though nobody prompted it: the idle sweep counts from its last word.
         this.lastUsed = this.now();
+        this.hears(update);
         this.onOwnWords?.(sessionId, update);
       },
       other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
@@ -557,8 +563,7 @@ export class CliConnection {
     try {
       const answering = client.promptAnswer(sessionId, blocks, (update) => {
         begin();
-        const said = this.row.use?.(update, this.now());
-        if (said) this.accountUse = { use: said, at: this.now() };
+        this.hears(update);
         onUpdate(update);
       });
       if (!held) return await answering;

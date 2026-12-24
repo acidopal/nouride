@@ -175,9 +175,9 @@ export function setup(options: Options = {}) {
   };
 }
 
-/** The stand-in's word of its account's use (`FAKE_USE`), read into the one shape. */
+/** The stand-in's word of its account's use (`FAKE_USE`, `FAKE_LIMIT_SAID`), read into the one shape. */
 function saidUse(update: unknown) {
-  const windows = (update as { _meta?: Record<string, { windows?: Record<string, { share: number; starts: number }> }> })._meta?.["fake/use"]?.windows;
+  const { windows, refused } = (update as { _meta?: Record<string, { windows?: Record<string, { share: number; starts: number }>; refused?: number }> })._meta?.["fake/use"] ?? {};
   const limits = Object.entries(windows ?? {}).map(([id, window]) => ({ id, label: id, windows: [{ usedPercent: window.share * 100, minutes: null, resetsAt: window.starts * 1000 }] }));
-  return limits.length > 0 ? { limits } : null;
+  return limits.length > 0 ? { limits, ...(refused ? { refusedUntil: refused * 1000 } : {}) } : null;
 }

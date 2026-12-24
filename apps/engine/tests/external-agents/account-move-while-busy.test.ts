@@ -117,6 +117,18 @@ describe("an account at its limit, with other sessions of the agent in its CLI",
     expect(audits.map((one) => one.action)).toEqual(["cli_account_limited", "cli_account_moved"]);
   });
 
+  test("a refusal that names no end, its CLI having said the end once: the chat is told that one, said in the prompt or by itself before it", async () => {
+    const told = "_Account first reached its limit: for about 2 hours more. Coder goes on with second._\n\n";
+    const env = { FAKE_LIMIT_SAID: String(Math.floor(Date.now() / 1000) + 2 * 3_600) };
+    expect((await setup({ env }).chat("1").send("hello")).text).toStartWith(told);
+    const { chat, open, said } = setup({ env });
+    const here = chat("1");
+    await here.send("LEAVES:download");
+    open("download");
+    await eventually(() => said("p1s1"), 4_000, "its CLI refused as it went on by itself");
+    expect((await here.send("hello")).text).toStartWith(told);
+  });
+
   test("the next account's CLI does not start: the chat is told the limit that sent it there, and why it goes no further", async () => {
     const { chat, sent } = setup({ broken: "tok-second" });
     const here = chat("2");

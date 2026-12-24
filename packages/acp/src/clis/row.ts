@@ -329,6 +329,8 @@ export interface UseLimit {
 export interface CliUse {
   limits: readonly UseLimit[];
   creditsLeft?: boolean;
+  /** When the limit that refused its last request starts again, in ms, where the connector says that beside the use. */
+  refusedUntil?: number;
 }
 
 /** Where an account's token is read: a variable its shared sign-in sets, or a file in its profile folder at a path. */

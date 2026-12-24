@@ -223,7 +223,8 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
 - **Several accounts (0.8.38):** `profile` as a list is the accounts an agent moves through
   (`external-agents/rotation.ts`). Its folder stays the first one's, and the account is the token its CLI starts with.
   A refusal the adapter marks as a limit (`CliRow.limit`: the error's data, never its sentence) marks that account for
-  that model until the end it named, or for an hour where it named none (`cli-account-limits` in `daemon_state`); the
+  that model until the end it named, else the end the connector had said beside the use (`CliUse.refusedUntil`: Claude
+  Code says it once a session), or for an hour where neither did (`cli-account-limits` in `daemon_state`); the
   CLI is started on the next account and the message sent again, once, the session loaded as it was. It stays on that
   account while it is not at a limit itself, and starts from the top of its list after a restart. With every account
   at its limit nothing is sent (`external_accounts_spent`) and the agent's own model answers. A mark is the account's,

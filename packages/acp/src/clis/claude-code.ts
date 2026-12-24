@@ -20,10 +20,14 @@ function limitNamed(key: string): { label: string; minutes: number; models?: str
 
 /**
  * What claude-agent-acp says of the account's use with every count of the context: each window of
- * `_meta["_claude/rateLimit"].unifiedWindows`, its share used from 0 to 1 and when it starts again in seconds.
+ * `_meta["_claude/rateLimit"].unifiedWindows`, its share used from 0 to 1 and when it starts again in seconds. Of a
+ * request that was refused, the same with `status: "rejected"`, and beside it when the limit that did it ends. Claude
+ * Code says that once: the refusal of a second message in the session names no end (0.119.2, seen on a real run).
  */
 export function claudeSaid(update: unknown): CliUse | null {
-  const windows = field(update, "_meta", "_claude/rateLimit", "unifiedWindows");
+  const said = field(update, "_meta", "_claude/rateLimit");
+  const windows = field(said, "unifiedWindows");
+  const until = field(said, "status") === "rejected" ? numberOf(field(said, "resetsAt")) : null;
   const limits: UseLimit[] = [];
   for (const [key, value] of Object.entries(windows && typeof windows === "object" ? windows : {})) {
     const used = field(value, "utilization");
@@ -32,7 +36,7 @@ export function claudeSaid(update: unknown): CliUse | null {
     const named = limitNamed(key);
     limits.push({ id: key, label: named?.label ?? key.replaceAll("_", " "), ...(named?.models ? { models: named.models } : {}), windows: [{ usedPercent: percent(used * 100), minutes: named?.minutes ?? null, resetsAt: resets * 1000 }] });
   }
-  return limits.length > 0 ? { limits } : null;
+  return limits.length > 0 ? { limits, ...(until === null ? {} : { refusedUntil: until * 1000 }) } : null;
 }
 
 /**

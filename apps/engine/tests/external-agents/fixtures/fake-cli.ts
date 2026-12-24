@@ -63,7 +63,8 @@
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
  * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work. Each prompt goes to stderr as
- * `prompted-as:<token> in <the profile folder's name>`.
+ * `prompted-as:<token> in <the profile folder's name>`. `FAKE_LIMIT_SAID`, in seconds: when the limit ends is said beside
+ * the use instead, once, as it is first met in a prompt or with none running (`_meta["fake/use"].refused`), as Claude Code does.
  *
  * `FAKE_USE`, JSON by token (`{"tok-first":0.93}`): each prompt on that account says how much of its limits is used,
  * beside the context's size as claude-agent-acp says it: `_meta["fake/use"].windows`, a short one at that share
@@ -98,7 +99,7 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
 import { sleep } from "../../wait.ts";
-import { Gates } from "./fake-gates.ts";
+import { Gates, LIMIT } from "./fake-gates.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
 /** The command a default turn asks permission for. */
@@ -142,8 +143,9 @@ const handshakes = new Set<unknown>();
 const text = (blocks: ContentBlock[]) => blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
 /** The sign-in method it was told, where it must be told one (`FAKE_NEEDS_TOLD`). */
 let told: string | null = null;
-/** Whether the first prompt was refused already (`FAKE_FAIL_FIRST`). */
+/** Whether the first prompt was refused already (`FAKE_FAIL_FIRST`), and whether the limit's end was said (`FAKE_LIMIT_SAID`). */
 let refusedOnce = false;
+let saidEnd = false;
 
 const server = new AcpServer({
   transport: {
@@ -416,7 +418,10 @@ const server = new AcpServer({
 
 /** A prompt that is the gates' to answer (`fake-gates.ts`), answered or refused as they say; false for any other. */
 async function answeredAtGate(sessionId: string, prompt: string, channel: SessionChannel): Promise<boolean> {
-  const says = (words: string) => channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  const says = (words: string) => {
+    if (words === LIMIT) saysEnd(channel);
+    channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  };
   const reads = (status: "in_progress" | "completed") =>
     channel.update(status === "in_progress" ? { sessionUpdate: "tool_call", toolCallId: "r1", title: "cat its.log", kind: "read", status } : { sessionUpdate: "tool_call_update", toolCallId: "r1", status });
   const gated = await gates?.prompted(sessionId, prompt, says, reads);
@@ -432,12 +437,21 @@ function nextId(): string {
   return `${gates?.ids ?? ""}s${sessions}`;
 }
 
+/** When the limit ends, beside the use (`FAKE_LIMIT_SAID`): the first time alone. */
+function saysEnd(channel: SessionChannel): void {
+  const starts = Number(process.env.FAKE_LIMIT_SAID ?? 0);
+  if (!starts || saidEnd) return;
+  saidEnd = true;
+  channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows: { short: { share: 1, starts } }, refused: starts } } } as never);
+}
+
 /** A prompt refused as an account at its limit is (`FAKE_LIMITED`): said as a message, then refused with the limit in its data. */
 function limitReached(sessionId: string, channel: SessionChannel): never {
   gates?.refused(sessionId);
-  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "You have hit your limit." } });
+  saysEnd(channel);
+  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: LIMIT } });
   const resets = process.env.FAKE_LIMIT_RESETS;
-  throw new AcpError(-32603, "Internal error: You have hit your limit.", { errorKind: "rate_limit", ...(resets ? { rateLimit: { resetsAt: Number(resets) } } : {}) });
+  throw new AcpError(-32603, `Internal error: ${LIMIT}`, { errorKind: "rate_limit", ...(resets ? { rateLimit: { resetsAt: Number(resets) } } : {}) });
 }
 
 /** A session's options: its model, and its effort where `FAKE_EFFORTS` gives its model any. */

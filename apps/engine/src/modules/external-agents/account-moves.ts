@@ -180,7 +180,7 @@ export class AccountMoves {
     const { row, agent } = this;
     if (!row || !agent || !this.host.rotation || ran.account === undefined) return null;
     try {
-      return this.host.rotation.refused(row, agent, ran.account, err, this.model) ?? (await this.movedByUse(row, agent, ran.account));
+      return this.host.rotation.refused(row, agent, ran.account, err, this.model, ran.cli?.accountUse?.use.refusedUntil) ?? (await this.movedByUse(row, agent, ran.account));
     } catch (spent) {
       throw this.held(spent);
     }

@@ -54,6 +54,13 @@ describe("what a limit is", () => {
     expect(limitOf(ROW, await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW - HOUR) / 1000 } }), NOW)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
   });
 
+  test("with none named, the end is the one its CLI had said beside the use, where that is still ahead; one the refusal names comes first", async () => {
+    const unnamed = await refusal({ errorKind: "rate_limit" });
+    expect(limitOf(ROW, unnamed, NOW, NOW + 5 * HOUR)).toEqual({ until: NOW + 5 * HOUR, known: true });
+    expect(limitOf(ROW, unnamed, NOW, NOW - HOUR)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
+    expect(limitOf(ROW, await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW + HOUR) / 1000 } }), NOW, NOW + 5 * HOUR)).toEqual({ until: NOW + HOUR, known: true });
+  });
+
   test("not another failure, not a failure outside a message, not for a CLI whose row says nothing of limits", async () => {
     expect(limitOf(ROW, await refusal({ errorKind: "overloaded" }), NOW)).toBeNull();
     expect(limitOf(ROW, await refusal(undefined), NOW)).toBeNull();
