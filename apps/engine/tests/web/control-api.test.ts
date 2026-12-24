@@ -436,6 +436,7 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
       "bad id": { ok: false, error: "An agent id is 2–32 characters: lowercase letters, digits and hyphens, starting with a letter.", why: "id" },
       nouride: { ok: false, error: '"nouride" is reserved.', why: "reserved" },
       nouva: { ok: false, error: 'An agent called "nouva" already exists.', why: "taken" },
+      vera: { ok: false, error: "workspace/private/vera/ holds files already and no agent has it.", why: "leftover" },
       unnamed: { ok: false, error: "A model is required.", why: "model" },
       long: { ok: false, error: "A headline is one short line, 150 characters at most.", why: "headline" },
       broken: { ok: false, error: "agents/broken/ did not load, so nothing was kept: bad toml" },
@@ -448,6 +449,7 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
     expect(await said("bad id")).toEqual([400, "An agent's id is 2 to 32 characters: small letters, numbers and hyphens, starting with a letter."]);
     expect(await said("nouride")).toEqual([400, "That id is kept for Nouride itself. Pick another one."]);
     expect(await said("nouva")).toEqual([400, "An agent with that id is already there. Pick another id."]);
+    expect(await said("vera")).toEqual([400, "Files are already kept under that id, though no agent has it. Pick another id, or move them away first: Details says where they are."]);
     expect(await said("unnamed")).toEqual([400, "Pick a model for this agent."]);
     expect(await said("long")).toEqual([400, "The headline is one short line, 150 characters at most."]);
     expect(await said("broken")).toEqual([400, "The agent was not made. Check what you entered, and try again."]);
