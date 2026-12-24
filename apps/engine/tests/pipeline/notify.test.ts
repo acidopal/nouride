@@ -269,6 +269,23 @@ describe("approvalPrompt", () => {
   });
 });
 
+describe("a command that names another agent's private folder, asked under the class a copy is", () => {
+  const reason = "names fina's private folder, which is closed to every other agent";
+  const request = { id: "apr_2", agentId: "nash", tool: "exec", params: { command: ["cp", "/w/private/fina/trip_plan.md", "."] }, hardlineClass: "agent-copy" } as const;
+
+  test("shows the command it is about, who asks to run it, and why it is asked", () => {
+    const text = approvalPrompt({ request, grantable: false, adminOnly: true, reason });
+    expect(text).toContain("⏸ **nash** is waiting on you before running **exec**.");
+    expect(text).toContain("```\ncp /w/private/fina/trip_plan.md .\n```");
+    expect(text).toContain(`Why I am asking: ${reason}.`);
+    expect(text).toContain("Only an admin can answer this one.");
+  });
+
+  test("settled, it says what was run or was not, as any command's does", () => {
+    expect(approvalSettledLine({ ...request, reason, grantable: false, status: "denied", decision: "deny" }, "Mira")).toContain("🚫 Denied by Mira: **nash** will not run **exec**");
+  });
+});
+
 describe("a question that says all of it itself: a copy of another agent's sign-in or file", () => {
   const reason = "Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor can do all that account can there.";
   const params = { action: "copy", site: "x.com", account: "@nouride_ai" };

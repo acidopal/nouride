@@ -2,8 +2,8 @@
  * A coding CLI that speaks ACP on stdin/stdout, for the external-agent tests: started as a real process, as an agent's
  * CLI is. `FAKE_MODE` picks how it behaves:
  *
- * - (unset) a turn: a thought, a tool call, a permission for `git push` that decides whether its call completes, a
- *   plan, and a reply that repeats the prompt;
+ * - (unset) a turn: a thought, a tool call, a permission for `git push` (or the command in `FAKE_RUNS`) that decides
+ *   whether its call completes, a plan, and a reply that repeats the prompt;
  * - `auth` — refuses to open a session, as a CLI that is not signed in does; so does any mode on a profile
  *   (`FAKE_HOME`) holding a `signed-out` file, as a real CLI's sign-in lives in its profile;
  * - `slow` — a prompt that says it started, then runs until it is cancelled (`cancel:<session>` on stderr);
@@ -96,6 +96,8 @@ import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, t
 import { sleep } from "../../wait.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
+/** The command a default turn asks permission for. */
+const RUNS = process.env.FAKE_RUNS || "git push";
 // `FAKE_STARTS=<file>`: a line for each start of this CLI and each session it opens, so a test counts how often the
 // daemon asked it.
 if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "started\n");
@@ -356,8 +358,8 @@ const server = new AcpServer({
       channel.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking first." } });
       channel.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "echo hi", kind: "execute", name: "Bash", status: "in_progress" });
       channel.update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "hi" } }] });
-      channel.update({ sessionUpdate: "tool_call", toolCallId: "t2", title: "git push", kind: "execute", name: "Bash", status: "pending", rawInput: { command: "git push" } });
-      const answer = await channel.requestPermission({ toolCallId: "t2", title: "git push", kind: "execute", name: "Bash", rawInput: { command: "git push" } }, [
+      channel.update({ sessionUpdate: "tool_call", toolCallId: "t2", title: RUNS, kind: "execute", name: "Bash", status: "pending", rawInput: { command: RUNS } });
+      const answer = await channel.requestPermission({ toolCallId: "t2", title: RUNS, kind: "execute", name: "Bash", rawInput: { command: RUNS } }, [
         { optionId: "ok", name: "Allow", kind: "allow_once" },
         { optionId: "no", name: "Reject", kind: "reject_once" },
       ]);

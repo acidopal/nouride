@@ -69,7 +69,7 @@ describe("in the `nouride` tool's gate", () => {
   const workspace = mkdtempSync(join(tmpdir(), "nouride-ws-"));
   const ctx = {
     agentId: "nouva", sessionId: "s", chatId: "c", gateway: "web", gatewayId: "web:dashboard", senderId: "dev",
-    workspaceRoots: [workspace], workspaceDir: workspace, privateDir: workspace, agentDir: workspace,
+    workspaceRoots: [workspace], workspaceDir: workspace, privateDir: join(workspace, "private", "nouva"), agentDir: workspace,
   } as unknown as ToolContext;
   const tool = createNourideCliTool({
     exec: createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } }),

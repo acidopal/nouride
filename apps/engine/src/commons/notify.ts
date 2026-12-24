@@ -297,9 +297,12 @@ const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "ne
 /**
  * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
  * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"). Asked in those words alone: the tool's name and its
- * arguments beside them tell a person nothing more.
+ * arguments beside them tell a person nothing more. A command that names another agent's private folder is asked under
+ * the same class, and is answered by reading the command.
  */
-const SAYS_ITSELF: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass | undefined>(["agent-copy"]);
+function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass">): boolean {
+  return request.tool === "agent_copy" && request.hardlineClass === "agent-copy";
+}
 
 /** Such a question, and where it was asked when that is not here and now. */
 function itselfLines(notice: ApprovalNoticeLike): string[] {
@@ -363,7 +366,7 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
  */
 export function approvalPrompt(notice: ApprovalNoticeLike, shown: { buttons?: boolean } = {}): string {
   const { request } = notice;
-  const lines = SAYS_ITSELF.has(request.hardlineClass) ? itselfLines(notice) : toolLines(notice);
+  const lines = saysItself(request) ? itselfLines(notice) : toolLines(notice);
   if (notice.adminOnly && !notice.elsewhere) lines.push("Only an admin can answer this one.");
 
   // The bare form first, because it is the one a person can actually type on a phone.
@@ -426,7 +429,7 @@ export function approvalSettledLine(
   forJob = false,
 ): string {
   const by = who ? ` by ${who}` : "";
-  if (SAYS_ITSELF.has(request.hardlineClass) && request.reason) {
+  if (saysItself(request) && request.reason) {
     const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
     // What was asked, by its first sentence: the rest said what a yes would allow.
     return `${how}\n${escapeMarkdown(/^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;

@@ -38,9 +38,12 @@ export interface ExecRequest {
    * when the command executes no file operand.
    */
   fileSha256?: string;
+  /** What is the agent's own, where the agents share one user: a command that names another's private folder is asked. */
+  own?: OwnFolders;
 }
 
 import type { HardlineVerdict } from "./hardline.ts";
+import type { OwnFolders } from "./private-folders.ts";
 
 /** Ask a human. `grantable` is false when `allow-always` must be downgraded to `allow-once` — a call on the fixed list. */
 export interface PolicyAsk {

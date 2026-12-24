@@ -203,7 +203,7 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `persona`: persona agent sendiri diubah | ✔ | tool `persona`, satu-satunya cara agent mengubah `SOUL.md`, `IDENTITY.md` atau `AGENTS.md` miliknya; dan `skill_root` (mulai 0.8.24), permintaannya atas folder project yang skill-nya jadi instruksinya, begitu juga `nouride agent skill-root add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
 | `folder`: folder mesin ini diberikan ke agent, atau diambil kembali | ✔ | [permintaan agent atas folder](/id/docs/manual/folders/#saat-agent-memintanya): tool file-nya ditolak di salah satunya, atau tool `folder`; dan `nouride agent folder add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
 | `machine-group`: salah satu grup mesin ini diberikan ke agent, atau diambil kembali | ✔ | `nouride agent machine-group add|rm` yang dijalankan lewat tool `nouride` agent, untuk dirinya sendiri atau agent lain: apa yang boleh dilakukan grup itu di mesin, jadi boleh dilakukan perintah agent itu, dan pertanyaannya bilang begitu (`docker`, `lxd` dan `disk` berarti seluruh mesin). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga |
-| `agent-copy`: sign-in atau file milik satu agent, disalin ke agent lain | ✔ | agent yang meminta [sign-in agent lain ke sebuah situs](/id/docs/manual/sign-ins/) atau file di folder pribadinya, atau memberikan miliknya sendiri. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.72) |
+| `agent-copy`: sign-in atau file milik satu agent, disalin ke agent lain | ✔ | agent yang meminta [sign-in agent lain ke sebuah situs](/id/docs/manual/sign-ins/) atau file di folder pribadinya, atau memberikan miliknya sendiri. Di tempat agent berbagi user daemon, juga perintah yang menyebut folder pribadi agent lain (di bawah). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.72) |
 | `people`: siapa seseorang menurut People, diubah | ✔ | `nouride people set`, `people remove`, dan `access approve <kode>` dengan `--as <key>`, `--me` atau `--new`, yang menaruh pengirim kode itu pada seseorang. Admin adalah orang di People yang memegang akun dashboard admin, jadi chat yang tertaut ke mereka menjawab sebagai admin. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya: di chat, di chat satu-satu juga, dan di dashboard, tempat akun operator gak bisa (sejak 0.8.9) |
 
 Di instalasi tempat agent berjalan sebagai user daemon, perintah yang menyebut state daemon sendiri juga bertanya
@@ -213,6 +213,13 @@ Perintah yang menyebut persona sebuah agent di sana (`sed -i` pada `SOUL.md`-nya
 workspace-nya) ditanyakan seperti perubahan lewat tool `persona` (mulai 0.8.13): di `trusted` juga, dan hanya
 admin yang menjawab. Tool file milik CLI coding dan server MCP stdio milik agent tidak menjalankan perintah yang
 bisa ditanyakan: di instalasi seperti ini mereka masih bisa menjangkaunya.
+
+Perintah yang menyebut folder pribadi agent lain juga ditanyakan di sana (sejak 0.8.72): di setiap tingkat, cuma
+dijawab admin, dan jawaban ya-nya gak diingat. Yang diperiksa cuma kata-kata di perintahnya. Skrip yang gak menyebut
+foldernya masih bisa lolos, begitu juga pencarian di seluruh workspace. CLI coding yang disetel **Free in its folder**
+bisa menjalankan perintah tanpa bertanya ke siapa pun, dan yang ini pun jadi gak ditanyakan. Di tempat
+[tiap agent punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), foldernya tertutup buat
+semua itu.
 
 **Sengaja gak masuk daftar:** membaca apa pun; membuat dan mengubah (`terraform apply`, `kubectl scale`,
 `pct stop`, `apt install`, `systemctl restart`); pekerjaan workspace sendiri (`rm -rf build/`, `git reset --hard`,

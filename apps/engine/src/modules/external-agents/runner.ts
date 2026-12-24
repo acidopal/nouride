@@ -33,6 +33,7 @@ import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
+import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
 import { promptOf, promptTakes } from "./prompt.ts";
 import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL, type AccountRotation } from "./rotation.ts";
@@ -477,9 +478,8 @@ export class ExternalTurnRunner {
           ...(req.parkApprovalsMs !== undefined ? { waitMs: 0, answerableMs: req.parkApprovalsMs } : {}),
         },
         waiting: (approvalId, tool) => inOrder(() => this.deps.onActivity?.("waiting", `waiting for approval: ${tool}`, { callId: request.toolCall.toolCallId, name: tool, approvalId })),
-        ...(free ? { free } : {}),
-        ...(lent ? { lent } : {}),
-        ...(admin ? { admin } : {}),
+        free, lent, admin, folder: req.workdir ?? req.privateDir ?? cli.launch.cwd,
+        ...sharedUserFolders({ ...(req.privateDir ? { privateDir: req.privateDir } : {}), ownFolders: this.agent.config.workspaceRoots }),
         ...(deleteScope ? { deleteScope } : {}),
         allowedAlone: (tool, command, targets) => {
           log.info("a delete inside the mission's folder allowed without asking", { agent_id: agentId, mission: req.chatId, tool, command, targets });

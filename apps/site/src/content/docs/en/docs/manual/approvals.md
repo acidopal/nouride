@@ -195,7 +195,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `persona`: an agent's own persona changed | ✔ | the `persona` tool, the one way an agent changes its own `SOUL.md`, `IDENTITY.md` or `AGENTS.md`; and `skill_root` (from 0.8.24), its request for a project's folder whose skills become its instructions, as is `nouride agent skill-root add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
 | `folder`: a folder of this machine given to an agent, or taken away | ✔ | an agent's [ask for a folder](/en/docs/manual/folders/#when-the-agent-asks): its file tools refused at one, or the `folder` tool; and `nouride agent folder add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
 | `machine-group`: one of this machine's groups given to an agent, or taken away | ✔ | `nouride agent machine-group add|rm` run through an agent's `nouride` tool, for itself or for another agent: what the group may do on the machine, the agent's commands then may, and the question says so (`docker`, `lxd` and `disk` are the whole machine). Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well |
-| `agent-copy`: a sign-in or a file of one agent's, copied to another | ✔ | an agent asking for [another's sign-in to a site](/en/docs/manual/sign-ins/) or for a file of its private folder, or giving its own. Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well (from 0.8.72) |
+| `agent-copy`: a sign-in or a file of one agent's, copied to another | ✔ | an agent asking for [another's sign-in to a site](/en/docs/manual/sign-ins/) or for a file of its private folder, or giving its own. Where agents share the daemon's user, a command that names another agent's private folder too (below). Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well (from 0.8.72) |
 | `people`: who People says a person is, changed | ✔ | `nouride people set`, `people remove`, and `access approve <code>` with `--as <key>`, `--me` or `--new`, which put whoever sent the code on a person. An admin is a person in People holding an admin's dashboard account, so a chat linked to them answers as one. Asked at `trusted` too, and only an admin answers it: in a chat, in a one-to-one chat as well, and on the dashboard, where an operator's account cannot (from 0.8.9) |
 
 On an install where agents run as the daemon's user, a command naming the daemon's own state asks at `careful`
@@ -204,6 +204,13 @@ control token themselves are refused at every level ([below](#secrets-an-agent-m
 command naming an agent's persona there (`sed -i` on its `SOUL.md`, a path from its workspace included) is asked
 as the `persona` tool's change is (from 0.8.13): at `trusted` too, and only an admin answers it. A coding CLI's own
 file tools and an agent's stdio MCP servers run no command to ask about: on such an install they can still reach it.
+
+A command naming another agent's private folder is asked there as well (from 0.8.72): at every level, by an admin only,
+and no yes is remembered. Only the command's words are checked. A script that does not name the folder can still get
+past it, and so can a search of the whole workspace. A coding CLI set to **Free in its folder** may run a command
+without asking anyone, and then nobody is asked about this either. Where
+[each agent runs as its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the folder is closed to all
+of these.
 
 **Off the list on purpose:** reading anything; creating and changing (`terraform apply`, `kubectl scale`,
 `pct stop`, `apt install`, `systemctl restart`); the workspace's own work (`rm -rf build/`, `git reset --hard`,

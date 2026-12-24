@@ -26,6 +26,7 @@
 
 import { clip, type HardlineClass, oneLine } from "@nouride/shared";
 import { classifyOwnCli, ownCliInner } from "./own-cli.ts";
+import { anothersFolder, anothersFolderSaid, resolvedFrom, type OwnFolders } from "./private-folders.ts";
 import { programName } from "./shell-segments.ts";
 
 /**
@@ -175,7 +176,8 @@ const CREDENTIAL_PATTERNS = [
  * Matched on the `.nouride/` segment rather than on `config.toml`, which on its own would fire on every project the
  * agent works in. The agents directory is matched as a whole because the script that rewrote every pack built its
  * paths by concatenation (`agents_dir + "/" + name + "/config.toml"`): the only literal in it was the directory.
- * `.nouride/workspace/` and the job logs are deliberately not here — they are where the agent works.
+ * `.nouride/workspace/` and the job logs are deliberately not here: they are where the agent works. The other agents'
+ * private folders in it are a rule of their own, since which one is the agent's is not in the path (`private-folders.ts`).
  */
 const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string }[] = [
   /**
@@ -975,10 +977,15 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
  * (`own-state`), and a recursive delete outside the workspace on this machine is `shared-delete`, which `balanced` asks
  * too. A run on such an install removed a folder outside the workspace with `rm -rf` at `balanced` and asked nothing,
  * where setup's words said `balanced` asks before what is destructive.
+ *
+ * Another agent's private folder comes first there (`own` says what is this agent's): it is asked under `trusted` too
+ * and answered by an admin alone, and what else the command is on the list for is said beside it.
  */
-export function classifyOnHost(argv: string[], cwd: string | undefined, ownStateByOs: boolean): HardlineVerdict | null {
+export function classifyOnHost(argv: string[], cwd: string | undefined, ownStateByOs: boolean, own?: OwnFolders): HardlineVerdict | null {
   const listed = classifyHardline(argv);
   if (ownStateByOs) return listed;
+  const whose = own ? anothersFolder(argv, cwd, own) : null;
+  if (whose !== null) return { class: "agent-copy", reason: [anothersFolderSaid(whose), ...(listed ? [listed.reason] : [])].join("; ") };
   if (listed?.recursive) return { class: "shared-delete", reason: `${listed.reason}; the agents share this machine's user, so nothing else stops it` };
   return listed ?? classifyOwnState(argv, cwd);
 }
@@ -1004,17 +1011,6 @@ export function classifyOwnState(argv: readonly string[], cwd?: string): Hardlin
 /** The words of an argument — a script's included — that read as a relative path: a `/` in them, not at the start. */
 function pathsIn(arg: string): string[] {
   return arg.split(/[\s'"`=;|&<>(),]+/).filter((word) => word.includes("/") && !word.startsWith("/") && !/^[a-z][a-z0-9+.-]*:/i.test(word));
-}
-
-/** `path` from `cwd`, `.` and `..` folded — the folder a relative path names, as the command would open it. */
-function resolvedFrom(cwd: string, path: string): string {
-  const parts: string[] = [];
-  for (const part of `${cwd}/${path}`.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
-  }
-  return `/${parts.join("/")}`;
 }
 
 /**
@@ -1129,7 +1125,10 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "agent-copy",
     what: "One agent's sign-in at a site, or a file of its private folder, copied to another; asked under trusted too, and answered in a chat by an admin only",
-    examples: ["agent_copy, asked by the agent that needs it or by the one that has it"],
+    examples: [
+      "agent_copy, asked by the agent that needs it or by the one that has it",
+      "where agents run as the daemon's user: a command that names another agent's private folder (one that does not name it is not seen)",
+    ],
   },
   {
     class: "people",

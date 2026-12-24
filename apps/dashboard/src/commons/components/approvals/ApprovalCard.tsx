@@ -117,8 +117,9 @@ export function ApprovalCard({
 }) {
   const agent = useAgentName(request.agentId);
   // An agent asking for a folder, or for a copy of what is another's: its question is the whole of it ("Nouva asks to
-  // read and write /home/peb/projects."), not a tool's use with the question under it.
-  const copy = request.hardlineClass === "agent-copy";
+  // read and write /home/peb/projects."), not a tool's use with the question under it. A command that names another
+  // agent's private folder is asked as a copy is, and is shown as the command it is.
+  const copy = request.hardlineClass === "agent-copy" && request.tool === "agent_copy";
   const [question, more] = request.reason && (copy || request.hardlineClass === "folder") ? questionOf(request.reason) : [undefined, request.reason];
   return (
     <div className="flex w-full flex-col gap-3 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5">
