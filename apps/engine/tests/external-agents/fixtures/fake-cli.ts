@@ -62,7 +62,9 @@
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
- * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work; `=words`: the same, with "Looking." said before it; `=fetch`: as it reads a page, whose end it never says. Each prompt goes to stderr as
+ * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work; `=words`: the same, with "Looking." said before it; `=fetch`: as it reads a page, whose end it never says; `=mute`: after the
+ * step and a word on it, the limit said in the refusal alone. A message that went into the prompt is refused as a turn of
+ * its own, the limit said once more for it, as Claude Code does. Each prompt goes to stderr as
  * `prompted-as:<token> in <the profile folder's name>`. `FAKE_LIMIT_SAID`, in seconds: when the limit ends is said beside
  * the use instead, once, as it is first met in a prompt or with none running (`_meta["fake/use"].refused`), as Claude Code does.
  *
@@ -133,8 +135,9 @@ const saysFolders = (meta: unknown): void => {
   const about = (meta as { fake?: { asksAbout?: unknown } } | undefined)?.fake?.asksAbout;
   if (about) process.stderr.write(`asks-about:${JSON.stringify(about)}\n`);
 };
-/** `steer` mode: each running prompt's ear for the words a steer brings. */
+/** `steer` mode: each running prompt's ear for the words a steer brings; and how many went into one of its session's. */
 const steered = new Map<string, (words: string) => void>();
+const wentIn = new Map<string, number>();
 /** `byprompt` mode: each running prompt's end, by session, and the sessions waiting on a permission. */
 const byPrompt = new Map<string, () => void>();
 const asking = new Set<string>();
@@ -382,7 +385,7 @@ const server = new AcpServer({
         const windows = { short: { share, starts: seconds + 3_600 }, long: { share: 0.1, starts: seconds + 86_400 } };
         channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows } } } as never);
       }
-      if (limited) limitReached(sessionId, channel, process.env.FAKE_LIMITED_AFTER);
+      if (limited) limitReached(sessionId, channel);
       channel.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking first." } });
       channel.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "echo hi", kind: "execute", name: "Bash", status: "in_progress" });
       channel.update({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed", content: [{ type: "content", content: { type: "text", text: "hi" } }] });
@@ -449,17 +452,23 @@ function saysEnd(channel: SessionChannel, share = 1): void {
   channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows: { short: { share, starts } }, refused: starts } } } as never);
 }
 
-/** A prompt refused as an account at its limit is (`FAKE_LIMITED`), `after` some work: said as a message, then refused with the limit in its data. */
-function limitReached(sessionId: string, channel: SessionChannel, after?: string): never {
-  if (after === "words") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Looking." } });
-  if (after === "step" || after === "words") {
+/** A prompt refused as an account at its limit is (`FAKE_LIMITED`), after some work (`FAKE_LIMITED_AFTER`): said as a message, then refused with the limit in its data. */
+function limitReached(sessionId: string, channel: SessionChannel): never {
+  const after = process.env.FAKE_LIMITED_AFTER ?? "";
+  const says = (words: string) => channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  if (after === "words") says("Looking.");
+  if (["step", "words", "mute"].includes(after)) {
     channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
     channel.update({ sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "clean" } }] });
   }
   if (after === "fetch") channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "Fetch https://example.com", kind: "fetch", name: "WebFetch", status: "in_progress" });
   gates?.refused(sessionId);
   saysEnd(channel);
-  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: LIMIT } });
+  says(after === "mute" ? "Pushed; no tag yet." : LIMIT);
+  for (let left = wentIn.get(sessionId) ?? 0; left > 0; left -= 1) {
+    channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, cost: { amount: 0.01, currency: "USD" } } as never);
+    says(LIMIT);
+  }
   const resets = process.env.FAKE_LIMIT_RESETS;
   throw new AcpError(-32603, `Internal error: ${LIMIT}`, { errorKind: "rate_limit", ...(resets ? { rateLimit: { resetsAt: Number(resets) } } : {}) });
 }
@@ -569,11 +578,13 @@ function steering(line: string): boolean {
   const words = text(message.params?.prompt ?? []);
   process.stderr.write(`steer:${words}\n`);
   let outcome = process.env.FAKE_STEER ?? "injected";
-  const ear = steered.get(message.params?.sessionId ?? "");
+  const session = message.params?.sessionId ?? "";
+  const ear = steered.get(session);
   if (outcome === "injected") {
     if (ear) ear(words);
     else outcome = "promptRequired";
   }
+  if (outcome === "startedNewTurn") wentIn.set(session, (wentIn.get(session) ?? 0) + 1);
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { outcome } })}\n`);
   return true;
 }

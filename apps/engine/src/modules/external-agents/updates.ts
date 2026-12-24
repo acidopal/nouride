@@ -210,15 +210,13 @@ export class UpdateReader {
   }
 
   /**
-   * The end of what it said taken back: its last message, where a CLI refused for its account's limit says that in the
-   * agent's words. `whole`: all of it since what was read in front of the prompt, or since its last step, as its
-   * message is sent again and answered anew. Never a message the chat was offered: that is the agent's.
+   * The end of what it said taken back, each message there that its `refusal` says too: a CLI refused for its account's
+   * limit says that in the agent's words, once for each message that was refused. With no refusal to go by, its last and
+   * any like it. `whole`: all of it since what was read in front of the prompt, or since its last step, as its message
+   * is sent again and answered anew. Never a message the chat was offered: that is the agent's.
    */
-  takeBack(whole: boolean): void {
-    do {
-      if (this.parts.at(-1)?.offered !== false) break;
-      this.parts.pop();
-    } while (whole);
+  takeBack(whole: boolean, refusal = this.last): void {
+    while (this.parts.at(-1)?.offered === false && (whole || refusal.includes(this.last))) this.parts.pop();
     this.reply = this.parts.map((part) => part.text.trim()).filter(Boolean).join("\n\n");
   }
 

@@ -64,6 +64,14 @@ describe("a limit Claude Code's connector says as its CLI goes on by itself", ()
     expect(await refusedAfter(...ANSWERED, ENDED, REFUSED)).toEqual({ until: UNTIL * 1000, said: false });
   });
 
+  test("nor where a helper is refused in the middle of the session's own message, whose end is counted as its start is", async () => {
+    expect(await refusedAfter(counts(101), says("The build is green, "), REFUSED, says("and pushed."), counts(120), ENDED)).toBeUndefined();
+  });
+
+  test("nor by a word of the helper's own that follows it", async () => {
+    expect(await refusedAfter(...ANSWERED, ENDED, REFUSED, { ...SENTENCE, _meta: { claudeCode: { parentToolUseId: "toolu_1" } } })).toEqual({ until: UNTIL * 1000, said: false });
+  });
+
   test("stands where the session is refused again, its end said the once or anew; and is over once it is answered", async () => {
     expect(await refusedAfter(REFUSED, SENTENCE, ENDED, SENTENCE, ENDED)).toEqual({ until: UNTIL * 1000, said: true });
     expect(await refusedAfter(REFUSED, SENTENCE, ENDED, limit("rejected", UNTIL + 60))).toEqual({ until: (UNTIL + 60) * 1000, said: true });

@@ -24,6 +24,8 @@ async function read(updates: SessionUpdate[], { posted = false, rest = false } =
   return reader;
 }
 
+/** What a prompt was refused with. */
+const REFUSED = "session/prompt: Internal error: You have hit your limit.";
 const turn = () => new TurnSoFar({ role: "user", content: "push the fix" });
 const asKept = (words: string) => words.replaceAll("hunter2", "•••");
 
@@ -81,17 +83,25 @@ describe("what a turn has said over its prompts", () => {
       const so = turn();
       so.reads(await read([says("Pushed.")]), asKept);
       // Offered to no chat, so none of it is the chat's already.
-      await so.failed(await read(whole ? [says("The key is hunter2."), { sessionUpdate: "usage_update", used: 7_000, size: 200_000 }, said.at(-1)!] : said), asKept, whole);
+      await so.failed(await read(whole ? [says("The key is hunter2."), { sessionUpdate: "usage_update", used: 7_000, size: 200_000 }, said.at(-1)!] : said), asKept, whole, REFUSED);
       so.reads(await read([says("Done.")]), asKept);
       expect([whole, so.own]).toEqual([whole, own]);
     }
   });
 });
 
+describe("what a refused prompt had said last", () => {
+  test("is the agent's, and stays, where its refusal does not say it too", async () => {
+    const so = turn();
+    await so.failed(await read([...step("s1", "execute"), says("Pushed; no tag yet.")]), asKept, false, REFUSED);
+    expect([so.own, so.reply]).toEqual(["Pushed; no tag yet.", { text: "Pushed; no tag yet." }]);
+  });
+});
+
 describe("what a turn has done over its prompts", () => {
   test("is every step of theirs, a refused one's too, with a page it read marked as outside content; not the sentence it was refused with", async () => {
     const so = turn();
-    await so.failed(await read([...step("s1", "fetch"), says("You have hit your limit.")]), asKept, false);
+    await so.failed(await read([...step("s1", "fetch"), says("You have hit your limit.")]), asKept, false, REFUSED);
     so.reads(await read([...step("s2", "execute"), says("Done.")]), asKept);
     expect([so.calls, so.steps.map((one) => one.outside === true)]).toEqual([2, [true, false]]);
     expect(so.reply).toEqual({ text: "Done." });
@@ -100,7 +110,7 @@ describe("what a turn has done over its prompts", () => {
   test("its tokens are those its CLI reported; what it spends as it runs counts a prompt that reported none by its estimate, a refused one too", async () => {
     const so = turn();
     const context: SessionUpdate = { sessionUpdate: "usage_update", used: 7_000, size: 200_000 };
-    await so.failed(await read([context]), asKept, true);
+    await so.failed(await read([context]), asKept, true, REFUSED);
     expect([so.tokens, so.spent]).toEqual([null, 7_000]);
     so.spends(1_200, 9_000);
     so.spends(undefined, 300);

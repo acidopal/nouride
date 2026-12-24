@@ -304,6 +304,35 @@ describe("a coding CLI's turn, steered while its prompt runs", () => {
     expect(result.text).toEndWith("Done: and the totals");
   });
 
+  test("stopped as that line is still written, the turn waits for it no longer, and the words are not sent", async () => {
+    const stop = new AbortController();
+    let looks = 0;
+    let after = 0;
+    const writing = () => {
+      if (stop.signal.aborted) after += 1;
+      // From the second look since the prompt's answer, it is the turn that looks: what held the words for that prompt is over.
+      else if (t.deltas.join("").includes("Done: ") && (looks += 1) === 2) stop.abort();
+      return true;
+    };
+    const t = setup({ FAKE_STEER: "injected", FAKE_STEER_WAIT_MS: "300" }, 2_000, writing);
+    const running = t.runner.run({ ...t.req, signal: stop.signal });
+    await eventually(() => t.deltas.join("").includes("Working."), 10_000, "the prompt to start");
+    t.send("and the totals");
+    expect((await running).text).toEndWith(CLOCK);
+    expect([after, t.req.steer!()]).toEqual([0, say("and the totals")]);
+  });
+
+  test("a stop that comes as the words are taken for the next prompt: they stay in the transcript, and are not sent", async () => {
+    const t = setup({ FAKE_STEER_OFFER: "no", FAKE_STEER_WAIT_MS: "100" });
+    const stop = new AbortController();
+    const steer = t.req.steer!;
+    t.send("and the totals");
+    const result = await t.runner.run({ ...t.req, signal: stop.signal, steer: () => (stop.abort(), steer()) });
+    // Sent, nothing would end that prompt but its CLI closed, under every conversation at work there.
+    expect(result.text).toEndWith(CLOCK);
+    expect(result.turnMessages.filter((message) => message.role === "user").map((message) => message.content)).toEqual([`first\n\n${CLOCK}`, "and the totals"]);
+  });
+
   test("steps back to back, milliseconds apart: sent as the first ends, not after the last — a look every half second missed every gap", async () => {
     const t = setup({ FAKE_STEER: "injected", FAKE_TOOL_MS: "400", FAKE_TOOLS: "3", FAKE_STEER_WAIT_MS: "4000" });
     const running = t.runner.run(t.req);

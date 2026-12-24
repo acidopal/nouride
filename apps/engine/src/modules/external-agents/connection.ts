@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from "@/commons/version.ts";
-import { AcpClient, AcpError, AUTH_REQUIRED, endsTurn, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
+import { AcpClient, AcpError, AUTH_REQUIRED, endsTurn, helpersUpdate, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
 import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
@@ -201,7 +201,7 @@ export class CliConnection {
     if (use) this.accountUse = { use, at: this.now() };
     const refused = this.refused.get(sessionId);
     if (use?.refusedUntil) this.refused.set(sessionId, { until: use.refusedUntil, said: refused?.said ?? false });
-    else if (refused && update.sessionUpdate === "agent_message_chunk") refused.said = true;
+    else if (refused && update.sessionUpdate === "agent_message_chunk" && !helpersUpdate(this.row.helper, update)) refused.said = true;
     else if (!use && update.sessionUpdate === "usage_update" && !endsTurn(this.row.ended, update)) this.refused.delete(sessionId);
   }
 

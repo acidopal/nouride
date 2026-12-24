@@ -123,7 +123,7 @@ describe("a turn whose CLI goes on by itself, and ends on the limit's sentence",
     await moves.run({ userMessage: MESSAGE } as unknown as TurnRequest, async (ran) => {
       if ((attempts += 1) > 9) throw new Error("it goes on for ever");
       Object.assign(ran, { account: `account ${attempts}`, session: "s1", cli });
-      await moves.follows(ran, true, () => null);
+      await moves.follows(ran, true, {}, () => false);
       const read = new UpdateReader({ text: () => {}, activity: () => {}, plan: () => {}, preamble: async () => false });
       for (const update of [says(`Log ${attempts} is whole.`), COUNTS, says("You have hit your limit.")]) read.read(update);
       so.reads(read, (words) => words);

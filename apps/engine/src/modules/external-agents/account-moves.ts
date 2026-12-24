@@ -9,6 +9,7 @@
 
 import type { CliRow } from "@nouride/acp";
 import { createLogger, NourideError, type ChatMessage, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { untilAborted } from "@/commons/abort.ts";
 import type { TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { signedOut, type CliConnection } from "./connection.ts";
 import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL } from "./rotation.ts";
@@ -102,7 +103,7 @@ export class AccountMoves {
       let words: string | null;
       try {
         const answered = await attempt(ran);
-        words = req.signal?.aborted ? null : (ran.cut ?? null);
+        words = ran.cut ?? null;
         if (!words) {
           // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
           if (this.row && this.agent && ran.cli && ran.account !== undefined) this.host.rotation?.used(this.row, this.agent, ran.account, this.host.accountUse?.(ran.cli) ?? null);
@@ -134,13 +135,18 @@ export class AccountMoves {
 
   /**
    * What the CLI of `ran` is prompted with next, having ended what it was at: what came meanwhile that it did not take,
-   * with what `waits`, as one. Null for nothing, and where its account turns out spent: what waits is not asked of that
-   * one, and goes along to the next.
+   * with what waits (`TurnRequest.steer`), as one. Null for nothing, and where its account turns out spent: what waits is
+   * not asked of that one, and goes along to the next. Null for a turn that was `stopped` too, before this or as it asked:
+   * what waits is left there, and what its CLI did not take is the conversation's at least.
    */
-  async follows(ran: Attempt, alone: boolean, waits: () => ChatMessage | null): Promise<ChatMessage | null> {
-    await this.spent(ran, alone);
+  async follows(ran: Attempt, alone: boolean, req: Pick<TurnRequest, "signal" | "steer">, stopped: () => boolean): Promise<ChatMessage | null> {
+    if (!stopped()) await this.spent(ran, alone, req.signal);
     if (ran.cut) return null;
-    const waiting = waits();
+    if (stopped()) {
+      if (ran.left) this.turn.messages.push(ran.left);
+      return null;
+    }
+    const waiting = req.steer?.() ?? null;
     return ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
   }
 
@@ -149,14 +155,17 @@ export class AccountMoves {
    * goes on by itself (`alone`) says beside the account's use that it was refused, with the limit's sentence for its
    * answer; and one says a spent account as its answer to a prompt (`CliRow.spentAsAnswer`). What it was at goes on with
    * the agent's next account then. With none free, what it said stands.
+   *
+   * A stop ends the turn's wait for the use, not the asking: an account found spent is known for the agent's next turn.
    */
-  private async spent(ran: Attempt, alone: boolean): Promise<void> {
+  private async spent(ran: Attempt, alone: boolean, stop: AbortSignal | undefined): Promise<void> {
     const { row, agent } = this;
     if (alone) ran.worked = true;
     if (!row || !agent || ran.account === undefined || ran.session === undefined) return;
     const refused = alone ? ran.cli?.refused.get(ran.session) : undefined;
     try {
-      const words = refused?.said ? this.host.rotation?.marked(row, agent, ran.account, { until: refused.until, known: true }, this.model) : await this.spentAsAnswer(row, agent, ran.account);
+      const asking = refused?.said ? this.host.rotation?.marked(row, agent, ran.account, { until: refused.until, known: true }, this.model) : this.spentAsAnswer(row, agent, ran.account);
+      const words = await (stop ? untilAborted(Promise.resolve(asking), stop) : asking);
       ran.cut = this.moves > 1 ? words : null;
     } catch {
       ran.cut = null;

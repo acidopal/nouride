@@ -53,12 +53,12 @@ export class TurnSoFar {
     this.hear();
   }
 
-  /** A prompt that was refused: the same, once each line of it on its way to the chat is there, but for the end of its words (`unsay`); and what it spent. */
-  async failed(read: UpdateReader, mask: (words: string) => string, whole: boolean): Promise<void> {
+  /** A prompt that was refused, with `refusal`: the same, once each line of it on its way to the chat is there, but for the end of its words (`unsay`); and what it spent. */
+  async failed(read: UpdateReader, mask: (words: string) => string, whole: boolean, refusal: string): Promise<void> {
     read.end();
     await read.settled();
     this.reads(read, mask);
-    this.unsay(whole);
+    this.unsay(whole, refusal);
     this.spends(undefined, read.spent);
   }
 
@@ -82,8 +82,8 @@ export class TurnSoFar {
   }
 
   /** The last prompt was refused, or its answer was its maker's: the limit's own sentence is taken back (`UpdateReader.takeBack`). */
-  unsay(whole: boolean): void {
-    this.heard?.read.takeBack(whole);
+  unsay(whole: boolean, refusal?: string): void {
+    this.heard?.read.takeBack(whole, refusal);
     this.hear();
   }
 

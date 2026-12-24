@@ -394,6 +394,16 @@ describe("a prompt refused for its account's limit, the limit said in the agent'
     expect([last.unsaid, whole.last]).toEqual(["Looking.\n\nOn it.", "Looking."]);
   });
 
+  test("once for each message it was refused, one written into the prompt too; words the refusal does not say are the agent's", () => {
+    const refused = "session/prompt: Internal error: You have hit your limit.";
+    const twice = after(...step("t1"), text("agent_message_chunk", "On it."), counts, LIMIT, counts, LIMIT);
+    twice.takeBack(false, refused);
+    expect(twice.text).toBe("On it.");
+    const unsaid = after(...step("t1"), text("agent_message_chunk", "Pushed; no tag yet."));
+    unsaid.takeBack(false, refused);
+    expect(unsaid.text).toBe("Pushed; no tag yet.");
+  });
+
   test("nothing is, where it said nothing since a step: its last words are the agent's", () => {
     for (const whole of [false, true]) {
       const read = after(text("agent_message_chunk", "Looking."), ...step("t1"));
@@ -404,7 +414,7 @@ describe("a prompt refused for its account's limit, the limit said in the agent'
 
   test("what was read in front of it stays, and its steps are none of the prompt's; refused itself, it is offered without that sentence", async () => {
     const r = reader(true);
-    for (const update of [text("agent_message_chunk", "Reading its log."), ...step("t1"), text("agent_message_chunk", "The download ended."), counts, LIMIT]) r.read.read(update);
+    for (const update of [text("agent_message_chunk", "Reading its log."), ...step("t1"), text("agent_message_chunk", "The download ended."), counts, LIMIT, counts, LIMIT]) r.read.read(update);
     await r.read.apart(true);
     expect([r.preambles, r.read.worked]).toEqual([["Reading its log.", "The download ended."], false]);
     r.read.read(text("agent_message_chunk", "On it."));

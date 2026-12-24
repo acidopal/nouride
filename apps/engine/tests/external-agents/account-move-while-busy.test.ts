@@ -797,18 +797,24 @@ describe("what was written, answered and done before a turn moves to the next ac
     expect(kept(done.turnMessages)).toEqual(["(woken)", "HOLD:now"]);
   });
 
+  /** A prompt at work with a message sent into it as it ran, taken by its CLI or not. */
+  async function withOneMore(taken: boolean, env: Record<string, string> = {}) {
+    const run = setup({ env: { FAKE_MODE: "steer", FAKE_STEER: taken ? "startedNewTurn" : "promptRequired", ...env } });
+    const waiting: string[] = [];
+    let poke = () => {};
+    const here = run.chat("1");
+    const steer = () => (waiting.length > 0 ? ({ role: "user", content: waiting.shift()! } as const) : null);
+    const turn = here.send("HOLD:one", { steer, steerListen: (listener) => ((poke = listener), () => {}) });
+    await eventually(() => here.read().includes("On it."), 4_000, "the prompt at work");
+    waiting.push("and the totals");
+    poke();
+    await eventually(() => run.service.processes.running("coder")[0]!.cli.stderrTail.includes("steer:and the totals"), 4_000, "the message sent into it");
+    return { ...run, turn };
+  }
+
   test("one sent into the prompt that is then refused goes with it to the next account, whether its CLI took it or not", async () => {
-    for (const outcome of ["promptRequired", "startedNewTurn"]) {
-      const { service, chat, open, opened, waits } = setup({ env: { FAKE_MODE: "steer", FAKE_STEER: outcome } });
-      const waiting: string[] = [];
-      let poke = () => {};
-      const here = chat("1");
-      const steer = () => (waiting.length > 0 ? ({ role: "user", content: waiting.shift()! } as const) : null);
-      const turn = here.send("HOLD:one", { steer, steerListen: (listener) => ((poke = listener), () => {}) });
-      await eventually(() => here.read().includes("On it."), 4_000, "the prompt at work");
-      waiting.push("and the totals");
-      poke();
-      await eventually(() => service.processes.running("coder")[0]!.cli.stderrTail.includes("steer:and the totals"), 4_000, "the message sent into it");
+    for (const taken of [false, true]) {
+      const { turn, open, opened, waits } = await withOneMore(taken);
       waits(60_000);
       open("one", "tok-first");
       const done = await turn;
@@ -817,6 +823,17 @@ describe("what was written, answered and done before a turn moves to the next ac
       expect(opened("HOLD:one").map((prompt) => prompt.slice(prompt.indexOf("HOLD:one"), prompt.indexOf("\n\n(Sent")))).toEqual(["HOLD:one", "HOLD:one\n\nand the totals"]);
       expect(kept(done.turnMessages)).toEqual(["HOLD:one", "and the totals"]);
     }
+  });
+
+  test("the limit, said once for each of the two, is none of the answer; what the CLI had said of its work before is", async () => {
+    const { turn, open } = await withOneMore(true, { FAKE_LIMITED_AFTER: "step", FAKE_STEER_WAIT_MS: "50" });
+    open("one", "tok-first");
+    expect((await turn).text).toStartWith(`On it.\n\n${NOTE}Working.Done: `);
+  });
+
+  test("nor are its last words taken for the limit's, where the refusal alone says that", async () => {
+    const done = await setup({ env: { FAKE_LIMITED_AFTER: "mute" } }).chat("1").send("push the fix");
+    expect(done.text).toStartWith(`Pushed; no tag yet.\n\n${NOTE}Done: `);
   });
 });
 
