@@ -222,17 +222,19 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   refused lets the session go, and reopened it is told again.
 - **Several accounts (0.8.38):** `profile` as a list is the accounts an agent moves through
   (`external-agents/rotation.ts`). Its folder stays the first one's, and the account is the token its CLI starts with.
-  A refusal the adapter marks as a limit (`CliRow.limit`: the error's data, never its sentence) marks that account for
-  that model until the end it named, else the end the connector had said beside the use (`CliUse.refusedUntil`: Claude
-  Code says it once a session), or for an hour where neither did (`cli-account-limits` in `daemon_state`); the
-  CLI is started on the next account and the message sent again, once, the session loaded as it was. It stays on that
-  account while it is not at a limit itself, and starts from the top of its list after a restart. With every account
-  at its limit nothing is sent (`external_accounts_spent`) and the agent's own model answers. A mark is the account's,
-  read by every agent on it; the move is each agent's own, by its own list. Which accounts a list holds is the
-  person's call: a subscription's terms are its maker's to say. Opt-in, `move_at = 90` moves it before a refusal: where
-  the connector says an account's use (`CliRow.use`, the limits' windows in a session update's `_meta`), a turn's end
-  marks the account as near a limit once that share of it is used, until that limit starts again, and the agent's next
-  turn starts on its next account (`external-agents/use.ts`). Read by each agent's own share; near is never spent.
+  A refusal the adapter marks as a limit (`CliRow.limit`: the error's code or its data, never its sentence) marks that
+  account for that model until the end it named, else the end the connector had said beside the use
+  (`CliUse.refusedUntil`: Claude Code says it once a session), else the start of the window its maker says is used up,
+  asked of it then, or for an hour where none did (`cli-account-limits` in `daemon_state`). A refusal nothing marks has
+  the use asked too: a window of it used up was its limit. The CLI is started on the next account and the message sent
+  again, once, the session loaded as it was. It stays on that account while it is not at a limit itself, and starts from
+  the top of its list after a restart. With every account at its limit nothing is sent (`external_accounts_spent`) and
+  the agent's own model answers. A mark is the account's, read by every agent on it; the move is each agent's own, by
+  its own list. Which accounts a list holds is the person's call: a subscription's terms are its maker's to say. Opt-in,
+  `move_at = 90` moves it before a refusal: where the connector says an account's use (`CliRow.use`, the limits' windows
+  in a session update's `_meta`), a turn's end marks the account as near a limit once that share of it is used, until
+  that limit starts again, and the agent's next turn starts on its next account (`external-agents/use.ts`). Read by each
+  agent's own share; near is never spent.
 - **Moving while something is at work (0.8.72, `external-agents/processes.ts`):** a CLI whose account is a token it is
   started with (`CliRow.sharedLogin`) gets a second process, on the next account, which the agent's turns go to from
   then on. The first takes no new turn, ends what is at work in it (a turn, a command or a helper it left running) and

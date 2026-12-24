@@ -9,20 +9,13 @@ import { AcpError, BUILT_IN_CLIS, INTERNAL_ERROR, type CliRow, type CliUse } fro
 import { NourideError } from "@nouride/shared";
 import { AccountRotation, ACCOUNTS_SPENT, accountsOf, limitOf, namesModel, OWN_MODEL, UNSAID_END_MS, type LimitMark } from "@/modules/external-agents/rotation.ts";
 import { fullest, type AccountUse } from "@/modules/external-agents/use.ts";
+import { refusal as refused } from "./fixtures/refusal.ts";
 
 const ROW = { id: "claude-code", name: "Claude Code", limit: { key: "errorKind", value: "rate_limit", resets: "rateLimit.resetsAt" } } as CliRow;
 const NOW = Date.parse("2026-11-14T13:00:00Z");
 const HOUR = 60 * 60_000;
 
-/** A refusal of a message the CLI had taken, as the connection marks one: the prompt's own failure. */
-async function refusal(data?: unknown, code = INTERNAL_ERROR): Promise<AcpError> {
-  const { CliConnection } = await import("@/modules/external-agents/connection.ts");
-  const error = new AcpError(code, "session/prompt: Internal error: You've hit your Fable limit · resets Nov 19, 4pm (UTC).", data);
-  const connection = new CliConnection(ROW, { cmd: [], env: {}, cwd: "/" }, "nix", (() => undefined) as never);
-  (connection as unknown as { client: unknown }).client = { promptAnswer: async () => Promise.reject(error) };
-  await connection.prompt("s1", [], () => {}, (async () => ({ outcome: "cancelled" })) as never).catch(() => undefined);
-  return error;
-}
+const refusal = (data?: unknown, code = INTERNAL_ERROR) => refused(ROW, code, "Internal error: You've hit your Fable limit · resets Nov 19, 4pm (UTC).", data);
 
 const NIX = { id: "nix", name: "Nix", external: { cli: "claude-code", profile: "rina", accounts: ["rina", "work", "spare"] } };
 const NOX = { id: "nox", name: "Nox", external: { cli: "claude-code", profile: "rina", accounts: ["rina", "spare"] } };
@@ -59,6 +52,18 @@ describe("what a limit is", () => {
     expect(limitOf(ROW, unnamed, NOW, NOW + 5 * HOUR)).toEqual({ until: NOW + 5 * HOUR, known: true });
     expect(limitOf(ROW, unnamed, NOW, NOW - HOUR)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
     expect(limitOf(ROW, await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW + HOUR) / 1000 } }), NOW, NOW + 5 * HOUR)).toEqual({ until: NOW + HOUR, known: true });
+  });
+
+  test("Codex's is the protocol's code for a quota used up, with the end as a date where it names one; by its older releases' word in the data too", async () => {
+    const CODEX = BUILT_IN_CLIS.find((row) => row.id === "codex")!;
+    // As its connector sent it, once with the window it knew of and once with no data at all.
+    const said = (data?: unknown, code = -32003) => refused(CODEX, code, "You’ve hit your usage limit. Upgrade to Pro or try again at 2:40 PM.", data);
+    expect(limitOf(CODEX, await said({ poolId: "codex", meterId: "primary", resetsAt: "2026-11-14T15:00:00.000Z" }), NOW)).toEqual({ until: NOW + 2 * HOUR, known: true });
+    expect(limitOf(CODEX, await said(), NOW)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
+    expect(limitOf(CODEX, await said({ codexErrorInfo: "usageLimitExceeded" }, INTERNAL_ERROR), NOW)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
+    // A moment's rate limit is not the plan's, and the code is a limit only where the CLI's row says so.
+    expect(limitOf(CODEX, await said({ codexErrorInfo: "rateLimitExceeded" }, INTERNAL_ERROR), NOW)).toBeNull();
+    expect(limitOf(ROW, await said(), NOW)).toBeNull();
   });
 
   test("not another failure, not a failure outside a message, not for a CLI whose row says nothing of limits", async () => {

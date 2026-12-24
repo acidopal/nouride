@@ -197,12 +197,12 @@ export interface CliRow {
   /** Words in a refusal that mean "not signed in or not set up", beyond the protocol's -32000. */
   signedOut?: readonly string[];
   /**
-   * How its connector marks a message refused for a limit of the account, in the refusal's `data`: the field and the
-   * value that say so, and where it says one, the dotted path to when the limit ends, in seconds since 1970. Read from
-   * the data alone, never from the sentence beside it: an account is marked and the agent moved to its next
+   * How its connector marks a message refused for a limit of the account: by the refusal's `code`, or in its `data` by a
+   * field and the value there; and where it says one, the dotted path in the data to when the limit ends. Read from
+   * these alone, never from the sentence beside them: an account is marked and the agent moved to its next
    * (`external-agents/rotation.ts`). Absent: its refusals say nothing of the kind, and no account is ever marked.
    */
-  limit?: { key: string; value: string; resets?: string };
+  limit?: { code?: number; key: string; value: string; resets?: string };
   /**
    * It says a spent account as its answer: the prompt ends as any other, with the maker's sentence where the reply
    * would be, and nothing is refused. So nothing above ever marks it, and an agent with a second account signed in

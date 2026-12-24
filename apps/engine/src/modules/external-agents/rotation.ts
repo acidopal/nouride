@@ -20,7 +20,7 @@
  * refusal marked the new one. So what a refusal and a use are read of is always named (`refused`, `used`).
  */
 
-import { AcpError, type CliRow, type CliUse } from "@nouride/acp";
+import { AcpError, timeOf, type CliRow, type CliUse } from "@nouride/acp";
 import { NourideError, type ExternalAgentConfig } from "@nouride/shared";
 import { failedInPrompt } from "./connection.ts";
 import type { AccountUse } from "./use.ts";
@@ -113,9 +113,9 @@ export function fullestFor(use: CliUse | null, model: string, now: number): numb
  */
 export function limitOf(row: CliRow, error: unknown, now: number, said = 0): LimitMark | null {
   if (!row.limit || !failedInPrompt(error) || !(error instanceof AcpError)) return null;
-  if (at(error.data, row.limit.key) !== row.limit.value) return null;
-  const seconds = row.limit.resets ? at(error.data, row.limit.resets) : undefined;
-  const until = typeof seconds === "number" && Number.isFinite(seconds) ? seconds * 1000 : said;
+  const { code, key, value, resets } = row.limit;
+  if (error.code !== code && at(error.data, key) !== value) return null;
+  const until = (resets ? timeOf(at(error.data, resets)) : null) ?? said;
   return until > now ? { until, known: true } : { until: now + UNSAID_END_MS, known: false };
 }
 

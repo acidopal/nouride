@@ -26,6 +26,7 @@ export {
   type CliRow,
   type CliUse,
   sessionMeta,
+  timeOf,
   type OthersFolders,
   type SaidHelpers,
   type UseLimit,

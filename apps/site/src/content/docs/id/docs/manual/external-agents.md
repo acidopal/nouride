@@ -227,11 +227,11 @@ dari dua cara:
 
 - **Dari pesan yang ditolak.** Claude Code dan Codex menandai pesan yang ditolak karena limit akun sebagai limit.
 - **Dari pemakaian akun, ditanyakan saat itu juga.** Kalau sebuah pesan ditolak dan gak ada yang menandai alasannya,
-  Nouride bertanya sekali ke pembuat akun seberapa banyak akun itu sudah terpakai. Limit yang sudah habis untuk model
-  yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya. Begini cara Antigravity dan Grok
-  Build pindah, dan Codex juga kalau penolakannya gak bilang apa-apa. Kalau pembuatnya bilang gak ada lagi yang
-  tersisa di luar limit itu, akunnya dilewati sampai limit itu mulai lagi; kalau gak bilang, selama satu jam, karena
-  sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
+  atau penolakannya gak bilang sampai kapan, Nouride bertanya sekali ke pembuat akun seberapa banyak akun itu sudah
+  terpakai. Limit yang sudah habis untuk model yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya.
+  Begini cara Antigravity dan Grok Build pindah, dan Codex juga kalau penolakannya gak bilang apa-apa. Kalau
+  pembuatnya bilang gak ada lagi yang tersisa di luar limit itu, akunnya dilewati sampai limit itu mulai lagi; kalau
+  gak bilang, selama satu jam, karena sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
 
 Perpindahan di akun asli yang kena limit sudah pernah dilihat untuk Claude Code. Untuk yang lain, ini dijaga oleh tes
 atas apa yang benar-benar dikatakan tiap CLI; Grok Build sudah menjawab di sebuah akun di sini, tapi belum pernah

@@ -168,8 +168,8 @@ describe("the built-in coding CLIs", () => {
       ["antigravity", false, "command"],
       ["grok", false, "acp"],
     ]);
-    // Codex's, as its connector's own code marks it.
-    expect(BUILT_IN_CLIS.find((row) => row.id === "codex")!.limit).toEqual({ key: "codexErrorInfo", value: "usageLimitExceeded" });
+    // Codex's, as its connector's own code marks it: the protocol's code, and before that Codex's own word in the data.
+    expect(BUILT_IN_CLIS.find((row) => row.id === "codex")!.limit).toEqual({ code: -32003, key: "codexErrorInfo", value: "usageLimitExceeded", resets: "resetsAt" });
   });
 
   /** Antigravity's use as its row reads it: what its own usage words printed, parsed. */

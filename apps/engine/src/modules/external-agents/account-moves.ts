@@ -29,6 +29,9 @@ const NEAR_ITS_END = 90;
 export const GO_ON =
   "[Nouride: the account this ran on reached its limit, and you are on another one now. Nothing else changed. What you did so far is above: go on from where you stopped, and do not do again what is already done.]";
 
+/** What a CLI refused with, where the failure is the runner's word of it. */
+const causeOf = (err: unknown): unknown => (err instanceof NourideError && err.cause !== undefined ? err.cause : err);
+
 /** What is said of a turn's account, as the chat and the conversation read it: apart from the agent's own words. */
 export const asNote = (words: string): string => `_${words}_\n\n`;
 
@@ -109,7 +112,7 @@ export class AccountMoves {
         // Signed out on a sign-in its account has since renewed: another agent's CLI on the account renewed the token
         // while this one ran on the older, which its maker then refused. Its CLI is started again on the account's
         // (`connection`), and the message sent again, once: a person was asked to sign in again for it before.
-        if (!renewed && !req.signal?.aborted && this.agent && this.row && this.host.signInRenewed?.(this.agent.id) && signedOut(this.row, err instanceof NourideError && err.cause !== undefined ? err.cause : err)) {
+        if (!renewed && !req.signal?.aborted && this.agent && this.row && this.host.signInRenewed?.(this.agent.id) && signedOut(this.row, causeOf(err))) {
           renewed = true;
           moves += 1;
           log.info("an agent's CLI was signed out on a sign-in its account has renewed since: started again on the newer one", { agent_id: this.agent.id, cli: this.row.id });
@@ -184,17 +187,21 @@ export class AccountMoves {
   private async movedBy(ran: Attempt, err: unknown): Promise<string | null> {
     const { row, agent } = this;
     if (!row || !agent || !this.host.rotation || ran.account === undefined) return null;
+    const said = ran.cli?.accountUse?.use.refusedUntil;
     try {
-      return this.host.rotation.refused(row, agent, ran.account, err, this.model, ran.cli?.accountUse?.use.refusedUntil) ?? (await this.movedByUse(row, agent, ran.account));
+      const named = limitOf(row, causeOf(err), Date.now(), said)?.known;
+      const words = named ? null : await this.movedByUse(row, agent, ran.account);
+      return words ?? this.host.rotation.refused(row, agent, ran.account, err, this.model, said);
     } catch (spent) {
       throw this.held(spent);
     }
   }
 
   /**
-   * A message refused by nothing the CLI's connector marks as a limit, for an agent with another account to go on
-   * with: its account's use is asked of its maker then, and a window of it used up was the limit (`refusedAt`). One read
-   * a failed message, and none for an agent with the one account, which has nowhere to move.
+   * A message refused by nothing the CLI's connector marks as a limit, or by one that says no end, for an agent with
+   * another account to go on with: its account's use is asked of its maker then, and a window of it used up was the
+   * limit, until it starts again (`refusedAt`). One read a failed message, and none for an agent with the one account,
+   * which has nowhere to move.
    */
   private async movedByUse(row: CliRow, agent: NonNullable<AccountMoves["agent"]>, account: string): Promise<string | null> {
     if (!this.host.useNow || this.accounts.length < 2) return null;
@@ -226,7 +233,7 @@ export class AccountMoves {
   }
 
   private isLimit(err: unknown): boolean {
-    return this.row !== undefined && limitOf(this.row, err instanceof NourideError && err.cause !== undefined ? err.cause : err, Date.now()) !== null;
+    return this.row !== undefined && limitOf(this.row, causeOf(err), Date.now()) !== null;
   }
 
   /**

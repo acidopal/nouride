@@ -216,11 +216,12 @@ The chat gets one line saying which account reached its limit, until when, and w
 Every built-in CLI's agents move (0.8.50); Claude Code's alone did before. A limit is told in one of two ways:
 
 - **By the refused message.** Claude Code and Codex mark a message refused for the account's limit as that.
-- **By the account's use, asked at that moment.** Where a message is refused and nothing marks why, Nouride asks the
-  account's maker once how much of the account is used. A limit used up for the model the message ran on was the
-  reason, whatever the refusal said. This is how Antigravity and Grok Build move, and Codex too where its
-  refusal says nothing. Where the maker says nothing is left beyond that limit, the account is passed over until the
-  limit starts again; where it does not say, for an hour, as a plan may go on past its limit on credits.
+- **By the account's use, asked at that moment.** Where a message is refused and nothing marks why, or the refusal
+  does not say until when, Nouride asks the account's maker once how much of the account is used. A limit used up for
+  the model the message ran on was the reason, whatever the refusal said. This is how Antigravity and Grok Build move,
+  and Codex too where its refusal says nothing. Where the maker says nothing is left beyond that limit, the account is
+  passed over until the limit starts again; where it does not say, for an hour, as a plan may go on past its limit on
+  credits.
 
 A move was seen on a real account at its limit for Claude Code. For the others it is held by tests on what each CLI
 really says; Grok Build has answered on an account here, and has not yet been seen at a limit.
