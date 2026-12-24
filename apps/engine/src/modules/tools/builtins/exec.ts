@@ -28,7 +28,7 @@ import { printedOutput, printedSource } from "@/modules/tools/credential-output.
 import { credentialSendAsk, credentialSent } from "@/modules/tools/credential-send.ts";
 import { takeGiven } from "@/modules/tools/given-once.ts";
 import { gitGuard } from "@/modules/tools/git-guard.ts";
-import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
+import { ownFoldersOf, sharedUserFolders } from "@/modules/tools/shared-user.ts";
 
 export interface ExecToolOptions {
   /**
@@ -523,7 +523,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
       if (result.oomKills) parts.push(oomKillNote(result.oomKills));
       // One line at a wall agents used to improvise around — see `exec-hints.ts` for why this is read
       // from the output whatever the exit code says.
-      const hint = execHint(captured.spooled ? captured.excerpt : `${captured.stdout}\n${captured.stderr}`, result.exitCode, ctx.installSteps, ctx.privateDir ? { privateDir: ctx.privateDir, folders: ctx.ownFolders ?? [] } : undefined);
+      const hint = execHint(captured.spooled ? captured.excerpt : `${captured.stdout}\n${captured.stderr}`, result.exitCode, ctx.installSteps, ownFoldersOf(ctx));
       if (hint) parts.push(hint);
       const swapped = printed?.note();
       if (swapped) parts.push(swapped);

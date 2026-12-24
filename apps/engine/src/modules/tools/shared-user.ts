@@ -6,16 +6,27 @@
 
 import type { OthersFolders } from "@nouride/acp";
 import type { OwnFolders } from "@nouride/policy";
-import { agentCommandsHaveOwnUsers, basename, dirname, listDir, realPath } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, dirname, linkTarget, listDir } from "@nouride/runtime";
 import type { ToolContext } from "@nouride/shared";
 
 export function sharedUserFolders(ctx: Pick<ToolContext, "privateDir" | "ownFolders">): { own?: OwnFolders } {
-  if (!ctx.privateDir || agentCommandsHaveOwnUsers()) return {};
+  const own = agentCommandsHaveOwnUsers() ? undefined : ownFoldersOf(ctx);
+  return own ? { own } : {};
+}
+
+/** What is an agent's own and what is beside it, whoever its commands run as. */
+export function ownFoldersOf({ privateDir, ownFolders }: Pick<ToolContext, "privateDir" | "ownFolders">): OwnFolders | undefined {
+  if (!privateDir) return undefined;
   // The workspace's own links alone, which are what an agent can put there: a look at one elsewhere can wait on a disk that
   // is away, or on a question the system asks about a folder of the person's.
-  const workspace = dirname(dirname(ctx.privateDir));
-  const real = (path: string) => (`${path}/`.startsWith(`${workspace}/`) ? realPath(path) : path);
-  return { own: { privateDir: ctx.privateDir, folders: ctx.ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}), real } };
+  const workspace = dirname(dirname(privateDir));
+  const link = (path: string) => (path.startsWith(`${workspace}/`) ? linkTarget(path) : null);
+  return { privateDir, beside: () => besideIt(privateDir), folders: ownFolders ?? [], ...(process.env.HOME ? { home: process.env.HOME } : {}), link };
+}
+
+/** Each name beside an agent's private folder that may be another's: a link too, as one moved to a larger disk is. */
+function besideIt(privateDir: string): string[] {
+  return listDir(dirname(privateDir)).filter((one) => !one.isFile && one.name !== basename(privateDir)).map((one) => one.name);
 }
 
 /**
@@ -25,7 +36,6 @@ export function sharedUserFolders(ctx: Pick<ToolContext, "privateDir" | "ownFold
  */
 export function othersBeside(privateDir: string): OthersFolders | undefined {
   if (agentCommandsHaveOwnUsers()) return undefined;
-  const all = dirname(privateDir);
-  const names = listDir(all).filter((one) => one.isDirectory && one.name !== basename(privateDir)).map((one) => one.name);
-  return names.length > 0 ? { all, names } : undefined;
+  const names = besideIt(privateDir);
+  return names.length > 0 ? { all: dirname(privateDir), names } : undefined;
 }

@@ -25,7 +25,7 @@ const OPTIONS: PermissionOption[] = [
   { optionId: "no", name: "Reject", kind: "reject_once" },
 ];
 const ALL = "/w/.nouride/workspace/private";
-const NASH = { privateDir: `${ALL}/nash`, folders: ["/srv/site"] };
+const NASH = { privateDir: `${ALL}/nash`, beside: () => ["fina"], folders: ["/srv/site"] };
 const WHY = "it names fina's private folder, which is closed to every other agent";
 
 /** What a person is asked about a CLI's call, and what the CLI hears; the person says no. */
@@ -104,7 +104,7 @@ describe("a turn on a coding CLI", () => {
   /** One turn of an agent on Free in its folder, its CLI asking to run `command`: what was asked, and what its CLI said. */
   async function run(command: (workspace: string) => string, given: string[] = [], workspace = mkdtempSync(join(tmpdir(), "external-anothers-")), kept: Kept = { sessions: {}, instructions: {} }) {
     dirs.push(workspace);
-    mkdirSync(privateWorkspace(workspace, "nash"), { recursive: true });
+    for (const id of ["nash", "fina"]) mkdirSync(privateWorkspace(workspace, id), { recursive: true });
     const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "", FAKE_RUNS: command(workspace) }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md", asksAbout: (folders) => ({ fake: { asksAbout: folders } }) };
     const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => workspace, secretsFor: () => ({}), sessions: { load: () => kept.sessions, save: (sessions) => void (kept.sessions = sessions) }, instructions: { load: () => kept.instructions, save: (instructions) => void (kept.instructions = instructions) } });
     services.push(service);

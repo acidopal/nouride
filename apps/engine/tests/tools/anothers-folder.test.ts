@@ -4,17 +4,18 @@
  * commands are the daemon's user's, and only `read` had refused the path.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GateAsk, ToolContext } from "@nouride/shared";
 import { runAgentCommandsThrough } from "@nouride/runtime";
 import { skipsApproval } from "@nouride/policy";
 import { commandEnv, createExecTool, findBlocked, normalizeCommand, resolveCwd } from "@/modules/tools/builtins/exec.ts";
 import { createSessionTool } from "@/modules/tools/builtins/sessions.ts";
+import { othersBeside } from "@/modules/tools/shared-user.ts";
 import { tempDir } from "../helpers.ts";
 
-const WORKSPACE = "/w/.nouride/workspace";
+const WORKSPACE = join(tempDir("anothers-folder"), "workspace");
 const FINA = `${WORKSPACE}/private/fina`;
 const NASH = `${WORKSPACE}/private/nash`;
 const SHARED = `${WORKSPACE}/shared`;
@@ -26,6 +27,8 @@ const nash = (more: Partial<ToolContext> = {}) =>
   ({ agentId: "nash", workspaceDir: SHARED, workspaceRoots: [SHARED, NASH, "/pack", "/srv/site"], ownFolders: [SHARED, NASH, "/srv/site"], privateDir: NASH, agentDir: "/pack", ...more }) as unknown as ToolContext;
 const asks = (args: Record<string, unknown>, ctx = nash()) => exec.gate!(args, ctx) as GateAsk;
 
+for (const folder of [FINA, NASH, SHARED]) mkdirSync(folder, { recursive: true });
+afterAll(() => rmSync(join(WORKSPACE, ".."), { recursive: true }));
 afterEach(() => runAgentCommandsThrough(null));
 
 describe("exec", () => {
@@ -50,15 +53,22 @@ describe("exec", () => {
   });
 
   test("follows a link the agent made: allowed once to be made, it opened the other's folder to every command after it", () => {
-    const workspace = join(tempDir("anothers-link"), "workspace");
-    const own = join(workspace, "private/nash");
-    for (const folder of ["private/fina", "private/nash", "shared"]) mkdirSync(join(workspace, folder), { recursive: true });
-    symlinkSync("../fina", join(own, "link"));
-    const ctx = nash({ workspaceDir: join(workspace, "shared"), workspaceRoots: [join(workspace, "shared"), own], ownFolders: [join(workspace, "shared"), own], privateDir: own });
-    expect(asks({ command: "cat link/trip.md", cwd: own }, ctx)).toMatchObject({ hardlineClass: "agent-copy", reason: "names fina's private folder, which is closed to every other agent" });
-    expect(asks({ command: "cd link && cat trip.md", cwd: own }, ctx)).toMatchObject({ hardlineClass: "agent-copy" });
-    expect(asks({ command: "cat ./notes.md", cwd: own }, ctx)).toMatchObject({ action: "run" });
-    rmSync(join(workspace, ".."), { recursive: true });
+    symlinkSync("../fina", join(NASH, "link"));
+    expect(asks({ command: "cat link/trip.md", cwd: NASH })).toMatchObject({ hardlineClass: "agent-copy", reason: "names fina's private folder, which is closed to every other agent" });
+    expect(asks({ command: "cd link && cat trip.md", cwd: NASH })).toMatchObject({ hardlineClass: "agent-copy" });
+    expect(asks({ command: "cat ./notes.md", cwd: NASH })).toMatchObject({ action: "run" });
+    rmSync(join(NASH, "link"));
+  });
+
+  test("knows whose a folder is by what is beside its own now: one made since, one that is a link to another disk, and nobody's by any other name", () => {
+    const read = (path: string) => asks({ command: `cat ${path}`, cwd: NASH }).hardlineClass;
+    expect([read("../lib/trip.md"), read("../nova/trip.md"), read("../README.md")]).toEqual([undefined, undefined, undefined]);
+    writeFileSync(join(WORKSPACE, "private/README.md"), "no agent's folder");
+    mkdirSync(join(WORKSPACE, "elsewhere"));
+    symlinkSync(join(WORKSPACE, "elsewhere"), join(WORKSPACE, "private/nova"));
+    expect([read("../lib/trip.md"), read("../nova/trip.md"), read("../README.md")]).toEqual([undefined, "agent-copy", undefined]);
+    expect(othersBeside(NASH)?.names.toSorted()).toEqual(["fina", "nova"]);
+    rmSync(join(WORKSPACE, "private/nova"));
   });
 
   test("asks nothing of it where each agent is its own user: the folder's permissions refuse the command there", () => {
@@ -79,17 +89,13 @@ describe("session", () => {
   });
 
   test("reads a line typed into one from the folder it was started in, and for its own agent alone", async () => {
-    const workspace = join(tempDir("anothers-session"), "workspace");
-    const own = join(workspace, "private/nash");
-    for (const folder of ["private/nash", "shared"]) mkdirSync(join(workspace, folder), { recursive: true });
-    const ctx = nash({ workspaceDir: join(workspace, "shared"), workspaceRoots: [join(workspace, "shared"), own], ownFolders: [join(workspace, "shared"), own], privateDir: own, signal: new AbortController().signal });
-    const started = await session.execute({ action: "start", command: "cat", cwd: own }, ctx);
+    const ctx = nash({ signal: new AbortController().signal });
+    const started = await session.execute({ action: "start", command: "cat", cwd: NASH }, ctx);
     const id = /Session (\S+) started/.exec(started.content)?.[1];
     const typed = (as: ToolContext) => (session.gate!({ action: "send", id, input: "cat ../fina/trip.md" }, as) as GateAsk).hardlineClass;
     expect(id).toBeString();
     expect(typed(ctx)).toBe("agent-copy");
     expect(typed({ ...ctx, agentId: "nova" })).toBe("interactive");
     await session.execute({ action: "close", id }, ctx);
-    rmSync(join(workspace, ".."), { recursive: true });
   });
 });

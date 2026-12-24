@@ -349,7 +349,7 @@ describe("what the agent reads about it", () => {
   });
 
   test("refused at another agent's private folder, which nobody is let into, it is pointed at a copy and the shared folder, not at an ask that is refused", () => {
-    const own = { privateDir: "/srv/nouride/workspace/private/nash", folders: ["/srv/nouride/workspace/shared", "/srv/nouride/workspace/private/nova/site"] };
+    const own = { privateDir: "/srv/nouride/workspace/private/nash", beside: () => ["fina", "nova"], folders: ["/srv/nouride/workspace/shared", "/srv/nouride/workspace/private/nova/site"] };
     const said = (output: string) => execHint(output, 1, undefined, own) ?? "";
     for (const line of ["cat: /srv/nouride/workspace/private/fina/notes/launch.md: Permission denied\n", "ls: cannot open directory '/srv/nouride/workspace/private/': Permission denied\n", "Error: EACCES: permission denied, open '/srv/nouride/workspace/private/fina/a.md'\n"]) {
       expect(said(line)).toContain("ask with `agent_copy`");
