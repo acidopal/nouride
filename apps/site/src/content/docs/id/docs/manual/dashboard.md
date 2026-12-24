@@ -31,7 +31,7 @@ Work
   Automations       semua yang jalan sendiri, sesuai jadwal, saat webhook dipanggil, atau manual:
                     buat, ubah langkahnya, jalankan sekarang, lihat hasil tiap run
   Missions          kerjaan panjang yang diselesaikan agent sendiri: yang butuh kamu, yang jalan, yang selesai; Limits
-  Helpers           helper, perintah dan agent yang ditanya, yang dibiarkan agent jalan: langkahnya, Stop
+  Helpers           yang diserahkan agent satu sama lain atau ditinggal jalan: hasilnya, langkahnya, Stop
 Agents
   Agents            Office, tiap agent sebagai satu baris di bawahnya, New Agent (admin), dan Settings seluruh daemon
     └ <agent>
@@ -49,7 +49,7 @@ Agents
         Look            kucingnya di Office
   Workspace         tempat para agent bekerja: folder tiap agent, dan folder bersama   (admin)
 
-Skills              Skills Workshop: Live · Off · Pending · Explore
+Skills              Skills Workshop: Live · Off · Built-ins · Pending · Explore
 Connectors          server MCP instalasi: Installed · Explore, saklar per agent
 Memory
   Knowledge & Memory   Knowledge · Agent notes · People · Timeline · Shared · Proposals · Settings, dan graph
@@ -60,6 +60,7 @@ System                                                                        (a
   Logs              Daemon · Audit · Schedule · Helpers
   Files             apa yang disimpan Nouride di mesin ini: dibaca, diunduh, dibersihkan
   Update            versi yang jalan, rilis terbaru, dan cara memasangnya
+  License           Nouride Pro: mendapatkannya, lisensi milik Nouride ini, memindahkannya
 
 Settings
   Models and keys
@@ -68,14 +69,15 @@ Settings
                     Model tiers (tombol): tiga tingkat, milik tiap helper
                     Open Nougate (tombol): halaman Nougate di dalam daemon:
                     nyala atau mati, akun, pemakaian
-    Secrets         kredensial, untuk apa masing-masing, password backup      (admin)
+    Secrets         kredensial, untuk apa masing-masing, password backup,     (admin)
+                    dan situs tempat agent kamu sudah sign in
   Reaching out
     Integrations    aplikasi AI lain yang menjangkau memori, satu key per aplikasi (admin)
     Web Search      tempat agent mencari: sumber gratis, Brave, Exa, SearXNG, sendiri (admin)
   People and sign-in
     Access          siapa yang boleh bicara dengan agent: Pending · Approved · Denied · Blocked · History
     Open agents     agent yang boleh ditulis siapa saja, satu per satu: siapa yang menulis, yang diizinkan, yang diblokir
-    Users           akun dan peran (edisi Pro)                                (admin)
+    Users           akun dan peran (Pro)                                      (admin)
     My Account      username, nama, password
   This box
     My Box          perangkatnya sendiri (hanya Box yang sudah dipasangkan)   (admin)
@@ -194,8 +196,8 @@ Di setiap halaman selain Chats, ada tombol bulat bergambar wajah agent di pojok 
 tab. Tekan, dan chat kecil terbuka di atas halaman: kartu di pojok kalau di laptop atau tablet, lembar yang naik dari
 bawah layar kalau di HP. Halamannya tetap di tempat, jadi kamu bisa sambil melihatnya waktu bertanya. Tekan tombolnya
 lagi, tekan Escape, atau pakai tombol minimize di panel untuk menyembunyikannya: gak ada yang berakhir, dan agent yang
-sedang bekerja tetap lanjut. Yang sudah kamu tulis tapi belum dikirim masih
-ada di kotaknya waktu kamu buka lagi.
+sedang bekerja tetap lanjut. Yang sudah kamu tulis tapi belum dikirim masih ada di kotaknya waktu kamu buka lagi,
+begitu juga file yang kamu lampirkan ([Tulisanmu menunggu kamu](#tulisanmu-menunggu-kamu)).
 
 - **Agent yang mana.** Pertama kali, chat terbuka dengan orchestrator-mu; setelah itu dengan agent yang terakhir kamu
   pakai di situ. Di halaman milik satu agent, chat terbuka dengan agent itu. Tekan nama agent di atas panel untuk
@@ -209,7 +211,8 @@ ada di kotaknya waktu kamu buka lagi.
   percakapan itu memakai pilihannya sendiri.
 - **Percakapan baru.** Ikon balon chat dengan tanda plus, di atas panel, memulai percakapan baru dengan agent yang
   sedang dipilih di panel. Pesan pertamamu yang memulainya, dan panel tetap di percakapan itu. Kalau panel ditutup
-  tanpa menulis apa-apa, ia terbuka lagi di percakapan terbarumu.
+  tanpa menulis apa-apa, ia terbuka lagi di percakapan terbarumu. Kalau sudah ada yang ditulis, ia terbuka di
+  percakapan baru itu, sampai kamu mengirimnya atau memilih nama agent itu lagi.
 - **Halaman mengikuti agent.** Saat agent membuat atau mengubah sesuatu yang punya halaman sendiri, misalnya
   automation yang ia usulkan atau mission yang ia mulai, halaman di bawah chat memuat ulang datanya sendiri, dan
   sekali lagi setelah agent selesai menjawab. Tombol di bawah jawabannya, **Open in Automations** untuk automation,
@@ -286,6 +289,41 @@ dan dihapus, serta tombol **Accept** dan **Discard**. **Current** dan **Suggeste
 keduanya, dengan langkah yang berubah ditandai.
 
 Schedule dan Webhooks dulu dua halaman. Sekarang keduanya jadi satu halaman ini, dan alamat lamanya masih membukanya.
+
+## Helpers
+
+**Work → Helpers** mendaftar pekerjaan yang diserahkan agent-mu satu sama lain atau ditinggal jalan, dan apa hasilnya:
+helper yang dinyalakan sebuah agent, agent yang ditanya agent lain, perintah atau server yang ditinggal jalan, dan apa
+yang dinyalakan sendiri oleh CLI coding. Tiap baris bilang siapa menyerahkannya ke siapa, apa namanya, apa hasilnya atau
+sudah sampai mana, dan kapan. Kalau belum benar-benar beres, baris itu bilang keadaannya: Running, Needs you, Failed,
+Not finished, atau Stopped. Yang sedang jalan ada di atas, lalu sisanya menurut hari selesainya. Namanya adalah beberapa
+kata dari model kecil si agent saat pekerjaan itu mulai (0.8.72); selama belum ada, barisnya dibuka dengan apa yang
+diminta.
+
+**Running** dan **Needs a look** menyempitkan daftarnya ke yang sedang jalan, dan ke yang menunggu orang atau tidak
+sampai selesai. **Search** mencari di semua yang ditulis barisnya dan di apa yang diminta. Kalau agent-nya lebih dari
+satu, kamu juga bisa memilih satu. Tekan baris sebuah agent di halaman Agents, dan jumlah background job-nya adalah link
+yang membuka daftar ini untuk agent itu, di bawah **Running**.
+
+Tekan satu baris untuk membacanya, di samping daftar di jendela yang lebar, dan menggantikannya di jendela yang lebih
+sempit atau di HP. Dari atas:
+
+- **What came of it**, dengan kata-kata yang mengerjakannya, atau **So far** selagi masih jalan. Kalau tidak sampai
+  selesai, judul dan baris pertamanya bilang begitu dan kenapa. Yang bisa kamu lakukan ada di sini: pertanyaan yang
+  ditunggunya dijawab di tempat; **Answer** membuka chat dengan agent-nya di atas halaman, pesanmu sudah dimulai;
+  **Open the chat** menuju tempat ia melapor, atau ke mission atau automation-nya; **Stop it** menghentikan yang masih
+  jalan. Setelah kamu menulis ke agent-nya, dari sini atau di chat itu, barisnya gak lagi bilang **Needs you**.
+- **What it was given**: brief sebuah helper, apa yang ditanyakan ke agent lain, atau perintahnya.
+- **How it went**, untuk helper atau agent yang ditanya: tiap langkah dalam kata biasa, misalnya "Read 6 files", dengan
+  berapa lama. Untuk apa sebuah perintah menurut Claude Code jadi kata-kata langkahnya: "Run the test suite". Buka satu
+  langkah untuk baris log-nya dan halaman yang dibuatnya.
+- **Technical details**, dilipat: id-nya, chat tempat ia melapor, folder tempat ia bekerja, file yang ditulisnya,
+  bagaimana sebuah perintah berakhir, log lengkapnya, dan catatan gilirannya.
+
+Apa yang dinyalakan sendiri oleh CLI coding ada di daftar selagi jalan. Halamannya bilang apa yang diketahui soal itu,
+tanpa log dan tanpa **Stop it**: keduanya dipegang CLI-nya. Admin melihat pekerjaan semua agent di sini, dan akun lain
+melihat pekerjaan dari chat yang boleh dibukanya. Yang sudah selesai disimpan selama `[retention] job_log_days`, 3 hari
+kalau gak diubah, juga diatur di **System → Logs → Helpers**.
 
 ## Agent adalah modulnya
 
@@ -674,8 +712,8 @@ automation menunggu **Go live**.
 
 ## System
 
-Untuk yang mengurus box, **System** di menu berisi empat tab: System, Files, Update, dan Logs. Hanya admin yang punya;
-untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **Update** di sebelahnya.
+Untuk yang mengurus box, **System** di menu berisi lima tab: System, Files, Update, License, dan Logs. Hanya admin yang
+punya; untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **Update** di sebelahnya.
 
 **System** bilang apa yang sedang dipakai mesin sekarang, tiap angka berupa batang dengan satu kalimat di sebelahnya:
 
@@ -692,6 +730,11 @@ untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, dan **U
 
 Mulai tiga perempat penuh, batangnya berubah dan bilang **Getting full**; mulai sembilan persepuluh, **Nearly full**.
 Angka yang gak diberikan mesin ditulis sebagai gak diketahui. Gak pernah digambar sebagai batang kosong.
+
+**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Halamannya menunjukkan apa yang
+ditambahkan Pro, mengantar ke tempat membelinya, dan memasang lisensinya lewat akun Nouverse-mu atau lewat kode. Kalau
+lisensinya sudah ada, ia bilang itu milik siapa dan untuk mesin mana, dan mengantar ke cara memindahkannya. Langkahnya
+ada di [Nouride Pro](/id/docs/deployment/pro/).
 
 **Logs** juga bilang kenapa sebuah percakapan jadi lebih mahal dari sebelumnya (0.8.36). Penyedia model menyimpan
 bagian depan percakapan, jadi request berikutnya hanya membayar sebagian kecil untuk yang sudah pernah dibacanya; kalau
@@ -893,10 +936,12 @@ Escape atau tekan di luar kartu untuk menutupnya.
 
 Daftarnya punya dua bagian, dipilih di atasnya:
 
-- **Chats** berisi semua yang bisa kamu ajak bicara dari dashboard. Orchestrator kamu selalu paling atas. Sesudahnya
-  agent dan room yang pernah kamu ajak bicara, yang terbaru di atas, masing-masing dengan kucingnya, pesan terakhir, dan
-  jamnya. **Working** tampil selagi agent bekerja, plus berapa helper yang sedang jalan, dan titik menandai balasan yang
-  belum kamu baca. Agent yang belum pernah kamu ajak bicara menunggu di bawah, di **Not talked to yet**.
+- **Chats** berisi semua yang bisa kamu ajak bicara dari dashboard. Orchestrator kamu selalu paling atas, lalu agent yang
+  kamu [pin](/id/docs/manual/office/#pin-agent-dan-atur-urutannya), sesuai urutan yang kamu atur: tempatnya tetap, apa
+  pun pesan terakhirnya, dan yang belum pernah kamu ajak bicara pun ada di situ (0.8.72). Di bawah garis tipis ada agent
+  lain dan room yang pernah kamu ajak bicara, yang terbaru di atas. Tiap baris menampilkan kucing agent-nya, pesan
+  terakhir, dan jamnya. **Working** tampil selagi agent bekerja, plus berapa helper yang sedang jalan, dan titik menandai
+  balasan yang belum kamu baca. Agent lain yang belum pernah kamu ajak bicara menunggu di bawah, di **Not talked to yet**.
 - **Groups** berisi grup tempat agent kamu ada di Telegram, Discord, dan WhatsApp, satu baris per grup meski beberapa
   bot agent kamu ada di grup yang sama, masing-masing dengan nama aplikasinya dalam warna aplikasi itu (WhatsApp hijau,
   Telegram biru, Discord nila), dan room yang kamu buat di dashboard. Chip per aplikasi menyaring daftarnya,
@@ -905,6 +950,21 @@ Daftarnya punya dua bagian, dipilih di atasnya:
 
 Tombol **+** di atas memulai chat dengan agent atau membuat room, dan kolom cari menemukan chat dari namanya atau pesan
 terakhirnya.
+
+### Tulisanmu menunggu kamu
+
+Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72). Buka halaman lain atau
+chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
+dengan tiap agent dan sebuah room, dan chat kecil di atas halaman menampilkan kotak yang sama dengan Chats untuk
+percakapan yang sama. Isinya hilang setelah kamu kirim atau kosongkan, dan ikut terhapus kalau percakapannya kamu
+hapus.
+
+- **Disimpannya di browser ini, untuk akunmu.** Browser lain gak punya, dan orang lain yang login di browser ini gak
+  melihatnya.
+- **File menunggu tujuh hari.** Lewat dari itu pesannya gak dikirim tanpa file itu: Nouride menyebut nama filenya, dan
+  kamu lampirkan lagi. Setelah halaman dimuat ulang, file masih terlampir, tapi gak bisa lagi dibuka dari kotaknya.
+- **Pesan yang gagal terkirim kembali ke kotaknya,** lengkap dengan filenya, dan alasannya tampil di atasnya: agent-nya
+  sedang tidur, atau koneksinya putus. Kalau waktu itu kamu sudah di halaman lain, sebuah notifikasi menyebut chat mana.
 
 **Kode di jawaban.** Blok kode diwarnai sesuai bahasanya, memakai warna tema, dan punya tombol **Copy** di atasnya:
 kodenya masuk clipboard persis seperti ditulis. Blok yang gak menyebut bahasa, atau bahasanya gak diwarnai Nouride,
@@ -979,8 +1039,7 @@ dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, sepert
 **File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
 yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
 sent yet": gambar, video, suara, PDF, markdown, teks atau tabel. Chat baru juga membukanya, sebelum pesan pertamanya
-dikirim. Di HP file itu tetap berupa baris, karena panelnya akan mengambil seluruh layar beserta pesan yang sedang
-ditulis.
+dikirim. Di HP file itu tetap berupa baris, karena panelnya akan menutupi pesan yang sedang kamu tulis.
 
 **File yang dikirim dari artifact di balasan yang sama ditampilkan sekali.** Agent yang membuat dokumen lalu mengirim
 PDF-nya menaruh file yang sama dua kali di balasan itu: sebagai file kiriman, dan sebagai halaman artifact yang dibuka
@@ -1016,8 +1075,13 @@ panahnya.
 **Chat dengan agent** membuka percakapan terakhirnya, jadi kamu lanjut dari yang tadi. **History** di header-nya hanya
 berisi percakapan agent itu: yang di dashboard, dan chat pribadinya di aplikasi chat, masing-masing dengan asalnya.
 **New chat** memulai yang baru. Di HP, dan saat chat-nya berdiri di samping sesuatu yang terbuka, keduanya ada di menu
-header itu sendiri (**…**), supaya nama agent-nya tetap muat. Untuk menghapus percakapan, pakai menu (**…**) di
-barisnya di History, atau menu chat itu sendiri saat sedang dibuka; kamu ditanya dulu, dan gak ada yang bisa
+header itu sendiri (**…**), supaya nama agent-nya tetap muat.
+
+Setiap percakapan punya nama di History: beberapa kata yang diberikan agent-nya setelah jawaban pertama. Untuk
+memberinya nama pilihanmu, tekan **Rename** di menu (**…**) pada barisnya, atau di menu chat itu sendiri saat sedang
+dibuka (0.8.72). Nama darimu tetap ada sampai kamu ubah, juga saat percakapannya dimulai lagi dengan `/new`; kosongkan,
+dan nama otomatisnya kembali. Chat pribadi di aplikasi chat juga bisa diganti namanya di sini, dan di aplikasinya gak
+ada yang berubah. **Delete conversation** ada di dua menu yang sama; kamu ditanya dulu, dan gak ada yang bisa
 membatalkannya.
 
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud

@@ -1,10 +1,11 @@
 /**
  * What the chat list shows, in what order — pure, so each rule is tested as the lists it gives.
  *
- * Chats: the orchestrator always first, pinned, whatever it last did; then agents, rooms and the groups pinned here,
- * mixed, newest first, because "what was I doing" does not care which kind of conversation the answer is; then the
- * agents nobody has talked to here yet, at the end and still reachable; and last the agents that were deleted, whose
- * chats are kept to read.
+ * Chats: the orchestrator always first, then the agents this account pinned on the Agents page, in the order it put
+ * them in, each kept in its place whatever it last did; then the other agents, rooms and the groups pinned here, mixed,
+ * newest first, because "what was I doing" does not care which kind of conversation the answer is; then the agents
+ * nobody has talked to here yet, at the end and still reachable; and last the agents that were deleted, whose chats
+ * are kept to read. A search narrows each part and changes no order.
  *
  * Groups: the conversations agents are in on chat apps, one row per group, and the rooms made here, newest first,
  * narrowed by a chip that counts each — an app's, or the dashboard's for its rooms; one quiet for two weeks or more
@@ -12,6 +13,7 @@
  */
 
 import type { AgentSummary, ChatListAgent, ChatListGone, ChatListGroup, ChatListPayload, ChatListRoom } from "@nouride/wire";
+import { pinSections } from "@/commons/lib/agent-order";
 
 /** A group this long without a word goes under "Quiet": two weeks. */
 export const QUIET_AFTER_MS = 14 * 86_400_000;
@@ -22,13 +24,15 @@ export type ChatRow =
   | { kind: "group"; key: string; at: number; group: ChatListGroup }
   | { kind: "gone"; key: string; at: number; gone: ChatListGone };
 
+type AgentChatRow = Extract<ChatRow, { kind: "agent" }>;
+
 export interface ChatsView {
-  /** The orchestrator, first and kept there. Null without one, or when a search leaves it out. */
-  pinned: Extract<ChatRow, { kind: "agent" }> | null;
-  /** Agents with a conversation here, rooms and pinned groups, newest first. */
+  /** Kept at the top: the orchestrator, then the pinned agents in their order, one nobody has talked to yet among them. */
+  pinned: AgentChatRow[];
+  /** The other agents with a conversation here, rooms and pinned groups, newest first. */
   recent: ChatRow[];
-  /** Agents nobody has talked to here yet, in the box's order. */
-  untouched: Extract<ChatRow, { kind: "agent" }>[];
+  /** The other agents, those nobody has talked to here yet, A to Z. */
+  untouched: AgentChatRow[];
   /** Deleted agents with a conversation kept, newest first. One made again under its id is an agent's row again. */
   gone: Extract<ChatRow, { kind: "gone" }>[];
 }
@@ -49,6 +53,8 @@ const named = (agent: AgentSummary) => agent.displayName || agent.id;
 export function chatsView(input: {
   agents: AgentSummary[];
   orchestrator: string | null;
+  /** The agents this account pinned, in its order (`/status`). */
+  pins: readonly string[];
   list: ChatListPayload | undefined;
   /** The groups pinned to Chats in this browser, by `groupKey`. */
   pinnedGroups: readonly string[];
@@ -56,15 +62,16 @@ export function chatsView(input: {
   /** An agent's name by its id, for a room's members. */
   nameOf: (agentId: string) => string;
 }): ChatsView {
-  const { agents, orchestrator, list, pinnedGroups, query, nameOf } = input;
+  const { agents, orchestrator, pins, list, pinnedGroups, query, nameOf } = input;
   const entries = new Map((list?.agents ?? []).map((entry) => [entry.agentId, entry]));
 
-  const agentRows = agents
-    .map((agent): Extract<ChatRow, { kind: "agent" }> => {
-      const entry = entries.get(agent.id);
-      return { kind: "agent", key: `agent:${agent.id}`, at: entry?.at ?? 0, agent, entry };
-    })
-    .filter((row) => finds(query, [named(row.agent), row.agent.id, row.entry?.last?.text]));
+  const rowsOf = (some: readonly AgentSummary[]): AgentChatRow[] =>
+    some
+      .map((agent): AgentChatRow => {
+        const entry = entries.get(agent.id);
+        return { kind: "agent", key: `agent:${agent.id}`, at: entry?.at ?? 0, agent, entry };
+      })
+      .filter((row) => finds(query, [named(row.agent), row.agent.id, row.entry?.last?.text]));
   const rooms = (list?.rooms ?? [])
     .map((room): ChatRow => ({ kind: "room", key: `room:${room.chatId}`, at: room.at, room }))
     .filter((row) => row.kind === "room" && finds(query, [row.room.title, ...row.room.members.map(nameOf), ...row.room.members, row.room.last?.text]));
@@ -73,10 +80,10 @@ export function chatsView(input: {
     .map((group): ChatRow => ({ kind: "group", key: `group:${groupKey(group)}`, at: group.at, group }))
     .filter((row) => row.kind === "group" && finds(query, [row.group.name, row.group.last?.text]));
 
-  const pinned = agentRows.find((row) => row.agent.id === orchestrator) ?? null;
-  const others = agentRows.filter((row) => row !== pinned);
+  const sections = pinSections(agents, orchestrator, pins);
+  const pinned = rowsOf([...(sections.lead ? [sections.lead] : []), ...sections.pinned]);
+  const others = rowsOf(sections.others);
   const recent = [...others.filter((row) => row.entry?.sessionId), ...rooms, ...groups].sort((a, b) => b.at - a.at || a.key.localeCompare(b.key));
-  // In the order the agents came in, which is the box's own: the pinned in their order, then the others A to Z.
   const untouched = others.filter((row) => !row.entry?.sessionId);
   const known = new Set(agents.map((agent) => agent.id));
   const gone = (list?.gone ?? [])

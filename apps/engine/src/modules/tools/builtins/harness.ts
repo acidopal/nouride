@@ -19,7 +19,7 @@ import { join, listDir, removePath, writeTextFileAtomic } from "@nouride/runtime
 import { editPackFile } from "@/modules/config/config-file.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { createLogger, LOOK_PARTS, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
-import { underHeading, type AgentRegistry } from "@nouride/persona";
+import { leftoverPrivateFolder, underHeading, type AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
 import { externalAgentLlm } from "@/modules/setup/external-agent.ts";
@@ -43,6 +43,7 @@ const RESERVED_IDS = new Set(["shared", "skills", "example"]);
 export interface HarnessToolOptions {
   registry: AgentRegistry;
   agentsDir: string;
+  workspaceDir: string;
   /** Provider profile names from the daemon config, and whether each has a credential. */
   providers: () => { name: string; kind: string; baseUrl: string; hasCredential: boolean }[];
   audit?: AuditPort;
@@ -175,14 +176,12 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
       if (options.registry.get(id)) return fail(`An agent called "${id}" already exists.`);
 
       const dir = join(options.agentsDir, id);
-      if (listDir(dir).length > 0) {
-        // On disk but not in the registry: a pack that failed to load, or somebody's files. Writing over them would
-        // destroy whatever is there — a MEMORY.md that exists nowhere else — while looking like a fresh create; and
-        // only a directory this call made is one it may remove again when the pack does not load.
-        return fail(
-          `agents/${id}/ already exists on disk but did not load. Fix or remove it rather than overwriting.`,
-        );
-      }
+      // On disk but not in the registry: a pack that failed to load, or somebody's files. Writing over them would
+      // destroy whatever is there — a MEMORY.md that exists nowhere else — while looking like a fresh create; and
+      // only a directory this call made is one it may remove again when the pack does not load.
+      if (listDir(dir).length > 0) return fail(`agents/${id}/ already exists on disk but did not load. Fix or remove it rather than overwriting.`);
+      const leftover = leftoverPrivateFolder(options.workspaceDir, id);
+      if (leftover) return fail(leftover);
 
       if (typeof args.headline !== "string" || typeof args.soul !== "string") {
         return fail("`headline` and `soul` must both be strings.");
@@ -321,7 +320,7 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
  *
  * Distinct from `/model`, which is a session override that dies with the conversation.
  */
-export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
+export function createAgentConfigureTool(options: Omit<HarnessToolOptions, "workspaceDir">): Tool {
   return {
     requiresApproval: true,
     fixedList: () => ({ class: "config", reason: "changes this agent's own config.toml (its provider, model or effort) for every turn after" }),

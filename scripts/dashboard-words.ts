@@ -107,11 +107,11 @@ function rendered(node: ts.Expression | undefined): ts.Node[] {
 const tagOf = (node: ts.Node): string | null =>
   ts.isJsxElement(node) ? node.openingElement.tagName.getText() : ts.isJsxSelfClosingElement(node) ? node.tagName.getText() : null;
 
-/** `<details>` whose `<summary>` reads "Details", or the shared `<Details>` that draws one. */
+/** `<details>` whose `<summary>` reads "Details", or a shared one that draws it: `<Details>`, or `<TechnicalDetails>` at a page's foot. */
 function isDetails(node: ts.Node): boolean {
   if (!ts.isJsxElement(node)) return false;
   const tag = tagOf(node);
-  if (tag === "Details") return true;
+  if (tag === "Details" || tag === "TechnicalDetails") return true;
   return tag === "details" && node.children.some((child) => ts.isJsxElement(child) && tagOf(child) === "summary" && child.children.map((part) => part.getText()).join("").trim() === "Details");
 }
 

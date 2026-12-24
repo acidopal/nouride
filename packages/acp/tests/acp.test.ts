@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import { AcpClient } from "../src/client.ts";
 import { AcpError, AcpPeer } from "../src/peer.ts";
-import { ACP_PROTOCOL_VERSION, AUTH_REQUIRED, parseMessage, type PermissionOutcome, type RequestPermissionParams, type SessionUpdate } from "../src/protocol.ts";
+import { ACP_PROTOCOL_VERSION, AUTH_REQUIRED, METHOD_NOT_FOUND, parseMessage, type PermissionOutcome, type RequestPermissionParams, type SessionUpdate } from "../src/protocol.ts";
 import { AcpServer, authRequired, type AcpAgentHandlers } from "../src/server.ts";
 import { eventually, sleep } from "./wait.ts";
 
@@ -46,6 +46,16 @@ describe("the handshake", () => {
     expect(without.agentCapabilities?.loadSession).toBe(false);
     const withLoad = await pair({ loadSession: async () => {} }).client.initialize();
     expect(withLoad.agentCapabilities?.loadSession).toBe(true);
+  });
+
+  test("what an agent does with a session beyond prompting it is said by what it answers: closing one, copying one, both, or neither", async () => {
+    const closeSession = async () => {};
+    const forkSession = async () => ({ sessionId: "s2" });
+    const said = async (handlers: Partial<AcpAgentHandlers>) => (await pair(handlers).client.initialize()).agentCapabilities?.sessionCapabilities;
+    expect(await said({})).toBeUndefined();
+    expect(await said({ closeSession })).toEqual({ close: {} });
+    expect(await said({ forkSession })).toEqual({ fork: {} });
+    expect(await said({ closeSession, forkSession })).toEqual({ close: {}, fork: {} });
   });
 
   test("an agent that answers another version is refused, naming both", async () => {
@@ -90,12 +100,12 @@ describe("a method of the agent's own", () => {
 });
 
 describe("what an agent's own connector is asked, and says by itself", () => {
-  test("a session is opened and reopened with what is asked in `_meta`, and with none where nothing is; a notification of the agent's own is handed on by its method, the protocol's is not", async () => {
+  test("a session is opened, reopened and copied with what is asked in `_meta`, and with none where nothing is; a notification of the agent's own is handed on by its method, the protocol's is not", async () => {
     let client!: AcpClient;
     const asked: unknown[] = [];
     const agent = new AcpPeer(
       { send: (line) => later(() => client.receive(line)) },
-      { request: async (method, params) => (asked.push([method, params]), method === "initialize" ? { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: { loadSession: true } } : { sessionId: "s1" }) },
+      { request: async (method, params) => (asked.push([method, params]), method === "initialize" ? { protocolVersion: ACP_PROTOCOL_VERSION, agentCapabilities: { loadSession: true, sessionCapabilities: { fork: {} } } } : { sessionId: "s1" }) },
     );
     const own: unknown[] = [];
     const unclaimed: string[] = [];
@@ -109,18 +119,49 @@ describe("what an agent's own connector is asked, and says by itself", () => {
     const meta = { fake: { saysHelpers: true } };
     await client.newSession("/work", [], undefined, meta);
     await client.loadSession("s1", "/work", [], undefined, meta);
+    await client.forkSession("s1", "/work", [], undefined, meta);
     await client.newSession("/work");
     await client.loadSession("s1", "/work");
+    await client.forkSession("s1", "/work");
     expect(asked.slice(1)).toEqual([
       ["session/new", { cwd: "/work", mcpServers: [], _meta: meta }],
       ["session/load", { sessionId: "s1", cwd: "/work", mcpServers: [], _meta: meta }],
+      ["session/fork", { sessionId: "s1", cwd: "/work", mcpServers: [], _meta: meta }],
       ["session/new", { cwd: "/work", mcpServers: [] }],
       ["session/load", { sessionId: "s1", cwd: "/work", mcpServers: [] }],
+      ["session/fork", { sessionId: "s1", cwd: "/work", mcpServers: [] }],
     ]);
     agent.notify("_fake/helpers", { sessionId: "s1", helpers: [{ id: "t1", title: "Slow count" }] });
     agent.notify("session/update", { sessionId: "s1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Done." } } });
     await eventually(() => unclaimed.length === 1, 4_000, "the protocol's update read");
     expect(own).toEqual([["_fake/helpers", { sessionId: "s1", helpers: [{ id: "t1", title: "Slow count" }] }]]);
+  });
+});
+
+describe("a copy of a session", () => {
+  test("is a session of its own, told apart by its id, and prompted as any other", async () => {
+    const asked: unknown[] = [];
+    const { client } = pair({
+      forkSession: async (params) => (asked.push(params), { sessionId: "s2", modes: { currentModeId: "ask", availableModes: [{ id: "ask", name: "Ask" }] } }),
+      prompt: async ({ sessionId }, channel) => (channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `in ${sessionId}` } }), "end_turn"),
+    });
+    await client.initialize();
+    const copy = await client.forkSession("s1", "/work");
+    expect(copy).toEqual({ sessionId: "s2", modes: { currentModeId: "ask", availableModes: [{ id: "ask", name: "Ask" }] } });
+    expect(asked).toEqual([{ sessionId: "s1", cwd: "/work", mcpServers: [], meta: undefined }]);
+    const said: string[] = [];
+    const read = (update: SessionUpdate) => void (update.sessionUpdate === "agent_message_chunk" && said.push((update.content as { text: string }).text));
+    await client.prompt("s1", [], read);
+    await client.prompt(copy.sessionId, [], read);
+    expect(said).toEqual(["in s1", "in s2"]);
+  });
+
+  test("is not asked of an agent that did not offer it, and one asked all the same refuses the method", async () => {
+    const { client } = pair();
+    await client.initialize();
+    await expect(client.forkSession("s1", "/work")).rejects.toThrow("session/fork: this agent does not copy sessions");
+    const refused = await client.extension("session/fork", { sessionId: "s1", cwd: "/work", mcpServers: [] }).catch((err: unknown) => err);
+    expect((refused as AcpError).code).toBe(METHOD_NOT_FOUND);
   });
 });
 

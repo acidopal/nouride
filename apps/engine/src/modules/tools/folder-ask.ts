@@ -14,7 +14,7 @@ import { lookedUpWithin, resolveWithin } from "@nouride/runtime";
 import type { ApprovalRequest, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { FolderAccess } from "@/modules/setup/folder-words.ts";
-import { askSentence } from "@/modules/setup/folder-words.ts";
+import { askSentence, refusalOf } from "@/modules/setup/folder-words.ts";
 import { expandAgentHome, rootsFor } from "./builtins/files.ts";
 
 /** How long a person's no stands in a chat: a conversation's day. */
@@ -29,6 +29,9 @@ const PATH_LOOKUP_MS = 3_000;
 
 /** What an agent is told when a folder it was given opens for writing only after Nouride's restart. */
 export const AFTER_RESTART = "Nothing more can be written there before then: end your turn with what you have done. Once Nouride is back you are told, and go on where you stopped.";
+
+/** And at another agent's private folder, which is never given: what of it can be had. */
+const COPY_INSTEAD = "For a copy of a file there, or of that agent's sign-in to a site, ask with `agent_copy`.";
 
 /** What an agent is told once its folders are given: the call is made again, and gated as any call is. */
 const GO_ON = "Make the same call again to go on.";
@@ -97,7 +100,7 @@ export function createFolderAsks(deps: FolderAsksDeps): FolderAsks {
         const found = known(ctx.agentId, want);
         // Looked up before the gate, always; not found here, it was not, and nothing is asked on a guess.
         if (!found) return { refused: `The folder ${want.path} is in was not looked up yet: make the same call again.` };
-        if ("refused" in found) return { refused: found.error };
+        if ("refused" in found) return { refused: refusalOf(found.error, want.path).kind === "private" ? `${found.error} ${COPY_INSTEAD}` : found.error };
         // One it reads and now writes too is asked for whole again, read and write.
         const access: FolderAccess = found.has === "write" || want.access === "write" ? "write" : "read";
         const same = folders.find((one) => one.folder === found.folder);

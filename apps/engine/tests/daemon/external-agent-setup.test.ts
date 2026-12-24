@@ -31,6 +31,7 @@ async function service(options: { provider?: boolean } = {}) {
   const config = structuredClone(DEFAULT_CONFIG);
   config.daemon.dataDir = join(root, "data");
   config.daemon.agentsDir = join(root, "agents");
+  config.daemon.workspaceDir = join(root, "workspace");
   config.daemon.orchestrator = "";
   config.providers = {};
   config.llm.defaults.model = options.provider === false ? "" : "gpt-4o";

@@ -23,7 +23,7 @@ these, gated and audited as below.
 | **Questions** | `ask_choice` (put a question with two to five buttons to the person in the chat) |
 | **Other chats** | `send` with `to` (post into a chat it knows (a person's one-to-one or a group), with files where it has some, and that chat's conversation keeps it; asks first) |
 | **People** | `person` (the speaker's name, notes and facts) |
-| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `agent_search` (find an agent its prompt does not name), `notes` (its work notes for the conversation, with a checklist of steps) |
+| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `agent_search` (find an agent its prompt does not name), `agent_copy` (ask for [a copy of another agent's sign-in or file](/en/docs/manual/sign-ins/)), `notes` (its work notes for the conversation, with a checklist of steps) |
 | **Long work** | `mission` (hand long work to a mission, and list, show, run or stop its missions), `work` (its own jobs and approvals), `schedule` (propose work that runs later) |
 | **Skills** | `skill_write` (a new skill, or a correction to one as a draft), `skill_search`, `skill_install` |
 | **Itself** | `agent_create`, `agent_configure`, `nouride` (the CLI: updating the daemon, finding an MCP server and switching a skill go through it), `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |

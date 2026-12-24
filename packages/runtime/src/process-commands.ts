@@ -8,10 +8,13 @@
  * CLI runs in its own session is not counted. And what such a command is, for the chat it was left running in: its
  * line and when it began, where nothing else said it ran but the agent's "Working".
  *
+ * What a command starts in a session of its own is part of that command, and is not listed beside it: a build that
+ * starts a worker is one thing left running, and a worker begun while another chat was answered is not that chat's.
+ *
  * Nothing on another system, or where nothing can be read: the caller then goes by the time alone, as before.
  */
 
-import { listDir, readTextFileSync } from "./fs.ts";
+import { fileOwner, listDir, readTextFileSync } from "./fs.ts";
 import { commandGroupOf } from "./process-agents.ts";
 import { systemProgram } from "./process-shell.ts";
 
@@ -26,11 +29,6 @@ export interface CommandUnder {
   line: string;
   /** Milliseconds since the epoch; null where the system did not say. */
   startedAt: number | null;
-  /**
-   * When the nearest command above it began, where one leads its own group between it and the root: one begun by a
-   * command another chat left running, not by this chat's prompt.
-   */
-  aboveAt?: number | null;
 }
 
 /** One process as the listing reads it. `leads`: it leads a session (Linux) or a process group (macOS) of its own. */
@@ -53,23 +51,21 @@ export function commandsListedUnder(pid: number): CommandUnder[] {
   return commandsAmong(listed, commandGroupOf(pid));
 }
 
-/** The leaders among `listed` with `root` up their parents: the commands it started. */
+/** The leaders among `listed` with `root` up their parents and no other leader on the way: the commands it started. */
 function commandsAmong(listed: Listed[], root: number): CommandUnder[] {
-  const parents = new Map(listed.map((one) => [one.pid, one.parent]));
   const byPid = new Map(listed.map((one) => [one.pid, one]));
   const commands: CommandUnder[] = [];
   for (const one of listed) {
     if (!one.leads || one.pid === root) continue;
-    let at = parents.get(one.pid);
-    let above: Listed | undefined;
+    let at: number | undefined = one.parent;
     for (let depth = 0; at !== undefined && at > 1 && depth < MAX_DEPTH; depth += 1) {
       if (at === root) {
-        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt, ...(above ? { aboveAt: above.startedAt } : {}) });
+        commands.push({ group: one.pid, line: commandLine(one.line()), startedAt: one.startedAt });
         break;
       }
-      const there = byPid.get(at);
-      if (!above && there?.leads) above = there;
-      at = parents.get(at);
+      const above = byPid.get(at);
+      if (above?.leads) break;
+      at = above?.parent;
     }
   }
   return commands;
@@ -113,6 +109,44 @@ function fromProc(): Listed[] {
 function bootedAt(): number | null {
   const seconds = /^btime (\d+)$/m.exec(readOrNull("/proc/stat") ?? "")?.[1];
   return seconds ? Number(seconds) * 1000 : null;
+}
+
+/** A running process that says a flag, with the flag's value; `uid`, who runs it, where the system says so. */
+export interface ProcessSaying {
+  pid: number;
+  value: string;
+  uid?: number;
+}
+
+/**
+ * Each running process whose command line says `<flag>=<value>`, with that value: a browser names the profile it has
+ * open that way (`--user-data-dir`), whichever user runs it.
+ */
+export function processesSaying(flag: string): ProcessSaying[] {
+  if (process.platform === "darwin") return sayingInPs(psListing(), flag);
+  if (process.platform !== "linux") return [];
+  return listDir("/proc").flatMap((entry) => {
+    if (!/^\d+$/.test(entry.name)) return [];
+    const said = (readOrNull(`/proc/${entry.name}/cmdline`) ?? "").split("\0").find((word) => word.startsWith(`${flag}=`));
+    if (!said) return [];
+    const uid = fileOwner(`/proc/${entry.name}`);
+    return [{ pid: Number(entry.name), value: said.slice(flag.length + 1), ...(uid === null ? {} : { uid }) }];
+  });
+}
+
+/** Whether a process may be one of the user's whose folder `folder` is: run by that user, by root or as this one is. Where that cannot be told, yes. */
+export function mayBeOwners({ uid }: Pick<ProcessSaying, "uid">, folder: string): boolean {
+  const owner = fileOwner(folder);
+  return uid === undefined || owner === null || uid === owner || uid === 0 || uid === process.getuid?.();
+}
+
+/** The same in a `ps` listing, which says a command's words with only spaces between: a value ends at the next flag. */
+export function sayingInPs(text: string, flag: string): ProcessSaying[] {
+  return text.split("\n").flatMap((row) => {
+    const pid = Number(/^\s*(\d+)\s/.exec(row)?.[1]);
+    const at = row.indexOf(` ${flag}=`);
+    return pid && at >= 0 ? [{ pid, value: row.slice(at + flag.length + 2).split(" --")[0]!.trim() }] : [];
+  });
 }
 
 function psListing(): string {

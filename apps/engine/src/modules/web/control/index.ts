@@ -27,6 +27,7 @@ import { registerDiagnosticRoutes } from "./routes/diagnostics.ts";
 import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
 import { registerConversationRoutes } from "./routes/conversations.ts";
+import { registerConversationNameRoutes } from "./routes/conversation-name.ts";
 import { registerChatListRoutes } from "./routes/chat-list.ts";
 import { registerChatRoutes } from "./routes/chat.ts";
 import { registerChatChoiceRoutes } from "./routes/chat-choices.ts";
@@ -56,6 +57,7 @@ import { registerGroupRoutes } from "./routes/groups.ts";
 import { registerKnownChatRoutes } from "./routes/known-chats.ts";
 import { registerJobRoutes } from "./routes/jobs.ts";
 import { registerCronRoutes } from "./routes/cron.ts";
+import { registerSignInRoutes } from "./routes/sign-ins.ts";
 import { registerWebhookRoutes } from "./routes/webhooks.ts";
 import { registerAutomationRoutes } from "./routes/automations.ts";
 import { registerDraftRoutes } from "./routes/drafts.ts";
@@ -95,6 +97,7 @@ import { registerAnsweredByRoutes } from "./routes/answered-by.ts";
 import { registerUpdateRoutes } from "./routes/update.ts";
 import { registerHeapRoutes } from "./routes/heap.ts";
 import { registerApplianceRoutes } from "./routes/appliance.ts";
+import { registerLicenseRoutes } from "./routes/license.ts";
 
 export { ensureControlToken } from "./token.ts";
 export type { ControlDeps } from "./types.ts";
@@ -123,6 +126,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerLogRoutes(control, deps);
   registerSystemRoutes(control, deps);
   registerConversationRoutes(control, deps);
+  registerConversationNameRoutes(control, deps);
   registerChatListRoutes(control, deps);
   registerChatRoutes(control, deps);
   registerChatChoiceRoutes(control, deps);
@@ -136,6 +140,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerGatewayRoutes(control, deps);
   registerProviderRoutes(control, deps);
   registerSecretRoutes(control, deps);
+  registerSignInRoutes(control, deps);
   registerUserRoutes(control, deps);
   registerApprovalRoutes(control, deps);
   registerAccessRoutes(control, deps);
@@ -165,6 +170,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerHeapRoutes(control, deps);
   // `/appliance/*` — forwarded to the Device-only plugin; its own prefix, before the agent module.
   registerApplianceRoutes(control, deps);
+  // `/license*` — the license this Nouride holds, and taking one; its own prefix too.
+  registerLicenseRoutes(control, deps);
   // Last, because it ends in `POST /agents/:id/:action`.
   // `/skills/drafts*` before `/skills/:name/source`, for the same reason: the two do not collide
   // today, and specific-before-generic is the rule rather than the current segment counts.

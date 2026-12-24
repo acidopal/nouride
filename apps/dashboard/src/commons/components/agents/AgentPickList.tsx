@@ -1,8 +1,8 @@
 /**
- * An agent picked from a list that is already open: a field to type a name into over the agents, each with its face,
- * its name, what it is (the orchestrator, open to everyone) and its headline. The list a chat is started from, on the
- * Chats page and in the floating chat: each drew the rows itself with nothing to type into, so with a dozen agents the
- * one wanted was found by reading down the list.
+ * An agent picked from a list that is already open: a field to type a name or a role into over the agents, each with its
+ * face, its name, what it is (the orchestrator, open to everyone) and its headline. The list a chat is started from, on
+ * the Chats page and in the floating chat: each drew the rows itself with nothing to type into, so with a dozen agents
+ * the one wanted was found by reading down the list.
  *
  * The same field and the same faces as the dropdown every form picks an agent with (`AgentSelect`), where the list is
  * drawn in place because the panel around it is already the thing that opened. On a phone the field is not given the
@@ -14,6 +14,7 @@ import type { AgentSummary } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { nextRow } from "@/commons/components/ui/SearchSelect";
 import { useWide } from "@/commons/hooks/use-wide";
+import { foundByWords } from "@/commons/lib/agent-words";
 import { cn } from "@/commons/lib/utils";
 import { AgentAvatar } from "./AgentAvatar";
 import { agentTag } from "./AgentName";
@@ -45,9 +46,9 @@ export function AgentPickList({
     if (wide) field.current?.focus();
   }, [wide]);
 
-  const query = typed.trim().toLowerCase();
+  const query = typed.trim();
   const nameOf = (agent: Listed) => agent.displayName || agent.id;
-  const rows = query ? agents.filter((agent) => nameOf(agent).toLowerCase().includes(query) || agent.id.toLowerCase().includes(query)) : agents;
+  const rows = foundByWords(query, agents, (agent) => `${nameOf(agent)} ${agent.id} ${agent.headline ?? ""}`);
 
   return (
     <div className={cn("flex min-h-0 flex-col", className)} data-agent-pick-list>
@@ -77,7 +78,7 @@ export function AgentPickList({
         }}
       />
       <ul role="listbox" aria-label="Agents" className="flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain">
-        {rows.length === 0 ? <li className="px-3 py-2 text-sm text-base-content/65">No agent called “{typed.trim()}”</li> : null}
+        {rows.length === 0 ? <li className="px-3 py-2 text-sm text-base-content/65">No agent matches “{query}”</li> : null}
         {rows.map((agent, index) => {
           const name = nameOf(agent);
           const look = looks.get(agent.id);

@@ -1,18 +1,22 @@
 /**
- * Background jobs — the list and one job for the Helpers & jobs page — and the job watchdog's wait: how long a
+ * Background jobs — the list and one job for the Helpers page — and the job watchdog's wait: how long a
  * background job may be quiet before its agent says it is still running. Beside it, the quiet hours of what
  * automations say. Split out of `api.ts`, which may not grow, and spread into `api` like the budgets.
  */
 
 import { control, post, request } from "./api.client";
-import type { BackgroundJob, DelegatePolicy, JobQuietPolicy, QuietHoursPolicy } from "@nouride/wire";
+import type { BackgroundJob, BackgroundJobDetail, DelegatePolicy, JobQuietPolicy, QuietHoursPolicy } from "@nouride/wire";
 
 export const jobsApi = {
-  /** The Helpers & jobs page (0.8.12): every job retention has left, or one agent's. */
+  /** The Helpers page: every job retention has left, or those one agent has a part in. */
   jobs: (agent?: string) =>
     request<{ jobs: BackgroundJob[] }>(`${control}/jobs?all=1${agent ? `&agent=${encodeURIComponent(agent)}` : ""}`),
+  /** One job whole: what it was given, what came of it and the steps it took. */
+  job: (id: string) => request<BackgroundJobDetail>(`${control}/jobs/${encodeURIComponent(id)}`),
   /** One job and the end of what it wrote: a command's output, a helper's steps. */
   jobLog: (id: string) => request<{ id: string; job: BackgroundJob; log: string }>(`${control}/jobs/${encodeURIComponent(id)}/log`),
+  /** Where the whole of it is downloaded from: the answer above holds the end of a long one. */
+  jobLogUrl: (id: string) => `${control}/jobs/${encodeURIComponent(id)}/log?download=1`,
   stopJob: (id: string) => post<{ ok: true; id: string }>(`${control}/jobs/${encodeURIComponent(id)}/kill`, {}),
   jobQuietPolicy: () => request<JobQuietPolicy>(`${control}/policy/job-quiet`),
   setJobQuietMinutes: (minutes: number) =>

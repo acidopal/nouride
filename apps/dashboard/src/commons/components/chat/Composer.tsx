@@ -25,7 +25,6 @@ import { AskRows } from "./AskRows.tsx";
 import { MentionMenu, type MentionCandidate } from "./MentionMenu.tsx";
 import { SlashMenu } from "./SlashMenu.tsx";
 import { completionKey } from "@/commons/lib/completion";
-import { fitTextarea } from "@/commons/lib/fit-textarea";
 import { pastedAsFile } from "@/commons/lib/pasted-text";
 import { continueListOnNewLine } from "@/commons/lib/list-continue";
 
@@ -141,7 +140,7 @@ export function Composer(props: ComposerProps) {
             onHover={setSlashActive}
           />
           <AttachButton onFiles={attachments.add} disabled={!writable} />
-          <button aria-hidden="true"
+          <button
             type="button"
             title="Commands that start with /: answered by Nouride itself, with no AI call"
             aria-label="Slash commands"
@@ -195,7 +194,6 @@ export function Composer(props: ComposerProps) {
               // Back to the top: the list has just been refiltered by the keystroke, so a
               // highlight held over from the old list would point at a different name.
               props.mention.onTyped();
-              fitTextarea(e.target);
             }}
             onKeyDown={(e) => {
               /**

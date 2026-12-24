@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { FILE_IMAGE_REF, type ChatMessage, type ChatParams, type ContentPart, type ImageRefPart, type LLMProvider, type Tool } from "@nouride/shared";
 import { ASSUMED_CACHE_LIFETIME_MS } from "@/modules/llm/cache-breaks.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
-import { foldOlderCopies, OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
+import { foldOlderCopies, OPENED_MARK, withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { createReadTool } from "@/modules/tools/builtins/files.ts";
 import { createBuiltinTools, type AgentToolset } from "@/modules/tools/registry.ts";
@@ -168,6 +168,19 @@ describe("older copies of a file opened again", () => {
     expect(refsOf(messages[3]!)).toEqual([opened("/w/shot.png", "A")]);
     // The caller's own messages are as they were.
     expect(refsOf(history[0]!)).toHaveLength(2);
+  });
+
+  test("nobody said a word of the message that carries them, but for what a person sent while they were opened", () => {
+    const [folded] = foldOlderCopies([carried(opened("/w/shot.png", "A"), opened("/w/other.png", "X")), carried(opened("/w/shot.png", "A"))], 1).messages;
+    expect(withoutOpenedPictures(folded!)).toBeNull();
+    const words = { type: "text", text: "make it short" } as const;
+    expect(withoutOpenedPictures({ ...folded!, content: [...(folded!.content as ContentPart[]), words] })).toEqual({ role: "user", content: [words], timestamp: 1 });
+    // One an older Nouride stored went on in other words. Any other message is as it was, one about such a line too.
+    expect(withoutOpenedPictures({ role: "user", content: [{ type: "text", text: "[harness] The pictures you opened are here." }], timestamp: 1 })).toBeNull();
+    for (const said of ["[harness] The pictures you opened: what is that?", [{ type: "text", text: "[harness] is what?" }, opened("/w/shot.png", "A")]] as const) {
+      const message = { role: "user", content: said, timestamp: 1 } as ChatMessage;
+      expect(withoutOpenedPictures(message)).toBe(message);
+    }
   });
 
   test("an attachment opened again is folded the same way, by its ref, and a picture shown once never is", () => {

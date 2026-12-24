@@ -21,7 +21,7 @@ import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { useNow } from "@/commons/hooks/use-now";
 import { api } from "@/commons/lib/api";
-import { ago, howLong } from "@/commons/lib/format";
+import { ago, howLong, plural } from "@/commons/lib/format";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 
@@ -30,7 +30,6 @@ const LIVE_MS = 5_000;
 /** A mission's own turns run in a chat of the mission's, which no person opens: said as the mission, not as a chat. */
 const MISSION_CHATS = "web:mission";
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /**

@@ -229,6 +229,7 @@ export async function prepareTurn(
     // What the gateway states for the model — a `/model` override's included: it is the gateway's own answer about
     // that model, unlike the pack's figure, which is about the model it was written against.
     stated: deps.windowOf?.(requested) ?? null,
+    ...(deps.unstatedOf ? { unstated: deps.unstatedOf(requested) } : {}),
   });
   if (contextWindow.source === "default") {
     warnOnceAboutContextWindow(requested, contextWindow.tokens);

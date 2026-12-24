@@ -73,13 +73,13 @@ describe("a reply stopped at the output limit says so, tool calls or not", () =>
 
 describe("outputLimitInfo", () => {
   test("the families the table names, behind a routing prefix too", () => {
-    for (const model of ["claude-sonnet-5-5", "nougate:claude-sonnet-5-5", "claude-opus-4-1", "anthropic/claude-haiku-4-5", "gemini-3-flash", "antigravity:gemini-2.5-pro", "gpt-5", "gpt-5.1-codex"]) {
+    for (const model of ["claude-sonnet-5-5", "nougate:claude-sonnet-5-5", "claude-opus-4-1", "anthropic/claude-haiku-4-5", "gemini-3-flash", "antigravity:gemini-2.5-pro", "gpt-5", "gpt-5.1-codex", "codex:gpt-6-astra", "gpt-7", "gpt-10-luna", "claude-opus-6", "claude-fable-5-2", "gemini-10-pro"]) {
       expect(outputLimitInfo(model)).toEqual({ tokens: 32_000, known: true });
     }
   });
 
   test("what it cannot vouch for keeps 8192 — a smaller sibling under a matching name included", () => {
-    for (const model of ["claude-3-5-haiku", "gemini-2.0-flash", "gpt-5-chat-latest", "gpt-4o", "llama-4-maverick", "mystery"]) {
+    for (const model of ["claude-3-5-haiku", "gemini-2.0-flash", "gpt-5-chat-latest", "gpt-35-turbo", "claude-2.1", "gpt-4o", "llama-4-maverick", "mystery"]) {
       expect(outputLimitInfo(model)).toEqual({ tokens: 8192, known: false });
     }
   });

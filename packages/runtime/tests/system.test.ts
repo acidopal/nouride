@@ -4,10 +4,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readSystem, type SystemSource } from "../src/system.ts";
+import { inContainer, readSystem, type SystemSource } from "../src/system.ts";
 
-function source(os: string, cpu: string, files: Record<string, string> = {}, programs: Record<string, string> = {}): SystemSource {
-  return { platform: () => os, arch: () => cpu, read: (path) => files[path] ?? null, run: (program) => (programs[program] === undefined ? null : { text: programs[program]! }) };
+function source(os: string, cpu: string, files: Record<string, string> = {}, programs: Record<string, string> = {}, env: Record<string, string> = {}): SystemSource {
+  return { platform: () => os, arch: () => cpu, read: (path) => files[path] ?? null, env: (name) => env[name], run: (program) => (programs[program] === undefined ? null : { text: programs[program]! }) };
 }
 
 describe("the system's name, architecture and place", () => {
@@ -31,6 +31,14 @@ describe("the system's name, architecture and place", () => {
   test("a container by its own marker, Docker's or Podman's, an empty file counted", () => {
     expect(readSystem(source("linux", "x64", { "/.dockerenv": "" })).container).toBe(true);
     expect(readSystem(source("linux", "x64", { "/run/.containerenv": "engine=\"podman\"\n" })).container).toBe(true);
+  });
+
+  test("a pod on Kubernetes, whose runtime leaves no marker, by what the cluster tells each of its containers", () => {
+    // containerd writes neither file: a hosted Nouride read as started by hand, and its dashboard refused to restart it.
+    const pod = source("linux", "x64", {}, {}, { KUBERNETES_SERVICE_HOST: "192.0.2.1" });
+    expect(readSystem(pod).container).toBe(true);
+    expect(inContainer(pod)).toBe(true);
+    expect(inContainer(source("linux", "x64", {}, {}, { KUBERNETES_SERVICE_HOST: "" }))).toBe(false);
   });
 
   test("an Android phone's kernel, as Nouride Home's Debian sees it", () => {

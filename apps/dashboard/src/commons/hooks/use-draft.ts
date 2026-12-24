@@ -5,14 +5,13 @@
  * again on every reload (`lib/start-with.ts`).
  */
 
-import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { fitTextarea } from "@/commons/lib/fit-textarea";
+import { useEffect, useRef, type RefObject } from "react";
 
 export function useDraft({ draft, onTaken, setInput, onPut, textareaRef }: {
   draft: string | undefined;
   /** The draft is in the box: its giver drops it (the Chats page from its address, the floating chat from its store). */
   onTaken: () => void;
-  setInput: Dispatch<SetStateAction<string>>;
+  setInput: (words: string) => void;
   /** The rest of what the box holds goes too: files attached and not sent went with the new request. */
   onPut: () => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -28,12 +27,7 @@ export function useDraft({ draft, onTaken, setInput, onPut, textareaRef }: {
     setInput(draft);
     put.current();
     taken.current();
-    // Sized to the message once it is in the box, as typing sizes it, and the caret put there.
-    requestAnimationFrame(() => {
-      const box = textareaRef.current;
-      if (!box) return;
-      fitTextarea(box);
-      box.focus();
-    });
+    // The caret put there once the message is in the box.
+    requestAnimationFrame(() => textareaRef.current?.focus());
   }, [draft, setInput, textareaRef]);
 }

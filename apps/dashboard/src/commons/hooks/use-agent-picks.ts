@@ -30,9 +30,9 @@ export function useAgentPicks(only?: (agent: AgentSummary) => boolean): AgentPic
     const looks = looksOf(agents ?? []);
     return orchestratorFirst(agents ?? [], orchestrator).map((agent) => {
       const name = agent.displayName || agent.id;
-      return { agent, pick: { value: agent.id, name, look: looks.get(agent.id), ...(agent.id === orchestrator ? { words: `${name} (orchestrator)` } : {}) } satisfies AgentPick };
+      return { agent, pick: { value: agent.id, name, about: agent.headline ?? null, look: looks.get(agent.id), ...(agent.id === orchestrator ? { words: `${name} (orchestrator)` } : {}) } satisfies AgentPick };
     });
   }, [agents, orchestrator]);
   const picks = useMemo(() => all.filter(({ agent }) => !only || only(agent)).map(({ pick }) => pick), [all, only]);
-  return { picks, pickOf: (id) => all.find(({ pick }) => pick.value === id)?.pick ?? { value: id, name: id }, orchestrator, loading: status.isPending };
+  return { picks, pickOf: (id) => all.find(({ pick }) => pick.value === id)?.pick ?? { value: id, name: id, about: null }, orchestrator, loading: status.isPending };
 }

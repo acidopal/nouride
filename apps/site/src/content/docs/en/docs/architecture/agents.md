@@ -48,14 +48,18 @@ in a pack without one, its first line that is not a heading, a name or an emoji 
 headline decides whether another agent asks this one for something: write what it is for, not how it behaves; that is
 `SOUL.md`.
 
-Which agents that section names follows the chat (0.8.71). In a one-to-one chat it is the office's twelve, in the
-[box's order](/en/docs/manual/office/#pin-agents-and-put-them-in-order) and without the agent itself: the orchestrator,
-the pinned agents, then the first of the others while seats are left. In a group it is every agent of that group,
-pinned or not, each with its tag. Where agents are left out, a line under the list says how many of how many are
-named, and the agent finds another with `agent_search`, by its name, its id or words of its headline: the answer is a
-list, an agent a line with its id, its name, its headline and what it is doing now, and the agent asks the one it wants
-with `ask_agent`. Before 0.8.71 the section named every agent and cut the lines together at 1,200 characters, so on a
-box of fourteen the last ones were listed by id alone, with nothing saying what they were for.
+Which agents that section names follows the chat (0.8.71). In a one-to-one chat it is twelve at most, the agent itself
+left out: the orchestrator, the agents the person the chat is with has
+[pinned](/en/docs/manual/office/#pin-agents-and-put-them-in-order) in their dashboard account (0.8.72), then the first
+of the others from A to Z while there is room. For a person with no account nobody's pins are used. In a group it is
+every agent of that group, pinned or not, each with its tag. They are always listed the same way, the orchestrator and
+then A to Z, so a pin changes who is named and never the order. Where agents are left out, a line under the list says
+how many of how many are named, and the agent finds another with `agent_search`, by its name, its id or words of its
+headline: the answer is a list, an agent a line with its id, its name, its headline and what it is doing now, and the
+agent asks the one it wants with `ask_agent`. A word finds other forms of itself (0.8.72): "finance" finds a Financial
+Strategist. Where the words find nobody, the others are listed, because a headline may be in another language than the
+question. Before 0.8.71 the section named every agent and cut the lines together at 1,200 characters, so on a box of
+fourteen the last ones were listed by id alone, with nothing saying what they were for.
 
 It is set when the agent is made (in onboarding, the dashboard's New Agent form, `nouride setup --headline`, or by
 `agent_create`) and starts as its preset's when left empty. The Agents list shows it, and its **Settings** tab edits it;
@@ -529,9 +533,9 @@ the agent waits for it to finish, and its answer says why it took so long.
   gets 1, a 4-core 4 GB box 2, a 6-core 8 GB box 4; `nouride doctor` says the number in force and where it
   came from. A helper that moved there after its 45 seconds counts too. At 0, a helper the agent waits for
   is waited for to the end.
-- **Each helper is a job**: in `nouride jobs` and under Work → Helpers in the dashboard, with its goal,
-  and in the chat's strip while it runs. `/stop` in the chat stops the agent's helpers there; `nouride jobs
-  kill <id>` stops one.
+- **Each helper is a job**: in `nouride jobs`, in the chat's strip while it runs, and on
+  [the Helpers page](/en/docs/manual/dashboard/#helpers), with what it was given, each step it took and what came of
+  it. `/stop` in the chat stops the agent's helpers there; `nouride jobs kill <id>` stops one.
 - **An approval it needs** is asked in your chat, naming it and its goal: "a background task (job_…:
   …) wants to run this". Unanswered, it stops there and says so.
 - **On a busy machine it waits before it starts** (0.8.0): the CPUs more than 70% busy over the last

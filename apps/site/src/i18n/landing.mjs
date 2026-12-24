@@ -147,7 +147,7 @@ export const en = {
     pro: {
       name: 'Pro',
       for: 'For a family or a team.',
-      body: 'Adds accounts for several people, Sign in with Nouverse, and pairing with a Nouride Box.',
+      body: 'Everyone signs in with an account of their own, and sees their own chats, automations and missions.',
       action: 'See Pro',
     },
   },
@@ -298,7 +298,7 @@ export const id = {
     pro: {
       name: 'Pro',
       for: 'Untuk keluarga atau tim.',
-      body: 'Menambahkan akun untuk beberapa orang, Masuk dengan Nouverse, dan pairing dengan Nouride Box.',
+      body: 'Tiap orang masuk dengan akunnya sendiri, dan melihat chat, automation, dan misinya sendiri.',
       action: 'Lihat Pro',
     },
   },

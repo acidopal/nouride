@@ -13,7 +13,7 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { Fragment, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatTurn, LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
@@ -23,6 +23,7 @@ import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
+import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation } from "@/commons/hooks/use-conversation";
 import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
@@ -33,10 +34,11 @@ import { orchestratorFirst } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
+import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
-import { useMe } from "@/commons/lib/session";
-import { startWith } from "@/commons/lib/start-with";
+import { canWrite, useMe } from "@/commons/lib/session";
+import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
@@ -71,6 +73,8 @@ export interface ConversationNow {
   elsewhere: string | undefined;
   /** Its agent was deleted: the chat is kept to read, and nothing is written in it while no agent has the id. */
   gone: boolean;
+  /** What it is called in the lists, where that is a person's to change (`ChatSession.title`). */
+  title?: string;
 }
 
 export interface ConversationProps {
@@ -81,9 +85,9 @@ export interface ConversationProps {
   agents: ChatAgents;
   /**
    * A new chat's first message has a conversation, and the daemon says which agent's: the Chats page goes to its
-   * address, the floating chat keeps its id.
+   * address while that chat is on screen (`here`), the floating chat keeps its id.
    */
-  onSession: (sessionId: string, agentId: string) => void;
+  onSession: (sessionId: string, agentId: string, here: boolean) => void;
   header: (now: ConversationNow) => ReactNode;
   /** Panels beside it, under its bar: an agent's History, its work notes. */
   aside?: (now: ConversationNow) => ReactNode;
@@ -99,8 +103,6 @@ export interface ConversationProps {
   readAs?: string | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
-  /** The box's text in a ref, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
-  box?: RefObject<string>;
   /** Drawn in a panel a phone's width at any window's: what lays itself out by the window's width is told. */
   narrow?: boolean;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
@@ -109,7 +111,25 @@ export interface ConversationProps {
 
 const NO_TURNS: readonly LiveTurn[] = [];
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+/**
+ * Which agent a conversation belongs to: the daemon's answer (`sessionAgent`), since a conversation is keyed by (agent,
+ * chat) and the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
+ */
+function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
+  const { sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
+  // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
+  // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
+  // conversation was headed by the wrong name and asked for the wrong limits.
+  const unknown = Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents);
+  const selectedAgent = unknown ? "" : sessionAgent || newChatWith(named, { agents, orchestrator });
+  // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
+  // its id and not as the first agent of the list, which it never was with.
+  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
+  const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
+  return { unknown, selectedAgent, gone, currentAgent };
+}
+
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -124,6 +144,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const agents = orchestratorFirst(chat.agents, chat.orchestrator);
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
+  /** What is written here and not sent. A chat not begun has its agent's, whichever of the ways to it was taken. */
+  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }) });
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
@@ -138,29 +160,21 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     ...(sessionId ? { sessionId } : {}),
     ...(roomChatId ? { roomChatId } : {}),
     agentId: chosenAgent,
+    chat: box,
     onSession,
     ...(firstChoice ? { firstChoice } : {}),
   });
   // Over a page (the floating chat's): the page follows what the agent does. On Chats there is no page under it.
   usePageFollows(page ? conversation.liveTurns : NO_TURNS);
 
-  /**
-   * Which agent this conversation belongs to: the daemon's answer, since a conversation is keyed by (agent, chat) and
-   * the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
-   */
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
-  // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
-  // conversation was headed by the wrong name and asked for the wrong limits.
-  const unknown = Boolean(sessionId) && !sessionAgent && conversation.loading && !startWith(agent, undefined, agents);
-  const selectedAgent = unknown ? "" : sessionAgent || startWith(agent, undefined, agents) || chat.orchestrator || agents[0]?.id || "";
-  // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
-  // its id and not as the first agent of the list, which it never was with.
-  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
-  const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
+  const { unknown, selectedAgent, gone, currentAgent } = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
   const looks = chat.looks;
 
-  const writable = conversation.session?.writable ?? true;
+  /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
+  const looksOnly = me.data !== undefined && !canWrite(me.data);
+  const answeredHere = conversation.session?.writable ?? true;
+  const writable = answeredHere && !looksOnly;
   /**
    * The conversation a file belongs to.
    *
@@ -202,7 +216,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    */
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: sessionId });
 
-  const attachments = useAttachments();
+  const attachments = useAttachments(box);
   const drop = useFileDrop({ onFiles: attachments.add, disabled: !writable });
 
   /** A choice pressed under a question: sent as the person's message, as typing it would. */
@@ -211,8 +225,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     scroll.toEnd();
   };
 
-  const send = (text: string, ready: ReturnType<typeof useAttachments>["ready"]) => {
-    conversation.send(text, ready, page?.());
+  const send = (message: Outgoing) => {
+    conversation.send(message.text, message.files, page?.(), outcomeOf(message, now.room?.title ?? now.agentName));
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -253,7 +267,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     conversation.jobs.length === 0;
 
   /** A private chat on a chat app: read here, answered on its app, and its composer is a note saying so. */
-  const elsewhere = !writable && conversation.session ? conversation.session.gatewayId : undefined;
+  const elsewhere = !answeredHere && conversation.session ? conversation.session.gatewayId : undefined;
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
   const prompted = (turn: ChatTurn) => !room && !(elsewhere && askedInLog(turn, oldest));
@@ -270,6 +284,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     room,
     elsewhere,
     gone,
+    ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),
   };
 
   const streamAt: StreamContext = { elsewhere, transcriptId, viewer: user?.username, nameOf: chat.nameOf, prompted, onStop: (agentId) => conversation.stop(agentId), onRevealing: conversation.reveals };
@@ -295,7 +310,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 room={room}
                 senderName={senderName}
                 narrow={narrow}
-                onPick={(prompt) => composerRef.current?.pickPrompt(prompt)}
+                onPick={looksOnly ? undefined : (prompt) => composerRef.current?.pickPrompt(prompt)}
               />
             ) : (
               <div ref={streamRef} className="max-w-3xl mx-auto w-full space-y-5 py-6 pb-6">
@@ -340,12 +355,13 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
           {!room && <PlanStrip plan={workNotes.data?.plan} />}
 
-          {gone || elsewhere ? (
+          {gone || elsewhere || looksOnly ? (
             <NothingWritten gone={gone ? selectedAgent : undefined} platform={elsewhere} />
           ) : (
             <ConversationComposer
               handleRef={composerRef}
               box={box}
+              known={known}
               draft={draft}
               asks={asks}
               writable={writable}

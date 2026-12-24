@@ -14,11 +14,15 @@
  *   {@link CONFIRM_WITHIN_MS} marks itself failed and exits, and the guard restores on the next start.
  *
  * Whichever version runs afterwards reports what happened, so the fleet view knows.
+ *
+ * A change of edition (Community to Pro) goes through the same guard and proves itself the same way. What differs is
+ * what its failure says: that the other edition's build did not come up here, and nothing about the release, which this
+ * edition's own build may run on. So it is neither remembered as a release to skip nor told to the fleet.
  */
 
 import { contained, createLogger } from "@nouride/shared";
 import { join, readTextFileSync, removePath, setFileMode, writeBytesSync } from "@nouride/runtime";
-import { GUARD_STARTS, PENDING_FILE, ROLLED_BACK_FILE } from "@/service/update-guard.ts";
+import { FAILED_SUFFIX, GUARD_STARTS, PENDING_FILE, ROLLED_BACK_FILE, SWAPPED } from "@/service/update-guard.ts";
 
 const log = createLogger("update.confirm");
 
@@ -50,6 +54,8 @@ interface Pending {
   from: string | null;
   /** The update. */
   to: string | null;
+  /** The editions, where the update changes them: `basic` to `pro`. */
+  editions: { from: string; to: string } | null;
   at: string;
   /** The file as it was, for the log when a half of it is missing. */
   held: string;
@@ -81,9 +87,9 @@ export function rememberRollback(installDir: string, version: string): void {
 }
 const writeText = (path: string, text: string) => writeBytesSync(path, new TextEncoder().encode(text));
 
-/** Called by the install, after the swap and before the restart. */
-export function markPendingUpdate(installDir: string, update: { from: string; to: string }): void {
-  const pending = { from: bare(update.from), to: bare(update.to), at: new Date().toISOString() };
+/** Called by the install, after the swap and before the restart. `editions` only where the update changes them. */
+export function markPendingUpdate(installDir: string, update: { from: string; to: string; editions?: { from: string; to: string } }): void {
+  const pending = { from: bare(update.from), to: bare(update.to), ...(update.editions ? { editions: update.editions } : {}), at: new Date().toISOString() };
   const path = join(installDir, PENDING_FILE);
   writeText(path, `${JSON.stringify(pending)}\n`);
   setFileMode(path, 0o600);
@@ -110,7 +116,23 @@ function read(path: string): Pending | null {
     // Cut off mid-write: neither half can be trusted, so neither is read.
   }
   const version = (field: unknown) => (typeof field === "string" && field.trim() ? bare(field.trim()) : null);
-  return { from: version(value.from), to: version(value.to), at: String(value.at ?? ""), held: held.slice(0, 160) };
+  const { from, to } = (value.editions ?? {}) as { from?: unknown; to?: unknown };
+  const editions = typeof from === "string" && typeof to === "string" ? { from, to } : null;
+  return { from: version(value.from), to: version(value.to), editions, at: String(value.at ?? ""), held: held.slice(0, 160) };
+}
+
+/** What the guard put aside of an earlier update: older than the one just confirmed, so `retry.ts` refuses it, and a whole build of disk. */
+function dropPutAside(installDir: string): void {
+  try {
+    for (const name of SWAPPED) removePath(join(installDir, `${name}${FAILED_SUFFIX}`));
+  } catch (err) {
+    log.warn("what an earlier update left aside could not be removed", { error: String(err) });
+  }
+}
+
+/** Whether an install or a rollback has left an update that has not proved itself yet: the way back is still counted on. */
+export function updatePending(installDir: string): boolean {
+  return read(join(installDir, PENDING_FILE)) !== null;
 }
 
 export interface UpdateReport {
@@ -123,6 +145,8 @@ export interface ConfirmDeps {
   installDir: string;
   /** What this process runs. */
   version: string;
+  /** And of which edition, for an update that changes it. */
+  edition: string;
   /** Whether this version has proved it works — ready, and on a box one successful sync. */
   healthy(): boolean | Promise<boolean>;
   /** Tell the fleet. Best effort: a report that cannot be sent never blocks a confirmation. */
@@ -133,6 +157,8 @@ export interface ConfirmDeps {
    * install rewrites its unit for it (`service/drift.ts`). Best effort — a failure here never undoes a confirmation.
    */
   onConfirmed?(): Promise<unknown>;
+  /** The edition an update changed to did not come up, and the one before it runs again. */
+  onEditionPutBack?(): void;
   /** Registered so shutdown clears them. */
   timers: ReturnType<typeof setInterval>[];
   now?: () => number;
@@ -152,7 +178,10 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
   const rolledBack = read(join(deps.installDir, ROLLED_BACK_FILE));
   if (rolledBack) {
     removePath(join(deps.installDir, ROLLED_BACK_FILE));
-    if (rolledBack.to) {
+    if (rolledBack.editions) {
+      log.warn("the other edition did not start and was put back", { from: rolledBack.editions.from, to: rolledBack.editions.to, version: rolledBack.to ?? "unknown" });
+      deps.onEditionPutBack?.();
+    } else if (rolledBack.to) {
       // What it was back on is what runs now — said from the marker when it says.
       const back = rolledBack.from ?? running;
       log.warn("an update did not start and was rolled back", { from: back, to: rolledBack.to });
@@ -184,6 +213,14 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
     return;
   }
   const pending = { from: marked.from ?? "an earlier version", to: marked.to ?? running };
+  if (marked.editions && marked.editions.to !== deps.edition) {
+    // Put back by hand, as below. By the edition, since the version is often the same on both sides.
+    removePath(pendingPath);
+    removePath(`${pendingPath}.attempts`);
+    log.warn("a change of edition is marked but this is not the edition it installed", { running: deps.edition, marked: marked.editions.to });
+    deps.onEditionPutBack?.();
+    return;
+  }
 
   // Not the version the marker is for: the previous one is running (put back by hand, or by a unit
   // without the guard). The update did not take; say so and stop counting.
@@ -212,8 +249,9 @@ export function watchPendingUpdate(deps: ConfirmDeps): void {
         clearInterval(timer);
         removePath(pendingPath);
         removePath(`${pendingPath}.attempts`);
-        log.info("update confirmed", { from: pending.from, to: pending.to });
+        log.info("update confirmed", { from: pending.from, to: pending.to, ...(marked.editions ? { edition: marked.editions.to } : {}) });
         report({ tag: `v${pending.to}`, outcome: "installed" });
+        dropPutAside(deps.installDir);
         await deps.onConfirmed?.().catch((err: unknown) => log.warn("after the confirmation", { error: String(err) }));
         return;
       }

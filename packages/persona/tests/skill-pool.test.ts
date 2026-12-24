@@ -38,6 +38,8 @@ describe("agentSkillPool", () => {
     const pool = await agentSkillPool({ poolDir, builtinDir, states: {} });
     expect(pool.map((s) => `${s.scope}:${s.name}`)).toEqual(["shared:deploy", "shared:document-reading", "builtin:web-research"]);
     expect(pool.find((s) => s.name === "document-reading")?.description).toBe("the operator's own copy");
+    // Said of the copy, and of nothing else: the built-in it stands in for has no entry to say it.
+    expect(pool.filter((s) => s.replacesBuiltin).map((s) => s.name)).toEqual(["document-reading"]);
   });
 
   test("[skills] off is said per skill, beside the agent's own switch rather than folded into it", async () => {
@@ -51,6 +53,8 @@ describe("agentSkillPool", () => {
   });
 
   test("without a built-in directory, the pool alone", async () => {
-    expect((await agentSkillPool({ poolDir, states: {} })).map((s) => s.name)).toEqual(["deploy", "document-reading"]);
+    const pool = await agentSkillPool({ poolDir, states: {} });
+    expect(pool.map((s) => s.name)).toEqual(["deploy", "document-reading"]);
+    expect(pool.some((s) => s.replacesBuiltin)).toBe(false);
   });
 });

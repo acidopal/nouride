@@ -115,10 +115,35 @@ describe("installing what was downloaded", () => {
     });
     expect(result.plan.to).toBe("v0.7.9");
     // The kept build says what it is and who put it aside — `nouride update --rollback` reads it.
-    expect(JSON.parse(readFileSync(join(run.backupDir, "release.json"), "utf8"))).toMatchObject({ version: "0.7.8", by: "v0.7.9" });
+    expect(JSON.parse(readFileSync(join(run.backupDir, "release.json"), "utf8"))).toMatchObject({ version: "0.7.8", by: "v0.7.9", edition: "basic" });
     // The new version is on probation: the unit's guard counts its starts until it confirms itself.
-    expect(JSON.parse(readFileSync(pending(), "utf8"))).toMatchObject({ from: "0.7.8", to: "0.7.9" });
+    const marker = JSON.parse(readFileSync(pending(), "utf8")) as Record<string, unknown>;
+    expect(marker).toMatchObject({ from: "0.7.8", to: "0.7.9" });
+    expect(marker).not.toHaveProperty("editions");
     expect(run.discarded()).toBe(1);
+  });
+
+  test("another edition's build is checked, verified and marked as that edition's, and the one it replaces is kept as this one's", async () => {
+    let asked: Record<string, unknown> = {};
+    const run = harness(async () => {
+      throw new Error("the release channel answered 503");
+    }, { artifact: "nouride-pro-linux-x64" });
+    const deps: StagedInstallDeps = {
+      ...run.deps,
+      edition: "pro",
+      mod: { ...run.deps.mod, checkForUpdate: async (options) => ((asked = options as never), run.deps.mod.checkForUpdate(options)) },
+    };
+    await installStagedDownload(deps);
+    expect(asked).toMatchObject({ edition: "pro", facts: { edition: "basic" } });
+    // With no fresh check, by the files the release's tag and that edition name.
+    expect(run.installs[0]).toMatchObject({
+      edition: "pro",
+      artifact: "nouride-pro-linux-x64",
+      checksumUrl: "https://get.test/v0.7.9/SHA256SUMS-pro",
+      signatureUrl: "https://get.test/v0.7.9/SHA256SUMS-pro.sig",
+    });
+    expect(JSON.parse(readFileSync(pending(), "utf8"))).toMatchObject({ to: "0.7.9", editions: { from: "basic", to: "pro" } });
+    expect(JSON.parse(readFileSync(join(run.backupDir, "release.json"), "utf8"))).toMatchObject({ version: "0.7.8", edition: "basic" });
   });
 
   test("nothing downloaded is refused before the channel is asked", async () => {

@@ -1,10 +1,10 @@
 /**
  * The list beside the chat: every conversation a person can have here, and every group the agents are in elsewhere.
  *
- * Chats is what can be talked to from the dashboard — the orchestrator first, then agents and rooms by when they last
- * moved, then agents nobody has talked to yet. Groups is what agents hear on Telegram, Discord and WhatsApp, read here
- * and answered there. On a phone this is the whole screen until a conversation is opened; from a tablet's width up it
- * stays beside the conversation.
+ * Chats is what can be talked to from the dashboard — the orchestrator and the agents this account pinned first, then
+ * agents and rooms by when they last moved, then agents nobody has talked to yet. Groups is what agents hear on
+ * Telegram, Discord and WhatsApp, read here and answered there. On a phone this is the whole screen until a
+ * conversation is opened; from a tablet's width up it stays beside the conversation.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -59,14 +59,15 @@ export function ChatList({ data, open, className, onOpened }: { data: ChatListDa
   const seen = useSeen();
   const groups = data.list.data?.groups ?? [];
   const rooms = data.list.data?.rooms ?? [];
+  const pins = data.status.data?.pins.ids;
   const view = useMemo(
-    () => chatsView({ agents: data.agents, orchestrator: data.orchestrator, list: data.list.data, pinnedGroups, query, nameOf: data.nameOf }),
+    () => chatsView({ agents: data.agents, orchestrator: data.orchestrator, pins: pins ?? [], list: data.list.data, pinnedGroups, query, nameOf: data.nameOf }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nameOf` reads `agents`, which is here
-    [data.agents, data.orchestrator, data.list.data, pinnedGroups, query],
+    [data.agents, data.orchestrator, pins, data.list.data, pinnedGroups, query],
   );
 
   // What is open is read: its row is marked up to its newest line, here and as that line moves.
-  const openRow = [view.pinned, ...view.recent].find((row): row is ChatRow => row !== null && rowIsOpen(row, open));
+  const openRow = [...view.pinned, ...view.recent].find((row) => rowIsOpen(row, open));
   const openGroup = open.group ? groups.find((group) => groupKey(group) === open.group) : undefined;
   const { markSeen, lastSeen } = seen;
   const openKey = openRow?.key ?? (openGroup ? `group:${groupKey(openGroup)}` : undefined);
@@ -135,16 +136,18 @@ export function ChatList({ data, open, className, onOpened }: { data: ChatListDa
           <EveryoneList data={data} query={query} whose={whose} current={open.sessionId} />
         ) : data.agents.length === 0 ? (
           <EmptyState icon={MessagesSquare} title="No agents yet" description="Make an agent on Agents, and you can talk to it here." />
-        ) : !view.pinned && view.recent.length === 0 && view.untouched.length === 0 && view.gone.length === 0 ? (
+        ) : view.pinned.length === 0 && view.recent.length === 0 && view.untouched.length === 0 && view.gone.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-base-content/65">Nothing matches “{query.trim()}”.</p>
         ) : (
           <div className="flex flex-col gap-0.5">
-            {view.pinned ? <ChatsRow row={view.pinned} data={data} current={rowIsOpen(view.pinned, open)} unread={unread(view.pinned)} /> : null}
-            {view.pinned && (view.recent.length > 0 || view.untouched.length > 0) ? <div className="mx-3 my-1.5 h-px bg-base-content/[0.08]" /> : null}
+            {view.pinned.map((row) => (
+              <ChatsRow key={row.key} row={row} data={data} current={rowIsOpen(row, open)} unread={unread(row)} />
+            ))}
+            {view.pinned.length > 0 && (view.recent.length > 0 || view.untouched.length > 0) ? <div className="mx-3 my-1.5 h-px bg-base-content/[0.08]" data-under-pinned /> : null}
             {view.recent.map((row) => (
               <ChatsRow key={row.key} row={row} data={data} current={rowIsOpen(row, open)} unread={unread(row)} />
             ))}
-            {view.recent.length === 0 && !view.pinned?.entry?.sessionId && !query.trim() ? (
+            {view.recent.length === 0 && !view.pinned.some((row) => row.entry?.sessionId) && !query.trim() ? (
               <p className="flex items-center gap-2 px-3 py-2 text-[13px] text-base-content/65">
                 <UsersRound size={14} aria-hidden="true" className="shrink-0" />
                 Nobody has been talked to here yet. Pick an agent to say hi.

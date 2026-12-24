@@ -163,6 +163,13 @@ describe("a call's steps, read back", () => {
     ]);
   });
 
+  test("and what a call is for, in its caller's own words, where it said so (`tool.about`)", () => {
+    const id = turns.begin({ sessionId: SESSION, ...WHERE, prompt: "check it" });
+    turns.step(id, "tool", "cat out.log", { callId: "call_1", name: "Bash", about: "Read the last errors" });
+    turns.step(id, "tool", "git status", { callId: "call_2", name: "Bash" });
+    expect(turns.stepsSince(id).map(({ name, about }) => [name, about])).toEqual([["Bash", "Read the last errors"], ["Bash", undefined]]);
+  });
+
   test("and the dashboard page of what a call made, where it made one (`tool_done.page`)", () => {
     const id = turns.begin({ sessionId: SESSION, ...WHERE, prompt: "every morning, the news" });
     turns.step(id, "tool", "schedule Morning news", { callId: "call_1", name: "schedule" });

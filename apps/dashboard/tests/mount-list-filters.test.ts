@@ -1,7 +1,7 @@
 /**
  * A list's filters are the dashboard's one dropdown (`SearchSelect`), a short list with no field, where each page drew
- * the browser's own select: Helpers' kind and agent, Access's agent, the daemon log's level and component. What each
- * did is kept: the kind narrows the list on the page, the agent is the address's, the log asks the daemon again.
+ * the browser's own select: Helpers' agent, Access's agent, the daemon log's level and component. What each did is
+ * kept: the agent is the address's, the log asks the daemon again.
  * Missions' two are held where its other cases are (`mount-missions-list.test.ts`, `mount.test.ts`).
  */
 
@@ -38,32 +38,11 @@ describe("Helpers", () => {
     job("job_2", { command: "npx remotion render" }),
   ];
 
-  test("the kind is a short dropdown that narrows the list on the page, with no select and no field", async () => {
-    answer({ "/jobs": ok({ jobs: JOBS }) });
-    const seen = { options: [] as string[], field: true, selects: -1, all: "", helpers: "", holds: "" };
-    await renderPage("/jobs", async (host) => {
-      await eventually(() => host.textContent?.includes("npx remotion render") === true, 2_000, "the jobs");
-      seen.all = host.textContent ?? "";
-      const kind = dropdown(host, "Kind");
-      seen.options = await kind.open();
-      seen.field = host.ownerDocument.body.querySelector('[role="combobox"]') !== null;
-      seen.selects = host.querySelectorAll("main select").length;
-      await kind.pick("Helpers");
-      await eventually(() => host.textContent?.includes("npx remotion render") === false, 2_000, "the commands gone");
-      seen.helpers = host.textContent ?? "";
-      seen.holds = kind.holds() ?? "";
-    });
-    expect(seen.options).toEqual(["Every kind", "Helpers", "Commands", "Asked agents"]);
-    expect(seen.field).toBe(false);
-    expect(seen.selects).toBe(0);
-    expect(seen.all).toContain("Render the video");
-    expect(seen.helpers).toContain("Render the video");
-    expect(seen.holds).toBe("Helpers");
-  });
-
-  test("the agent is the address's ?agent=: one picked asks for that agent's, and Every agent for all again", async () => {
+  test("the agent is the address's ?agent=: one picked asks for that agent's, and All agents for all again", async () => {
     answer({
       "/jobs": ok({ jobs: JOBS }),
+      ...Object.fromEntries(JOBS.map((one) => [`/jobs/${one.id}`, ok({ job: one, steps: [] })])),
+      "/retention": ok({ windows: { log: 3, audit: 30, cronRuns: 30, jobLogs: 3, sessions: 30 } }),
       "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1, orchestrator: "nouva", agents: ["nouva", "nexa"].map((id) => ({ id, displayName: id, enabled: true, state: "running", provider: "p", model: "m", tools: [], approvals: "careful" })) }),
     });
     const watch = asking("/jobs");
@@ -77,7 +56,7 @@ describe("Helpers", () => {
         await agent.pick("nouva (orchestrator)");
         await eventually(() => watch.asked.includes("?all=1&agent=nouva"), 2_000, "the orchestrator jobs asked for");
         seen.search = app.search();
-        await agent.pick("Every agent");
+        await agent.pick("All agents");
         await eventually(() => app.search().agent === undefined, 2_000, "the address cleared");
         seen.after = app.search();
       });
@@ -85,7 +64,7 @@ describe("Helpers", () => {
       watch.restore();
     }
     expect(seen.held).toBe("nexa");
-    expect(seen.options).toEqual(["Every agent", "nouva (orchestrator)", "nexa"]);
+    expect(seen.options).toEqual(["All agents", "nouva (orchestrator)", "nexa"]);
     expect(seen.search).toEqual({ agent: "nouva" });
     expect(seen.after).toEqual({});
     expect(watch.asked[0]).toBe("?all=1&agent=nexa");

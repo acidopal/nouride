@@ -216,17 +216,19 @@ The chat gets one line saying which account reached its limit, until when, and w
 Every built-in CLI's agents move (0.8.50); Claude Code's alone did before. A limit is told in one of two ways:
 
 - **By the refused message.** Claude Code and Codex mark a message refused for the account's limit as that.
-- **By the account's use, asked at that moment.** Where a message is refused and nothing marks why, Nouride asks the
-  account's maker once how much of the account is used. A limit used up for the model the message ran on was the
-  reason, whatever the refusal said. This is how Antigravity and Grok Build move, and Codex too where its
-  refusal says nothing. Where the maker says nothing is left beyond that limit, the account is passed over until the
-  limit starts again; where it does not say, for an hour, as a plan may go on past its limit on credits.
+- **By the account's use, asked at that moment.** Where a message is refused and nothing marks why, or the refusal
+  does not say until when, Nouride asks the account's maker once how much of the account is used. A limit used up for
+  the model the message ran on was the reason, whatever the refusal said. This is how Antigravity and Grok Build move,
+  and Codex too where its refusal says nothing. Where the maker says nothing is left beyond that limit, the account is
+  passed over until the limit starts again; where it does not say, for an hour, as a plan may go on past its limit on
+  credits.
 
 A move was seen on a real account at its limit for Claude Code. For the others it is held by tests on what each CLI
 really says; Grok Build has answered on an account here, and has not yet been seen at a limit.
 
 - A limit is often one model's alone, so it is kept per account and model: an account at its limit for one model still
-  answers on another.
+  answers on another. Where a helper that Claude Code started itself, on another model, reaches that model's limit, the
+  agent stays on its account and is told by Claude Code that the helper stopped.
 - An account at its limit is passed over until the limit ends, where the CLI said when. Where it did not, it can be
   tried again after an hour. This is kept across a restart.
 - An agent that moved stays on the account it moved to, for as long as that one is not at a limit itself. After a
@@ -236,6 +238,18 @@ really says; Grok Build has answered on an account here, and has not yet been se
 - When every account in the list is at its limit, nothing is sent. Where each limit said when it ends, the message is
   held until the first of them ends, as below. Where one did not, the agent's own model answers that message and says
   which accounts are spent, and until when.
+
+**While it works on something else.** A limit cuts off nothing else the agent is doing (0.8.72), neither its other
+conversations nor a command it left running:
+
+- **Claude Code** goes on with the next account at once, in a second Claude Code beside the first. What is at work in
+  the first goes on there until it ends, or until the limit refuses it too and it moves as well; then the first one is
+  closed. A conversation that left a command running goes on with the next account too, and is told once that command
+  has ended. Claude Code then works on by itself, on what came of the command: refused at the limit there, it goes on
+  with the next account as well.
+- **The other CLIs** read their sign-in from the agent's folder, so each runs on one account at a time. The message
+  waits until the agent's other work is done, and the chat says what it waits for. Another agent that asks this one
+  meanwhile is told so at once.
 
 **Before the limit.** An agent can also move on before a message is refused. On its Brain tab, under the accounts,
 switch on **Move on before the limit** and set the share of a limit at which it goes on, 90% to begin with. Claude Code
@@ -310,9 +324,10 @@ be used for: moving between several people's accounts to get past their limits m
 ## How it runs
 
 One CLI process per agent, started at its first turn and stopped after five quiet minutes; the next message starts it
-again. A CLI still running a command it left in the background is not stopped, and an update or a restart waits for
-that command as for a background job. Each conversation keeps its own CLI
-session, reopened after a restart where the CLI can. Where each agent is
+again. For a while there are two, where an agent on Claude Code
+[moves to its next account](#when-an-account-reaches-its-limit) with something at work on the one it leaves. A CLI still
+running a command it left in the background is not stopped, and an update or a restart waits for that command as for a
+background job. Each conversation keeps its own CLI session, reopened after a restart where the CLI can. Where each agent is
 [its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the CLI runs as that user, with the agent's
 folder as its HOME.
 
@@ -505,9 +520,10 @@ What each of those does for a CLI that it could not do itself:
   does not have yet, rather than asking the person for them again.
 - **In a room**, it is told each agent there with the exact text that tags it (on Discord, the bot's id), what each is
   for, and how many hand-offs a chain may run: a tag hands the work over where everyone sees it. In a DM it is told that
-  `ask_agent` reaches them and a tag does not, and of the office's twelve: with more agents than that, a line says how
-  many are named and that `agent_search` finds the others. Said once a conversation, and again when the room's agents
-  change or a pin changes who is named.
+  `ask_agent` reaches them and a tag does not, and of twelve at most, the agents
+  [the person pinned](/en/docs/manual/office/#pin-agents-and-put-them-in-order) among them: with more agents than that, a
+  line says how many are named and that `agent_search` finds the others. Said once a conversation, and again when the
+  room's agents change or a pin changes who is named.
 
 A helper started with `delegate` runs on the agent's own model, or, for an agent on a
 [subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model

@@ -2754,7 +2754,7 @@ describe("a long turn makes room for itself", () => {
         { toolCalls: [{ id: "c2", name: "dump", args: {} }] },
         { text: "read both" },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["dump"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\ncontext_window = 32000\n\n[tools]\nenabled = ["dump"]\n',
       extraTools: bigOutputTool(),
       configOverrides: tightContext,
     });
@@ -2781,7 +2781,7 @@ describe("a long turn makes room for itself", () => {
         { toolCalls: [{ id: "c1", name: "dump", args: {} }] },
         { text: "done" },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["dump"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\ncontext_window = 32000\n\n[tools]\nenabled = ["dump"]\n',
       extraTools: bigOutputTool(),
       configOverrides: tightContext,
     });
@@ -2801,7 +2801,7 @@ describe("a long turn makes room for itself", () => {
         { toolCalls: [{ id: "c3", name: "dump", args: {} }] },
         { text: "here is what I found" },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["dump"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\ncontext_window = 32000\n\n[tools]\nenabled = ["dump"]\n',
       extraTools: bigOutputTool(),
       configOverrides: tightContext,
     });
@@ -2824,7 +2824,7 @@ describe("a conversation's next turn starts at its provider's count", () => {
   const slidingWindow = { ...PROVIDER_TOML, llm: { ...PROVIDER_TOML.llm, context: { truncation_strategy: "sliding_window" } } };
   const key = { agentId: "nouva", chatId: "chat-1", gatewayId: "telegram:main" };
 
-  /** Ten earlier turns of ~1k estimated tokens: the default 32k window holds them by the estimate, not at 4x. */
+  /** Ten earlier turns of ~1k estimated tokens: a 32k window holds them by the estimate, not at 4x. */
   const earlier = () =>
     Array.from({ length: 10 }, (_, i) => [
       { role: "user" as const, content: `turn ${i} ${"y".repeat(3_900)}`, timestamp: i * 2 },
@@ -2833,7 +2833,7 @@ describe("a conversation's next turn starts at its provider's count", () => {
 
   /** A first turn whose provider reports `promptTokens`, then the next thing to run in the conversation. */
   async function after(promptTokens: number, next: (h: Harness) => Promise<unknown>) {
-    const h = await harness({ turns: [{ text: "first", promptTokens }, { text: "second" }], configOverrides: slidingWindow });
+    const h = await harness({ turns: [{ text: "first", promptTokens }, { text: "second" }], agentConfigToml: '[llm]\nprovider = "test"\ncontext_window = 32000\n', configOverrides: slidingWindow });
     h.sessions.save(key, earlier(), 0);
     h.gateway.receive(envelope({ id: "m1", text: "one" }));
     await h.pipeline.idle();
@@ -4482,11 +4482,11 @@ describe("what a turn is allowed to spend", () => {
     // `buildSystemPrompt` has always had a trim order; the executor never passed it a budget, so the
     // loop was skipped and `prompt.trimmed` was always empty. The prompt had no upper bound and a
     // persona that grew took the conversation's room instead of losing its own least-recoverable
-    // sections. `unlisted-model-v1` misses the window table on purpose: 32k, so the ceiling is small
-    // enough for a test to exceed without writing megabytes.
+    // sections. The pack says 32k, so the ceiling is small enough for a test to exceed without writing
+    // megabytes.
     const h = await harness({
       turns: [{ text: "answered" }],
-      agentConfigToml: '[llm]\nprovider = "test"\nmodel = "unlisted-model-v1"\n',
+      agentConfigToml: '[llm]\nprovider = "test"\nmodel = "unlisted-model-v1"\ncontext_window = 32000\n',
       agentMemory: `# MEMORY\n${"- a durable fact\n".repeat(6_000)}`,
     });
     h.gateway.receive(envelope({ text: "hi" }));
@@ -4500,7 +4500,7 @@ describe("what a turn is allowed to spend", () => {
 
   test("a pack can declare the window the table does not know", async () => {
     // The escape hatch. Without it, an operator on a renamed model waits for a code change to stop
-    // being budgeted at 32k — and the only symptom telling them to is an agent that forgets things.
+    // being budgeted at a guess — and the only symptom telling them to is an agent that forgets things.
     const h = await harness({
       turns: [{ text: "answered" }],
       agentConfigToml:

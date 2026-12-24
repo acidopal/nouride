@@ -45,6 +45,8 @@ function plainOf(kind: FolderRefusalKind, path: string, name: string): string {
       return `${path} holds everyone's folders: name the folder inside it the agent needs.`;
     case "own":
       return `${path} is already the agent's own.`;
+    case "private":
+      return `${path} is in ${name}'s private folder, which no other agent is let into. What agents work on together goes in the shared folder, which each of them reads and writes.`;
     case "nouride":
       return `${path} is Nouride's own: no agent is given it.`;
     case "holds-nouride":

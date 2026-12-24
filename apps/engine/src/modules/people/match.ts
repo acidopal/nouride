@@ -153,11 +153,26 @@ export function senderHasAccount(
 function accountRoles(people: readonly Person[], envelope: Pick<MessageEnvelope, "gatewayId" | "senderId">, roleOf: (accountId: string) => string | undefined): string[] {
   const target = { gatewayId: envelope.gatewayId, senderId: envelope.senderId };
   const person = people.find((candidate) => idsOf(candidate).some((id) => personIdMatches(id, target)));
-  if (!person) return [];
-  // `web:<account id>`: the account is what follows the platform.
-  return idsOf(person)
-    .filter((id) => id.startsWith("web:"))
-    .flatMap((id) => roleOf(id.slice("web:".length)) ?? []);
+  return person ? accountsIn(idsOf(person)).flatMap((account) => roleOf(account) ?? []) : [];
+}
+
+/** The dashboard accounts among `ids`: `web:<account id>`, where the account is what follows the platform. */
+function accountsIn(ids: readonly string[]): string[] {
+  return ids.filter((id) => id.startsWith("web:")).map((id) => id.slice("web:".length));
+}
+
+/**
+ * The dashboard accounts of whoever `identity` is (`web:<account id>`, `telegram:814…`, as a conversation keeps who
+ * opened it): that account itself, or from a chat app those linked to the person whose id it is. None for a person
+ * without one, and for an id People does not know.
+ */
+export function accountsOf(people: readonly Person[], identity: string | undefined): string[] {
+  if (!identity) return [];
+  const who = canonicalPersonId(identity);
+  const own = accountsIn([who]);
+  if (own.length > 0) return own;
+  const person = people.find((candidate) => idsOf(candidate).includes(who));
+  return person ? accountsIn(idsOf(person)) : [];
 }
 
 /**

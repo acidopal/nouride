@@ -655,6 +655,55 @@ describe("a bubble asked to keep quiet until it is over, on a platform that show
     expect(sent).toEqual([]);
     expect(edits).toEqual([]);
   });
+
+  test("once the turn's own words go out, the steps before them are closed above and the ones after are live", async () => {
+    const { gateway, sent, edits } = fakeGateway();
+    const progress = new ChatProgress({ gateway, chatId: "c1", agentLabel: "nox", summary: true, minIntervalMs: 0 });
+    progress.step("read notes.md");
+    await settle();
+    expect(sent).toEqual([]);
+
+    await progress.beforeWords();
+    expect(sent.map((message) => message.text)).toEqual([expect.stringMatching(/^\[nox\] ✓ 1 step · \d+s$/)]);
+    progress.step("exec deploy");
+    await settle();
+    expect(sent[1]?.text).toBe("[nox] ⏳ 💻 exec deploy");
+
+    await progress.finish("ok");
+    expect(sent).toHaveLength(2);
+    expect(edits).toEqual([expect.stringMatching(/^\[nox\] ✓ 1 step · \d+s$/)]);
+  });
+
+  test("words before any step post no line of their own", async () => {
+    const { gateway, sent } = fakeGateway();
+    const progress = new ChatProgress({ gateway, chatId: "c1", agentLabel: "nox", summary: true, minIntervalMs: 0 });
+    await progress.beforeWords();
+    await progress.finish("ok");
+    expect(sent).toEqual([]);
+  });
+
+  test("live after its words, `drop` leaves its line to `finish`, and none is left saying ⏳", async () => {
+    const { gateway, edits } = fakeGateway();
+    const progress = new ChatProgress({ gateway, chatId: "c1", agentLabel: "nox", summary: true, minIntervalMs: 0 });
+    await progress.beforeWords();
+    progress.step("exec deploy");
+    await settle();
+    progress.drop();
+    await progress.finish("ok");
+    expect(edits).toEqual([expect.stringMatching(/^\[nox\] ✓ 1 step · \d+s$/)]);
+  });
+
+  test("a platform that wants one closing line still gets only that, words or not", async () => {
+    const { gateway, sent } = summaryRecorder();
+    const progress = new ChatProgress({ gateway, chatId: "c1", agentLabel: "nox", summary: true, minIntervalMs: 0 });
+    progress.step("read notes.md");
+    await progress.beforeWords();
+    progress.step("exec deploy");
+    await settle();
+    expect(sent).toEqual([]);
+    await progress.finish("ok");
+    expect(sent.map((message) => message.text)).toEqual([expect.stringMatching(/^\[nox\] ✓ 2 steps · \d+s$/)]);
+  });
 });
 
 describe("announcing a turn that did nothing", () => {

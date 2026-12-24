@@ -54,7 +54,7 @@ export interface SessionSummary {
   updatedAt: number;
   /** A turn is running in it right now — what draws the spinner in the list. */
   running?: boolean;
-  /** Its name, a few words a model gave it after its first answer; until then the first thing asked in it. `web-1757003921` names nothing. */
+  /** Its name: the one a person gave it, else a few words a model did after its first answer; until then the first thing asked in it. `web-1757003921` names nothing. */
   title?: string;
   /** What it is, which decides who reads it: a person's private chat, a group's or a room's, or a scheduled job's own. */
   kind?: "private" | "group" | "room" | "job";
@@ -83,6 +83,8 @@ export interface TurnStep {
   /** The call a step pairs by, and the tool — absent on a turn recorded before 0.7.6. */
   callId?: string;
   name?: string;
+  /** What a call is for, in its caller's own words: a coding CLI says one of the commands it runs (stream 1.13). */
+  about?: string;
   /** A result's failure, and how — `exit` is a command answering no, the rest the call not doing its job. */
   error?: boolean;
   outcome?: TurnEventData["tool_done"]["outcome"];
@@ -382,6 +384,8 @@ export interface ChatSession {
   updatedAt: number;
   /** False for a conversation that happened on Telegram or Discord: readable here, answered there. */
   writable: boolean;
+  /** Its name as the lists show it, where it is one a person can change (`PUT /sessions/:id/title`): not a room's, a group's or a mission's. */
+  title?: string;
 }
 
 /**

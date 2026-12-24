@@ -105,7 +105,7 @@ describe("a mission's prompt", () => {
     const { id, prompt } = await asked(gateway, gate);
     expect(prompt.text).toContain(`waiting on you before running **claude-code:Bash**, from mission ${MISSION.slice(0, 10)} (The \\*fix\\* for issue\\_42).`);
     expect(prompt.text.split("bun test ./apps/engine/tests/missions/").length - 1).toBe(1);
-    expect(prompt.text).toContain("Why I am asking: Claude Code asks to run the command above.");
+    expect(prompt.text).toContain("Why I am asking: Claude Code asks to run this command.");
     expect(prompt.text).toContain(`id: \`${id}\``);
     expect(prompt.text).not.toContain(`_id: `);
   });
@@ -209,8 +209,8 @@ describe("free text is escaped before it goes into markdown", () => {
   });
 
   test("the title is said once: when it is the command, the reason names only who asks", () => {
-    expect(reasonFor("Claude Code", "git push", { command: "git push" })).toBe("Claude Code asks to run the command above");
-    expect(reasonFor("Claude Code", "`git push`", { command: "git push origin" })).toBe("Claude Code asks to run the command above");
+    expect(reasonFor("Claude Code", "git push", { command: "git push" })).toBe("Claude Code asks to run this command");
+    expect(reasonFor("Claude Code", "`git push`", { command: "git push origin" })).toBe("Claude Code asks to run this command");
     expect(reasonFor("Claude Code", "Edit README.md", { path: "README.md" })).toBe("Claude Code asks to Edit README.md");
   });
 
@@ -219,7 +219,7 @@ describe("free text is escaped before it goes into markdown", () => {
     expect(reasonFor("Antigravity", "File ../../../../../../../etc/hostname", { Path: "/etc/hostname" }, "read")).toBe("Antigravity asks to read /etc/hostname");
     expect(reasonFor("Claude Code", "Edit README.md", { file_path: "/srv/a/README.md" }, "edit")).toBe("Claude Code asks to edit /srv/a/README.md");
     // Its command is `CommandLine`, and its title the command: said once, in the block above.
-    expect(reasonFor("Antigravity", "curl -sS https://example.com", { CommandLine: "curl -sS https://example.com", WaitMsBeforeAsync: 10000 }, "execute")).toBe("Antigravity asks to run the command above");
+    expect(reasonFor("Antigravity", "curl -sS https://example.com", { CommandLine: "curl -sS https://example.com", WaitMsBeforeAsync: 10000 }, "execute")).toBe("Antigravity asks to run this command");
     // A kind that names no change to a file keeps the CLI's title.
     expect(reasonFor("Grok Build", "nouride__notes", { title: "x" }, "other")).toBe("Grok Build asks to nouride__notes");
   });

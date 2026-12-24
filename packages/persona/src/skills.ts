@@ -92,6 +92,8 @@ export async function listSkills(
 /** A skill an agent can see, and whether `[skills] off` takes it from every agent whatever their own switch says. */
 export interface PoolSkill extends SkillState {
   offGlobally: boolean;
+  /** The pool's own skill of a built-in's name, used in its place: the built-in has no entry of its own. */
+  replacesBuiltin?: boolean;
 }
 
 /**
@@ -121,11 +123,12 @@ export async function agentSkillPool(options: {
     options.builtinDir ? listSkills(options.builtinDir, "builtin", options.states, options.agent) : Promise.resolve([]),
   ]);
   const off = new Set(options.offGlobally ?? []);
+  const shipped = new Set(builtin.map((skill) => skill.name));
   const seen = new Set<string>();
   return [...shared, ...builtin].flatMap((skill) => {
     if (seen.has(skill.name)) return [];
     seen.add(skill.name);
-    return [{ ...skill, offGlobally: off.has(skill.name) }];
+    return [{ ...skill, offGlobally: off.has(skill.name), ...(skill.scope !== "builtin" && shipped.has(skill.name) ? { replacesBuiltin: true } : {}) }];
   });
 }
 

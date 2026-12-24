@@ -13,6 +13,7 @@
 
 import { describeToolCall } from "@/commons/activity.ts";
 import { withoutReminders } from "@/modules/llm/executor/reminders.ts";
+import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { withoutFileNotice } from "@/modules/pipeline/messages.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { ChatMessage } from "@nouride/shared";
@@ -201,9 +202,12 @@ export function messagesToTranscript(
   const out: EarlierMessage[] = [];
   let steps: { name: string; text: string; at: number }[] = [];
 
-  for (const message of messages) {
-    const at = message.timestamp ?? 0;
+  for (const stored of messages) {
+    const at = stored.timestamp ?? 0;
     if (boundary && at >= boundary.before) break;
+    // The pictures it opened are in a message nobody sent: the turn's steps go on over it.
+    const message = withoutOpenedPictures(stored);
+    if (!message) continue;
 
     // Stored as it was sent, with the turn's clock note and reminders at the end
     // (`llm/executor/reminders.ts`). A person reads what was written — and the cut below matches the

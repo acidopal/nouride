@@ -2,6 +2,7 @@
  * Codex, through OpenAI's ACP connector, `codex-acp`, which carries Codex itself.
  */
 
+import { QUOTA_EXCEEDED } from "../protocol.ts";
 import type { CliRow, CliUse, UseWindow } from "./row.ts";
 import { field, numberOf, percent, timeOf } from "./read.ts";
 
@@ -68,10 +69,11 @@ export const codex: CliRow = {
   // The account's use at any time, asked of OpenAI with the profile's own sign-in and its account.
   // Its ChatGPT sign-in, `codex login` writes in CODEX_HOME.
   signInFiles: ["auth.json"],
-  // Read in codex-acp 2.6.0's own code, not seen on a spent account: Codex's `usageLimitExceeded` fails the prompt as an
-  // internal error whose data carries it as `codexErrorInfo`, with no word of when it ends (its use, read below, says).
-  // Its `rateLimitExceeded` is a moment's rate limit, not the plan's, and is left as any failure.
-  limit: { key: "codexErrorInfo", value: "usageLimitExceeded" },
+  // codex-acp 2.17.0 refuses the prompt with the protocol's own code, and says when the limit ends where Codex told it
+  // the plan is used up; else it says nothing, and the account's use, read below, does. Seen against a stand-in of
+  // OpenAI's API, not on a spent account. Read in 2.6.0's own code: an internal error whose data carries Codex's
+  // `usageLimitExceeded`. Its `rateLimitExceeded` is a moment's rate limit, not the plan's, and is left as any failure.
+  limit: { code: QUOTA_EXCEEDED, key: "codexErrorInfo", value: "usageLimitExceeded", resets: "resetsAt" },
   readUse: {
     kind: "http",
     method: "GET",

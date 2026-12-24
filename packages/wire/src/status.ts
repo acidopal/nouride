@@ -218,7 +218,7 @@ export interface AgentSummary {
    */
   tiers?: Record<"small" | "high", { own: string | null; inherits: string; /** Its effort: the pack's own (null inherits), what it inherits (the install's for the tier, else its own `effort`), and the install's for the tier alone (`install`, null where none is set). Absent from an older daemon. */ effort?: { own: string | null; inherits: string | null; install?: string | null } }>;
   /** What its turns are budgeted at, and where that number comes from. Absent from a daemon before 0.7.13. */
-  contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
+  contextWindow?: { tokens: number; source: "pack" | "gateway" | "catalog" | "table" | "default" };
   /**
    * Its prompt and tools against its model's window, in tokens, as its last turn measured them: what a request may use
    * (`usable`), the prompt, the tool schemas, the room kept for a reply, and what is left for the conversation.
@@ -264,9 +264,12 @@ export interface StatusPayload {
   dataDir: string;
   /** Who answers a message that names no agent, and is the front desk of rooms (`[daemon] orchestrator`). */
   orchestrator: string | null;
-  /** The pinned agents, in their order, and how many may be pinned: with the orchestrator, the office's seats. */
+  /**
+   * The agents the account that asked pinned, in its order, and how many it may: with the orchestrator, the office's
+   * seats. None for the control token, which is no account's.
+   */
   pins: { ids: string[]; limit: number };
-  /** In the box's one order: the orchestrator, the pinned in theirs, then the rest A to Z by name. */
+  /** As that account's lists have them: the orchestrator, those it pinned in their order, then the rest A to Z by name. */
   agents: AgentSummary[];
   /** `waiting`: why one that is not connected yet waits, as a sentence, where it said. */
   gateways: { id: string; platform: string; status: string; waiting?: string }[];

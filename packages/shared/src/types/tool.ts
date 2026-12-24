@@ -482,6 +482,13 @@ export type HardlineClass =
    */
   | "machine-group"
   /**
+   * A copy of one agent's sign-in at a site, or of a file of its private folder, given to another (`agent_copy`): with
+   * the sign-in the other can do there all that account can, and every new one reaches it unasked. Asked at every level,
+   * `trusted` too, and answered in a chat by an admin only: agents asking for each other's is how one agent's reach
+   * would become every agent's.
+   */
+  | "agent-copy"
+  /**
    * Who People says a person is changed through this daemon's own CLI (0.8.9): `nouride people set|remove`, and
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.

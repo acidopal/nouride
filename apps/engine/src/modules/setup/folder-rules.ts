@@ -5,7 +5,7 @@
  * The sentences are the helper's, so a person reads the same refusal whichever said it.
  */
 
-import { basename, dirname, isAbsolute, relative, resolve } from "@nouride/runtime";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "@nouride/runtime";
 
 /** The system's own folders, and everything in them. */
 const SYSTEM = ["/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/lost+found", "/proc", "/root", "/run", "/sbin", "/snap", "/sys", "/tmp", "/usr", "/var/lib/nouride-run", "/var/tmp", "/System", "/Library", "/private", "/Applications", "/cores"];
@@ -45,6 +45,15 @@ export interface FolderRuleFacts {
   nouride: string;
   /** The agent's own folders: `shared/` and `private/<agent>`. */
   own: readonly string[];
+}
+
+/**
+ * Why no other agent is let into an agent's private folder, and where what they work on together goes. Said before the
+ * root helper is asked, which knows only that the folder is Nouride's own: an agent told no more than that gave up, or
+ * asked the person to open it.
+ */
+export function privateRefused(path: string, name: string, workspaceDir: string): string {
+  return `${path} is in ${name}'s private folder, which no other agent is let into. What agents work on together goes in ${join(workspaceDir, "shared")}, which each of them reads and writes.`;
 }
 
 /** Why `path` is never given to an agent, in the helper's sentence; null where nothing here stands in the way. */

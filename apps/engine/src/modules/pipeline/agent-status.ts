@@ -21,6 +21,7 @@ export function agentStatus(input: {
   state: AgentRuntimeStatus;
   enabled: boolean;
   turns: readonly { gatewayId: string; chatId: string; startedAt?: number }[];
+  /** What it has at work in the background: each a row of Helpers, which its card's number opens. */
   jobs: number;
   /** Its missions at work, and those waiting for a person. */
   missions: { atWork: number; waiting: number };
@@ -86,8 +87,9 @@ export function statusOf(
     enabled: agent?.config.enabled ?? false,
     // A turn past its answer only tidies up (its name, a compaction): the bar read at its end said "Working" under it.
     turns: running.filter((turn) => turn.agentId === agentId && !turn.answered),
-    // A command its coding CLI left running is work too: Nix's `sleep 30` showed it idle on the sofa.
-    jobs: (deps.jobs?.running(agentId).length ?? 0) + (deps.externalAgents?.working?.().filter((cli) => cli.id === `cli:${agentId}`).length ?? 0),
+    // What it started and what it was asked; and what its coding CLI left running, which is work too: Nix's `sleep 30`
+    // showed it idle on the sofa. Not a command of a turn's still at work: the turn is counted.
+    jobs: (deps.jobs?.runningWith(agentId).length ?? 0) + (deps.externalAgents?.leftNow?.(agentId).length ?? 0),
     missions: deps.missionCommands?.forStatus(agentId) ?? { atWork: 0, waiting: 0 },
     waiting: deps.approvals.pending(agentId).length,
     // An external agent answers on its CLI's sign-in, not its model profile's credential.

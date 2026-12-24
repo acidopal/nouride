@@ -169,7 +169,7 @@ describe("what a community install is told", () => {
     const plan = check.plan!;
     expect(plan.can).toBe(false);
     if (plan.can) throw new Error("unreachable");
-    expect(plan.reason).toBe("no pro build is published on this release channel");
+    expect(plan.reason).toBe("it has no license, and pro builds go only to an install that has one");
     const instead = plan.instead.join("\n");
     expect(instead).toContain("nouride-pro-linux-arm64.tar.gz, SHA256SUMS-pro and SHA256SUMS-pro.sig from the v0.3.3 release of the internal repository");
     expect(instead).toContain("sudo sh install.sh --tarball nouride-pro-linux-arm64.tar.gz --variant pro");
@@ -445,19 +445,20 @@ describe("a release source other than GitHub", () => {
     expect(check.blockedReason).toContain("checksum file does not cover it");
   });
 
+  test("says why this install is offered nothing, which is neither being current nor an outage", async () => {
+    const { source } = sourceServing([]);
+    const check = (refusal?: () => string | null) => checkForUpdate({ facts: DEVICE, source: { ...source, ...(refusal ? { refusal } : {}) }, fetchImpl: sums("") });
+    const refused = await check(() => "its license ended, by a refund on 2026-12-23");
+    expect(refused).toMatchObject({ newer: false, latest: DEVICE.version, refused: "its license ended, by a refund on 2026-12-23" });
+    expect(refused).not.toHaveProperty("stale");
+    // One that refuses nothing, and one that never could, say nothing of it.
+    expect(await check(() => null)).not.toHaveProperty("refused");
+    expect(await check()).not.toHaveProperty("refused");
+  });
+
   test("reports its own staleness", async () => {
     const { source } = sourceServing([release("v0.3.2", DEVICE_ASSETS)], "the Nouverse service answered 503");
     const check = await checkForUpdate({ facts: DEVICE, source, fetchImpl: sums("") });
     expect(check.stale).toBe("the Nouverse service answered 503");
-  });
-
-  test("passes on what it says that is not an outage — a licence whose updates ended — apart from staleness", async () => {
-    const { source } = sourceServing([]);
-    const ended = { ...source, notice: () => "this licence's updates ended on 2027-10-27" };
-    const check = await checkForUpdate({ facts: DEVICE, source: ended, fetchImpl: sums("") });
-    expect(check.notice).toBe("this licence's updates ended on 2027-10-27");
-    expect(check.stale).toBeUndefined();
-    // A source with nothing to say, or none of the method, adds nothing.
-    expect((await checkForUpdate({ facts: DEVICE, source, fetchImpl: sums("") })).notice).toBeUndefined();
   });
 });

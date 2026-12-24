@@ -5,15 +5,17 @@
  * transcript above it; the conversation hands in what the box sends with and is told only what was sent.
  */
 
-import { useCallback, useImperativeHandle, useRef, useState, type RefObject, type SetStateAction } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LiveTurn, Room, SlashCommand } from "@nouride/wire";
-import { useAttachments } from "@/commons/hooks/use-attachments";
+import type { Attachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
-import { askText, type ChatAsks } from "@/commons/lib/chat-draft";
+import { takeMessage, useWords, type Outgoing } from "@/commons/lib/chat-box";
+import type { ChatAsks } from "@/commons/lib/chat-draft";
+import { fitTextarea } from "@/commons/lib/fit-textarea";
 import { Composer } from "./Composer";
 import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
@@ -23,12 +25,13 @@ export interface ConversationComposerHandle {
 }
 
 /**
- * Owns the text being typed and both completion menus so keystrokes stay inside the composer
+ * Draws the words in the chat's box and both completion menus, so keystrokes stay inside the composer
  * instead of re-rendering the conversation header, drawers and transcript on every character.
  */
 export function ConversationComposer({
   handleRef,
   box,
+  known,
   draft,
   writable,
   busy,
@@ -42,7 +45,10 @@ export function ConversationComposer({
   onSend,
 }: {
   handleRef: RefObject<ConversationComposerHandle | null>;
-  box: RefObject<string> | undefined;
+  /** The chat's box, by its name (`chat-box.ts`): what is written in it outlives this one drawn on a page. */
+  box: string;
+  /** Whether it is known whose chat this is (`use-chat-box.ts`): until then a message is written here and waits to go. */
+  known: boolean;
   draft: { text: string | undefined; onTaken: () => void } | undefined;
   writable: boolean;
   busy: boolean;
@@ -50,24 +56,18 @@ export function ConversationComposer({
   agents: ChatAgents["agents"];
   agentName: string | undefined;
   untaggedHint?: string | undefined;
-  attachments: ReturnType<typeof useAttachments>;
+  attachments: Attachments;
   conversation: Pick<ConversationState, "error" | "liveTurns" | "session" | "stop">;
   /** Elements picked on a page: they go with the next message, as a list after what is typed, and are gone once it is sent. */
   asks: ChatAsks | undefined;
-  onSend: (text: string, ready: ReturnType<typeof useAttachments>["ready"]) => void;
+  onSend: (message: Outgoing) => void;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [input, setInputState] = useState(() => box?.current ?? "");
-  const setInput = useCallback(
-    (next: SetStateAction<string>) => {
-      setInputState((prev) => {
-        const value = typeof next === "function" ? next(prev) : next;
-        if (box) box.current = value;
-        return value;
-      });
-    },
-    [box],
-  );
+  const [input, setInput] = useWords(box);
+  // As tall as the words in it, however they came there: typed, kept from before, put back.
+  useLayoutEffect(() => {
+    if (textareaRef.current) fitTextarea(textareaRef.current);
+  }, [input]);
 
   useImperativeHandle(
     handleRef,
@@ -82,7 +82,7 @@ export function ConversationComposer({
 
   // A message written for the person to send (`AskAgentButton`): in the box once, in place of what it held, files
   // attached included, and never sent from here.
-  useDraft({ draft: draft?.text, onTaken: () => draft?.onTaken(), setInput, onPut: attachments.clear, textareaRef });
+  useDraft({ draft: known ? draft?.text : undefined, onTaken: () => draft?.onTaken(), setInput, onPut: attachments.clear, textareaRef });
 
   const { slash, mention } = useCompletionMenus({
     input,
@@ -95,15 +95,10 @@ export function ConversationComposer({
   });
 
   const canSend =
-    writable && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
+    writable && known && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0 || (asks?.rows.length ?? 0) > 0);
 
   const submit = () => {
-    if (!canSend) return;
-    onSend(asks && asks.rows.length > 0 ? askText(asks.rows, input) : input.trim(), attachments.ready);
-    asks?.clear();
-    setInput("");
-    attachments.clear();
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    if (canSend) onSend(takeMessage(box, asks));
   };
 
   return (

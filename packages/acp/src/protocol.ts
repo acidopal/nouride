@@ -22,11 +22,12 @@ export interface JsonRpcError {
   data?: unknown;
 }
 
-/** JSON-RPC's own codes, and the one ACP adds for a session that wants a sign-in first. */
+/** JSON-RPC's own codes, the one ACP adds for a session that wants a sign-in first, and its draft's for an account's quota used up. */
 export const INVALID_PARAMS = -32602;
 export const METHOD_NOT_FOUND = -32601;
 export const INTERNAL_ERROR = -32603;
 export const AUTH_REQUIRED = -32000;
+export const QUOTA_EXCEEDED = -32003;
 
 export function request(id: number, method: string, params?: unknown): string {
   return JSON.stringify({ jsonrpc: "2.0", id, method, ...(params === undefined ? {} : { params }) });
@@ -121,8 +122,11 @@ export interface AuthMethod {
 
 export interface AgentCapabilities {
   loadSession?: boolean;
-  /** What it does with a session beyond prompting it — `close`: `session/close` lets one go (its process, its memory). */
-  sessionCapabilities?: { close?: object };
+  /**
+   * What it does with a session beyond prompting it — `close`: `session/close` lets one go (its process, its memory);
+   * `fork`: `session/fork` copies one, and both go on.
+   */
+  sessionCapabilities?: { close?: object; fork?: object };
   promptCapabilities?: { image?: boolean; audio?: boolean; embeddedContext?: boolean };
   mcpCapabilities?: { http?: boolean; sse?: boolean };
 }

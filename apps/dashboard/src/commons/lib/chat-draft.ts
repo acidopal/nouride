@@ -1,12 +1,12 @@
 /**
- * What a conversation's box keeps for its next message besides the text: the elements of a page picked in Edit to ask
- * about (`useChatAsks`), which go with that message as one list (`askText`). They are kept in this browser by the
- * conversation's id, so a reload keeps them and another conversation's box does not show them; the page's pins follow
- * them (`ArtifactView`). Nothing here is sent: the box sends, once.
+ * What a conversation's box keeps for its next message besides its words and files (`chat-box.ts`): the elements of a
+ * page picked in Edit to ask about (`useChatAsks`), which go with that message as one list (`askText`). They are kept in
+ * this browser by the conversation's id, so a reload keeps them and another conversation's box does not show them; the
+ * page's pins follow them (`ArtifactView`). Nothing here is sent: the box sends, once.
  */
 
 import { useMemo } from "react";
-import { useKept } from "@/commons/hooks/use-kept";
+import { keepNow, useKept } from "@/commons/hooks/use-kept";
 
 /** One element picked on a page, with the person's note for it. `channel` names the load of the page that gave `ref`. */
 export interface AskRow {
@@ -41,10 +41,14 @@ const isRows = (value: unknown): value is AskRow[] =>
   Array.isArray(value) &&
   value.every((row: Record<string, unknown> | null) => typeof row === "object" && row !== null && TEXT_KEYS.every((key) => typeof row[key] === "string") && [row.id, row.withinId].every((id) => typeof id === "string" || id === null));
 const same = (a: AskRow, b: AskRow) => a.ref === b.ref && a.channel === b.channel;
+const asksKey = (sessionId: string) => `nouride-page-asks:${sessionId}`;
+
+/** Forgets the elements picked for a conversation that was deleted. */
+export const dropAsks = (sessionId: string): void => keepNow(asksKey(sessionId), undefined);
 
 /** The elements picked for a conversation's next message, kept for it in this browser. */
 export function useChatAsks(sessionId: string | undefined): ChatAsks {
-  const [rows, setRows] = useKept<AskRow[]>(`nouride-page-asks:${sessionId ?? ""}`, NO_ROWS, isRows);
+  const [rows, setRows] = useKept<AskRow[]>(asksKey(sessionId ?? ""), NO_ROWS, isRows);
   return useMemo(
     () => ({
       rows,

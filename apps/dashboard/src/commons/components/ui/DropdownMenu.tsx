@@ -18,6 +18,7 @@ export function DropdownMenu({
   align = "end",
   beside = false,
   menuClassName,
+  onButton,
   children,
 }: {
   trigger: ReactNode;
@@ -31,11 +32,13 @@ export function DropdownMenu({
   /** Drawn to the right of its button, their feet level: a rail's menu, which over or under its button would cover the rail. */
   beside?: boolean;
   menuClassName: string;
+  /** Its button as it is drawn, null as it goes: for a panel one of its items opens under it, and to give it the focus. */
+  onButton?: (button: HTMLButtonElement | null) => void;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<CSSProperties | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLUListElement>(null);
   const close = () => setOpen(false);
 
@@ -84,7 +87,10 @@ export function DropdownMenu({
   return (
     <>
       <button
-        ref={button}
+        ref={(node) => {
+          button.current = node;
+          onButton?.(node);
+        }}
         type="button"
         aria-label={ariaLabel}
         aria-haspopup="menu"

@@ -19,6 +19,7 @@
 
 import { clip, createLogger, messageText, oneLine, type ChatMessage } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
+import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { isSummary, SUMMARY_PREFIX } from "@/modules/llm/summarize.ts";
 
 const log = createLogger("external-agents");
@@ -101,8 +102,9 @@ function fitted(words: string): string {
  * the person, and is none: it is said as what it is.
  */
 function said(turn: readonly ChatMessage[]): string[] {
-  return turn.flatMap((message) => {
-    if (message.role !== "user" && message.role !== "assistant") return [];
+  return turn.flatMap((stored) => {
+    const message = withoutOpenedPictures(stored);
+    if (message?.role !== "user" && message?.role !== "assistant") return [];
     const summary = isSummary(message);
     const text = messageText(message.content);
     const words = fitted((summary ? text.slice(SUMMARY_PREFIX.length) : text).trim());
@@ -141,7 +143,8 @@ interface NewSessions {
  * A prompt in a session: null where the session holds its conversation already (reopened, or answered before). For
  * one that began new, what its prompt opens with (nothing, where nothing was said before), and `answered`, called once
  * the CLI answered that prompt: the session has read it, and the turn's record says so. A prompt the CLI refused lets
- * its session go (`runner.ts`); reopened at the conversation's next turn, it is told again (`CliConnection.anew`).
+ * its session go (`runner.ts`); reopened at the conversation's next turn, it is told again (`CliConnection.anew`). Not
+ * where the agent goes on in another process, on its next account: the session holds the prompt refused at the limit.
  * `work` is asked only for a session that began new: where the conversation's earlier work is.
  */
 export function newSessionOpens(cli: NewSessions, sessionId: string, history: readonly ChatMessage[], hasSearch: boolean, work?: () => EarlierWork): { text: string; answered: (agentId: string, note: (line: string) => void) => void } | null {

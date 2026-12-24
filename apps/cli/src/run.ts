@@ -107,7 +107,7 @@ export async function runCli(install: Install): Promise<void> {
 
     case "version":
     case "--version":
-      emit({ version: install.version });
+      emit({ version: install.version, edition: install.edition });
       return say(install.version);
 
     case "start":

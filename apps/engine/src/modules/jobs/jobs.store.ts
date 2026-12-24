@@ -34,8 +34,9 @@ import type { AuditLog } from "@/commons/audit.store.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { strayLogs } from "./stray-logs.ts";
-import { JobDeadlines } from "./deadline.ts";
-import { againOf, HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
+import { DEADLINE, JobDeadlines } from "./deadline.ts";
+import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
+import { type JobRow, toRecord } from "./job-record.ts";
 import { spawnJob } from "./job-spawn.ts";
 import { exitPathOf, followUntilEnded, settledAtStart } from "./ended-while-down.ts";
 
@@ -96,6 +97,12 @@ export interface JobRecord {
    */
   turnId: string | null;
   senderId: string | null;
+  /** What a list calls it: a few words its agent's small model gave it as it started (`pipeline/job-name.ts`). Absent until then, and where none were made. */
+  title?: string;
+  /** Who stopped it, as the stop was asked (`JobStore.kill`), or `DEADLINE`. Only on one that ended `killed`. */
+  stoppedBy?: string;
+  /** When a person wrote to its agent from its own page, after it ended (`JobStore.keepAnswered`). */
+  answeredAt?: number;
 }
 
 export interface JobSnapshot extends JobRecord {
@@ -104,27 +111,6 @@ export interface JobSnapshot extends JobRecord {
   processAlive: boolean | null;
   /** Started as a server, meant to run until stopped: no quiet notices, no deadline, not in the way of an update. */
   service: boolean;
-}
-
-interface Row {
-  id: string;
-  agent_id: string;
-  gateway_id: string;
-  chat_id: string;
-  command: string;
-  cwd: string;
-  status: string;
-  pid: number | null;
-  exit_code: number | null;
-  log_path: string;
-  started_at: number;
-  ended_at: number | null;
-  on_complete: string | null;
-  kind: string;
-  brief: string | null;
-  report: string | null;
-  turn_id: string | null;
-  sender_id: string | null;
 }
 
 interface DuplicateRow {
@@ -226,6 +212,7 @@ export class JobStore {
         settle: (id, status, report) =>
           void this.options.db.prepare("UPDATE jobs SET status = ?, exit_code = NULL, ended_at = ?, report = ? WHERE id = ?").run(status, this.now, JSON.stringify(report), id),
         keep: (id, report) => void this.options.db.prepare("UPDATE jobs SET report = ? WHERE id = ?").run(JSON.stringify(report), id),
+        stopped: (id, by) => this.keepStopper(id, by),
       },
       logDirFor: (agentId) => this.logDirFor(agentId),
       get: (id) => this.get(id),
@@ -238,6 +225,7 @@ export class JobStore {
       ...(options.secrets ? { secrets: options.secrets } : {}),
       ...(options.audit ? { audit: options.audit } : {}),
       notify: () => this.onComplete ?? this.options.onComplete,
+      started: (job) => this.onStarted?.(job),
     });
   }
 
@@ -305,6 +293,28 @@ export class JobStore {
 
   private leftBy?: (job: { agentId: string; gatewayId: string; chatId: string }) => ((left: LeftRunning) => void) | undefined;
 
+  /** Who gives a job its title as it starts (`pipeline/job-name.ts`), of whichever kind. Wired second, as `setOnComplete` is. */
+  setOnStarted(handler: (job: JobRecord) => void): void {
+    this.onStarted = handler;
+  }
+
+  private onStarted?: (job: JobRecord) => void;
+
+  /** Keep a job's title, once: the first one made stays. The job may have ended meanwhile, and its row may be gone. */
+  entitle(id: string, title: string): void {
+    if (!this.closed) this.options.db.prepare("UPDATE jobs SET title = ? WHERE id = ? AND title IS NULL").run(title, id);
+  }
+
+  /** Who stopped a job, on its row: the audit log has it too, and a page draws a list from the rows. */
+  private keepStopper(id: string, by: string): void {
+    this.options.db.prepare("UPDATE jobs SET stopped_by = ? WHERE id = ? AND status = 'running'").run(by, id);
+  }
+
+  /** Somebody has written about how it ended, from its own page. While it runs there is no end to have read. */
+  keepAnswered(id: string): void {
+    this.options.db.prepare("UPDATE jobs SET answered_at = ? WHERE id = ? AND ended_at IS NOT NULL").run(this.now, id);
+  }
+
   private onComplete?: (completion: JobCompletion) => void;
 
   private get now(): number {
@@ -321,7 +331,7 @@ export class JobStore {
     // Read before the update, because after it there is nothing left to distinguish these rows from
     // any other interrupted job in the table.
     const running = this.options.db
-      .prepare<Row>(`SELECT * FROM jobs WHERE status = 'running'`)
+      .prepare<JobRow>(`SELECT * FROM jobs WHERE status = 'running'`)
       .all()
       .map(toRecord);
 
@@ -428,34 +438,53 @@ export class JobStore {
 
   running(agentId: string): JobRecord[] {
     return this.options.db
-      .prepare<Row>("SELECT * FROM jobs WHERE agent_id = ? AND status = 'running' ORDER BY started_at")
+      .prepare<JobRow>("SELECT * FROM jobs WHERE agent_id = ? AND status = 'running' ORDER BY started_at")
       .all(agentId)
       .map(toRecord);
   }
 
   /**
-   * The newest first: twenty unless asked, a hundred at most — or, with `all`, every row the retention sweep has left
-   * (0.8.12): Helpers & jobs stopped at a hundred where the box held 123, and `[retention] job_log_days` already bounds it.
+   * What runs now that an agent has a part in: its own, and what another agent asked it to do. The rows the Helpers page
+   * lists for it, and what its status counts.
    */
-  list(options: { agentId?: string; limit?: number; all?: boolean } = {}): JobRecord[] {
+  runningWith(agentId: string): JobRecord[] {
+    return this.options.db
+      .prepare<JobRow>("SELECT * FROM jobs WHERE status = 'running'")
+      .all()
+      .map(toRecord)
+      .filter((job) => job.agentId === agentId || job.ask?.agent === agentId);
+  }
+
+  /**
+   * The newest first: twenty unless asked, a hundred at most — or, with `all`, every row the retention sweep has left
+   * for the Helpers page, which stopped at a hundred where the box held 123: `[retention] job_log_days` bounds it.
+   * `agentId`: that agent's own. `with`: those it has a part in, what another agent asked of it too (`runningWith`).
+   */
+  list(options: { agentId?: string; with?: string; limit?: number; all?: boolean } = {}): JobRecord[] {
     const limit = options.all ? -1 : Math.min(options.limit ?? 20, 100);
+    if (options.with) {
+      return this.options.db
+        .prepare<JobRow>("SELECT * FROM jobs WHERE agent_id = ? OR (kind = 'ask' AND json_extract(brief, '$.agent') = ?) ORDER BY started_at DESC LIMIT ?")
+        .all(options.with, options.with, limit)
+        .map(toRecord);
+    }
     return options.agentId
       ? this.options.db
-          .prepare<Row>("SELECT * FROM jobs WHERE agent_id = ? ORDER BY started_at DESC LIMIT ?")
+          .prepare<JobRow>("SELECT * FROM jobs WHERE agent_id = ? ORDER BY started_at DESC LIMIT ?")
           .all(options.agentId, limit)
           .map(toRecord)
       : this.options.db
-          .prepare<Row>("SELECT * FROM jobs ORDER BY started_at DESC LIMIT ?")
+          .prepare<JobRow>("SELECT * FROM jobs ORDER BY started_at DESC LIMIT ?")
           .all(limit)
           .map(toRecord);
   }
 
   get(id: string): JobRecord | null {
-    const row = this.options.db.prepare<Row>("SELECT * FROM jobs WHERE id = ?").get(id);
+    const row = this.options.db.prepare<JobRow>("SELECT * FROM jobs WHERE id = ?").get(id);
     return row ? toRecord(row) : null;
   }
 
-  listSnapshots(options: { agentId?: string; limit?: number; all?: boolean } = {}): JobSnapshot[] {
+  listSnapshots(options: Parameters<JobStore["list"]>[0] = {}): JobSnapshot[] {
     return this.list(options).map((job) => this.snapshot(job));
   }
 
@@ -608,7 +637,9 @@ export class JobStore {
         this.settle(id, null, null);
       });
 
-    return { ...(this.get(id) as JobRecord), limitMs };
+    const started = this.get(id) as JobRecord;
+    this.onStarted?.(started);
+    return { ...started, limitMs };
   }
 
   /** An agent's running jobs, each with whether it is a service: what waits for a job's end leaves those out. */
@@ -621,12 +652,13 @@ export class JobStore {
     return this.services.has(id);
   }
 
-  /** Stop a running job. Returns false when it is unknown or already finished. */
+  /** Stop a running job. Returns false when it is unknown or already finished. `by`: who asked, for the audit log and its row. */
   kill(id: string, by: string): boolean {
     const handle = this.handles.get(id);
     const record = this.get(id);
     if (!record || record.status !== "running") return false;
 
+    if (this.helpers.holds(id) || handle || this.orphans.has(id)) this.keepStopper(id, by);
     if (this.helpers.holds(id)) {
       // Its turn is aborted — a helper's, or an asked agent's — and its end is written by its own settle: `killed`, whatever it hands back.
       this.helpers.stop(id);
@@ -782,6 +814,7 @@ export class JobStore {
       chatId: record.chatId,
       details: { job: id, command: record.command, max_ms: limitMs },
     });
+    this.keepStopper(id, DEADLINE);
     this.halt(id, handle);
   }
 
@@ -879,42 +912,6 @@ export class JobStore {
       processAlive: job.status !== "running" ? null : job.kind !== "command" ? this.helpers.holds(job.id) : job.pid ? isProcessAlive(job.pid) : null,
       service: this.services.has(job.id),
     };
-  }
-}
-
-function toRecord(row: Row): JobRecord {
-  return {
-    id: row.id,
-    agentId: row.agent_id,
-    gatewayId: row.gateway_id,
-    chatId: row.chat_id,
-    command: row.command,
-    cwd: row.cwd,
-    status: row.status as JobStatus,
-    pid: row.pid,
-    exitCode: row.exit_code,
-    logPath: row.log_path,
-    startedAt: row.started_at,
-    endedAt: row.ended_at,
-    onComplete: row.on_complete,
-    kind: row.kind === "helper" || row.kind === "ask" ? row.kind : "command",
-    // One column, read by the row's kind: a helper's brief, or an ask's agent and task (`AskedWork`).
-    brief: row.kind === "helper" ? parsed<HelperBrief>(row.brief) : null,
-    ask: row.kind === "ask" ? parsed<AskedWork>(row.brief) : null,
-    ...againOf(row.kind, row.brief),
-    report: parsed<SubAgentHandoff>(row.report),
-    turnId: row.turn_id,
-    senderId: row.sender_id,
-  };
-}
-
-/** A JSON column, or null when it is empty or unreadable — a row is still listed, without the part that would not parse. */
-function parsed<T>(raw: string | null): T | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
   }
 }
 

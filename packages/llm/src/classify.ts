@@ -138,7 +138,12 @@ const PATTERNS: { class: FailureClass; patterns: RegExp[] }[] = [
       /too many tokens/,
       /prompt is too long/,
       /reduce the length of the messages/,
-      /exceeds? the (maximum )?(context|token) limit/,
+      /exceeds? (the )?(maximum )?(context|token) limit/,
+      // Gemini's, xAI's, OpenAI's for a subscription, and llama.cpp's sentence for the same thing.
+      /input token count.{0,40}exceeds the maximum/,
+      /maximum prompt length/,
+      /input tokens exceed the configured limit/,
+      /exceeds? the available context size/,
     ],
   },
   {

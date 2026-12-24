@@ -21,7 +21,7 @@
  */
 
 import { createLogger } from "@nouride/shared";
-import { gatherInstallFacts } from "@/modules/update/facts.ts";
+import { gatherInstallFacts, type InstallFacts } from "@/modules/update/facts.ts";
 import { markPendingUpdate } from "@/modules/update/confirm.ts";
 import { SWAPPED } from "@/service/update-guard.ts";
 import { recordKeptBuild } from "./rollback.ts";
@@ -133,12 +133,37 @@ export async function checkForUpdate(dataDir: string, force = false): Promise<Up
   return await mod.checkForUpdate({ facts: await gatherInstallFacts(dataDir), force, source: activeSource(mod), track: trackOf() });
 }
 
-/** Where the transfer has got to. `idle` in a build with no provider, rather than an error. */
+const IDLE: DownloadSnapshot = { status: "idle", received: 0, total: null, tag: null, artifact: null, path: null, error: null };
+
+/** Where the transfer has got to. `idle` in a build with no provider, rather than an error, and while it is another edition's. */
 export function downloadState(): DownloadSnapshot {
-  if (!download) {
-    return { status: "idle", received: 0, total: null, tag: null, artifact: null, path: null, error: null };
+  return download && !changing ? download.snapshot() : IDLE;
+}
+
+/** A change to another edition: which, and where its builds come from. */
+export interface EditionChange {
+  edition: InstallFacts["edition"];
+  source: import("nouride-update").ReleaseSource;
+}
+
+/**
+ * The change to another edition under way, from its download to the restart that ends this process. An update waits
+ * for it: both replace the same files, and this edition's newer build swapped in after the other one's would undo the
+ * change without a word.
+ */
+let changing: EditionChange | null = null;
+
+/** An update asked for while the edition is changing. The change brings the newest release with it. */
+export class EditionChanging extends Error {
+  override name = "EditionChanging";
+  constructor() {
+    super("this install is changing to another edition, which brings the newest release with it: an update has to wait for it");
   }
-  return download.snapshot();
+}
+
+/** A change to an edition its source has no build of for this install. */
+export class EditionNotOffered extends Error {
+  override name = "EditionNotOffered";
 }
 
 /**
@@ -151,6 +176,7 @@ export function downloadState(): DownloadSnapshot {
  */
 export async function startDownload(dataDir: string): Promise<{ check: UpdateCheck; download: DownloadSnapshot }> {
   const mod = required();
+  if (changing) throw new EditionChanging();
   const facts = await gatherInstallFacts(dataDir);
   const check = await mod.checkForUpdate({ facts, source: activeSource(mod), track: trackOf() });
 
@@ -170,11 +196,11 @@ export async function startDownload(dataDir: string): Promise<{ check: UpdateChe
 }
 
 export function pauseDownload(): DownloadSnapshot {
-  return download ? download.pause() : downloadState();
+  return download && !changing ? download.pause() : downloadState();
 }
 
 export async function discardDownload(): Promise<DownloadSnapshot> {
-  return download ? await download.discard() : downloadState();
+  return download && !changing ? await download.discard() : downloadState();
 }
 
 /** For the agent's one-shot path: wait for the transfer in flight. */
@@ -194,6 +220,7 @@ async function settleDownload(): Promise<DownloadSnapshot> {
  */
 export async function installDownloaded(dataDir: string): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
   const mod = required();
+  if (changing) throw new EditionChanging();
   return await installStagedDownload({
     mod,
     source: activeSource(mod),
@@ -216,7 +243,9 @@ class StagedReleaseRefused extends Error {
 export interface StagedInstallDeps {
   mod: Pick<UpdateModule, "checkForUpdate" | "installStaged" | "checksumName" | "requiresSignature">;
   source: import("nouride-update").ReleaseSource;
-  facts: Awaited<ReturnType<typeof gatherInstallFacts>>;
+  facts: InstallFacts;
+  /** The edition of what was downloaded, where it is not the one installed. */
+  edition?: InstallFacts["edition"];
   download: { snapshot(): DownloadSnapshot; discard(): Promise<unknown> };
   fetchImpl: typeof fetch;
 }
@@ -227,6 +256,7 @@ export interface StagedInstallDeps {
  */
 export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
   const { mod, facts } = deps;
+  const edition = deps.edition ?? facts.edition;
   const staged = deps.download.snapshot();
   if (staged.status !== "ready" || !staged.path || !staged.tag || !staged.artifact) {
     throw new StagedReleaseRefused("nothing has been downloaded yet: start the download first");
@@ -251,7 +281,7 @@ export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ 
    */
   let plan: UpdatePlan | null = null;
   try {
-    const check = await mod.checkForUpdate({ facts, source: deps.source, track: trackOf() });
+    const check = await mod.checkForUpdate({ facts, edition, source: deps.source, track: trackOf() });
     if (check.newer && check.plan?.can) {
       if (check.plan.to !== staged.tag) {
         throw new StagedReleaseRefused(
@@ -273,8 +303,8 @@ export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ 
     });
   }
 
-  const checksumFile = plan ? plan.checksumUrl : stagedChecksumUrl(mod, deps.source, facts, staged.tag);
-  const signatureUrl = plan?.can ? plan.signatureUrl : stagedSignatureUrl(mod, deps.source, facts, staged.tag);
+  const checksumFile = plan ? plan.checksumUrl : stagedChecksumUrl(mod, deps.source, { edition }, staged.tag);
+  const signatureUrl = plan?.can ? plan.signatureUrl : stagedSignatureUrl(mod, deps.source, { edition }, staged.tag);
   const report = await mod.installStaged({
     installDir: facts.installDir,
     tarball: staged.path,
@@ -285,7 +315,7 @@ export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ 
     ...(signatureUrl ? { signatureUrl } : {}),
     // Which edition and release decide whether a signature is required — a private edition's always, a public one's
     // from 0.7.4 — and the plugin refuses one that must be signed and is not.
-    edition: facts.edition,
+    edition,
     tag: staged.tag,
     // A release whose upgrade floor is above this version is refused from its signed checksum file, whatever the
     // check said — including when no fresh check could be made.
@@ -295,10 +325,10 @@ export async function installStagedDownload(deps: StagedInstallDeps): Promise<{ 
   log.info("update installed", { replaced: report.replaced, sha256: report.sha256, backup: report.backupDir });
   // What was kept, by whom and when, so `nouride update --rollback` can name it, tell it is the build before this
   // one, and find the snapshot this update takes.
-  recordKeptBuild(report.backupDir, { version: facts.version, by: staged.tag });
+  recordKeptBuild(report.backupDir, { version: facts.version, by: staged.tag, edition: facts.edition });
   await deps.download.discard();
   // Unconfirmed until the new version proves itself; the unit's guard restores the old one otherwise.
-  markPendingUpdate(facts.installDir, { from: facts.version, to: staged.tag });
+  markPendingUpdate(facts.installDir, { from: facts.version, to: staged.tag, ...(edition === facts.edition ? {} : { editions: { from: facts.edition, to: edition } }) });
   return {
     report,
     plan: plan ?? {
@@ -361,4 +391,78 @@ export async function applyUpdate(dataDir: string): Promise<{ report: ApplyRepor
     throw new Error(`the download did not finish: ${settled.error ?? settled.status}`);
   }
   return await installDownloaded(dataDir);
+}
+
+/** Where the other edition's build has got to, while it is on its way. */
+export function editionDownload(): DownloadSnapshot {
+  return download && changing ? download.snapshot() : IDLE;
+}
+
+/**
+ * Change this install to another edition: that edition's build, downloaded, verified and swapped in as an update is,
+ * with the build it replaces kept and on the way back if the new one does not start. The restart is the caller's.
+ */
+export async function changeEdition(dataDir: string, change: EditionChange): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
+  const mod = required();
+  if (changing) throw new EditionChanging();
+  changing = change;
+  try {
+    return await takeEdition({ mod, facts: await gatherInstallFacts(dataDir), change, transfer: download!, fetchImpl: fetch });
+  } catch (err) {
+    // Let go on a failure only: after the swap an update still waits, until the restart ends this process.
+    changing = null;
+    throw err;
+  }
+}
+
+/** What `takeEdition` reads: the plugin, this install, the other edition and where it comes from, and the transfer. */
+export interface TakeEditionDeps {
+  mod: StagedInstallDeps["mod"];
+  facts: InstallFacts;
+  change: EditionChange;
+  transfer: Pick<InstanceType<UpdateModule["ReleaseDownload"]>, "snapshot" | "start" | "settle" | "discard">;
+  fetchImpl: typeof fetch;
+  /** The transfer's own pauses before it tries an address again; a test passes none. */
+  retryWaitsMs?: readonly number[];
+}
+
+/** How often an address is asked for before a transfer that keeps ending short is given up on. */
+const ADDRESSES = 5;
+
+/**
+ * `changeEdition`, with what it reads handed in. Nothing of a change that failed is left behind: the transfer is the
+ * one updates use, and a file that failed its check would be the one the next try installs.
+ */
+export async function takeEdition(deps: TakeEditionDeps): Promise<{ report: ApplyReport; plan: UpdatePlan }> {
+  // An update on its way when this was asked for: asked to start another, a transfer under way answers with itself.
+  if (deps.transfer.snapshot().status === "downloading") await deps.transfer.discard();
+  try {
+    await downloadEdition(deps);
+    const { mod, facts, change, transfer, fetchImpl } = deps;
+    return await installStagedDownload({ mod, source: change.source, facts, edition: change.edition, download: transfer, fetchImpl });
+  } catch (err) {
+    await deps.transfer.discard();
+    throw err;
+  }
+}
+
+/**
+ * The other edition's build, whole on disk. An address is asked for again when a transfer ends short of its file: the
+ * ones a licensed build comes from open for a while only, and a slow line outlives them. What is on disk is gone on
+ * from, and an address that brought nothing more is the last one tried.
+ */
+async function downloadEdition(deps: TakeEditionDeps): Promise<void> {
+  const { mod, facts, change, transfer, fetchImpl, retryWaitsMs } = deps;
+  for (let asked = 1; ; asked += 1) {
+    const check = await mod.checkForUpdate({ facts, edition: change.edition, force: true, source: change.source, track: trackOf() });
+    if (!check.newer || !check.plan) throw new EditionNotOffered(check.refused ? `no ${change.edition} build comes to this install: ${check.refused}` : `no ${change.edition} build is offered to this install`);
+    if (!check.plan.can) throw new Error(`${check.plan.reason}. Instead: ${check.plan.instead.join(" ; ")}`);
+    const { to, artifact, tarballUrl } = check.plan;
+    log.info("downloading another edition", { from: facts.edition, to: change.edition, version: to });
+    const { received } = await transfer.start({ installDir: facts.installDir, url: tarballUrl, tag: to, artifact, fetchImpl, retryWaitsMs });
+    const settled = await transfer.settle();
+    if (settled.status === "ready") return;
+    if (asked === ADDRESSES || settled.received <= received) throw new Error(`the download did not finish: ${settled.error ?? settled.status}`);
+    log.warn("the download stopped short: going on from what is there, at a new address", { received: settled.received, error: settled.error });
+  }
 }

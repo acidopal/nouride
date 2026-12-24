@@ -56,7 +56,7 @@ async function run(lines: number, dumps: number) {
       },
       { text: "read it back" },
     ],
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["dump", "read"]\n',
+    agentToml: '[llm]\nprovider = "test"\ncontext_window = 32000\n\n[tools]\nenabled = ["dump", "read"]\n',
     config: {
       llm: {
         defaults: { provider: "test", model: "test-model" },

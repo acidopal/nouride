@@ -1,20 +1,21 @@
 /**
- * Whether the page has room for the panel beside its canvas (`lib/panel-room.ts`), followed as the window is resized
+ * Whether the page has room for a panel beside its own column (`lib/panel-room.ts`), followed as the window is resized
  * or the menu beside the page is folded and expanded. One answer for the page: what is drawn where (a pressed box's
- * fields in the panel or in the box) and how the panel is laid out both read it, so the two cannot disagree at the
- * width where it turns.
+ * fields in the panel or in the box, a list beside what is open or in its place) and how the panel is laid out both
+ * read it, so the two cannot disagree at the width where it turns.
  */
 
 import { useLayoutEffect, useState, type RefObject } from "react";
-import { useDesktop, useLaptop } from "@/commons/hooks/use-wide";
-import { roomBeside } from "../lib/panel-room";
+import { roomBeside } from "@/commons/lib/panel-room";
+import { useDesktop, useLaptop } from "./use-wide";
 
 /** A rem in pixels, as the document has it: the panel and the boxes are sized in rems, so the room they need is too. */
 function remPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 }
 
-export function useRoomBeside(page: RefObject<HTMLElement | null>): boolean {
+/** `rems`: the least width of the page, in rems, that has it. */
+export function useRoomBeside(page: RefObject<HTMLElement | null>, rems: number): boolean {
   // Only where the menu stands beside the page. Under a laptop's width a page can be as wide (nothing is beside it),
   // but its shell is a phone's: the header that comes back on a scroll up covered the panel's top and its title.
   const menuBeside = useLaptop();
@@ -26,12 +27,12 @@ export function useRoomBeside(page: RefObject<HTMLElement | null>): boolean {
     if (!element) return undefined;
     const measure = () => {
       const width = element.getBoundingClientRect().width;
-      setMeasured(width > 0 ? roomBeside(width, remPx()) : null);
+      setMeasured(width > 0 ? roomBeside(width, remPx(), rems) : null);
     };
     measure();
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     watch?.observe(element);
     return () => watch?.disconnect();
-  }, [page]);
+  }, [page, rems]);
   return menuBeside && (measured ?? byWindow);
 }

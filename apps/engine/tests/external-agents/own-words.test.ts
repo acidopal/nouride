@@ -5,9 +5,9 @@
 
 import { describe, expect, test } from "bun:test";
 import type { SessionUpdate } from "@nouride/acp";
-import { OwnWords, type OwnChat } from "@/modules/external-agents/own-words.ts";
+import { OwnWords, ownKey, type OwnChat } from "@/modules/external-agents/own-words.ts";
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
-import { sleep } from "../wait.ts";
+import { eventually, sleep } from "../wait.ts";
 
 const chat: OwnChat = { agentId: "nix", gatewayId: "telegram:nix", chatId: "555" };
 const words = (text: string): SessionUpdate => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
@@ -82,6 +82,23 @@ describe("what a CLI says by itself", () => {
     expect(woken).toEqual([chat, chat]);
   });
 
+  test("is all said once the CLI has been quiet since its last word with no step open, or with one silent as long as a turn waits for it", async () => {
+    const own = new OwnWords(() => {}, 100);
+    expect(own.saidAll("s1")).toBe(false);
+    for (const session of ["reads", "goes on", "done"]) own.heard(session, words("The download has ended."));
+    own.heard("reads", step("t1", "in_progress"));
+    own.heard("done", words("All green."));
+    expect(own.saidAll("done")).toBe(false);
+    await eventually(() => own.saidAll("done"));
+    // As long quiet as that one: only its step is open.
+    expect(own.saidAll("reads")).toBe(false);
+    own.heard("goes on", words("Reading its log."));
+    expect(own.saidAll("goes on")).toBe(false);
+    const silent = new OwnWords(() => {}, 10, 100);
+    silent.heard("s1", step("t1", "in_progress"));
+    await eventually(() => silent.saidAll("s1"));
+  });
+
   test("ends at once on a stop, or once the CLI is gone, and is nothing where nothing was kept", async () => {
     const own = new OwnWords(() => {}, 40);
     own.answers("s1", chat);
@@ -99,6 +116,24 @@ describe("what a CLI says by itself", () => {
     // short. Not measured by the clock, where a machine that paused for thirty milliseconds read as a wait.
     const nothing = own.follow("s1", reader(), { gone: () => false }).then(() => "at once");
     expect(await Promise.race([nothing, new Promise((resolve) => setImmediate(() => resolve("waited")))])).toBe("at once");
+  });
+
+  test("an agent's CLI is waited for while a chat of that agent's is yet to read what it said, and for no other agent's", () => {
+    const own = new OwnWords(() => {});
+    const [mine, other] = [ownKey("coder", "s1"), ownKey("coder2", "s1")];
+    own.answers(mine, { ...chat, agentId: "coder" });
+    own.answers(other, { ...chat, agentId: "coder2" });
+    own.heard(other, words("Done."));
+    expect([own.waits("coder"), own.waits("coder2")]).toEqual([false, true]);
+    own.heard(mine, words("Done."));
+    own.take(other);
+    expect([own.waits("coder"), own.waits("coder2")]).toEqual([true, false]);
+    own.forget(mine);
+    // A session that answers no chat wakes none: its words are kept for its next prompt, and no turn is waited for.
+    own.answers(mine, null);
+    own.heard(mine, words("Again."));
+    expect([own.unread(mine), own.waits("coder")]).toEqual([true, false]);
+    expect([own.keeps("coder"), own.keeps("coder2")]).toEqual([true, false]);
   });
 
   test("a session let go takes what it kept with it", () => {

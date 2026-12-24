@@ -24,7 +24,7 @@
  * derivations of one layout is how a directory ends up created in one place and swept in another.
  */
 
-import { join, listDir, removePath, runCommand, statFile } from "@nouride/runtime";
+import { join, listDir, namesIn, removePath, runCommand, statFile } from "@nouride/runtime";
 import { SCRATCHPAD_DIRNAME } from "@nouride/policy";
 import { createLogger } from "@nouride/shared";
 
@@ -43,6 +43,20 @@ export function sharedWorkspace(workspaceDir: string): string {
  */
 export function privateWorkspace(workspaceDir: string, agentId: string): string {
   return join(workspaceDir, "private", agentId);
+}
+
+/**
+ * Why a new agent cannot have an id: its private folder holds files already and no agent has it. A removed agent left
+ * them, its coding CLI's sign-ins too, or another one put them there, and the new one would start with them as its own.
+ * One that may not be read is taken to hold some. Null where there is nothing but a scratchpad.
+ */
+export function leftoverPrivateFolder(workspaceDir: string, agentId: string): string | null {
+  const names = namesIn(privateWorkspace(workspaceDir, agentId));
+  if (names?.every((name) => name === SCRATCHPAD_DIRNAME)) return null;
+  const said = `workspace/private/${agentId}/`;
+  return names
+    ? `${said} holds files already and no agent has it: the new agent would start with them as its own. Move them away or remove them first, or take another id.`
+    : `${said} is there already, may not be read, and no agent has it: the new agent would start with what it holds as its own. Move it away or remove it first, or take another id.`;
 }
 
 /**

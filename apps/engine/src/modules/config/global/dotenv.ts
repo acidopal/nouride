@@ -13,6 +13,9 @@
  */
 
 import { join, readTextFileSync, statFile } from "@nouride/runtime";
+import { createLogger } from "@nouride/shared";
+
+const log = createLogger("config");
 
 /**
  * `KEY=value` lines, as a `.env` writes them: `export ` allowed in front, `#` starting a comment, a value in single
@@ -36,13 +39,25 @@ export function parseDotEnv(text: string): Record<string, string> {
   return out;
 }
 
-/** Sets, from `<root>/.env`, each variable the environment does not already have. Which names it set. */
+/**
+ * Sets, from `<root>/.env`, each variable the environment does not already have. Which names it set.
+ *
+ * One this account may not read sets none, and is said: systemd reads it as root before it starts the daemon, so nothing
+ * is missing there. The start used to end on it, and the service with it.
+ */
 export function loadInstallEnv(root: string, env: Record<string, string | undefined> = process.env): string[] {
   if (!root) return [];
   const path = join(root, ".env");
   if (statFile(path)?.isDirectory !== false) return [];
+  let text: string;
+  try {
+    text = readTextFileSync(path);
+  } catch (err) {
+    log.warn("the install's .env could not be read by this account: what it sets is here only if the service manager read it", { path, error: String(err) });
+    return [];
+  }
   const set: string[] = [];
-  for (const [key, value] of Object.entries(parseDotEnv(readTextFileSync(path)))) {
+  for (const [key, value] of Object.entries(parseDotEnv(text))) {
     if (env[key] !== undefined) continue;
     env[key] = value;
     set.push(key);

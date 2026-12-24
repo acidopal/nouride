@@ -186,21 +186,28 @@ export function estimateToolsTokens(tools: ToolDefinition[]): number {
  * So: keep the default conservative, but keep this list current, and make a miss *loud* rather than
  * silent — see `contextWindowInfo`, which reports whether the number is known or guessed.
  *
+ * A family is matched from a generation on, never by the generations out today: a new one keeps at least the room of
+ * the one before, and a list that stopped at GPT-5 ran GPT-6 at 32k. An old generation with less room is the exception
+ * that is named.
+ *
  * Ordered, and `find` takes the first match: the narrower pattern has to come first. `^gpt-4\.1`
  * before `^gpt-4`, or a million-token window is read as eight thousand.
  */
 const CONTEXT_WINDOWS: { pattern: RegExp; tokens: number }[] = [
-  { pattern: /^claude-(opus|sonnet|haiku)-[45]/, tokens: 200_000 },
-  { pattern: /^claude-3/, tokens: 200_000 },
+  // Any name and generation from Claude 3 on: `claude-3-5-haiku`, `claude-opus-5-5`, `claude-fable-5`.
+  { pattern: /^claude-(?!instant|[12]\b)/, tokens: 200_000 },
   // Every Gemini from 1.5 on is a million or more (1.5 Pro is two). One is the conservative read.
   { pattern: /^gemini-([1-9]\d*)/, tokens: 1_000_000 },
+  // GPT-6 and later: what ChatGPT's Codex list states. The API takes a million, but one name serves both. Two digits
+  // at most and none of the thirties up: `gpt-35-turbo` is Azure's name for 3.5.
+  { pattern: /^gpt-([6-9]|[12]\d)(?!\d)/, tokens: 272_000 },
   { pattern: /^gpt-5/, tokens: 400_000 },
   { pattern: /^gpt-4\.1/, tokens: 1_000_000 },
   { pattern: /^gpt-4o/, tokens: 128_000 },
   { pattern: /^gpt-4-turbo/, tokens: 128_000 },
   { pattern: /^gpt-4/, tokens: 8_192 },
   { pattern: /^gpt-3\.5/, tokens: 16_385 },
-  { pattern: /^o[13]/, tokens: 200_000 },
+  { pattern: /^o[1-9]/, tokens: 200_000 },
 
   /**
    * Long-context families a proxy commonly serves, at the **conservative floor they share**.
@@ -216,12 +223,12 @@ const CONTEXT_WINDOWS: { pattern: RegExp; tokens: number }[] = [
    * loses the file it is reading and one that finishes the job. An operator who knows the real number
    * sets `context_window` in the agent's `[llm]` block and this list stops mattering for them.
    */
-  { pattern: /^glm-[45]/, tokens: 128_000 },
+  { pattern: /^glm-([4-9]|\d{2})/, tokens: 128_000 },
   { pattern: /^kimi-/, tokens: 128_000 },
   { pattern: /^deepseek/, tokens: 128_000 },
-  { pattern: /^grok-[34]/, tokens: 128_000 },
-  { pattern: /^qwen[23]/, tokens: 128_000 },
-  { pattern: /^llama-?[34]/, tokens: 128_000 },
+  { pattern: /^grok-([3-9]|\d{2})/, tokens: 128_000 },
+  { pattern: /^qwen([2-9]|\d{2})/, tokens: 128_000 },
+  { pattern: /^llama-?([3-9]|\d{2})/, tokens: 128_000 },
   { pattern: /^gpt-oss/, tokens: 128_000 },
   { pattern: /^mistral-(large|medium)/, tokens: 128_000 },
   { pattern: /^magistral/, tokens: 128_000 },

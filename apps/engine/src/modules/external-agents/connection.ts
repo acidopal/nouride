@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from "@/commons/version.ts";
-import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, modeIn, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
+import { AcpClient, AcpError, AUTH_REQUIRED, endsTurn, helpersUpdate, INTERNAL_ERROR, modeIn, sessionMeta, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type OthersFolders, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
 import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
@@ -99,7 +99,8 @@ export class CliConnection {
   /** How long a CLI told its sign-in method is given to take it (`signedIn`). */
   authenticateMs = AUTHENTICATE_MS;
   private readonly stderr: string[] = [];
-  private readonly sessions = new Map<string, string>();
+  /** The session each conversation has open here, by the conversation's key. */
+  readonly sessions = new Map<string, string>();
   /**
    * Sessions begun new here that were not yet told what their conversation said before them (`earlier-talk.ts`): until
    * a prompt of one is answered. Not cleared when a session is let go: one whose first prompt the CLI refused is let
@@ -136,8 +137,13 @@ export class CliConnection {
   readonly helpers = new OwnHelpers(() => this.now());
   /** What this CLI runs on, read from the files installed as it started (`parts.ts`); none until then, or for a row that names no package. */
   parts: Promise<CliPart[]> = Promise.resolve([]);
-  /** The account's use as this CLI last said it in a prompt (`CliRow.use`), and when; null before it said any. */
+  /** The account's use as this CLI last said it, in a prompt or by itself (`CliRow.use`), and when; null before it said any. */
   accountUse: { use: CliUse; at: number } | null = null;
+  /**
+   * The sessions with a request refused for a limit, as the CLI said it beside the account's use: when that ends
+   * (`CliUse.refusedUntil`), and whether it has said anything since. Until one of the session's own is answered (`hears`).
+   */
+  readonly refused = new Map<string, { until: number; said: boolean }>();
 
   constructor(
     readonly row: CliRow,
@@ -185,6 +191,20 @@ export class CliConnection {
     return this.stderr;
   }
 
+  /**
+   * What an update says of the account's use, and of a request refused for a limit. That may be one of a helper the CLI
+   * started itself, on another model: the session's own are answered all the same, and it counts its context anew for
+   * each that is, beside no use and ending no turn (claude-agent-acp 0.119.2, a real run).
+   */
+  private hears(sessionId: string, update: SessionUpdate): void {
+    const use = this.row.use?.(update, this.now()) ?? null;
+    if (use) this.accountUse = { use, at: this.now() };
+    const refused = this.refused.get(sessionId);
+    if (use?.refusedUntil) this.refused.set(sessionId, { until: use.refusedUntil, said: refused?.said ?? false });
+    else if (refused && update.sessionUpdate === "agent_message_chunk" && !helpersUpdate(this.row.helper, update)) refused.said = true;
+    else if (!use && update.sessionUpdate === "usage_update" && !endsTurn(this.row.ended, update)) this.refused.delete(sessionId);
+  }
+
   /** Start the CLI and shake hands. Fails with what the CLI said, its stderr kept. */
   async open(): Promise<InitializeResult> {
     if (this.handshake) return this.handshake;
@@ -201,6 +221,7 @@ export class CliConnection {
         if (this.loading.has(sessionId)) return;
         // Working, though nobody prompted it: the idle sweep counts from its last word.
         this.lastUsed = this.now();
+        this.hears(sessionId, update);
         this.onOwnWords?.(sessionId, update);
       },
       other: (method, params) => this.helpers.said(this.row.background?.read(method, params) ?? null),
@@ -258,31 +279,37 @@ export class CliConnection {
    * The conversation's session: the one this process opened for it, else the one it kept from before (where the CLI
    * reopens sessions), else a new one — `setUp` runs on a session this process has not used yet (its mode, its model).
    * `born` is told the processes the CLI started for a session opened here, or null where that cannot be told
-   * (`bornWhile`); not for a session already open.
+   * (`bornWhile`); not for a session already open. `others`: the folders its CLI is told to ask about (`CliRow.asksAbout`).
+   * `copy`: the one kept stays open in another process of the agent's (`moved-sessions.ts`), and goes on here in a copy,
+   * with a CLI that copies sessions.
    */
-  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void): Promise<string> {
+  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void, others?: OthersFolders, copy = false): Promise<string> {
     const client = this.need();
     const known = this.sessions.get(key);
     if (known) return known;
-    if (kept && this.handshake?.agentCapabilities?.loadSession) {
+    const can = this.handshake?.agentCapabilities;
+    if (kept && can?.loadSession) {
+      const copies = copy && can.sessionCapabilities?.fork !== undefined;
       this.loading.add(kept);
       try {
-        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, this.row.background?.meta), born !== undefined);
+        const meta = sessionMeta(this.row, others);
+        const { value: loaded, born: started } = await this.bornWhile<Partial<NewSessionResult>>(() => (copies ? client.forkSession(kept, cwd, mcpServers, undefined, meta) : client.loadSession(kept, cwd, mcpServers, undefined, meta)), born !== undefined);
         born?.(started);
         this.loading.delete(kept);
-        this.offers(kept, loaded.configOptions);
-        this.settings.set(kept, { model: null });
-        this.offersModes((loaded as Partial<NewSessionResult>).modes);
-        this.sessions.set(key, kept);
-        await setUp(kept, null);
-        return kept;
+        const id = copies ? loaded.sessionId! : kept;
+        this.offers(id, loaded.configOptions);
+        this.settings.set(id, { model: null });
+        this.offersModes(loaded.modes);
+        this.sessions.set(key, id);
+        await setUp(id, null);
+        return id;
       } catch (err) {
         this.loading.delete(kept);
         // A session the CLI no longer has is not a failure: the conversation starts a new one.
         log.info("an external agent's kept session could not be reopened; starting a new one", { agent_id: this.agentId, error: String(err) });
       }
     }
-    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, this.row.background?.meta)), born !== undefined);
+    const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers, undefined, sessionMeta(this.row, others))), born !== undefined);
     born?.(started);
     this.sessions.set(key, opened.sessionId);
     this.anew.add(opened.sessionId);
@@ -336,6 +363,11 @@ export class CliConnection {
     return this.sessions.get(key);
   }
 
+  /** Whether a turn is working in a conversation's session here. */
+  worksOn(key: string): boolean {
+    return this.inUse.has(this.sessions.get(key) ?? "");
+  }
+
   /**
    * Whether a session began new here, not reopened, and its first prompt has not been answered yet: it holds nothing
    * of its conversation, and is told what was said before. `toldEarlier` once a prompt of it was answered.
@@ -358,11 +390,22 @@ export class CliConnection {
    * a few hundred MB, which was kept until the idle stop.
    */
   forget(key: string): void {
+    const sessionId = this.part(key);
+    if (sessionId) this.end(sessionId);
+  }
+
+  /** The conversation goes on in another process: its session stays open here, for what it left running, until `end`. */
+  part(key: string): string | undefined {
     const sessionId = this.sessions.get(key);
-    if (!sessionId) return;
     this.sessions.delete(key);
+    return sessionId;
+  }
+
+  /** A session closed, once no turn is working in it. */
+  end(sessionId: string): void {
     this.settings.delete(sessionId);
     this.options.delete(sessionId);
+    this.refused.delete(sessionId);
     this.helpers.forget(sessionId);
     if (this.inUse.has(sessionId)) this.closeWhenDone.add(sessionId);
     else this.letGo(sessionId);
@@ -535,8 +578,7 @@ export class CliConnection {
     try {
       const answering = client.promptAnswer(sessionId, blocks, (update) => {
         begin();
-        const said = this.row.use?.(update, this.now());
-        if (said) this.accountUse = { use: said, at: this.now() };
+        this.hears(sessionId, update);
         onUpdate(update);
       });
       if (!held) return await answering;

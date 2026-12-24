@@ -13,7 +13,7 @@ import { NourideError, type LoadedAgent } from "@nouride/shared";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { TYPING_REFRESH_MS, type ExecutorDeps, type TurnBrain, type TurnRequest, type TurnResult } from "@/modules/llm/executor/types.ts";
 
-/** A command an agent's coding CLI left running in a chat that still runs (`ExternalBrains.leftIn`). */
+/** A command an agent's coding CLI left running that still runs (`ExternalBrains.leftIn`, `leftNow`). */
 export interface CliCommandLeft {
   agentId: string;
   /** The CLI by its name: "Claude Code". */
@@ -29,7 +29,12 @@ export interface CliCommandLeft {
    * which names its row. Its `line` is what it was started for, and `group` says nothing.
    */
   helper?: string;
+  /** The conversation it was left running in; absent where that cannot be told. */
+  place?: { gatewayId: string; chatId: string };
 }
+
+/** The id of its row, wherever it is listed: no job's, since Nouride did not start it. */
+export const cliLeftId = (left: CliCommandLeft): string => (left.helper === undefined ? `cli:${left.agentId}:${left.group}` : `cli:${left.agentId}:helper:${left.helper}`);
 
 /** What answers an agent its coding CLI answers, as `/status` tells it (0.8.8). */
 export interface CliAnswering {
@@ -65,6 +70,8 @@ export interface ExternalBrains {
   working?(): { id: string; command: string; startedAt: number }[];
   /** What a chat's CLI sessions left running that still runs, a row each for the chat (`left-running.ts`). */
   leftIn?(gatewayId: string, chatId: string): readonly CliCommandLeft[];
+  /** The same whichever conversation it was left in, one agent's: what its status counts and Helpers lists. */
+  leftNow?(agentId?: string): readonly CliCommandLeft[];
   /**
    * What the agent's CLI takes in a prompt besides text — pictures, sound — as it said itself; null for an agent its
    * own model answers. What a message's attachments are told decides by it (0.8.7).

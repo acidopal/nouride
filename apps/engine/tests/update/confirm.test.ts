@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addLogSink, type LogEntry } from "@nouride/shared";
-import { CONFIRM_WITHIN_MS, markPendingUpdate, rolledBackFrom, watchPendingUpdate, type UpdateReport } from "@/modules/update/confirm.ts";
+import { CONFIRM_WITHIN_MS, markPendingUpdate, rolledBackFrom, updatePending, watchPendingUpdate, type UpdateReport } from "@/modules/update/confirm.ts";
 import { GUARD_STARTS, PENDING_FILE, ROLLED_BACK_FILE, guardScript } from "@/service/update-guard.ts";
 import { systemdUnit } from "@/service/unit.ts";
 import { eventually, sleep } from "../wait.ts";
@@ -113,6 +113,7 @@ describe("the new version confirming itself", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.5.12",
+      edition: "basic",
       healthy: () => true,
       report: async (r) => void reports.push(r),
       requestRestart: () => {
@@ -128,6 +129,38 @@ describe("the new version confirming itself", () => {
     expect(reports).toEqual([{ tag: "v0.5.12", outcome: "installed" }]);
   });
 
+  test("once healthy: what the guard put aside of an update before this one goes, and not before", async () => {
+    // An update that did not start, and then one that did: the first is older than what runs, and nothing takes it again.
+    markPendingUpdate(dir, { from: "0.5.11", to: "v0.5.12" });
+    for (let i = 0; i <= GUARD_STARTS; i++) guard();
+    const aside = ["nouride.failed", "dashboard.failed"].map((name) => join(dir, name));
+    expect(aside.map(existsSync)).toEqual([true, true]);
+    markPendingUpdate(dir, { from: "0.5.11", to: "v0.5.13" });
+    let healthy = false;
+    const timers: ReturnType<typeof setInterval>[] = [];
+    const looked: boolean[] = [];
+    watchPendingUpdate({
+      installDir: dir,
+      version: "0.5.13",
+      edition: "basic",
+      healthy: () => {
+        looked.push(healthy);
+        return healthy;
+      },
+      requestRestart: () => {
+        throw new Error("must not restart");
+      },
+      timers,
+      pollMs: 5,
+    });
+    await eventually(() => looked.length > 2);
+    expect(aside.map(existsSync)).toEqual([true, true]);
+    healthy = true;
+    await eventually(() => !aside.some(existsSync), 4_000, "what was put aside being gone");
+    timers.forEach(clearInterval);
+    expect(readFileSync(join(dir, "nouride"), "utf8")).toBe("OLD");
+  });
+
   test("gives up at the deadline — not a look before it, and not a look after", async () => {
     // A version that gave up at its first unhealthy look would roll back every update slower to come up than fifteen
     // seconds; one that kept waiting past the deadline would hold a broken build for longer than it says.
@@ -138,6 +171,7 @@ describe("the new version confirming itself", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.5.12",
+      edition: "basic",
       healthy: () => false,
       requestRestart: (reason) => void restarts.push(reason),
       timers,
@@ -172,6 +206,7 @@ describe("the new version confirming itself", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.5.12",
+      edition: "basic",
       healthy: () => {
         looks += 1;
         throw new Error("the gateway map is being rebuilt");
@@ -202,6 +237,7 @@ describe("the new version confirming itself", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.5.12",
+      edition: "basic",
       healthy: () => false,
       requestRestart: (reason) => void restarts.push(reason),
       timers,
@@ -222,6 +258,7 @@ describe("the new version confirming itself", () => {
     const deps = {
       installDir: dir,
       version: "0.5.11",
+      edition: "basic",
       healthy: () => true,
       report: async (r: UpdateReport) => void reports.push(r),
       requestRestart: () => undefined,
@@ -241,6 +278,7 @@ describe("the new version confirming itself", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.5.11",
+      edition: "basic",
       healthy: () => true,
       report: async (r) => void reports.push(r),
       requestRestart: () => undefined,
@@ -270,6 +308,7 @@ describe("a half-written marker", () => {
     watchPendingUpdate({
       installDir: dir,
       version,
+      edition: "basic",
       healthy: () => healthy,
       report: async (r) => void reports.push(r),
       requestRestart: (reason) => void restarts.push(reason),
@@ -354,5 +393,70 @@ describe("a half-written marker", () => {
     expect(rolledBackFrom(dir)).toBeNull();
     expect(existsSync(join(dir, ROLLED_BACK_FILE))).toBe(false);
     expect(warnings.map((entry) => entry.message)).toContain("the guard restored the previous version, and its marker does not say which update failed");
+  });
+});
+
+/**
+ * Community to Pro, often on the same version number: both sides carry it, so only the edition says which build runs.
+ */
+describe("a change of edition", () => {
+  const change = (to = "v0.8.72") => markPendingUpdate(dir, { from: "0.8.72", to, editions: { from: "basic", to: "pro" } });
+  function watch(edition: string, version = "0.8.72") {
+    const reports: UpdateReport[] = [];
+    const restarts: string[] = [];
+    const timers: ReturnType<typeof setInterval>[] = [];
+    let confirmed = 0;
+    watchPendingUpdate({
+      installDir: dir,
+      version,
+      edition,
+      healthy: () => true,
+      report: async (r) => void reports.push(r),
+      requestRestart: (reason) => void restarts.push(reason),
+      onConfirmed: async () => void (confirmed += 1),
+      timers,
+      pollMs: 5,
+    });
+    return { reports, restarts, confirmed: () => confirmed, done: () => timers.forEach(clearInterval) };
+  }
+
+  test("is confirmed by the edition it installed, as any update is", async () => {
+    change();
+    expect(updatePending(dir)).toBe(true);
+    const w = watch("pro");
+    await eventually(() => w.confirmed() > 0, 2_000, "the confirmation");
+    w.done();
+    expect(updatePending(dir)).toBe(false);
+    expect(w.reports).toEqual([{ tag: "v0.8.72", outcome: "installed" }]);
+  });
+
+  test("is not confirmed by the edition it replaced, put back by hand on the same version", async () => {
+    change();
+    writeFileSync(attempts(), "1\n");
+    const w = watch("basic");
+    w.done();
+    // The marker went without a look at how healthy this is: it is not the build that was on probation.
+    expect(updatePending(dir)).toBe(false);
+    expect(existsSync(attempts())).toBe(false);
+    expect({ reports: w.reports, confirmed: w.confirmed() }).toEqual({ reports: [], confirmed: 0 });
+  });
+
+  test("that the guard put back says nothing about the release: Community's own build of it is still taken", () => {
+    change("v0.8.73");
+    for (let i = 0; i <= GUARD_STARTS; i++) guard();
+    expect(readFileSync(join(dir, "nouride"), "utf8")).toBe("OLD");
+    const w = watch("basic");
+    w.done();
+    expect(existsSync(join(dir, ROLLED_BACK_FILE))).toBe(false);
+    expect(rolledBackFrom(dir)).toBeNull();
+    expect(w.reports).toEqual([]);
+  });
+
+  test("a marker whose editions do not read is an update like any other", async () => {
+    writeFileSync(join(dir, PENDING_FILE), JSON.stringify({ from: "0.8.71", to: "0.8.72", editions: { from: "basic" } }));
+    const w = watch("basic");
+    await eventually(() => w.reports.length > 0, 2_000, "the confirmation");
+    w.done();
+    expect(w.reports).toEqual([{ tag: "v0.8.72", outcome: "installed" }]);
   });
 });

@@ -27,6 +27,9 @@ const DETAIL_MAX = 120;
  * for when they want precision instead.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
+  // A credential's call is said by the name it is kept under and nothing else in it: a model that sends the value
+  // itself, which the tool refuses, had it in the step's line for as long as its turn is kept.
+  if (name === "secret_save") return typeof args.name === "string" && args.name ? `${name} ${elide(args.name, DETAIL_MAX)}` : name;
   // A list with nothing in it names nothing: a model that fills every field sends `urls: []` beside its `url`, and the
   // line read "web_fetch 0 pages:" for a page that was fetched, or lost the query of a search.
   const listed = (value: unknown): unknown[] | null => (Array.isArray(value) && value.length > 0 ? value : null);
@@ -72,6 +75,8 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
     // know, and the JSON of eight steps said nothing (0.7.26).
     // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
     if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "notes")) return stepsSaid(args.steps);
+    // `agent_copy`: which sign-in or file, and what was asked of it.
+    if (name === "agent_copy") return [args.action, args.site, args.account, args.path].filter((part) => typeof part === "string" && part).join(" ");
     // `notes`: what was done to which task.
     if (typeof args.action === "string" && typeof args.title === "string") return `${args.action} "${args.title}"`;
     if (typeof args.path === "string") return args.path;

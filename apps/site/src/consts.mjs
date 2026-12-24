@@ -66,9 +66,6 @@ export const SITE_URL = 'https://nouride.com';
 /** Nouride Cloud managed platform URL */
 export const CLOUD_URL = 'https://app.nouverse.tech/pod/products/nouride';
 
-/** Where Pro is asked about until it is sold as a licence: an email to Nouverse. */
-export const PRO_CONTACT = 'mailto:contact@nouverse.tech?subject=Nouride%20Pro';
-
 /** Where the container image is published from `.github/workflows/release.yml`. */
 export const DOCKER_IMAGE = 'ghcr.io/nouverse/nouride';
 
@@ -89,7 +86,7 @@ export const DOCKER_RUN_COMMAND = `docker run -d --name nouride --restart unless
 /** Default install directory the Linux installer creates. */
 export const INSTALL_DIR = '/srv/nouride';
 
-export const VERSION = '0.8.71';
+export const VERSION = '0.8.72';
 
 /** Umami Cloud Analytics */
 export const UMAMI_WEBSITE_ID = 'cffbb7be-1ec9-4a59-9466-f7ead9c732ac';

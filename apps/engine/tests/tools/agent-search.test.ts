@@ -1,11 +1,11 @@
 /**
- * `agent_search`: how an agent finds one of the others its prompt does not name. A prompt names the agents the office
- * seats, or the ones of its room, and says how many there are; the rest were listed by id alone, then not at all, and
- * an agent asked for one of them said there was no such agent.
+ * `agent_search`: how an agent finds one of the others its prompt does not name. A prompt names a dozen agents at most,
+ * or the ones of its room, and says how many there are; the rest were listed by id alone, then not at all, and an agent
+ * asked for one of them said there was no such agent.
  *
- * By words of a name, an id or what an agent is for; one agent a line, in the box's own order, with what each is
- * doing now and the id `ask_agent` takes. It comes with `ask_agent`, is sent behind `use_tool`, and is lent to an
- * agent on a coding CLI.
+ * By words of a name, an id or what an agent is for; one agent a line, the orchestrator first and the rest A to Z, with
+ * what each is doing now and the id `ask_agent` takes. It comes with `ask_agent`, is sent behind `use_tool`, and is
+ * lent to an agent on a coding CLI.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -25,8 +25,8 @@ const ABOUT: Record<string, string> = {
   nexa: "Nexa. Writes the marketing copy and designs",
   writer: "Lyra. Writes and edits long documents",
 };
-/** The box's own order: the orchestrator, the pinned one, then the rest A to Z by name. */
-const ORDER = ["nouva", "nox", "nero", "nexa", "writer", "nix"];
+/** As the daemon lists them: the orchestrator, then the rest A to Z by name (`writer` is Lyra). */
+const ORDER = ["nouva", "writer", "nero", "nexa", "nix", "nox"];
 const ctx = { agentId: "nix", sessionId: "s", chatId: "c" } as ToolContext;
 const options = (over: Partial<AgentSearchOptions> = {}): AgentSearchOptions => ({
   peers: (caller) => ORDER.filter((id) => id !== caller),
@@ -42,21 +42,60 @@ describe("which agents a query finds", () => {
   test("by a word of its name, of its id, or of what it is for, whatever the case", () => {
     expect(agentsFound("lyra", others, ABOUT)).toEqual(["writer"]);
     expect(agentsFound("NOX", others, ABOUT)).toEqual(["nox"]);
-    expect(agentsFound("writer", others, ABOUT)).toEqual(["writer"]);
+    expect(agentsFound("documents", others, ABOUT)).toEqual(["writer"]);
     expect(agentsFound("infra", others, ABOUT)).toEqual(["nero"]);
+    // The one whose id it is, and the one whose line says "Writes": either may be the writer that was meant.
+    expect(agentsFound("writer", others, ABOUT)).toEqual(["writer", "nexa"]);
   });
 
   test("every word of it where some agent holds them all; any of them where none does; in the order given", () => {
     expect(agentsFound("writes documents", others, ABOUT)).toEqual(["writer"]);
-    // No agent both deploys and writes marketing: each that does one, the box's order kept.
+    // No agent both deploys and writes marketing: each that does one, in the order given.
     expect(agentsFound("marketing deploys", others, ABOUT)).toEqual(["nero", "nexa"]);
-    expect(agentsFound("writes", others, ABOUT)).toEqual(["nexa", "writer"]);
+    expect(agentsFound("writes", others, ABOUT)).toEqual(["writer", "nexa"]);
   });
 
   test("all of them for no word at all, and none for a word nobody holds", () => {
     expect(agentsFound("", others, ABOUT)).toEqual(others);
     expect(agentsFound(" , ", others, ABOUT)).toEqual(others);
     expect(agentsFound("accounting", others, ABOUT)).toEqual([]);
+  });
+});
+
+describe("a word in another form than the agent's own line has it", () => {
+  const TEAM: Record<string, string> = {
+    nash: "Nash. Financial Strategist & Markets Analyst",
+    kit: "Kit. Writes code and fixes a bug",
+    ops: "Otto. Infra and deploys",
+    law: "Lexa. Legal counsel",
+    old: "Olga. Keeps the legacy systems",
+    trip: "Petra. Plans trips",
+    boss: "Mona. Manages the house",
+  };
+  const found = (query: string) => agentsFound(query, Object.keys(TEAM), TEAM);
+
+  test("a role is found by the word a person has for it", () => {
+    expect(found("finance")).toEqual(["nash"]);
+    const asked = ["finances", "strategy", "analysis", "analytics", "coding", "coder", "writer", "bugs", "infrastructure", "planning", "management", "manager"];
+    expect(Object.fromEntries(asked.map((word) => [word, found(word)]))).toEqual({
+      finances: ["nash"], strategy: ["nash"], analysis: ["nash"], analytics: ["nash"],
+      coding: ["kit"], coder: ["kit"], writer: ["kit"], bugs: ["kit"],
+      infrastructure: ["ops"], planning: ["trip"], management: ["boss"], manager: ["boss"],
+    });
+  });
+
+  test("words that only begin alike are not forms of one: a lawyer is not found by legacy, nor by contact a contract", () => {
+    expect([found("legal"), found("legacy")]).toEqual([["law"], ["old"]]);
+    const one = (word: string, line: string) => agentsFound(word, ["a"], { a: line }).length;
+    for (const [word, line] of [["contact", "contract"], ["general", "generates"], ["support", "supposes"], ["word", "worst"], ["care", "card"], ["finance", "final"], ["home", "hope"], ["server", "service"]] as const) {
+      expect([word, line, one(word, line)]).toEqual([word, line, 0]);
+    }
+  });
+
+  test("each word of a query in its own form, and the agent that holds them all before one that holds one", () => {
+    expect(found("financial markets")).toEqual(["nash"]);
+    expect(found("coding bugs")).toEqual(["kit"]);
+    expect(found("finance coding")).toEqual(["nash", "kit"]);
   });
 });
 
@@ -71,9 +110,9 @@ describe("what the tool answers", () => {
     );
   });
 
-  test("with no query every other agent, in the box's order, and never the one that asked", async () => {
+  test("with no query every other agent, in the order given, and never the one that asked", async () => {
     const all = await ask();
-    expect(ids(all)).toEqual(["nouva", "nox", "nero", "nexa", "writer"]);
+    expect(ids(all)).toEqual(["nouva", "writer", "nero", "nexa", "nox"]);
     expect(all.split("\n")[0]).toBe("5 of 5 other agents, each by its id, its name, what it is for and, in brackets, what it is doing now:");
     expect(all).toContain("- writer: Lyra. Writes and edits long documents [idle]");
   });
@@ -90,8 +129,18 @@ describe("what the tool answers", () => {
     expect(SEARCH_LINES).toBe(20);
   });
 
-  test("nobody found is said with how many there are; nobody else on the daemon is said as that", async () => {
-    expect(await ask("accounting")).toBe('No agent\'s id, name or purpose holds "accounting". There are 5 other agents: call it with no `query` to list them.');
+  test("nobody found is said, and the others are listed to be read: the word may be right and in another language than their lines", async () => {
+    const answer = await ask("keuangan");
+    expect(answer.split("\n")[0]).toBe('No agent\'s id, name or purpose holds "keuangan". The others are, each by its id, its name, what it is for and, in brackets, what it is doing now:');
+    expect(ids(answer)).toEqual(["nouva", "writer", "nero", "nexa", "nox"]);
+    expect(answer.split("\n").at(-1)).toBe("Ask one with `ask_agent` by its id.");
+    const many = Array.from({ length: 29 }, (_, at) => `agent-${String(at).padStart(2, "0")}`);
+    const long = await ask("keuangan", { peers: () => many, about: () => ({}) });
+    expect(ids(long)).toEqual(many.slice(0, SEARCH_LINES));
+    expect(long).toContain("9 more are not listed: search again in other words, or another language.");
+  });
+
+  test("nobody else on the daemon is said as that", async () => {
     expect(await ask("nero", { peers: () => [] })).toBe("There is no other agent on this daemon to find.");
   });
 

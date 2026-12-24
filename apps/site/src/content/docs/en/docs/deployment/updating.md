@@ -50,8 +50,8 @@ Since 0.8.18 an install follows one of two tracks, set on the dashboard's Update
   v1.1.0, new, is on the latest track; this install follows lts and stays on its line (`nouride update --track latest` moves it on)
 ```
 
-A Pro install or a Box asks Nouverse instead of the public mirror, and Nouverse chooses within the
-same track.
+A Pro install with a license, or a Box, asks Nouverse instead of the public mirror, and Nouverse chooses
+within the same track.
 
 ## Taking one
 
@@ -123,6 +123,10 @@ curl -fsSL @@INSTALL_URL@@ -o install.sh
 sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 ```
 
+An install that became Pro on the License page has no such tarball. Open your Library at Nouverse, press
+**Move to another machine** on its license, and run the command it then shows on this same machine: it
+installs the newest Pro as root and puts the license back.
+
 **Check it worked:** the warning is gone from Home, and `nouride doctor` says "what root installed
 (the root helper, the units) is release" followed by your version.
 
@@ -153,8 +157,9 @@ outside the binary, because a new binary that crashes at once cannot rescue itse
 runs afterwards logs what happened.
 
 The build that did not come up is kept beside the install, each of its parts with `.failed` after its
-name. Where it had migrated the database before it failed, the previous version refuses to start on
-the newer schema and says so. To take that build again, every part of it together (0.8.39):
+name, until a later one is in place and has proved itself. Where it had migrated the database before it
+failed, the previous version refuses to start on the newer schema and says so. To take that build again,
+every part of it together (0.8.39):
 
 ```bash
 nouride update --retry            # what it would do, changing nothing
@@ -176,7 +181,8 @@ nouride update --rollback --apply    # do it
 ```
 
 It puts the kept build back, and keeps this one in its place, so the same command on the older version
-goes forward again. When the update migrated the database, the older binary would refuse the newer
+goes forward again. After a change from Community to [Pro](/en/docs/deployment/pro/#back-to-community) it
+goes back to Community. When the update migrated the database, the older binary would refuse the newer
 schema, so the database goes back too, to the snapshot that migration took. That loses what happened
 since, and the first command says so, with the time, before anything is touched. The database it
 replaces is set aside beside it, so the rollback itself can be undone. The version you left is not
@@ -370,6 +376,9 @@ updates onto Community by itself), so a release can exist without existing for y
 build. What the daemon resolves is therefore not "the newest tag" but **the newest release that
 actually carries a build for this edition, and whose checksum file covers it**.
 
+An update stays in its edition. Community becomes Pro on the License page and nowhere else:
+[Nouride Pro](/en/docs/deployment/pro/).
+
 So a release built only for another edition is not an update for a Community install. It is reported,
 with the reason. The tag below is a stand-in, not a real release:
 
@@ -388,7 +397,8 @@ These cannot, and each is told what does work instead:
 | A container | An image is replaced from outside. A swap made inside is lost on the next recreate | `docker compose pull && docker compose up -d` |
 | An install directory the daemon cannot write | It replaces its own files, and here it cannot | the installer again, as root |
 | Nothing supervising it | The swap would work and nothing would start it again, that is a stop, not an update | `nouride service install` first |
-| A Pro edition with no licence | It installs only signed releases, which come from the channel a box or a licensed server gets from Nouverse, not the public one | a box: pair it; a server: install it with the link Nouverse gave you, then check again |
+| A Pro with no license | Pro is not on the public channel: Nouverse gives it to an install that has a license | a server: put a license on it, on [**System**, then **License**](/en/docs/deployment/pro/#put-it-on-this-nouride); a Box: pair it |
+| A Pro whose license is over | The same: no newer Pro comes to it. It keeps running as it is | the License page says why, and where to get another one |
 | A source checkout | There is no binary to replace | `git pull`, `bun install`, `bun run build:binary` |
 
 The refusal always carries the command. A "no" you have to go and research is a "no" that costs an

@@ -168,6 +168,7 @@ export function registerSetupRoutes(control: ControlApp, deps: ControlDeps): voi
     if (result.why === "id") return c.json({ error: result.error, plain: "An agent's id is 2 to 32 characters: small letters, numbers and hyphens, starting with a letter." }, 400);
     if (result.why === "reserved") return c.json({ error: result.error, plain: "That id is kept for Nouride itself. Pick another one." }, 400);
     if (result.why === "taken") return c.json({ error: result.error, plain: "An agent with that id is already there. Pick another id." }, 400);
+    if (result.why === "leftover") return c.json({ error: result.error, plain: "Files are already kept under that id, though no agent has it. Pick another id, or move them away first: Details says where they are." }, 400);
     if (result.why === "model") return c.json({ error: result.error, plain: "Pick a model for this agent." }, 400);
     if (result.why === "headline") return c.json({ error: result.error, plain: "The headline is one short line, 150 characters at most." }, 400);
     return c.json({ error: result.error, plain: "The agent was not made. Check what you entered, and try again." }, 400);

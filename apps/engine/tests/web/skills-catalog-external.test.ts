@@ -61,6 +61,25 @@ test("an external agent's skill needing the shell or a file tool is not missing 
   expect(row("self-update", "nouva").notForCli).toBeUndefined();
 });
 
+test("the catalog says which of the pool's own skills stands in for one Nouride ships", async () => {
+  const agentsDir = join(root, "agents-shipped");
+  const builtinSkillsDir = join(root, "shipped");
+  for (const dir of [join(agentsDir, "skills", "documents"), join(agentsDir, "skills", "deploy-k8s"), join(builtinSkillsDir, "documents"), join(builtinSkillsDir, "research")]) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\nname: ${dir.split("/").at(-1)}\ndescription: from ${dir}.\n---\nDo it.\n`);
+  }
+  const app = new Hono<{ Variables: { principal: unknown } }>();
+  registerSkillRoutes(app as never, { ctx: { config: { daemon: { agentsDir }, skills: { off: [] } } }, registry: { all: () => [] }, audit: { skillReads: () => new Map() }, builtinSkillsDir } as never);
+  const { skills } = (await (await app.request("/skills/catalog")).json()) as { skills: { name: string; scope: string; path: string; replacesBuiltin?: boolean }[] };
+  // One row for the two of them, the copy's: without its mark a list of what Nouride ships would be one short.
+  expect(skills.map(({ name, scope, replacesBuiltin }) => ({ name, scope, replacesBuiltin }))).toEqual([
+    { name: "deploy-k8s", scope: "shared", replacesBuiltin: undefined },
+    { name: "documents", scope: "shared", replacesBuiltin: true },
+    { name: "research", scope: "builtin", replacesBuiltin: undefined },
+  ]);
+  expect(skills.find((entry) => entry.name === "documents")!.path).toStartWith(agentsDir);
+});
+
 test("a skill is offered to an agent only where it is given: on, not off for every agent, the agent running, a coding CLI holding each tool", async () => {
   const agentsDir = join(root, "agents-offered");
   for (const [name, needs] of [["deployment", "exec, read"], ["self-update", "exec, nouride"], ["lights", "house_lights"], ["slides", "send"], ["paused", "read"]] as const) {

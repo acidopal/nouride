@@ -98,8 +98,6 @@ export function PageChat({ from, agentId, who, title, shown, onState, onCovers }
   useAtFoot(mini, shown === "minimized", wide, foot.place, onCovers);
   /** The elements picked on the page for this conversation's next message (`chat-draft.ts`). */
   const asks = useChatAsks(from);
-  /** What is written and not sent, kept across the states: the field minimized and the panel's box are one. */
-  const box = useRef("");
   const page = (): OpenPage => ({ path: `${router.basepath.replace(/\/+$/, "")}${router.state.location.pathname}${router.state.location.searchStr}`, title });
   const grip = wide ? <MoveGrip grip={foot.grip} moving={foot.moving} /> : undefined;
   const place = { "data-foot-place": foot.place ?? "middle", style: { left: footLeft(foot.place ?? 0.5, PANEL_WIDTH) } };
@@ -113,7 +111,7 @@ export function PageChat({ from, agentId, who, title, shown, onState, onCovers }
   if (shown === "minimized") {
     return (
       <div ref={mini} className={cn("pointer-events-none", wide ? FOOT : `${PHONE_FOOT} px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`)} data-page-chat="minimized" {...(wide ? place : {})}>
-        <PageChatMini from={from} agentId={agentId} who={who} box={box} page={page} grip={grip} onOpen={() => onState("floating")} onClose={() => onState("closed")} />
+        <PageChatMini from={from} agentId={agentId} who={who} asks={asks} page={page} grip={grip} onOpen={() => onState("floating")} onClose={() => onState("closed")} />
       </div>
     );
   }
@@ -127,7 +125,6 @@ export function PageChat({ from, agentId, who, title, shown, onState, onCovers }
       agents={chat}
       readAs={`agent:${agentId}`}
       narrow
-      box={box}
       asks={asks}
       onSession={() => {}}
       page={page}

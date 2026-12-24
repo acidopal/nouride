@@ -105,7 +105,7 @@ describe("when what was put aside is not taken again", () => {
 
 describe("taking it again", () => {
   test("every part goes back together, the build that ran meanwhile is kept, and the guard's marker goes", () => {
-    const moved = takeAgain(install, putAside(install)!, "0.8.38");
+    const moved = takeAgain(install, putAside(install)!, { version: "0.8.38", edition: "basic" });
     expect(moved).toEqual([...SWAPPED]);
     expect(everyPart()).toEqual(all("0.8.39"));
     // Whole on one build: the dashboard is the binary's own, which the binary moved back alone never had.
@@ -115,7 +115,7 @@ describe("taking it again", () => {
     expect(existsSync(join(install, PENDING_FILE))).toBe(false);
     expect(putAside(install)).toBeNull();
     // Kept as an install keeps it, so the way back from here is the rollback's.
-    expect(keptBuild(install)).toMatchObject({ version: "0.8.38", by: "0.8.39" });
+    expect(keptBuild(install)).toMatchObject({ version: "0.8.38", by: "0.8.39", edition: "basic" });
     expect(swapBack(install)).toEqual([...SWAPPED]);
     expect(everyPart()).toEqual(all("0.8.38"));
     expect(everyPart(".nouride-previous")).toEqual(all("0.8.39"));
@@ -125,7 +125,7 @@ describe("taking it again", () => {
     // The dashboard cannot go back: a folder does not rename over a link where the live one would be.
     rmSync(join(install, "dashboard"), { recursive: true });
     symlinkSync(join(install, "nowhere"), join(install, "dashboard"));
-    expect(() => takeAgain(install, putAside(install)!, "0.8.38")).toThrow("its files were left as they were");
+    expect(() => takeAgain(install, putAside(install)!, { version: "0.8.38", edition: "basic" })).toThrow("its files were left as they were");
     expect(build("nouride")).toBe("0.8.38");
     expect(build("nouride.failed")).toBe("0.8.39");
     expect(build("dashboard.failed")).toBe("0.8.39");

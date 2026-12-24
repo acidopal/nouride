@@ -1,5 +1,6 @@
 /**
- * The secret store (`routes/secrets.ts`): names, locks and what changed, and never a value.
+ * The secret store (`routes/secrets.ts`): names, locks and what changed, and never a value. And the sites agents are
+ * signed in to (`routes/sign-ins.ts`), never what a sign-in holds.
  */
 
 /** One credential as the dashboard sees it: a name, where it comes from, and what needs it. */
@@ -43,4 +44,16 @@ export interface SecretLock {
 export interface FieldChange {
   set?: Record<string, string>;
   remove?: string[];
+}
+
+/** One agent's sign-in to a site as one account, as the Sign-ins on Secrets list it. */
+export interface AgentSignIn {
+  agentId: string;
+  /** The site's host name, and the account as a person knows it. */
+  site: string;
+  account: string;
+  /** Where it is in the agent's private folder: what shares that place goes with it when it is removed. */
+  place: string;
+  /** When a person signed in to it; null while a copy the agent was allowed has not reached it. */
+  signedInAt: number | null;
 }

@@ -23,7 +23,7 @@ import type { AuditPort } from "@/commons/audit.store.ts";
 import { maskSecrets } from "@nouride/secrets";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { goalLine, sameGoal, type HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
-import type { JobDeadlines } from "./deadline.ts";
+import { DEADLINE, type JobDeadlines } from "./deadline.ts";
 import type { AskedWork, JobCompletion, JobRecord, JobStatus, JobStop } from "./jobs.store.ts";
 
 const log = createLogger("jobs.helpers");
@@ -119,6 +119,8 @@ export interface HelperJobsDeps {
     settle: (id: string, status: JobStatus, report: SubAgentHandoff) => void;
     /** What one stopped for a restart had done, kept with its row — which stays `running` for the next boot to close. */
     keep: (id: string, report: SubAgentHandoff) => void;
+    /** Who stopped it (`JobRecord.stoppedBy`): its time limit is stopped from here. */
+    stopped: (id: string, by: string) => void;
   };
   logDirFor: (agentId: string) => string;
   get: (id: string) => JobRecord | null;
@@ -135,6 +137,8 @@ export interface HelperJobsDeps {
   secrets?: (agentId: string) => Record<string, string>;
   audit?: AuditPort;
   notify: () => ((completion: JobCompletion) => void) | undefined;
+  /** Told of each one started, once its turn runs (`JobStore.setOnStarted`). */
+  started?: (job: JobRecord) => void;
 }
 
 interface Handle {
@@ -265,7 +269,9 @@ export class HelperJobs {
         this.forget(id);
       });
     this.handles.set(id, { controller, done, file });
-    return { started: this.deps.get(id)! };
+    const started = this.deps.get(id)!;
+    this.deps.started?.(started);
+    return { started };
   }
 
   /** Stop one this process runs. False when it is not running here. */
@@ -300,6 +306,7 @@ export class HelperJobs {
       ...(record ? { agentId: record.agentId, gatewayId: record.gatewayId, chatId: record.chatId } : {}),
       details: { job: id, command: record?.command, max_ms: limitMs },
     });
+    this.deps.rows.stopped(id, DEADLINE);
     handle.controller.abort("deadline");
   }
 

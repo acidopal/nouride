@@ -16,7 +16,7 @@ import { privateWorkspace } from "@nouride/persona";
 import { runAgentCommandsThrough } from "@nouride/runtime";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { situationOf, untold } from "@/modules/external-agents/situation.ts";
-import { GO_ON } from "@/modules/external-agents/runner.ts";
+import { GO_ON } from "@/modules/external-agents/account-moves.ts";
 import { CLOCK, clockDeps } from "./fixtures/clock.ts";
 import { heldIn } from "@/modules/pipeline/work-done.ts";
 import { ownKey, type OwnChat } from "@/modules/external-agents/own-words.ts";
@@ -162,7 +162,7 @@ describe("a turn of an external agent", () => {
     expect(result.toolCalls).toBe(2);
     expect(result.messages.map((message) => `${message.role}:${message.content}`)).toEqual(["user:earlier", `user:push the fix\n\n${CLOCK}`, `assistant:Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`]);
     expect(plans).toEqual([[{ text: "push it", state: "done" }]]);
-    expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run the command above", chatId: "555" });
+    expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run this command", chatId: "555" });
   });
 
   test("a question that names its call by id alone is asked about that call: its name, its input, said as Nouride's tool", async () => {
@@ -1154,6 +1154,9 @@ describe("a CLI that keeps its prompt open for a helper it started in the backgr
     const started = Date.now();
     const result = await runner.run(req("do it in the background", { asked: true } as Partial<TurnRequest>));
     expect(result.text).toBe("Started.\n\nHelper done.");
+    // Its last message, apart: what a page says came of the work. A turn of one message has nothing apart from it.
+    expect(result.conclusion).toBe("Helper done.");
+    expect((await setup().runner.run(req("push the fix", { asked: true } as Partial<TurnRequest>))).conclusion).toBeUndefined();
     expect(Date.now() - started).toBeGreaterThanOrEqual(380);
   });
 
@@ -1338,39 +1341,6 @@ describe("an account at its limit, and the agent's next one", () => {
     }
   });
 
-  test("the moves are counted: a host that always says to move ends at the agent's accounts, and a stopped turn is not moved", async () => {
-    // The marks end the moves by themselves; the count is what holds if they ever did not.
-    const { ExternalTurnRunner } = await import("@/modules/external-agents/runner.ts");
-    const two = { config: { id: "coder", displayName: "Coder", external: { cli: "fake", profile: "first", accounts: ["first", "second"] } }, persona: { identity: "" } } as unknown as LoadedAgent;
-    let starts = 0;
-    let asked = 0;
-    const host = {
-      connection: async () => {
-        starts += 1;
-        throw new Error("refused");
-      },
-      row: () => ({ id: "fake", name: "Fake CLI" }),
-      rotation: {
-        refused: () => {
-          asked += 1;
-          return "moved";
-        },
-        early: () => null,
-        used: () => {},
-      },
-      setUnavailable: () => {},
-    } as never;
-    const turn = { agent: two, toolset: { definitions: [], get: () => undefined }, history: [], userMessage: { role: "user", content: "hello" }, gateway: "telegram", gatewayId: "telegram:coder", chatId: "555" } as unknown as TurnRequest;
-    await expect(new ExternalTurnRunner(two, {} as ExecutorDeps, host).run(turn)).rejects.toThrow("refused");
-    expect(starts).toBe(3);
-    expect(asked).toBe(2);
-    // A turn the person stopped is not moved to another account to go on.
-    const stopped = new AbortController();
-    stopped.abort();
-    await expect(new ExternalTurnRunner(two, {} as ExecutorDeps, host).run({ ...turn, signal: stopped.signal } as TurnRequest)).rejects.toThrow("refused");
-    expect(asked).toBe(2);
-  });
-
   test("a turn ended, failed or not, has what its CLI changed of the account's sign-in kept; a failure to keep it fails nothing", async () => {
     const { ExternalTurnRunner } = await import("@/modules/external-agents/runner.ts");
     const coder = { config: { id: "coder", displayName: "Coder", external: { cli: "fake", profile: "work" } }, persona: { identity: "" } } as unknown as LoadedAgent;
@@ -1542,7 +1512,7 @@ describe("an account at its limit, and the agent's next one", () => {
     const asked: unknown[] = [];
     (service as unknown as { uses: { of: (...args: unknown[]) => Promise<unknown> } }).uses.of = async (...args) => (asked.push(args), { use: full, at: Date.now() });
     service.rotation.started("coder", "first");
-    expect(await service.useNow(row, "coder")).toBeNull();
+    expect(await service.useNow(row, "first")).toBeNull();
     expect(asked).toHaveLength(0);
   });
 });

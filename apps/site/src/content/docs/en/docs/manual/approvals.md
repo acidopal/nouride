@@ -72,7 +72,7 @@ fixed list of what always asks.
 |---|---|
 | `careful` | A new command or a change asks once, and *allow always* remembers it. Everything on [the fixed list](#the-fixed-list) asks every time |
 | `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks; where the agents share the daemon's user, a recursive delete outside the workspace too. Everything else runs. What a new install has, and every agent setup makes |
-| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), and an agent's change to [who People says a person is](#the-fixed-list) |
+| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), a [sign-in or a file of one agent's](/en/docs/manual/sign-ins/) copied to another, and an agent's change to [who People says a person is](#the-fixed-list) |
 
 A new install is `balanced` throughout: the agents that `nouride setup` and the dashboard make say so themselves,
 and the install's own level, which an agent that states none falls to, is `balanced` too. Until 0.8.34 setup wrote
@@ -173,7 +173,7 @@ Or `/grants` in a chat.
 
 Some things ask **every time** and can never become a standing permission: `/approve always` on one runs it once
 and remembers nothing. Which of them ask depends on the level: `careful` all, `balanced` the marked ones,
-`trusted` only `shared-tools`, `persona`, `folder` and `people`.
+`trusted` only `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy` and `people`.
 
 | | Asks at `balanced` | Examples |
 |---|---|---|
@@ -195,6 +195,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `persona`: an agent's own persona changed | ✔ | the `persona` tool, the one way an agent changes its own `SOUL.md`, `IDENTITY.md` or `AGENTS.md`; and `skill_root` (from 0.8.24), its request for a project's folder whose skills become its instructions, as is `nouride agent skill-root add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
 | `folder`: a folder of this machine given to an agent, or taken away | ✔ | an agent's [ask for a folder](/en/docs/manual/folders/#when-the-agent-asks): its file tools refused at one, or the `folder` tool; and `nouride agent folder add|rm` run through its `nouride` tool. Asked at `trusted` too, and in a chat only an admin answers it, in a one-to-one chat as well |
 | `machine-group`: one of this machine's groups given to an agent, or taken away | ✔ | `nouride agent machine-group add|rm` run through an agent's `nouride` tool, for itself or for another agent: what the group may do on the machine, the agent's commands then may, and the question says so (`docker`, `lxd` and `disk` are the whole machine). Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well |
+| `agent-copy`: a sign-in or a file of one agent's, copied to another | ✔ | an agent asking for [another's sign-in to a site](/en/docs/manual/sign-ins/) or for a file of its private folder, or giving its own. Where agents share the daemon's user, a command that names another agent's private folder too (below). Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well (from 0.8.72) |
 | `people`: who People says a person is, changed | ✔ | `nouride people set`, `people remove`, and `access approve <code>` with `--as <key>`, `--me` or `--new`, which put whoever sent the code on a person. An admin is a person in People holding an admin's dashboard account, so a chat linked to them answers as one. Asked at `trusted` too, and only an admin answers it: in a chat, in a one-to-one chat as well, and on the dashboard, where an operator's account cannot (from 0.8.9) |
 
 On an install where agents run as the daemon's user, a command naming the daemon's own state asks at `careful`
@@ -203,6 +204,13 @@ control token themselves are refused at every level ([below](#secrets-an-agent-m
 command naming an agent's persona there (`sed -i` on its `SOUL.md`, a path from its workspace included) is asked
 as the `persona` tool's change is (from 0.8.13): at `trusted` too, and only an admin answers it. A coding CLI's own
 file tools and an agent's stdio MCP servers run no command to ask about: on such an install they can still reach it.
+
+A command naming another agent's private folder is asked there as well (from 0.8.72): at every level, by an admin only,
+and no yes is remembered. Only the command's words are checked. A script that does not name the folder can still get
+past it, and so can a search of the whole workspace. Claude Code asks about these folders on **Free in its folder** too;
+another coding CLI set to that may run such a command without asking anyone. Where
+[each agent runs as its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the folder is closed to all
+of these.
 
 **Off the list on purpose:** reading anything; creating and changing (`terraform apply`, `kubectl scale`,
 `pct stop`, `apt install`, `systemctl restart`); the workspace's own work (`rm -rf build/`, `git reset --hard`,

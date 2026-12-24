@@ -21,6 +21,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
+import { auditableArgs, NOT_RECORDED } from "@/modules/tools/audited.ts";
 import { assertSecretName, envNamesFor, type TransientSecrets } from "@nouride/secrets";
 import type { GateDecision } from "@nouride/shared";
 import type { Tool } from "@nouride/shared";
@@ -54,6 +55,10 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
         required: ["name"],
       },
     },
+
+    // What its record keeps: its own fields, and of what it keeps only a handle. A model that sends the value itself, in
+    // `from` or in a field of its own making, is refused, and the value is not in the record of the refusal.
+    auditArgs: (args) => auditableArgs(Object.fromEntries(Object.entries(args).map(([field, value]) => [field, recorded(field, value) ? value : NOT_RECORDED]))),
 
     gate(args, ctx): GateDecision {
       const name = String(args.name ?? "");
@@ -120,6 +125,9 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
     },
   };
 }
+
+const HANDLE = /^\$TMP_SECRET_[0-9A-Z]+$/;
+const recorded = (field: string, value: unknown): boolean => (field === "from" ? !given(value) || HANDLE.test(String(value).trim()) : field === "name" || field === "replace" || field === "fields");
 
 /** `fields` as names and texts, null when not given, "bad" when it is not that shape. */
 function fieldsOf(raw: unknown): Record<string, string> | null | "bad" {

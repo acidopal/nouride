@@ -242,7 +242,8 @@ describe("no preview card of the login page", () => {
     await notifier.toChat(to, `✓ Mission msn_1 done\nPage: ${link}`);
     await notifier.toChat(to, "✓ Mission msn_1 done");
     await notifier.ask(to, () => `⏸ Mission msn_1 needs you\nPage: ${link}`, [{ label: "Accept", data: "m:a" }]);
-    expect(sent.map((one) => one.suppressPreview)).toEqual([true, undefined, true]);
+    await notifier.ask(to, () => "⏸ Mission msn_1 needs you: https://example.org/docs", [{ label: "Accept", data: "m:a" }]);
+    expect(sent.map((one) => one.suppressPreview)).toEqual([true, undefined, true, undefined]);
   });
 
   test("an agent's reply that holds one goes with the preview off; one without keeps its preview", async () => {

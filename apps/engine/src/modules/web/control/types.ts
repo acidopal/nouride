@@ -53,10 +53,13 @@ import type { SetupService } from "@/modules/setup/service.ts";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
+import type { Licenses } from "@/modules/license/index.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
+import type { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
@@ -178,6 +181,8 @@ export interface ControlDeps {
   restart?: Pick<DaemonRestart, "request">;
   /** What the `/update` routes do to the update module; the module itself when absent — see `routes/update.ts`. */
   updates?: UpdateOps;
+  /** The License page's service (`routes/license.ts`). Absent in a process that is not a whole daemon. */
+  licenses?: Pick<Licenses, "status" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
   /** Free bytes on the disk a path is on, for an upload's room; the machine's own when absent. A test hands in its own. */
   freeDisk?: (path: string) => number | null;
   /** Dashboard accounts. Absent in processes that only ever speak to the CLI. */
@@ -194,6 +199,8 @@ export interface ControlDeps {
   skillRoots?: SkillRoots;
   /** The folders an agent works in beside its own (`routes/folders.ts`). */
   folders?: Folders;
+  /** The sites agents are signed in to, listed and taken away (`routes/sign-ins.ts`). */
+  agentCopies?: Pick<AgentCopies, "standing" | "remove">;
   /** The machine's groups an agent's user is given (`routes/machine-groups.ts`). */
   machineGroups?: MachineGroups;
   /** Guest links to copies of artifacts (`routes/artifact-shares.ts`). */
@@ -216,6 +223,8 @@ export interface ControlDeps {
   turns?: TurnsPort;
   /** One turn read whole — its calls, cost, latency and audit rows, joined by its id (`nouride turns show`). */
   turnInspector?: TurnInspector;
+  /** What the turns say of the background jobs: what came of each, and its steps (`job-rows.ts`). */
+  backgroundTurns?: BackgroundTurns;
   /** What turns do, as one stream — read a page at a time, or followed (`routes/events.ts`). */
   events?: EventsPort;
   /** The event streams open now, which a shutdown ends before stopping the server (`streams.ts`). */

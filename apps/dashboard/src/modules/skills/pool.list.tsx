@@ -10,7 +10,9 @@
  */
 
 import { Spinner } from "@/commons/components/ui/Spinner";
-import { AgentName, useOrchestrator, useAgentOrder } from "@/commons/components/agents/AgentName";
+import { AgentName, useAgentIds, useAgentOrder, useOrchestrator } from "@/commons/components/agents/AgentName";
+import { inOrderOf } from "@/commons/lib/agent-order";
+import { listed } from "@/commons/lib/listed";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, ChevronRight, CircleCheck, Package, Power, PowerOff, Trash2, TriangleAlert, Wrench } from "lucide-react";
@@ -19,31 +21,11 @@ import type { CatalogSkill } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { useConfirm } from "@/commons/components/ui/confirm";
+import { givenTo, readsSaid, ticked } from "./pool.facts";
 import { SkillFiles } from "./pool.files";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { BADGE_WRAPS } from "@/commons/components/ui/Tag";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
-
-/** How often a skill was read, and how often since learning last changed it: whether what was written into it is used. */
-export const readsSaid = (reads: number, sinceChange: number): string =>
-  `read ${reads === 1 ? "once" : `${reads} times`}${sinceChange < reads ? `, ${sinceChange === 0 ? "not yet" : sinceChange === 1 ? "once" : `${sinceChange} times`} since it was changed` : ""}`;
-
-/**
- * Whether some agent is given the skill now, by the daemon's word (`offered`): an agent's own switch on is not enough
- * where the skill is off for every agent, the agent is turned off, or a coding CLI lacks a tool it needs. The rest are
- * listed apart, under Off, so the pool's live list is what the agents are actually carrying.
- */
-export const skillIsLive = (skill: CatalogSkill): boolean => skill.agents.some((agent) => agent.offered);
-
-/**
- * An agent's tick on a row: its own switch on, with every tool the skill needs. A row's count is its ticks, and the
- * question on the way back on names the same agents. Counted by the switch alone, a row read "7/7 on" beside three
- * agents marked as not given it.
- */
-const ticked = (agent: CatalogSkill["agents"][number]): boolean => agent.enabled && agent.missingTools.length === 0 && !(agent.notForCli && agent.notForCli.length > 0);
-
-/** How many agents are given the skill now, by the daemon's word: what switching it off or deleting it takes from. */
-const givenTo = (skill: CatalogSkill): number => skill.agents.filter((agent) => agent.offered).length;
 
 /** A skill's text as typed and not saved, by name, and a write to it: null takes the name out. */
 export interface UnsavedTexts {
@@ -51,13 +33,11 @@ export interface UnsavedTexts {
   keep: (name: string, next: string | null) => void;
 }
 
-/** Names as a person says them: "Nouva", "Nouva and Nix", "Nouva, Nix and Nero". */
-const listed = (names: string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
-
 export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
+  const agentIds = useAgentIds();
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: ["skill-catalog"] });
@@ -91,7 +71,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
    */
   const confirmGlobal = async (skill: CatalogSkill) => {
     if (skill.offGlobally) {
-      const on = skill.agents.filter(ticked).map((agent) => agent.displayName);
+      const on = inOrderOf(skill.agents.filter(ticked), (agent) => agent.id, agentIds).map((agent) => agent.displayName);
       const ok = await ask({
         title: `Switch ${skill.name} back on?`,
         confirmLabel: "Switch on",
@@ -143,7 +123,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
             {carriers > 0
               ? `${carriers} of ${skill.agents.length} agents are carrying it right now and will stop.`
               : "No agent is carrying it right now."}{" "}
-            Nothing here undoes this.
+            Nothing here undoes this.{skill.replacesBuiltin ? " The skill of this name that Nouride ships is used again." : ""}
           </p>
           {/* The directory, not `SKILL.md`: that path read as "only this file goes", which it never did. */}
           <p className="mt-2 font-mono text-xs break-all text-base-content/65">{skill.path.replace(/\/SKILL\.md$/, "/")}</p>
@@ -235,6 +215,10 @@ function SkillRow({
             {skill.scope === "builtin" ? (
               <span className="badge badge-ghost badge-sm shrink-0 font-mono" title="Ships with Nouride.">
                 Built in
+              </span>
+            ) : skill.replacesBuiltin ? (
+              <span className={`badge badge-ghost badge-sm font-mono ${BADGE_WRAPS}`} title="Nouride ships a skill of this name, and this copy is used in its place. Deleted, the one Nouride ships is back.">
+                Replaces a built-in
               </span>
             ) : null}
             {/* Its "3/8 on" are the agents' own ticks, kept for when it is switched back on: without this, a row

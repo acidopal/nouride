@@ -108,6 +108,7 @@ describe("when it happens", () => {
     watchPendingUpdate({
       installDir: dir,
       version: "0.7.9",
+      edition: "basic",
       healthy: () => healthy,
       report: async (report) => void order.push(report.outcome),
       requestRestart: () => undefined,

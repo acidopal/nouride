@@ -6,7 +6,7 @@
  * `system-packages` entry of the fixed list in `@nouride/policy`), and what this edition's installer is (`setup.ts`).
  */
 
-import { fileExistsSync, isRoot, isSocketFile, runningPlatform } from "@nouride/runtime";
+import { fileExistsSync, inContainer, isRoot, isSocketFile, runningPlatform } from "@nouride/runtime";
 import { packageSetup, type PackageSetup } from "./setup.ts";
 
 type Provider = typeof import("nouride-system-packages");
@@ -38,7 +38,7 @@ export function localPackageSetup(input: { edition: string; installDir: string; 
   const mod = systemPackages();
   return packageSetup({
     platform: runningPlatform().platform,
-    inContainer: fileExistsSync("/.dockerenv"),
+    inContainer: inContainer(),
     containerService: fileExistsSync(CONTAINER_SERVICE),
     systemd: fileExistsSync("/run/systemd/system"),
     ...(input.daemon ? { daemonRoot: isRoot() } : {}),

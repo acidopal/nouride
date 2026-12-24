@@ -12,12 +12,12 @@ import { crossSiteWrite } from "@/modules/web/same-origin.ts";
 import type { ControlDeps } from "./types.ts";
 
 /**
- * Routes reachable without a credential.
+ * Routes reachable without a credential: what the dashboard's first screen needs, and the other two ways in.
  *
- * Exactly two, and both exist so the dashboard can render its first screen: logging in, and asking
- * whether this instance has been set up yet. `/setup/state` answers with three booleans and nothing
- * else — an unconfigured instance is not a secret, and the alternative is a browser that cannot tell a
- * fresh install from a locked one and shows a login form nobody can satisfy.
+ * The first two are that screen's: logging in, and asking whether this instance has been set up yet.
+ * `/setup/state` answers with three booleans and nothing else — an unconfigured instance is not a secret, and
+ * the alternative is a browser that cannot tell a fresh install from a locked one and shows a login form
+ * nobody can satisfy.
  */
 const PUBLIC_PATHS = new Set([
   "/auth/login",
@@ -36,6 +36,17 @@ const PUBLIC_PATHS = new Set([
    */
   "/auth/device",
 ]);
+
+/**
+ * What an account changes of itself alone, one that only looks included: its password and its name, that it is signed
+ * in, and which agents it pinned for its own lists. Each of these acts on the caller's own account and on nothing else.
+ * Shut to a viewer, the first page an account made on the Users page opens (it replaces the password it was handed)
+ * refused every try, and the dashboard opens nothing before that is done.
+ */
+const OWN_PATHS = new Set(["/auth/password", "/auth/profile", "/auth/logout", "/agents/pins"]);
+
+/** The path of a control route, as the sets above name it. */
+const pathOf = (c: Context): string => new URL(c.req.url).pathname.replace(/^\/api\/control/, "");
 
 /**
  * Whether the cookie this response sets should carry `Secure`.
@@ -57,9 +68,7 @@ export function controlGuard(deps: ControlDeps): MiddlewareHandler<{ Variables: 
       return c.json({ error: "forbidden", note: crossSite, plain: "Nouride turned this down: it came from another website. Open the dashboard at its own address, and try again." }, 403);
     }
 
-    if (PUBLIC_PATHS.has(new URL(c.req.url).pathname.replace(/^\/api\/control/, ""))) {
-      return await next();
-    }
+    if (PUBLIC_PATHS.has(pathOf(c))) return await next();
 
     const principal = identify({
       tokenHeader: c.req.header("x-nouride-token"),
@@ -69,10 +78,10 @@ export function controlGuard(deps: ControlDeps): MiddlewareHandler<{ Variables: 
     });
     if (!principal) return c.json({ error: "unauthorized" }, 401);
 
-    // A viewer may look at anything and change nothing. Enforced on the method rather than by listing
-    // routes: a new route added later is read-only to a viewer by default, which is the safe direction
+    // A viewer may look at anything and change nothing but what is their own. Enforced on the method rather than by
+    // listing what is shut: a new route added later is read-only to a viewer by default, which is the safe direction
     // for a rule nobody will remember to update.
-    if (c.req.method !== "GET" && !atLeast(principal, "operator")) {
+    if (c.req.method !== "GET" && !atLeast(principal, "operator") && !OWN_PATHS.has(pathOf(c))) {
       return c.json({ error: "forbidden", note: "this account is read-only" }, 403);
     }
 

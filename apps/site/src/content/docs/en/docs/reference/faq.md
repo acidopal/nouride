@@ -38,9 +38,18 @@ Kiro account and serves its models to any agent as a provider. What a subscripti
 **Does anything phone home?**
 No. The conversations, the memory and the credentials are files in one directory on your machine.
 Outbound traffic goes to the model endpoint you configured, the chat platforms you connected, web
-search when an agent uses it, the skill indexes when someone searches for a skill, and, when the
-dashboard's update badge or `nouride update` asks, the public release list on GitHub. That last
-request sends nothing about your install.
+search when an agent uses it, the skill indexes when someone searches for a skill, Nouverse's list of
+models (`service.nouverse.tech/model-catalog`), at most once a day, when your endpoint does not say how
+much a model can read or write, and, when the dashboard's update badge or `nouride update` asks, the
+public release list on GitHub. Those last two requests send nothing about your install or your models. The
+list of models is fetched whole, and
+[`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) set empty turns it off. Opening **System**, then
+**License**, asks Nouverse whether there is a Pro for this kind of machine, and a Pro with a license asks it for
+updates: [what Nouverse is told](/en/docs/deployment/pro/#what-nouverse-is-told).
+
+**Is there a paid version?**
+Yes. Nouride Pro adds an account for each person who shares one Nouride, each with chats and automations of
+their own. Everything else is in Community, which is free. [Nouride Pro →](/en/docs/deployment/pro/)
 
 **Is it open source?**
 The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), which is not open source yet: you may use
@@ -142,7 +151,8 @@ it says so first, instead of answering from search results alone.
 A link to a post on X is read from X's own public embed: no login, no browser, and it works on the
 smallest board. It gives the post, the post it quotes and its pictures, not the replies under it. A
 page that only wanted its scripts run is opened in the browser, signed out. The agent asks about a
-login only once it has seen a sign-in page: you send the words or a screenshot yourself, or it signs
+login only once it has seen a sign-in page. Where another agent is signed in there, it asks you for
+[a copy of that sign-in](/en/docs/manual/sign-ins/). Where none is, you send the words or a screenshot yourself, or it signs
 in as you. It says once what that can cost, since a site may limit an account it sees a program
 drive, so an account made for this is safer than your main one.
 

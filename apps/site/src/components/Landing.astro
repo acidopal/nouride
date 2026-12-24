@@ -49,7 +49,6 @@ import {
   INSPECT_COMMAND,
   GITHUB_REPO,
   CLOUD_URL,
-  PRO_CONTACT,
 } from '../consts.mjs';
 import head from '@brand/mascot/standing/12-head.webp';
 import heroCat from '@brand/mascot/motion/hero.webp';
@@ -407,7 +406,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
         <p class="ed-body" style="--i:2">{t.editions.pro.body}</p>
       </div>
       <div class="ed-foot" style="--i:3">
-        <a class="btn light" href={PRO_CONTACT}>{t.editions.pro.action}</a>
+        <a class="btn light" href={href('docs/deployment/pro')}>{t.editions.pro.action}</a>
       </div>
     </div>
   </section>

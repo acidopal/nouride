@@ -117,7 +117,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.access.deny_cooldown_ms": { description: "How long a denied sender waits before they may ask again. Block keeps them out until unblocked." },
   "security.approvals": {
     description:
-      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and the six classes every level asks; `trusted` asks nothing but those six: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
+      "How much is asked before a tool call runs, when neither the agent nor the person has said. `careful` asks a new command or change once and every entry of the fixed list every time (`nouride policy`); `balanced` asks only a config.toml changed, someone given access, the daemon stopped, a stored secret replaced or deleted, a credential leaving, this machine's system packages changed (`nouride pkg install|remove|upgrade`), and the seven classes every level asks; `trusted` asks nothing but those seven: what the second look held in work nobody watches, a program installed for every agent (`nouride tools run`), a change to an agent's own persona, a folder of this machine's given to an agent (`agent folder add|rm`), one of its groups given to an agent (`agent machine-group add|rm`), a sign-in or a file of one agent's copied to another (`agent_copy`), and a change to who People says a person is (`people set|remove`, `access approve --as|--me|--new`). Unset is `balanced`, and a new install leaves it unset.",
     caveat:
       "`trusted` answers everything else by itself, which is why no CLI verb and no chat command can set it: a chat sender is not authenticated. This file and the dashboard are the two ways in.",
   },
@@ -353,7 +353,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     description: "How long a thinking model thinks on the `high` tier's work (a mission's turns and its reviewer, a helper asked for `high`), for an agent that names no `high_effort` of its own. Unset: the agent's own `effort`.",
     caveat: "The same model at two efforts is allowed: `high_model` unset and `high_effort = \"xhigh\"` runs missions on the agent's own model, thinking longer.",
   },
-  "llm.defaults.max_tokens": { description: "Output ceiling per reply, unless an agent sets its own. 0 is by model: 32000 for the Claude 4/5, Gemini 2.5/3 and GPT-5 families, 8192 for a model Nouride does not know." },
+  "llm.defaults.max_tokens": { description: "Output ceiling per reply, unless an agent sets its own. 0 is by model: 32000 for Claude 4, Gemini 2.5, GPT-5 and later, 8192 for a model Nouride does not know." },
   "llm.defaults.temperature": { description: "Sampling temperature, unless an agent sets its own. A model that takes none is sent none." },
   "llm.defaults.effort": {
     description:

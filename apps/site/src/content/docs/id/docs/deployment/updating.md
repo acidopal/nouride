@@ -53,8 +53,8 @@ di `config.toml`:
   v1.1.0, new, is on the latest track; this install follows lts and stays on its line (`nouride update --track latest` moves it on)
 ```
 
-Install Pro atau Box bertanya ke Nouverse, bukan ke mirror publik, dan Nouverse memilih di dalam
-jalur yang sama.
+Install Pro yang punya lisensi, atau Box, bertanya ke Nouverse, bukan ke mirror publik, dan Nouverse
+memilih di dalam jalur yang sama.
 
 ## Mengambilnya
 
@@ -128,6 +128,10 @@ curl -fsSL @@INSTALL_URL@@ -o install.sh
 sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 ```
 
+Install yang jadi Pro lewat halaman License gak punya tarball itu. Buka Library-mu di Nouverse, tekan
+**Move to another machine** pada lisensinya, lalu jalankan perintah yang muncul di mesin yang sama ini:
+perintah itu memasang Pro terbaru sebagai root dan memasang lagi lisensinya.
+
 **Cek berhasil:** peringatannya hilang dari Home, dan `nouride doctor` bilang "what root installed
 (the root helper, the units) is release" diikuti versi kamu.
 
@@ -159,9 +163,9 @@ yang langsung crash gak bisa menyelamatkan dirinya sendiri. Versi yang jalan ses
 yang terjadi di log.
 
 Build yang gak mau jalan itu disimpan di samping install, tiap bagiannya dengan `.failed` di belakang
-namanya. Kalau build itu sudah memigrasi database sebelum gagal, versi sebelumnya menolak start di
-schema yang lebih baru dan bilang begitu. Untuk memasang build itu lagi, semua bagiannya sekaligus
-(0.8.39):
+namanya, sampai ada build lebih baru yang terpasang dan terbukti jalan. Kalau build itu sudah memigrasi
+database sebelum gagal, versi sebelumnya menolak start di schema yang lebih baru dan bilang begitu. Untuk
+memasang build itu lagi, semua bagiannya sekaligus (0.8.39):
 
 ```bash
 nouride update --retry            # apa yang akan dilakukannya, tanpa mengubah apa pun
@@ -183,7 +187,8 @@ nouride update --rollback --apply    # lakukan
 ```
 
 Perintah ini mengembalikan build yang disimpan, dan menyimpan build ini di tempatnya, jadi perintah
-yang sama di versi lama akan maju lagi. Kalau update-nya memigrasi database, binary lama akan menolak
+yang sama di versi lama akan maju lagi. Setelah berganti dari Community ke
+[Pro](/id/docs/deployment/pro/#kembali-ke-community), perintah ini kembali ke Community. Kalau update-nya memigrasi database, binary lama akan menolak
 skema yang lebih baru, jadi database ikut kembali, ke snapshot yang diambil migrasi itu. Apa yang
 terjadi sesudahnya hilang, dan perintah pertama mengatakannya, lengkap dengan waktunya, sebelum apa pun
 disentuh. Database yang digantikan disisihkan di sebelahnya, jadi rollback-nya sendiri bisa dibatalkan.
@@ -382,6 +387,9 @@ sendiri), jadi sebuah rilis bisa ada tanpa ada untuk build kamu. Yang di-resolve
 daemon karenanya bukan "tag terbaru", melainkan **rilis terbaru yang benar-benar membawa build untuk
 edisi ini, dan yang file checksum-nya mencakupnya**.
 
+Update tetap di edisinya. Community jadi Pro di halaman License, dan hanya di situ:
+[Nouride Pro](/id/docs/deployment/pro/).
+
 Jadi rilis yang hanya dibangun untuk edisi lain bukan update untuk install Community. Ia tetap
 dilaporkan, berikut alasannya. Tag di bawah ini cuma perumpamaan, bukan rilis sungguhan:
 
@@ -400,7 +408,8 @@ Yang berikut ini gak bisa, dan masing-masing diberi tahu apa yang bisa:
 | Container | Image diganti dari luar. Tukar-menukar di dalam hilang saat container dibuat ulang | `docker compose pull && docker compose up -d` |
 | Direktori install yang gak bisa ditulis daemon | Ia mengganti file-nya sendiri, dan di sini gak bisa | installer lagi, sebagai root |
 | Gak ada yang mengawasi | Tukarnya berhasil dan gak ada yang menjalankannya lagi, itu berhenti, bukan pembaruan | jalankan `nouride service install` dulu |
-| Edisi Pro tanpa lisensi | Hanya memasang rilis bertanda tangan, yang datang dari channel yang didapat box atau server berlisensi dari Nouverse, bukan channel publik | box: pair dulu; server: install pakai link dari Nouverse, lalu cek lagi |
+| Pro tanpa lisensi | Pro gak ada di channel publik: Nouverse memberikannya ke install yang punya lisensi | server: pasang lisensi di [**System**, lalu **License**](/id/docs/deployment/pro/#memasangnya-di-nouride-ini); Box: pair dulu |
+| Pro yang lisensinya berakhir | Sama: gak ada Pro yang lebih baru untuknya. Ia tetap jalan seperti sekarang | halaman License bilang kenapa, dan di mana mendapatkan yang lain |
 | Checkout source | Gak ada binary yang bisa diganti | `git pull`, `bun install`, `bun run build:binary` |
 
 Penolakannya selalu membawa perintahnya. "Gak" yang harus kamu riset sendiri adalah "gak" yang

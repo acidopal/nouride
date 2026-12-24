@@ -21,8 +21,10 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { MOVED_NOTE } from "@/modules/tools/builtins/delegate.ts";
+import { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
+import { jobPageOf } from "../job-pages.ts";
 import { eventually, sleep } from "../wait.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
@@ -317,6 +319,59 @@ describe("a helper in the foreground", () => {
     const own = new TurnInspector(d.bench.db).inspect(handed!.id)!;
     expect(own.steps[0]?.text).toBe(`moved to the background as ${job!.id} (its steps before this are turn ${asking!.id}'s)`);
     expect(own.turn.reply).toBe("Found 3 broken links: /guide/a, /api/b, /blog/c.");
+  });
+
+  test("two waited on side by side: the page of each has its own steps from its first, and its newest words while it works", async () => {
+    const [reported, finish] = [gate(), gate()];
+    const d = await daemon({
+      answer: async (who, body) => {
+        if (who.kind === "helper") {
+          const what = who.goal.replace("Check the ", "");
+          const done = toolResults(body).length;
+          // The first step of both reads the same, and so does what came of each: only the call says whose it is.
+          if (done === 0) return { toolCalls: [{ id: `${what}0`, name: "exec", args: { command: "ls" } }] };
+          if (done === 1) return { toolCalls: [{ id: `${what}1`, name: "exec", args: { command: `look at the ${what} before` } }] };
+          if (done === 2) {
+            await reported.opened;
+            return { text: `The first half of the ${what} is fine.`, toolCalls: [{ id: `${what}2`, name: "exec", args: { command: `look at the ${what} after` } }] };
+          }
+          // A message of its own after a step, whatever the one before it ended with.
+          if (done === 3) return { text: `Now the second half of the ${what}.`, toolCalls: [{ id: `${what}3`, name: "exec", args: { command: `look at the rest of the ${what}` } }] };
+          await finish.opened;
+          return { text: `The ${what} is fine.` };
+        }
+        if (!body.stream) return { text: "On it." };
+        return lastUser(body).includes("[System event") ? { text: "Done." } : delegate(["Check the docs", "Check the blog"]);
+      },
+    });
+    const page = (goal: string) => jobPageOf(d.bench, d.jobs, d.jobs.list({}).find((one) => one.brief?.goal === goal)!.id);
+    const did = async (goal: string) => (await page(goal)).steps.filter((step) => step.kind === "tool").map((step) => step.text);
+    say(d.gateway, "cek docs sama blog", "m1");
+    await eventually(() => replies(d.gateway).includes("On it."), 4_000, "the turn's end");
+    // Both steps are rows of the one turn that waited on both, each marked only as that agent's helper's.
+    expect(await did("Check the docs")).toEqual(["exec ls", "exec look at the docs before"]);
+    expect(await did("Check the blog")).toEqual(["exec ls", "exec look at the blog before"]);
+    expect((await page("Check the docs")).job.soFar).toBeUndefined();
+
+    reported.open();
+    await eventually(() => d.execs.length === 8, 4_000, "the steps after the move");
+    await eventually(() => [...new BackgroundTurns(d.bench.db).saying(100).values()].filter((said) => said.includes("second half")).length === 2, 4_000, "what each has said so far");
+    expect((await page("Check the docs")).job.soFar).toBe("Now the second half of the docs.");
+    expect((await page("Check the blog")).job.soFar).toBe("Now the second half of the blog.");
+
+    finish.open();
+    await eventually(() => d.jobs.running("nouva").length === 0, 4_000, "both ended");
+    for (const what of ["docs", "blog"]) {
+      const { job, steps, turnId } = await page(`Check the ${what}`);
+      expect(await did(`Check the ${what}`)).toEqual(["exec ls", `exec look at the ${what} before`, `exec look at the ${what} after`, `exec look at the rest of the ${what}`]);
+      // One work, numbered from its first step, whichever turn's rows they are; each result beside its call.
+      expect(steps.map((step) => step.seq)).toEqual(steps.map((_, index) => index + 1));
+      expect(steps.filter((step) => step.kind === "tool_done")).toHaveLength(4);
+      expect(steps.filter((step) => step.kind === "tool_done").slice(1).map((step) => step.callId)).toEqual([`${what}1`, `${what}2`, `${what}3`]);
+      expect(turnId).toBe(new TurnInspector(d.bench.db).inspect(job.turnId!)!.delegated!.find((one) => one.cause?.job === job.id)!.id);
+      expect(job).toMatchObject({ status: "succeeded", report: { summary: `The ${what} is fine.` } });
+      expect(job.soFar).toBeUndefined();
+    }
   });
 
   test("one call can do both: a helper that answered is reported in the turn, one still working moves", async () => {

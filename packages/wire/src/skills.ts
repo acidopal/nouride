@@ -18,6 +18,8 @@ export interface CatalogSkill {
   needsTools: string[];
   /** `[skills] off` names it: no agent loads it, whatever its own `skills.toml` says. */
   offGlobally: boolean;
+  /** The pool's own skill of a built-in's name, used in its place: this row stands for both. */
+  replacesBuiltin?: boolean;
   agents: {
     id: string;
     displayName: string;
@@ -164,14 +166,14 @@ export interface SkillHubHit {
   pick?: boolean;
 }
 
-/** Where a list of skills is from: Nouverse's catalog, or the hubs themselves (one named, the catalog off or not answering). */
+/** Where a list of skills is from: Nouverse's catalog, or the hubs themselves (one named, or the catalog off). */
 export type SkillHubFrom = "catalog" | "hubs";
 
 export interface SkillHubSearch {
   hits: SkillHubHit[];
   /** Every hub a search can ask, by id. */
   sources: readonly string[];
-  /** A hub, or the catalog, that did not answer, said beside the results rather than instead of them. */
+  /** A hub that did not answer, said beside the results. The catalog not answering is a 502, with no results. */
   errors: { source: string; error: string }[];
   from: SkillHubFrom;
   /** The catalog's alone: how many match in all, and when its copy was last brought up to date (ISO; null: not yet). */
@@ -179,14 +181,12 @@ export interface SkillHubSearch {
   syncedAt?: string | null;
 }
 
-/** What Explore shows before a search: Nouverse's own list, or ClawHub's most used; `plain`, why there is none, in the page's words. */
+/** What Explore shows before a search: Nouverse's own list, or ClawHub's most used where the catalog is off. */
 export interface SkillHubPopular {
   hits: SkillHubHit[];
   from: SkillHubFrom;
   total?: number;
   syncedAt?: string | null;
-  error?: string;
-  plain?: string;
 }
 
 export interface SkillHubInstall {

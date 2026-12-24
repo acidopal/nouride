@@ -21,6 +21,7 @@ import { hashPassword, openDatabase, passwordNeedsRehash, verifyPassword, writeT
 import type { PasswordHasher } from "@/modules/users/users.store.ts";
 import { migrate } from "@/db/index.ts";
 import { NAMING_ASK } from "@/modules/pipeline/conversation-name.ts";
+import { JOB_NAMING_ASK } from "@/modules/pipeline/job-name.ts";
 import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
@@ -283,6 +284,9 @@ export class FakeGateway implements Gateway {
   }
 }
 
+/** Whether a request asks for a name the daemon gives by itself: a conversation's, or a background job's. */
+export const isNaming = (body: string): boolean => [NAMING_ASK, JOB_NAMING_ASK].some((ask) => body.includes(ask));
+
 /**
  * Scripted OpenAI-compatible responses, in order, delivered as **SSE**.
  *
@@ -319,7 +323,7 @@ export function scriptedOpenAI(
       return new Response(JSON.stringify({ data: options.models ?? [] }), { headers: { "content-type": "application/json" } });
     }
     const body = JSON.parse(String(init?.body ?? "{}"));
-    const naming = JSON.stringify(body.messages ?? []).includes(NAMING_ASK);
+    const naming = isNaming(JSON.stringify(body.messages ?? []));
     const names = options.names ?? [{ text: "A conversation" }];
     if (naming) namings.push(body);
     else requests.push(body);

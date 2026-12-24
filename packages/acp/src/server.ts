@@ -45,6 +45,8 @@ export interface AcpAgentHandlers {
   /** Why it stopped — with what the turn spent, for an agent that reports it (`PromptResponse.usage`, unstable). */
   prompt(params: { sessionId: string; prompt: ContentBlock[] }, channel: SessionChannel): Promise<StopReason | { stopReason: StopReason; usage: PromptUsage }>;
   cancel(sessionId: string): void;
+  /** A copy of a kept session, under an id of its own. Absent: not offered. */
+  forkSession?(params: { sessionId: string; cwd: string; mcpServers: McpServer[]; meta?: unknown }): Promise<NewSessionResult>;
   /** Let a session go, as the client asks once it is done with it. Absent: not offered. */
   closeSession?(sessionId: string): Promise<void>;
   authenticate?(methodId: string): Promise<void>;
@@ -58,7 +60,7 @@ export interface AcpServerOptions {
   transport: LineTransport;
   handlers: AcpAgentHandlers;
   agentInfo: { name: string; title?: string; version: string };
-  /** Beyond `loadSession`, which follows the handlers. */
+  /** Beyond `loadSession` and `sessionCapabilities`, which follow the handlers. */
   promptCapabilities?: AgentCapabilities["promptCapabilities"];
   /** The MCP servers a session may be given. Absent: none — Nouride served to an editor takes none. */
   mcpCapabilities?: AgentCapabilities["mcpCapabilities"];
@@ -117,7 +119,7 @@ export class AcpServer {
           protocolVersion: ACP_PROTOCOL_VERSION,
           agentCapabilities: {
             loadSession: handlers.loadSession !== undefined,
-            ...(handlers.closeSession ? { sessionCapabilities: { close: {} } } : {}),
+            ...(handlers.closeSession || handlers.forkSession ? { sessionCapabilities: { ...(handlers.closeSession ? { close: {} } : {}), ...(handlers.forkSession ? { fork: {} } : {}) } } : {}),
             promptCapabilities: { image: false, audio: false, embeddedContext: true, ...this.options.promptCapabilities },
             mcpCapabilities: { http: false, sse: false, ...this.options.mcpCapabilities },
           },
@@ -135,6 +137,9 @@ export class AcpServer {
         const sessionId = stringParam(p, "sessionId");
         return (await handlers.loadSession({ sessionId, cwd: stringParam(p, "cwd"), mcpServers: arrayParam<McpServer>(p, "mcpServers"), meta: p._meta }, this.channel(sessionId))) ?? {};
       }
+      case "session/fork":
+        if (!handlers.forkSession) throw new AcpError(METHOD_NOT_FOUND, `${method} is not supported`);
+        return handlers.forkSession({ sessionId: stringParam(p, "sessionId"), cwd: stringParam(p, "cwd"), mcpServers: arrayParam<McpServer>(p, "mcpServers"), meta: p._meta });
       case "session/close":
         if (!handlers.closeSession) throw new AcpError(METHOD_NOT_FOUND, `${method} is not supported`);
         await handlers.closeSession(stringParam(p, "sessionId"));

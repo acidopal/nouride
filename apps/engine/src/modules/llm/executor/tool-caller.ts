@@ -195,7 +195,7 @@ export class ToolCaller {
     const held = await look({ goal: req.unattended.goal, action: `${call.name} (${action.what})`, turnedOn: req.unattended.jobId !== undefined });
     if (held === null) return null;
     log.info("the second look held a call", { agent_id: req.agent.config.id, turn_id: req.turnId, tool: call.name });
-    if (decision.action === "refuse") return { action: "refuse", reason: `${decision.reason}. ${held}` };
+    if (decision.action === "refuse") return { action: "refuse", reason: `${unstopped(decision.reason)}. ${held}` };
     return { action: "ask", grantable: false, hardline: true, hardlineClass: "unwatched", reason: held };
   }
 
@@ -334,7 +334,7 @@ export class ToolCaller {
         tool: call.name,
         reason: decision.reason,
       });
-      return { content: `Refused: ${decision.reason}.`, isError: true };
+      return { content: `Refused: ${unstopped(decision.reason)}.`, isError: true };
     }
 
     /** The request a person's yes answered, when one did — handed to the tool with what it showed (0.8.13). */
@@ -589,6 +589,9 @@ function untrustedFor(prompt: readonly string[] | undefined, tools: ReadonlySet<
   const read = [...(prompt ?? []), ...(tools ?? [])];
   return read.length > 0 ? { untrustedRead: read } : {};
 }
+
+/** A gate's reason put into a sentence that ends itself: one of whole sentences brings a full stop of its own. */
+const unstopped = (reason: string): string => reason.replace(/\.$/, "");
 
 /** Where a result's full output was written, if it was spilled — for the step a handoff reports. */
 export function spilledOf(result: ToolResult): { spilledTo?: string } {

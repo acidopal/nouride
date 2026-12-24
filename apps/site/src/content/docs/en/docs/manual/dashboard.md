@@ -30,7 +30,7 @@ Work
   Automations       everything that runs on its own, on a schedule, when a webhook is called or by hand:
                     make one, change its steps, run it now, see how each run went
   Missions          long work agents finish alone: what needs you, what runs, what ended; Limits
-  Helpers           helpers, commands and asked agents an agent left running: each one's steps, Stop
+  Helpers           what agents handed to each other or left running: what came of each, its steps, Stop
 Agents
   Agents            the Office, every agent as a row under it, New Agent (admin), and daemon-wide Settings
     └ <agent>
@@ -48,7 +48,7 @@ Agents
         Look            its cat in the Office
   Workspace         where the agents work: each agent's own folder, and the one they share   (admin)
 
-Skills              the Skills Workshop: Live · Off · Pending · Explore
+Skills              the Skills Workshop: Live · Off · Built-ins · Pending · Explore
 Connectors          the install's MCP servers: Installed · Explore, a switch per agent
 Memory
   Knowledge & Memory   Knowledge · Agent notes · People · Timeline · Shared · Proposals · Settings, and a graph
@@ -59,6 +59,7 @@ System                                                                        (a
   Logs              Daemon · Audit · Schedule · Helpers
   Files             what Nouride keeps on this machine: to read, download, clear
   Update            the version running, the newest release, installing it
+  License           Nouride Pro: getting it, the license this Nouride has, moving it
 
 Settings
   Models and keys
@@ -67,14 +68,15 @@ Settings
                     Model tiers (a button): the three tiers, each helper's
                     Open Nougate (a button): the in-process Nougate's page:
                     on or off, accounts, usage
-    Secrets         the credentials, what each is for, the backup password    (admin)
+    Secrets         the credentials, what each is for, the backup password,   (admin)
+                    and the sites your agents are signed in to
   Reaching out
     Integrations    other AI apps reaching memory, one key per app            (admin)
     Web Search      where agents search: free sources, Brave, Exa, SearXNG, own (admin)
   People and sign-in
     Access          who may talk to the agents: Pending · Approved · Denied · Blocked · History
     Open agents     the agents anyone may write to, one at a time: who wrote, who was let in, who is blocked
-    Users           accounts and roles (Pro editions)                         (admin)
+    Users           accounts and roles (Pro)                                  (admin)
     My Account      username, name, password
   This box
     My Box          the appliance itself (a paired Box only)                  (admin)
@@ -188,8 +190,8 @@ On every page but Chats, a round button with an agent's face stands in the corne
 above the tab bar. Press it and a small chat opens over the page: a card in the corner on a laptop or a tablet, a
 sheet from the foot of the screen on a phone. The page stays where it is, so you can look at it while you ask. Press
 the button again, press Escape or use the panel's minimize button to put it away: that ends nothing, and an agent at
-work goes on. What you had written and not sent is
-still in the box when you open it again.
+work goes on. What you had written and not sent is still in the box when you open it again, and so are the files you
+attached ([What you write waits for you](#what-you-write-waits-for-you)).
 
 - **Which agent.** The first time it opens on your orchestrator, and after that on the agent you last used there. On
   an agent's own pages it opens on that agent. Press the agent's name at the top of the panel to pick another.
@@ -202,7 +204,8 @@ still in the box when you open it again.
   while the conversation is on a pick of its own.
 - **A new conversation.** The speech bubble with a plus, at the top of the panel, starts a new conversation with the
   agent the panel is on. Your first message begins it, and the panel stays on it. If you close the panel without
-  writing anything, it opens on your newest conversation again.
+  writing anything, it opens on your newest conversation again. With something written, it opens on the new one, until
+  you send it or pick the agent's name again.
 - **The page follows the agent.** When the agent makes or changes something that has a page of its own, such as an
   automation it proposes or a mission it starts, the page under the chat reads its data again by itself, and once
   more when the agent has finished answering. A button under the answer, **Open in Automations** for an automation,
@@ -277,6 +280,39 @@ and **Accept** and **Discard**. **Current** and **Suggested** switch the cards b
 steps marked.
 
 Schedule and Webhooks used to be two pages. They are this one page now, and their old addresses still open it.
+
+## Helpers
+
+**Work → Helpers** lists the work your agents handed to each other or left running, and what came of it: a helper an
+agent started, an agent another one asked, a command or a server left running, and what a coding CLI started by itself.
+A row says who handed it to whom, what it is called, what came of it or how far it is, and when. Where it is not simply
+done it says how it stands: Running, Needs you, Failed, Not finished or Stopped. What runs is first, then the rest by
+the day it ended. The name is a few words the agent's small model gives the work as it starts (0.8.72); until they are
+there, a row opens with what the work was given.
+
+**Running** and **Needs a look** narrow the list to what works now, and to what waits for a person or did not get to
+its end. **Search** looks in all a row says and in what the work was given. With more than one agent you can also pick
+one. Press an agent's row on the Agents page and its number of background jobs is a link that opens this list on that
+agent, under **Running**.
+
+Press a row to read it, beside the list on a wide window and in its place on a narrower one or a phone. From the top:
+
+- **What came of it**, in the words of whoever did the work, or **So far** while it runs. Where it did not get to its
+  end, the heading and the first line say so and why. What you can do about it is here: a question it waits on is
+  answered in place; **Answer** opens a chat with its agent over the page, your message begun; **Open the chat** leads
+  to where it reported, or to its mission or automation; **Stop it** ends one that runs. Once you have written to the
+  agent, from here or in that chat, the row no longer says **Needs you**.
+- **What it was given**: a helper's brief, what the other agent was asked, or the command.
+- **How it went**, for a helper or an agent that was asked: each step in plain words, such as "Read 6 files", with how
+  long it took. What Claude Code says a command is for is the step's own words: "Run the test suite". Open a step for
+  its lines in the log and the page it made.
+- **Technical details**, folded: its id, the chat it reports to, the folder it worked in, the files it wrote, how a
+  command ended, the whole log, and the record of its turn.
+
+What a coding CLI started by itself is listed while it runs. Its page says what is known of it, without a log or
+**Stop it**: the CLI holds those. An admin sees every agent's work here, and another account the work of the chats it
+may open. What has ended is kept for `[retention] job_log_days`, 3 unless changed, also set under **System → Logs →
+Helpers**.
 
 ## An agent is the module
 
@@ -640,8 +676,8 @@ Afterwards the page leads with what came and what did not, and the connections a
 
 ## System
 
-For whoever runs the box, **System** in the menu holds four tabs: System, Files, Update and Logs. Only an admin has
-it; for anyone else, **Logs** stays under Settings with its two tabs, and **Update** beside it.
+For whoever runs the box, **System** in the menu holds five tabs: System, Files, Update, License and Logs. Only an
+admin has it; for anyone else, **Logs** stays under Settings with its two tabs, and **Update** beside it.
 
 **System** says what the machine is using right now, each figure a bar with a sentence beside it:
 
@@ -659,6 +695,11 @@ it; for anyone else, **Logs** stays under Settings with its two tabs, and **Upda
 
 From three quarters full a bar turns and says **Getting full**; from nine tenths, **Nearly full**. A figure the
 machine does not give is said as not known. It is never drawn as an empty bar.
+
+**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. It shows what Pro adds,
+leads to where it is bought, and takes the license with your Nouverse account or with a code. With one, it says whose
+the license is and which machine it is for, and leads to moving it. [Nouride Pro](/en/docs/deployment/pro/) has the
+steps.
 
 **Logs** also says why a conversation cost more than the one before it (0.8.36). A provider keeps the front of a
 conversation, so the next request pays a fraction for what it has read before; when something in that front changes,
@@ -851,10 +892,12 @@ open. One button leads to the agent's page. Escape or a press outside the card c
 
 The list has two halves, switched at its top:
 
-- **Chats** is everything you can talk to from the dashboard. Your orchestrator is always first. Then come the agents
-  and rooms you talked to, the latest first, each with its cat, the last thing said and when. **Working** shows while an
-  agent works, with how many helpers it has at work, and a dot marks a reply you have not read yet. Agents you have not
-  talked to yet wait at the end, under **Not talked to yet**.
+- **Chats** is everything you can talk to from the dashboard. Your orchestrator is always first, then the agents you
+  [pinned](/en/docs/manual/office/#pin-agents-and-put-them-in-order), in the order you put them in: each keeps its
+  place whatever was said last, and one you have not talked to yet is there too (0.8.72). Under a thin line come the
+  other agents and the rooms you talked to, the latest first. A row has the agent's cat, the last thing said and when.
+  **Working** shows while an agent works, with how many helpers it has at work, and a dot marks a reply you have not
+  read yet. The other agents you have not talked to yet wait at the end, under **Not talked to yet**.
 - **Groups** is the groups your agents are in on Telegram, Discord and WhatsApp, one line per group even when several of
   your agents' bots sit in it, each with its app's name in that app's colour (WhatsApp green, Telegram blue, Discord
   indigo), and the rooms you made in the dashboard. A chip per app narrows the list to it, **Dashboard** to your rooms,
@@ -863,6 +906,20 @@ The list has two halves, switched at its top:
 
 The **+** at the top starts a chat with an agent or makes a room, and the search finds a chat by its name or its last
 message.
+
+### What you write waits for you
+
+A message you have not sent stays in its chat's box, with the files you attached (0.8.72). Open another page or another
+chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
+included, and the small chat over a page shows the same box as Chats does for the same conversation. It goes once you
+send it or empty the box, and with the conversation when you delete that.
+
+- **It is kept in this browser, for your account.** Another browser does not have it, and somebody else who signs in at
+  this one does not see it.
+- **A file waits seven days.** After that the message is not sent without it: Nouride names the file, and you attach it
+  again. After a reload a file is attached still, but no longer opens from the box.
+- **A message that could not be sent comes back to its box,** files and all, with the reason over it: its agent is asleep,
+  or the connection dropped. If you are on another page by then, a notice says which chat it is in.
 
 **Code in a reply.** A block of code is coloured by its language, in the theme's own colours, and has **Copy** at its
 top: the code goes to your clipboard as it was written. A block that names no language, or one Nouride does not colour,
@@ -934,7 +991,7 @@ they open opens on a page of its own, as before.
 **A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
 you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent
 yet": a picture, a video, a sound, a PDF, markdown, text or a table. A new chat opens it too, before its first message
-is sent. On a phone the file stays a row, since the panel would take the screen and the message with it.
+is sent. On a phone the file stays a row, since the panel would cover the message you are writing.
 
 **A file sent from the reply's own artifact is shown once.** An agent that makes a document and sends its PDF has put
 the same file in the reply twice: as a sent file, and as a page of the artifact its card opens. On the Chats page the
@@ -969,8 +1026,13 @@ the arrow.
 **An agent's chat** opens its latest conversation, to carry on where you left off. **History**, in its header, lists
 only that agent's conversations: the ones in the dashboard, and its private chats on chat apps, each saying where it is
 from. **New chat** starts a fresh one. On a phone, and where the chat stands beside something open, both are in the
-header's own menu (**…**), which leaves the agent's name its room. To delete a conversation, use the menu (**…**) on
-its row in History, or the chat's own menu while it is open; you are asked first, and nothing undoes it.
+header's own menu (**…**), which leaves the agent's name its room.
+
+Each conversation has a name in History: a few words its agent gave it after the first answer. To give it yours, press
+**Rename** in the menu (**…**) on its row, or in the chat's own menu while it is open (0.8.72). Your name stays until
+you change it, also when the conversation starts again with `/new`; leave it empty and the automatic one is back. A
+private chat on a chat app can be renamed here too, and nothing changes in the app. **Delete conversation** is in the
+same two menus; you are asked first, and nothing undoes it.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,

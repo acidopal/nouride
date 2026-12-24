@@ -244,15 +244,26 @@ pada tab tersebut; di file ditulis `[llm] effort = "ultra"`, satu kata, untuk ag
 Level itu dipasang di CLI dan tidak dikirim ke provider mana pun: yang dikerjakan model Nouride sendiri untuk agent
 itu mengikuti `[llm.defaults] effort`. `agent_configure` hanya menerima lima level tadi.
 
-**Jendela konteks diambil dari gateway kalau ia menyebutkannya, kalau tidak dari id model.** Endpoint
+**Jendela konteks diambil dari gateway kalau ia menyebutkannya, kalau tidak dari daftar model publik.** Endpoint
 yang daftar `/models`-nya menyebutkan jendela sebuah model (`context_window` milik Nougate,
 `context_length` milik OpenRouter, `max_model_len` milik vLLM) dipercaya, dari daftar terakhirnya:
 daftar itu ditanyakan saat daemon mulai lalu paling sering sejam sekali, dan tidak ada turn yang
 menunggunya. Yang terakhir disebutkannya disimpan melewati restart, jadi turn pertama sesudahnya, dan
-setiap turn selagi daftarnya tidak bisa dibaca, juga memakainya, selama alamat provider-nya sama. Kalau tidak, id model dicari di tabel keluarga model, prefix dari gateway diabaikan, jadi
-`antigravity:claude-sonnet-4-6` dicari sebagai `claude-sonnet-4-6`. Model yang tidak diketahui siapa pun
-dianggap punya 32k, dan riwayatnya dipangkas jauh lebih keras dari yang perlu; log menyebutkannya sekali
-per model. `context_window` di `[llm]` milik agent itu obatnya, dan mengalahkan keduanya.
+setiap turn selagi daftarnya tidak bisa dibaca, juga memakainya, selama alamat provider-nya sama. Kalau tidak,
+modelnya dicari di daftar model milik Nouverse, yang disusun dari [models.dev](https://models.dev) dan
+[OpenRouter](https://openrouter.ai) lalu dikoreksi kalau ada yang salah. Prefix dari gateway ikut dilihat di sana:
+`copilot:claude-opus-4.8` dicari sebagaimana Copilot menyajikannya, dan sebagai `claude-opus-4.8` kalau daftarnya
+tidak punya apa-apa untuk Copilot. Setelah daftar itu baru tabel keluarga model milik Nouride, yang mengabaikan
+prefix. Daftarnya diambil di latar belakang, paling sering sehari sekali dan hanya kalau ada model yang
+membutuhkannya. Salinan terakhir disimpan melewati restart dan tidak kedaluwarsa, jadi tetap dipakai selama
+daftarnya tidak bisa dibaca. [`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) menunjuk salinan lain,
+atau mematikan daftarnya.
+
+Model yang tidak ada di semuanya direncanakan dengan 200k, dan log menyebutkannya sekali per model. Di server model
+milikmu sendiri (alamat di mesin ini atau di jaringanmu yang daftarnya tidak menyebutkan jendela, seperti Ollama)
+daftar publik itu tidak dipakai dan model yang tidak dikenal direncanakan dengan 32k: server seperti itu memotong
+permintaan sesuai kemampuan mesinnya, kadang tanpa bilang. `context_window` di `[llm]` milik agent mengalahkan
+semuanya.
 
 **Model dengan jendela kecil.** Instruksi dan tool sebuah agent ikut utuh di setiap request, sekitar
 15.000 token untuk agent yang memegang semua tool bawaan. Kalau itu menyisakan kurang dari 4.000 token
@@ -264,9 +275,11 @@ mengerjakan lebih sedikit per langkah dibanding dengan instruksi utuh, dan tab B
 dinyatakan, giliran agent itu ditolak beserta angkanya, di chat dan di halaman yang sama: beri ia model
 yang membaca lebih banyak, atau tool yang lebih sedikit.
 
-Sebuah rute juga bisa menerima lebih sedikit dari yang tertulis di tabel: model yang sama di akun atau paket lain.
-Kalau provider menjawab bahwa permintaan melewati jendelanya, turn itu diminta sekali lagi tanpa separuh terlama dari
-yang dikirim, dan menjawab dari sisanya. Kalau setiap turn di percakapan panjang kena overflow, jendelanya kebesaran:
+Sebuah rute juga bisa menerima lebih sedikit dari yang tertulis di daftar atau tabel: model yang sama di akun atau paket
+lain. Model yang tidak dicantumkan gateway direncanakan paling banyak sebesar jendela terbesar yang disebutkan gateway
+untuk model lain di rute yang sama (`codex:`). Kalau provider menjawab bahwa permintaan melewati jendelanya, turn itu
+diminta sekali lagi tanpa separuh terlama dari yang dikirim, dan menjawab dari sisanya. Kalau jawaban itu menyebutkan
+batasnya, turn berikutnya direncanakan dengan batas itu sampai daemon di-restart. Kalau setiap turn di percakapan panjang kena overflow, jendelanya kebesaran:
 tulis jendela rute yang sebenarnya di `context_window`.
 
 **Model versus Models** adalah perbedaan nyata. Profil adalah infrastruktur, didefinisikan sekali dan

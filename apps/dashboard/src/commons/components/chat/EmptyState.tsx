@@ -34,7 +34,8 @@ export interface EmptyStateProps {
   skills?: readonly CarriedSkill[];
   /** Which of them this chat offers first (`openers`): a new pair each time a chat opens, unless given. */
   seed?: number;
-  onPick: (prompt: string) => void;
+  /** Puts an opener in the box; absent for an account that only looks, which has no box and is asked for nothing. */
+  onPick: ((prompt: string) => void) | undefined;
 }
 
 /** An opener as its button reads: one left for the person to finish says so. */
@@ -88,7 +89,7 @@ export function EmptyState({ agent, look, room, senderName, narrow = false, skil
                   Hello <b>{senderName}</b>!{" "}
                 </>
               ) : null}
-              Ask a question, and it can use tools and do work on this server.
+              {onPick ? "Ask a question, and it can use tools and do work on this server." : null}
             </p>
           </div>
         )}
@@ -96,11 +97,11 @@ export function EmptyState({ agent, look, room, senderName, narrow = false, skil
         {/* One column on a phone, each opener whole: in a grid track sized by its content, a cut-off line held the track
             at its full width, past the screen's edge (0.8.12). */}
         <div className={`grid grid-cols-1 w-full text-left pt-1 ${narrow ? "gap-1.5" : "gap-2 sm:grid-cols-2"} ${room ? "hidden" : ""}`}>
-          {prompts.map((prompt) => (
+          {(onPick ? prompts : []).map((prompt) => (
             <button
               key={prompt}
               type="button"
-              onClick={() => onPick(prompt)}
+              onClick={() => onPick?.(prompt)}
               className={`p-3 rounded-xl bg-base-100/80 hover:bg-base-100 hover:border-primary/40 border border-base-content/[0.08] text-sm text-base-content/85 font-medium transition-all active:scale-[0.98] shadow-xs flex min-w-0 items-center justify-between text-left group gap-2 ${narrow ? "" : "sm:text-xs"}`}
             >
               <span className={`min-w-0 ${narrow ? "" : "sm:truncate"}`}>{shown(prompt)}</span>

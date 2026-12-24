@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LearningEvent, LearningSeen } from "@nouride/wire";
 import { eventSaid } from "@/modules/skills/seen.panel";
-import { readsSaid } from "@/modules/skills/pool.list";
+import { readsSaid } from "@/modules/skills/pool.facts";
 import { answer, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 

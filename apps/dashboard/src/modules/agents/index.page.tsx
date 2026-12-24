@@ -1,7 +1,8 @@
 /**
  * Every agent, and the state each is in: the Office, then the agents as rows, the pinned in their order and the others
- * A to Z (`components/AgentList.tsx`). What is pinned here, and in what order, is the order every list of agents on
- * the box follows; an admin pins, unpins and drags, and each is the whole list sent as it stands after.
+ * A to Z (`components/AgentList.tsx`). What is pinned here, and in what order, is the order every list of agents this
+ * account sees follows; whoever is signed in pins, unpins and drags for themselves, and each is the whole list sent as
+ * it stands after.
  */
 
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -30,7 +31,7 @@ export default function AgentListPage({ asked }: { /** The agent its address nam
   const [creating, setCreating] = useState(false);
 
   const orchestrator = status.data?.orchestrator ?? null;
-  // In the box's order already: the orchestrator, the pinned, then the rest by name.
+  // In this account's order already: the orchestrator, those it pinned, then the rest by name.
   const agents = status.data?.agents ?? [];
   // Making an agent is an admin's, as the daemon's route is: it can be given every tool and a coding CLI.
   const admin = isAdmin(me.data ?? null);
@@ -154,7 +155,6 @@ export default function AgentListPage({ asked }: { /** The agent its address nam
               agents={agents}
               orchestrator={orchestrator}
               pins={status.data.pins}
-              admin={admin}
               looks={looks}
               platformsOf={platformsOf}
               open={shown?.at === "row" ? shown.agentId : null}

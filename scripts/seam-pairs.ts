@@ -53,6 +53,12 @@ export const PAIRS: Pair[] = [
     relation: "into",
   },
   {
+    what: "the license an install holds, as the License page reads it",
+    from: { file: `${PRO}/appliance/src/core/standing.ts`, type: "HeldLicense" },
+    to: { file: "packages/wire/src/license.ts", type: "LicenseHeld" },
+    relation: "into",
+  },
+  {
     what: "the box's release source, as the updater reads it",
     from: { file: `${PRO}/appliance/src/core/updates.ts`, type: "ReturnType<typeof $.createReleaseSource>" },
     to: { file: "packages/update/src/release.ts", type: "ReleaseSource" },

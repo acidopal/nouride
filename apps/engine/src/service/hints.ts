@@ -4,7 +4,7 @@
  * Which supervisor runs it is read from the files it leaves: the unit, the plist, a container's marker.
  */
 
-import { expandHome, fileExistsSync } from "@nouride/runtime";
+import { expandHome, fileExistsSync, inContainer } from "@nouride/runtime";
 import { LAUNCHD_LABEL, SYSTEMD_UNIT_NAME } from "@/service/unit.ts";
 
 /**
@@ -73,6 +73,6 @@ export interface SupervisorPaths {
 function supervisorHere(paths: SupervisorPaths): "systemd" | "launchd" | "container" | null {
   if (fileExistsSync(paths.systemd ?? `/etc/systemd/system/${SYSTEMD_UNIT_NAME}`)) return "systemd";
   if (fileExistsSync(paths.launchd ?? expandHome(`~/Library/LaunchAgents/${LAUNCHD_LABEL}.plist`))) return "launchd";
-  if (fileExistsSync(paths.container ?? "/.dockerenv")) return "container";
+  if (paths.container === undefined ? inContainer() : fileExistsSync(paths.container)) return "container";
   return null;
 }

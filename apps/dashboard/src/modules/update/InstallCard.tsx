@@ -2,6 +2,7 @@
  * The update page's first card: what this install is, and what the release channel has for it.
  */
 
+import { Link } from "@tanstack/react-router";
 import { ArrowUpCircle, CheckCircle2, Info } from "lucide-react";
 import type { UpdateStatus } from "@nouride/wire";
 import { Card } from "@/commons/components/ui/ui";
@@ -48,9 +49,9 @@ export function InstallCard({ data }: { data: UpdateStatus }) {
                 ) : check.floor ? (
                   // Not up to date: a newer release needs a version this one is below (FloorCard).
                   <span className="badge badge-sm badge-warning gap-1 font-mono">Needs {check.floor.needs} first</span>
-                ) : check.notice ? (
-                  // Not up to date either: newer releases came out after this licence's year of updates.
-                  <span className="badge badge-sm badge-warning gap-1 font-mono">Newest for this licence</span>
+                ) : check.refused ? (
+                  // Not up to date: what is out there does not come to this one.
+                  <span className="badge badge-sm badge-warning gap-1 font-mono">No updates</span>
                 ) : (
                   <span className="badge badge-sm badge-success gap-1 font-mono">
                     <CheckCircle2 size={11} /> Up to date
@@ -74,11 +75,12 @@ export function InstallCard({ data }: { data: UpdateStatus }) {
         </div>
       </div>
 
-      {check?.notice && (
-        <div className="mt-5 rounded-xl border border-base-content/10 bg-base-200/40 p-3">
+      {check?.refused && (
+        <div className="mt-5 rounded-xl border border-warning/30 bg-warning/5 p-3">
           <p className="text-xs opacity-80">
             <Info size={13} className="inline mr-1 -mt-0.5" />
-            {check.notice.charAt(0).toUpperCase() + check.notice.slice(1)}.
+            No updates come to this Nouride: {check.refused}. Everything on it goes on as it is.{" "}
+            <Link to="/license" className="link">Open License</Link>
           </p>
         </div>
       )}

@@ -37,3 +37,8 @@ export function parseChatSearch(search: Record<string, unknown>): ChatSearch {
 export function startWith(named: string | undefined, sessionId: string | undefined, agents: { id: string }[]): string {
   return !sessionId && named && agents.some((agent) => agent.id === named) ? named : "";
 }
+
+/** The agent a new chat is with: the one named, else the orchestrator, else the first there is. Empty before the agents are read. */
+export function newChatWith(named: string | undefined, chat: { agents: { id: string }[]; orchestrator: string | null }): string {
+  return startWith(named, undefined, chat.agents) || chat.orchestrator || chat.agents[0]?.id || "";
+}

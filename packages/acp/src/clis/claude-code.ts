@@ -2,7 +2,7 @@
  * Claude Code, through Anthropic's ACP connector, `claude-agent-acp`, which carries Claude Code itself.
  */
 
-import type { CliRow, CliUse, SaidHelpers, UseLimit } from "./row.ts";
+import type { CliRow, CliUse, OthersFolders, SaidHelpers, UseLimit } from "./row.ts";
 import { field, numberOf, percent, timeOf } from "./read.ts";
 
 const WINDOWS: Readonly<Record<string, { label: string; minutes: number }>> = {
@@ -20,10 +20,15 @@ function limitNamed(key: string): { label: string; minutes: number; models?: str
 
 /**
  * What claude-agent-acp says of the account's use with every count of the context: each window of
- * `_meta["_claude/rateLimit"].unifiedWindows`, its share used from 0 to 1 and when it starts again in seconds.
+ * `_meta["_claude/rateLimit"].unifiedWindows`, its share used from 0 to 1 and when it starts again in seconds. Of a
+ * request that was refused, the same with `status: "rejected"`, and beside it when the limit that did it ends. Claude
+ * Code says that once: the refusal of a second message in the session names no end (0.119.2, seen on a real run). It
+ * says `rejected` too of an account past its window that goes on, paid for as extra usage: that one refused nothing.
  */
 export function claudeSaid(update: unknown): CliUse | null {
-  const windows = field(update, "_meta", "_claude/rateLimit", "unifiedWindows");
+  const said = field(update, "_meta", "_claude/rateLimit");
+  const windows = field(said, "unifiedWindows");
+  const until = field(said, "status") === "rejected" && field(said, "isUsingOverage") !== true ? numberOf(field(said, "resetsAt")) : null;
   const limits: UseLimit[] = [];
   for (const [key, value] of Object.entries(windows && typeof windows === "object" ? windows : {})) {
     const used = field(value, "utilization");
@@ -32,7 +37,7 @@ export function claudeSaid(update: unknown): CliUse | null {
     const named = limitNamed(key);
     limits.push({ id: key, label: named?.label ?? key.replaceAll("_", " "), ...(named?.models ? { models: named.models } : {}), windows: [{ usedPercent: percent(used * 100), minutes: named?.minutes ?? null, resetsAt: resets * 1000 }] });
   }
-  return limits.length > 0 ? { limits } : null;
+  return limits.length > 0 ? { limits, ...(until === null ? {} : { refusedUntil: until * 1000 }) } : null;
 }
 
 /**
@@ -81,6 +86,19 @@ function claudeHelpers(method: string, params: unknown): SaidHelpers | null {
     return [{ id, title: typeof title === "string" && title.trim() ? title.trim() : "A helper" }];
   });
   return { sessionId, helpers };
+}
+
+/**
+ * Claude Code's own `ask` rules for the other agents' folders, in a session's settings: they hold in every mode,
+ * `bypassPermissions` too, which asks nothing else (real runs in the dev sandbox: with them the question came, without
+ * them the file was read). A command is matched on its words, by the folder's path or from the one beside it, and its
+ * file tools by the path. Not the whole folder they are in: its own is there, and each of its calls would be asked.
+ */
+function claudeAsksAbout({ all, names }: OthersFolders): Readonly<Record<string, unknown>> {
+  const tail = all.split("/").slice(-2).join("/");
+  const each = names.flatMap((name) => [`Bash(*${tail}/${name}*)`, `Bash(*../${name}*)`, `Read(/${all}/${name}/**)`, `Edit(/${all}/${name}/**)`]);
+  const ask = [...each, `Bash(*${tail})`, `Bash(*${tail}/)`, `Bash(*${tail} *)`, `Bash(*${tail}/ *)`];
+  return { claudeCode: { options: { settings: { permissions: { ask } } } } };
 }
 
 export const claudeCode: CliRow = {
@@ -134,6 +152,7 @@ export const claudeCode: CliRow = {
   // as `_claude/sdkMessage` each time the set of a session's background tasks changes, on a session it reopened too,
   // and sends nothing else of the kind. Without the ask it says nothing of a helper once its prompt has ended.
   background: { meta: { claudeCode: { emitRawSDKMessages: [{ type: "system", subtype: "background_tasks_changed" }] } }, read: claudeHelpers },
+  asksAbout: claudeAsksAbout,
   // 0.107.0, read in its own source on the box: the usage update it sends at a turn's result is the one that
   // carries `cost`; those between steps do not.
   ended: { usage: "cost" },

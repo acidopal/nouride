@@ -14,7 +14,7 @@ export interface SystemSpec {
   name: string;
   /** As `uname -m` says it: `x86_64`, `aarch64`, `arm64`. */
   arch: string;
-  /** A container's own marker is there (Docker's `/.dockerenv`, Podman's `/run/.containerenv`). */
+  /** `inContainer`. */
   container: boolean;
   /** The kernel says it is Android's: Nouride Home runs a small Debian under proot on a phone. */
   androidKernel: boolean;
@@ -25,6 +25,7 @@ export interface SystemSource {
   arch(): string;
   /** A file's text, or null when it is not there. */
   read(path: string): string | null;
+  env(name: string): string | undefined;
   /** What one of the system's own programs prints; null when it is not there or fails. */
   run(program: string, args: readonly string[]): { text: string } | null;
 }
@@ -39,8 +40,18 @@ const OWN: SystemSource = {
       return null;
     }
   },
+  env: (name) => process.env[name],
   run: (program, args) => SYSTEM.run(program, args),
 };
+
+/**
+ * Whether this is a container, by what started it leaves in one: Docker and Podman a file each. Kubernetes leaves
+ * neither, as its runtime is another, and gives every container it starts the cluster's own address: a Nouride hosted
+ * in a pod was taken for one started by hand, which nothing would start again after a restart.
+ */
+export function inContainer(source: Pick<SystemSource, "read" | "env"> = OWN): boolean {
+  return source.read("/.dockerenv") !== null || source.read("/run/.containerenv") !== null || Boolean(source.env("KUBERNETES_SERVICE_HOST"));
+}
 
 /** Node's names for an architecture, as `uname -m` says them where they differ. */
 const UNAME: Record<string, string> = { x64: "x86_64", ia32: "i686" };
@@ -71,7 +82,7 @@ export function readSystem(source: SystemSource = OWN): SystemSpec {
   return {
     name: systemName(source),
     arch: UNAME[cpu] ?? cpu,
-    container: source.read("/.dockerenv") !== null || source.read("/run/.containerenv") !== null,
+    container: inContainer(source),
     androidKernel: /android/i.test(source.read("/proc/version") ?? ""),
   };
 }

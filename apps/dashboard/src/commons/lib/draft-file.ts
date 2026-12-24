@@ -32,8 +32,13 @@ export function dropDraft(id: string): void {
   told();
 }
 
+/** Every file let go: the person they were attached by is signed in here no more (`forget-person.ts`). */
+export function dropDrafts(): void {
+  for (const id of [...drafts.keys()]) dropDraft(id);
+}
+
 /** The file waiting under an id and the address its bytes open at, made the first time it is asked; null once it went. */
-function draftOf(id: string): { file: File; url: string } | null {
+export function draftOf(id: string): { file: File; url: string } | null {
   const draft = drafts.get(id);
   if (!draft) return null;
   draft.url ??= URL.createObjectURL(draft.file);

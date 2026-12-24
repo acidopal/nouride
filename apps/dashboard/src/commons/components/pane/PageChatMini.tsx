@@ -1,17 +1,23 @@
 /**
  * The page's chat minimized (`PageChat`): the field alone where the panel stood, sent into the conversation the page
  * came from as the person's own message. Over it, a line: what the agent is doing and for how long while it works,
- * what it answered once a turn ends (closed by the person), or that it waits for a yes, which is answered on the
- * conversation's own card in the panel, opened from here. What is written in the field is the panel's box too.
+ * what it answered once a turn ends (closed by the person), why a message was refused, or that it waits for a yes, which
+ * is answered on the conversation's own card in the panel, opened from here. The field is the conversation's box (`chat-box.ts`), one with
+ * the panel's: files attached there wait here too, counted, and go with what is sent from here.
  */
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, ChevronUp, X } from "lucide-react";
+import { ArrowUp, ChevronUp, Paperclip, X } from "lucide-react";
 import type { ChatTurn, OpenPage } from "@nouride/wire";
 import { Markdown } from "@/commons/components/ui/Markdown";
+import { ErrorNote } from "@/commons/components/ui/ui";
+import { useAttachments } from "@/commons/hooks/use-attachments";
+import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Conversation } from "@/commons/hooks/use-conversation";
 import { api } from "@/commons/lib/api";
+import { takeMessage, useWords } from "@/commons/lib/chat-box";
+import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { formatElapsed, newestStep } from "@/commons/lib/steps";
 
 const ROUND = "btn btn-ghost btn-circle btn-sm min-h-11 min-w-11 shrink-0 text-base-content/65 hover:text-base-content sm:min-h-9 sm:min-w-9";
@@ -24,9 +30,12 @@ function newestTurn(conversation: Conversation): ChatTurn | undefined {
   return [...conversation.turns, ...conversation.liveTurns].reduce<ChatTurn | undefined>((newest, turn) => (!newest || turn.startedAt >= newest.startedAt ? turn : newest), undefined);
 }
 
-export function PageChatMini({ from, agentId, who, box, page, grip, onOpen, onClose }: { from: string; agentId: string; who: string; box: RefObject<string>; page: () => OpenPage; grip?: ReactNode; onOpen: () => void; onClose: () => void }) {
-  const conversation = useConversation({ sessionId: from, agentId, onSession: () => {} });
-  const [text, setText] = useState(() => box.current);
+export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onClose }: { from: string; agentId: string; who: string; asks: ChatAsks; page: () => OpenPage; grip?: ReactNode; onOpen: () => void; onClose: () => void }) {
+  const { box, outcomeOf } = useChatBox({ sessionId: from });
+  const conversation = useConversation({ sessionId: from, agentId, chat: box, onSession: () => {} });
+  const [words, setWords] = useWords(box);
+  const { files, ready, uploading } = useAttachments(box);
+  const canSend = !uploading && (words.trim() !== "" || ready.length > 0 || asks.rows.length > 0);
   // Since it was minimized: an answer read in the panel before is not said again over the field.
   const [since] = useState(() => Date.now());
   const [closedFor, setClosedFor] = useState<string | null>(null);
@@ -56,6 +65,10 @@ export function PageChatMini({ from, agentId, who, box, page, grip, onOpen, onCl
         {working ? `${who} is at work · ${newestStep(turn.steps)} · ${formatElapsed(Math.max(0, now - turn.startedAt))}` : `Sending to ${who}…`}
       </span>
     </p>
+  ) : conversation.error ? (
+    <div className="pointer-events-auto rounded-xl bg-base-100 shadow-soft" data-page-chat-line="refused">
+      <ErrorNote error={conversation.error} />
+    </div>
   ) : answered ? (
     <div className={LINE} data-page-chat-line={answered.status} role="status">
       {/* The answer drawn as the chat draws it: as plain text its code spans and bold read as backticks and stars. */}
@@ -75,27 +88,30 @@ export function PageChatMini({ from, agentId, who, box, page, grip, onOpen, onCl
         className="pointer-events-auto flex w-full items-center gap-1 rounded-full border border-base-content/10 bg-base-200/95 py-1 pr-1 pl-3 shadow-soft"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!text.trim()) return;
-          conversation.send(text.trim(), undefined, page());
-          setText("");
-          box.current = "";
+          if (!canSend) return;
+          const message = takeMessage(box, asks);
+          conversation.send(message.text, message.files, page(), outcomeOf(message, who));
         }}
         data-page-chat-field
       >
         {grip ? <span className="-ml-2">{grip}</span> : null}
+        {files.length > 0 ? (
+          <button type="button" className="btn btn-ghost btn-sm -ml-1 min-h-11 shrink-0 gap-1 rounded-full px-2 text-xs sm:min-h-9" aria-label={`${files.length === 1 ? "1 file goes" : `${files.length} files go`} with this message. Show ${files.length === 1 ? "it" : "them"}`} title="Attached to this message" onClick={onOpen} data-page-chat-files={files.length}>
+            <Paperclip size={14} aria-hidden="true" />
+            {files.length}
+          </button>
+        ) : null}
         {/* Short enough for a phone's field between its three buttons, where the long one was cut mid-word; an agent's
             long name ends in an ellipsis. Read whole as the field's name. */}
         <input
           className="min-w-0 flex-1 bg-transparent text-sm text-ellipsis outline-none placeholder:text-base-content/65"
           placeholder={`Ask ${who} for a change…`}
           aria-label={`Ask ${who} to change this page`}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            box.current = event.target.value;
-          }}
+          // One line: words written on several in the panel read with a space where each ends, not run together.
+          value={words.replace(/\s*\n\s*/g, " ")}
+          onChange={(event) => setWords(event.target.value)}
         />
-        <button type="submit" className="btn btn-primary btn-circle btn-sm min-h-11 min-w-11 sm:min-h-9 sm:min-w-9" aria-label="Send" disabled={!text.trim()}>
+        <button type="submit" className="btn btn-primary btn-circle btn-sm min-h-11 min-w-11 sm:min-h-9 sm:min-w-9" aria-label="Send" disabled={!canSend}>
           <ArrowUp size={16} aria-hidden="true" />
         </button>
         <button type="button" className={ROUND} aria-label="Show the chat" title="Show the chat" onClick={onOpen} data-page-chat-open>

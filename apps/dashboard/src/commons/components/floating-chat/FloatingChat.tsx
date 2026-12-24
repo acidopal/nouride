@@ -55,10 +55,9 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   const state = useFloatingChat();
   const wide = useWide();
   const [last, setLast] = useKept(LAST_AGENT_KEY, "", isString);
-  /** What is written in the box and not sent: kept in a ref, so typing never re-renders the shell and putting the panel away does not throw it away. */
-  const box = useRef("");
-  /** The conversations a first message in the panel started, by agent: kept here for the same reason (`FloatingPanel`). */
+  /** The conversations a first message in the panel started, and the new ones asked for, by agent: kept while the panel is closed (`FloatingPanel`). */
   const started = useState<Record<string, Started>>({});
+  const fresh = useState<Record<string, true>>({});
   const button = useRef<HTMLButtonElement>(null);
   const foot = useFootPlace();
 
@@ -82,7 +81,7 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   const look = chat.looks.get(shown);
   const label = `Chat with ${name}`;
   const grip = wide ? <MoveGrip grip={foot.grip} moving={foot.moving} /> : undefined;
-  const panel = <FloatingPanel agentId={state.agent} chat={chat} box={box} started={started} draft={state.draft} focusBox={wide} onClose={closeFloatingChat} grip={grip} />;
+  const panel = <FloatingPanel agentId={state.agent} chat={chat} started={started} fresh={fresh} draft={state.draft} focusBox={wide} onClose={closeFloatingChat} grip={grip} />;
 
   return (
     <>

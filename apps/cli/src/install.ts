@@ -15,6 +15,8 @@ type Local = (args: string[]) => Promise<void>;
 export interface Install {
   /** The version of the build this is. */
   version: string;
+  /** Its edition: `basic`, `router` or `pro`, and `unknown` for a source checkout. */
+  edition: string;
   /** Where this install's daemon is, read from the config the daemon read. */
   daemonPlace: Locate;
   /** The secret store's key, which the launcher hands root's commands, out of the environment before a command runs. */

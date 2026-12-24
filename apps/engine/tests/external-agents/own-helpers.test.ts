@@ -55,7 +55,7 @@ describe("a CLI's own helpers at work, as its connector says them", () => {
     helpers.said({ sessionId: "s9", helpers: [{ id: "z", title: "A mission's own" }] });
     const running = new Map([["coder", { pid: 4242 as number | undefined, row: { name: "Claude Code" }, helpers }]]);
     const chatOf = (key: string) => (key === "coder|s1" ? HERE : undefined);
-    expect(helpersIn(running, chatOf, HERE.gatewayId, HERE.chatId)).toEqual([{ group: 0, line: "Read the logs", startedAt: 7_000, agentId: "coder", cli: "Claude Code", helper: "a" }]);
+    expect(helpersIn(running, chatOf, HERE.gatewayId, HERE.chatId)).toEqual([{ group: 0, line: "Read the logs", startedAt: 7_000, agentId: "coder", cli: "Claude Code", helper: "a", place: HERE }]);
     expect(helpersIn(running, chatOf, HERE.gatewayId, "556")).toEqual([]);
     running.get("coder")!.pid = undefined;
     expect(helpersIn(running, chatOf, HERE.gatewayId, HERE.chatId)).toEqual([]);
@@ -129,7 +129,8 @@ describe("a helper a CLI left at work past its answer", () => {
     const { service, dir } = start(true);
     expect((await turn(service, dir, "count slowly")).text).toBe("Started.");
     const rows = service.leftIn(HERE.gatewayId, HERE.chatId);
-    expect(rows.map(({ startedAt: _, ...rest }) => rest)).toEqual([{ group: 0, line: "Slow count", agentId: "coder", cli: "Fake CLI", helper: "t1" }]);
+    expect(rows.map(({ startedAt: _, ...rest }) => rest)).toEqual([{ group: 0, line: "Slow count", agentId: "coder", cli: "Fake CLI", helper: "t1", place: HERE }]);
+    expect(service.leftNow()).toEqual(rows);
     expect(Math.abs(Date.now() - rows[0]!.startedAt!)).toBeLessThan(60_000);
     // Another chat of the agent's has no row of it.
     expect(service.leftIn(HERE.gatewayId, "556")).toEqual([]);
@@ -142,10 +143,11 @@ describe("a helper a CLI left at work past its answer", () => {
     expect(await service.stopIdle(Date.now() + 24 * 60 * 60_000)).toBe(1);
   });
 
-  test("started in a session that answers no chat of the agent's, another agent's ask: no chat's row, and a restart waits all the same", async () => {
+  test("started in a session that answers no chat of the agent's, another agent's ask: no chat's row, a row of Helpers', and a restart waits all the same", async () => {
     const { service, dir } = start(true);
     expect((await turn(service, dir, "count slowly", { asked: { by: "nova" } })).text).toBe("Started.");
     expect(service.leftIn(HERE.gatewayId, HERE.chatId)).toEqual([]);
+    expect(service.leftNow().map((one) => [one.line, one.place])).toEqual([["Slow count", HERE]]);
     expect(service.working().map((job) => job.id)).toEqual(["cli:coder"]);
   });
 

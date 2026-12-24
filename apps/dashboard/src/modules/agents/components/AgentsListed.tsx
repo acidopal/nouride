@@ -16,11 +16,11 @@ import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { listedWith, moved, pinSections } from "@/commons/lib/agent-order";
+import { foundByWords } from "@/commons/lib/agent-words";
 import { agentModel } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { StatePicture } from "@/commons/office/components/StatePicture";
 import { SHOWN_AS } from "@/commons/office/lib/state-picture";
-import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { AgentList } from "./AgentList";
 
 type AgentFilter = "all" | AgentState;
@@ -51,18 +51,16 @@ export function AgentsListed({
   agents,
   orchestrator,
   pins,
-  admin,
   looks,
   platformsOf,
   open,
   onOpen,
   sheet,
 }: {
-  /** Every agent, in the box's order. */
+  /** Every agent, in this account's order. */
   agents: AgentSummary[];
   orchestrator: string | null;
   pins: StatusPayload["pins"];
-  admin: boolean;
   looks: Map<string, Look>;
   platformsOf: (agentId: string) => string[];
   open: string | null;
@@ -89,7 +87,7 @@ export function AgentsListed({
   const counts = Object.fromEntries(AGENT_FILTERS.map((entry) => [entry.id, agents.filter((agent) => inFilter(agent, entry.id)).length])) as Record<AgentFilter, number>;
   // By its name, its id, what answers it or what it is for: with many agents, the one wanted is typed, not looked for.
   const [query, setQuery] = useState("");
-  const listed = useTextFilter(agents.filter((agent) => inFilter(agent, filter)), query, (agent) => [agent.displayName, agent.id, agent.headline, agentModel(agent)]);
+  const listed = foundByWords(query, agents.filter((agent) => inFilter(agent, filter)), (agent) => [agent.displayName, agent.id, agent.headline, agentModel(agent)].filter(Boolean).join(" "));
   // The two lists, whole, and what of each the tab and the search leave.
   const sections = pinSections(agents, orchestrator, pins.ids);
   const rowOf = (agent: AgentSummary) => ({ agent, platforms: platformsOf(agent.id) });
@@ -132,7 +130,6 @@ export function AgentsListed({
             pinning={{
               count: pinnedIds.length,
               limit: pins.limit,
-              locked: admin ? null : "Only an admin changes which agents are pinned and their order.",
               narrowed,
               onPin: (agentId, pinned) => pin.mutate(pinned ? [...pinnedIds, agentId] : pinnedIds.filter((id) => id !== agentId)),
               onMove: (from, to) => pin.mutate(moved(pinnedIds, from, to)),

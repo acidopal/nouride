@@ -73,6 +73,7 @@ export function AgentHeader({
   look,
   status,
   sessionId,
+  title,
   readOnly,
   gone,
   history,
@@ -87,6 +88,8 @@ export function AgentHeader({
   /** What it is doing, and a longer tail of it for where there is room ("in the background"). */
   status: ConversationNow["status"];
   sessionId: string | undefined;
+  /** What the conversation is called, where that is the reader's to change (`ConversationMore`). */
+  title?: string;
   /** A private chat on a chat app: read here, answered there. */
   readOnly?: { platform: string };
   /** The agent was deleted: its chats are read, and no new one is begun. */
@@ -100,7 +103,8 @@ export function AgentHeader({
    * reader cannot write here: an account that only reads, a chat that lives on a chat app.
    */
   choice?: { first: FirstChoice; onFirst: (next: FirstChoice) => void };
-  onDelete: () => void;
+  /** Absent for an account that only looks. */
+  onDelete?: (() => void) | undefined;
   deleting: boolean;
 }) {
   // A phone's bar keeps the way back, the agent, its artifacts and More, which holds the rest (`ConversationMore`).
@@ -176,6 +180,7 @@ export function AgentHeader({
         agentId={agentId}
         name={name}
         sessionId={sessionId}
+        {...(title !== undefined ? { title } : {})}
         readOnly={Boolean(readOnly)}
         gone={gone}
         history={history}

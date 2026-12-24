@@ -70,6 +70,7 @@ describe("/approvals and the names from before 0.7.23", () => {
         "• a program installed for every agent",
         "• a change to an agent's own persona, or to who People says a person is",
         "• a folder or one of this machine's groups given to an agent",
+        "• a sign-in or a file of one agent's copied to another",
         "• work nobody watches sending somewhere its job did not name",
       ].join("\n"),
     );

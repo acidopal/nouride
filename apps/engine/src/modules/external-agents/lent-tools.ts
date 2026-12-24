@@ -67,6 +67,8 @@ const LENT = new Set([
   "skill_root",
   // A folder outside its own: its CLI's own tools meet the operating system there, and only Nouride can let it in.
   "folder",
+  // Another agent's sign-in or file, as a copy: the other's private folder is closed to its CLI, and the asking is Nouride's.
+  "agent_copy",
   // What a Nouride agent did that a CLI could not (0.8.11, §C.5). A new agent's pack and a skill in the one pool are the
   // daemon's files: a skill a CLI wrote in its own skills folder was its alone — not on the Skills tab, not checked as a
   // draft, in no other agent's pool. The hubs' queue is the daemon's; a credential sent in chat is in the daemon's memory, never the CLI's; and the index of

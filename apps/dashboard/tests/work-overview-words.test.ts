@@ -101,6 +101,14 @@ describe("what is helping out", () => {
     ]);
   });
 
+  test("a card says the few words its agent's model called it, whatever it is, and those are no code", () => {
+    const said = (over: Partial<BackgroundJob>) => helpingOut([job("j", over)], context)[0]!;
+    expect(said({ command: "gh run watch 18234", title: "The checks on the sign-in change" })).toMatchObject({ title: "The checks on the sign-in change", code: false });
+    expect(said({ kind: "ask", command: "ask nix: …", ask: { agent: "nix", task: "Read the whole change of the sign-in.\nSay what is wrong." }, title: "Review of the sign-in" })).toMatchObject({ title: "Review of the sign-in", code: false });
+    // Before the words are in: the first line of what was asked, never the whole of a long one.
+    expect(said({ kind: "ask", command: "ask nix: …", ask: { agent: "nix", task: "Read the whole change of the sign-in.\nSay what is wrong." } })).toMatchObject({ title: "Read the whole change of the sign-in.", code: false });
+  });
+
   test("what it is for is never guessed: a mission that is not listed, a chat nobody named, a person known by a number alone", () => {
     const said = (over: Partial<BackgroundJob>) => helpingOut([job("j", over)], context)[0]!.line.split(" · ")[1];
     expect(said({ gatewayId: "web:mission", chatId: "msn_gone" })).toBe("for a mission");

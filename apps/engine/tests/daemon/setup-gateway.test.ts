@@ -51,6 +51,7 @@ async function service(gateway?: ReturnType<typeof fakeGateway>["gateway"] | (()
   const config = structuredClone(DEFAULT_CONFIG);
   config.daemon.dataDir = dataDir;
   config.daemon.agentsDir = agentsDir;
+  config.daemon.workspaceDir = join(root, "workspace");
   config.providers = {};
   const secrets = await SecretStore.open(dataDir, {});
   const providers = new ProviderRegistry(config.providers, secrets);
@@ -141,6 +142,7 @@ describe("Use Nougate LLM Gateway", () => {
     const config = structuredClone(DEFAULT_CONFIG);
     config.daemon.dataDir = dataDir;
     config.daemon.agentsDir = agentsDir;
+  config.daemon.workspaceDir = join(root, "workspace");
     config.providers = { "nougate-openai": { kind: "openai", baseUrl: "http://127.0.0.1:18256/openai/v1", apiKeySecret: "nougate_local_key" } } as never;
     const secrets = await SecretStore.open(dataDir, {});
     await secrets.set("nougate_local_key", "sk-nou-minted-0");

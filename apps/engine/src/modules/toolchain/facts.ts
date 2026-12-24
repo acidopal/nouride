@@ -11,7 +11,7 @@
  * - **Which installers exist here.** The install steps named `uv tool install` on a box with no uv.
  */
 
-import { dirname, join, listDir, resolve, runningPlatform, statFile, whichBinary } from "@nouride/runtime";
+import { dirname, join, listDir, resolve, runningLibc, runningPlatform, statFile, whichBinary } from "@nouride/runtime";
 
 /** `<install>/.nouride/bin` for an install whose data directory is `<install>/.nouride/data`. */
 export function binDirFor(dataDir: string): string {
@@ -46,8 +46,7 @@ function hostFacts(): HostFacts {
   host ??= {
     platform,
     arch: arch === "x64" ? "x86_64" : arch === "arm64" ? "aarch64" : arch,
-    // musl's loader is the one file every musl system has and no glibc system does.
-    libc: platform !== "linux" ? null : listDir("/lib").some((entry) => entry.name.startsWith("ld-musl-")) ? "musl" : "glibc",
+    libc: runningLibc(),
   };
   return host;
 }

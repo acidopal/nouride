@@ -270,12 +270,13 @@ describe("finishing", () => {
 
     expect(s.kill(job.id, "test")).toBe(false);
     expect(s.get(job.id)?.status).toBe("succeeded");
+    expect(s.get(job.id)?.stoppedBy).toBeUndefined();
   });
 });
 
 describe("listing", () => {
   test("a hundred at most when counted; every row retention left when asked for all (0.8.12)", () => {
-    // Helpers & jobs stopped at a hundred where the box held 123; `[retention] job_log_days` bounds the rest.
+    // The Helpers page stopped at a hundred where the box held 123; `[retention] job_log_days` bounds the rest.
     const s = store();
     const insert = db.prepare(
       `INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, exit_code, log_path, started_at, ended_at)
@@ -309,6 +310,8 @@ describe("stopping a job", () => {
     const completion = await woken;
     expect(completion.job.status).toBe("killed");
     expect(jobWakeMessage(completion)).toContain("was stopped");
+    // By whom, on its row: a page draws its list from the rows.
+    expect(s.get(job.id)?.stoppedBy).toBe("cli");
   });
 });
 

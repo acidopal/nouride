@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { BUILT_IN_CLIS, cliStanding, sandboxSaid } from "../src/index.ts";
+import { BUILT_IN_CLIS, cliStanding, sandboxSaid, sessionMeta } from "../src/index.ts";
 
 const FOLDER = new URL("../src/clis/", import.meta.url).pathname;
 /** The shape, the list, and what the rows' parses share: every other file is one CLI's. */
@@ -53,6 +53,21 @@ describe("the built-in coding CLIs", () => {
       expect([row.id, new Set(names).size]).toEqual([row.id, names.length]);
       for (const name of row.fetches ?? []) expect(name).toMatch(/^[A-Za-z][\w.-]*$/);
     }
+  });
+
+  /**
+   * Seen on real runs in the dev sandbox: Claude Code in `bypassPermissions`, which asks nothing by itself, asked for a
+   * command under one of these rules and ran every other.
+   */
+  test("Claude Code is told to ask about the other agents' folders, by its own rules, beside what its connector is asked for", () => {
+    const claude = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!;
+    const meta = sessionMeta(claude, { all: "/w/.nouride/workspace/private", names: ["fina", "nova"] });
+    const about = (name: string) => [`Bash(*workspace/private/${name}*)`, `Bash(*../${name}*)`, `Read(//w/.nouride/workspace/private/${name}/**)`, `Edit(//w/.nouride/workspace/private/${name}/**)`];
+    const all = ["Bash(*workspace/private)", "Bash(*workspace/private/)", "Bash(*workspace/private *)", "Bash(*workspace/private/ *)"];
+    expect(meta).toEqual({ claudeCode: { ...(claude.background!.meta.claudeCode as object), options: { settings: { permissions: { ask: [...about("fina"), ...about("nova"), ...all] } } } } });
+    // Told of none, it is asked for what it was; a CLI with no such rule is told of none.
+    expect(sessionMeta(claude)).toEqual(claude.background!.meta);
+    expect(sessionMeta({}, { all: "/w/private", names: ["fina"] })).toBeUndefined();
   });
 
   test("Claude Code's connector is asked for one message of its CLI's own, and it is read: every helper at work in a session's background, a command left there not one", () => {
@@ -153,8 +168,8 @@ describe("the built-in coding CLIs", () => {
       ["antigravity", false, "command"],
       ["grok", false, "acp"],
     ]);
-    // Codex's, as its connector's own code marks it.
-    expect(BUILT_IN_CLIS.find((row) => row.id === "codex")!.limit).toEqual({ key: "codexErrorInfo", value: "usageLimitExceeded" });
+    // Codex's, as its connector's own code marks it: the protocol's code, and before that Codex's own word in the data.
+    expect(BUILT_IN_CLIS.find((row) => row.id === "codex")!.limit).toEqual({ code: -32003, key: "codexErrorInfo", value: "usageLimitExceeded", resets: "resetsAt" });
   });
 
   /** Antigravity's use as its row reads it: what its own usage words printed, parsed. */

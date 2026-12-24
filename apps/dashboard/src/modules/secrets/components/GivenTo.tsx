@@ -8,12 +8,12 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { UserPlus, X } from "lucide-react";
 import type { SecretEntry } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { failureWords } from "@/commons/lib/api.client";
-import { orchestratorFirst } from "@/commons/lib/agents";
+import { useAgentIds, useAgentOrder } from "@/commons/components/agents/AgentName";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
 import type { Confirmation } from "@/commons/components/ui/confirm";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
@@ -44,7 +44,7 @@ export function GivenTo({
   onTake,
 }: {
   entry: SecretEntry;
-  /** Every agent, the orchestrator first. */
+  /** Every agent, in this account's order. */
   agents: readonly string[];
   admin: boolean;
   busy: boolean;
@@ -52,7 +52,7 @@ export function GivenTo({
   onGive: (agent: string, commands: string[]) => Promise<string | null>;
   onTake: (agent: string) => void;
 }) {
-  const given = entry.givenTo ?? [];
+  const given = useAgentOrder(entry.givenTo ?? [], (one) => one.agent);
   const { pickOf } = useAgentPicks();
   const [agent, setAgent] = useState<string | null>(null);
   const [some, setSome] = useState(false);
@@ -169,8 +169,7 @@ export function GivenTo({
  * stops; giving does not, since the form already said what it does and it is taken back as easily.
  */
 export function useSecretGiving(ask: Confirmation["ask"], refresh: () => Promise<unknown>) {
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
-  const agents = orchestratorFirst(status.data?.agents ?? [], status.data?.orchestrator).map((agent) => agent.id);
+  const agents = useAgentIds();
   const give = useMutation({
     mutationFn: ({ name, agent, commands }: { name: string; agent: string; commands: string[] }) => api.secretGive(name, agent, commands),
     onSuccess: () => void refresh(),

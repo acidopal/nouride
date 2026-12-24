@@ -42,6 +42,8 @@ interface CatalogEntry {
   needsTools: string[];
   /** `[skills] off` names it, so no agent loads it whatever its own `skills.toml` says. */
   offGlobally: boolean;
+  /** The pool's own skill of a built-in's name (`agentSkillPool`): what ships is listed whole on the Workshop by it. */
+  replacesBuiltin?: boolean;
   agents: {
     id: string;
     displayName: string;
@@ -547,6 +549,7 @@ async function catalog(deps: ControlDeps, agents: LoadedAgent[]): Promise<Catalo
      * one thing somebody looking at this page needs.
      */
     offGlobally: skill.offGlobally,
+    ...(skill.replacesBuiltin ? { replacesBuiltin: true } : {}),
     agents: agents.map((agent) => {
       const enabled = skillEnabled(agent.config.skills, skill, agent.config.id);
       const gap = toolsGap(agent, skill);

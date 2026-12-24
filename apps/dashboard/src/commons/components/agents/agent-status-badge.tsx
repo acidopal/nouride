@@ -9,6 +9,7 @@
  */
 
 import type { AgentSummary } from "@nouride/wire";
+import { plural } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 
 export type AgentState = "working" | "waiting" | "idle" | "asleep" | "unavailable";
@@ -36,7 +37,6 @@ const LOOK: Record<AgentState, { pill: string; dot: string }> = {
   unavailable: { pill: "bg-error/10 text-error", dot: "bg-error" },
 };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** Which of the five an agent is in, as the pill says it. */

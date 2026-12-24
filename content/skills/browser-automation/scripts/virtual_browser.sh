@@ -16,6 +16,10 @@
 set -eu
 
 STATE="${VIRTUAL_BROWSER_STATE:-/tmp/virtual-browser-$(id -u)}"
+# Left in a profile once a person can see its window, where no close says a word to anybody (a container that is
+# stopped, or killed). Nouride looks for it when a turn of the agent is over, and takes it away once the sign-in is
+# written down.
+OPENED=window-opened
 
 have() { command -v "$1" >/dev/null 2>&1; }
 alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
@@ -108,6 +112,7 @@ check() {
 stop_all() {
   trap '' TERM INT HUP
   chrome=$(cat "$STATE/chrome.pid" 2>/dev/null || true)
+  profile=$(cat "$STATE/profile" 2>/dev/null || true)
   # Every window on the display is closed the way a person closes one, and a browser then leaves by itself with the
   # login written out. Ended by a signal it went down in under a second, and a sign-in made seconds before was not
   # in its cookie file. A browser a script or the CLI put on this display is closed the same way.
@@ -123,7 +128,6 @@ stop_all() {
     alive "$chrome" && kill -KILL "$chrome" 2>/dev/null || true
     # A browser ended by a signal leaves its lock in the profile, and the next one to open it takes it for a browser
     # still running. This one is gone, so its lock goes too.
-    profile=$(cat "$STATE/profile" 2>/dev/null || true)
     [ -n "$profile" ] && rm -f "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket"
   fi
   for part in web vnc wm xvfb; do
@@ -225,9 +229,10 @@ open() {
   done
   alive "$(cat "$STATE/vnc.pid")" || { cat "$STATE/vnc.log" >&2; stop_all; die "the VNC server did not start"; }
 
+  if [ "$browser" = 1 ]; then touch "$profile/$OPENED" || true; fi
   echo "OPEN http://$bind:$port/vnc.html?autoconnect=1&resize=scale"
   echo "PASSWORD $password"
-  echo "It answers on $bind only. When the person is done, three things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, keep how to come back."
+  echo "It answers on $bind only. When the person is done, four things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, write the sign-in down, keep how to come back."
   [ "$bind" = 127.0.0.1 ] && echo "From another computer the person first runs: ssh -N -L $port:127.0.0.1:$port <their user>@$(hostname 2>/dev/null || echo '<this machine>')"
   # A wait a signal can end: the shell runs its trap only between commands.
   while alive "$web"; do
@@ -241,6 +246,7 @@ close_it() {
   [ -f "$STATE/main.pid" ] || { echo "CLOSED: none was open"; return 0; }
   main=$(cat "$STATE/main.pid")
   address=$(cat "$STATE/address" 2>/dev/null || echo "127.0.0.1 6080")
+  profile=$(cat "$STATE/profile" 2>/dev/null || true)
   kill -TERM "$main" 2>/dev/null || true
   tries=0
   while alive "$main" && [ "$tries" -lt 60 ]; do tries=$((tries + 1)); sleep 0.5; done
@@ -249,6 +255,7 @@ close_it() {
   # shellcheck disable=SC2086
   if port_taken $address; then echo "STILL OPEN: something answers on $(echo "$address" | tr ' ' :)"; return 1; fi
   echo "CLOSED: nothing answers on $(echo "$address" | tr ' ' :), and its password is dead"
+  [ -z "$profile" ] || echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
 }
 
 run() {

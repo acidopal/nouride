@@ -11,7 +11,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { pickedOf } from "@/commons/lib/who-answers";
-import { answer, dropdown, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dropdown, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -75,6 +75,19 @@ describe("the Groups page", () => {
     await renderPage("/groups", async (host) => {
       await eventually(() => row(host) !== undefined, 4_000, "the room's row");
       expect(dropdown(row(host)!, LABEL).holds()).toBe("Novelist");
+    });
+  });
+
+  test("an agent is found in the list by what it is for, in another form of the word too", async () => {
+    answer({ ...box(), "/status": ok({ ...status, orchestrator: "nouva", agents: [nouva, { ...nouva, id: "novelist", displayName: "Novelist", headline: "Financial Strategist" }] }) });
+    await renderPage("/groups", async (host) => {
+      await eventually(() => row(host) !== undefined, 4_000, "the room's row");
+      const pick = dropdown(row(host)!, LABEL);
+      expect(await pick.open()).toHaveLength(4);
+      type(host.ownerDocument.body.querySelector<HTMLInputElement>('input[aria-label="Find an agent"]')!, "finance");
+      const rows = () => [...host.ownerDocument.body.querySelectorAll(`[role="listbox"][aria-label="${LABEL}"] [role="option"]`)];
+      await eventually(() => rows().length === 1, 2_000, "the one whose work it is");
+      expect(rows()[0]!.textContent).toContain("Financial Strategist");
     });
   });
 

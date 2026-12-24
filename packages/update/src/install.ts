@@ -21,6 +21,7 @@
  */
 
 import { digestFile, ensureDir, extractTarGz, join, makeTempDir, readHeadBytes, removePath, renamePath, runCommand, runningPlatform, setFileMode, statFile, systemProgram } from "@nouride/runtime";
+import { shownAddress } from "./address.ts";
 import type { Edition } from "./edition.ts";
 import { requiresSignature, verifyChecksums } from "./signing.ts";
 import { meetsFloor, releaseFloor } from "./floor.ts";
@@ -173,7 +174,7 @@ async function fetchText(url: string, fetchImpl: typeof fetch, waits: readonly n
     }
     if (response.ok) return await response.text();
     if (last || !passing(response.status)) {
-      throw new Error(`fetching checksums answered ${response.status} (${url})${tries > 1 ? `, ${tries} tries` : ""}`);
+      throw new Error(`fetching checksums answered ${response.status} (${shownAddress(url)})${tries > 1 ? `, ${tries} tries` : ""}`);
     }
     await pause(waits[tries - 1]!);
   }

@@ -78,11 +78,15 @@ export interface DaemonContext {
    */
   readonly backgroundTimers: ReturnType<typeof setInterval>[];
   /**
-   * This install's hardware identity, when it is a paired Nouride Box.
+   * The license this install runs with, on Pro: a paired Nouride Box, or a server its owner licensed. Which of the two
+   * is its report's `kind`, for what only a Box has.
    *
    * Absent on every ordinary install — and absent from the *binary* on every edition but
    * Pro, which is why the type comes from an ambient declaration rather than from a module
    * the engine imports. `/health` reads it; nothing else in the daemon depends on it.
    */
-  appliance?: Pick<ApplianceRunner, "report" | "handle">;
+  appliance?: Pick<ApplianceRunner, "report" | "handle" | "license" | "sync">;
 }
+
+/** Whether this is a Nouride Box. A licensed server runs the same plugin, and has nothing of what only a Box has. */
+export const onBox = (ctx: Pick<DaemonContext, "appliance">): boolean => ctx.appliance?.report().kind === "box";

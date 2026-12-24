@@ -216,6 +216,29 @@ describe("what a role may do", () => {
     expect(await write.json()).toMatchObject({ error: "forbidden" });
   });
 
+  test("a viewer's own sign-in is theirs to change: the password an admin handed them, their name, and the way out", async () => {
+    // As the Users page makes an account: its password is one to replace, and the dashboard opens no other page before.
+    await users.create({ username: "vic", password: "handed-out-password-1", role: "viewer", mustChangePassword: true, createdBy: "test" });
+    const post = (path: string, cookie: string, body: unknown = {}) => request(path, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const user = async (cookie: string) => ((await (await request("/auth/me", { headers: { cookie } })).json()) as { user: { mustChangePassword: boolean; displayName: string } }).user;
+
+    const first = cookieFrom(await login("vic", "handed-out-password-1"));
+    expect((await user(first)).mustChangePassword).toBe(true);
+    const changed = await post("/auth/password", first, { next: "chosen-by-vic-1" });
+    expect(changed.status).toBe(200);
+    const own = cookieFrom(changed);
+    expect((await user(own)).mustChangePassword).toBe(false);
+
+    expect((await post("/auth/profile", own, { displayName: "Vic" })).status).toBe(200);
+    expect((await user(own)).displayName).toBe("Vic");
+
+    // What is not theirs alone stays shut.
+    expect((await post("/config", own, { content: "" })).status).toBe(403);
+
+    expect((await post("/auth/logout", own)).status).toBe(200);
+    expect((await request("/auth/me", { headers: { cookie: own } })).status).toBe(401);
+  });
+
   test("an operator gets past the guard and is still refused an admin-only route", async () => {
     /**
      * The distinction that matters, and the one a method-based rule cannot make: the daemon's own
@@ -413,6 +436,7 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
       "bad id": { ok: false, error: "An agent id is 2–32 characters: lowercase letters, digits and hyphens, starting with a letter.", why: "id" },
       nouride: { ok: false, error: '"nouride" is reserved.', why: "reserved" },
       nouva: { ok: false, error: 'An agent called "nouva" already exists.', why: "taken" },
+      vera: { ok: false, error: "workspace/private/vera/ holds files already and no agent has it.", why: "leftover" },
       unnamed: { ok: false, error: "A model is required.", why: "model" },
       long: { ok: false, error: "A headline is one short line, 150 characters at most.", why: "headline" },
       broken: { ok: false, error: "agents/broken/ did not load, so nothing was kept: bad toml" },
@@ -425,6 +449,7 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
     expect(await said("bad id")).toEqual([400, "An agent's id is 2 to 32 characters: small letters, numbers and hyphens, starting with a letter."]);
     expect(await said("nouride")).toEqual([400, "That id is kept for Nouride itself. Pick another one."]);
     expect(await said("nouva")).toEqual([400, "An agent with that id is already there. Pick another id."]);
+    expect(await said("vera")).toEqual([400, "Files are already kept under that id, though no agent has it. Pick another id, or move them away first: Details says where they are."]);
     expect(await said("unnamed")).toEqual([400, "Pick a model for this agent."]);
     expect(await said("long")).toEqual([400, "The headline is one short line, 150 characters at most."]);
     expect(await said("broken")).toEqual([400, "The agent was not made. Check what you entered, and try again."]);

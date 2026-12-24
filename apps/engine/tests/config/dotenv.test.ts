@@ -3,7 +3,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installEnvPort, loadInstallEnv, parseDotEnv } from "@/modules/config/global/dotenv.ts";
@@ -42,6 +42,17 @@ describe("a .env", () => {
     dirs.push(dir);
     expect(loadInstallEnv(dir, {})).toEqual([]);
     expect(loadInstallEnv("", {})).toEqual([]);
+  });
+
+  // Root reads every file, so there is nothing to see as root.
+  test.skipIf(process.getuid?.() === 0)("one this account may not read sets nothing, and the daemon starts: systemd read it as root", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nouride-dotenv-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, ".env"), "NOUGATE=from-file\n");
+    chmodSync(join(dir, ".env"), 0o000);
+    const env: Record<string, string | undefined> = { NOUGATE: "from-systemd" };
+    expect(loadInstallEnv(dir, env)).toEqual([]);
+    expect(env).toEqual({ NOUGATE: "from-systemd" });
   });
 });
 

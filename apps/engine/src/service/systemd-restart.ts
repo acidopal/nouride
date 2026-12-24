@@ -6,7 +6,7 @@
  * and a restart is a stop. `detectSupervisor` takes the answer, so the restart is refused before it happens.
  */
 
-import { fileExists, readTextFile, runCommand } from "@nouride/runtime";
+import { inContainer, readTextFile, runCommand } from "@nouride/runtime";
 import { detectSupervisor, type SupervisorInfo } from "@/service/supervisor.ts";
 
 /** The unit at the end of this process's cgroup path, and whether it is a user manager's. */
@@ -37,5 +37,5 @@ async function systemdRestartOfThisProcess(env: Record<string, string | undefine
 
 /** The supervisor of this process, with its systemd unit's `Restart=` read where there is one. */
 export async function supervisorHere(): Promise<SupervisorInfo> {
-  return detectSupervisor({ inContainer: await fileExists("/.dockerenv"), systemdRestart: await systemdRestartOfThisProcess() });
+  return detectSupervisor({ inContainer: inContainer(), systemdRestart: await systemdRestartOfThisProcess() });
 }

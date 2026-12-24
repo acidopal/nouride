@@ -184,7 +184,8 @@ export class TurnRunner {
             ...(envelope.chatType === "dm" || isSystemEvent(envelope) ? {} : { replyTo: quotedId(envelope) }),
             // A turn the daemon started, nobody waiting on it, may end with nothing to say: its steps are counted and
             // written only where it does speak (`reply`). Live, the line was in the chat before that was known, and a
-            // look-in on a helper still at work left "✓ 2 steps · 42s" there with no answer under it.
+            // look-in on a helper still at work left "✓ 2 steps · 42s" there with no answer under it. Once it says
+            // something on the way, its steps after that are live (`beforeWords`).
             ...(isSystemEvent(envelope) ? { summary: true } : {}),
             ...(this.ctx.deps.progressIntervalMs ? { minIntervalMs: this.ctx.deps.progressIntervalMs } : {}),
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
@@ -212,7 +213,7 @@ export class TurnRunner {
     turn.preamble =
       this.ctx.deps.config.llm.streaming.progressInChat && (waited || !shape) && cronJobOfChat(envelope.chatId) === null
         ? new Preamble(async (words) => {
-            await progress?.seal();
+            await progress?.beforeWords();
             const sent = await this.ctx.voice.reply(envelope, words, agent.config.id);
             // A line said on the way is a message of its own in the chat, and the answer does not repeat it.
             if (sent && turn.record) keepAgentWords(this.ctx.deps, envelope, agent.config.id, words, turnSource(turn.record.id, `line:${(lines += 1)}`));
@@ -504,6 +505,9 @@ export class TurnRunner {
       steps: result.toolSteps,
       iterations: result.iterations,
     });
+
+    // Every turn, whatever ran in it: a coding CLI's commands are its own, and nothing here saw them.
+    this.ctx.leftSignIn?.({ agentId: agent.config.id, gatewayId: envelope.gatewayId, chatId: envelope.chatId }).catch((err: unknown) => log.warn("could not look for a sign-in made again", { agent_id: agent.config.id, error: String(err) }));
 
     // Named after its first answer, in the turn's own slot as the compaction below: the answer is out, and the
     // conversation's row is written by one thing at a time (`conversation-name.ts`).

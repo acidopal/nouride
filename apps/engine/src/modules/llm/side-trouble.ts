@@ -102,7 +102,7 @@ const WORDS: Record<SideJob, string> = {
   image: "reading an image",
   learning: "learning a skill",
   "side question": "a side question (/btw)",
-  name: "naming a conversation",
+  name: "naming a conversation or a background job",
 };
 
 const text = (line: StoredLog, key: string): string => (typeof line.data?.[key] === "string" ? (line.data[key] as string) : "");

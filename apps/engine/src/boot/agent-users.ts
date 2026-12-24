@@ -32,9 +32,9 @@ import {
   copyFileAtomic,
   dirname,
   ensureDir,
-  fileExists,
   fileExistsSync,
   fileOwner,
+  inContainer,
   isRoot,
   join,
   listDir,
@@ -80,7 +80,7 @@ export function helperFolders(config: GlobalConfig, kept: KeptFolders): HelperFo
 export async function findHelper(folders: HelperFolders, root: boolean = isRoot()): Promise<AgentUsersFinding> {
   return findAgentUsers({
     platform: process.platform,
-    inContainer: (await fileExists("/.dockerenv")) || (await fileExists("/run/.containerenv")),
+    inContainer: inContainer(),
     root,
     folders,
     binaryPresent: fileExistsSync(HELPER_BINARY),

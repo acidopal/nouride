@@ -22,6 +22,8 @@ export interface UpdatePlan {
   artifact?: string;
   reason?: string;
   instead?: string[];
+  /** What an update comes with here, where that is what is missing: a license it does not have, or Nouverse, who installs it. */
+  waitsFor?: "license" | "nouverse";
 }
 
 export type DownloadStatus = "idle" | "downloading" | "paused" | "ready" | "failed";
@@ -54,8 +56,8 @@ export interface UpdateCheck {
   blockedReason?: string;
   /** Set when the channel could not be reached and this is the last answer it gave. */
   stale?: string;
-  /** What the channel says about this install that is not an outage: a licence whose updates ended. */
-  notice?: string;
+  /** Why no update comes to this Nouride at all, where that is the answer and not an outage: a license that is suspended, or over. */
+  refused?: string;
   plan?: UpdatePlan;
   /**
    * A newer release needs a newer version than this one first (its upgrade floor). `latest` is then the stepping stone

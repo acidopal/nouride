@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { compareVersions, isNewer, parseVersion } from "../src/version.ts";
+import { compareVersions, isNewer, isSameVersion, parseVersion } from "../src/version.ts";
 
 describe("parsing", () => {
   test("takes a bare version and a v-prefixed tag alike", () => {
@@ -63,5 +63,14 @@ describe("isNewer", () => {
   test("a pre-release is not offered over the release it came from", () => {
     expect(isNewer("1.0.0", "v1.0.0-rc.1")).toBe(false);
     expect(isNewer("1.0.0-rc.1", "v1.0.0")).toBe(true);
+  });
+});
+
+describe("isSameVersion", () => {
+  test("a version and its tag are one; a pre-release is another version, and what cannot be read is none", () => {
+    expect(isSameVersion("0.8.72", "v0.8.72")).toBe(true);
+    expect(isSameVersion("0.8.72", "v0.8.73")).toBe(false);
+    expect(isSameVersion("0.8.72", "v0.8.72-rc.1")).toBe(false);
+    expect(isSameVersion("dev", "dev")).toBe(false);
   });
 });

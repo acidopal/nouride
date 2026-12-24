@@ -11,9 +11,10 @@ import { Details } from "@/commons/components/ui/Details";
 import { windowCompact, windowRefusal } from "@/commons/lib/agents";
 
 /** Where the window a turn is budgeted at comes from, as the daemon reports it. */
-const WINDOW_SOURCE: Record<"pack" | "gateway" | "table" | "default", string> = {
+const WINDOW_SOURCE: Record<"pack" | "gateway" | "catalog" | "table" | "default", string> = {
   pack: "set for this agent",
   gateway: "as its provider says",
+  catalog: "as the public model list says",
   table: "as Nouride knows this model",
   default: "a guess",
 };

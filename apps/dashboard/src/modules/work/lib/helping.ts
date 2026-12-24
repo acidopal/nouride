@@ -30,9 +30,9 @@ export interface Helping {
   id: string;
   kind: Kind;
   pose: Pose;
-  /** What it is, in a line: a helper's goal, what was asked, a command as it was run. */
+  /** What it is called, in a line: its title, and before it has one a helper's goal, what was asked, or the command. */
   title: string;
-  /** A command is set in the face for code. */
+  /** A command said as it was run is set in the face for code. */
   code: boolean;
   /** "Nix's job · for the mission · 4 min". */
   line: string;
@@ -76,8 +76,8 @@ export function helpingOut(jobs: readonly BackgroundJob[], context: HelpingConte
       id: job.id,
       kind,
       pose: POSE[kind],
-      title: kind === "ask" && job.ask ? job.ask.task : jobTitle(job),
-      code: kind === "command" || kind === "service",
+      title: jobTitle(job),
+      code: !job.title && (kind === "command" || kind === "service"),
       line: [whose(job, kind, context), reports.words, kind === "service" ? `up for ${time}` : time].join(" · "),
       ...(reports.mission ? { mission: reports.mission } : {}),
     };

@@ -253,6 +253,7 @@ export function buildTools(deps: {
     harness: {
       registry,
       agentsDir: config.daemon.agentsDir,
+      workspaceDir: config.daemon.workspaceDir,
       providers: () => providers.available(),
       audit,
       ...(deps.clis ? { clis: deps.clis } : {}),

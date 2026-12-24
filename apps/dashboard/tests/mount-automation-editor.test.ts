@@ -751,7 +751,7 @@ describe("who does a step", () => {
     expect(seen.faces).toBe(2);
     expect(seen.field).toBe(true);
     expect(seen.narrowed).toEqual(["Nix"]);
-    expect(seen.none).toBe("No agent called “zz”");
+    expect(seen.none).toBe("No agent matches “zz”");
     expect(seen.holds).toBe("Nix");
     expect(seen.face).toBe(true);
     expect(seen.byKey).toEqual(["Nix"]);

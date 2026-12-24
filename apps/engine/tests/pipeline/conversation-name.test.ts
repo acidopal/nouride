@@ -46,6 +46,19 @@ describe("a person's private conversation", () => {
     expect(named(bench)).toBe("Menu Kopi Senja hari ini");
   });
 
+  test("a name its person gave it while the first answer was written is not written over; theirs taken away, the automatic one is there", async () => {
+    const key = { agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" };
+    bench = await pipelineBench({ turns: [{ text: "Menu hari ini: kopi susu." }], names: [{ text: "Menu Kopi Senja" }] });
+    bench.pipeline.attach();
+    bench.sessions.rename(key, "Kopi langganan");
+    await said(bench, "m1", "menu kopi senja hari ini apa aja?");
+    await eventually(() => bench!.namings.length === 1, 4_000, "the naming call");
+    await bench.pipeline.idle();
+    expect(named(bench)).toBe("Kopi langganan");
+    bench.sessions.rename(key, null);
+    await eventually(() => named(bench!) === "Menu Kopi Senja", 4_000, "the automatic name");
+  });
+
   test("a name that fails leaves none, and the list keeps the first thing asked", async () => {
     bench = await pipelineBench({ turns: [{ text: "Done." }], names: [{ refuse: 500 }], maxAttempts: 1 });
     bench.pipeline.attach();

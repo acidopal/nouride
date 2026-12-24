@@ -386,7 +386,7 @@ describe("/mention says, sets and clears", () => {
   test("a name that is no agent's is answered with the agents there are, and nothing changes", async () => {
     const h = await group({ orchestrator: "nouva" });
     await h.say({ text: "/mention maybe" });
-    // In the box's order: the orchestrator first, then by name.
+    // The orchestrator first, then by name.
     expect(h.said()[0]).toStartWith('No agent here is called "maybe". The agents: Nouva (@nouva_bot), Nero (@nero_bot), Nox (@nox_bot).');
     expect(h.writes).toEqual([]);
   });

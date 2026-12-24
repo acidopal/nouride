@@ -29,6 +29,8 @@ export interface InstallFacts extends TargetFacts {
   restartsOnExit: boolean;
   /** False when running from a source checkout rather than a compiled binary. */
   compiled: boolean;
+  /** Nouverse runs it for its owner, and is who changes its version. */
+  hosted?: boolean;
 }
 
 export interface UpdateSteps {
@@ -43,7 +45,8 @@ export interface UpdateSteps {
 
 export type UpdatePlan =
   | ({ can: true; from: string; to: string } & UpdateSteps)
-  | { can: false; from: string; to: string; reason: string; instead: string[] };
+  /** `waitsFor`: what an update comes with here, where that is a license it does not have, or Nouverse, who installs it. */
+  | { can: false; from: string; to: string; reason: string; instead: string[]; waitsFor?: "license" | "nouverse" };
 
 export interface PlanInput {
   facts: InstallFacts;
@@ -86,6 +89,11 @@ export function planUpdate(input: PlanInput): UpdatePlan {
       reason: "this daemon is running from a source checkout, not an installed binary",
       instead: ["git pull", "bun install", "bun run build:binary"],
     };
+  }
+
+  // Before what it is: its owner has no hand on the image it runs from, so how one is replaced is no answer to them.
+  if (facts.hosted) {
+    return { ...base, can: false, reason: "Nouverse runs this Nouride, and updates it", instead: ["nothing here: the new version comes by itself"], waitsFor: "nouverse" };
   }
 
   const delivery = deliveryFor(facts.edition, facts.supervisor);
@@ -147,17 +155,21 @@ export function planUpdate(input: PlanInput): UpdatePlan {
 
   /**
    * The channel publishes no build this install could take, and says so by carrying none: a newer release exists, and
-   * it is not here. An off-box Pro server on the public mirror was told "up to date" while it missed fixes, and the
-   * one command it could be offered was `curl … | sudo sh -s -- --variant pro`, which the installer refuses.
+   * it is not here. For Pro that is an install with no license, as one that has it is given its own source: told which,
+   * and where it gets one, before the way by hand.
    */
   if (input.unpublished === "edition") {
+    const licensed = isPrivateEdition(facts.edition);
     return {
       ...base,
       can: false,
-      reason: `no ${facts.edition} build is published on this release channel`,
-      instead: isPrivateEdition(facts.edition)
-        ? ["a Nouride Box takes its updates from Nouverse once it is paired (My Box)", ...reinstallByHand(facts.edition, target, tag)]
+      reason: licensed
+        ? `it has no license, and ${facts.edition} builds go only to an install that has one`
+        : `no ${facts.edition} build is published on this release channel`,
+      instead: licensed
+        ? ["get a license for it on the dashboard, under System, then License: it takes its updates from Nouverse from then on", "or by hand:", ...reinstallByHand(facts.edition, target, tag)]
         : reinstallByHand(facts.edition, target, tag),
+      ...(licensed ? { waitsFor: "license" } : {}),
     };
   }
   if (input.unpublished === "target") {
@@ -221,7 +233,7 @@ export function planUpdate(input: PlanInput): UpdatePlan {
         ? `the ${facts.edition} edition installs only signed releases, and this release channel publishes no signature`
         : `${tag} is a release that must be signed, and this release channel publishes no signature`,
       instead: isPrivate
-        ? ["check that this box is paired with Nouverse (My Box), then check for updates again"]
+        ? ["check this install's license on the dashboard, under System, then License, and check for updates again"]
         : [`update by hand, which checks the signature itself: curl -fsSL https://get.nouride.com/install.sh | sudo sh`],
     };
   }

@@ -16,6 +16,19 @@ const REASON = 'it sends a message with `laporan.pdf` to the telegram group "Kel
 const request: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "web-1", tool: "send", params: { to: "Keluarga", path: "laporan.pdf", text: "Laporan" }, reason: REASON, grantable: false, requestedAt: 1, timeoutMs: 600_000 };
 const text = (markup: string) => markup.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"');
 
+const drawn = (asked: ApprovalRequest) => renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request: asked, onAnswer: () => {}, pending: false })));
+
+test("a command that names another agent's private folder is shown as the command it is, though a copy is asked under the same class", () => {
+  const command = "cp /w/private/fina/trip.md .";
+  const why = "names fina's private folder, which is closed to every other agent";
+  const asked: ApprovalRequest = { ...request, agentId: "nash", tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, hardlineClass: "agent-copy", reason: why };
+  expect(text(drawn(asked))).toContain("asks to use exec");
+  expect(text(drawn(asked))).toContain(command);
+  expect(text(drawn(asked)).replace(/&#x27;/g, "'")).toContain(why);
+  // The copy's own question says all of it, and its arguments under it would say it twice.
+  expect(text(drawn({ ...asked, tool: "agent_copy" }))).not.toContain(command);
+});
+
 describe("the words of what an agent asks to do", () => {
   test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
     const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));

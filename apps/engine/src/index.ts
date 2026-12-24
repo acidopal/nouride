@@ -36,13 +36,14 @@ import { adminKeys } from "@/modules/people/match.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
 import { supervisorHere } from "@/service/systemd-restart.ts";
-import { agentPinsState, pausedAgentsState } from "@/commons/daemon-state.ts";
+import { pausedAgentsState } from "@/commons/daemon-state.ts";
 import { bootMemory } from "@/boot/memory.ts";
 import { machineFor, reportCommandIsolation } from "@/boot/commands-cgroup.ts";
 import { VaultFormatError } from "@/modules/memory/format.ts";
 import { refusedByThisInstall, runPreflightChecks } from "@/boot/preflight.ts";
 import { oauthReady, resolveOauthSupport } from "@/modules/users/oidc.ts";
 import { resolveMultiUserSupport } from "@/modules/users/multi-user.ts";
+import { AgentPinStore } from "@/modules/users/agent-pins.store.ts";
 import { resolveLinkedPlugins } from "@/boot/linked-plugins.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { startPresence } from "@/boot/presence.ts";
@@ -61,6 +62,7 @@ import { cliProviderOf } from "@/modules/external-agents/helper-provider.ts";
 import { takeDataDirLock } from "@/boot/lock.ts";
 import { assertUpgradeFloor, loadConfigPastTheFloor } from "@/boot/upgrade-floor.ts";
 import { startApplianceIfPresent } from "@/boot/appliance.ts";
+import { bootLicenses } from "@/boot/license.ts";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { askKeptApprovals } from "@/boot/approvals-kept.ts";
 import { VERSION } from "@/commons/version.ts";
@@ -160,8 +162,8 @@ export async function runDaemon(): Promise<void> {
     skillsOffGlobally: () => config.skills.off,
     // Kept in the database, so `/stop` holds through a restart.
     pauses: pausedAgentsState(state),
-    // The order agents are listed in, everywhere: the orchestrator, the pinned, then the rest by name.
-    pins: agentPinsState(state),
+    // What each account pinned: its own lists have those after the orchestrator, then the rest by name.
+    pins: new AgentPinStore(db),
     orchestrator: () => config.daemon.orchestrator,
     refuse: refusedByThisInstall(config),
   });
@@ -331,7 +333,7 @@ export async function runDaemon(): Promise<void> {
   if (secretStoreTimer) ctx.backgroundTimers.push(secretStoreTimer);
 
   // The machine itself: the MCP servers, the pipeline, the scheduler and the toolset, joined.
-  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, machineGroups, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
+  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
     ctx, config, machine, configPath, progress, registry, gateways, memory, load: upkeep.load, externalAgents, projectSkills, builtinSkillsDir, supervisor: supervisorInfo, startedAt,
   });
 
@@ -372,14 +374,15 @@ export async function runDaemon(): Promise<void> {
   scheduler.start();
 
   progress.phase = "starting the control plane";
+  const licenses = bootLicenses(ctx, { pipeline, jobs, audit, requestRestart });
   const controlPlane = await startControlPlane({
     ...(web ? { web } : {}),
     initialAdminPassword,
     gateway: nougate,
     ctx, db, config, configSource: source, secrets, registry, providers, pipeline, approvals,
-    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, machineGroups,
+    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, agentCopies, machineGroups,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
-    supervisorInfo, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
+    supervisorInfo, licenses, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
     builtinTools: tools,
   });
   const { server, streams } = controlPlane;
@@ -400,7 +403,7 @@ export async function runDaemon(): Promise<void> {
   for (const profile of new Set(registry.active().map((agent) => agent.config.llm.provider))) void providers.catalog.listing(profile);
 
   // The gateway as this boot left it: one turned on later reaches the Box's console at the next start.
-  await startApplianceIfPresent(ctx, VERSION, nougate.current(), { pipeline, jobs, requestRestart });
+  await startApplianceIfPresent(ctx, VERSION, nougate.current(), { pipeline, jobs, requestRestart, licenses });
 
   installShutdown(ctx, db, pipeline, audit, approvals, jobs, server, lock, scheduler, nougate, logStore, streams);
 }

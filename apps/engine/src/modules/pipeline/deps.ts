@@ -248,6 +248,10 @@ export interface PipelineDeps {
   /** Where the calls of the tools above, which the registry does not hold, are recorded (`resolveToolset`). */
   audit?: Pick<AuditPort, "record">;
   folderAsks?: FolderAsks;
+  /** `agent_copy`: a sign-in or a file of another agent's, put to an admin and copied (`setup/agent-copies.ts`). */
+  agentCopyTool?: Tool;
+  /** What an agent is told of a sign-in others share, made again and written down nowhere, or null (`setup/sign-in-windows.ts`). Absent, nothing is looked for. */
+  signInLeft?: (agentId: string) => Promise<string | null>;
   /** The external agents' coding CLIs (0.8.1, `modules/external-agents`). Absent: every agent's turn is the executor's. */
   externalAgents?: ExternalBrains;
   /** An agent's own effort written to its pack, for `/effort … lock`: `setup/agent-effort.ts`, its Brain tab's. */

@@ -212,6 +212,27 @@ describe("contextWindowInfo", () => {
     });
   });
 
+  test("knows GPT-6 where its gateway states no window: an account's list can lack a model it is served", () => {
+    for (const model of ["codex:gpt-6-astra", "openai/gpt-6-luna", "gpt-6.1-sol"]) {
+      expect({ model, ...contextWindowInfo(model) }).toEqual({ model, tokens: 272_000, known: true });
+    }
+  });
+
+  test("a generation not out yet has at least the room of the one before it", () => {
+    const next = {
+      "claude-opus-6": 200_000, "claude-sonnet-12-1": 200_000, "claude-fable-5-2": 200_000, "claude-6-opus": 200_000,
+      "codex:gpt-7": 272_000, "openai/gpt-8.2-luna": 272_000, "gpt-10-astra": 272_000, "gemini-11-pro": 1_000_000,
+      "o4-mini": 200_000, "glm-6": 128_000, "grok-5": 128_000, "qwen4-max": 128_000, "llama-5": 128_000,
+    };
+    for (const [model, tokens] of Object.entries(next)) expect({ model, ...contextWindowInfo(model) }).toEqual({ model, tokens, known: true });
+  });
+
+  test("an old generation with less room is not read as a new one", () => {
+    expect(contextWindowInfo("gpt-3.5-turbo").tokens).toBe(16_385);
+    expect(contextWindowInfo("gpt-4").tokens).toBe(8_192);
+    for (const model of ["gpt-35-turbo", "claude-2.0", "claude-instant-1.2"]) expect({ model, ...contextWindowInfo(model) }).toEqual({ model, tokens: 32_000, known: false });
+  });
+
   test("says when the number is a guess", () => {
     // The whole point of the extra field: a silent fallback is what let three agents run for days on
     // a budget thirty times too small. The caller logs this once per model id.

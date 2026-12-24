@@ -1698,15 +1698,31 @@ An install that cannot update itself says why and prints what does work instead:
 replaced from outside by pulling its image again, a Pro edition installs only a signed release and a
 channel that publishes no signature cannot give it one, and an unsupervised daemon would be stopped
 rather than restarted. A newer release the channel has no build of for this install is still named,
-rather than reported as "up to date": a Pro build off a Box is pointed at that release's tarball in the
-internal repository and `install.sh --tarball … --variant pro`, and a macOS install at the command that
-builds one.
+rather than reported as "up to date": a Pro with no license is pointed at the dashboard's License page, and
+at that release's tarball in the internal repository with `install.sh --tarball … --variant pro` for doing it
+by hand, and a macOS install at the command that builds one. A Pro whose license is suspended or over is told
+that no updates come to it, and why.
+
+**An update never changes the edition.** Community becomes Pro on the License page (0.8.72), by the steps an
+update takes: Pro's build of the newest release, this same version included, with its signature checked and
+this build kept. So the build `--rollback` goes back to can be of this very version, and both are named with
+their editions:
+
+```
+v0.8.72 (Pro) → v0.8.72 (Community) kept since 2026-12-23 03:12
+```
+
+A Community build from before 0.8.72 does not start beside a license. Going back to one puts the license
+aside, which the preview says as `license   put aside…`, and the next build that starts beside one takes it
+back.
 
 **`nouride update --start` is on the fixed list (`replace`); the bare command and `--check` are not.** So an agent
 reaching this through `exec` or the `nouride` tool is asked every time under `careful` and can never hold a
 standing grant for it — while staying free to answer "are we current?" unprompted. The `nouride` tool, the agent's own path, draws the same line.
 
 ### `nouride version` · `nouride help`
+
+`version --json` says the edition too: `basic`, `router` or `pro`, and `unknown` from a source checkout.
 
 `help` is one screen, grouped the way the commands are reached for, and `nouride <command> --help` prints that command's lines from it.
 

@@ -38,6 +38,10 @@ const OUTSIDE: Record<string, [count: number, what: string]> = {
   "modules/automations/components/Reach.tsx": [1, "the manual"],
   "modules/box/components/LocalCard.tsx": [1, "this box by its name on the local network"],
   "modules/box/index.page.tsx": [2, "the box's own pages at Nouverse"],
+  "modules/license/components/GetLicense.tsx": [1, "Nouride Pro in the Nouverse Vault"],
+  "modules/license/components/HeldCard.tsx": [1, "the license in its owner's Nouverse Library, where it is moved"],
+  "modules/license/components/ProCard.tsx": [3, "Nouride Pro in the Nouverse Vault, the manual, and the owner's Nouverse Library"],
+  "modules/license/components/TakeCard.tsx": [1, "the page at Nouverse where an account is connected"],
   "modules/llm-gateway/index.page.tsx": [2, "the gateway's console and its manual"],
   "modules/login/index.page.tsx": [1, "the manual"],
   "modules/memories/knowledge/pending.tsx": [1, "the web page a document was read from"],
@@ -47,7 +51,6 @@ const OUTSIDE: Record<string, [count: number, what: string]> = {
   "modules/setup/ConnectAccounts.tsx": [2, "a provider's sign-in page"],
   "modules/skills/explore.panel.tsx": [1, "a skill's page on the hub"],
   "modules/update/InstallCard.tsx": [1, "a release's notes"],
-  "modules/users/index.page.tsx": [1, "the manual"],
   "modules/web-search/components/Guides.tsx": [1, "a search service's own pages"],
 };
 

@@ -21,6 +21,8 @@ type Of<K extends Step["kind"]> = Extract<Step, { kind: K }>;
 export interface AgentChoice {
   id: string;
   name: string;
+  /** What it is for, its headline: the list finds it by that too. */
+  about: string | null;
   /** Its face, where the daemon has the agent. */
   look?: Look | undefined;
 }
@@ -47,7 +49,10 @@ function StepAgent({ value, own, agents, onChange }: { value: string | undefined
     <Field label="Who does it" hint="Another agent starts fresh, with what the step before said.">
       <AgentSelect
         label="Who does it"
-        picks={[{ value: "", name: ownName, look: mine?.look, words: `${ownName}, who runs this automation` }, ...agents.filter((agent) => agent.id !== own).map((agent) => ({ value: agent.id, name: agent.name, look: agent.look }))]}
+        picks={[
+          { value: "", name: ownName, about: mine?.about ?? null, look: mine?.look, words: `${ownName}, who runs this automation` },
+          ...agents.filter((agent) => agent.id !== own).map((agent) => ({ value: agent.id, name: agent.name, about: agent.about, look: agent.look })),
+        ]}
         value={value && value !== own ? value : ""}
         onChange={(next) => onChange(next || undefined)}
       />

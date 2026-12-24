@@ -227,18 +227,19 @@ dari dua cara:
 
 - **Dari pesan yang ditolak.** Claude Code dan Codex menandai pesan yang ditolak karena limit akun sebagai limit.
 - **Dari pemakaian akun, ditanyakan saat itu juga.** Kalau sebuah pesan ditolak dan gak ada yang menandai alasannya,
-  Nouride bertanya sekali ke pembuat akun seberapa banyak akun itu sudah terpakai. Limit yang sudah habis untuk model
-  yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya. Begini cara Antigravity dan Grok
-  Build pindah, dan Codex juga kalau penolakannya gak bilang apa-apa. Kalau pembuatnya bilang gak ada lagi yang
-  tersisa di luar limit itu, akunnya dilewati sampai limit itu mulai lagi; kalau gak bilang, selama satu jam, karena
-  sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
+  atau penolakannya gak bilang sampai kapan, Nouride bertanya sekali ke pembuat akun seberapa banyak akun itu sudah
+  terpakai. Limit yang sudah habis untuk model yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya.
+  Begini cara Antigravity dan Grok Build pindah, dan Codex juga kalau penolakannya gak bilang apa-apa. Kalau
+  pembuatnya bilang gak ada lagi yang tersisa di luar limit itu, akunnya dilewati sampai limit itu mulai lagi; kalau
+  gak bilang, selama satu jam, karena sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
 
 Perpindahan di akun asli yang kena limit sudah pernah dilihat untuk Claude Code. Untuk yang lain, ini dijaga oleh tes
 atas apa yang benar-benar dikatakan tiap CLI; Grok Build sudah menjawab di sebuah akun di sini, tapi belum pernah
 terlihat kena limit.
 
 - Limit sering cuma milik satu model, jadi dicatat per akun dan per model: akun yang kena limit untuk satu model masih
-  menjawab di model lain.
+  menjawab di model lain. Kalau helper yang dimulai Claude Code sendiri, di model lain, kena limit model itu, agent-nya
+  tetap di akunnya dan diberi tahu Claude Code bahwa helper itu berhenti.
 - Akun yang kena limit dilewati sampai limitnya berakhir, kalau CLI menyebut kapan. Kalau tidak, akun itu bisa dicoba
   lagi setelah satu jam. Catatan ini bertahan setelah restart.
 - Agent yang sudah pindah tetap di akun tujuannya, selama akun itu sendiri belum kena limit. Setelah Nouride restart,
@@ -249,6 +250,18 @@ terlihat kena limit.
 - Kalau semua akun di daftar kena limit, gak ada yang dikirim. Kalau tiap limit menyebut kapan berakhirnya, pesan itu
   ditahan sampai yang pertama berakhir, seperti di bawah. Kalau ada yang gak menyebut, model agent itu sendiri yang
   menjawab pesan tersebut dan menyebut akun mana saja yang habis, dan sampai kapan.
+
+**Kalau agent sedang mengerjakan hal lain.** Kena limit gak memotong pekerjaan lain agent itu (0.8.72), baik
+percakapannya yang lain maupun perintah yang ia tinggal di background:
+
+- **Claude Code** langsung lanjut di akun berikutnya, di Claude Code kedua di samping yang pertama. Yang sedang
+  dikerjakan di yang pertama jalan terus di sana sampai selesai, atau sampai ikut ditolak karena limit lalu pindah
+  juga; setelah itu yang pertama ditutup. Percakapan yang meninggalkan perintah di background juga lanjut di akun
+  berikutnya, dan diberi tahu begitu perintah itu selesai. Claude Code lalu melanjutkan sendiri dari hasil perintah itu:
+  kalau di situ dia ditolak karena limit, dia juga lanjut di akun berikutnya.
+- **CLI lainnya** membaca login dari folder agent, jadi masing-masing cuma bisa jalan di satu akun dalam satu waktu.
+  Pesannya menunggu sampai pekerjaan lain agent itu selesai, dan chat-nya menyebut apa yang ditunggu. Agent lain yang
+  bertanya ke agent ini sementara itu langsung diberi tahu.
 
 **Sebelum kena limit.** Agent juga bisa pindah sebelum ada pesan yang ditolak. Di tab Brain-nya, di bawah daftar akun,
 nyalakan **Move on before the limit** dan atur berapa bagian dari limit yang terpakai saat dia pindah, awalnya 90%.
@@ -327,10 +340,11 @@ melanggar ketentuan itu.
 ## Cara jalannya
 
 Satu proses CLI per agent, dinyalakan di giliran pertamanya dan dimatikan setelah lima menit diam; pesan berikutnya
-menyalakannya lagi. CLI yang masih menjalankan perintah yang ia tinggal di background tidak dimatikan, dan update atau
-restart menunggu perintah itu seperti menunggu job background. Tiap percakapan
-punya sesi CLI-nya sendiri, dibuka lagi setelah restart kalau CLI-nya bisa. Kalau
-tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
+menyalakannya lagi. Untuk sementara bisa ada dua, kalau agent di Claude Code
+[pindah ke akun berikutnya](#kalau-sebuah-akun-kena-limit) saat masih ada yang dikerjakan di akun yang ditinggalkan. CLI
+yang masih menjalankan perintah yang ia tinggal di background tidak dimatikan, dan update atau restart menunggu perintah itu
+seperti menunggu job background. Tiap percakapan punya sesi CLI-nya sendiri, dibuka lagi setelah restart kalau CLI-nya bisa.
+Kalau tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
 itu, dengan folder agent sebagai HOME-nya.
 
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
@@ -529,10 +543,10 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   meminta key itu lagi ke orangnya.
 - **Di grup**, ia diberi tahu setiap agent di sana beserta teks persis untuk men-tag-nya (di Discord, id bot-nya), apa
   tugas masing-masing, dan berapa kali tugas boleh dioper: tag menyerahkan pekerjaan di tempat semua orang melihatnya.
-  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak, dan yang disebut adalah dua belas agent
-  office: kalau agent-nya lebih banyak dari itu, satu baris bilang berapa yang disebut dan bahwa `agent_search` mencari
-  sisanya. Disampaikan sekali per percakapan, dan lagi kalau agent di ruang itu berubah atau sebuah pin mengubah siapa
-  yang disebut.
+  Di DM ia diberi tahu bahwa `ask_agent` menjangkau mereka dan tag tidak, dan yang disebut paling banyak dua belas agent,
+  termasuk yang [di-pin orang itu](/id/docs/manual/office/#pin-agent-dan-atur-urutannya): kalau agent-nya lebih banyak
+  dari itu, satu baris bilang berapa yang disebut dan bahwa `agent_search` mencari sisanya. Disampaikan sekali per
+  percakapan, dan lagi kalau agent di ruang itu berubah atau sebuah pin mengubah siapa yang disebut.
 
 Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, atau, untuk agent yang
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau

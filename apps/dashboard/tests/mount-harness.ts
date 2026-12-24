@@ -303,6 +303,17 @@ function aboutPage(query: URLSearchParams): unknown {
   const path = query.get("path") ?? "";
   return { ok: true, title: null, kind: "html", bytes: 0, pages: [{ path, kind: "html" }], sha256: "", picture: null };
 }
+/**
+ * One piece of work as its own page is answered (`GET /jobs/:id`), from the list there is: a wide Helpers opens the first
+ * by itself, so a test of the list alone is asked for it too. Answered with no job in it, the page broke once that was
+ * in, and such a test passed only where it had read the list before.
+ */
+function jobPage(bare: string): unknown {
+  const id = /^\/jobs\/([^/]+)$/.exec(bare)?.[1];
+  const { jobs } = (overrides["/jobs"]?.body ?? RESPONSES["/jobs"] ?? {}) as { jobs?: { id: string }[] };
+  const job = id === undefined ? undefined : jobs?.find((one) => one.id === decodeURIComponent(id));
+  return job ? { job, steps: [] } : undefined;
+}
 /** What a page asked Preview's frame address with, oldest first, from the POSTs a test recorded. */
 export const viewsAsked = (posts: { path: string; body: unknown }[]) => posts.filter((post) => post.path === "/artifacts/view").map((post) => post.body as { agent: string; path: string; channel: string });
 
@@ -443,7 +454,7 @@ function install(): void {
     if (bare === "/artifacts/about") return Promise.resolve(new Response(JSON.stringify(aboutPage(query)), { status: 200, headers: { "content-type": "application/json" } }));
     const absent = NOT_THERE[bare];
     if (absent) return Promise.resolve(new Response(JSON.stringify(absent), { status: 404, headers: { "content-type": "application/json" } }));
-    const body = sinceCursor(bare, query, RESPONSES[path] ?? EMPTY);
+    const body = sinceCursor(bare, query, RESPONSES[path] ?? jobPage(bare) ?? EMPTY);
     return Promise.resolve(
       new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }),
     );
@@ -514,6 +525,8 @@ export function useMountHarness(): void {
     // Nor does a change an agent wrote, or one a test answered, wait for the next test's page: both are the whole
     // browser's, and a change is told from another by its id, which the tests give again and again.
     (await import("@/commons/lib/live-edit")).forgetLiveEdits();
+    // Nor a file a test attached and did not send, held for its preview.
+    (await import("@/commons/lib/draft-file")).dropDrafts();
     // Nor a new build's bar (`shell-worker.ts`): up once, it stood over every page after it, in every file.
     (await import("@/commons/lib/shell-worker")).forgetNewBuild();
   });
@@ -599,6 +612,7 @@ export const PAGES: [name: string, path: string][] = [
   ["account", "/account"],
   ["box", "/box"],
   ["update", "/update"],
+  ["license", "/license"],
   ["export and import", "/transfer"],
   // Where a first sign-in with a printed password lands; nothing redirects an admin away from it.
   ["welcome", "/welcome"],

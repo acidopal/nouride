@@ -80,7 +80,9 @@ kalimat:
   `~/bin`. Supaya agent bisa mengerjakannya, kasih dia clone di tempat lain (`git clone ~/.dotfiles ~/projects/dotfiles`)
   lalu bawa sendiri perubahannya kembali, setelah kamu baca dulu: apa yang ada di folder-folder itu berjalan sebagai
   kamu;
-- `.nouride` milik Nouride sendiri, dan folder yang memuatnya;
+- `.nouride` milik Nouride sendiri, dan folder yang memuatnya. Itu termasuk folder pribadi agent lain: yang dikerjakan
+  agent bersama-sama ditaruh di workspace bersama, dan file atau sign-in milik agent lain
+  [diminta sebagai salinan](/id/docs/manual/sign-ins/);
 - folder di dalam folder yang sudah dimiliki agent, dan folder yang melingkupi folder yang boleh ditulisnya
   sementara kamu cuma memberi hak baca;
 - filesystem yang gak menyimpan ACL (beberapa flash disk USB dan network share): Nouride gak pernah mengubah siapa

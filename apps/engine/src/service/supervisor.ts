@@ -60,7 +60,7 @@ const OUR_LAUNCHD_LABEL = "tech.nouverse.nouride";
 export interface DetectOptions {
   env?: Record<string, string | undefined>;
   platform?: string;
-  /** Presence of `/.dockerenv`, injected so this stays testable without a container. */
+  /** The runtime's `inContainer`, injected so this stays testable without a container. */
   inContainer?: boolean;
   /**
    * The `Restart=` of the systemd unit this process runs in, as systemd reports it (`systemd-restart.ts`), or null where
@@ -110,7 +110,7 @@ export function detectSupervisor(options: DetectOptions = {}): SupervisorInfo {
     }
     // Any other container: its restart policy lives outside it. Claiming `restartsOnExit` here
     // would make `nouride restart` a coin flip: with `--restart=no` the daemon just disappears.
-    return { kind: "docker", evidence: "/.dockerenv", restartsOnExit: false };
+    return { kind: "docker", evidence: "a container's own mark", restartsOnExit: false };
   }
 
   const external = (env.NOURIDE_SUPERVISOR_MODE ?? "").trim();
@@ -120,6 +120,12 @@ export function detectSupervisor(options: DetectOptions = {}): SupervisorInfo {
 
   return { kind: "none", evidence: null, restartsOnExit: false };
 }
+
+/**
+ * Whether Nouverse runs this daemon for its owner: a Pro in a pod. Pro's images are given to nobody else, so a Pro on
+ * Kubernetes is one of its own.
+ */
+export const hostedByNouverse = (edition: string, env: Record<string, string | undefined> = process.env): boolean => edition === "pro" && Boolean(env.KUBERNETES_SERVICE_HOST);
 
 /**
  * The service manager that fits this host, whether or not one is currently running us.

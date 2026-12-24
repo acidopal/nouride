@@ -23,6 +23,7 @@ import { reportInterruptedJobs } from "@/boot/jobs.ts";
 import { CHECK_BEFORE_AGAIN } from "@/modules/jobs/again-text.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { conversationOf } from "../helpers.ts";
+import { jobPageOf } from "../job-pages.ts";
 import { eventually, sleep } from "../wait.ts";
 import { cleanUp, DEPLOY, PACK, WAIT_MS, askNox, bubbles, daemon, gate, lastUser, never, nouvas, offered, replies, say, textOf, toolResults, wakeOf } from "./ask-bench.ts";
 
@@ -112,6 +113,10 @@ describe("an ask that runs long", () => {
     expect(own.steps.map((step) => step.text).some((text) => text.includes("staging after"))).toBe(true);
     expect(own.steps.map((step) => step.text).some((text) => text.includes("staging before"))).toBe(false);
     expect(own.turn.reply).toBe("Deployed v2 to staging; /health answers 200.");
+    // Its page has the whole of it, from the first step, and the answer.
+    const page = await jobPageOf(d.bench, d.jobs, job!.id);
+    expect(page.steps.filter((step) => step.kind === "tool").map((step) => step.text)).toEqual(['probe {"what":"staging before"}', 'probe {"what":"staging after"}']);
+    expect(page).toMatchObject({ turnId: handed!.id, job: { status: "succeeded", report: { summary: "Deployed v2 to staging; /health answers 200." } } });
   });
 
   test("while it works, /helpers at the asked agent says whom it is working for and what was asked; once it has answered, nobody", async () => {

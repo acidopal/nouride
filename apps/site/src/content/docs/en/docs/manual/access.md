@@ -469,7 +469,7 @@ conversation, and greeted the second person to message the bot by the first pers
 ## Dashboard accounts are separate
 
 Who may sign in to the dashboard is a different question from who may message a bot. Accounts and
-roles live under **Users**, admin-only (multi-user accounts are a Pro edition feature).
+roles live under **Users**, admin-only. More than one account is part of [Nouride Pro](/en/docs/deployment/pro/).
 Nobody can delete their own account, and the last admin cannot be demoted, because that would lock
 the instance out of account management.
 

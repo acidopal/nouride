@@ -40,6 +40,7 @@ export * from "./process-left.ts";
 export * from "./process-agent-files.ts";
 export * from "./process-write-under.ts";
 export * from "./process-read-under.ts";
+export * from "./process-copy-between.ts";
 export * from "./process-background.ts";
 export * from "./process-dumpable.ts";
 export * from "./process-cgroup.ts";

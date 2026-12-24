@@ -25,18 +25,40 @@ export function segmentClass(active: boolean): string {
   }`;
 }
 
-/** The selected tab scrolled into the bar's view when it is chosen or the page opens on it — on a phone it can sit past the edge. */
+/**
+ * The selected tab scrolled into the bar's view when it is chosen or the page opens on it: on a phone it can sit past
+ * the edge. And again as a tab grows: a count that comes in after the bar is drawn pushes the ones after it along.
+ */
 export function useSelectedInView<T extends HTMLElement>(key: unknown) {
   const bar = useRef<T>(null);
   useEffect(() => {
     const box = bar.current;
-    const selected = box?.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
-    if (!box || !selected || box.scrollWidth <= box.clientWidth) return;
-    const [outer, inner] = [box.getBoundingClientRect(), selected.getBoundingClientRect()];
-    box.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2;
+    if (!box) return undefined;
+    const show = () => {
+      const selected = box.querySelector<HTMLElement>('[aria-selected="true"], [aria-current="page"]');
+      if (!selected || box.scrollWidth <= box.clientWidth) return;
+      const [outer, inner] = [box.getBoundingClientRect(), selected.getBoundingClientRect()];
+      box.scrollLeft += inner.left - outer.left - (outer.width - inner.width) / 2;
+    };
+    show();
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(show);
+    for (const tab of box.children) watch?.observe(tab);
+    return () => watch?.disconnect();
   }, [key]);
   return bar;
 }
+
+/**
+ * The same as a page's first choice about its own list, a finger's height on every screen: in the interface's face, set
+ * into the page's ground beside a search and a picker as tall, and the picked one a shade over it rather than lavender.
+ * On a phone its tabs share the row's width.
+ */
+const TALL_BAR = "flex max-w-full gap-0.5 overflow-x-auto overscroll-x-contain rounded-2xl border border-base-content/[0.08] bg-base-200/50 p-1 [scrollbar-width:none] max-sm:w-full";
+const tallClass = (active: boolean): string =>
+  cn(
+    "flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-4 text-[15px] font-semibold transition-colors max-sm:flex-1 max-sm:px-1.5",
+    active ? "bg-base-content/[0.14] text-base-content" : "text-base-content/65 hover:text-base-content",
+  );
 
 export interface Segment<T extends string> {
   value: T;
@@ -51,24 +73,26 @@ export interface Segment<T extends string> {
 
 /**
  * `fill`: a two-way switch across its column, each tab half of it and a finger's height — the chat list's Chats and
- * Groups — rather than a row of tabs as wide as their words.
+ * Groups — rather than a row of tabs as wide as their words. `tall`: `TALL_BAR`.
  */
 export function SegmentedTabs<T extends string>({
   tabs,
   value,
   onChange,
   fill = false,
+  tall = false,
   label,
 }: {
   tabs: readonly Segment<T>[];
   value: T;
   onChange: (next: T) => void;
   fill?: boolean;
+  tall?: boolean;
   label?: string;
 }) {
   const bar = useSelectedInView<HTMLDivElement>(value);
   return (
-    <div ref={bar} role="tablist" aria-label={label} className={fill ? cn(SEGMENTED_BAR, "flex w-full sm:flex-nowrap") : SEGMENTED_BAR}>
+    <div ref={bar} role="tablist" aria-label={label} className={tall ? TALL_BAR : fill ? cn(SEGMENTED_BAR, "flex w-full sm:flex-nowrap") : SEGMENTED_BAR}>
       {tabs.map(({ value: tab, label, icon: Icon, picture, after, title }) => (
         <button
           key={tab}
@@ -77,7 +101,7 @@ export function SegmentedTabs<T extends string>({
           aria-selected={tab === value}
           title={title}
           // A picture sits near the tab's own edge, as an avatar does in a chip: the bar keeps its width for the words.
-          className={fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : cn(segmentClass(tab === value), picture ? "pl-1.5" : undefined)}
+          className={tall ? tallClass(tab === value) : fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : cn(segmentClass(tab === value), picture ? "pl-1.5" : undefined)}
           onClick={() => onChange(tab)}
         >
           {Icon ? <Icon size={15} /> : null}

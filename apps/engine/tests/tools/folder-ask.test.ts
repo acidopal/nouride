@@ -239,6 +239,35 @@ describe("a file tool refused at a folder outside the agent's own asks for it it
   });
 });
 
+describe("another agent's private folder", () => {
+  test("is never asked for: its file tools and `folder` are told whose it is, where shared work goes, and what can be copied", async () => {
+    mkdirSync(join(root, "agents", "nouva"), { recursive: true });
+    writeFileSync(join(root, "agents", "nouva", "IDENTITY.md"), "# IDENTITY\n- Name: Nouva\n");
+    writeFileSync(join(root, "agents", "nouva", "config.toml"), PACK);
+    await registry.reload("nouva");
+    const install = join(root, "install", ".nouride", "workspace");
+    const note = join(install, "private", "nouva", "notes", "launch.md");
+    mkdirSync(join(install, "private", "nouva", "notes"), { recursive: true });
+    writeFileSync(note, "Friday\n");
+    // What the helper would say, which knows only that the folder is Nouride's own: it is not asked.
+    looked = { refused: `${join(root, "install", ".nouride")} is Nouride's own: no agent is given it.` };
+    const said = (path: string) =>
+      `${path} is in Nouva's private folder, which no other agent is let into. What agents work on together goes in ${join(install, "shared")}, which each of them reads and writes. For a copy of a file there, or of that agent's sign-in to a site, ask with \`agent_copy\`.`;
+    for (const [tool, args, path] of [
+      ["read", { path: note }, note],
+      ["write", { path: note, content: "Monday\n" }, note],
+      ["folder", { path: join(install, "private", "nouva"), access: "write" }, join(install, "private", "nouva")],
+    ] as const) {
+      const { result, asked } = await call(tool, args);
+      expect({ tool, asked, result }).toEqual({ tool, asked: [], result: { content: `${tool === "folder" ? "Refused:" : `${path} is outside your folders.`} ${said(path)}`, isError: true } });
+    }
+    expect(granted).toEqual([]);
+    expect(readFileSync(note, "utf8")).toBe("Friday\n");
+    // Its own is no other's: nothing of this is said there.
+    expect((await call("read", { path: join(install, "private", "nix", "a.md") })).result.content).not.toContain("private folder, which");
+  });
+});
+
 describe("a path that does not answer", () => {
   test("its lookup is made off the daemon's thread and given up after three seconds: the call refused, nobody asked, nothing looked up again", async () => {
     const hung = join(root, "hung");
@@ -294,7 +323,7 @@ describe("`folder`, for what the file tools do not see", () => {
     looked = { refused: "/etc is the system's own: no agent is given it." };
     const refused = await call("folder", { path: "/etc", access: "read" });
     expect(refused.asked).toEqual([]);
-    expect(refused.result.content).toContain("/etc is the system's own");
+    expect(refused.result.content).toBe("Refused: /etc is the system's own: no agent is given it.");
   });
 
   test("every agent that holds a file tool or exec has it, or a coding CLI's; one with neither does not; a CLI is lent it", () => {
@@ -317,6 +346,21 @@ describe("what the agent reads about it", () => {
     );
     expect(execHint("touch: cannot touch '/srv/data/x': Read-only file system\n", 1)).toContain("`folder`");
     expect(execHint("cp: cannot create regular file '/usr/local/bin/x': Permission denied\n", 1)).toContain("/usr is the system's");
+  });
+
+  test("refused at another agent's private folder, which nobody is let into, it is pointed at a copy and the shared folder, not at an ask that is refused", () => {
+    const own = { privateDir: "/srv/nouride/workspace/private/nash", beside: () => ["fina", "nova"], folders: ["/srv/nouride/workspace/shared", "/srv/nouride/workspace/private/nova/site"] };
+    const said = (output: string) => execHint(output, 1, undefined, own) ?? "";
+    for (const line of ["cat: /srv/nouride/workspace/private/fina/notes/launch.md: Permission denied\n", "ls: cannot open directory '/srv/nouride/workspace/private/': Permission denied\n", "Error: EACCES: permission denied, open '/srv/nouride/workspace/private/fina/a.md'\n"]) {
+      expect(said(line)).toContain("ask with `agent_copy`");
+      expect(said(line)).toContain("do not ask for it with `folder`");
+      expect(said(line)).toContain("the shared folder");
+    }
+    // Its own, one it was given there, and another's that was only named beside a refusal elsewhere: the line for any other folder.
+    for (const line of ["bash: /srv/nouride/workspace/private/nash/run.sh: Permission denied\n", "touch: cannot touch '/srv/nouride/workspace/private/nova/site/a': Permission denied\n", "/srv/nouride/workspace/private/fina is not mine\ncat: /home/peb/a.txt: Permission denied\n"]) {
+      expect(said(line)).toContain("ask for it with `folder`");
+      expect(said(line)).not.toContain("agent_copy");
+    }
   });
 
   test("the harness and a coding CLI's block say the ask in one line, and its folders", () => {

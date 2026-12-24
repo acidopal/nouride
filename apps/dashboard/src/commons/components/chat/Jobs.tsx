@@ -171,11 +171,10 @@ function standing(job: RunningJob): { key: string; words: string; tone: string }
   return { key: state, ...STATE[state] };
 }
 
-/** The page a job's row opens. One a turn still waits on is that turn's step, with no page yet. */
+/** The page a job's row opens. One a turn still waits on is that turn's step, with no page yet. What a coding app left running has one too. */
 function Opens({ job, children }: { job: RunningJob; children: ReactNode }) {
   const shape = "flex min-w-0 flex-1 items-start gap-2 rounded-md";
-  // Nor a command a coding CLI left running, or a helper it started itself: the CLI's own, which no page of Nouride's follows.
-  if (job.waited || job.cli) return <div className={shape}>{children}</div>;
+  if (job.waited) return <div className={shape}>{children}</div>;
   return (
     <Link to="/jobs/$jobId" params={{ jobId: job.id }} title="Open its page" className={`${shape} ${OPENS}`}>
       {children}

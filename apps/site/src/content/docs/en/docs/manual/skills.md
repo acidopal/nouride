@@ -132,7 +132,8 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **browser-automation**: a real browser driven with Playwright to log in, click through and fill in
   sites. A link that would not open, a post on X for one, is read from the site's own public reader or
   in the browser signed out before anyone is asked to sign in. Where a sign-in is really in the way it
-  asks first, signs in once (with your password, or with the session of a browser you are already
+  looks whether another agent is signed in there, and asks you for
+  [a copy of that](/en/docs/manual/sign-ins/). Where none is, it asks first, signs in once (with your password, or with the session of a browser you are already
   signed in on, kept as a secret) and keeps that login for later visits, with a skill of that site's own
   so every later conversation knows it is signed in there (a line in its own memory, where the agent has
   no tool that writes skills). It uploads a file where a form asks for one.
@@ -192,8 +193,9 @@ be installed from a hub: the **Explore** tab on the Skills page, `nouride skills
 **A search asks Nouverse's catalog** (0.8.38). Nouverse keeps a list of public skills (ClawHub's whole list, and the
 skills of the GitHub repositories it follows) in its own order, its picks first. Explore opens on that list and
 searches it, and so do `nouride skills search` and `skill_search`; a pick is marked as one, and a search says how
-many match. When the catalog does not answer, the public lists are asked directly, as before, and the answer says
-so. One list alone is still asked by name, `nouride skills search pdf --source skills.sh`, and
+many match. When the catalog does not answer, the search says so and shows nothing in its place: try again a little
+later. The public lists are not asked instead: anyone can publish to them, and they do not show Nouverse's picks.
+Installed skills keep working. One list alone is still asked by name, `nouride skills search pdf --source skills.sh`, and
 [`NOURIDE_SKILLS_CATALOG_URL`](/en/docs/reference/environment/) set empty turns the catalog off. Nouverse only
 lists: installing fetches from the hub or the repository itself, as below.
 
@@ -361,6 +363,7 @@ Or the Skills Workshop, whose tabs are one workflow:
 |---|---|
 | **Live** | the pool: what the agents are actually carrying. Opened first when nothing waits on you |
 | **Off** | the skills no agent is given right now: switched off for every agent, switched on for none, or on only for an agent that cannot use them (a coding CLI without a tool they need, an agent turned off). One marked *Off for every agent* comes back with its power button; any other, by switching it on for an agent that can use it |
+| **Built-ins** | every skill Nouride ships (0.8.72), on and off alike, each with its switches. Its text is read there and not edited. One with a copy of the same name in the pool is listed as that copy, marked *Replaces a built-in*: delete the copy, and the one Nouride ships is used again |
 | **Pending** | the queue, plus what was recently decided, and under it what learning holds and did lately. Opened first when something waits on you |
 | **Explore** | Nouverse's list of public skills, its picks first, with one search over it. Installing one puts it on Pending |
 

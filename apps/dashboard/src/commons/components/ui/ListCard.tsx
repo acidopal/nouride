@@ -35,9 +35,9 @@ export function Expandable({ maxHeight = "max-h-[32rem]", className, children }:
   }, [open, children]);
   return (
     <div className={className} data-expandable={open ? "open" : "closed"}>
-      <div ref={box} className={cn("relative", !open && `${maxHeight} overflow-hidden`)}>
+      {/* Its last rows fade out by a mask, on whatever ground the list stands. */}
+      <div ref={box} className={cn(!open && `${maxHeight} overflow-hidden`, long && !open && "[mask-image:linear-gradient(to_bottom,#000_calc(100%-4rem),transparent)]")}>
         {children}
-        {long && !open ? <div className="from-base-100 pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-t to-transparent" aria-hidden="true" /> : null}
       </div>
       {long ? (
         <div className="flex justify-center pt-2">

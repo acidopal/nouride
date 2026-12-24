@@ -1,146 +1,153 @@
 /**
- * Helpers & jobs (0.8.12): the work an agent left running in the background — helpers it handed a piece to, commands it
- * did not wait for, agents it asked that took longer than 45 seconds — each opening to what it did, as a mission does.
- * Before this a helper's steps were only `nouride jobs log` on the box; a person looks for them here.
+ * Helpers: the work agents handed to each other or left running, and what came of it. Everything that ran in the
+ * background is here, a helper, another agent asked, a command: who did what for whom, in the words a person would use,
+ * and the technical side of each folded at its end.
  *
- * Laid out as Missions is: a tab per way it ended with its count, a search and an agent filter over the list, and the
- * list scrolling inside its card. Every job `[retention] job_log_days` has left — no count of its own. Asked again every few seconds while
- * anything runs, and only as a slow net once nothing does; a hidden tab asks for nothing.
+ * Two columns where the page is wide enough: the list, and beside it the one that is open. Where it is not, the open
+ * one stands in the list's place with a way back. One page under both addresses, so the list stays as it was while
+ * another is opened.
+ *
+ * Three ways to narrow the list: what runs now, what somebody should look at (the daemon says which), and one agent's.
+ * The first two and the agent are in the address, so a number on another page can link to what it counted. Asked again
+ * every few seconds while anything runs, and slowly once nothing does; a hidden tab asks for nothing.
  */
 
-import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { api } from "@/commons/lib/api";
 import type { BackgroundJob } from "@nouride/wire";
-import { useTextFilter } from "@/commons/lib/use-text-filter";
-import { useAgentOrder } from "@/commons/components/agents/AgentName";
-import { ListCard } from "@/commons/components/ui/ListCard";
-import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
-import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { AgentFilter } from "@/commons/components/agents/AgentFilter";
-import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
-import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
-import { RetentionControl } from "@/commons/components/ui/RetentionControl";
-import { useMotionList } from "@/commons/hooks/use-motion-list";
-import { JobRow } from "./components/JobRow";
-import { anyRunning, kindOf } from "@/commons/lib/job-words";
-import { searchedIn, tabOf, type JobKindFilter, type JobTab } from "./lib/job";
+import { useAgentIds } from "@/commons/components/agents/AgentName";
+import { SearchInput } from "@/commons/components/ui/SearchInput";
+import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { ListLoading } from "@/commons/components/ui/Spinner";
-
-/**
- * A tab's jobs, from what the daemon sent rather than what the filters left: one that changes state leaves the tab or
- * enters it, and one the kind or the search hides only is not drawn (`shown`) — choosing a filter moves nothing. Kept
- * drawn while the tab is empty, showing `empty` once nothing is left to draw, so it sees the first job arrive.
- */
-function JobList({ jobs, shown, empty }: { jobs: BackgroundJob[]; shown: (job: BackgroundJob) => boolean; empty: ReactNode }) {
-  const rows = useMotionList(jobs, (job) => job.id, { shown });
-  if (rows.length === 0) return empty;
-  return (
-    <div className="space-y-2.5">
-      {rows.map(({ key, item, motion }) => (
-        <JobRow key={key} job={item} motion={motion} />
-      ))}
-    </div>
-  );
-}
+import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
+import { useAgentFaces } from "@/commons/hooks/use-agent-face";
+import { useNow } from "@/commons/hooks/use-now";
+import { usePageTitle } from "@/commons/hooks/use-page-subject";
+import { useRoomBeside } from "@/commons/hooks/use-room-beside";
+import { api } from "@/commons/lib/api";
+import { plural } from "@/commons/lib/format";
+import { anyRunning } from "@/commons/lib/job-words";
+import { LIST_BESIDE } from "@/commons/lib/panel-room";
+import { useTextFilter } from "@/commons/lib/use-text-filter";
+import { cn } from "@/commons/lib/utils";
+import { JobList } from "./components/JobList";
+import { JobPanel } from "./components/JobPanel";
+import { useOpenJob } from "./hooks/use-open-job";
+import { byDay, inTab, searchedIn, type JobsSearch, type JobTab } from "./lib/job";
 
 const RUNNING_MS = 5_000;
 const SETTLED_MS = 30_000;
+/** How often "2 min ago" and "2 min so far" are said again. */
+const CLOCK_MS = 15_000;
 
-const TABS: { id: JobTab; label: string; title: (n: number) => string; none: string }[] = [
-  { id: "all", label: "All", title: (n) => `${n} job${n === 1 ? "" : "s"}`, none: "Nothing has run in the background yet" },
-  { id: "running", label: "Running", title: (n) => `${n} running`, none: "Nothing is running" },
-  { id: "done", label: "Done", title: (n) => `${n} done`, none: "Nothing done yet" },
-  { id: "failed", label: "Failed", title: (n) => `${n} failed`, none: "Nothing failed" },
-  { id: "stopped", label: "Stopped", title: (n) => `${n} stopped`, none: "Nothing stopped" },
+const TABS: { value: JobTab; label: string; none: string }[] = [
+  { value: "all", label: "All", none: "Nothing has run in the background yet" },
+  { value: "running", label: "Running", none: "Nothing is running." },
+  { value: "look", label: "Needs a look", none: "Nothing needs a look." },
 ];
 
-const KINDS: { id: JobKindFilter; label: string }[] = [
-  { id: "all", label: "Every kind" },
-  { id: "helper", label: "Helpers" },
-  { id: "command", label: "Commands" },
-  { id: "ask", label: "Asked agents" },
-];
+/** The search and the picker, as tall as the tabs beside them and set into the page as they are. */
+const FIELD = "h-12 min-h-12 rounded-[14px] border-base-content/[0.08] bg-base-200/50 text-base sm:h-12 sm:min-h-12 sm:text-base";
 
-export default function JobsPage({ agent }: { agent?: string }) {
+/** A tab's count; pink where it counts what waits for somebody. */
+function Counted({ n, asks }: { n: number; asks: boolean }) {
+  return <span className={cn("ml-1.5 sm:ml-2", asks && n > 0 ? "text-accent" : "text-base-content/65")}>{n}</span>;
+}
+
+/** Nothing under a tab, or nothing that matches what was typed, where the list would be. */
+const None = ({ children }: { children: ReactNode }) => <p className="rounded-[22px] bg-base-100 px-5 py-10 text-center text-[15px] text-base-content/65">{children}</p>;
+
+/** How long they are kept, as the daemon sweeps them: set on Logs, said here because a list that ends should say why. */
+function Kept() {
+  const windows = useQuery({ queryKey: ["retention"], queryFn: api.retention, retry: false });
+  const days = windows.data?.windows.jobLogs;
+  return days ? <p className="mt-4 ml-1 text-[13px] text-base-content/65">Kept for {plural(days, "day")}.</p> : null;
+}
+
+export default function JobsPage({ jobId, search }: { jobId?: string; search: JobsSearch }) {
+  const page = useRef<HTMLDivElement>(null);
+  const beside = useRoomBeside(page, LIST_BESIDE);
+  const alone = jobId !== undefined && !beside;
   const navigate = useNavigate();
-  const [tab, setTab] = useState<JobTab>("all");
-  const [kind, setKind] = useState<JobKindFilter>("all");
-  const [filter, setFilter] = useState("");
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  const now = useNow(CLOCK_MS);
+  const faceOf = useAgentFaces();
+  const agents = useAgentIds();
+  const [typed, setTyped] = useState("");
+  usePageTitle("Helpers");
+
+  const { agent, tab = "all" } = search;
   const list = useQuery({
     queryKey: ["jobs", "list", agent ?? ""],
-    queryFn: () => api.jobs(agent),
+    // The agent it was asked for, with the answer: while another agent's is on its way, this one's is still drawn.
+    queryFn: async () => ({ of: agent ?? "", jobs: (await api.jobs(agent)).jobs }),
+    placeholderData: keepPreviousData,
     refetchInterval: (query) => (anyRunning(query.state.data?.jobs ?? []) ? RUNNING_MS : SETTLED_MS),
     retry: false,
   });
-  const agents = useAgentOrder(status.data?.agents ?? [], (entry) => entry.id);
-  const jobs = (list.data?.jobs ?? []).filter((job) => kind === "all" || kindOf(job) === kind);
-  const found = useTextFilter(jobs, filter, searchedIn);
+  const jobs = useMemo(() => list.data?.jobs ?? [], [list.data]);
+  const nameOf = (id: string) => faceOf(id).name;
+  const listed = useMemo(() => jobs.filter((job) => inTab(job, tab)), [jobs, tab]);
+  const found = useTextFilter(listed, typed, (job) => searchedIn(job, nameOf));
+  const shown = new Set(found);
+  const inOrder = byDay(found, (job) => job, now).flatMap(({ rows }) => rows);
+  const open = useOpenJob({ jobId, beside, listed: inOrder, search });
 
-  if (list.isLoading) {
-    return <ListLoading />;
-  }
-  if (list.error && !list.data) return <ErrorNote error={list.error} />;
+  /** Another tab or another agent: the same visit, so Back leads out of the page and not through them. */
+  const narrow = (next: JobsSearch) => {
+    const to = { tab: "tab" in next ? next.tab : search.tab, agent: "agent" in next ? next.agent : agent };
+    const kept: JobsSearch = { ...(to.tab ? { tab: to.tab } : {}), ...(to.agent ? { agent: to.agent } : {}) };
+    void navigate(jobId ? { to: "/jobs/$jobId", params: { jobId }, search: kept, replace: true } : { to: "/jobs", search: kept, replace: true });
+  };
 
-  const counts: Record<JobTab, number> = { all: jobs.length, running: 0, done: 0, failed: 0, stopped: 0 };
-  for (const job of jobs) counts[tabOf(job)] += 1;
-  const current = TABS.find((entry) => entry.id === tab)!;
-  const matched = new Set(found);
-
-  const kindFilter = (
-    <SearchSelect small label="Kind" options={KINDS.map((entry) => ({ value: entry.id, label: entry.label }))} value={kind} onChange={setKind} width={176} />
-  );
-
-  // The address's `?agent=`, as Missions does — the daemon then sends that agent's only.
-  const agentFilter =
-    agents.length > 1 || agent ? (
-      <AgentFilter agents={agents.map((entry) => entry.id)} value={agent} onChange={(next) => void navigate({ to: "/jobs", search: next ? { agent: next } : {} })} />
-    ) : null;
+  const none = TABS.find((entry) => entry.value === tab)!.none;
+  const nothing =
+    typed.trim() !== "" && listed.length > 0 ? (
+      <None>Nothing here matches.</None>
+    ) : tab !== "all" ? (
+      <None>{none}</None>
+    ) : (
+      <div className="rounded-[22px] border border-base-content/[0.08] bg-base-100">
+        <EmptyState pose="sleeping" title={agent ? `${nameOf(agent)} has nothing here yet` : none} description="What your agents hand to each other or leave running is listed here, with what came of it." />
+      </div>
+    );
 
   return (
-    <div className="space-y-6 *:animate-fade">
-      <PageHeader
-        title="Helpers"
-        description="Work an agent left running in the background: helpers it handed a piece to, commands it did not wait for, agents it asked. Each opens to what it did."
-      />
-      {/* The window that sweeps these rows, as Logs' jobs panel shows it, here too (0.8.12). */}
-      <RetentionControl scope="jobLogs" />
-
-      {/* The tabs, the filters and the search stay at the top of the window while the list scrolls under them. */}
-      <StickyBar
-        label="Which jobs"
-        tools={
-          <>
-            {jobs.length > 0 ? <SearchInput value={filter} onChange={setFilter} placeholder="Search jobs" className="w-48" /> : null}
-            {kindFilter}
-            {agentFilter}
-          </>
-        }
-      >
-        <SegmentedTabs
-          tabs={TABS.map((entry) => ({ value: entry.id, label: entry.label, after: <Count n={counts[entry.id]} highlight={entry.id === "running" && counts.running > 0} /> }))}
-          value={tab}
-          onChange={setTab}
-        />
-      </StickyBar>
-
-      {/* Keyed by the tab, so the list it filters is drawn anew and fades in. */}
-      <ListCard key={tab} title={current.title(counts[tab])}>
-        <JobList
-          jobs={(list.data?.jobs ?? []).filter((job) => tab === "all" || tabOf(job) === tab)}
-          shown={(job) => matched.has(job)}
-          empty={
-            counts[tab] === 0 ? (
-              <EmptyState pose="sleeping" title={agent && tab === "all" ? `${agent} has nothing in the background yet` : current.none} />
+    <div ref={page} className="space-y-5 *:animate-fade" data-beside={beside ? "" : undefined} data-alone={alone ? "" : undefined}>
+      {alone ? null : (
+        <>
+          <PageHeader title="Helpers" description="What your agents handed to each other or left running, and what came of it." className="pb-0" />
+          <StickyBar label="Which helpers">
+            <SegmentedTabs<JobTab>
+              tall
+              label="Which ones"
+              tabs={TABS.map(({ value, label }) => ({ value, label, ...(list.data ? { after: <Counted n={jobs.filter((job) => inTab(job, value)).length} asks={value === "look"} /> } : {}) }))}
+              value={tab}
+              onChange={(next) => narrow({ tab: next === "all" ? undefined : next })}
+            />
+            <SearchInput value={typed} onChange={setTyped} placeholder="Search" label="Search helpers" className={cn(FIELD, "w-auto min-w-0 flex-1 gap-2.5 px-3.5 sm:max-w-80 sm:min-w-44")} />
+            {agents.length > 1 || agent ? <AgentFilter agents={agents} value={agent} every="All agents" className={cn(FIELD, "px-3.5")} onChange={(next) => narrow({ agent: next })} /> : null}
+          </StickyBar>
+        </>
+      )}
+      <div className="beside:grid beside:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] beside:items-start beside:gap-5">
+        {alone ? null : (
+          <div className="min-w-0">
+            {list.isPending ? (
+              <ListLoading />
+            ) : list.error && !list.data ? (
+              <ErrorNote error={list.error} />
             ) : (
-              <p className="py-6 text-center text-sm text-base-content/65">Nothing matches “{filter}”.</p>
-            )
-          }
-        />
-      </ListCard>
+              // Keyed by what it lists, so another tab or another agent is drawn anew and moves nothing in it.
+              <JobList key={`${tab} ${list.data?.of}`} jobs={listed} shown={(job: BackgroundJob) => shown.has(job)} openId={open.id} linkTo={open.linkTo} faceOf={faceOf} now={now} empty={nothing} />
+            )}
+            {jobs.length > 0 ? <Kept /> : null}
+          </div>
+        )}
+        {open.id ? <JobPanel id={open.id} row={jobs.find((job) => job.id === open.id)} open={open} alone={alone} faceOf={faceOf} now={now} /> : null}
+      </div>
     </div>
   );
 }

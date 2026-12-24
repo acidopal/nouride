@@ -229,7 +229,8 @@ describe("a PDF, a picture, a video and a sound", () => {
       // The pages stand in a row of their own under the phone's bar.
       seen.pages = text("[data-artifact-bar] [data-bar-pages] [data-pane-at]");
       (one('[data-artifact-bar] button[aria-label="More"]') as HTMLButtonElement).click();
-      await eventually(() => one('ul[role="menu"]') !== null, 2_000, "More");
+      // The folder is an admin's, and who is looking is answered by itself: the menu can open before that.
+      await eventually(() => page().querySelectorAll('ul[role="menu"] [role="menuitem"]').length > 2, 2_000, "More, with an admin's folder in it");
       seen.more = [...page().querySelectorAll('ul[role="menu"] [role="menuitem"]')].map((line) => line.textContent?.trim() ?? "");
     });
     expect(seen.view).toBe("full");

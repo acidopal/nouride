@@ -79,7 +79,7 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => made.dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
     cleanups.push(() => service.stopAll());
     /** One turn: the prompt as its CLI read it. */
-    const turn = async (said: string) => (await service.runnerFor(made.agent, made.deps)!.run(made.req(said))).text;
+    const turn = async (said: string, signal?: AbortSignal) => (await service.runnerFor(made.agent, made.deps)!.run({ ...made.req(said), ...(signal ? { signal } : {}) })).text;
     return { ...made, service, turn };
   }
 
@@ -105,6 +105,22 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     a.service.forgetSession("coder", "telegram:coder", "555");
     // The new session's first turn: nothing was owed, and its step is the first this session did there.
     expect(await a.turn("three")).not.toContain("[Nouride: this project");
+    expect(await a.turn("four")).toContain(labelOf(a.project));
+  }, 20_000);
+
+  test("a turn stopped as they were read for its prompt, which was then not sent, told none of them: a step there brings them to the turn after", async () => {
+    const a = agentOnCli();
+    await a.turn("one");
+    const stop = new AbortController();
+    const opening = a.notes.opening.bind(a.notes);
+    a.notes.opening = async (...asked) => {
+      const note = await opening(...asked);
+      stop.abort();
+      return note;
+    };
+    expect(await a.turn("two", stop.signal)).toBe("");
+    a.notes.opening = opening;
+    await a.turn("three");
     expect(await a.turn("four")).toContain(labelOf(a.project));
   }, 20_000);
 

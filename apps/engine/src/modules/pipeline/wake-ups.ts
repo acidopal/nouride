@@ -18,6 +18,7 @@ import { groupPeopleEnvelope, type GroupPeopleChange } from "./group-people.ts";
 import { approvalResumeEnvelope } from "./approval-resume.ts";
 import { restartResumeEnvelope, type Cut, type ResumeWhy } from "./restart-resume.ts";
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
+import { signInEnvelope } from "./sign-in-wake.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
 
 const log = createLogger("pipeline");
@@ -112,6 +113,15 @@ export class WakeUps {
     const wake = this.o.turnContext.waitUntilFree(agentId, change.chatId, change.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
+  }
+
+  /**
+   * A turn is over: where it left a sign-in others share made again and not written down, its agent is told in that chat
+   * (`sign-in-wake.ts`). A mission's is no platform's: nothing is looked for there, and its agent's next turn in a chat finds it.
+   */
+  async wakeForSignIn(chat: CliChat): Promise<void> {
+    const said = this.o.deps.gateways.has(chat.gatewayId) ? await this.o.deps.signInLeft?.(chat.agentId) : null;
+    if (said) this.wakeForOwnWords(chat, (to, gateway, chatType) => signInEnvelope(to, gateway, chatType, said));
   }
 
   /** A command an external agent's CLI had left running, which the last process was stopped with: its chat is told. */

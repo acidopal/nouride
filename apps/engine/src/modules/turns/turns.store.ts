@@ -97,6 +97,8 @@ export interface TurnStep {
   /** The call a `tool`, `tool_done` or `waiting` step pairs by, and the tool — from the stream; absent before 0.7.6. */
   callId?: string;
   name?: string;
+  /** What the call is for, in its caller's own words (`tool.about`, 1.13): a coding CLI's own description of a command. */
+  about?: string;
   /** A result: whether it failed, and how (`tool_done.outcome`, 1.1). */
   error?: boolean;
   outcome?: TurnEventData["tool_done"]["outcome"];
@@ -696,7 +698,8 @@ export abstract class TurnStore {
    * The first thing asked in each conversation, for naming it in a list.
    *
    * One query for every session rather than one per row: the alternative is a hundred queries to
-   * label a hundred list items, which is how a list stops having labels.
+   * label a hundred list items, which is how a list stops having labels. `only`: one conversation's,
+   * where one is open and no list is drawn.
    *
    * `ROW_NUMBER() OVER (PARTITION BY …)` rather than `MIN(rowid)`, which is what this was. Two
    * reasons, and the second is the one that matters. `rowid` is SQLite's implicit key and has no
@@ -724,17 +727,17 @@ export abstract class TurnStore {
    * The subquery alias is required: Postgres refuses a derived table without one, and SQLite does
    * not care. Exactly the class of difference the SQL check exists to keep out of a port.
    */
-  titles(): Map<string, string> {
+  titles(only?: string): Map<string, string> {
+    const inOne = only === undefined ? "" : "WHERE session_id = ?";
     const rows = this.db
       .prepare<{ session_id: string; prompt: string }>(
         `SELECT session_id, prompt FROM (
-           SELECT session_id, prompt,
-                  ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY started_at, id) AS rn
-           FROM turn_records
+           SELECT session_id, prompt, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY started_at, id) AS rn
+           FROM turn_records ${inOne}
          ) AS ranked
          WHERE rn = 1`,
       )
-      .all();
+      .all(...(only === undefined ? [] : [only]));
     return new Map(rows.map((row) => [row.session_id, row.prompt]));
   }
 

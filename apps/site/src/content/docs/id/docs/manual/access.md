@@ -502,7 +502,7 @@ setiap percakapan, dan menyapa orang kedua yang mengirim pesan dengan nama orang
 ## Akun dashboard itu terpisah
 
 Siapa yang boleh masuk ke dashboard adalah pertanyaan berbeda dari siapa yang boleh mengirim pesan ke
-bot. Akun dan peran ada di **Users**, khusus admin (akun multi-user adalah fitur edisi Pro).
+bot. Akun dan peran ada di **Users**, khusus admin. Lebih dari satu akun ada di [Nouride Pro](/id/docs/deployment/pro/).
 Gak ada yang bisa menghapus akunnya sendiri, dan admin terakhir gak bisa diturunkan, karena itu akan
 mengunci instance ini dari manajemen akun.
 

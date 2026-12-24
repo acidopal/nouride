@@ -28,6 +28,14 @@ export function dayOf(at: number, now: number = Date.now()): string {
   return when.toLocaleDateString([], when.getFullYear() === new Date(now).getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** To the minute, as short as the day allows: the clock today, the weekday before it within the week, else the day. */
+export function clockWhen(at: number, now: number = Date.now()): string {
+  const clock = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const days = daysAgo(at, now);
+  if (days <= 0) return clock;
+  return `${days < 7 ? new Date(at).toLocaleDateString([], { weekday: "short" }) : dayOf(at, now)} ${clock}`;
+}
+
 export function shortWhen(at: number, now: number = Date.now()): string {
   const when = new Date(at);
   const days = daysAgo(at, now);

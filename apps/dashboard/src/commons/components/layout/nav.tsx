@@ -111,8 +111,8 @@ export const OCCASIONAL: NavItem[] = [
   // Under Skills, the same shape: one library of outside tools, switched on per agent.
   { to: "/mcp", label: "Connectors", icon: Plug },
   { to: "/memories", label: "Memory", icon: Brain, holds: ["/people", "/groups"], badge: MemoryBadge },
-  // An admin's: what the machine is using, what Nouride logged, the files it keeps and its update, as four tabs.
-  { to: "/system", label: "System", icon: Activity, holds: ["/files", "/update", "/logs"], adminOnly: true },
+  // An admin's: what the machine is using, the files Nouride keeps, its update, its license and what it logged, as tabs.
+  { to: "/system", label: "System", icon: Activity, holds: ["/files", "/update", "/license", "/logs"], adminOnly: true },
 ];
 
 /**
@@ -125,7 +125,7 @@ export const SETTINGS: { group: string; items: NavItem[] }[] = [
     items: [
       // Nougate's page is opened from Models, where its two providers are: Models is the page you are on there.
       { to: "/models", label: "Models", icon: Cpu, adminOnly: true, holds: ["/llm-gateway"], about: "Which AI each agent thinks with, and the accounts it is reached through." },
-      { to: "/secrets", label: "Secrets", icon: KeyRound, adminOnly: true, about: "Passwords and keys the agents use, kept encrypted on this box." },
+      { to: "/secrets", label: "Secrets", icon: KeyRound, adminOnly: true, about: "Passwords and keys the agents use, kept encrypted on this box, and the sites they are signed in to." },
     ],
   },
   {

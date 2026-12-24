@@ -27,6 +27,9 @@ function installedPlain(result: InstallResult): string {
   return `${added}${left}${rest}${scan}${why}`;
 }
 
+/** A list that did not answer, as the Connectors page's is said: the page shows this and nothing in its place. */
+const unreachable = (err: unknown) => ({ error: hubErrorMessage(err), plain: "The list of skills could not be reached. Try again in a moment. Skills you already have are not affected." });
+
 export function registerSkillHubRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/skills/hub/search", async (c) => {
     if (!deps.skillHub) return c.json({ error: "the skills hub is not available" }, 501);
@@ -38,11 +41,15 @@ export function registerSkillHubRoutes(control: ControlApp, deps: ControlDeps): 
       .map((s) => s.trim())
       .filter((s): s is SourceId => (SOURCE_IDS as string[]).includes(s));
     const limit = Number(c.req.query("limit") ?? 8) || 8;
-    const result = await deps.skillHub.search(query, { sources, limit });
-    return c.json({ ...result, sources: SOURCE_IDS } satisfies SkillHubSearch);
+    try {
+      const result = await deps.skillHub.search(query, { sources, limit });
+      return c.json({ ...result, sources: SOURCE_IDS } satisfies SkillHubSearch);
+    } catch (err) {
+      return c.json(unreachable(err), 502);
+    }
   });
 
-  /** Nouverse's own list, or the most used skills, for Explore before anything is typed. A hub that does not answer is said, not an error page. */
+  /** Nouverse's own list, or the most used skills where the catalog is off, for Explore before anything is typed. */
   control.get("/skills/hub/popular", async (c) => {
     if (!deps.skillHub) return c.json({ error: "the skills hub is not available" }, 501);
     if (!atLeast(c.get("principal"), "operator")) return c.json({ error: "operator only" }, 403);
@@ -50,7 +57,7 @@ export function registerSkillHubRoutes(control: ControlApp, deps: ControlDeps): 
       const { hits, from, total, syncedAt } = await deps.skillHub.popular();
       return c.json({ hits, from, ...(total !== undefined ? { total } : {}), ...(syncedAt !== undefined ? { syncedAt } : {}) } satisfies SkillHubPopular);
     } catch (err) {
-      return c.json({ hits: [], from: "hubs", error: hubErrorMessage(err), plain: "The list of popular skills could not be reached. Try again in a moment." } satisfies SkillHubPopular);
+      return c.json(unreachable(err), 502);
     }
   });
 

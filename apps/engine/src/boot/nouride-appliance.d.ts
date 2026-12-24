@@ -34,6 +34,8 @@ declare module "nouride-appliance" {
   /** What `/health` and the dashboard are told about this box. */
   export interface ApplianceReport {
     deviceId: string;
+    /** A Nouride Box, or a Pro install on its owner's own server. */
+    kind: "box" | "server";
     claimed: boolean;
     claimUrl?: string;
     license: "absent" | "valid" | "hardware_mismatch" | "invalid";
@@ -42,8 +44,23 @@ declare module "nouride-appliance" {
     issues: string[];
   }
 
+  /** The license this install holds, as the License page reads it (`LicenseHeld` in `@nouride/wire`). */
+  export interface HeldLicense {
+    kind: "box" | "server";
+    id: string;
+    state: "active" | "pending" | "suspended" | "mismatch" | "ended";
+    owner: { email: string; name: string } | null;
+    ended: { reason: "refunded" | "revoked" | "retired" | "moved"; at: string | null } | null;
+    checkedAt: number | null;
+    /** Whether Nouverse gave no answer when it was last asked. */
+    unreachable: boolean;
+    libraryUrl: string;
+    automaticUpdates: boolean;
+  }
+
   export interface ApplianceRunner {
     report(): ApplianceReport;
+    license(): HeldLicense;
     /** One sync, returning the seconds until the next one and whatever deserves a log line. */
     sync(): Promise<{ nextInSeconds: number; events: ApplianceEvent[] }>;
     /**

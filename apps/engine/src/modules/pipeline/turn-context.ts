@@ -34,8 +34,9 @@ import { resolveApprovalLevel, type ApprovalResolution } from "@nouride/policy";
 import { CarefulHints } from "@/modules/tools/careful-hint.ts";
 import type { ApprovalLevel } from "@nouride/shared";
 import { todaysVerdict, type BudgetVerdict } from "@/modules/llm/budget.ts";
-import { findPerson } from "@/modules/people/match.ts";
+import { accountsOf, findPerson } from "@/modules/people/match.ts";
 import { roomName as nameOfRoom } from "@/modules/rooms/room-names.store.ts";
+import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
 import { recallSaysAnything, type Recall } from "@/modules/memory/index.ts";
 import { ImageShrinker } from "@/modules/attachments/shrink-image.ts";
 import type { PipelineDeps } from "./deps.ts";
@@ -93,6 +94,8 @@ export class TurnContext extends ActiveTurns {
   nudgeLead?: (jobId: string, text: string) => void;
   /** An asked agent's later word, into the asking agent's chat — set by the pipeline (`WakeUps.wakeForAskUpdate`). */
   askUpdate?: (update: AskUpdate) => void;
+  /** A chat's turn is over: a sign-in made again in it and written down nowhere — set by the pipeline (`WakeUps.wakeForSignIn`). */
+  leftSignIn?: (chat: { agentId: string; gatewayId: string; chatId: string }) => Promise<void>;
   /** A person's turn takes the answers held for the rest of their call — set by the pipeline (`JobWakes.takeAnswers`). */
   takeAnswers?: (at: { agentId: string; gatewayId: string; chatId: string }) => { note: string; jobs: string[] } | null;
   /** What each conversation's provider counted per estimated token, for its next turn to start from — `context-scale.ts`. */
@@ -271,15 +274,15 @@ export class TurnContext extends ActiveTurns {
    * (only the agents that could actually answer: a room's members where it has some), how to address each, how far a
    * chain may run, how a handover travels — a tag in a room, the bus in a DM — and what each is for, from its pack.
    *
-   * A room names every agent of it, whatever its place in the box's order: each can be tagged there. A one-to-one chat
-   * names the agents the office seats, so a box with many agents does not put them all in every prompt; `total` counts
-   * every one that could be asked, and the rest are found with `agent_search`. Either way in the box's one order.
+   * A room names every agent of it, whoever pinned what: each can be tagged there. A one-to-one chat names as many as
+   * the office seats, so a box with many agents does not put them all in every prompt; `total` counts every one that
+   * could be asked, and the rest are found with `agent_search`. Either way the orchestrator first, then A to Z.
    */
   otherAgentsFor(agentId: string, envelope: MessageEnvelope): HarnessFacts["otherAgents"] {
     if (!this.deps.config.agents.mentionsEnabled) return undefined;
     const reachable = this.deps.registry.enabled().map((other) => other.config.id).filter((other) => other !== agentId);
     const members = this.roomAgents(envelope);
-    const here = members ? new Set(members) : envelope.chatType === "dm" ? new Set(this.deps.registry.seated().map((other) => other.config.id)) : undefined;
+    const here = members ? new Set(members) : envelope.chatType === "dm" ? this.deps.registry.seated(this.accountsOfChat(envelope)) : undefined;
     const everyone = here ? reachable.filter((other) => here.has(other)) : reachable;
     // In a room, an agent whose own bot cannot read it is not one a tag reaches (`Gateway.sees`): live on Discord, Nouva
     // tagged Nexa in a channel Nexa's bot could not view, and nothing came of it. Said apart, so the agent can say why.
@@ -296,6 +299,16 @@ export class TurnContext extends ActiveTurns {
       ...(envelope.chatType !== "dm" && this.deps.config.daemon.orchestrator === agentId ? { frontDesk: true } : {}),
       ...(this.deps.config.daemon.orchestrator && everyone.includes(this.deps.config.daemon.orchestrator) ? { orchestrator: this.deps.config.daemon.orchestrator } : {}),
     };
+  }
+
+  /**
+   * The dashboard accounts of the person a one-to-one chat is with, whose pins say who is named there. The person who
+   * opened it, not whoever wrote last: an admin who writes in another person's chat changes nothing of what is said in
+   * it, and the prompt stays the same through the conversation. None where that person has no account, and in a
+   * conversation nobody opened (a mission's, an automation's own): then nobody's pins are used.
+   */
+  private accountsOfChat(envelope: MessageEnvelope): string[] {
+    return accountsOf(this.deps.config.people, this.deps.sessions.openerOfChat(envelope.gatewayId, envelope.chatId) ?? personWhoOpened(envelope));
   }
 
   /** Whether an agent's own connection on this platform can read the room — undefined when it has none, or cannot tell. */
@@ -578,6 +591,7 @@ export class TurnContext extends ActiveTurns {
       ...(this.deps.skillRootTool ? { skillRootTool: this.deps.skillRootTool } : {}),
       ...(this.deps.folderTool ? { folderTool: this.deps.folderTool } : {}),
       ...(this.deps.folderAsks ? { folderAsks: this.deps.folderAsks } : {}),
+      ...(this.deps.agentCopyTool ? { agentCopyTool: this.deps.agentCopyTool } : {}),
       ...(this.deps.audit ? { audit: this.deps.audit } : {}),
       ...(this.deps.jobs
         ? {

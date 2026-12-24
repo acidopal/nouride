@@ -239,16 +239,24 @@ can be the agent's effort too. Once the CLI has listed it, it is one of the choi
 provider: what Nouride's own model does for that agent follows `[llm.defaults] effort`. `agent_configure` takes the
 five levels only.
 
-**The context window comes from the gateway when it says, else from the model id.** An endpoint whose
+**The context window comes from the gateway when it says, else from a public list of models.** An endpoint whose
 `/models` listing states a model's window (Nougate's `context_window`, OpenRouter's `context_length`,
 vLLM's `max_model_len`) is believed, from its last listing: it is asked when the daemon starts and
 then at most hourly, and no turn waits for it. What it last said is kept across a restart, so the first
 turns after one, and every turn while the listing cannot be read, use it too, as long as the provider's
-address is the same. Otherwise the model id is looked up in a table of
-families, a gateway's prefix ignored, so `antigravity:claude-sonnet-4-6` is looked up as
-`claude-sonnet-4-6`. A model nothing knows is assumed to have 32k, and its history is trimmed far harder
-than it needs to be; the log says so once per model. `context_window` in the agent's `[llm]` is the fix,
-and wins over both.
+address is the same. Otherwise the model is looked up in the list of models Nouverse keeps, put together from
+[models.dev](https://models.dev) and [OpenRouter](https://openrouter.ai) and corrected where they are wrong.
+A gateway's prefix counts there: `copilot:claude-opus-4.8` is looked up as Copilot serves it, and as
+`claude-opus-4.8` where the list has nothing for Copilot. After the list comes Nouride's own table of
+families, which ignores the prefix. The list is fetched in the background, at most once a day and only when
+a model needs it. The last copy is kept across a restart and does not expire, so it stands for as long as the
+list cannot be read. [`NOURIDE_MODEL_CATALOG_URL`](/en/docs/reference/environment/) names another copy, or
+turns the list off.
+
+A model none of them knows is planned at 200k, and the log says so once per model. On a model server of
+your own (an address on this machine or your network whose listing states no windows, as Ollama's) the
+list is not used and an unknown model is planned at 32k: such a server cuts a request to what the machine
+holds, sometimes without saying so. `context_window` in the agent's `[llm]` wins over all of it.
 
 **A model with a small window.** An agent's instructions and tools go whole with every request, about
 15,000 tokens for one that holds every built-in tool. Where that leaves a model's window under 4,000
@@ -260,10 +268,12 @@ on them. Where even the short instructions do not fit a window somebody stated, 
 refused with the numbers, in the chat and on the same page: give it a model that reads more, or fewer
 tools.
 
-A route can also allow less than the table says: the same model behind another account or plan. When the provider
-answers that a request is past its window, the turn is asked once more with the older half of what was sent left out,
-and answers from what is left. An overflow on every turn of a long conversation is a window set too high: put the
-route's real one in `context_window`.
+A route can also allow less than the list or the table says: the same model behind another account or plan. A model the
+gateway does not list is planned at no more than the most it states for another model of the same route (`codex:`). When
+the provider answers that a request is past its window, the turn is asked once more with the older half of what was sent
+left out, and answers from what is left. Where that answer names the limit, the next turns are planned for it until the
+daemon restarts. An overflow on every turn of a long conversation is a window set too high: put the route's real one in
+`context_window`.
 
 **Model versus Models** is a real distinction. A profile is infrastructure, defined once and shared;
 a model is one agent's choice within it. That is what lets one agent move without touching the

@@ -31,6 +31,13 @@ function source(over: Partial<HandoffSource> = {}): HandoffSource {
   };
 }
 
+describe("the conclusion a person reads instead of the whole summary", () => {
+  test("handed on when the turn had more before its last message, left out when it had none", () => {
+    expect(buildHandoff(source({ result: { ...source().result!, conclusion: "PR is up, nothing else owed." } })).conclusion).toBe("PR is up, nothing else owed.");
+    expect(buildHandoff(source()).conclusion).toBeUndefined();
+  });
+});
+
 describe("status is derived, not declared", () => {
   test("a clean run is success", () => {
     const h = buildHandoff(source());

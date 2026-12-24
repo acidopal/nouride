@@ -139,7 +139,8 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **browser-automation**: browser sungguhan yang dikendalikan dengan Playwright untuk login, menelusuri
   dan mengisi situs. Link yang gak mau terbuka, misalnya sebuah post di X, dibaca dulu dari pembaca
   publik milik situs itu atau di browser tanpa login, sebelum siapa pun diminta login. Kalau memang
-  ada halaman login yang menghalangi, ia bertanya dulu, login sekali saja (dengan password-mu, atau
+  ada halaman login yang menghalangi, ia melihat dulu apakah agent lain sudah login di sana, dan meminta
+  [salinannya](/id/docs/manual/sign-ins/) ke kamu. Kalau gak ada, ia bertanya dulu, login sekali saja (dengan password-mu, atau
   dengan sesi dari browser tempat kamu sudah login, disimpan sebagai secret) dan menyimpan login itu
   untuk kunjungan berikutnya, dengan satu skill khusus untuk situs itu supaya tiap percakapan berikutnya
   tahu ia sudah login di sana (satu baris di memory-nya sendiri, kalau agent itu gak punya tool untuk
@@ -203,8 +204,9 @@ bisa dipasang dari hub: tab **Explore** di halaman Skills, `nouride skills searc
 **Pencarian bertanya ke katalog Nouverse** (0.8.38). Nouverse menyimpan daftar skill publik (seluruh daftar ClawHub,
 dan skill dari repositori GitHub yang diikutinya) dengan urutannya sendiri, pilihannya di depan. Explore dibuka
 dengan daftar itu dan mencarinya, begitu juga `nouride skills search` dan `skill_search`; skill pilihan diberi
-tanda, dan pencarian menyebut berapa yang cocok. Kalau katalognya gak menjawab, daftar-daftar publik ditanya
-langsung seperti sebelumnya, dan jawabannya bilang begitu. Satu daftar saja tetap bisa ditanya dengan menyebut
+tanda, dan pencarian menyebut berapa yang cocok. Kalau katalognya gak menjawab, pencarian bilang begitu dan
+gak menampilkan pengganti: coba lagi sebentar lagi. Daftar-daftar publik gak ditanya sebagai gantinya: siapa saja
+bisa menerbitkan di sana, dan pilihan Nouverse gak kelihatan. Skill yang sudah terpasang tetap jalan. Satu daftar saja tetap bisa ditanya dengan menyebut
 namanya, `nouride skills search pdf --source skills.sh`, dan
 [`NOURIDE_SKILLS_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikan katalognya. Nouverse cuma
 mendaftar: pemasangan tetap mengambil dari hub atau repositorinya sendiri, seperti di bawah.
@@ -381,6 +383,7 @@ Atau Skills Workshop, yang tab-tab-nya adalah satu alur kerja:
 |---|---|
 | **Live** | kumpulannya: apa yang benar-benar dibawa para agent. Dibuka duluan kalau tidak ada yang menunggu kamu |
 | **Off** | skill yang sedang tidak diberikan ke agent mana pun: dimatikan untuk semua agent, tidak dinyalakan untuk siapa pun, atau hanya nyala untuk agent yang tidak bisa memakainya (coding CLI tanpa tool yang dibutuhkan, agent yang dimatikan). Yang bertanda *Off for every agent* kembali lewat tombol daya-nya; yang lain, dengan menyalakannya untuk agent yang bisa memakainya |
+| **Built-ins** | semua skill bawaan Nouride (0.8.72), yang nyala dan yang mati, masing-masing dengan sakelarnya. Teksnya dibaca di sana dan gak diedit. Skill bawaan yang punya salinan bernama sama di kumpulan tampil sebagai salinan itu, bertanda *Replaces a built-in*: hapus salinannya, dan yang bawaan dipakai lagi |
 | **Pending** | antreannya, plus yang baru-baru ini diputuskan, dan di bawahnya apa yang sedang ditahan dan dilakukan proses belajar. Dibuka duluan kalau ada yang menunggu kamu |
 | **Explore** | daftar skill publik milik Nouverse, pilihannya di depan, dengan satu pencarian di atasnya. Memasang salah satunya menaruhnya di Pending |
 

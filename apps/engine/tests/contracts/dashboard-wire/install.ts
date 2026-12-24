@@ -22,6 +22,7 @@ import { VERSION } from "@/commons/version.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import { SettingsService } from "@/modules/config/settings/index.ts";
+import { createLicenseService, Licenses } from "@/modules/license/index.ts";
 import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
 import { Quiet } from "@/modules/cron/quiet.ts";
@@ -45,6 +46,7 @@ import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
 import { GatewaySwitch } from "@/boot/gateway-switch.ts";
 import { cheapPasswords } from "../../helpers.ts";
+import { ANSWERS, nouverse } from "../../license/nouverse.ts";
 import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "../../memory/fixture.ts";
 import { BENCH_MACHINE, pipelineBench, type Bench } from "../../pipeline-bench.ts";
 
@@ -121,6 +123,8 @@ const ASKED: Record<string, (ids: { session: string; mission: string; automation
   "/knowledge/health/document": () => "/knowledge/health/document?path=lab-2026-10.md",
   "/knowledge/health/related": () => "/knowledge/health/related?path=lab-2026-10.md",
   "/knowledge/search": () => "/knowledge/search?q=router",
+  // A Community that holds no license, where Nouverse has a Pro for its machine.
+  "/license": () => "/license",
 };
 
 /** Nouverse's skills catalog as the box asks it, in the shape Nouverse answers in: a pick from a repository, and one of ClawHub's. */
@@ -377,6 +381,27 @@ async function automations(bench: Bench, account: string): Promise<{ cron: NonNu
   };
 }
 
+/** The License page's service on an install that swaps its own files, and Nouverse with a Pro on sale for its machine. */
+function licensesOf(dataDir: string): Licenses {
+  const offer = { ...ANSWERS.offer.body, payload: { ...ANSWERS.offer.body.payload, build: { state: "available", tag: "v0.8.99" }, targets: ["darwin-arm64", "linux-arm64", "linux-x64"] } };
+  return new Licenses({
+    dataDir,
+    edition: "community",
+    version: VERSION,
+    machine: "attic",
+    env: {},
+    service: createLicenseService("https://service.test", nouverse({ "/offer": { status: 200, body: offer } }).fetchImpl),
+    facts: async () => ({ version: VERSION, edition: "basic", installDir: dataDir, installDirWritable: true, supervisor: "systemd", restartsOnExit: true, compiled: true, platform: "linux", arch: "x64", musl: false }),
+    track: () => "latest",
+    update: { pending: () => false, change: () => new Promise(() => {}), download: () => ({ status: "idle", received: 0, total: null, tag: null, artifact: null, path: null, error: null }) },
+    plugin: () => undefined,
+    hostedFor: () => undefined,
+    restart: () => {},
+    audit: () => {},
+    timers: [],
+  });
+}
+
 /**
  * A Telegram group nouva talks in, named by Telegram and renamed by the operator, where a family member and a stranger
  * spoke.
@@ -490,6 +515,7 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
       missions: work.missions,
       cron: jobs.cron,
       local: { id: "web:dashboard" },
+      licenses: licensesOf(dataDir),
       // As the boot hands it out on a build without the gateway, which the suite runs as: off, and nothing to switch.
       llmGateway: new GatewaySwitch({ carried: false, decidedBy: null, start: async () => { throw new Error("not carried"); }, save: async () => ({ ok: true }) }),
     } as unknown as ControlDeps);

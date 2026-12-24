@@ -63,7 +63,7 @@ describe("a conversation's bar on a phone", () => {
     });
     expect(bar.buttons).toEqual(["Back to chats", "Nouva", "More for this conversation"]);
     expect(bar.name).toBe(true);
-    expect(seen.titles).toEqual(["Model", "Claude Code use", "History", "New chat", "Work notes", "Delete this conversation"]);
+    expect(seen.titles).toEqual(["Model", "Claude Code use", "History", "New chat", "Work notes", "Rename", "Delete this conversation"]);
     expect(seen.model).toBe("Modelclaude-opus-5-5 · high");
     expect(seen.use).toBe(`Claude Code use7% used · starts again at ${clock(RESETS)}`);
   });

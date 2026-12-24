@@ -12,7 +12,7 @@
  */
 
 import type { Tool, ToolResult } from "@nouride/shared";
-import { hubErrorMessage, SOURCE_IDS, type SkillHub, type SourceId } from "@/modules/skills-hub/index.ts";
+import { hubErrorMessage, SOURCE_IDS, type HubFound, type SkillHub, type SourceId } from "@/modules/skills-hub/index.ts";
 import { pagePath } from "@/modules/web/links.ts";
 
 export function createSkillHubTools(hub: SkillHub): Tool[] {
@@ -36,7 +36,14 @@ export function createSkillHubTools(hub: SkillHub): Tool[] {
       const query = typeof args.query === "string" ? args.query.trim() : "";
       if (!query) return fail("`query` is required.");
       const sources = typeof args.source === "string" && (SOURCE_IDS as string[]).includes(args.source) ? [args.source as SourceId] : undefined;
-      const { hits, errors, from } = await hub.search(query, { ...(sources ? { sources } : {}), limit: 6 });
+      let found: HubFound;
+      try {
+        found = await hub.search(query, { ...(sources ? { sources } : {}), limit: 6 });
+      } catch (err) {
+        // Said, or a model names a hub by itself and brings back the lists that are kept out of its place.
+        return fail(`${hubErrorMessage(err)}. Tell the person and try again later. Do not search a hub in its place unless they name one.`);
+      }
+      const { hits, errors, from } = found;
       const lines = hits.map(
         (hit, i) =>
           `${i + 1}. ${hit.name} [${hit.source}]${hit.pick ? " · Nouverse's pick" : ""}${hit.installs !== undefined ? ` · ${hit.installs} installs` : ""}\n   ref: ${hit.ref}\n   ${hit.description.slice(0, 200)}`,

@@ -12,7 +12,8 @@ import { startHint } from "@/service/hints.ts";
 import { FAILED_SUFFIX } from "@/service/update-guard.ts";
 import { loadConfig } from "@/cli/load-config.ts";
 import { refuseWhileRunning } from "@/cli/commands/db.ts";
-import { versionOf } from "@/cli/commands/rollback.ts";
+import { buildOf, namedBuilds } from "@/cli/commands/rollback.ts";
+import { EDITION } from "@/commons/build.ts";
 import { VERSION } from "@/commons/version.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { putAside, retryRefusal, somethingKept, takeAgain } from "@/modules/update/retry.ts";
@@ -28,10 +29,11 @@ export async function retry(args: string[]): Promise<void> {
   const refusal = retryRefusal(aside, somethingKept(installDir));
   if (refusal) fail(refusal, "Install the version you want with install.sh. To see the snapshots of the database: nouride db list");
   // The guard's marker is gone once the previous build has run: the build itself says which it is.
-  aside.version ??= (await versionOf(join(installDir, `nouride${FAILED_SUFFIX}`)))?.replace(/^v/, "") ?? null;
+  const said = await buildOf(join(installDir, `nouride${FAILED_SUFFIX}`));
+  aside.version ??= said.version?.replace(/^v/, "") ?? null;
 
-  const to = aside.version ? `v${aside.version}` : "the build that was put aside";
-  say(`${BOLD}v${VERSION} → ${to}${RESET} ${DIM}put aside when it did not start${RESET}`);
+  const [from, to] = namedBuilds({ version: VERSION, edition: EDITION }, { version: aside.version, edition: said.edition }, "the build that was put aside");
+  say(`${BOLD}${from} → ${to}${RESET} ${DIM}put aside when it did not start${RESET}`);
   say(`  files     ${aside.names.join(", ")}, put back together; this build's are kept, so nouride update --rollback comes back to it`);
   say(`  database  as it is: where ${to} had migrated it, ${to} is the build that reads it`);
   emit({ to: aside.version, from: VERSION, files: aside.names, applied: false });
@@ -42,10 +44,10 @@ export async function retry(args: string[]): Promise<void> {
 
   refuseWhileRunning(dataDir);
   try {
-    const moved = takeAgain(installDir, aside, VERSION);
+    const moved = takeAgain(installDir, aside, { version: VERSION, edition: EDITION });
     say();
     say(`${GREEN}✓${RESET} on ${to}: ${moved.join(", ")} put back`);
-    say(`${DIM}  If it does not start this time either, nouride update --rollback --apply goes back to v${VERSION}. ${startHint()}${RESET}`);
+    say(`${DIM}  If it does not start this time either, nouride update --rollback --apply goes back to ${from}. ${startHint()}${RESET}`);
     emit({ to: aside.version, from: VERSION, files: moved, applied: true });
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));

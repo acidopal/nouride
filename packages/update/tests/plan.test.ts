@@ -174,10 +174,23 @@ describe("installs that must not update themselves", () => {
   test("a build the channel does not publish is said before what this install could do about it", () => {
     // Not "this daemon cannot write /srv/nouride": with nothing published for it, no permission would help.
     const pro = planUpdate({ facts: { ...INSTALLED, edition: "pro", installDirWritable: false }, tag: "v0.3.3", channel: DEFAULT_CHANNEL, unpublished: "edition" });
-    expect(!pro.can && pro.reason).toBe("no pro build is published on this release channel");
+    expect(!pro.can && pro.reason).toBe("it has no license, and pro builds go only to an install that has one");
+    // What it lacks is marked, so a page can lead there in its own words.
+    expect(!pro.can && pro.waitsFor).toBe("license");
     // And a container is still a container: its answer is the image, whatever the tarballs.
     const pod = planUpdate({ facts: { ...INSTALLED, edition: "pro", supervisor: "docker" }, tag: "v0.3.3", channel: DEFAULT_CHANNEL, unpublished: "edition" });
     expect(!pod.can && pod.reason).toContain("container");
+    // Neither waits for anything: whoever runs it does the update.
+    for (const other of [pod, plan({ supervisor: "docker" }), plan({ installDirWritable: false }), plan({ compiled: false })]) expect(!other.can && other.waitsFor).toBeUndefined();
+  });
+
+  test("one Nouverse runs for its owner is told so, and nothing of images its owner has no hand on", () => {
+    const hosted = planUpdate({ facts: { ...INSTALLED, edition: "pro", supervisor: "docker", hosted: true }, tag: "v0.3.3", channel: DEFAULT_CHANNEL, unpublished: "edition" });
+    if (hosted.can) throw new Error("unreachable");
+    expect(hosted).toMatchObject({ from: "0.3.2", to: "v0.3.3", reason: "Nouverse runs this Nouride, and updates it", waitsFor: "nouverse" });
+    expect([hosted.reason, ...hosted.instead].join("\n")).not.toMatch(/docker|kubectl|image|license/i);
+    // Every refusal still says what to do instead, where that is nothing.
+    expect(hosted.instead).toEqual(["nothing here: the new version comes by itself"]);
   });
 
   test("an unpublished platform is named rather than attempted", () => {

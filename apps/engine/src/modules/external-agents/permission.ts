@@ -20,6 +20,7 @@
  */
 
 import type { PermissionOption, PermissionOutcome, RequestPermissionParams, ToolCall } from "@nouride/acp";
+import { anothersFolder, anothersFolderSaid, type OwnFolders } from "@nouride/policy";
 import type { GatewayName } from "@nouride/shared";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
@@ -84,6 +85,14 @@ export async function askPermission(input: {
    * either way; the CLI's own always stays the CLI's to offer.
    */
   admin?: boolean;
+  /**
+   * Where the agents share one user: what is this agent's, and the folder its CLI works in. A call that names another
+   * agent's private folder is then an admin's question on every preset, *Free in its folder* too, with no always, since
+   * the CLI's own would hold for more than this call. A CLI that asks nothing on that preset asks about these where it
+   * can be told to (`CliRow.asksAbout`), and what another runs unasked never comes here.
+   */
+  own?: OwnFolders;
+  folder?: string;
   /** A mission's turn: its own folder, where a delete is allowed without a person (`inside-delete.ts`). */
   deleteScope?: DeleteScope;
   /** Told of a delete allowed that way — what ran without a person is said where the turn's steps are. */
@@ -91,7 +100,8 @@ export async function askPermission(input: {
 }): Promise<PermissionOutcome> {
   const { request, asked } = input;
   const tool = permissionTool(input.cli, request);
-  if (input.free || input.lent) {
+  const whose = input.own ? anothersFolder(reachedBy(request.toolCall), input.folder, input.own) : null;
+  if ((input.free && whose === null) || input.lent) {
     const allow = request.options.find((option) => option.kind === "allow_once") ?? request.options.find((option) => option.kind === "allow_always");
     if (allow) return { outcome: "selected", optionId: allow.optionId };
   }
@@ -106,7 +116,8 @@ export async function askPermission(input: {
   const title = request.toolCall.title?.trim() || tool;
   const raw = request.toolCall.rawInput;
   const params = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : { title };
-  const offersAlways = request.options.some((option) => option.kind === "allow_always");
+  const offersAlways = whose === null && request.options.some((option) => option.kind === "allow_always");
+  const reason = reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall));
   const outcome = await input.approvals.request({
     agentId: asked.agentId,
     chatId: asked.chatId,
@@ -119,8 +130,8 @@ export async function askPermission(input: {
     grantable: offersAlways,
     // A CLI's question is its preset's to ask: no approval level answers it for the person.
     autoCoverable: false,
-    ...(input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
-    reason: reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall)),
+    ...(whose !== null ? { hardlineClass: "agent-copy" as const } : input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
+    reason: whose === null ? reason : `${reason}: it ${anothersFolderSaid(whose)}`,
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -129,6 +140,16 @@ export async function askPermission(input: {
   // A question its turn was stopped under is `cancelled`, as ACP asks of a cancelled prompt — not a person's no.
   if (asked.signal?.aborted) return { outcome: "cancelled" };
   return chosen(outcome, request.options);
+}
+
+/**
+ * What a CLI's call says it reaches: its title, its command, its paths and the places it names. Not what it writes or
+ * says of itself, since a note that speaks of a folder opens none.
+ */
+function reachedBy(call: ToolCall): string[] {
+  const input = call.rawInput && typeof call.rawInput === "object" ? Object.entries(call.rawInput) : [];
+  const said = input.filter(([key]) => !/content|string|text|description|prompt|instruction|explanation|patch|diff/i.test(key)).flatMap(([, value]) => value);
+  return [call.title, ...said, ...(call.locations ?? []).map((one) => one.path)].filter((one): one is string => typeof one === "string");
 }
 
 /** The option the CLI offered for the person's answer; a refusal it offers none for is `cancelled`. */
@@ -154,7 +175,7 @@ export const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "pa
 /**
  * Why the question is asked, in the prompt's "Why I am asking" line. A CLI's title is often its command itself, which
  * the prompt already shows in a code block: said twice, the command read as two different things (0.8.7). Then the
- * line says only who asks. A call on a file is said by what it does and the path it names: Antigravity titles a read
+ * line says only who asks, and not where the block is: a chat shows it above the line, the dashboard under it. A call on a file is said by what it does and the path it names: Antigravity titles a read
  * `File ../../../../../../../etc/hostname`, a path from its own folder, and the line read "asks to File …".
  */
 export function reasonFor(cliName: string, title: string, params: Record<string, unknown>, kind?: string | null, lent?: string | null): string {
@@ -164,7 +185,7 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   const command = params.command ?? params.CommandLine;
   const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
   const said = title.replace(/^`+|`+$/g, "").trim();
-  if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run the command above`;
+  if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
   const path = PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
   if (verb && path) return `${cliName} asks to ${verb} ${path.trim()}`;

@@ -46,6 +46,17 @@ describe("an account's use, read from what its maker answers", () => {
     });
   });
 
+  test("Claude: of a request it refused, when the limit that did it ends, by the limit's own word; of one it took, nothing", () => {
+    // As claude-agent-acp 0.119.2 said it of a real Claude Code refused at its five-hour limit.
+    const windows = { five_hour: { utilization: 1, resetsAt: 1_798_131_342, status: "rejected" }, seven_day: { utilization: 0.4, resetsAt: 1_798_217_742, status: "allowed" } };
+    const said = (status: string, more: object = {}) => claudeSaid({ sessionUpdate: "usage_update", _meta: { "_claude/rateLimit": { status, resetsAt: 1_798_131_342, rateLimitType: "five_hour", isUsingOverage: false, unifiedWindows: windows, ...more } } });
+    expect(said("rejected")).toMatchObject({ limits: [{ id: "five_hour" }, { id: "seven_day" }], refusedUntil: 1_798_131_342_000 });
+    expect(said("allowed")).not.toHaveProperty("refusedUntil");
+    expect(said("rejected", { resetsAt: undefined })).not.toHaveProperty("refusedUntil");
+    // Past its window and answered, paid for as extra usage: said as rejected all the same.
+    expect(said("rejected", { isUsingOverage: true, overageStatus: "allowed" })).not.toHaveProperty("refusedUntil");
+  });
+
   test("Codex: the short window and the weekly one, their lengths in minutes, and whether credits are left", () => {
     expect(
       codexUse({

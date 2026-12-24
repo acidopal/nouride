@@ -9,7 +9,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { CatalogSkill } from "@nouride/wire";
-import { skillIsLive } from "../src/modules/skills/pool.list.tsx";
+import { skillIsLive } from "../src/modules/skills/pool.facts.ts";
 import { answer, overrides, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -63,7 +63,7 @@ describe("the Skills Workshop", () => {
       listed = rows(host);
       named = tabs(host);
     });
-    expect(named).toEqual(["Live1", "Off3", "Pending0", "Explore"]);
+    expect(named).toEqual(["Live1", "Off3", "Built-ins0", "Pending0", "Explore"]);
     expect(listed).toEqual(["pdf-tools"]);
     expect(html).toContain("1 skill live");
   });
@@ -182,7 +182,7 @@ describe("the Skills Workshop", () => {
       await eventually(() => tabs(host).includes("Live2"), 3_000, "the counts after the switch");
       after = { off: rows(host), named: tabs(host) };
     });
-    expect(after.named).toEqual(["Live2", "Off0", "Pending0", "Explore"]);
+    expect(after.named).toEqual(["Live2", "Off0", "Built-ins0", "Pending0", "Explore"]);
     expect(after.off).toEqual([]);
   });
 

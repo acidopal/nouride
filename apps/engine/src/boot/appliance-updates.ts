@@ -16,18 +16,15 @@
  *
  * Where the release comes from, and whether it is safe, are not decided here: the appliance's
  * release source asks the Nouverse gate, and the update plugin verifies the signature and checksum
- * and keeps the previous version. This file is only *when*, and what to tell the fleet afterwards —
- * plus the new version's proof of life, which is what lets the unit's guard stand down
- * (`modules/update/confirm.ts`).
+ * and keeps the previous version. This file is only *when*, and what to tell the fleet afterwards.
  */
 
 import { contained, createLogger } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
 import type { DaemonContext } from "@/commons/context.ts";
-import { rolledBackFrom, watchPendingUpdate } from "@/modules/update/confirm.ts";
+import { rolledBackFrom } from "@/modules/update/confirm.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
-import { refreshInstalledUnit } from "@/service/drift.ts";
-import { bringRootSet } from "@/service/root-set.ts";
+import { failureOutcome } from "@/modules/update/failure.ts";
 import { applyUpdate, checkForUpdate, type UpdateCheck } from "@/modules/update/index.ts";
 
 const log = createLogger("appliance.updates");
@@ -50,15 +47,12 @@ export interface UpdatingRunner {
   }): Promise<void>;
   updatePolicy(): { automatic: boolean };
   isCritical(tag: string): boolean;
-  syncedSinceBoot(): boolean;
 }
 
 export interface ApplianceUpdateDeps {
   /** Whether someone is using the box right now: a turn in flight, or an approval waiting. */
   busy(): boolean;
   requestRestart(reason: string): void;
-  /** How often the new version looks for its proof of life before it confirms itself; a test's own. */
-  confirmPollMs?: number;
 }
 
 /** The local hour and date of `at` in `timeZone`, or UTC when the zone is not one the runtime knows. */
@@ -102,23 +96,6 @@ export function decideInstall(input: {
     return input.waitingSince !== null && input.now - input.waitingSince >= CRITICAL_MAX_WAIT_MS ? "install" : "wait";
   }
   return mayInstallNow(input) ? "install" : "no";
-}
-
-/**
- * Which report a failed automatic install gets — and so whether the release is tried again: a `failed_verify` one is
- * not, until the daemon restarts. The plugin's refusals name their step.
- *
- * A file the channel answered with an error status is a transfer that failed, whatever the file: the plugin says
- * `fetching checksums answered 404 (…)` for the checksum file and its signature alike. Read for the word `checksum`,
- * that was `failed_verify`: reported to the fleet as a bad release, and refused — a critical one too — until the
- * daemon restarted. A box that looked while a release was being published, its tarball up and its checksum file not
- * yet, would not take that release by itself until then.
- */
-export function failureOutcome(message: string): "failed_download" | "failed_verify" | "failed_install" {
-  if (/\banswered \d{3}\b/.test(message)) return "failed_download";
-  if (/signed|signature|checksum/i.test(message)) return "failed_verify";
-  if (/download/i.test(message)) return "failed_download";
-  return "failed_install";
 }
 
 /**
@@ -245,37 +222,21 @@ export function updateTick(deps: UpdateTickDeps): () => Promise<void> {
   };
 }
 
-export function startApplianceUpdates(ctx: DaemonContext, runner: UpdatingRunner, version: string, deps: ApplianceUpdateDeps): void {
+/** `runner` is asked at each look: a license taken since the last one has a runner of its own. */
+export function startApplianceUpdates(ctx: DaemonContext, runner: () => UpdatingRunner, deps: ApplianceUpdateDeps): void {
   const dataDir = ctx.config.daemon.dataDir;
   const installDir = installDirFor(dataDir);
-  const report = runner.reportUpdate.bind(runner);
-
-  // The new version's proof of life on a box is the service answering its sync: it booted, it has
-  // a network, and the one thing a box must keep doing works. Without it the guard puts the old one back.
-  watchPendingUpdate({
-    installDir,
-    version,
-    // No answer is no proof: the plugin always says, and a missing method used to count as alive.
-    healthy: () => runner.syncedSinceBoot(),
-    report,
-    requestRestart: deps.requestRestart,
-    // The unit this version writes, on a privileged install running as root: what an update alone never changed.
-    // And what root installed beside it, which the helper brings to this version where the daemon is not root.
-    onConfirmed: () => Promise.all([refreshInstalledUnit({ info: log.info.bind(log), warn: log.warn.bind(log) }), bringRootSet()]),
-    timers: ctx.backgroundTimers,
-    ...(deps.confirmPollMs !== undefined ? { pollMs: deps.confirmPollMs } : {}),
-  });
 
   const tick = updateTick({
     check: () => checkForUpdate(dataDir),
     apply: () => applyUpdate(dataDir),
     rolledBackFrom: () => rolledBackFrom(installDir),
-    isCritical: (tag) => runner.isCritical(tag),
-    automatic: () => runner.updatePolicy().automatic,
+    isCritical: (tag) => runner().isCritical(tag),
+    automatic: () => runner().updatePolicy().automatic,
     busy: () => deps.busy(),
     now: () => Date.now(),
     timeZone: () => ctx.config.daemon.timezone,
-    report,
+    report: (report) => runner().reportUpdate(report),
     requestRestart: (reason) => deps.requestRestart(reason),
   });
   const timer = setInterval(contained(log, "the automatic update check failed", tick), TICK_MS);

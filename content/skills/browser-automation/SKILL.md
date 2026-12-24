@@ -45,7 +45,7 @@ the page:
    browser and no login, so it runs on the smallest board. It knows X (x.com, twitter.com); exit `3` is a site it has
    no reader for. A link to a video is the `nouclip` skill's.
 2. **The browser, signed out**: `read_page.mjs` above. Many pages only wanted their scripts run.
-3. **The person's login**, offered and never assumed: §6.
+3. **A login**: one kept here already, yours or another agent's, else the person's, offered and never assumed: §6.
 4. **The person**: ask them to paste the words or send a screenshot.
 
 Say which of these you tried and what each answered. "It needs a login" is something you saw, a sign-in page in the
@@ -230,9 +230,10 @@ you go on after it: `references/virtual-browser.md`, its step 8.
 ## 6. Logins
 
 **Offer it, never assume it.** When what the person wants sits behind a sign-in (one you saw in the browser, step 0),
-say so and ask which they want: to send you the words or a screenshot themselves, or to have you sign in as them. Say
-once what that means: a site may limit or close an account it sees a program drive, so an account made for this is
-safer than their main one. Then wait for the answer.
+and no login for it is kept here, by you or by another agent (both looked for below), say so and ask which they want: to
+send you the words or a screenshot themselves, or to have you sign in as them. Say once what that means: a site may
+limit or close an account it sees a program drive, so an account made for this is safer than their main one. Then wait
+for the answer.
 
 **A site is signed in to once.** A login is a token the site hands the browser, in a cookie or in the page's storage,
 and on every later visit the site asks for that token, not the password. So the thing to keep is the token:
@@ -252,6 +253,19 @@ npx playwright-cli open https://shop.example
 npx playwright-cli state-load state/shop.json
 npx playwright-cli goto https://shop.example/orders
 ```
+
+**None of yours? Another agent may be signed in there.** Look before you ask the person for anything: `agent_copy`, where
+you have that tool, with the action `sign_ins` and the `site`. It names the agents that are, and the account of each.
+**Then ask for a copy at once**: the action `copy`, with that `site` and `account`. That call is the question, and the
+person answers it with a button, so ask nothing in words before it. Only where there are two accounts, and nothing said
+tells which is meant, you ask that first.
+
+- **Allowed**, it is in your own folder at the place the answer names. Open it as above and go on with what you were
+  asked to do, and keep how to come back to it as you would for one of your own (the site's skill, below).
+- **Refused**, nothing was copied. Say plainly what you cannot do without it, and leave it there: in this conversation
+  you ask neither for that copy again nor for a sign-in in its place.
+- **Nobody has it written down**: ask the agents its answer names, if any, with `ask_agent`. After that, and only then,
+  it is the offer above.
 
 The first token comes one of three ways, and the person picks.
 
@@ -301,8 +315,8 @@ npx playwright-cli --raw fill e7 "$SHOP_PASS"
 Without `--raw` the tool prints the code it ran, and that includes the value, straight into your
 own context and the log.
 
-**Either way, keep the login**, so no later visit signs in again. Two things, both in the turn you signed in and
-before you answer: save it, and make the site a skill of its own.
+**Either way, keep the login**, so no later visit signs in again. Three things, all in the turn you signed in and
+before you answer: save it, write it down, and make the site a skill of its own.
 
 ```sh
 npx playwright-cli state-save state/shop.json     # named for the site, so a later conversation finds it
@@ -312,6 +326,10 @@ That file is a live login. It stays in this folder, is never sent anywhere, and 
 person asks you to forget the account. Load it with `state-load` and never open, print or read it
 (`cat`, `read`, a search of the folder): what it holds are the session's cookies, which no secret
 store masks, so printing it puts a working login into this conversation and its log.
+
+**Then write it down**, where you have `agent_copy`: the action `keep_sign_in`, the `site`, the `account` as the person
+knows it (the handle or the address its page shows) and the `path`, `browser/state/shop.json`. That is how the other
+agents find it. Tell the person what its answer asks you to, in that one line, and ask nothing.
 
 **Then make the site a skill of its own** (`skill_write`; where your skill tools are one `skill` entry, its `write`
 action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.
@@ -330,6 +348,12 @@ What you do there more than once (step 7) goes into the same skill. Where you ha
 those same lines go in your own memory instead (`memory_write`, or the notes file you keep): one or the other, so
 that your next conversation knows. When the person has you forget the account, the skill is switched off
 (`nouride skills off <skill> <your id>`), or the lines taken out of your memory, and the file deleted.
+
+**A login that has ended** (its sign-in page is back) is signed in to again once, for every agent that has it. First
+`sign_ins` with the site: where another agent was signed in again since, the newer one is put in your folder, and the
+answer says so. Where there is none, tell the person it has ended and have them sign in again, one of the three ways,
+into the same file or profile. Then `keep_sign_in` by the same `site` and `account`: the agents allowed it before get
+the new one, and nobody is asked. A login of yours that `sign_ins` does not list is written down the next time you open it.
 
 ## 7. A flow that works, as a script
 

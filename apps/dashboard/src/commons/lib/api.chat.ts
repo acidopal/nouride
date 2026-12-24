@@ -126,6 +126,14 @@ export const chatApi = {
   attachmentUrl: (sessionId: string, file: TurnAttachment): string | null =>
     file.url ? `${control}/sessions/${encodeURIComponent(sessionId)}/${file.url}` : null,
 
+  /** A conversation's name, given by a person: null gives the automatic one back. Answers what it is called now. */
+  renameSession: (id: string, title: string | null) =>
+    request<{ title: string }>(`${control}/sessions/${encodeURIComponent(id)}/title`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title }),
+    }),
+
   deleteSession: (id: string) =>
     request<{ ok: true; turns: number; stopped: number }>(
       `${control}/sessions/${encodeURIComponent(id)}`,

@@ -22,7 +22,7 @@ import { AlertCircle, File as FileIcon, FileText, ImageIcon, Loader2, Music, Pap
 import type { PaneOpen } from "@/commons/components/pane/address";
 import { OpenPaneContext } from "@/commons/components/pane/open";
 import { useLaptop } from "@/commons/hooks/use-wide";
-import { DRAFT_KIND, opensBeforeSend } from "@/commons/lib/draft-file";
+import { DRAFT_KIND } from "@/commons/lib/draft-file";
 import { formatBytes } from "@/commons/lib/format";
 
 export function fileIconFor(mimeType: string) {
@@ -138,6 +138,8 @@ export interface AttachedFile {
   bytes: number;
   /** An object URL, for images. The caller owns it — and owns revoking it. */
   previewUrl?: string;
+  /** It opens before it is sent (`draft-file.ts`): something the dashboard draws, its bytes still here. A reload leaves none. */
+  opens: boolean;
   status: "uploading" | "ready" | "error";
   error?: string;
 }
@@ -176,7 +178,7 @@ export function AttachmentTray({
             }`}
             title={file.error ?? `${file.name} · ${formatBytes(file.bytes)}`}
           >
-            {openPane && file.status !== "error" && opensBeforeSend(file.name, file.mimeType) ? <OpenDraft id={file.id} name={file.name} open={openPane} /> : null}
+            {openPane && file.status !== "error" && file.opens ? <OpenDraft id={file.id} name={file.name} open={openPane} /> : null}
             <span className="size-8 rounded-lg bg-base-200/70 grid place-items-center shrink-0 overflow-hidden">
               {file.previewUrl ? (
                 <img src={file.previewUrl} alt="" className="size-full object-cover" />

@@ -15,6 +15,9 @@ import { contained, createLogger } from "@nouride/shared";
 
 const log = createLogger("jobs");
 
+/** Whom a job's row says stopped it when its time was up (`JobRecord.stoppedBy`): nobody. */
+export const DEADLINE = "deadline";
+
 export class JobDeadlines {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 

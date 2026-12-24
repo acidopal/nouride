@@ -14,13 +14,13 @@
  *   Groups and rooms keep the names their platform or a person gave them.
  */
 
-import { createLogger, isOpenAgent, tierModel, tiersOf, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
 import { watched } from "@/modules/llm/side-trouble.ts";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
-import { isSystemEvent } from "./deps.ts";
+import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline.conversation-name");
@@ -41,14 +41,14 @@ export const NAMING_ASK = [
 ].join(" ");
 
 /** The model's answer as a name: its first line, without quotes, marks or a closing stop, cut at a word. Empty for none. */
-export function asName(text: string): string {
+export function asName(text: string, max = NAME_CHARS): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one.length > 0) ?? "";
   const marks = (text: string) => text.replace(/^[#>*_`"'“”‘’\s-]+|[*_`"'“”‘’\s.!。]+$/g, "");
   const bare = marks(marks(line.replace(/[\p{Cc}\p{Cf}]/gu, "")).replace(/^(?:name|title|judul|nama)\s*:\s*/i, "")).replace(/\s+/g, " ");
-  if (bare.length <= NAME_CHARS) return bare;
-  const cut = bare.slice(0, NAME_CHARS + 1);
+  if (bare.length <= max) return bare;
+  const cut = bare.slice(0, max + 1);
   const space = cut.lastIndexOf(" ");
-  return (space > NAME_CHARS / 2 ? cut.slice(0, space) : bare.slice(0, NAME_CHARS)).replace(/[\s,;:–-]+$/, "");
+  return (space > max / 2 ? cut.slice(0, space) : bare.slice(0, max)).replace(/[\s,;:–-]+$/, "");
 }
 
 /** Whether this answer is one to name its conversation after: the first of a person's private conversation. */
@@ -62,30 +62,63 @@ export async function nameConversation(
   ctx: Pick<TurnContext, "deps">,
   at: { agent: LoadedAgent; sessionId: string; turnId?: string; asked: string; answer: string; signal: AbortSignal },
 ): Promise<void> {
-  const { sessionId } = at;
-  const agent = forSideCalls(at.agent, ctx.deps.config.llm.defaults);
-  const signal = AbortSignal.any([at.signal, AbortSignal.timeout(NAMING_MS)]);
+  const { agent, sessionId, turnId, signal } = at;
   // The conversation as its answer left it: one `/new` starts while the name is asked for is another, and keeps none.
   const startedAt = ctx.deps.sessions.find(sessionId)?.startedAt;
   if (startedAt === undefined) return;
-  const tiers = tiersOf(agent.config);
-  const model = tierModel(tiers, ctx.deps.config.llm.defaults, "small");
+  const read = `The person:\n${at.asked.slice(0, READ_CHARS)}\n\nThe answer:\n${at.answer.slice(0, READ_CHARS)}`;
+  const name = await askForName(ctx.deps, { agent, what: "conversation", ask: NAMING_ASK, read, sessionId, signal, ...(turnId ? { turnId } : {}) });
+  if (!name) return;
+  const kept = ctx.deps.sessions.nameOnce(sessionId, name, startedAt);
+  log.info("conversation named", { agent_id: agent.config.id, session_id: sessionId, kept });
+}
+
+/** What a name is asked with. */
+export interface NamingDeps {
+  providers: PipelineDeps["providers"];
+  usage?: PipelineDeps["usage"];
+  config: Pick<GlobalConfig, "llm">;
+}
+
+/** One name to ask for: whose small model gives it, what it is asked and reads, and the conversation and turn it is metered under. */
+interface NameAsked {
+  agent: LoadedAgent;
+  /** What gets the name, as the log says it. */
+  what: "conversation" | "job";
+  ask: string;
+  read: string;
+  /** The longest it may be, `NAME_CHARS` unsaid. */
+  max?: number;
+  sessionId: string;
+  turnId?: string;
+  /** Stops it before `NAMING_MS`. */
+  signal?: AbortSignal;
+  /** What else the log says of it. */
+  about?: Record<string, unknown>;
+}
+
+/** Ask an agent's small model for a name. Never throws: null where none came, which the log says. */
+export async function askForName(deps: NamingDeps, asked: NameAsked): Promise<string | null> {
+  const { what, sessionId } = asked;
+  const agent = forSideCalls(asked.agent, deps.config.llm.defaults);
   const profile = agent.config.llm.provider;
+  const model = tierModel(tiersOf(agent.config), deps.config.llm.defaults, "small");
+  const signal = AbortSignal.any([...(asked.signal ? [asked.signal] : []), AbortSignal.timeout(NAMING_MS)]);
+  const about = { agent_id: agent.config.id, session_id: sessionId, model, ...asked.about };
   try {
     const provider = metered(
-      watched(providersOf(ctx.deps.providers, agent).get(profile), "name", agent),
-      meter(ctx.deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(at.turnId ? { turnId: at.turnId } : {}) }),
+      watched(providersOf(deps.providers, agent).get(profile), "name", agent),
+      meter(deps.usage, { agentId: agent.config.id, provider: profile, purpose: "title", sessionId, ...(asked.turnId ? { turnId: asked.turnId } : {}) }),
     );
-    const said = `The person:\n${at.asked.slice(0, READ_CHARS)}\n\nThe answer:\n${at.answer.slice(0, READ_CHARS)}`;
-    const asking = provider.chat({ model, system: NAMING_ASK, messages: [{ role: "user", content: said }], maxTokens: NAMING_TOKENS, signal });
+    const asking = provider.chat({ model, system: asked.ask, messages: [{ role: "user", content: asked.read }], maxTokens: NAMING_TOKENS, signal });
     asking.catch(() => {});
     const reply = await Promise.race([asking, stopped(signal)]);
-    const name = asName(reply.text);
-    if (!name) return void log.warn("conversation name came back empty", { agent_id: agent.config.id, session_id: sessionId });
-    const kept = ctx.deps.sessions.nameOnce(sessionId, name, startedAt);
-    log.info("conversation named", { agent_id: agent.config.id, session_id: sessionId, model, kept });
+    const name = asName(reply.text, asked.max);
+    if (!name) log.warn(`${what} name came back empty`, about);
+    return name || null;
   } catch (err) {
-    log.warn("conversation not named", { agent_id: agent.config.id, session_id: sessionId, model, error: err instanceof Error ? err.message : String(err) });
+    log.warn(`${what} not named`, { ...about, error: err instanceof Error ? err.message : String(err) });
+    return null;
   }
 }
 

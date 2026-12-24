@@ -44,6 +44,7 @@ import { lentLeft, lentWait } from "./exec-timeout.ts";
 import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { ownSecretCommandRefusal, ownSecretNamed } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
+import { sharedUserFolders } from "@/modules/tools/shared-user.ts";
 
 const log = createLogger("tools.sessions");
 
@@ -104,6 +105,8 @@ interface Session {
   id: string;
   agentId: string;
   command: string;
+  /** The folder it was started in. */
+  cwd: string;
   proc: InteractiveProcess;
   startedAt: number;
   lastUsedAt: number;
@@ -266,15 +269,15 @@ async function waitFor(
  * When the classifier recognises something more specific in what is about to run or be typed — a delete outside the
  * workspace, this daemon stopped — that class and its reason travel instead, because it is what the person deciding
  * and the audit row both need to read, and because `balanced` asks some of them where it does not ask `interactive`.
- * The daemon's own state counts where the session runs as the daemon's user.
+ * The daemon's own state counts where the session runs as the daemon's user, as another agent's private folder does.
  *
  * `grantable: false`, as always. A durable grant is bound to a command identity, and neither of these
  * has one worth binding: "always allow starting sessions" is a policy change, and "always allow typing
  * into this process" is the gate turned off for whatever the process turns out to be. Offering a
  * button that would be downgraded teaches the operator the prompt lies.
  */
-function interactiveAsk(reason: string, argv: string[] | null, cwd?: string): GateAsk {
-  const specific = argv ? classifyOnHost(argv, cwd, agentCommandsHaveOwnUsers()) : null;
+function interactiveAsk(reason: string, argv: string[] | null, ctx: ToolContext, cwd?: string): GateAsk {
+  const specific = argv ? classifyOnHost(argv, cwd, agentCommandsHaveOwnUsers(), sharedUserFolders(ctx).own) : null;
   return {
     action: "ask",
     grantable: false,
@@ -282,6 +285,12 @@ function interactiveAsk(reason: string, argv: string[] | null, cwd?: string): Ga
     hardlineClass: specific?.class ?? "interactive",
     reason: specific ? `${reason}: ${specific.reason}` : reason,
   };
+}
+
+/** The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`); the rest is asked about. */
+function refusedOrAsked(reason: string, argv: string[] | null, ctx: ToolContext, cwd: string): GateDecision {
+  const ownSecret = argv && ownSecretNamed(argv, cwd, process.env.HOME);
+  return ownSecret ? { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) } : interactiveAsk(reason, argv, ctx, cwd);
 }
 
 function clampMs(raw: unknown, fallback: number, max: number): number {
@@ -358,19 +367,16 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         const command = options.normalizeCommand(args.command);
         const argv = "argv" in command ? command.argv : null;
         const cwd = options.resolveCwd(args.cwd, ctx);
-        // The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`).
-        const ownSecret = argv && ownSecretNamed(argv, "path" in cwd ? cwd.path : ctx.workspaceDir, process.env.HOME);
-        if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
-        return interactiveAsk("starts a program and keeps its input open", argv, "path" in cwd ? cwd.path : ctx.workspaceDir);
+        return refusedOrAsked("starts a program and keeps its input open", argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
       }
       if (action === "send") {
         const input = typeof args.input === "string" ? args.input : "";
         // Read as the shell line it most often is. A REPL's input is not one, and the cost of
         // misreading it is a more specific reason on a prompt that was going to be asked anyway.
         const argv = input.trim() ? ["sh", "-c", input] : null;
-        const ownSecret = argv && ownSecretNamed(argv, ctx.workspaceDir, process.env.HOME);
-        if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
-        return interactiveAsk("types into a running program", argv);
+        // From the folder it was started in: a `cd` typed into it since is its own to know.
+        const open = sessions.get(typeof args.id === "string" ? args.id : "");
+        return refusedOrAsked("types into a running program", argv, ctx, open?.agentId === ctx.agentId ? open.cwd : ctx.workspaceDir);
       }
       return { action: "run", via: "ceiling" };
     },
@@ -418,6 +424,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           id,
           agentId: ctx.agentId,
           command: command.argv.join(" "),
+          cwd: cwd.path,
           proc,
           startedAt: now,
           lastUsedAt: now,

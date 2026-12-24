@@ -9,7 +9,8 @@ import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { cn } from "@/commons/lib/utils";
 import { FOLD } from "@/commons/components/ui/fold-table";
 import { useState } from "react";
-import { ExternalLink, Info, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Info, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, EmptyState, ErrorNote, Field, PageHeader } from "@/commons/components/ui/ui";
 import { ListCard } from "@/commons/components/ui/ListCard";
@@ -90,19 +91,12 @@ export default function UsersPage() {
           <div className="flex items-start sm:items-center gap-3">
             <Info size={18} className="shrink-0 mt-0.5 sm:mt-0 text-info" />
             <p className="text-sm text-base-content/80 leading-relaxed">
-              Multi-user accounts and role management are available only in the{" "}
-              <span className="font-semibold text-base-content">Pro</span> editions.
+              More than one account, each with a role of its own, comes with <span className="font-semibold text-base-content">Pro</span>.
             </p>
           </div>
-          <a
-            href="https://nouverse.com/agent"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-ghost btn-xs text-primary hover:bg-primary/10 gap-1.5 font-medium shrink-0 self-end sm:self-auto"
-          >
-            Visit nouverse.com
-            <ExternalLink size={13} />
-          </a>
+          <Link to="/license" className="btn btn-ghost btn-xs text-primary hover:bg-primary/10 gap-1.5 font-medium shrink-0 self-end sm:self-auto">
+            See what Pro adds
+          </Link>
         </div>
       )}
 

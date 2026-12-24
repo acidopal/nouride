@@ -25,7 +25,9 @@
  */
 
 import { clip, type HardlineClass, oneLine } from "@nouride/shared";
+import { resolvedFrom } from "./command-places.ts";
 import { classifyOwnCli, ownCliInner } from "./own-cli.ts";
+import { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 import { programName } from "./shell-segments.ts";
 
 /**
@@ -34,8 +36,9 @@ import { programName } from "./shell-segments.ts";
  * Four from the start — a `config.toml` changed, someone given access, the daemon stopped, a stored secret replaced or
  * deleted — and two more that are older than it and stay: a credential leaving (the secret guard, "off only under
  * `trusted`"), and the daemon's own state on an install where nothing else stands in front of it. Since then: what
- * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `people`), and this machine's packages
- * changed as root (`system-packages`, 0.8.15). Everything else on the list is `careful`'s alone.
+ * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy`,
+ * `people`), and this machine's packages changed as root (`system-packages`, 0.8.15). Everything else on the list is
+ * `careful`'s alone.
  *
  * A class added here is a line in every text that names what `balanced` asks: the prompt's, `/approvals`, the
  * dashboard's and the docs' — `tests/llm/harness-levels.test.ts` fails until the prompt's names it.
@@ -54,6 +57,7 @@ export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
   "persona",
   "folder",
   "machine-group",
+  "agent-copy",
   "people",
 ]);
 
@@ -173,7 +177,8 @@ const CREDENTIAL_PATTERNS = [
  * Matched on the `.nouride/` segment rather than on `config.toml`, which on its own would fire on every project the
  * agent works in. The agents directory is matched as a whole because the script that rewrote every pack built its
  * paths by concatenation (`agents_dir + "/" + name + "/config.toml"`): the only literal in it was the directory.
- * `.nouride/workspace/` and the job logs are deliberately not here — they are where the agent works.
+ * `.nouride/workspace/` and the job logs are deliberately not here: they are where the agent works. The other agents'
+ * private folders in it are a rule of their own, since which one is the agent's is not in the path (`private-folders.ts`).
  */
 const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string }[] = [
   /**
@@ -973,10 +978,15 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
  * (`own-state`), and a recursive delete outside the workspace on this machine is `shared-delete`, which `balanced` asks
  * too. A run on such an install removed a folder outside the workspace with `rm -rf` at `balanced` and asked nothing,
  * where setup's words said `balanced` asks before what is destructive.
+ *
+ * Another agent's private folder comes first there (`own` says what is this agent's): it is asked under `trusted` too
+ * and answered by an admin alone, and what else the command is on the list for is said beside it.
  */
-export function classifyOnHost(argv: string[], cwd: string | undefined, ownStateByOs: boolean): HardlineVerdict | null {
+export function classifyOnHost(argv: string[], cwd: string | undefined, ownStateByOs: boolean, own?: OwnFolders): HardlineVerdict | null {
   const listed = classifyHardline(argv);
   if (ownStateByOs) return listed;
+  const whose = own ? anothersFolder(argv, cwd, own) : null;
+  if (whose !== null) return { class: "agent-copy", reason: [anothersFolderSaid(whose), ...(listed ? [listed.reason] : [])].join("; ") };
   if (listed?.recursive) return { class: "shared-delete", reason: `${listed.reason}; the agents share this machine's user, so nothing else stops it` };
   return listed ?? classifyOwnState(argv, cwd);
 }
@@ -988,11 +998,12 @@ export function classifyOnHost(argv: string[], cwd: string | undefined, ownState
  * `exec` and these files, since workspace roots bound its *cwd* and not what a process it spawns may open.
  */
 export function classifyOwnState(argv: readonly string[], cwd?: string): HardlineVerdict | null {
+  const from = cwd ? resolvedFrom("/", cwd) : null;
   for (const arg of argv.slice(1)) {
     if (isFlag(arg)) continue;
     // The argument as written, then each path in it resolved from the command's folder: `../../agents/nix/SOUL.md`
     // from an agent's workspace names its pack without the literal `.nouride/agents`.
-    const named = [arg, ...(cwd ? pathsIn(arg).map((path) => resolvedFrom(cwd, path)) : [])];
+    const named = [arg, ...(from ? pathsIn(arg).map((path) => resolvedFrom(from, path)) : [])];
     const hit = OWN_STATE.find((entry) => named.some((one) => entry.pattern.test(one)));
     if (hit) return { class: hit.class, reason: `touches ${hit.what} (${matchedLine(arg)})` };
   }
@@ -1002,17 +1013,6 @@ export function classifyOwnState(argv: readonly string[], cwd?: string): Hardlin
 /** The words of an argument — a script's included — that read as a relative path: a `/` in them, not at the start. */
 function pathsIn(arg: string): string[] {
   return arg.split(/[\s'"`=;|&<>(),]+/).filter((word) => word.includes("/") && !word.startsWith("/") && !/^[a-z][a-z0-9+.-]*:/i.test(word));
-}
-
-/** `path` from `cwd`, `.` and `..` folded — the folder a relative path names, as the command would open it. */
-function resolvedFrom(cwd: string, path: string): string {
-  const parts: string[] = [];
-  for (const part of `${cwd}/${path}`.split("/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") parts.pop();
-    else parts.push(part);
-  }
-  return `/${parts.join("/")}`;
 }
 
 /**
@@ -1124,6 +1124,14 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     examples: ["folder, an agent's ask for a folder it was refused at", "nouride agent folder add|rm"],
   },
   { class: "machine-group", what: "One of this machine's groups given to an agent's user or taken away; asked under trusted too, and answered in a chat by an admin only", examples: ["nouride agent machine-group add|rm"] },
+  {
+    class: "agent-copy",
+    what: "One agent's sign-in at a site, or a file of its private folder, copied to another; asked under trusted too, and answered in a chat by an admin only",
+    examples: [
+      "agent_copy, asked by the agent that needs it or by the one that has it",
+      "where agents run as the daemon's user: a command that names another agent's private folder (one that does not name it is not seen)",
+    ],
+  },
   {
     class: "people",
     what: "Who People says a person is, changed (an admin is one); asked under trusted too, and answered in a chat by an admin only",

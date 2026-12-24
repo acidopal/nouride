@@ -197,12 +197,12 @@ export interface CliRow {
   /** Words in a refusal that mean "not signed in or not set up", beyond the protocol's -32000. */
   signedOut?: readonly string[];
   /**
-   * How its connector marks a message refused for a limit of the account, in the refusal's `data`: the field and the
-   * value that say so, and where it says one, the dotted path to when the limit ends, in seconds since 1970. Read from
-   * the data alone, never from the sentence beside it: an account is marked and the agent moved to its next
+   * How its connector marks a message refused for a limit of the account: by the refusal's `code`, or in its `data` by a
+   * field and the value there; and where it says one, the dotted path in the data to when the limit ends. Read from
+   * these alone, never from the sentence beside them: an account is marked and the agent moved to its next
    * (`external-agents/rotation.ts`). Absent: its refusals say nothing of the kind, and no account is ever marked.
    */
-  limit?: { key: string; value: string; resets?: string };
+  limit?: { code?: number; key: string; value: string; resets?: string };
   /**
    * It says a spent account as its answer: the prompt ends as any other, with the maker's sentence where the reply
    * would be, and nothing is refused. So nothing above ever marks it, and an agent with a second account signed in
@@ -233,6 +233,12 @@ export interface CliRow {
    * Absent: a helper of this CLI's is not known of past its prompt.
    */
   background?: { meta: Readonly<Record<string, unknown>>; read: (method: string, params: unknown) => SaidHelpers | null };
+  /**
+   * What a session is opened with, in `_meta` beside `background`'s, so that the CLI asks before its own tools touch the
+   * other agents' private folders, in whatever mode it runs: where the agents share one user nothing else closes them,
+   * and a CLI on *Free in its folder* asks nothing by itself. Absent: this CLI has no such rule, and does it unasked.
+   */
+  asksAbout?: (folders: OthersFolders) => Readonly<Record<string, unknown>>;
   /**
    * How its connector says that the CLI's own turn has ended, whatever the prompt then does: a usage update that
    * carries this field. A connector may keep the prompt unanswered long after it, for helpers the CLI started in the
@@ -273,6 +279,22 @@ export interface CliRow {
   readUse?: UseReader;
 }
 
+/** The other agents' private folders, for a CLI to be told of: their names, and the full path of the folder they are in. */
+export interface OthersFolders {
+  all: string;
+  names: readonly string[];
+}
+
+/** What a session of the CLI is opened or reopened with in `_meta`: what `background` asks for, and the folders it asks about. */
+export function sessionMeta(row: Pick<CliRow, "background" | "asksAbout">, others?: OthersFolders): Readonly<Record<string, unknown>> | undefined {
+  const about = others && row.asksAbout?.(others);
+  if (!about) return row.background?.meta;
+  const meta: Record<string, unknown> = { ...row.background?.meta };
+  // Both may be under the connector's one key.
+  for (const [key, value] of Object.entries(about)) meta[key] = { ...(meta[key] as object | undefined), ...(value as object) };
+  return meta;
+}
+
 /** A session's helpers that run in the background, as its connector says them (`CliRow.background`): all of them. */
 export interface SaidHelpers {
   sessionId: string;
@@ -286,6 +308,11 @@ export function helpersUpdate(helper: CliRow["helper"], update: object): boolean
   const meta = helper && all && typeof all === "object" ? (all as Record<string, unknown>)[helper.meta] : undefined;
   const startedBy = meta && typeof meta === "object" ? (meta as Record<string, unknown>)[helper!.parent] : undefined;
   return typeof startedBy === "string" && startedBy !== "";
+}
+
+/** Whether an update says that the CLI's own turn has ended, as its connector says it (`CliRow.ended`). */
+export function endsTurn(ended: CliRow["ended"], update: object): boolean {
+  return ended !== undefined && (update as Record<string, unknown>)[ended.usage] !== undefined;
 }
 
 /** One window of a limit: the share used in percent, how long the window is in minutes, and when it starts again in ms. */
@@ -307,6 +334,8 @@ export interface UseLimit {
 export interface CliUse {
   limits: readonly UseLimit[];
   creditsLeft?: boolean;
+  /** When the limit that refused its last request starts again, in ms, where the connector says that beside the use. */
+  refusedUntil?: number;
 }
 
 /** Where an account's token is read: a variable its shared sign-in sets, or a file in its profile folder at a path. */

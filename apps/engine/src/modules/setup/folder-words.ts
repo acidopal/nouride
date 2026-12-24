@@ -112,7 +112,7 @@ export const OLD_HELPER =
 
 /** What a refusal of a folder was, read back from its sentence: the helper's and `folder-rules.ts`'s say the same. */
 export type FolderRefusalKind =
-  | "machine" | "home" | "system" | "shared" | "own" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
+  | "machine" | "home" | "system" | "shared" | "own" | "private" | "nouride" | "holds-nouride" | "holds-home" | "keys" | "missing" | "file"
   | "settings" | "no-acl" | "read-only" | "nested" | "around" | "unit" | "shared-closed" | "closed" | "late" | "container" | "path" | "old" | "stuck"
   | "not-found" | "not-it" | "offline" | "other";
 
@@ -122,6 +122,7 @@ const KINDS: readonly [FolderRefusalKind, RegExp][] = [
   ["system", /^(?<path>.+) is the system's own:/],
   ["shared", /^(?<path>.+) holds everyone's folders:/],
   ["own", /^(?<path>.+) is already the agent's own\.$/],
+  ["private", /^(?<path>.+) is in (?<name>.+)'s private folder, which no other agent is let into\./],
   ["nouride", /^(?<path>.+) is Nouride's own:/],
   ["holds-nouride", /^(?<path>.+) holds Nouride's own folder:/],
   ["holds-home", /^(?<path>.+) holds (?<name>[^ ]+)'s home:/],

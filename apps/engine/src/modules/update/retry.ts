@@ -66,7 +66,7 @@ export function retryRefusal(aside: PutAside, somethingKept: boolean): string | 
  * puts back what it had moved: an install left half on each version is a dashboard that does not match its binary.
  * The guard's marker goes, and what is kept is recorded as any install records it.
  */
-export function takeAgain(installDir: string, aside: PutAside, currentVersion: string): string[] {
+export function takeAgain(installDir: string, aside: PutAside, current: { version: string; edition: string }): string[] {
   const previous = join(installDir, PREVIOUS);
   ensureDir(previous);
   const moved: string[] = [];
@@ -90,7 +90,7 @@ export function takeAgain(installDir: string, aside: PutAside, currentVersion: s
     }
     throw new Error(`putting the build back failed, and its files were left as they were: ${err instanceof Error ? err.message : String(err)}`);
   }
-  recordKeptBuild(previous, { version: currentVersion, by: aside.version });
+  recordKeptBuild(previous, { version: current.version, by: aside.version, edition: current.edition });
   removePath(join(installDir, ROLLED_BACK_FILE));
   removePath(join(installDir, PENDING_FILE));
   removePath(join(installDir, `${PENDING_FILE}.attempts`));

@@ -11,7 +11,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { AtSign, Check, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus, X } from "lucide-react";
+import { AtSign, ChevronLeft, Ellipsis, Pencil, Trash2, UserMinus } from "lucide-react";
 import type { ChatListRoom, Room } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { AgentSelect } from "@/commons/components/agents/AgentSelect";
@@ -21,10 +21,11 @@ import { useConfirm } from "@/commons/components/ui/confirm";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useToast } from "@/commons/components/ui/toast";
 import { api } from "@/commons/lib/api";
-import { isAdmin, useMe } from "@/commons/lib/session";
+import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { HEADER_BUTTON } from "./AgentHeader";
+import { NameForm } from "./NameForm";
 import { RoomAnswerChoices, RoomAnswerMenu, useRoomAnswer, type RoomAnswer } from "./RoomAnswer";
 
 const MENU = "rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft";
@@ -43,12 +44,12 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
   const toast = useToast();
   const refresh = useRoomRefresh(room.chatId);
   const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState("");
   const members = room.members.map((member) => member.agentId);
   const name = room.title ?? members.map(data.nameOf).join(", ");
   const untagged = said?.untagged;
   // An admin's to change, as `/mention` in the room is: anyone else reads who answers.
-  const admin = isAdmin(useMe().data ?? null);
+  const me = useMe().data ?? null;
+  const admin = isAdmin(me);
   const answer = useRoomAnswer(room, said, { name, nameOf: data.nameOf, refresh });
   const rename = useMutation({
     mutationFn: (title: string | null) => api.renameRoom(room.chatId, title),
@@ -67,21 +68,7 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
         </Link>
         <StackedAvatars faces={data.faces(members)} />
         {renaming ? (
-          <form
-            className="flex min-w-0 flex-1 items-center gap-1.5 pl-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              rename.mutate(draft.trim() || null);
-            }}
-          >
-            <input autoFocus className="input input-sm h-10 min-w-0 flex-1 rounded-[12px]" value={draft} maxLength={100} aria-label="Room name" placeholder="Room name" onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => event.key === "Escape" && setRenaming(false)} />
-            <button type="submit" className="btn btn-primary btn-square size-10 rounded-[12px]" aria-label="Save the name" disabled={rename.isPending}>
-              <Check size={16} />
-            </button>
-            <button type="button" className="btn btn-ghost btn-square size-10 rounded-[12px]" aria-label="Keep the name" onClick={() => setRenaming(false)}>
-              <X size={16} />
-            </button>
-          </form>
+          <NameForm label="Room name" name={room.title ?? ""} placeholder="Room name" saving={rename.isPending} onSave={(title) => rename.mutate(title)} onClose={() => setRenaming(false)} className="flex-1 pl-1" />
         ) : (
           <>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-1">
@@ -93,19 +80,13 @@ export function RoomHeader({ room, data, said, onDelete, deleting }: { room: Roo
                 </span>
               </p>
             </div>
-            <AddAgentMenu room={room} data={data} refresh={refresh} />
-            <RoomMenu
-              room={room}
-              data={data}
-              refresh={refresh}
-              answer={admin ? answer : null}
-              onRename={() => {
-                setDraft(room.title ?? "");
-                setRenaming(true);
-              }}
-              onDelete={onDelete}
-              deleting={deleting}
-            />
+            {/* Neither for an account that only looks: all in them would be refused. */}
+            {canWrite(me) ? (
+              <>
+                <AddAgentMenu room={room} data={data} refresh={refresh} />
+                <RoomMenu room={room} data={data} refresh={refresh} answer={admin ? answer : null} onRename={() => setRenaming(true)} onDelete={onDelete} deleting={deleting} />
+              </>
+            ) : null}
           </>
         )}
       </div>
@@ -154,7 +135,7 @@ function AddAgentMenu({ room, data, refresh }: { room: Room; data: ChatListData;
       className={cn(HEADER_BUTTON, "font-semibold")}
       width={280}
       disabled={addMember.isPending}
-      picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}
+      picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, about: agent.headline ?? null, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}
       value=""
       onChange={(agentId) => addMember.mutate(agentId)}
     />

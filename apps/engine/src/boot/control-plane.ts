@@ -13,6 +13,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
+import type { Licenses } from "@/modules/license/index.ts";
 import { packSecrets } from "@/boot/pack-secrets.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
@@ -57,6 +58,7 @@ import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments
 import type { UploadStore } from "@/modules/web/control/uploads.ts";
 import { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import type { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import { SetupService } from "@/modules/setup/service.ts";
@@ -87,6 +89,7 @@ import type { WebServer } from "@/modules/web/server.ts";
 import { LLM_GATEWAY_PREFIX, mountLlmGateway } from "@/modules/web/llm-gateway.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { localIPv4Addresses } from "@nouride/runtime";
+import { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { OpenStreams } from "@/modules/web/control/streams.ts";
 import type { AgentUsersBoot } from "@/boot/agent-users.ts";
@@ -151,6 +154,8 @@ export async function startControlPlane(deps: {
   skillRoots: SkillRoots;
   /** The folders an agent works in beside its own, for its Folders card and `nouride agent folder add|rm|list`. */
   folders: Folders;
+  /** The sites agents are signed in to, for the Sign-ins on the Secrets page. */
+  agentCopies: AgentCopies;
   /** The machine's groups an agent's user is given, for `nouride agent machine-group add|rm|list`. */
   machineGroups: MachineGroups;
   /** `skills/` beside the executable, so `/skills` lists built-in skills the same way the loader does. */
@@ -185,6 +190,8 @@ export async function startControlPlane(deps: {
   proposals?: Pick<ProposalCards, "settled">;
   localGateway: LocalGateway | undefined;
   supervisorInfo: SupervisorInfo;
+  /** The License page's service (`boot/license.ts`). */
+  licenses: Licenses;
   /** Skill drafts and the two decisions on them — the dashboard's half of the RSI gate. */
   reflection: ReflectionEngine;
   /**
@@ -409,8 +416,10 @@ export async function startControlPlane(deps: {
               projectSkills,
               skillRoots: deps.skillRoots,
               folders: deps.folders,
+              agentCopies: deps.agentCopies,
               machineGroups: deps.machineGroups,
               agentAccounts: deps.agentAccounts,
+              licenses: deps.licenses,
               reflection,
               skillHub: createSkillHub({ config, secrets, reflection, builtinSkillsDir, catalog: deps.skillsCatalog }),
               ...(deps.mcpCatalog ? { mcpCatalog: deps.mcpCatalog } : {}),
@@ -430,6 +439,7 @@ export async function startControlPlane(deps: {
               ...(deps.state ? { state: deps.state } : {}),
               turns,
               turnInspector: new TurnInspector(db),
+              backgroundTurns: new BackgroundTurns(db),
               events,
               streams,
               mcpTokens,

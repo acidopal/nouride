@@ -8,7 +8,7 @@ import { BUILT_IN_CLIS, type PlanEntry, type SessionUpdate } from "@nouride/acp"
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
 import { eventually } from "../wait.ts";
 
-function reader(sent = false, quietMs?: number, says: ConstructorParameters<typeof UpdateReader>[2] = {}) {
+function reader(sent = false, quietMs?: number, says: ConstructorParameters<typeof UpdateReader>[2] = {}, wordsMs?: number) {
   const said: string[] = [];
   const preambles: string[] = [];
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
@@ -19,6 +19,7 @@ function reader(sent = false, quietMs?: number, says: ConstructorParameters<type
     () => now,
     says,
     quietMs,
+    wordsMs,
   );
   return { read, said, steps, plans, preambles, tick: (ms: number) => void (now += ms) };
 }
@@ -193,6 +194,78 @@ describe("a call Claude Code reports while its input still streams (0.8.5)", () 
   });
 });
 
+describe("what a command is for, in its CLI's own words", () => {
+  /** A command as claude-agent-acp 0.119 reports it: its input as it is written, the whole of it last, and what stays the same left out. */
+  const opens = (id: string): SessionUpdate => ({ sessionUpdate: "tool_call", toolCallId: id, title: "Terminal", kind: "execute", name: "Bash", status: "pending", rawInput: {} });
+  const command = (id: string, line: string): SessionUpdate => ({ sessionUpdate: "tool_call_update", toolCallId: id, title: line, rawInput: { command: line } });
+  const whole = (id: string, line: string, more: Record<string, unknown>): SessionUpdate => ({ sessionUpdate: "tool_call_update", toolCallId: id, rawInput: { command: line, ...more } });
+  /** Longer than any test runs: what ends the wait in one is never the clock. */
+  const NEVER_MS = 60_000;
+
+  test("goes with its step, which waits for it: the command is reported before the words for it are written", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "bun test"));
+    expect(r.steps).toEqual([]);
+    r.read.read(whole("t1", "bun test", { timeout: 60_000 }));
+    expect(r.steps).toEqual([]);
+    r.read.read(whole("t1", "bun test", { timeout: 60_000, description: "Run the test suite" }));
+    expect(r.steps).toEqual([{ kind: "tool", text: "bun test", detail: { callId: "t1", name: "Bash", like: "exec", about: "Run the test suite" } }]);
+  });
+
+  test("a command that came without any is said a moment later, and once", async () => {
+    const r = reader(false, undefined, {}, 5);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "git status"));
+    expect(r.steps).toEqual([]);
+    await eventually(() => r.steps.length > 0);
+    r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+    expect(r.steps.map(({ kind, text, detail }) => [kind, text, detail?.about])).toEqual([["tool", "git status", undefined], ["tool_done", "Bash ok · 0ms", undefined]]);
+  });
+
+  test("and at once when anything else comes first, so the steps keep their order", () => {
+    const after: [string, (r: ReturnType<typeof reader>) => void][] = [
+      ["another call", (r) => r.read.read({ sessionUpdate: "tool_call", toolCallId: "t2", title: "Read notes.md", kind: "read", name: "Read", status: "in_progress" })],
+      ["a message", (r) => r.read.read(text("agent_message_chunk", "Meanwhile."))],
+      ["it runs", (r) => r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "in_progress" })],
+      ["it ends", (r) => r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" })],
+      ["the prompt ends", (r) => r.read.end()],
+    ];
+    for (const [what, comes] of after) {
+      const r = reader(false, undefined, {}, NEVER_MS);
+      r.read.read(opens("t1"));
+      r.read.read(command("t1", "git status"));
+      comes(r);
+      expect({ what, first: r.steps[0] }).toEqual({ what, first: { kind: "tool", text: "git status", detail: { callId: "t1", name: "Bash", like: "exec" } } });
+      expect(r.steps.filter((step) => step.kind === "tool" && step.text === "git status")).toHaveLength(1);
+    }
+  });
+
+  test("a question about it says it at once, with the words the question brought", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read(opens("t1"));
+    r.read.read(command("t1", "rm -rf build"));
+    r.read.asked({ sessionId: "s1", options: [], toolCall: { toolCallId: "t1", title: "rm -rf build", kind: "execute", status: "pending", rawInput: { command: "rm -rf build", description: "Remove the old build" } } });
+    expect(r.steps.map((step) => step.detail?.about)).toEqual(["Remove the old build"]);
+  });
+
+  test("whole at its first report, under either name, it waits for nothing; an empty one is none", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    const at = (id: string, input: Record<string, unknown>): SessionUpdate => ({ sessionUpdate: "tool_call", toolCallId: id, title: "bun test", kind: "execute", name: "Bash", rawInput: { command: "bun test", ...input }, status: "pending" });
+    r.read.read(at("t1", { description: " Run the test suite " }));
+    r.read.read(at("t2", { command_description: "Run it again" }));
+    r.read.read(at("t3", { description: "   " }));
+    expect(r.steps.map((step) => step.detail?.about)).toEqual(["Run the test suite", "Run it again", undefined]);
+  });
+
+  test("another tool's `description` is one of its arguments, and says nothing of what the call is for", () => {
+    const r = reader(false, undefined, {}, NEVER_MS);
+    r.read.read({ sessionUpdate: "tool_call", toolCallId: "t1", title: "mcp__github__create_issue", kind: "other", name: "mcp__github__create_issue", status: "pending", rawInput: {} });
+    r.read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", title: "github: create issue", rawInput: { title: "Login fails", description: "The whole report of a person" } });
+    expect(r.steps).toEqual([{ kind: "tool", text: "github: create issue", detail: { callId: "t1", name: "mcp__github__create_issue" } }]);
+  });
+});
+
 describe("the reply's words before a step (0.8.5)", () => {
   test("are offered to the chat before the step, and the answer leaves out those that went out", async () => {
     // The CLI's "checking the code now" reached the chat only inside the final answer, minutes later, with everything.
@@ -296,6 +369,68 @@ describe("words a CLI writes while a step of its own runs", () => {
     await read.settled();
     expect(preambles).toEqual([]);
     expect(read.unsaid).toBe("Here is the answer.");
+  });
+});
+
+describe("a prompt refused for its account's limit, the limit said in the agent's words at its end", () => {
+  const LIMIT = text("agent_message_chunk", "You have hit your limit.");
+  const counts: SessionUpdate = { sessionUpdate: "usage_update", used: 1_000, size: 200_000 };
+  const step = (id: string): SessionUpdate[] => [
+    { sessionUpdate: "tool_call", toolCallId: id, title: "git status", kind: "execute", name: "Bash", status: "in_progress" },
+    { sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" },
+  ];
+  const after = (...updates: SessionUpdate[]) => {
+    const r = reader();
+    for (const update of updates) r.read.read(update);
+    return r.read;
+  };
+
+  test("that is taken back, and its other words stand; with the whole of it, each message back to the one the chat was offered before a step", () => {
+    const words = [text("agent_message_chunk", "Looking."), ...step("t1"), text("agent_message_chunk", "On it."), counts, LIMIT];
+    const [last, whole] = [after(...words), after(...words)];
+    last.takeBack(false);
+    whole.takeBack(true);
+    expect([last.text, whole.text]).toEqual(["Looking.\n\nOn it.", "Looking."]);
+    expect([last.unsaid, whole.last]).toEqual(["Looking.\n\nOn it.", "Looking."]);
+  });
+
+  test("once for each message it was refused, one written into the prompt too; words the refusal does not say are the agent's", () => {
+    const refused = "session/prompt: Internal error: You have hit your limit.";
+    const twice = after(...step("t1"), text("agent_message_chunk", "On it."), counts, LIMIT, counts, LIMIT);
+    twice.takeBack(false, refused);
+    expect(twice.text).toBe("On it.");
+    const unsaid = after(...step("t1"), text("agent_message_chunk", "Pushed; no tag yet."));
+    unsaid.takeBack(false, refused);
+    expect(unsaid.text).toBe("Pushed; no tag yet.");
+  });
+
+  test("nothing is, where it said nothing since a step: its last words are the agent's", () => {
+    for (const whole of [false, true]) {
+      const read = after(text("agent_message_chunk", "Looking."), ...step("t1"));
+      read.takeBack(whole);
+      expect(read.text).toBe("Looking.");
+    }
+  });
+
+  test("what was read in front of it stays, and its steps are none of the prompt's; refused itself, it is offered without that sentence", async () => {
+    const r = reader(true);
+    for (const update of [text("agent_message_chunk", "Reading its log."), ...step("t1"), text("agent_message_chunk", "The download ended."), counts, LIMIT, counts, LIMIT]) r.read.read(update);
+    await r.read.apart(true);
+    expect([r.preambles, r.read.worked]).toEqual([["Reading its log.", "The download ended."], false]);
+    r.read.read(text("agent_message_chunk", "On it."));
+    r.read.takeBack(true);
+    expect(r.read.text).toBe("Reading its log.\n\nThe download ended.");
+    for (const update of step("t2")) r.read.read(update);
+    expect(r.read.worked).toBe(true);
+  });
+
+  test("a step of a helper's that works on beside it is none of the prompt's, which is sent again whole; its own is", () => {
+    const { helper } = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!;
+    const { read } = reader(false, undefined, { helper });
+    read.read({ sessionUpdate: "tool_call", toolCallId: "h1", title: "bun test", kind: "execute", name: "Bash", status: "in_progress", _meta: { claudeCode: { parentToolUseId: "agent_1" } } });
+    expect([read.toolCalls, read.worked]).toEqual([1, false]);
+    for (const update of step("t1")) read.read(update);
+    expect([read.toolCalls, read.worked]).toEqual([2, true]);
   });
 });
 

@@ -39,9 +39,18 @@ tetap ditentukan oleh ketentuan pembuatnya.
 **Ada yang dikirim ke luar?**
 Gak. Percakapan, ingatan dan kredensial adalah file di satu direktori di mesin kamu. Lalu lintas
 keluar hanya ke endpoint model yang kamu konfigurasi, platform chat yang kamu sambungkan, web search
-saat agent memakainya, indeks skill saat seseorang mencari skill, dan, saat badge update di dashboard
-atau `nouride update` memintanya, daftar rilis publik di GitHub. Permintaan terakhir itu gak
-mengirim apa pun tentang instalasimu.
+saat agent memakainya, indeks skill saat seseorang mencari skill, daftar model milik Nouverse
+(`service.nouverse.tech/model-catalog`), paling sering sehari sekali, kalau endpoint kamu gak menyebutkan
+sebanyak apa sebuah model bisa membaca atau menulis, dan, saat badge update di dashboard atau
+`nouride update` memintanya, daftar rilis publik di GitHub. Dua permintaan terakhir itu gak mengirim apa pun
+tentang instalasimu atau modelmu. Daftar modelnya diambil utuh, dan
+[`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikannya. Membuka **System**, lalu
+**License**, menanyakan ke Nouverse apakah ada Pro untuk mesin seperti ini, dan Pro yang punya lisensi menanyakan
+update-nya ke sana: [yang diketahui Nouverse](/id/docs/deployment/pro/#yang-diketahui-nouverse).
+
+**Ada versi berbayarnya?**
+Ada. Nouride Pro menambahkan akun untuk tiap orang yang memakai satu Nouride bersama, masing-masing dengan chat dan
+automation-nya sendiri. Selain itu semuanya ada di Community, yang gratis. [Nouride Pro →](/id/docs/deployment/pro/)
 
 **Open source?**
 Kodenya terbuka dengan Functional Source License 1.1 (`FSL-1.1-ALv2`), yang belum termasuk open source: Nouride boleh
@@ -149,7 +158,8 @@ tidak bisa mendapatkan browser, ia mengatakannya lebih dulu, bukan menjawab dari
 Link ke sebuah post di X dibaca dari embed publik milik X sendiri: tanpa login, tanpa browser, dan
 jalan di board paling kecil. Yang didapat post itu, post yang dikutipnya dan gambarnya, bukan
 balasan di bawahnya. Halaman yang cuma butuh script-nya dijalankan dibuka di browser, tanpa login.
-Agent baru bertanya soal login setelah ia melihat sendiri halaman login: kamu kirim sendiri
+Agent baru bertanya soal login setelah ia melihat sendiri halaman login. Kalau agent lain sudah login di
+sana, ia meminta [salinan login itu](/id/docs/manual/sign-ins/) ke kamu. Kalau gak ada, kamu kirim sendiri
 kata-katanya atau screenshot, atau ia login sebagai kamu. Ia bilang sekali apa risikonya: sebuah
 situs bisa membatasi akun yang dilihatnya dikendalikan program, jadi akun yang dibuat khusus untuk
 ini lebih aman daripada akun utamamu.

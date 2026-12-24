@@ -9,7 +9,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const SRC = join(dirname(import.meta.path), "..", "src");
@@ -41,4 +41,13 @@ test("the placeholder names who is messaged; the keys are said under the box", (
   expect(composer).not.toContain("(Enter to send, Shift+Enter for newline)");
   // Not where the pointer is a finger: there Enter is a new line and the button sends (`enter-sends.ts`).
   expect(composer).toContain('<span className="hidden shrink-0 sm:inline pointer-coarse:hidden">Enter to send · Shift+Enter for a new line</span>');
+});
+
+test("no button a person can press is hidden from a screen reader: the slash one was, name and all", () => {
+  const hidden = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".tsx"))
+    .flatMap((file) => [...readFileSync(join(SRC, file), "utf8").matchAll(/<(?:button|Button|a|Link)\b(?:=>|[^>])*?aria-hidden(?:="true"|=\{true\})?(?=[\s/>])(?:=>|[^>])*>/g)].map((tag) => ({ file, tag: tag[0] })));
+  // A double of a control that is there already is out of the keyboard's way too.
+  expect(hidden.filter(({ tag }) => !tag.includes("tabIndex={-1}"))).toEqual([]);
+  expect(hidden.length).toBeGreaterThan(0);
 });

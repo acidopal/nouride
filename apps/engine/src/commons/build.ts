@@ -77,6 +77,11 @@ export function editionLabel(edition: BuildEdition = EDITION): string | null {
   return LABELS[edition] || null;
 }
 
+/** {@link editionLabel}, for an edition another build or a file gave: null for one that is none of the three. */
+export function editionName(edition: string): string | null {
+  return EDITIONS.find((known) => known === edition) ? LABELS[edition as BuildEdition] : null;
+}
+
 /**
  * Whether this process is a compiled binary rather than a source checkout.
  *

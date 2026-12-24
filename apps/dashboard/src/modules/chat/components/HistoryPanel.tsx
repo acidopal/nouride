@@ -1,23 +1,24 @@
 /**
  * One agent's History, from its chat's header: only that agent's conversations — the dashboard's, and its private chats
  * on Telegram, Discord or WhatsApp, each saying where it is from — newest first, under the day they belong to, and
- * searchable by what was first asked in them. A drawer from the left of the conversation (`Drawer`), the work notes'
+ * searchable by their names and by what was first asked in them. A drawer from the left of the conversation (`Drawer`), the work notes'
  * twin on the other side, at every width.
  *
  * A private chat on a chat app opens read-only here: it is answered on its app.
  *
- * Each row has a menu at its end with Delete, asked as the conversation's own bar asks it (`DELETE_CONVERSATION`): the
- * owner looked for it on the rows, as History had it before the chat page was rebuilt, not only on the conversation
- * open on screen.
+ * Each row has a menu at its end, but for an account that only looks. Rename puts a field in the row's place
+ * (`NameForm`), and a name given there stays until it is changed or emptied, whatever the agent would have called the
+ * conversation. Delete is asked as the conversation's own bar asks it (`DELETE_CONVERSATION`), and is here too since a
+ * row is where one is looked for, not only the conversation open on screen.
  *
  * The reader's own conversations with the agent. An admin can read everyone's too, set apart by person, or one
  * person's (`useWhose`), picked beside the search: the same choice as on the chat list.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Loader2, Monitor, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Loader2, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
 import type { ChatListPayload, SessionSummary } from "@nouride/wire";
 import { ConversationRow, ListHeading } from "@/commons/components/chat/ConversationRow";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
@@ -31,10 +32,14 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
+import { forgetBox } from "@/commons/lib/chat-box";
 import { platformName } from "@/commons/lib/platform";
+import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
+import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
 import { DELETE_CONVERSATION, groupByDate, groupByPerson, ownConversations } from "../lib/history";
 import { EVERYONE_WORDS } from "./EveryoneList";
+import { NameForm } from "./NameForm";
 
 const PAGE = 50;
 const LOCAL = "web:";
@@ -90,9 +95,11 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const who = useWho();
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteSession(id),
     onSuccess: (_, id) => {
+      forgetBox(who, { sessionId: id });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["chat-list"] });
       // The one on screen leaves it, where its bar's Delete goes (`useOpenChat`).
@@ -100,12 +107,21 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     },
     onError: (error: unknown) => toast.error("Could not delete the conversation", error),
   });
+  /** The row whose name is being changed, and the one whose menu takes the focus back once its form has gone. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const focusBack = useRef<string | null>(null);
+  const doneRenaming = () => {
+    focusBack.current = renaming;
+    setRenaming(null);
+  };
+  const rename = useRename(doneRenaming);
+  const writes = canWrite(useMe().data ?? null);
 
   return (
     <>
       <div className="flex shrink-0 flex-col gap-2.5 px-4 pb-2">
         <div className="flex items-center gap-2">
-          <SearchInput value={search} onChange={setSearch} placeholder="Search by what was asked" label={`Search ${agentName}'s conversations`} className="input-md h-11 w-full min-w-0 flex-1 sm:h-10" />
+          <SearchInput value={search} onChange={setSearch} placeholder="Search by name or what was asked" label={`Search ${agentName}'s conversations`} className="input-md h-11 w-full min-w-0 flex-1 sm:h-10" />
           {canPick ? <PeopleFilter value={whose} onChange={setWhose} /> : null}
         </div>
       </div>
@@ -116,7 +132,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
           </div>
         ) : own.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-base-content/65">
-            {term ? `Nothing matches “${term}”. Only what was first asked in each conversation is searched.` : `No conversations with ${agentName} yet.`}
+            {term ? `Nothing matches “${term}”. Only each conversation's name and what was first asked in it are searched.` : `No conversations with ${agentName} yet.`}
           </p>
         ) : (
           groups.map((group) => (
@@ -124,12 +140,20 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
               <ListHeading className="sticky top-0 z-10 bg-base-100 pt-2">{group.label}</ListHeading>
               {group.sessions.map((session) => {
                 const local = session.gatewayId.startsWith(LOCAL);
+                const name = session.title?.trim() || "A conversation";
+                if (session.id === renaming) {
+                  return (
+                    <div key={session.id} className="flex min-h-16 items-center rounded-2xl bg-base-content/[0.04] px-2" data-renaming="">
+                      <NameForm label="The conversation's name" name={session.title?.trim() ?? ""} placeholder={AUTOMATIC_NAME} saving={rename.isPending} onSave={(title) => rename.mutate({ id: session.id, title })} onClose={doneRenaming} className="flex-1" />
+                    </div>
+                  );
+                }
                 return (
                   <ConversationRow
                     key={session.id}
                     // The one open now goes nowhere when picked: the list is put away, as a move to another puts it away.
                     link={{ to: "/chat/$sessionId", params: { sessionId: session.id }, ...(session.id === current ? { onClick: onClose } : {}) }}
-                    name={session.title?.trim() || "A conversation"}
+                    name={name}
                     tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row" />}
                     time={shortWhen(session.updatedAt)}
                     line={
@@ -144,31 +168,43 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                     }
                     tone={session.running ? "working" : "said"}
                     current={session.id === current}
-                    menu={
+                    menu={!writes ? undefined : (
                       <DropdownMenu
                         trigger={<Ellipsis size={16} aria-hidden="true" />}
                         triggerClassName="btn btn-ghost btn-square size-11 rounded-xl text-base-content/65 hover:text-base-content sm:size-9"
-                        ariaLabel={`More for “${session.title?.trim() || "A conversation"}”`}
+                        ariaLabel={`More for “${name}”`}
                         width={220}
                         menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft"
+                        onButton={(button) => {
+                          if (!button || focusBack.current !== session.id) return;
+                          focusBack.current = null;
+                          button.focus({ preventScroll: true });
+                        }}
                       >
                         {(close) => (
-                          <li>
-                            <button
-                              type="button"
-                              className="min-h-11 gap-3 rounded-xl text-sm text-error"
-                              disabled={remove.isPending}
-                              onClick={async () => {
-                                close();
-                                if (await ask(DELETE_CONVERSATION)) remove.mutate(session.id);
-                              }}
-                            >
-                              <Trash2 size={16} aria-hidden="true" /> Delete conversation
-                            </button>
-                          </li>
+                          <>
+                            <li>
+                              <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); setRenaming(session.id); }}>
+                                <Pencil size={16} aria-hidden="true" /> Rename
+                              </button>
+                            </li>
+                            <li>
+                              <button
+                                type="button"
+                                className="min-h-11 gap-3 rounded-xl text-sm text-error"
+                                disabled={remove.isPending}
+                                onClick={async () => {
+                                  close();
+                                  if (await ask(DELETE_CONVERSATION)) remove.mutate(session.id);
+                                }}
+                              >
+                                <Trash2 size={16} aria-hidden="true" /> Delete conversation
+                              </button>
+                            </li>
+                          </>
                         )}
                       </DropdownMenu>
-                    }
+                    )}
                   />
                 );
               })}

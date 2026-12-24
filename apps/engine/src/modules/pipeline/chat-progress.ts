@@ -153,6 +153,7 @@ export interface ChatProgressOptions {
    *
    * For a turn that may need no line at all: an agent asked in a room whose own answer is said there. Its answer is
    * the sign that it ran, so its line is written only where the answer turned out not to be said (`drop`, `finish`).
+   * Until the turn says something in the chat itself: its steps after that are shown as they run (`beforeWords`).
    */
   summary?: boolean;
   /**
@@ -200,8 +201,12 @@ export class ChatProgress {
   private ticker: ReturnType<typeof setTimeout> | undefined;
   /** Serialises writes: two edits in flight can land out of order and show a stale step. */
   private inFlight: Promise<void> = Promise.resolve();
+  /** `summary`, until the turn's own words go out (`beforeWords`). */
+  private countOnly: boolean;
 
-  constructor(private readonly options: ChatProgressOptions) {}
+  constructor(private readonly options: ChatProgressOptions) {
+    this.countOnly = options.summary === true;
+  }
 
   /** Whether this gateway can show progress at all. */
   static supported(gateway: Gateway): boolean {
@@ -361,7 +366,7 @@ export class ChatProgress {
 
   /** See `Gateway.progressStyle`, and `summary` for a bubble that asks for it itself. */
   private get summaryOnly(): boolean {
-    return this.options.summary === true || this.options.gateway.progressStyle === "summary";
+    return this.countOnly || this.options.gateway.progressStyle === "summary";
   }
 
   /**
@@ -430,6 +435,22 @@ export class ChatProgress {
   }
 
   /**
+   * The agent's own words go out next: the steps so far are closed above them, and what follows starts a bubble below.
+   *
+   * A bubble that only counted (`summary`) is live from here. It was quiet because the turn might have had nothing to
+   * say, and now it has said something: a turn woken by a finished job wrote "I'm deploying it now", ran one command
+   * for over two minutes, and the chat showed no sign of work until its answer.
+   */
+  async beforeWords(): Promise<void> {
+    if (this.countOnly && !this.closed) {
+      this.countOnly = false;
+      // Steps counted and never drawn: `seal` closes a bubble that has something to post, and writes their count.
+      if (this.steps > 0) this.pending = "";
+    }
+    await this.seal();
+  }
+
+  /**
    * Post the closing line now, because it has to come *before* the answer.
    *
    * In summary style, and it is a position problem rather than a timing one. A live bubble was
@@ -463,7 +484,7 @@ export class ChatProgress {
    */
   drop(): void {
     if (this.closed) return;
-    this.closed = true;
+    this.closed = this.summaryOnly;
     this.hush();
     clearTimeout(this.timer);
     this.timer = undefined;

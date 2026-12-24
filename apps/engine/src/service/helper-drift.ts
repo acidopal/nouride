@@ -26,7 +26,12 @@ export const ROOT_SET_DOCS = "https://nouride.com/en/docs/deployment/updating/#r
  */
 export function installerSteps(edition: BuildEdition, arch: string, then = ""): string {
   const where = edition === "pro" ? "In the folder with this version's Pro tarball and its CHECKSUMS-pro files: " : "";
-  return `${where}\`${installerCommand(edition, arch)}\`. It keeps your settings and .nouride/.${then ? ` ${then}` : ""} ${ROOT_SET_DOCS}`;
+  return `${where}\`${installerCommand(edition, arch)}\`.${withNoTarball(edition)} It keeps your settings and .nouride/.${then ? ` ${then}` : ""} ${ROOT_SET_DOCS}`;
+}
+
+/** A Pro that came with its license never had a tarball: Nouverse gives its owner a command that installs the same, as root. */
+function withNoTarball(edition: BuildEdition): string {
+  return edition === "pro" ? " With no such tarball: open your Library at Nouverse, press Move to another machine on this license, and run the command it shows on this machine." : "";
 }
 
 /** The installer as this edition runs it: the public one-liner, or the Pro tarball beside it, which is no public download. */
@@ -36,7 +41,12 @@ function installerCommand(edition: BuildEdition, arch: string): string {
 }
 
 /** "Run the installer again" with the command itself, for each place whose fix is the installer run once more. */
-export const RERUN_INSTALLER = `Run the installer again as root: \`${installerCommand(EDITION, process.arch)}\`.`;
+export function rerunInstaller(edition: BuildEdition, arch: string): string {
+  return `Run the installer again as root: \`${installerCommand(edition, arch)}\`.${withNoTarball(edition)}`;
+}
+
+/** The same, for this build. */
+export const RERUN_INSTALLER = rerunInstaller(EDITION, process.arch);
 
 /** This build's own way out, for each place that says the helper is behind. */
 export const HELPER_BEHIND_HINT = `Run the installer once as root. ${installerSteps(EDITION, process.arch)}`;

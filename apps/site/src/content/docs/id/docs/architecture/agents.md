@@ -48,15 +48,19 @@ bukan headline lagi sejak 0.8.0). Pack yang gak bilang apa-apa cuma dicantumkan 
 itulah yang menentukan apakah agent lain akan meminta bantuan agent ini: tulis untuk apa ia ada, bukan bagaimana ia
 bersikap (itu `SOUL.md`).
 
-Agent mana yang disebut di bagian itu mengikuti chat-nya (0.8.71). Di chat satu lawan satu: dua belas agent office,
-sesuai [urutan box](/id/docs/manual/office/#pin-agent-dan-atur-urutannya) dan tanpa agent itu sendiri, yaitu
-orchestrator, agent yang di-pin, lalu yang pertama dari sisanya selama masih ada kursi. Di grup: semua agent di grup
-itu, di-pin atau gak, masing-masing dengan tag-nya. Kalau ada agent yang gak disebut, satu baris di bawah daftar bilang
-berapa dari berapa yang disebut, dan agent mencari yang lain lewat `agent_search`, berdasarkan nama, id, atau kata dari
-headline-nya: jawabannya daftar, satu agent satu baris berisi id, nama, headline, dan apa yang sedang ia kerjakan, lalu
-agent menanyai yang ia mau lewat `ask_agent`. Sebelum 0.8.71 bagian itu menyebut semua agent dan memotong seluruh
-barisnya di 1.200 karakter, jadi di box dengan empat belas agent yang terakhir cuma tercantum id-nya, tanpa keterangan
-untuk apa mereka ada.
+Agent mana yang disebut di bagian itu mengikuti chat-nya (0.8.71). Di chat satu lawan satu: paling banyak dua belas,
+tanpa agent itu sendiri, yaitu orchestrator, agent yang
+[di-pin](/id/docs/manual/office/#pin-agent-dan-atur-urutannya) oleh orang yang sedang chat dengannya di akun
+dashboard-nya (0.8.72), lalu yang pertama dari sisanya, dari A sampai Z, selama masih ada tempat. Untuk orang yang gak
+punya akun, pin siapa pun gak dipakai. Di grup: semua agent di grup itu, di-pin atau gak, masing-masing dengan tag-nya.
+Urutannya selalu sama, orchestrator lalu A sampai Z, jadi pin mengubah siapa yang disebut, bukan urutannya. Kalau ada
+agent yang gak disebut, satu baris di bawah daftar bilang berapa dari berapa yang disebut, dan agent mencari yang lain
+lewat `agent_search`, berdasarkan nama, id, atau kata dari headline-nya: jawabannya daftar, satu agent satu baris berisi
+id, nama, headline, dan apa yang sedang ia kerjakan, lalu agent menanyai yang ia mau lewat `ask_agent`. Satu kata juga
+menemukan bentuk lainnya (0.8.72): "finance" menemukan Financial Strategist. Kalau katanya gak menemukan siapa pun, agent
+yang lain tetap didaftar, karena headline-nya bisa saja ditulis dalam bahasa lain. Sebelum 0.8.71 bagian itu menyebut
+semua agent dan memotong seluruh barisnya di 1.200 karakter, jadi di box dengan empat belas agent yang terakhir cuma
+tercantum id-nya, tanpa keterangan untuk apa mereka ada.
 
 Headline diisi saat agent dibuat (di onboarding, form New Agent di dashboard, `nouride setup --headline`, atau lewat
 `agent_create`), dan kalau dikosongkan, mulai dari headline preset-nya. Daftar Agents menampilkannya, dan tab
@@ -553,9 +557,10 @@ selesai, dan jawabannya menyebut kenapa lama.
   kecil, minimal 1 dan maksimal 4. Box 4 core 2 GB dapat 1, 4 core 4 GB dapat 2, 6 core 8 GB dapat 4;
   `nouride doctor` menyebut angka yang berlaku dan asalnya. Helper yang pindah ke sana setelah 45 detiknya
   ikut dihitung. Kalau 0, helper yang ditunggu agent ditunggu sampai selesai.
-- **Tiap helper adalah sebuah job**: muncul di `nouride jobs` dan di Work → Helpers di dashboard
-  dengan tujuannya, dan di strip chat selama berjalan. `/stop` di chat menghentikan helper agent di
-  chat itu; `nouride jobs kill <id>` menghentikan satu.
+- **Tiap helper adalah sebuah job**: muncul di `nouride jobs`, di strip chat selama berjalan, dan di
+  [halaman Helpers](/id/docs/manual/dashboard/#helpers), dengan apa yang diminta, tiap langkahnya, dan
+  apa hasilnya. `/stop` di chat menghentikan helper agent di chat itu; `nouride jobs kill <id>`
+  menghentikan satu.
 - **Approval yang dibutuhkannya** ditanyakan di chatmu, dengan nama dan tujuannya: "a background task
   (job_…: …) wants to run this". Kalau gak dijawab, ia berhenti di situ dan bilang begitu.
 - **Kalau mesinnya lagi sibuk, ia menunggu sebelum mulai** (0.8.0): saat CPU terpakai lebih dari 70% selama

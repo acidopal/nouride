@@ -20,7 +20,7 @@ import { keyBundledProfiles, NOUGATE_PROFILES, writeNougateProfiles } from "@/mo
 import { saveProvider as saveProfile, testedEndpoint, type TestRefusal } from "@/modules/config/settings/providers.ts";
 import { createLogger, type AgentAccess, type GlobalConfig } from "@nouride/shared";
 import type { SecretStore } from "@nouride/secrets";
-import { BUILTIN_TOOLS, underHeading, type AgentRegistry } from "@nouride/persona";
+import { BUILTIN_TOOLS, leftoverPrivateFolder, underHeading, type AgentRegistry } from "@nouride/persona";
 import { callHeaders, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
@@ -200,7 +200,7 @@ export class SetupService {
   }
 
   /** Why an id cannot be a new agent's, with which of the form's mistakes it is (`why`), where it is one. */
-  private idRefusal(raw: string): { error: string; why?: "id" | "reserved" | "taken" } | null {
+  private idRefusal(raw: string): { error: string; why: "id" | "reserved" | "taken" | "leftover" } | null {
     const id = raw.trim().toLowerCase();
     if (!VALID_AGENT_ID.test(id)) return { error: "An agent id is 2–32 characters: lowercase letters, digits and hyphens, starting with a letter.", why: "id" };
     if (RESERVED_AGENT_IDS.has(id)) return { error: `"${id}" is reserved.`, why: "reserved" };
@@ -209,8 +209,9 @@ export class SetupService {
     if (this.deps.registry.get(id)) return { error: `An agent called "${id}" already exists.`, why: "taken" };
     // On disk but not in the registry: a pack that failed to load, or somebody's files. Overwriting would destroy
     // whatever is there — including a MEMORY.md that exists nowhere else — while looking like a fresh create.
-    if (listDir(join(this.deps.agentsDir, id)).length > 0) return { error: `agents/${id}/ already exists on disk but did not load. Fix or remove it first.` };
-    return null;
+    if (listDir(join(this.deps.agentsDir, id)).length > 0) return { error: `agents/${id}/ already exists on disk but did not load. Fix or remove it first.`, why: "leftover" };
+    const leftover = leftoverPrivateFolder(this.deps.config.daemon.workspaceDir, id);
+    return leftover ? { error: leftover, why: "leftover" } : null;
   }
 
   state(): SetupState {
@@ -490,7 +491,7 @@ export class SetupService {
      * of the work Nouride does for it, a mission's review — and is the install's default model where none is given.
      */
     external?: { cli: string; profile?: string };
-  }): Promise<{ ok: true; id: string; provider: string } | { ok: false; error: string; why?: "id" | "reserved" | "taken" | "model" | "headline" }> {
+  }): Promise<{ ok: true; id: string; provider: string } | { ok: false; error: string; why?: "id" | "reserved" | "taken" | "leftover" | "model" | "headline" }> {
     const id = input.id.trim().toLowerCase();
     // `why`: a refusal a person corrects on the form, which the page then says in its own words.
     const refused = this.idRefusal(id);

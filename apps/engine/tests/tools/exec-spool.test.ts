@@ -83,12 +83,13 @@ describe("a large output", () => {
   }, WAITS_FOR_THE_TOOL);
 
   test("hands back its two ends, and the end is the real one", async () => {
-    const result = await tool().execute({ command: LOUD }, ctx(join(dir, "call.txt")));
+    // Both streams in one pipe: which of two is read first is the machine's to say, and a busy one read the last word
+    // before the last rows.
+    const result = await tool().execute({ command: ["sh", "-c", `exec 2>&1; ${LOUD[2]}`] }, ctx(join(dir, "call.txt")));
 
     expect(result.content.length).toBeLessThan(120 * 1024);
     expect(result.content).toStartWith("row 0\n");
-    // stderr arrived last and is in the tail, because the tail is the end of the output — not of
-    // the first 10MB of it.
+    // The last word is in the tail, because the tail is the end of the output — not of the first 10MB of it.
     expect(result.content.trimEnd()).toEndWith("exit summary");
   }, WAITS_FOR_THE_TOOL);
 

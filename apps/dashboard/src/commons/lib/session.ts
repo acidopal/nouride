@@ -50,6 +50,14 @@ export function useMe() {
 }
 
 /**
+ * Whose account this page is on, for what is kept in the browser under a person's own name. From the last session until
+ * `/auth/me` answers, as the layout is (`last-session.ts`); empty where neither says.
+ */
+export function useWho(): string {
+  return useMe().data?.actor ?? lastSession()?.principal.actor ?? "";
+}
+
+/**
  * What an answer from `/auth/me` says about the session. Pure, because it is the decision this module gets wrong
  * when it gets one wrong.
  *

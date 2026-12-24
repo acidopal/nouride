@@ -61,7 +61,7 @@ async function daemon() {
     rooms: new RoomStore(bench.db),
     notes: new NotesStore(join(bench.dataDir, "notes")),
     // What the page uploaded: this one file.
-    uploads: { holds: (path: string) => path === file },
+    uploads: { holds: (path: string) => path === file, markSent: () => undefined },
     audit: { record: () => undefined },
     ctx: { config: { daemon: { ...bench.config.daemon, orchestrator: "nouva" }, people: PEOPLE } },
   };

@@ -16,6 +16,8 @@
 import { createLogger } from "@nouride/shared";
 import type { StateName, StateRows } from "@/commons/daemon-state.store.ts";
 import type { NewestRead } from "@/modules/external-agents/newest.ts";
+import type { KeptPublicModels } from "@/modules/llm/public-models.ts";
+import type { FirstCopiesKept, FirstCopy } from "@/modules/setup/first-copies.ts";
 
 const log = createLogger("daemon");
 
@@ -76,16 +78,18 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
   return { load: () => row.load()?.paused ?? [], save: (ids) => row.save({ paused: [...ids] }) };
 }
 
-/** The pinned agents, in the order they are listed in (`AgentRegistry`): `["nix", "nero"]`. */
-export function agentPinsState(rows: StateRows): { load(): string[]; save(ids: readonly string[]): void } {
-  const row = new StateRow<string[]>(rows, "agent-pins", "the pinned agents", (value) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : null));
-  return { load: () => row.load() ?? [], save: (ids) => row.save([...ids]) };
-}
-
 /** The groups whose agent is told who comes and goes (`pipeline/group-people.ts`), each as `<platform>:<chat id>`. */
 export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
   const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));
   return { load: () => row.load() ?? [], save: (rooms) => row.save([...rooms]) };
+}
+
+/** The first copies of a sign-in allowed and not made yet (`setup/first-copies.ts`), each with what it takes the place of. */
+export function firstCopiesState(rows: StateRows): FirstCopiesKept {
+  const row = new StateRow<FirstCopy[]>(rows, "first-sign-in-copies", "the sign-in copies that wait", (value) =>
+    Array.isArray(value) ? value.filter((one): one is FirstCopy => typeof one?.agentId === "string" && typeof one.place === "string" && typeof one.over === "boolean" && Array.isArray(one.had)) : null,
+  );
+  return { load: () => row.load() ?? [], save: (copies) => row.save([...copies]) };
 }
 
 /** A JSON object of strings, its other entries dropped: what four of the states below hold. */
@@ -316,4 +320,13 @@ export function modelWindowsState(rows: StateRows): { load(): RememberedWindows;
     return out;
   });
   return { load: () => row.load() ?? {}, save: (windows) => row.save(windows) };
+}
+
+/** The public model list as it was last read, where and when. What it says is read by `llm/public-models.ts`. */
+export function publicModelsState(rows: StateRows): { load(): KeptPublicModels | null; save(kept: KeptPublicModels): void } {
+  const row = new StateRow<KeptPublicModels>(rows, "public-models", "the public model list", (value) => {
+    const { address, at, list } = (value ?? {}) as { address?: unknown; at?: unknown; list?: unknown };
+    return typeof address === "string" && typeof at === "number" ? { address, at, list } : null;
+  });
+  return { load: () => row.load(), save: (kept) => row.save(kept) };
 }

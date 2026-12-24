@@ -45,7 +45,7 @@ export function registerAgentPublicRoutes(control: ControlApp, deps: ControlDeps
         chatId: session.chatId,
         kind: kindOf(deps, session.gatewayId, session.chatId) === "group" ? "group" : "private",
         sender: id ? { id, name: names.get(session.gatewayId)?.get(id) ?? null, blocked: deps.access?.get(session.gatewayId, id)?.status === "blocked" } : null,
-        title: (titles.get(session.id) ?? "").slice(0, 120),
+        title: session.title ?? (titles.get(session.id) ?? "").slice(0, 120),
         updatedAt: session.updatedAt,
       };
     });

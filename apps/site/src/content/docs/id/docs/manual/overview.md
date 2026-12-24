@@ -116,7 +116,8 @@ Beberapa hal terjadi entah ada yang menonton atau gak, dan ada baiknya tahu yang
 - **Sapuan retensi.** Percakapan lama, baris audit, run job dan file scratch kedaluwarsa sesuai
   jadwal di `[retention]`.
 - **Proses memori malam**, kalau kamu menyalakan memori.
-- **Update, di Nouride Box.** Box memasang rilis baru sendiri antara jam 2 dan 5 pagi, selama gak ada
-  yang memakainya, kecuali kamu mematikannya di **My Box**.
+- **Update, di Nouride Box dan di [Pro](/id/docs/deployment/pro/#update) yang punya lisensi.** Rilis baru
+  dipasang sendiri antara jam 2 dan 5 pagi, selama gak ada yang memakainya, kecuali kamu mematikannya: di
+  **My Box**, atau di **License** di bawah **System**.
 - **Selain itu, gak ada.** Agent gak bertindak kecuali ada pesan, job, atau webhook yang
   membangunkannya.

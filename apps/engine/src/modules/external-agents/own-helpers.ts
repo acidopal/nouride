@@ -7,7 +7,8 @@
  * Kept by connection, so a CLI that is gone holds none. Each counts as a command the CLI left running does
  * (`LeftRunning.commandsOf`): its CLI is not stopped while one runs, a restart that was asked for waits for it, a stop
  * that does not wait has its chat told at the next start. And the chat its session answers has a row for it
- * (`helpersIn`, with the commands left running there: `LeftRunning.leftIn`).
+ * (`helpersIn`, with the commands left running there: `LeftRunning.leftIn`), as Helpers does for every session's
+ * (`helpersOf`, `LeftRunning.leftNow`).
  */
 
 import type { SaidHelpers } from "@nouride/acp";
@@ -57,17 +58,20 @@ export interface HoldsHelpers {
   helpers?: Pick<OwnHelpers, "sessions">;
 }
 
+/** The helpers at work in one CLI's sessions, each a row with the conversation `placeOf` gives its session, where it gives one. */
+export function helpersOf(agentId: string, connection: HoldsHelpers, placeOf: (key: string) => OwnChat | undefined): CommandLeft[] {
+  return (connection.helpers?.sessions() ?? []).flatMap(([sessionId, helpers]) => {
+    const place = placeOf(ownKey(agentId, sessionId));
+    return helpers.map((helper) => ({ group: 0, line: helper.title, startedAt: helper.startedAt, agentId, cli: connection.row.name, helper: helper.id, ...(place ? { place } : {}) }));
+  });
+}
+
 /**
  * The helpers at work in the sessions that answer a chat, each a row for it: `chatOf` gives the chat a session answers
  * (`OwnWords.chatOf`), none for one that answers another agent's ask or a mission.
  */
 export function helpersIn(running: ReadonlyMap<string, HoldsHelpers>, chatOf: (key: string) => OwnChat | undefined, gatewayId: string, chatId: string): CommandLeft[] {
-  return [...running].flatMap(([agentId, connection]) => {
-    if (connection.pid === undefined) return [];
-    return (connection.helpers?.sessions() ?? []).flatMap(([sessionId, helpers]) => {
-      const chat = chatOf(ownKey(agentId, sessionId));
-      if (chat?.gatewayId !== gatewayId || chat.chatId !== chatId) return [];
-      return helpers.map((helper) => ({ group: 0, line: helper.title, startedAt: helper.startedAt, agentId, cli: connection.row.name, helper: helper.id }));
-    });
-  });
+  return [...running].flatMap(([agentId, connection]) =>
+    connection.pid === undefined ? [] : helpersOf(agentId, connection, chatOf).filter((helper) => helper.place?.gatewayId === gatewayId && helper.place.chatId === chatId),
+  );
 }

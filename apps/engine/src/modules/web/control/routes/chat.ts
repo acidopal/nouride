@@ -30,14 +30,15 @@ import {
 } from "@/modules/turns/transcript.ts";
 import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
-import { chatOfNoticesAlone, conversationNamed } from "../conversation.ts";
+import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
 import { writtenFrom, type WrittenFrom } from "../page.ts";
+import { wroteFrom } from "../job-rows.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Room } from "@/modules/rooms/rooms.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
 import type { Session } from "@nouride/shared";
-import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
+import { MAX_FILES_PER_REQUEST, refuseAttached, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { askedBy, groupLog } from "../senders.ts";
@@ -219,24 +220,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       return c.json({ error: "`text` or `attachments` is required" }, 400);
     }
 
-    /**
-     * A browser may only attach what it uploaded.
-     *
-     * `parseAttachments` takes any path, which is correct for the CLI — it runs as the operator, on
-     * their own machine. Here it would mean a dashboard account could name `/etc/shadow` as an
-     * attachment and have the agent read it out. So the path has to be one this daemon wrote itself,
-     * in the uploads directory, and nothing else is accepted.
-     */
-    const foreign = attachments.find((attachment) => !deps.uploads?.holds(attachment.url ?? ""));
-    if (foreign) {
-      return c.json(
-        {
-          error:
-            "attachments have to be uploaded through /chat/upload first: a path from anywhere else is not accepted here",
-        },
-        400,
-      );
-    }
+    const unattached = refuseAttached(deps.uploads, attachments);
+    if (unattached) return c.json(unattached, 400);
 
     /**
      * Which conversation this belongs to, resolved from the id the client already has.
@@ -307,7 +292,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // this chat could not type `/start` after it (found on 0.7.15's run). It is answered, and the answer
     // written down as a turn's record, as on any platform.
     if (deps.registry.isPaused(agent.config.id) && !deps.pipeline.answersWhilePaused(typeof body.text === "string" ? body.text : "")) {
-      return c.json({ error: `${agent.config.id} is asleep. Wake it from Agents, or send /wake` }, 409);
+      return c.json({ error: `${agent.config.id} is asleep. Wake it from Agents, or send /wake`, plain: `${agent.config.displayName} is asleep. Wake it on the Agents page, or send /wake in its chat.` }, 409);
     }
 
     const chatId = existing?.chatId ?? body.chatId?.trim() ?? `web-${Date.now()}`;
@@ -368,14 +353,17 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
     if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
 
+    const from = writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true);
     const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),
       chatId,
       agent: agent.config.id,
       ...sender,
       ...(attachments.length > 0 ? { attachments } : {}),
-      ...writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true),
+      ...from,
     });
+    wroteFrom(deps, readerIn(c), agent.config.id, from.page?.path);
+    deps.uploads?.markSent(attachments);
 
     deps.audit.record({
       action: "chat_sent",
@@ -604,9 +592,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
   control.delete("/sessions/:id", async (c) => {
     if (!deps.sessions) return c.json({ error: "not available" }, 501);
     const id = c.req.param("id");
-    // No session, but a chat's notices under the id: removed as the conversation they would have been.
-    const conversation = deps.sessions.find(id) ?? chatOfNoticesAlone({ sessions: deps.sessions, chatEvents: deps.chatEvents, agentIds: deps.registry.all().map((agent) => agent.config.id) }, id);
-    if (!conversation || !mayOpen(deps, readerIn(c), conversation)) return c.json({ error: "no such session" }, 404);
+    const conversation = conversationToChange({ ...deps, sessions: deps.sessions }, readerIn(c), id);
+    if (!conversation) return c.json({ error: "no such session" }, 404);
 
     // A mission's own conversation (0.8.0) takes the mission with it: stopped while its conversation is still there to
     // say so, then removed. Left alone, it went on working with its checklist deleted.
@@ -698,6 +685,7 @@ function sendToRoom(
     ...sender,
     ...(attachments.length > 0 ? { attachments } : {}),
   });
+  deps.uploads?.markSent(attachments);
 
   deps.audit.record({
     action: "chat_sent",
@@ -870,6 +858,7 @@ function transcript(
              * from Telegram or Discord reads here and is answered there.
              */
             writable: !deps.local || session.gatewayId === deps.local.id,
+            ...(isNamed(deps, session) ? { title: shownName(stores, session) } : {}),
           }
         : null,
       earlier,

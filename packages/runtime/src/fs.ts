@@ -12,6 +12,7 @@ import {
   fstatSync,
   fsyncSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -461,6 +462,28 @@ export function linkTarget(path: string): string | null {
     return readlinkSync(path);
   } catch {
     return null;
+  }
+}
+
+/**
+ * What is at `path`: where a link points, as it was written, null for anything else, and undefined where nothing can be
+ * opened. One look without an error made of it, for who asks about thousands of names that are mostly not there.
+ */
+export function linkAt(path: string): string | null | undefined {
+  try {
+    const found = lstatSync(path, { throwIfNoEntry: false });
+    return found && (found.isSymbolicLink() ? readlinkSync(path) : null);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Each name in a folder: none where there is no such folder, null where there is one that may not be read. */
+export function namesIn(folder: string): string[] | null {
+  try {
+    return readdirSync(folder);
+  } catch (error) {
+    return ["EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "") ? null : [];
   }
 }
 

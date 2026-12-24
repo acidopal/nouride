@@ -10,7 +10,6 @@ import {
   CRITICAL_MAX_WAIT_MS,
   UPDATE_WINDOW,
   decideInstall,
-  failureOutcome,
   localClock,
   mayInstallNow,
   startApplianceUpdates,
@@ -18,9 +17,7 @@ import {
   type UpdateTickDeps,
 } from "@/boot/appliance-updates.ts";
 import type { DaemonContext } from "@/commons/context.ts";
-import { markPendingUpdate } from "@/modules/update/confirm.ts";
-import { rootSetAskedBy } from "@/service/root-set.ts";
-import { eventually } from "../wait.ts";
+import { failureOutcome } from "@/modules/update/failure.ts";
 
 const at = (hour: number) => ({ automatic: true, busy: false, hour, date: "2026-09-25", lastTried: null as string | null });
 
@@ -271,37 +268,11 @@ describe("starting the looks", () => {
     const dataDir = join(root, ".nouride", "data");
     mkdirSync(dataDir, { recursive: true });
     const ctx = { config: { daemon: { dataDir, timezone: "UTC" } }, backgroundTimers: [] } as unknown as DaemonContext;
-    const runner = { reportUpdate: async () => {}, updatePolicy: () => ({ automatic: true }), isCritical: () => false, syncedSinceBoot: () => true };
+    const runner = { reportUpdate: async () => {}, updatePolicy: () => ({ automatic: true }), isCritical: () => false };
     try {
-      startApplianceUpdates(ctx, runner, "0.7.10", { busy: () => false, requestRestart: () => {} });
+      startApplianceUpdates(ctx, () => runner, { busy: () => false, requestRestart: () => {} });
       expect(ctx.backgroundTimers).toHaveLength(1);
     } finally {
-      for (const timer of ctx.backgroundTimers) clearInterval(timer);
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("after an update has confirmed itself", () => {
-  test("the root helper is asked to bring what root installed to it, on a box as off one", async () => {
-    // A box confirmed its update and asked nothing more: the helper and its unit stayed the release before, and the line
-    // saying they would be brought up "within ten minutes" stood until a restart.
-    const root = mkdtempSync(join(tmpdir(), "nouride-appliance-confirm-"));
-    const dataDir = join(root, ".nouride", "data");
-    mkdirSync(dataDir, { recursive: true });
-    markPendingUpdate(root, { from: "0.7.9", to: "v0.7.10" });
-    const ctx = { config: { daemon: { dataDir, timezone: "UTC" } }, backgroundTimers: [] } as unknown as DaemonContext;
-    const runner = { reportUpdate: async () => {}, updatePolicy: () => ({ automatic: true }), isCritical: () => false, syncedSinceBoot: () => true };
-    let asked = 0;
-    rootSetAskedBy(async () => {
-      asked += 1;
-      return { how: "current", brought: [] };
-    });
-    try {
-      startApplianceUpdates(ctx, runner, "0.7.10", { busy: () => false, requestRestart: () => {}, confirmPollMs: 5 });
-      await eventually(() => asked === 1, 2_000, "the root helper asked");
-    } finally {
-      rootSetAskedBy(null);
       for (const timer of ctx.backgroundTimers) clearInterval(timer);
       rmSync(root, { recursive: true, force: true });
     }
@@ -320,6 +291,25 @@ describe("what a failed install is reported as", () => {
     // was reported to the fleet as a bad release.
     expect(failureOutcome("fetching checksums answered 503 (https://releases.example/v0.7.11/SHA256SUMS)")).toBe("failed_download");
     expect(failureOutcome("fetching checksums answered 404 (https://releases.example/v0.7.11/SHA256SUMS.sig)")).toBe("failed_download");
+  });
+
+  test("a transfer that stalled on an address that opens for a while is a transfer that failed", async () => {
+    // Its query names `X-Amz-SignedHeaders` and a signature: read with the message, a line that went quiet was reported
+    // to the fleet as a release that did not verify, and the box refused that release until it restarted.
+    const { ReleaseDownload } = await import("../../../../packages/update/src/download.ts");
+    const dir = mkdtempSync(join(tmpdir(), "nouride-presigned-"));
+    const quiet = ((_url: string, init?: RequestInit) =>
+      new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true }))) as unknown as typeof fetch;
+    try {
+      const download = new ReleaseDownload();
+      const url = "https://builds.example/v9.9.9/nouride-pro-linux-x64.tar.gz?X-Amz-SignedHeaders=host&X-Amz-Signature=0123abcd";
+      await download.start({ installDir: dir, url, tag: "v9.9.9", artifact: "nouride-pro-linux-x64", fetchImpl: quiet, stallMs: 10, retryWaitsMs: [] });
+      const { error } = await download.settle();
+      expect(error).toContain("stopped moving");
+      expect(failureOutcome(`the download did not finish: ${error}`)).toBe("failed_download");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a transfer that did not finish is a download failure, and anything else an install failure", () => {

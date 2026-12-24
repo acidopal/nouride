@@ -32,7 +32,8 @@ import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { registerAgentDeleteRoutes } from "@/modules/web/control/routes/agent-delete.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
-import { writeAgentPack } from "../helpers.ts";
+import { UserStore } from "@/modules/users/users.store.ts";
+import { cheapPasswords, writeAgentPack } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 const TOKEN = "control-token-for-tests-0000000000";
@@ -435,6 +436,8 @@ describe("deleting an agent", () => {
   test("an agent made again under the id is joined to its old chats and memories, and to nothing that made the old one run", async () => {
     const i = await install();
     await fill(i, "rex");
+    const account = (await new UserStore({ db: i.bench.db, passwords: cheapPasswords }).create({ username: "mira", role: "operator", createdBy: "test" })).id;
+    expect(i.bench.registry.setPins(account, ["rex", "milo"])).toBeNull();
     expect((await i.call("/agents/rex/delete", { body: { confirm: "rex" } })).status).toBe(200);
     // Made again as an install makes one: its pack written, and loaded.
     await writeAgentPack(i.bench.agentsDir, { id: "rex", soul: "Be brief.", configToml: '[llm]\nprovider = "test"\n' });
@@ -446,6 +449,8 @@ describe("deleting an agent", () => {
     // No schedule, grant, sign-in, seat or connection came back with the name.
     const summary = (await (await i.call("/agents/rex/delete")).json()) as AgentDeletion;
     expect(summary).toMatchObject({ missions: 0, automations: 0, connections: [], rooms: 0, grants: 0, signIns: 0 });
+    // Nor is it pinned by whoever had pinned the old one.
+    expect(i.bench.registry.pins(account)).toEqual(["milo"]);
   });
 });
 

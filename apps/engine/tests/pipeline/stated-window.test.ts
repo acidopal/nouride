@@ -14,10 +14,11 @@ afterEach(() => {
   bench = undefined;
 });
 
-test("the first turn on a model the table does not know is budgeted at 32k and asks the gateway; the next one at what it says", async () => {
+test("on the person's own model server, the first turn on a model the table does not know is budgeted at 32k and asks the gateway; the next one at what it says", async () => {
   bench = await pipelineBench({
     turns: [{ text: "first" }, { text: "second" }],
     // `test-model` is in no family the table knows.
+    config: { providers: { test: { kind: "openai", base_url: "http://127.0.0.1:11434/v1", api_key: "testkey" } } },
     models: [{ id: "test-model", context_window: 1_000_000 }],
     configure: (config) => {
       config.llm.context.truncationStrategy = "sliding_window";

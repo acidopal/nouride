@@ -166,6 +166,48 @@ describe("deleting the chat or room on screen", () => {
     expect(recorded.deletes).toEqual(["/sessions/ses_a", "/sessions/ses_b"]);
   });
 
+  test("what was waiting in its box goes with it, from the menu, from History and with a room; another chat's stays", async () => {
+    const file = { id: "f1", name: "shot.png", mimeType: "image/png", bytes: 4, stored: { path: "/srv/uploads/up_1-shot.png", name: "shot.png", mimeType: "image/png", bytes: 4 } };
+    const picked = { ref: "1", channel: "c", page: "artifacts/a/index.html", id: null, tag: "h1", words: "Menu", label: "", within: "", withinId: null, note: "bigger" };
+    const keys = (chat: string) => [`nouride-chat-files:tester:${chat}`, `nouride-chat-words:tester:${chat}`, ...(chat.startsWith("ses_") ? [`nouride-page-asks:${chat}`] : [])];
+    const waiting = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-(chat-(words|files)|page-asks):/.test(key)).sort();
+    const at = Date.now() - 60_000;
+    const sessions = [["ses_1", "on screen"], ["ses_old", "an older one"]].map(([id, title]) => ({ id, agentId: "nouva", chatId: `web-${id}`, gatewayId: "web:dashboard", updatedAt: at, title }));
+    answer({ "/rooms/room_1": { status: 200, body: { room } }, "/sessions?agent=nouva": { status: 200, body: { sessions, total: 2 } } });
+    const chats = ["ses_1", "ses_old", "room:room_1", "new:nouva"];
+    for (const chat of chats) for (const key of keys(chat)) dom.localStorage.setItem(key, JSON.stringify(key.includes("words") ? "half a thought" : key.includes("files") ? [file] : [picked]));
+    const left = (...gone: string[]) => chats.filter((chat) => !gone.includes(chat)).flatMap(keys).sort();
+    expect(waiting()).toEqual(left());
+    const recorded = recordDeletes({ ok: true, turns: 1, events: 0, messages: 1, stopped: 0 });
+    const gone = (what: string, ...chatsGone: string[]) => eventually(() => JSON.stringify(waiting()) === JSON.stringify(left(...chatsGone)), 2_000, `only what waited in ${what} gone`);
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => host.querySelector('button[aria-label$="\'s conversations"]') !== null, 3_000, "History");
+        (host.querySelector('button[aria-label$="\'s conversations"]') as HTMLElement).click();
+        const rowMenu = () => dom.document.body.querySelector('[data-drawer] button[aria-label="More for “an older one”"]') as HTMLButtonElement | null;
+        await eventually(() => rowMenu() !== null, 3_000, "the row's menu");
+        rowMenu()!.click();
+        await eventually(() => bodyButton("Delete conversation") !== undefined, 2_000, "the menu open");
+        bodyButton("Delete conversation")!.click();
+        const confirm = () => [...(dom.document.body.querySelector("dialog[open]")?.querySelectorAll("button") ?? [])].find((button) => button.textContent?.trim() === "Delete");
+        await eventually(() => confirm() !== undefined, 2_000, "the confirmation");
+        confirm()!.click();
+        await gone("the older conversation", "ses_old");
+      });
+      await renderPage("/chat/ses_1", async (host) => {
+        await deleteFromMenu(host, "More for this conversation", "Delete conversation", "Delete");
+        await gone("the one on screen", "ses_old", "ses_1");
+      });
+      await renderPage("/chat/room/room_1", async (host) => {
+        await deleteFromMenu(host, "More for this room", "Delete room", "Delete room");
+        await gone("the room", "ses_old", "ses_1", "room:room_1");
+      });
+    } finally {
+      recorded.restore();
+    }
+    expect(recorded.deletes).toEqual(["/sessions/ses_old", "/sessions/ses_1", "/rooms/room_1"]);
+  });
+
   test("a new chat has nothing to delete, so no menu", async () => {
     const html = await renderPage("/chat");
     expect(html).not.toContain('aria-label="More for this');

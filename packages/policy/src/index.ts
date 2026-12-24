@@ -23,6 +23,7 @@ export {
   SCRATCHPAD_DIRNAME,
   type HardlineVerdict,
 } from "./hardline.ts";
+export { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 export {
   execGrantKey,
   executedFileArgIndex,

@@ -606,6 +606,7 @@ apps/engine/src/
     ├── gateways/        # the in-process WhatsApp bridge, the in-process LLM gateway, the web gateway
     ├── external-agents/ # a coding CLI answering an agent's turns over ACP (0.8.1): its process, sessions,
     │                    #   sign-in, version check, and Nouride's tools lent to it over /mcp/agent
+    ├── license/         # Pro's license on this install: taken by code or by account, and the change to Pro
     ├── …                # access, attachments, chat-events, rooms, people, users, setup, skills-hub,
     │                    #   mcp-server, system-packages, update
     └── web/
@@ -903,7 +904,8 @@ The native install is the same process under systemd or launchd instead of the e
 (`nouride service`, `DEPLOY.md`): the compiled binary rather than the bundle, and the same `.nouride/`.
 
 Its children are not drawn: each stdio MCP server an agent uses, and since 0.8.1 one coding CLI per external agent,
-started at the agent's first turn and stopped after five quiet minutes (`modules/external-agents/`). A CLI is the
+started at the agent's first turn and stopped after five quiet minutes (`modules/external-agents/`), with a second beside
+it while the agent moves to another account with something at work in the first. A CLI is the
 largest of them — a few hundred MB with a session open and idle (`SYSTEM_REQUIREMENTS.md`) — which is why none is
 offered with less than 512 MiB for the agents' commands.
 

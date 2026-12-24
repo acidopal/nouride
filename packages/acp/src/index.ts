@@ -18,6 +18,7 @@
 
 export {
   BUILT_IN_CLIS,
+  endsTurn,
   helpersUpdate,
   modeIn,
   modesOf,
@@ -25,6 +26,9 @@ export {
   type CliPreset,
   type CliRow,
   type CliUse,
+  sessionMeta,
+  timeOf,
+  type OthersFolders,
   type SaidHelpers,
   type UseLimit,
   type UseReader,

@@ -15,6 +15,8 @@ import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusP
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { openOf } from "../agent-open.ts";
+import { doingFor } from "../job-rows.ts";
+import { readerOf } from "../whose.ts";
 import { contextWindowFor } from "@/modules/llm/executor/context-window.ts";
 import { helperTrouble } from "@/modules/llm/helper-trouble.ts";
 import { sideCallTrouble } from "@/modules/llm/side-trouble.ts";
@@ -24,7 +26,7 @@ import { atOnceBy, backgroundInForce, machineAtBoot, machineWords, type AtOnce }
 import { inForceFor } from "@/modules/missions/slots.ts";
 
 /**
- * What an agent's turns are budgeted at and where the number comes from (`doctor` says when it is a 32k guess), and
+ * What an agent's turns are budgeted at and where the number comes from (`doctor` says when it is a guess), and
  * its prompt and tools against that window as its last turn measured them: its page and `doctor` say a refusal.
  */
 function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pipeline">): Pick<AgentSummary, "contextWindow" | "windowFit"> {
@@ -35,6 +37,7 @@ function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pip
       packModel: agent.config.llm.model,
       ...(agent.config.llm.contextWindow !== undefined ? { declared: agent.config.llm.contextWindow } : {}),
       stated: deps.providers.catalog?.windowNow(agent.config.llm.provider, agent.config.llm.model) ?? null,
+      ...(deps.providers.catalog ? { unstated: deps.providers.catalog.unstated(agent.config.llm.provider, agent.config.llm.model) } : {}),
     }),
     ...(fit ? { windowFit: { model: fit.model, usable: fit.usable, prompt: fit.prompt, tools: fit.tools, reply: fit.reply, room: fit.room, refused: fit.stated && !fit.fits, ...(fit.compact ? { compact: true } : {}) } } : {}),
   };
@@ -167,6 +170,9 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
   });
 
   control.get("/status", (c) => {
+    // Whose lists these are. The control token (the CLI) is no account's, and pins nothing.
+    const account = c.get("principal").user?.id;
+    const doing = doingFor(deps, readerOf(c.get("principal"), deps.ctx.config.people));
     const gateways = [...deps.ctx.gateways.values()].filter((gateway) => !gateway.internal).map((gateway) => ({
       id: gateway.id,
       platform: gateway.platform,
@@ -187,10 +193,10 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
       dataDir: deps.ctx.config.daemon.dataDir,
       // Who answers a message that names no agent, and is the front desk of rooms (`default_agent` before 0.7.18).
       orchestrator: deps.ctx.config.daemon.orchestrator ?? null,
-      // Who is pinned, in their order, and how many may be. `agents` below is already in the box's order: the
-      // orchestrator, these, then the rest by name.
-      pins: { ids: deps.registry.pins(), limit: PINS_MAX },
-      agents: deps.registry.all().map((agent) => ({
+      // Whom this account pinned, in its order, and how many it may. `agents` below is already as its own lists have
+      // them: the orchestrator, these, then the rest by name.
+      pins: { ids: account ? deps.registry.pins(account) : [], limit: PINS_MAX },
+      agents: (account ? deps.registry.allFor(account) : deps.registry.all()).map((agent) => ({
         id: agent.config.id,
         displayName: agent.config.displayName,
         // What it is for, as its peers read it: the `Headline:` line of its IDENTITY.md, or the line standing in for one.
@@ -198,7 +204,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         enabled: agent.config.enabled,
         state: deps.registry.status(agent.config.id),
         // What it is doing now: waiting for you, working, paused or idle, and why it could not work if asked (0.7.18).
-        activity: deps.pipeline.agentStatus(agent.config.id),
+        activity: doing(agent.config.id),
         provider: agent.config.llm.provider,
         model: agent.config.llm.model,
         // Who answers when the model cannot, in order — empty for none.

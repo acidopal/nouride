@@ -135,7 +135,7 @@ Satu yang publik, dan halaman ini memakainya di seluruh contohnya. Yang lain pri
 | Package | Isinya | Keterangan |
 |---|---|---|
 | `@@DOCKER_IMAGE@@` | Edisi Community, dengan gateway Nougate di proses yang sama, mati sampai dipilih | Image standar untuk self-hosting |
-| `@@DOCKER_IMAGE@@-pro` | Edisi Pro: akun multi-user dan masuk dengan Nouverse | **Privat**, gak bisa di-pull tanpa akses |
+| `@@DOCKER_IMAGE@@-pro` | Edisi Pro: akun multi-user dan masuk dengan Nouverse | **Privat**, gak bisa di-pull tanpa akses. Di mesinmu sendiri, Pro dipasang langsung: [Pindah ke Pro](#pindah-ke-pro) |
 
 Menyetel `NOURIDE_OAUTH_ISSUER` pada image publik **ditolak saat boot**, dengan kalimat yang
 menyatakan build ini gak punya sign-in eksternal. Ia gak diabaikan, dan gak ada environment variable
@@ -177,6 +177,49 @@ Nougate tetap menyala dan akun-akunnya tetap ada. Selain itu gak ada yang beruba
 
 Instalasi dari tarball Router gak perlu apa-apa: yang sudah di 0.8.28 atau lebih baru sudah update sebagai Community,
 dan yang lebih lama update ke 0.8.51 dulu, rilis terakhir dengan nama Router, lalu lanjut sendiri dari sana.
+
+## Pindah ke Pro
+
+[Nouride Pro](/id/docs/deployment/pro/) gak punya image yang bisa kamu pull. Ia jalan langsung di mesinnya, sebagai
+service, dan melanjutkan semua isi container-mu: para agent, chat, file, pengaturan, dan secret semuanya ada di satu
+folder yang disimpannya. Langkah-langkah ini untuk mesin Linux. Di Mac, bawa isinya sebagai file:
+[Pindahkan Nouride ke mesin lain](/id/docs/deployment/move-to-another-machine/).
+
+1. Beli di [Nouverse Vault](https://app.nouverse.tech/vault). Di **Library**-mu di sana, tekan **Get a code** pada
+   lisensinya, dan simpan perintah yang ditampilkannya untuk langkah 4.
+2. Hentikan container-nya, lalu salin isinya ke tempat install-nya nanti:
+
+   ```bash
+   docker stop nouride
+   sudo mkdir -p @@INSTALL_DIR@@
+   sudo docker cp nouride:/app/.nouride @@INSTALL_DIR@@/
+   ```
+
+3. Kalau container-mu membaca pengaturan dari `.env`, salin juga, tanpa `HOST`-nya:
+
+   ```bash
+   sudo install -m 600 .env @@INSTALL_DIR@@/.env
+   sudo sed -i '/^HOST=/d' @@INSTALL_DIR@@/.env
+   ```
+
+   Yang diatur file compose di bawah `environment` masuk ke file yang sama, satu `NAMA=nilai` per baris. Jangan sampai
+   `NOURIDE_ENCRYPTION_KEY` ketinggalan kalau kamu mengaturnya: tanpa itu secret-nya gak bisa dibuka. `HOST` gak ikut
+   supaya dashboard-nya cuma menjawab dari mesin ini, sama seperti port yang dipublikasikan di loopback. Kalau
+   container-mu tadinya bisa dibuka dari seluruh jaringanmu, tulis `HOST=0.0.0.0` di file itu.
+4. Jalankan perintah dari Library-mu. Pro terpasang di atas yang kamu salin, berikut lisensinya.
+5. Buka dashboard-nya di alamat yang sama, dan masuk seperti sebelumnya.
+
+Sebagian yang dipakai agent-mu datang bersama image-nya, dan mesinnya butuh punya sendiri:
+
+- **Program.** Node.js, `git`, `ffmpeg`, dan lainnya di [Isi image](#isi-image-dan-apa-yang-gak-ada). `nouride doctor`
+  menyebut mana yang masih kurang untuk skill agent-mu.
+- **Coding CLI.** Yang kamu pasang di dalam container, seperti Claude Code atau Codex, dibuat untuk container-nya. Setelah
+  Node.js ada di mesinnya, tekan **Install** di barisnya di **Models → Coding CLIs**.
+- **Alamat.** Yang tadinya dijangkau container lewat `host.docker.internal`, misalnya server model di mesin yang sama,
+  sekarang ada di `127.0.0.1`.
+
+Container-nya tetap seperti semula, berhenti, dengan foldernya. Itu jalan kembalimu: `sudo systemctl disable --now nouride`,
+lalu `docker start nouride`. Hapus dua-duanya kalau kamu sudah yakin.
 
 ## Registry
 
