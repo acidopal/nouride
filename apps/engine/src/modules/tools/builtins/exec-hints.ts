@@ -28,6 +28,7 @@
  * name it, without them.
  */
 
+import { anothersFolder, type OwnFolders } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, dirname } from "@nouride/runtime";
 import { pythonEnvDir } from "@/modules/toolchain/env.ts";
 import { describeHost } from "@/modules/toolchain/facts.ts";
@@ -106,9 +107,21 @@ const RULES: { when: (tail: string, exitCode: number | null) => boolean; say: (i
   },
 ];
 
-/** The hint for a command's output, or null. `installSteps` says how to install a program that is missing: absent, a shorter line does. */
-export function execHint(output: string, exitCode: number | null, installSteps?: () => string): string | null {
+/**
+ * At another agent's private folder, where each agent is its own user: nobody is let in there, so the ask the line for any
+ * other folder names (`folder`) is refused, and what there is to have is a copy.
+ */
+const ANOTHERS =
+  "That is in another agent's private folder, which no other agent is let into: do not ask for it with `folder`. For a copy of a file there, or of that agent's sign-in to a site, ask with `agent_copy`. What you work on together goes in the shared folder.";
+
+/**
+ * The hint for a command's output, or null. `installSteps` says how to install a program that is missing: absent, a shorter
+ * line does. `own`: what is the agent's, beside which the others' private folders are.
+ */
+export function execHint(output: string, exitCode: number | null, installSteps?: () => string, own?: OwnFolders): string | null {
   const tail = output.slice(-TAIL_CHARS);
+  const refused = tail.split("\n").filter((line) => /\b(EACCES|Permission denied)\b/.test(line));
+  if (own && anothersFolder(refused, undefined, own) !== null) return `[hint] ${ANOTHERS}`;
   const rule = RULES.find((candidate) => candidate.when(tail, exitCode));
   return rule ? `[hint] ${rule.say(installSteps)}` : null;
 }

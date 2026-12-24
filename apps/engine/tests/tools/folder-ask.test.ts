@@ -348,6 +348,21 @@ describe("what the agent reads about it", () => {
     expect(execHint("cp: cannot create regular file '/usr/local/bin/x': Permission denied\n", 1)).toContain("/usr is the system's");
   });
 
+  test("refused at another agent's private folder, which nobody is let into, it is pointed at a copy and the shared folder, not at an ask that is refused", () => {
+    const own = { privateDir: "/srv/nouride/workspace/private/nash", folders: ["/srv/nouride/workspace/shared", "/srv/nouride/workspace/private/nova/site"] };
+    const said = (output: string) => execHint(output, 1, undefined, own) ?? "";
+    for (const line of ["cat: /srv/nouride/workspace/private/fina/notes/launch.md: Permission denied\n", "ls: cannot open directory '/srv/nouride/workspace/private/': Permission denied\n", "Error: EACCES: permission denied, open '/srv/nouride/workspace/private/fina/a.md'\n"]) {
+      expect(said(line)).toContain("ask with `agent_copy`");
+      expect(said(line)).toContain("do not ask for it with `folder`");
+      expect(said(line)).toContain("the shared folder");
+    }
+    // Its own, one it was given there, and another's that was only named beside a refusal elsewhere: the line for any other folder.
+    for (const line of ["bash: /srv/nouride/workspace/private/nash/run.sh: Permission denied\n", "touch: cannot touch '/srv/nouride/workspace/private/nova/site/a': Permission denied\n", "/srv/nouride/workspace/private/fina is not mine\ncat: /home/peb/a.txt: Permission denied\n"]) {
+      expect(said(line)).toContain("ask for it with `folder`");
+      expect(said(line)).not.toContain("agent_copy");
+    }
+  });
+
   test("the harness and a coding CLI's block say the ask in one line, and its folders", () => {
     expect(FOLDER_ASK).toContain("asked for with `folder`");
     expect(FOLDER_ASK).toContain("Never tell a person to run sudo, change its permissions or edit a file for it.");
