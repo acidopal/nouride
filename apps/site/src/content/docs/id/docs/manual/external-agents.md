@@ -250,6 +250,17 @@ terlihat kena limit.
   ditahan sampai yang pertama berakhir, seperti di bawah. Kalau ada yang gak menyebut, model agent itu sendiri yang
   menjawab pesan tersebut dan menyebut akun mana saja yang habis, dan sampai kapan.
 
+**Kalau agent sedang mengerjakan hal lain.** Kena limit gak memotong pekerjaan lain agent itu (0.8.72), baik
+percakapannya yang lain maupun perintah yang ia tinggal di background:
+
+- **Claude Code** langsung lanjut di akun berikutnya, di Claude Code kedua di samping yang pertama. Yang sedang
+  dikerjakan di yang pertama jalan terus di sana sampai selesai, atau sampai ikut ditolak karena limit lalu pindah
+  juga; setelah itu yang pertama ditutup. Percakapan yang meninggalkan perintah di background juga lanjut di akun
+  berikutnya, dan diberi tahu begitu perintah itu selesai.
+- **CLI lainnya** membaca login dari folder agent, jadi masing-masing cuma bisa jalan di satu akun dalam satu waktu.
+  Pesannya menunggu sampai pekerjaan lain agent itu selesai, dan chat-nya menyebut apa yang ditunggu. Agent lain yang
+  bertanya ke agent ini sementara itu langsung diberi tahu.
+
 **Sebelum kena limit.** Agent juga bisa pindah sebelum ada pesan yang ditolak. Di tab Brain-nya, di bawah daftar akun,
 nyalakan **Move on before the limit** dan atur berapa bagian dari limit yang terpakai saat dia pindah, awalnya 90%.
 Claude Code menyebut seberapa banyak limit sebuah akun sudah terpakai selama bekerja (limit lima jam dan limit
@@ -327,10 +338,11 @@ melanggar ketentuan itu.
 ## Cara jalannya
 
 Satu proses CLI per agent, dinyalakan di giliran pertamanya dan dimatikan setelah lima menit diam; pesan berikutnya
-menyalakannya lagi. CLI yang masih menjalankan perintah yang ia tinggal di background tidak dimatikan, dan update atau
-restart menunggu perintah itu seperti menunggu job background. Tiap percakapan
-punya sesi CLI-nya sendiri, dibuka lagi setelah restart kalau CLI-nya bisa. Kalau
-tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
+menyalakannya lagi. Untuk sementara bisa ada dua, kalau agent di Claude Code
+[pindah ke akun berikutnya](#kalau-sebuah-akun-kena-limit) saat masih ada yang dikerjakan di akun yang ditinggalkan. CLI
+yang masih menjalankan perintah yang ia tinggal di background tidak dimatikan, dan update atau restart menunggu perintah itu
+seperti menunggu job background. Tiap percakapan punya sesi CLI-nya sendiri, dibuka lagi setelah restart kalau CLI-nya bisa.
+Kalau tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
 itu, dengan folder agent sebagai HOME-nya.
 
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya

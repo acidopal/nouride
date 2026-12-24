@@ -904,7 +904,8 @@ The native install is the same process under systemd or launchd instead of the e
 (`nouride service`, `DEPLOY.md`): the compiled binary rather than the bundle, and the same `.nouride/`.
 
 Its children are not drawn: each stdio MCP server an agent uses, and since 0.8.1 one coding CLI per external agent,
-started at the agent's first turn and stopped after five quiet minutes (`modules/external-agents/`). A CLI is the
+started at the agent's first turn and stopped after five quiet minutes (`modules/external-agents/`), with a second beside
+it while the agent moves to another account with something at work in the first. A CLI is the
 largest of them — a few hundred MB with a session open and idle (`SYSTEM_REQUIREMENTS.md`) — which is why none is
 offered with less than 512 MiB for the agents' commands.
 

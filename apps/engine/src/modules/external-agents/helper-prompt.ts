@@ -37,6 +37,16 @@ export interface HelperAnswer {
 /** `signal`: its asker gave up (a time limit, a turn stopped): the CLI's prompt is cancelled, and the answer refused. */
 export async function promptOnce(cli: CliConnection, text: string, model?: string, runs?: (key: string, at: number, ended: boolean) => void, signal?: AbortSignal): Promise<HelperAnswer> {
   signal?.throwIfAborted();
+  // Held while its session opens too: a CLI with nothing at work in it is stopped where its agent moves to another account.
+  const release = cli.hold();
+  try {
+    return await promptIn(cli, text, model, runs, signal);
+  } finally {
+    release();
+  }
+}
+
+async function promptIn(cli: CliConnection, text: string, model: string | undefined, runs: ((key: string, at: number, ended: boolean) => void) | undefined, signal: AbortSignal | undefined): Promise<HelperAnswer> {
   const key = `helper|${(asked += 1)}`;
   const mode = modesOf(cli.row, cli.row.modes?.all ? "all" : "risky");
   const note = (line: string) => log.info("a helper prompt's session kept what its CLI had", { agent_id: cli.agentId, said: line });

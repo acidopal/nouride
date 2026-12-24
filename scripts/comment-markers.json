@@ -406,7 +406,7 @@
   "apps/engine/src/modules/external-agents/cli-update.ts": { "version": 1, "date": 1 },
   "apps/engine/src/modules/external-agents/connection.ts": { "version": 6 },
   "apps/engine/src/modules/external-agents/fresh-secrets.ts": { "version": 1, "date": 1 },
-  "apps/engine/src/modules/external-agents/index.ts": { "version": 17, "date": 1 },
+  "apps/engine/src/modules/external-agents/index.ts": { "version": 14, "date": 1 },
   "apps/engine/src/modules/external-agents/inside-delete.ts": { "version": 2 },
   "apps/engine/src/modules/external-agents/instructed.ts": { "version": 1 },
   "apps/engine/src/modules/external-agents/instruction.ts": { "version": 9 },

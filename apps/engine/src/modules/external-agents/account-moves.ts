@@ -1,0 +1,229 @@
+/**
+ * One turn taken through its agent's accounts: where its message is refused for a limit and the agent has another
+ * account, the message sent again there, with its chat told which limit it was and where the turn goes on.
+ *
+ * Which account is at a limit, and which is next, the rotation knows (`rotation.ts`); the process it goes on in is the
+ * service's (`ExternalAgents.forTurn`). The chat is told where once the turn has its CLI there, by the account that CLI
+ * is on: said before that, a chat was told four times that its agent went on with an account no message ever reached.
+ */
+
+import type { CliRow } from "@nouride/acp";
+import { createLogger, NourideError, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import type { TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
+import { signedOut, type CliConnection } from "./connection.ts";
+import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL } from "./rotation.ts";
+import type { RunnerHost } from "./runner.ts";
+
+const log = createLogger("external-agents");
+
+/** The share of a window, in percent, from which a turn's end asks the account's use again (`spentAsAnswer`): an estimate of "one turn from the end". */
+const NEAR_ITS_END = 90;
+
+/**
+ * Said to the CLI in place of the person's message when the turn is run again on another account after it had already
+ * done a step: what it did is in its session, loaded under the new account, and the same message again could have it
+ * do that work twice.
+ */
+export const GO_ON =
+  "[Nouride: the account this ran on reached its limit, and you are on another one now. Nothing else changed. What you did so far is above: go on from where you stopped, and do not do again what is already done.]";
+
+/** What is said of a turn's account, as the chat and the conversation read it: apart from the agent's own words. */
+export const asNote = (words: string): string => `_${words}_\n\n`;
+
+/** What one attempt at a turn ran on, written as it goes. */
+export interface Attempt {
+  /** Its CLI and the account that one is on; none where the attempt had no CLI. */
+  cli?: CliConnection;
+  account?: string;
+  /** Whether it did a step: sent again, the turn is told to go on instead of being handed the message once more. */
+  worked: boolean;
+  /** Lets go of the session it failed in. Not for a limit: that session goes on, with what it left running. */
+  letGo?: () => void;
+}
+
+/** Where a turn says what became of its account. */
+export interface MovesSaid {
+  /** Into the turn as it runs: its steps, and its answer as it is written. */
+  note(words: string): void;
+  /** As a message of its own in its chat, now; false where its chat takes none before the answer. */
+  post(words: string): Promise<boolean>;
+}
+
+export class AccountMoves {
+  private readonly agent: { id: string; name: string; external: ExternalAgentConfig } | null;
+  private readonly row: CliRow | undefined;
+  /** What was said of its moves that its answer opens with, and what went out before it. */
+  private told = "";
+  private posted = "";
+  /** The account the turn leaves and what is to be said of it, until it has its CLI on another. */
+  private leaving: { account: string; words: string; early?: true } | null = null;
+
+  constructor(
+    agent: LoadedAgent,
+    private readonly host: RunnerHost,
+    private readonly model: string,
+    private readonly chat: MovesSaid,
+  ) {
+    const { id, displayName, external } = agent.config;
+    this.agent = external ? { id, name: displayName, external } : null;
+    this.row = external && host.row?.(external.cli);
+  }
+
+  /** The turn, attempted on one account after another until one answers it or none is left. */
+  async run(req: TurnRequest, attempt: (req: TurnRequest, ran: Attempt) => Promise<TurnResult>): Promise<TurnResult> {
+    // The account it is on is near a limit and it asked to move on early: the turn starts on the next. Not one that reads
+    // what its CLI said by itself, wherever that was said: it sends nothing.
+    const early = !req.ownWords && this.row && this.agent ? (this.host.rotation?.early(this.row, this.agent, this.model) ?? null) : null;
+    this.leaving = early && { ...early, early: true };
+    let ask = req;
+    let renewed = false;
+    const again = (ran: Attempt) => {
+      if (ran.worked) ask = { ...req, userMessage: { ...req.userMessage, content: GO_ON } };
+    };
+    // Each move marks an account, so the moves end by themselves; counted all the same, so nothing can move for ever.
+    for (let moves = this.accounts.length; ; moves -= 1) {
+      const ran: Attempt = { worked: false };
+      let words: string | null;
+      try {
+        const answered = await attempt(ask, ran);
+        // A CLI that says a spent account as its answer: the turn ended, and what it "answered" may be its maker's
+        // sentence. Its account's use says which, and where a window is used up the turn goes again on the next.
+        words = moves > 1 && !req.signal?.aborted ? await this.spentAsAnswer(ran) : null;
+        if (!words) {
+          // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
+          if (this.row && this.agent && ran.cli && ran.account !== undefined) this.host.rotation?.used(this.row, this.agent, ran.account, this.host.accountUse?.(ran.cli) ?? null);
+          return this.withMoves(answered);
+        }
+      } catch (err) {
+        // Signed out on a sign-in its account has since renewed: another agent's CLI on the account renewed the token
+        // while this one ran on the older, which its maker then refused. Its CLI is started again on the account's
+        // (`connection`), and the message sent again, once: a person was asked to sign in again for it before.
+        if (!renewed && !req.signal?.aborted && this.agent && this.row && this.host.signInRenewed?.(this.agent.id) && signedOut(this.row, err instanceof NourideError && err.cause !== undefined ? err.cause : err)) {
+          renewed = true;
+          moves += 1;
+          log.info("an agent's CLI was signed out on a sign-in its account has renewed since: started again on the newer one", { agent_id: this.agent.id, cli: this.row.id });
+          ran.letGo?.();
+          again(ran);
+          continue;
+        }
+        words = req.signal?.aborted || moves <= 0 ? null : await this.movedBy(ran, err);
+        if (!words) {
+          if (!this.isLimit(err)) ran.letGo?.();
+          throw this.held(err);
+        }
+      }
+      this.leaving = { account: ran.account!, words };
+      again(ran);
+    }
+  }
+
+  /** The turn has its CLI, on `account`: a turn that left another for it says so now, and one that did not says nothing. */
+  goesOn(account: string | undefined): void {
+    const { leaving, agent } = this;
+    this.leaving = null;
+    if (!leaving || !agent) return;
+    const moved = account !== undefined && account !== leaving.account;
+    this.tell([moved || !leaving.early ? leaving.words : "", moved ? `${agent.name} goes on with ${account}.` : ""]);
+  }
+
+  /**
+   * The turn cannot go on yet: `words` say on which account, and what it waits for. Said to its chat now: a chat app
+   * shows nothing of a turn but that it works, and this may be long.
+   */
+  async waits(account: string, words: string): Promise<void> {
+    this.leaving = { account, words: "" };
+    if (!(await this.chat.post(words))) return this.tell([words]);
+    this.posted += asNote(words);
+    this.chat.note(words);
+  }
+
+  private tell(words: string[]): void {
+    const note = words.filter(Boolean).join(" ");
+    if (!note) return;
+    this.told += asNote(note);
+    this.chat.note(note);
+  }
+
+  /**
+   * The answer, opening with what its chat was not told yet; the record keeps all of it. One with no words stays so: a
+   * turn stopped by its clock as it waited is told as that, and not by what it waited for.
+   */
+  private withMoves(answered: TurnResult): TurnResult {
+    const { posted, told } = this;
+    if (!answered.text || !(posted || told)) return answered;
+    const whole = answered.told ?? (posted ? answered.text : undefined);
+    return { ...answered, text: `${told}${answered.text}`, ...(whole === undefined ? {} : { told: `${posted}${told}${whole}` }) };
+  }
+
+  private get accounts(): string[] {
+    return accountsOf(this.agent?.external ?? { cli: "" });
+  }
+
+  /**
+   * A message the CLI refused: where that was a limit of the account it ran on, that account is marked; and where the
+   * agent has another, what the chat is told of the limit. Null for any other failure. Thrown, held until the first of
+   * them is free, where every account is at its limit.
+   */
+  private async movedBy(ran: Attempt, err: unknown): Promise<string | null> {
+    const { row, agent } = this;
+    if (!row || !agent || !this.host.rotation || ran.account === undefined) return null;
+    try {
+      return this.host.rotation.refused(row, agent, ran.account, err, this.model) ?? (await this.movedByUse(row, agent, ran.account));
+    } catch (spent) {
+      throw this.held(spent);
+    }
+  }
+
+  /**
+   * A message refused by nothing the CLI's connector marks as a limit, for an agent with another account to go on
+   * with: its account's use is asked of its maker then, and a window of it used up was the limit (`refusedAt`). One read
+   * a failed message, and none for an agent with the one account, which has nowhere to move.
+   */
+  private async movedByUse(row: CliRow, agent: NonNullable<AccountMoves["agent"]>, account: string): Promise<string | null> {
+    if (!this.host.useNow || this.accounts.length < 2) return null;
+    const use = await this.host.useNow(row, account).catch(() => null);
+    return this.host.rotation?.refusedAt(row, agent, account, use, this.model) ?? null;
+  }
+
+  /**
+   * A turn that ended on a CLI that says a spent account as its answer (`CliRow.spentAsAnswer`): the account's use,
+   * asked of its maker now, and where a window of it for the model is used up, the move as a refusal makes it. Asked
+   * only once the use last read was near its end, or none was read: a read is a few seconds of a program started, and
+   * an account with room pays none. Null where it has room, where the agent has the one account, and where every
+   * other account is spent too: the answer stands as it was said, which then is the maker's own sentence.
+   */
+  private async spentAsAnswer(ran: Attempt): Promise<string | null> {
+    const { row, agent } = this;
+    if (!row?.spentAsAnswer || !agent || ran.account === undefined || !this.host.useNow || this.accounts.length < 2) return null;
+    // An agent whose pack names no model runs on the CLI's own pick, and a maker's limits are by its models' names:
+    // the one its session said it runs on is the one whose window counts (seen live: the orchestrator named none).
+    const ranOn = this.model === OWN_MODEL ? (this.host.models?.runsOn(agent.id) ?? this.model) : this.model;
+    const known = this.host.useKnownOf?.(row, ran.account) ?? null;
+    if (known && fullestFor(known, ranOn, Date.now()) < NEAR_ITS_END) return null;
+    const use = await this.host.useNow(row, ran.account).catch(() => null);
+    try {
+      return this.host.rotation?.refusedAt(row, agent, ran.account, use, this.model, ranOn) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private isLimit(err: unknown): boolean {
+    return this.row !== undefined && limitOf(this.row, err instanceof NourideError && err.cause !== undefined ? err.cause : err, Date.now()) !== null;
+  }
+
+  /**
+   * The failure a turn ends with. The limit that sent it on is told first where it had no CLI to go on in. One for its
+   * account's limit, where every account it has is at one that said its end, is thrown again with the first end, so the
+   * turn is held until then (`pipeline/provider-resume.ts`).
+   */
+  private held(err: unknown): unknown {
+    const spent = err instanceof NourideError && err.code === ACCOUNTS_SPENT;
+    if (this.leaving && !this.leaving.early) this.tell([this.leaving.words]);
+    this.leaving = null;
+    const { row, agent } = this;
+    if (!row || !agent || !(err instanceof NourideError) || err.retryAt !== undefined) return err;
+    const at = spent || this.isLimit(err) ? this.host.rotation?.freeAt(row.id, this.accounts, this.model) : null;
+    return at ? new NourideError(err.code, err.message, err.userMessage, { cause: err.cause, retryAt: at }) : err;
+  }
+}

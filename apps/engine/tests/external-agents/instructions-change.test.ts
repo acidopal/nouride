@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import type { CliRow } from "@nouride/acp";
+import type { CommandUnder } from "@nouride/runtime";
 import type { LoadedAgent } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
@@ -60,7 +61,7 @@ const states = new Map<string, StateRows>();
 const stateOf = (dir: string): StateRows => states.get(dir) ?? states.set(dir, stateRows()).get(dir)!;
 
 /** The service as boot makes it, its sessions and what they opened on in the database: a second one over the same is a restart. */
-function start(dir: string, ms = 0, more: { env?: Record<string, string>; quietMs?: number; commandsUnder?: (pid: number) => number } = {}) {
+function start(dir: string, ms = 0, more: { env?: Record<string, string>; quietMs?: number; commands?: () => CommandUnder[] } = {}) {
   const service = new ExternalAgents({
     rows: () => [row(ms, more.env)],
     workspaceDir: () => dir,
@@ -68,7 +69,7 @@ function start(dir: string, ms = 0, more: { env?: Record<string, string>; quietM
     sessions: externalSessionsState(stateOf(dir)),
     instructions: externalInstructionsState(stateOf(dir)),
     ...(more.quietMs !== undefined ? { quietMs: more.quietMs } : {}),
-    ...(more.commandsUnder ? { commandsUnder: more.commandsUnder } : {}),
+    ...(more.commands ? { commandsUnder: () => more.commands!().length, commandsListed: more.commands } : {}),
   });
   services.push(service);
   return service;
@@ -349,16 +350,16 @@ describe("what a session let go for other instructions does not cost (0.8.8, Nox
 
   test("a command its prompt left running keeps the session while it runs; once it ended, the next turn lets it go", async () => {
     const dir = workspace();
-    let commands = 0;
+    let commands: CommandUnder[] = [];
     // The report comes long after the test: the command is still running as far as the CLI says.
-    const service = start(dir, 0, { env: { FAKE_MODE: "background", FAKE_LATER_MS: "60000" }, commandsUnder: () => commands });
-    await turn(service, agent(dir), "555", "start the build", () => void (commands = 1));
+    const service = start(dir, 0, { env: { FAKE_MODE: "background", FAKE_LATER_MS: "60000" }, commands: () => commands });
+    await turn(service, agent(dir), "555", "start the build", () => void (commands = [{ group: 21, line: "bun run build", startedAt: Date.now() }]));
     service.renew("coder");
     await turn(service, agent(dir), "555", "how is it going?");
     const cli = await service.connection(agent(dir));
     expect(cli.sessionOf("telegram:coder|555")).toBe("s1");
     expect(cli.stderrTail.filter((line) => line.startsWith("closed:"))).toEqual([]);
-    commands = 0;
+    commands = [];
     await turn(service, agent(dir), "555", "done?");
     expect(cli.sessionOf("telegram:coder|555")).toBe("s2");
   });

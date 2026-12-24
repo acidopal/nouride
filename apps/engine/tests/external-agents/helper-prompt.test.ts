@@ -76,7 +76,7 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
   test("its time is kept as a chat's prompt's is, so a command begun meanwhile is no chat's", async () => {
     const { service, agent } = setup();
     const runs: [string, string, boolean][] = [];
-    const ask = askThroughCli({ connection: (one) => service.connection(one), promptRuns: (agentId, key, _at, ended) => void runs.push([agentId, key, ended]) });
+    const ask = askThroughCli({ connection: (one) => service.connection(one), promptRuns: (cli, key, _at, ended) => void runs.push([cli.agentId, key, ended]) });
     await ask(agent, "File this conversation as JSON.");
     expect(runs.map(([agentId, key, ended]) => [agentId, key.startsWith("helper|"), ended])).toEqual([["coder", true, false], ["coder", true, true]]);
     expect(runs[0]![1]).toBe(runs[1]![1]);
@@ -95,6 +95,17 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
     expect(both.map((said) => said.text.split("\n").at(-1))).toEqual(["three", "four"]);
     await eventually(() => new Set(cli.stderrTail.filter((line) => line.startsWith("closed:"))).size === 4, 2_000, "four sessions closed in all");
     expect([cli.busy, cli.closed]).toEqual([false, null]);
+  });
+
+  // With nothing at work in it, a CLI is stopped where its agent moves to another account.
+  test("holds its CLI from before its session opens until it is answered", async () => {
+    const { service, agent } = setup();
+    const cli = await service.connection(agent);
+    const opens = cli.session.bind(cli);
+    let atOpen = false;
+    cli.session = (...args) => ((atOpen = cli.busy), opens(...args));
+    await promptOnce(cli, "one");
+    expect([atOpen, cli.busy]).toEqual([true, false]);
   });
 
   test("the tokens a CLI reports for the prompt come back with its answer, for a job that counts what it spends", async () => {

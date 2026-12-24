@@ -11,7 +11,7 @@
 
 import type { SessionUpdate } from "@nouride/acp";
 import { contained, createLogger } from "@nouride/shared";
-import type { UpdateReader } from "./updates.ts";
+import { UpdateReader } from "./updates.ts";
 
 const log = createLogger("external-agents");
 
@@ -40,13 +40,21 @@ const QUIET_MS = 10_000;
  */
 const STEP_QUIET_MS = 5 * 60_000;
 
+/** A CLI's updates read as a turn reads them, with nobody to say it to. */
+export const readUnseen = (updates: readonly SessionUpdate[] = []): UpdateReader => {
+  const read = new UpdateReader({ text: () => {}, activity: () => {}, plan: () => {}, preamble: async () => false });
+  for (const update of updates) read.read(update);
+  return read;
+};
+
 /** What starts a stretch: words, a thought, a step. What else a CLI sends with no prompt running — its commands, its context's size — says nothing. */
 function says(update: SessionUpdate): boolean {
   return update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "tool_call";
 }
 
 export class OwnWords {
-  private readonly kept = new Map<string, SessionUpdate[]>();
+  /** What each session said that no turn has read, and when it was last heard. */
+  private readonly kept = new Map<string, { updates: SessionUpdate[]; heardAt: number }>();
   private readonly chats = new Map<string, OwnChat>();
   private readonly woken = new Set<string>();
   private readonly following = new Map<string, (update: SessionUpdate) => void>();
@@ -72,10 +80,11 @@ export class OwnWords {
   heard(sessionId: string, update: SessionUpdate): void {
     const follow = this.following.get(sessionId);
     if (follow) return follow(update);
-    const kept = this.kept.get(sessionId);
-    if (!kept && !says(update)) return;
-    if (kept) kept.push(update);
-    else this.kept.set(sessionId, [update]);
+    const kept = this.kept.get(sessionId) ?? { updates: [], heardAt: 0 };
+    if (kept.updates.length === 0 && !says(update)) return;
+    kept.updates.push(update);
+    kept.heardAt = Date.now();
+    this.kept.set(sessionId, kept);
     const chat = this.chats.get(sessionId);
     if (!chat || this.woken.has(sessionId)) return;
     this.woken.add(sessionId);
@@ -84,15 +93,36 @@ export class OwnWords {
 
   /** Whether the CLI said something in the session that no turn has read yet. */
   unread(sessionId: string): boolean {
-    return (this.kept.get(sessionId)?.length ?? 0) > 0;
+    return this.kept.has(sessionId);
+  }
+
+  /**
+   * Whether that is all the CLI has to say, as a turn that follows it would tell (`follow`): it has been quiet since, with no
+   * step open. False where nothing is kept.
+   */
+  saidAll(sessionId: string): boolean {
+    const kept = this.kept.get(sessionId);
+    if (!kept) return false;
+    const quiet = Date.now() - kept.heardAt;
+    return quiet >= this.quietMs && (quiet >= this.stepQuietMs || !readUnseen(kept.updates).working);
+  }
+
+  /** Whether any session of an agent's said something that no turn has read yet: an ask's or a mission's too, which wakes no chat. */
+  keeps(agentId: string): boolean {
+    return [...this.kept.keys()].some((key) => key.startsWith(ownKey(agentId, "")));
+  }
+
+  /** Whether a chat of an agent's was woken for what its CLI said, and no turn has read that yet. */
+  waits(agentId: string): boolean {
+    return [...this.woken].some((key) => key.startsWith(ownKey(agentId, "")));
   }
 
   /** What the CLI said that no turn has read, taken. */
   take(sessionId: string): SessionUpdate[] {
-    const kept = this.kept.get(sessionId) ?? [];
+    const kept = this.kept.get(sessionId);
     this.kept.delete(sessionId);
     this.woken.delete(sessionId);
-    return kept;
+    return kept?.updates ?? [];
   }
 
   /**

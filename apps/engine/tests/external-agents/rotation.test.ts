@@ -5,10 +5,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { AcpError, BUILT_IN_CLIS, INTERNAL_ERROR, type CliRow } from "@nouride/acp";
+import { AcpError, BUILT_IN_CLIS, INTERNAL_ERROR, type CliRow, type CliUse } from "@nouride/acp";
 import { NourideError } from "@nouride/shared";
 import { AccountRotation, ACCOUNTS_SPENT, accountsOf, limitOf, namesModel, OWN_MODEL, UNSAID_END_MS, type LimitMark } from "@/modules/external-agents/rotation.ts";
-import { fullest } from "@/modules/external-agents/use.ts";
+import { fullest, type AccountUse } from "@/modules/external-agents/use.ts";
 
 const ROW = { id: "claude-code", name: "Claude Code", limit: { key: "errorKind", value: "rate_limit", resets: "rateLimit.resetsAt" } } as CliRow;
 const NOW = Date.parse("2026-11-14T13:00:00Z");
@@ -73,23 +73,78 @@ describe("the accounts an agent has", () => {
 });
 
 describe("a refused message", () => {
-  test("marks the account for the model and says the move, to the next account in the agent's own order", async () => {
+  test("marks the account for the model and says so; its message goes to the next account in the agent's own order, the move recorded as it is made", async () => {
     const { turn, said, kept } = rotation();
     turn.started("nix", "rina");
-    const note = turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit" }), "fable");
-    expect(note).toBe("Account rina reached its limit for `fable`: it did not say until when. Nix goes on with work.");
+    const note = turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
+    expect(note).toBe("Account rina reached its limit for `fable`: it did not say until when.");
     expect(kept()).toEqual({ "claude-code|rina|fable": { until: NOW + UNSAID_END_MS, known: false } });
-    expect(said.map(([action]) => action)).toEqual(["cli_account_limited", "cli_account_moved"]);
-    expect(said[1]![1]).toEqual({ cli: "claude-code", agent: "nix", from: "rina", to: "work", model: "fable" });
-    // The turn that follows starts on the next account, and stays there.
+    // A refusal knows only where its message is to go: nothing has moved before a CLI there takes it.
+    expect(said.map(([action]) => action)).toEqual(["cli_account_limited"]);
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
+    turn.goesTo(ROW, NIX, "work", "fable");
+    expect(said.slice(1)).toEqual([["cli_account_moved", { cli: "claude-code", agent: "nix", from: "rina", to: "work", model: "fable" }]]);
+    // The turn that follows starts there too, and nothing more is said of it.
+    expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
+    turn.goesTo(ROW, NIX, "work", "fable");
+    expect(said).toHaveLength(2);
+  });
+
+  test("a message sent before the move and refused after it marks the account that refused it, never the one the agent is on by then", async () => {
+    const { turn, said, kept } = rotation();
+    turn.started("nix", "rina");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
+    turn.goesTo(ROW, NIX, "work", "fable");
+    expect(turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable")).toBe("Account rina reached its limit for `fable`: it did not say until when.");
+    expect(Object.keys(kept())).toEqual(["claude-code|rina|fable"]);
+    expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
+    // One limit and one move, however many conversations were at it when it was reached.
+    expect(said.map(([action]) => action)).toEqual(["cli_account_limited", "cli_account_moved"]);
+  });
+
+  test("so is a use read after a refusal, and one a CLI said at a turn's end: of the account they are of", () => {
+    const { turn, kept } = rotation();
+    turn.started("nix", "work");
+    const full: CliUse = { limits: [{ id: "week", label: "Weekly", windows: [{ usedPercent: 100, minutes: null, resetsAt: NOW + HOUR }] }], creditsLeft: false };
+    turn.refusedAt(ROW, NIX, "rina", full, "fable");
+    turn.used(ROW, { id: "nix", external: { ...NIX.external, moveAt: 90 } }, "rina", { used: 0.95, until: NOW + HOUR } as AccountUse);
+    expect(Object.keys(kept())).toEqual(["claude-code|rina|fable", "claude-code|rina|*"]);
+  });
+
+  test("a refusal that names no end takes away none that is known", async () => {
+    const { turn, kept } = rotation();
+    turn.started("nix", "rina");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW + 5 * HOUR) / 1000 } }), "fable");
+    expect(turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable")).toBe("Account rina reached its limit for `fable`: for about 5 hours more.");
+    expect(kept()).toEqual({ "claude-code|rina|fable": { until: NOW + 5 * HOUR, known: true } });
+  });
+
+  test("an agent put on another account for any other reason has not moved for a limit: nothing is recorded", () => {
+    const { turn, said } = rotation({ kept: { "claude-code|rina|fable": { until: NOW + HOUR, known: true } } });
+    // Its first start, on the account that is free: there was none before it to leave.
+    turn.goesTo(ROW, NIX, "work", "fable");
+    // Its list changed by a person, or an account signed out: the one it was on is at no limit.
+    turn.goesTo(ROW, NIX, "spare", "fable");
+    // A check of the CLI is not a turn.
+    turn.goesTo(ROW, NIX, "rina", undefined);
+    expect(said).toEqual([]);
+    expect(turn.accountOf("nix")).toBe("rina");
+  });
+
+  test("what a turn that cannot leave its account is told it waits on: that account's limit, and nothing where it is at none", () => {
+    const { turn } = rotation({ kept: { "claude-code|rina|fable": { until: NOW + 2 * HOUR, known: true } } });
+    expect(turn.spentFor(ROW, NIX, "rina", "fable")).toBe("Account rina reached its limit for `fable`: for about 2 hours more.");
+    expect(turn.spentFor(ROW, NIX, "rina", "opus")).toBeNull();
+    expect(turn.spentFor(ROW, NIX, "work", "fable")).toBeNull();
+    // With the one account there is none to go on with, so nothing to wait for.
+    expect(turn.spentFor(ROW, SOLO, "rina", "fable")).toBeNull();
   });
 
   test("with an end the CLI named, says about how long; with no model named, the CLI's own", async () => {
     const { turn } = rotation();
     turn.started("nix", "rina");
     const until = (NOW + 5 * HOUR) / 1000;
-    expect(turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: until } }), OWN_MODEL)).toBe("Account rina reached its limit: for about 5 hours more. Nix goes on with work.");
+    expect(turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: until } }), OWN_MODEL)).toBe("Account rina reached its limit: for about 5 hours more.");
     // The turn that named no model is one on the CLI's own, and is moved as any other is.
     expect(turn.accountFor(ROW, NIX, OWN_MODEL)).toBe("work");
   });
@@ -98,13 +153,14 @@ describe("a refused message", () => {
     const { turn } = rotation();
     turn.started("nix", "rina");
     const thrown = new NourideError("external_agent", "Claude Code refused the message: …", "…", { cause: await refusal({ errorKind: "rate_limit" }) });
-    expect(turn.refused(ROW, NIX, thrown, "fable")).toContain("Nix goes on with work.");
+    expect(turn.refused(ROW, NIX, "rina", thrown, "fable")).toBe("Account rina reached its limit for `fable`: it did not say until when.");
+    expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
   });
 
   test("another failure marks nothing and moves nobody", async () => {
     const { turn, kept, said } = rotation();
     turn.started("nix", "rina");
-    expect(turn.refused(ROW, NIX, await refusal({ errorKind: "overloaded" }), "fable")).toBeNull();
+    expect(turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "overloaded" }), "fable")).toBeNull();
     expect(kept()).toEqual({});
     expect(said).toEqual([]);
   });
@@ -112,19 +168,20 @@ describe("a refused message", () => {
   test("an agent with the one account is marked and not moved: its failure says what it said", async () => {
     const { turn, kept } = rotation();
     turn.started("solo", "rina");
-    expect(turn.refused(ROW, SOLO, await refusal({ errorKind: "rate_limit" }), "fable")).toBeNull();
+    expect(turn.refused(ROW, SOLO, "rina", await refusal({ errorKind: "rate_limit" }), "fable")).toBeNull();
     expect(Object.keys(kept())).toEqual(["claude-code|rina|fable"]);
   });
 
   test("an account that is not signed in is passed over; every account spent is said with each, and nothing is sent", async () => {
     const { turn } = rotation({ unusable: ["work"] });
     turn.started("nix", "rina");
-    expect(turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit" }), "fable")).toContain("Nix goes on with spare.");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
+    expect(turn.accountFor(ROW, NIX, "fable")).toBe("spare");
     turn.started("nix", "spare");
     const all = await refusal({ errorKind: "rate_limit" });
     const refusedLast = (() => {
       try {
-        turn.refused(ROW, NIX, all, "fable");
+        turn.refused(ROW, NIX, "spare", all, "fable");
       } catch (err) {
         return (err as Error).message;
       }
@@ -157,7 +214,7 @@ describe("the account a turn starts on", () => {
   test("a limit is one model's: the same account goes on answering on another", async () => {
     const { turn } = rotation();
     turn.started("nix", "rina");
-    turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit" }), "fable");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
     expect(turn.accountFor(ROW, NIX, "opus")).toBe("rina");
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
   });
@@ -166,7 +223,7 @@ describe("the account a turn starts on", () => {
     const { turn } = rotation();
     turn.started("nix", "rina");
     turn.started("nox", "rina");
-    turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit" }), "fable");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
     // Nox never failed: it starts its next turn on that model on its own next account, which is not Nix's.
     expect(turn.accountFor(ROW, NOX, "fable")).toBe("spare");
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
@@ -176,7 +233,7 @@ describe("the account a turn starts on", () => {
   test("a mark ends when its time comes, and is gone from what is kept", async () => {
     const { turn, kept, later } = rotation();
     turn.started("nix", "rina");
-    turn.refused(ROW, NIX, await refusal({ errorKind: "rate_limit" }), "fable");
+    turn.refused(ROW, NIX, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
     turn.started("nix", "rina");
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("work");
     later(UNSAID_END_MS + 1);
@@ -246,61 +303,62 @@ describe("near a limit, for an agent that asked to move on early", () => {
   test("at or past its mark the account is marked until that limit starts again, and its next turn starts on the next account, said first", () => {
     const { turn, said, kept } = rotation();
     turn.started("nix", "rina");
-    turn.used(ROW, EARLY, use(0.89));
+    turn.used(ROW, EARLY, "rina", use(0.89));
     expect(kept()).toEqual({});
     expect(turn.early(ROW, EARLY, "fable")).toBeNull();
-    turn.used(ROW, EARLY, use(0.9));
+    turn.used(ROW, EARLY, "rina", use(0.9));
     expect(kept()).toEqual({ "claude-code|rina|*": { until: NOW + 3 * HOUR, known: true, near: 0.9 } });
     // Whatever the model: the limit it is near is the account's.
     expect(turn.accountFor(ROW, EARLY, "opus")).toBe("work");
-    expect(turn.early(ROW, EARLY, "fable")).toBe("Account rina has used 90% of a limit that starts again in about 3 hours. Nix goes on with work.");
+    expect(turn.early(ROW, EARLY, "fable")).toEqual({ account: "rina", words: "Account rina has used 90% of a limit that starts again in about 3 hours." });
+    turn.goesTo(ROW, EARLY, "work", "fable");
     expect(said).toEqual([
       ["cli_account_near", { cli: "claude-code", account: "rina", used: 0.9, until: NOW + 3 * HOUR, agent: "nix" }],
       ["cli_account_moved", { cli: "claude-code", agent: "nix", from: "rina", to: "work", model: "fable", early: true }],
     ]);
     // On its next account nothing more is said, and what it is told of the first again changes the figure, not the log.
-    turn.started("nix", "work");
     expect(turn.early(ROW, EARLY, "fable")).toBeNull();
     turn.started("nix", "rina");
-    turn.used(ROW, EARLY, use(0.94));
+    turn.used(ROW, EARLY, "rina", use(0.94));
     expect(said).toHaveLength(2);
     expect(turn.says("claude-code", "rina")).toEqual(["Near a limit, 94% of it used: it starts again in about 3 hours."]);
   });
 
   test("nothing is marked for an agent that did not ask, has the one account, or whose CLI said nothing or of a limit already over", () => {
     const { turn, kept } = rotation();
-    turn.used(ROW, NIX, use(0.99));
-    turn.used(ROW, { ...SOLO, external: { ...SOLO.external, moveAt: 50 } }, use(0.99));
-    turn.used(ROW, EARLY, null);
-    turn.used(ROW, EARLY, { used: 0.99, until: NOW - 1 });
+    turn.used(ROW, NIX, "rina", use(0.99));
+    turn.used(ROW, { ...SOLO, external: { ...SOLO.external, moveAt: 50 } }, "rina", use(0.99));
+    turn.used(ROW, EARLY, "rina", null);
+    turn.used(ROW, EARLY, "rina", { used: 0.99, until: NOW - 1 });
     expect(kept()).toEqual({});
   });
 
   test("the mark is read by its own measure: an agent that did not ask stays, and one with a higher mark stays until its own", () => {
     const { turn } = rotation();
     for (const id of ["nix", "nox"]) turn.started(id, "rina");
-    turn.used(ROW, EARLY, use(0.93));
+    turn.used(ROW, EARLY, "rina", use(0.93));
     // Nix, with no mark of its own, and Nox, whose mark is 97: both stay on the account Nix's twin left.
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("rina");
     expect(turn.accountFor(ROW, LATE, "fable")).toBe("rina");
     expect(turn.early(ROW, LATE, "fable")).toBeNull();
-    turn.used(ROW, LATE, use(0.98));
+    turn.used(ROW, LATE, "rina", use(0.98));
     expect(turn.accountFor(ROW, LATE, "fable")).toBe("spare");
   });
 
   test("with every other account near a limit or at one, it stays where it is until the limit itself: near is not spent", async () => {
     const { turn } = rotation();
     turn.started("nix", "rina");
-    turn.used(ROW, EARLY, use(0.95));
+    turn.used(ROW, EARLY, "rina", use(0.95));
     turn.started("nix", "work");
-    turn.used(ROW, EARLY, use(0.92));
+    turn.used(ROW, EARLY, "work", use(0.92));
     turn.started("nix", "spare");
-    turn.used(ROW, EARLY, use(0.91));
+    turn.used(ROW, EARLY, "spare", use(0.91));
     // All three near: it stays on the one it is on, and nothing is said of a move.
     expect(turn.accountFor(ROW, EARLY, "fable")).toBe("spare");
     expect(turn.early(ROW, EARLY, "fable")).toBeNull();
     // That one refused: it goes to the first that is merely near, which is not spent.
-    expect(turn.refused(ROW, EARLY, await refusal({ errorKind: "rate_limit" }), "fable")).toBe("Account spare reached its limit for `fable`: it did not say until when. Nix goes on with rina.");
+    expect(turn.refused(ROW, EARLY, "spare", await refusal({ errorKind: "rate_limit" }), "fable")).toBe("Account spare reached its limit for `fable`: it did not say until when.");
+    expect(turn.accountFor(ROW, EARLY, "fable")).toBe("rina");
     // And a start with nothing chosen yet takes the first that is not at a limit, near or not.
     const fresh = rotation({ kept: { "claude-code|rina|*": { until: NOW + HOUR, known: true, near: 0.95 }, "claude-code|work|*": { until: NOW + HOUR, known: true, near: 0.95 }, "claude-code|spare|fable": { until: NOW + HOUR, known: true } } });
     expect(fresh.turn.accountFor(ROW, { ...EARLY, external: { ...EARLY.external, accounts: ["rina", "work"] } }, "fable")).toBe("rina");
@@ -309,13 +367,14 @@ describe("near a limit, for an agent that asked to move on early", () => {
   test("a refused message moves it past an account that is near a limit, to one that is not", async () => {
     const { turn } = rotation({ kept: { "claude-code|work|*": { until: NOW + HOUR, known: true, near: 0.95 } } });
     turn.started("nix", "rina");
-    expect(turn.refused(ROW, EARLY, await refusal({ errorKind: "rate_limit" }), "fable")).toContain("Nix goes on with spare.");
+    turn.refused(ROW, EARLY, "rina", await refusal({ errorKind: "rate_limit" }), "fable");
+    expect(turn.accountFor(ROW, EARLY, "fable")).toBe("spare");
   });
 
   test("the mark ends when that limit starts again, and is kept across a restart with its share", async () => {
     const { turn, kept, later } = rotation();
     turn.started("nix", "rina");
-    turn.used(ROW, EARLY, use(0.95, 1));
+    turn.used(ROW, EARLY, "rina", use(0.95, 1));
     later(HOUR + 1);
     expect(turn.accountFor(ROW, EARLY, "fable")).toBe("rina");
     expect(kept()).toEqual({});
@@ -407,10 +466,10 @@ describe("a window of the account's used up, read before a message is refused", 
     turn.seen(ROW, "rina", use(undefined, window(100, 2)));
     turn.seen(ROW, "rina", { limits: [OPUS(100)] });
     // The CLI's own word while it works says nothing of credits: as before, only an agent that asked marks it near.
-    turn.used(ROW, NIX, { used: 1, until: NOW + 2 * HOUR });
+    turn.used(ROW, NIX, "rina", { used: 1, until: NOW + 2 * HOUR });
     expect(kept()).toEqual({});
     expect(turn.accountFor(ROW, NIX, "fable")).toBe("rina");
-    turn.used(ROW, { ...NIX, external: { ...NIX.external, moveAt: 90 } }, { used: 1, until: NOW + 2 * HOUR });
+    turn.used(ROW, { ...NIX, external: { ...NIX.external, moveAt: 90 } }, "rina", { used: 1, until: NOW + 2 * HOUR });
     expect(kept()).toEqual({ "claude-code|rina|*": { until: NOW + 2 * HOUR, known: true, near: 1 } });
   });
 
@@ -444,7 +503,7 @@ describe("a window of the account's used up, read before a message is refused", 
     expect(kept()).toEqual({});
     // A refusal is the CLI's own word that it did not answer: a read does not lift it.
     turn.started("solo", "rina");
-    turn.refused(ROW, SOLO, await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW + HOUR) / 1000 } }), "fable");
+    turn.refused(ROW, SOLO, "rina", await refusal({ errorKind: "rate_limit", rateLimit: { resetsAt: (NOW + HOUR) / 1000 } }), "fable");
     turn.seen(ROW, "rina", use(true, window(10, 2)));
     expect(turn.limited("claude-code", "rina", "fable")).toEqual({ until: NOW + HOUR, known: true });
     expect(said.filter(([action]) => action === "cli_account_room")).toHaveLength(4);
@@ -460,19 +519,20 @@ describe("a message refused by nothing its connector marks, and the account's us
   // A CLI whose refusal was never seen: its row says nothing of one.
   const SILENT = { id: "claude-code", name: "Claude Code" } as CliRow;
 
-  test("a window used up, nothing left beyond it: the account is marked for the turn's model until the window starts again, and the move said", () => {
+  test("a window used up, nothing left beyond it: the account is marked for the turn's model until the window starts again, and that is said", () => {
     const { turn, said } = rotation();
     turn.started("nix", "rina");
-    expect(turn.refusedAt(SILENT, NIX, plan(false, window(100, 2), window(100, 30), window(40, 1)), "fable")).toBe("Account rina reached its limit for `fable`: for about 30 hours more. Nix goes on with work.");
+    expect(turn.refusedAt(SILENT, NIX, "rina", plan(false, window(100, 2), window(100, 30), window(40, 1)), "fable")).toBe("Account rina reached its limit for `fable`: for about 30 hours more.");
     expect(turn.limited("claude-code", "rina", "fable")).toEqual({ until: NOW + 30 * HOUR, known: true });
-    expect(said.map(([action]) => action)).toEqual(["cli_account_limited", "cli_account_moved"]);
+    expect(said.map(([action]) => action)).toEqual(["cli_account_limited"]);
+    expect(turn.accountFor(SILENT, NIX, "fable")).toBe("work");
   });
 
   test("its maker does not say whether anything is left beyond it, or the window names no end: held an hour, said as not known", () => {
     for (const use of [plan(undefined, window(100, 500)), plan(false, window(100, null)), plan(false, window(100, 2), window(100, null))]) {
       const { turn } = rotation();
       turn.started("nix", "rina");
-      expect(turn.refusedAt(SILENT, NIX, use, OWN_MODEL)).toBe("Account rina reached its limit: it did not say until when. Nix goes on with work.");
+      expect(turn.refusedAt(SILENT, NIX, "rina", use, OWN_MODEL)).toBe("Account rina reached its limit: it did not say until when.");
       expect(turn.limited("claude-code", "rina", OWN_MODEL)).toEqual({ until: NOW + UNSAID_END_MS, known: false });
     }
   });
@@ -480,7 +540,7 @@ describe("a message refused by nothing its connector marks, and the account's us
   test("another failure: credits left, room in every window, a window already over, or nothing read", () => {
     const { turn, kept } = rotation();
     turn.started("nix", "rina");
-    for (const use of [plan(true, window(100, 2)), plan(false, window(99, 2)), plan(false, window(100, -1)), plan(false), null]) expect(turn.refusedAt(SILENT, NIX, use, "fable")).toBeNull();
+    for (const use of [plan(true, window(100, 2)), plan(false, window(99, 2)), plan(false, window(100, -1)), plan(false), null]) expect(turn.refusedAt(SILENT, NIX, "rina", use, "fable")).toBeNull();
     expect(kept()).toEqual({});
   });
 
@@ -490,28 +550,29 @@ describe("a message refused by nothing its connector marks, and the account's us
     for (const model of ["gemini-4-hydrogen-sonar", "o3"]) {
       const { turn } = rotation();
       turn.started("nix", "rina");
-      expect(turn.refusedAt(SILENT, NIX, group, model)).toContain("Nix goes on with work.");
+      expect(turn.refusedAt(SILENT, NIX, "rina", group, model)).toContain("Account rina reached its limit");
     }
     const { turn, kept } = rotation();
     turn.started("nix", "rina");
-    for (const model of ["claude-opus-4-6", OWN_MODEL]) expect(turn.refusedAt(SILENT, NIX, group, model)).toBeNull();
+    for (const model of ["claude-opus-4-6", OWN_MODEL]) expect(turn.refusedAt(SILENT, NIX, "rina", group, model)).toBeNull();
     expect(kept()).toEqual({});
     // The CLI's own model, where its session said which it picked: that one's window counts, and the mark is kept
     // under the turn's own name for it, which the next turn asks by (seen live: an orchestrator whose pack names none).
-    expect(turn.refusedAt(SILENT, NIX, group, OWN_MODEL, "claude-opus-4-6")).toBeNull();
-    expect(turn.refusedAt(SILENT, NIX, group, OWN_MODEL, "gemini-4-hydrogen")).toContain("Nix goes on with work.");
+    expect(turn.refusedAt(SILENT, NIX, "rina", group, OWN_MODEL, "claude-opus-4-6")).toBeNull();
+    expect(turn.refusedAt(SILENT, NIX, "rina", group, OWN_MODEL, "gemini-4-hydrogen")).toContain("Account rina reached its limit");
     expect(Object.keys(kept()).map((key) => key.split("|").slice(1).join("|"))).toEqual([`rina|${OWN_MODEL}`]);
   });
 
   test("an agent with the one account is marked and not moved; every account spent is said with each", () => {
     const { turn } = rotation();
     turn.started("nox", "spare");
-    expect(turn.refusedAt(SILENT, NOX, plan(false, window(100, 3)), "fable")).toContain("Nox goes on with rina.");
+    expect(turn.refusedAt(SILENT, NOX, "spare", plan(false, window(100, 3)), "fable")).toBe("Account spare reached its limit for `fable`: for about 3 hours more.");
+    expect(turn.accountFor(SILENT, NOX, "fable")).toBe("rina");
     turn.started("solo", "rina");
-    expect(turn.refusedAt(SILENT, SOLO, plan(false, window(100, 2)), "fable")).toBeNull();
+    expect(turn.refusedAt(SILENT, SOLO, "rina", plan(false, window(100, 2)), "fable")).toBeNull();
     expect(turn.limited("claude-code", "rina", "fable")).toEqual({ until: NOW + 2 * HOUR, known: true });
     turn.started("nox", "rina");
-    expect(() => turn.refusedAt(SILENT, NOX, plan(false, window(100, 2)), "fable")).toThrow("Every account of Nox is at its limit for `fable`: rina (for about 2 hours more), spare (for about 3 hours more).");
+    expect(() => turn.refusedAt(SILENT, NOX, "rina", plan(false, window(100, 2)), "fable")).toThrow("Every account of Nox is at its limit for `fable`: rina (for about 2 hours more), spare (for about 3 hours more).");
   });
 });
 

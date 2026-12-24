@@ -18,16 +18,17 @@
  */
 
 import type { CommandUnder } from "@nouride/runtime";
+import { clip } from "@nouride/shared";
 import type { CliConnection } from "./connection.ts";
 import { helpersIn, helpersOf, type HoldsHelpers, type OwnHelpers } from "./own-helpers.ts";
-import type { OwnChat } from "./own-words.ts";
+import { ownKey, type OwnChat } from "./own-words.ts";
 
 /**
  * How long after its last command ended a CLI still counts as at work for a restart: what it says of the result comes
  * seconds later — Claude Code reads the output, then answers — and wakes the chat, which the restart then waits for. A
  * restart that looked in between cut the answer off (the live box, 0.8.6).
  */
-const REPORT_GRACE_MS = 30_000;
+export const REPORT_GRACE_MS = 30_000;
 /** How long one reading of a CLI's commands is used again: a chat's live view asks every second or two. */
 const LISTED_FOR_MS = 2_000;
 /** A command's start as the process table says it is read to the second: a command the prompt started may read as begun a moment before it. */
@@ -46,6 +47,9 @@ interface AtWork {
   own?: boolean;
 }
 
+/** Whether a time of a session's takes in a command begun `at`. */
+const during = (one: AtWork, at: number): boolean => one.from - START_SLACK_MS <= at && (one.to === null || at <= one.to + START_SLACK_MS);
+
 /** A command a session's prompt left running that still runs (`leftIn`, `leftNow`). */
 export interface CommandLeft extends CommandUnder {
   agentId: string;
@@ -58,6 +62,21 @@ export interface CommandLeft extends CommandUnder {
    * connector's id for it. Its `line` is what it was started for; it is no process, so its `group` says nothing.
    */
   helper?: string;
+}
+
+/**
+ * What a CLI cannot be stopped under, as a conversation that waits for it is told: what it left running itself, by its
+ * lines, and anything else as other work, a turn at work there too (`busy`). Another conversation's command is not for
+ * this one to read.
+ */
+export function waitedFor(left: readonly CommandLeft[], busy: boolean, here: Partial<Pick<OwnChat, "gatewayId" | "chatId">>): string {
+  const own = left.filter(({ place }) => place !== undefined && place.gatewayId === here.gatewayId && place.chatId === here.chatId);
+  const lines = own.slice(0, 3).map(({ line }) => `\`${clip(line, 80)}\``).join(", ");
+  const what = [
+    ...(busy || left.length > own.length || own.length === 0 ? ["its other work"] : []),
+    ...(own.length > 0 ? [`what it left running here (${lines}${own.length > 3 ? ", …" : ""})`] : []),
+  ];
+  return `${what.join(" and ")} ${what.length > 1 ? "are" : "is"} done`;
 }
 
 /** What a session's prompt left running, as its runner says it at the prompt's end (`LeftRunning.note`). */
@@ -181,7 +200,6 @@ export class LeftRunning {
     const times = this.times.get(agentId) ?? [];
     const prompt = times.findLast((one) => one.key === key);
     if (count === 0 || cli.pid === undefined || !prompt) return;
-    const during = (one: AtWork, at: number) => one.from - START_SLACK_MS <= at && (one.to === null || at <= one.to + START_SLACK_MS);
     const now = this.listedUnder(cli.pid);
     const mine = now.flatMap(({ group, startedAt }) =>
       startedAt !== null && during(prompt, startedAt) && !times.some((one) => one.key !== key && during(one, startedAt)) ? [group] : [],
@@ -190,6 +208,27 @@ export class LeftRunning {
     if (!chat || (count <= before && mine.length === 0)) return;
     this.left = { ...this.left, [key]: chat };
     this.file?.save(this.left);
+  }
+
+  /**
+   * Whether something the CLI runs now may be a session's: closed, the session takes it with it. Only what is known to be
+   * another's is not: left by that one, or begun while this one was not at work, within the hour every session's times
+   * are kept for.
+   */
+  mayBeOf(agentId: string, key: string, cli: Pick<CliConnection, "pid"> & { helpers?: Pick<OwnHelpers, "sessions"> }, now: number): boolean {
+    if (cli.pid === undefined) return false;
+    if (cli.helpers?.sessions().some(([sessionId]) => ownKey(agentId, sessionId) === key)) return true;
+    const own = (this.times.get(agentId) ?? []).filter((one) => one.key === key);
+    return this.listedUnder(cli.pid).some(({ group, startedAt }) => {
+      const whose = [...this.groups].find(([, groups]) => groups.has(group))?.[0];
+      if (whose !== undefined) return whose === key;
+      return startedAt === null || now - startedAt >= PROMPTS_KEPT_MS || own.some((one) => during(one, startedAt));
+    });
+  }
+
+  /** Whether any session did (`has`). */
+  get owing(): boolean {
+    return [...Object.keys(this.left), ...this.groups.keys()].some((key) => this.has(key));
   }
 
   /** The commands a session left that are among `now`, what its CLI runs. */
@@ -245,9 +284,9 @@ export class LeftRunning {
     return commands;
   }
 
-  /** Whether a session's prompt left a command running that its CLI has not reported on. */
+  /** Whether a session's prompt left a command running that its CLI has not reported on: ended, its word is seconds away. */
   has(key: string): boolean {
-    return key in this.left;
+    return key in this.left || (this.groups.get(key)?.size ?? 0) > 0;
   }
 
   /**

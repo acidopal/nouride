@@ -65,9 +65,13 @@
  * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work. Each prompt goes to stderr as
  * `prompted-as:<token> in <the profile folder's name>`.
  *
- * `FAKE_USE`, JSON by token (`{"tok-first":0.93}`): started with that token, each prompt says how much of its account's
- * limits is used, beside the context's size as claude-agent-acp says it: `_meta["fake/use"].windows`, a short one at
- * that share starting again in an hour, and a long one at a tenth.
+ * `FAKE_USE`, JSON by token (`{"tok-first":0.93}`): each prompt on that account says how much of its limits is used,
+ * beside the context's size as claude-agent-acp says it: `_meta["fake/use"].windows`, a short one at that share
+ * starting again in an hour, and a long one at a tenth.
+ *
+ * `FAKE_GATES=<folder>`: a prompt is held at work, or leaves a command running, on a test's word, its sessions are kept
+ * in that folder, and what each process did is written there (`fake-gates.ts`). With no `FAKE_TOKEN` there, its account is
+ * what `auth.json` in `FAKE_HOME` holds.
  *
  * `FAKE_TAKES`, JSON, is what it says at its handshake it takes in a prompt (`{"image":true}`); unset, text alone.
  *
@@ -90,10 +94,11 @@
  * it is reopened.
  */
 
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { AcpError, AcpServer, authRequired, type ContentBlock, type McpServer, type PromptUsage, type SessionChannel, type SessionConfigOption, type StopReason } from "@nouride/acp";
 import { sleep } from "../../wait.ts";
+import { Gates } from "./fake-gates.ts";
 
 const mode = process.env.FAKE_MODE ?? "";
 /** The command a default turn asks permission for. */
@@ -102,6 +107,12 @@ const RUNS = process.env.FAKE_RUNS || "git push";
 // daemon asked it.
 if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "started\n");
 let sessions = 0;
+/** The account it was started on: the token it was given, else the sign-in in its folder, as a CLI that keeps it in a file reads it. */
+const signIn = join(process.env.FAKE_HOME ?? "", "auth.json");
+const token = process.env.FAKE_TOKEN ?? (process.env.FAKE_GATES && existsSync(signIn) ? readFileSync(signIn, "utf8") : "-");
+/** Whether that account is at its limit (`FAKE_LIMITED`). */
+const limited = (process.env.FAKE_LIMITED ?? "").split(",").includes(token);
+const gates = process.env.FAKE_GATES ? new Gates(process.env.FAKE_GATES, token, limited) : null;
 const waiting = new Map<string, () => void>();
 const servers = new Map<string, McpServer[]>();
 /** What each session listed as it opened, under `FAKE_MCP_LISTS=open`. */
@@ -165,20 +176,21 @@ const server = new AcpServer({
         throw authRequired("Authentication required");
       }
       if (process.env.FAKE_NEEDS_TOLD && told !== process.env.FAKE_NEEDS_TOLD) throw authRequired("Authentication required: no auth method id provided");
-      sessions += 1;
+      const sessionId = nextId();
       if (process.env.FAKE_STARTS) appendFileSync(process.env.FAKE_STARTS, "session\n");
       process.stderr.write(`cwd:${cwd}\n`);
       if (mode === "overloaded") process.stderr.write("[mcp] server 'github' not found\n");
-      servers.set(`s${sessions}`, mcpServers);
-      if (asksHelpers(meta)) saysHelpers.add(`s${sessions}`);
+      servers.set(sessionId, mcpServers);
+      if (asksHelpers(meta)) saysHelpers.add(sessionId);
       saysFolders(meta);
+      gates?.opened(sessionId);
       for (const given of mcpServers) if ("headers" in given) process.stderr.write(`mcp-headers:${given.headers.map((header) => header.value).join(" ")}\n`);
-      if (mode === "mcp" && process.env.FAKE_MCP_LISTS === "open") listedAtOpen.set(`s${sessions}`, await nourideRpc(mcpServers)("tools/list", {}).then((result) => result?.tools?.map((tool) => tool.name).join(",") ?? ""));
+      if (mode === "mcp" && process.env.FAKE_MCP_LISTS === "open") listedAtOpen.set(sessionId, await nourideRpc(mcpServers)("tools/list", {}).then((result) => result?.tools?.map((tool) => tool.name).join(",") ?? ""));
       return {
-        sessionId: `s${sessions}`,
+        sessionId,
         // `FAKE_MODES` (0.8.24): the modes a stand-in for a real CLI offers, for the weekly handshake check's tests.
         modes: { currentModeId: "default", availableModes: (process.env.FAKE_MODES?.split(",") ?? ["default", "yolo"]).map((id) => ({ id, name: id })) },
-        configOptions: optionsOf(`s${sessions}`),
+        configOptions: optionsOf(sessionId),
       };
     },
     // `FAKE_LOAD=none`: a CLI that reopens no session, and says so at its handshake. `gone`: one that does, and no
@@ -188,6 +200,7 @@ const server = new AcpServer({
       : {
           loadSession: async ({ sessionId, meta }: { sessionId: string; meta?: unknown }, channel: SessionChannel) => {
             if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
+            gates?.reopened(sessionId);
             process.stderr.write(`loaded:${sessionId}\n`);
             closed.delete(sessionId);
             // One begun after it is another session, as a real CLI's ids are.
@@ -199,6 +212,19 @@ const server = new AcpServer({
               settings.set(sessionId, { model: process.env.FAKE_RESUMED_ON });
               return { configOptions: optionsOf(sessionId) };
             }
+          },
+        }),
+    // Only under `FAKE_GATES`, whose sessions hold something a copy can be told by. `FAKE_FORK=none`: a CLI that copies none.
+    ...(!gates || process.env.FAKE_FORK === "none"
+      ? {}
+      : {
+          forkSession: async ({ sessionId: from, mcpServers, meta }: { sessionId: string; mcpServers: McpServer[]; meta?: unknown }) => {
+            const sessionId = nextId();
+            gates.copied(from, sessionId);
+            servers.set(sessionId, mcpServers);
+            if (asksHelpers(meta)) saysHelpers.add(sessionId);
+            saysFolders(meta);
+            return { sessionId, modes: { currentModeId: "default", availableModes: [{ id: "default", name: "default" }] }, configOptions: optionsOf(sessionId) };
           },
         }),
     setMode: async (_sessionId, modeId) => void process.stderr.write(`mode:${modeId}\n`),
@@ -217,6 +243,7 @@ const server = new AcpServer({
     },
     prompt: async ({ sessionId, prompt }, channel) => {
       if (closed.has(sessionId)) throw new Error(`Session not found: ${sessionId}`);
+      if (await answeredAtGate(sessionId, text(prompt), channel)) return "end_turn";
       // `FAKE_FAIL_FIRST=1`: the process's first prompt is refused as an overloaded model's is, and the ones after it are answered.
       if (process.env.FAKE_FAIL_FIRST === "1" && !refusedOnce) {
         refusedOnce = true;
@@ -347,20 +374,18 @@ const server = new AcpServer({
       if (context) channel.update({ sessionUpdate: "usage_update", used: Number(context), size: 200_000 });
       if (mode === "overloaded") throw new Error("the model is overloaded, try again later");
       if (process.env.FAKE_TOKEN) process.stderr.write(`prompted-as:${process.env.FAKE_TOKEN} in ${basename(process.env.FAKE_HOME ?? "")}\n`);
-      const share = (JSON.parse(process.env.FAKE_USE ?? "{}") as Record<string, number>)[process.env.FAKE_TOKEN ?? "-"];
+      const share = (JSON.parse(process.env.FAKE_USE ?? "{}") as Record<string, number>)[token];
       if (share !== undefined) {
         const seconds = Math.floor(Date.now() / 1000);
         const windows = { short: { share, starts: seconds + 3_600 }, long: { share: 0.1, starts: seconds + 86_400 } };
         channel.update({ sessionUpdate: "usage_update", used: 1_000, size: 200_000, _meta: { "fake/use": { windows } } } as never);
       }
-      if ((process.env.FAKE_LIMITED ?? "").split(",").includes(process.env.FAKE_TOKEN ?? "-")) {
+      if (limited) {
         if (process.env.FAKE_LIMITED_AFTER === "step") {
           channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
           channel.update({ sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "clean" } }] });
         }
-        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "You have hit your limit." } });
-        const resets = process.env.FAKE_LIMIT_RESETS;
-        throw new AcpError(-32603, "Internal error: You have hit your limit.", { errorKind: "rate_limit", ...(resets ? { rateLimit: { resetsAt: Number(resets) } } : {}) });
+        limitReached(sessionId, channel);
       }
       channel.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking first." } });
       channel.update({ sessionUpdate: "tool_call", toolCallId: "t1", title: "echo hi", kind: "execute", name: "Bash", status: "in_progress" });
@@ -383,10 +408,37 @@ const server = new AcpServer({
     },
     closeSession: async (sessionId) => {
       closed.add(sessionId);
+      gates?.closed(sessionId);
       process.stderr.write(`closed:${sessionId}\n`);
     },
   },
 });
+
+/** A prompt that is the gates' to answer (`fake-gates.ts`), answered or refused as they say; false for any other. */
+async function answeredAtGate(sessionId: string, prompt: string, channel: SessionChannel): Promise<boolean> {
+  const says = (words: string) => channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: words } });
+  const reads = (status: "in_progress" | "completed") =>
+    channel.update(status === "in_progress" ? { sessionUpdate: "tool_call", toolCallId: "r1", title: "cat its.log", kind: "read", status } : { sessionUpdate: "tool_call_update", toolCallId: "r1", status });
+  const gated = await gates?.prompted(sessionId, prompt, says, reads);
+  if (!gated) return false;
+  if (gated.refused) limitReached(sessionId, channel);
+  says(gated.answer);
+  return true;
+}
+
+/** The id of a session begun here: `s1`, `s2`, and under `FAKE_GATES` its process's too, as no two real sessions share one. */
+function nextId(): string {
+  sessions += 1;
+  return `${gates?.ids ?? ""}s${sessions}`;
+}
+
+/** A prompt refused as an account at its limit is (`FAKE_LIMITED`): said as a message, then refused with the limit in its data. */
+function limitReached(sessionId: string, channel: SessionChannel): never {
+  gates?.refused(sessionId);
+  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "You have hit your limit." } });
+  const resets = process.env.FAKE_LIMIT_RESETS;
+  throw new AcpError(-32603, "Internal error: You have hit your limit.", { errorKind: "rate_limit", ...(resets ? { rateLimit: { resetsAt: Number(resets) } } : {}) });
+}
 
 /** A session's options: its model, and its effort where `FAKE_EFFORTS` gives its model any. */
 function optionsOf(sessionId: string): SessionConfigOption[] {

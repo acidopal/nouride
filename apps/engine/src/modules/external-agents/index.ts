@@ -4,13 +4,16 @@
  *
  * From the outside it is any agent: its channel, rooms, schedules, missions, status, `ask_agent`. Inside, the CLI as it
  * is, on its own model and sign-in, run as the agent's own user. This holds the CLIs that are running — one process an
- * agent, started at its first turn, stopped after five quiet minutes with no command of its own still running — the
- * sessions they keep by conversation, and why an agent cannot answer when its CLI will not. With no external agent
- * configured, nothing here runs.
+ * agent, started at its first turn, stopped after five quiet minutes with no command of its own still running, and a
+ * second beside it while the agent moves to another account — the sessions they keep by conversation, and why an agent
+ * cannot answer when its CLI will not. With no external agent configured, nothing here runs.
  *
  * - `launch.ts` — the command, environment and profile folder an agent's CLI starts with.
  * - `connection.ts` — one running CLI: its ACP client, its sessions, its stderr.
+ * - `processes.ts` — each agent's running CLIs, and the one its turns go to.
  * - `runner.ts` — one turn, prompted to the CLI and returned as the executor's `TurnResult`.
+ * - `account-moves.ts` — that turn sent again on the agent's next account where the one it ran on is at a limit.
+ * - `moved-sessions.ts` — the sessions a conversation leaves in the CLI its agent moved out of, and what came of them.
  * - `updates.ts` — what the CLI says while it works, read as the turn's steps and reply.
  * - `own-words.ts` — what it says between turns, by itself, kept for a turn that reads it.
  * - `left-running.ts` — the commands it leaves running in the background, which a restart waits for or reports.
@@ -30,7 +33,7 @@
  */
 
 import { BUILT_IN_CLIS, helpersUpdate, type CliRow, type CliUse, type McpServer } from "@nouride/acp";
-import { clip, contained, createLogger, NourideError, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
+import { clip, contained, createLogger, NourideError, type ExternalAgentConfig, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, commandsListedUnder, commandsRunningUnder, type CommandUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
@@ -49,12 +52,12 @@ import { LentTools } from "./lent-tools.ts";
 import { CliLogin, type LoginView, type SignIn } from "./login.ts";
 import { openOnBox, returnAddress } from "./callback.ts";
 import { KeptParts } from "./parts.ts";
-import { AccountRotation, accountsOf, type LimitsFile } from "./rotation.ts";
+import { AccountRotation, ACCOUNTS_SPENT, accountsOf, type LimitsFile } from "./rotation.ts";
 import { SignInChecks, type SignInChecksDeps } from "./sign-in-checks.ts";
 import { AccountUses, type UseSeen } from "./account-use.ts";
 import { fullest, type AccountUse } from "./use.ts";
 import { profileNames, type CliProfile } from "./profiles.ts";
-import { askedSessionKey, cliSessionKey, ExternalTurnRunner, type RunnerHost } from "./runner.ts";
+import { askedSessionKey, cliSessionKey, ExternalTurnRunner, type RunnerHost, type TurnCli, type TurnThatWaits } from "./runner.ts";
 import { Instructed, type InstructedFile } from "./instructed.ts";
 import { promptTakes, type PromptTakes } from "./prompt.ts";
 import { KeptScan, scanCli, withStanding, type ScannedCli } from "./scan.ts";
@@ -64,7 +67,9 @@ import type { NewestVersions } from "./newest.ts";
 import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
 import { KeptMasked } from "./kept-masked.ts";
-import { LeftRunning, type CommandLeft, type LeftRunningFile, type PromptLeft } from "./left-running.ts";
+import { waitedFor, type CommandLeft, type LeftRunningFile, type PromptLeft } from "./left-running.ts";
+import { MovedSessions } from "./moved-sessions.ts";
+import { CliProcesses, type CliProcess } from "./processes.ts";
 import { RestartCuts, type RestartCutsFile } from "./restart-cuts.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
 import { CliSkills } from "./skills.ts";
@@ -73,8 +78,6 @@ import type { CliAnswering } from "@/modules/pipeline/brain.ts";
 
 const log = createLogger("external-agents");
 
-/** A CLI with no prompt running this long, and no command of its own, is stopped; the next message starts it again. */
-const IDLE_MS = 5 * 60_000;
 /** A sign-in nobody finished is stopped after this long: a device code is good for about fifteen minutes. */
 const LOGIN_MS = 15 * 60_000;
 /** How long a scan's answer stands: a CLI is installed or updated by hand, minutes apart, not seconds. */
@@ -195,12 +198,12 @@ export interface ExternalAgentsDeps {
 }
 
 export class ExternalAgents implements RunnerHost {
-  private readonly running = new Map<string, CliConnection>();
-  /** What each running CLI's secrets were when it started, as a hash of their names and values — in memory (0.8.11). */
-  private readonly startedWith = new Map<string, string>();
-  /** The same, one hash per variable, so a turn can be told which of them its shell lacks (0.8.15). Never a value. */
-  private readonly startedWithEach = new Map<string, Record<string, string>>();
-  private readonly starting = new Map<string, Promise<CliConnection>>();
+  /** The CLIs that run, each with what it was started with and what it left running (`processes.ts`). */
+  readonly processes: CliProcesses;
+  /** The sessions conversations left in a CLI their agent moved out of (`moved-sessions.ts`). */
+  readonly moved: MovedSessions;
+  /** The one being started for an agent, what with, and the turns that take it the moment it is there. */
+  private readonly starting = new Map<string, { stamp: string; takers: ((process: CliProcess) => void)[]; process: Promise<CliProcess> }>();
   private readonly reasons = new Map<string, string>();
   /**
    * Why an agent's CLI refused the last message it had taken, until one is answered: an account in a mode the maker does
@@ -237,8 +240,6 @@ export class ExternalAgents implements RunnerHost {
   readonly rotation: AccountRotation;
   /** Each account's use, asked of its maker or said by its CLI (`account-use.ts`). */
   private readonly uses: AccountUses;
-  /** What the CLIs leave running in the background, and the chats owed what came of it. */
-  private readonly left: LeftRunning;
   /** What a followed session's commands started, kept together to be sorted at its work's end. */
   private readonly groups: SessionGroups;
   /** A CLI being updated, held while its new version installs, and checked after (`cli-update.ts`, 0.8.24). */
@@ -293,23 +294,19 @@ export class ExternalAgents implements RunnerHost {
         return out.exitCode === 0 ? out.stdout : undefined;
       },
       ...useSources({ signIns: this.signIns, privateDir: (agentId) => this.privateDir(agentId), secretsFor: deps.secretsFor, ...(deps.run ? { run: deps.run } : {}) }),
-      running: (cli, account, agent) =>
-        [...this.running].filter(([agentId, connection]) => !connection.closed && connection.row.id === cli && this.rotation.accountOf(agentId) === account && (agent === undefined || agentId === agent)).map(([, connection]) => connection),
+      running: (cli, account, agent) => this.processes.running(agent).filter((one) => one.cli.row.id === cli && one.account === account).map((one) => one.cli),
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
       ...(deps.now ? { now: deps.now } : {}),
     });
     this.ownWords = new OwnWords((chat) => this.onOwnWords?.(chat), deps.quietMs);
-    this.left = new LeftRunning(deps.leftRunning, deps.commandsUnder ?? commandsRunningUnder, deps.commandsListed ?? commandsListedUnder);
+    this.processes = new CliProcesses({ ...(deps.leftRunning ? { file: deps.leftRunning } : {}), commandsUnder: deps.commandsUnder ?? commandsRunningUnder, commandsListed: deps.commandsListed ?? commandsListedUnder, words: this.ownWords, ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}) });
+    this.moved = new MovedSessions(this.processes, this.ownWords, deps.now);
     this.cuts = new RestartCuts(deps.restartCuts);
     this.groups = new SessionGroups(deps.groupOs ?? MACHINE_GROUPS);
     this.updates = new CliUpdates({
-      runningEntries: () => [...this.running],
-      occupied: (cli) => cli.busy || cli.held || this.left.commandsOf(cli) > 0,
-      stopAgent: async (agentId) => {
-        const cli = this.running.get(agentId);
-        this.running.delete(agentId);
-        await cli?.close();
-      },
+      runningEntries: () => this.processes.running().map((one) => [one.cli.agentId, one.cli]),
+      occupied: (cli) => cli.busy || cli.held || this.processes.commandsOf(cli) > 0,
+      stopAgent: (agentId) => this.stop(agentId),
       connection: (agent) => this.connection(agent),
       setUnavailable: (agentId, reason) => this.setUnavailable(agentId, reason),
       unavailable: (agentId) => this.unavailable(agentId),
@@ -329,9 +326,9 @@ export class ExternalAgents implements RunnerHost {
     return this.deps.rows?.() ?? BUILT_IN_CLIS;
   }
 
-  /** The account's fullest limit as the agent's running CLI last said it (`use.ts`): what a turn's end reads to move on early. */
-  accountUse(agentId: string): AccountUse | null {
-    return fullest(this.running.get(agentId)?.accountUse?.use ?? null, (this.deps.now ?? Date.now)());
+  /** The fullest limit of the account a CLI is on, as it last said it (`use.ts`): what a turn's end reads to move on early. */
+  accountUse(cli: CliConnection): AccountUse | null {
+    return fullest(cli.accountUse?.use ?? null, (this.deps.now ?? Date.now)());
   }
 
   row(id: string): CliRow | undefined {
@@ -355,19 +352,17 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
-   * The use of the account an agent is on, asked of its maker now: a message of its was refused (`rotation.refusedAt`).
-   * Only of an account signed in once for its agents: an agent on its own sign-in has no other to move to.
+   * An account's use, asked of its maker now: a message was refused on it (`rotation.refusedAt`). Only of an account
+   * signed in once for its agents: an agent on its own sign-in has no other to move to.
    */
-  async useNow(row: CliRow, agentId: string): Promise<CliUse | null> {
-    const account = this.rotation.accountOf(agentId);
-    if (account === undefined || !row.readUse || !this.sharedSignIn(row, account)) return null;
+  async useNow(row: CliRow, account: string): Promise<CliUse | null> {
+    if (!row.readUse || !this.sharedSignIn(row, account)) return null;
     return (await this.uses.of(row, account, undefined, true))?.use ?? null;
   }
 
   /** The same as last read, with nothing asked (`RunnerHost.useKnownOf`). */
-  useKnownOf(row: CliRow, agentId: string): CliUse | null {
-    const account = this.rotation.accountOf(agentId);
-    return account === undefined || !row.readUse ? null : (this.uses.known(row, account)?.use ?? null);
+  useKnownOf(row: CliRow, account: string): CliUse | null {
+    return row.readUse ? (this.uses.known(row, account)?.use ?? null) : null;
   }
 
   private sharedSignIn(row: CliRow, account: string): boolean {
@@ -400,17 +395,18 @@ export class ExternalAgents implements RunnerHost {
 
   /** Whether the agent's CLI takes a message mid-prompt, as its handshake or its row says (`ExternalBrains.steersMidPrompt`). */
   steersMidPrompt(agentId: string): boolean {
-    const open = this.running.get(agentId);
-    return open !== undefined && !open.closed && open.steers;
+    return this.processes.running(agentId).some((one) => one.cli.steers);
   }
 
   /** What answers the agent in a conversation, for `/status` (0.8.8) — never the pack's `[llm]`; null for an agent no CLI answers. */
   answering(agent: LoadedAgent, gatewayId: string, chatId: string): CliAnswering | null {
     const external = agent.config.external;
     if (!external) return null;
-    const open = this.running.get(agent.config.id);
-    const handshake = open && !open.closed ? open.info?.agentInfo : undefined;
-    return answeringOf(this.row(external.cli)?.name ?? external.cli, external.model, handshake, this.models.runsOn(agent.config.id), this.contexts.of(agent.config.id, cliSessionKey(gatewayId, chatId)), this.parts.ownVersion(external.cli), external.accounts ? (this.rotation.accountOf(agent.config.id) ?? external.accounts[0]) : undefined);
+    const key = cliSessionKey(gatewayId, chatId);
+    // A turn at work ends on the account it is on, whichever the agent has moved to meanwhile.
+    const at = this.processes.running(agent.config.id).find((one) => one.cli.worksOn(key));
+    const handshake = (at ?? this.processes.running(agent.config.id)[0])?.cli.info?.agentInfo;
+    return answeringOf(this.row(external.cli)?.name ?? external.cli, external.model, handshake, this.models.runsOn(agent.config.id), this.contexts.of(agent.config.id, key), this.parts.ownVersion(external.cli), external.accounts ? (at?.account ?? this.rotation.accountOf(agent.config.id) ?? external.accounts[0]) : undefined);
   }
 
   /**
@@ -545,14 +541,8 @@ export class ExternalAgents implements RunnerHost {
     this.instructed.forget((at) => at.startsWith(`${agentId}|`));
   }
 
-  /**
-   * Whether a session still owes its chat something of its own (0.8.8): words it said by itself that no turn has read,
-   * or a command its prompt left running that the CLI still runs. Closed, the words go with it and the CLI ends the
-   * command, so it is let go for other instructions only at a turn where it owes nothing.
-   */
-  owes(agentId: string, cli: CliConnection, sessionId: string): boolean {
-    const key = ownKey(agentId, sessionId);
-    return this.ownWords.unread(key) || (this.left.has(key) && this.left.commandsOf(cli) > 0);
+  owes(agentId: string, key: string): boolean {
+    return this.moved.owes(agentId, key);
   }
 
   /** A conversation ended — `/new`, `/reset`, a rollover, a delete — and its CLI sessions with it, kept or open: the asks' too. */
@@ -567,7 +557,8 @@ export class ExternalAgents implements RunnerHost {
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
     this.keptOwn.set(agentId, key, null);
-    const open = this.running.get(agentId);
+    this.moved.forget(agentId, key);
+    const open = this.processes.holding(agentId, key)?.cli;
     const sessionId = open?.sessionOf(key);
     if (sessionId) this.ownWords.forget(ownKey(agentId, sessionId));
     open?.forget(key);
@@ -590,7 +581,7 @@ export class ExternalAgents implements RunnerHost {
 
   lend(agentId: string, key: string, req: TurnRequest, deps: ExecutorDeps): () => void {
     // A CLI that sends every lent schema with each request is listed them folded (`CliRow.mcpEverySchema`).
-    return this.lent.begin(agentId, key, req, deps, this.running.get(agentId)?.row.mcpEverySchema === true);
+    return this.lent.begin(agentId, key, req, deps, this.processes.current(agentId)?.cli.row.mcpEverySchema === true);
   }
 
   made(agentId: string, key: string): { page?: string; liveEdit?: string } | null {
@@ -647,9 +638,18 @@ export class ExternalAgents implements RunnerHost {
    * work. Its shell's environment is the one its process started with: a credential kept with `secret_save`, or set on
    * the Secrets page, reached it only when the process happened to start again. Its sessions reopen where the CLI keeps
    * them. Not while another turn works in one of its sessions, a session goes on by itself, or a command it left running
-   * would end with it: a later turn starts it again.
+   * would end with it: a later turn starts it again. For another account it does not wait for that, where its CLI can run
+   * on two at once: it starts one beside the first (`processes.ts`).
    */
   async connection(agent: LoadedAgent, model?: string): Promise<CliConnection> {
+    return (await this.process(agent, model)).cli;
+  }
+
+  /**
+   * The same, as the process it is. `take` is called with it in the step that decides on it: until a turn holds it,
+   * another of the agent's turns could stop it for a process of its own.
+   */
+  private async process(agent: LoadedAgent, model?: string, take?: (process: CliProcess) => void): Promise<CliProcess> {
     const external = agent.config.external;
     if (!external) throw new Error(`${agent.config.id} is not an external agent`);
     const agentId = agent.config.id;
@@ -657,81 +657,104 @@ export class ExternalAgents implements RunnerHost {
     if (!row) throw new Error(`${agentId}'s CLI "${external.cli}" is not one this install knows`);
     const held = this.updates.heldFor(row);
     if (held) throw new NourideError("external_agent", held, held);
-    const profile = external.profile ?? "default";
-    const secrets = this.deps.secretsFor(agentId, [row.command, ...row.args]);
-    // The account this turn runs on: the one it is on, or its next where that is at a limit for the turn's model. The
-    // folder stays `profile`, the first; a CLI on another account is started again as one whose secrets changed is.
-    // An agent with accounts to move between acts on what is known of the one it is on, and has it read again beside
-    // the turn: a window used up since, elsewhere too, moves it before a message is refused there.
-    if (model !== undefined && accountsOf(external).length > 1) this.useKnown(row, this.rotation.accountOf(agentId) ?? accountsOf(external)[0]!);
-    const account = this.rotation.accountFor(row, { id: agentId, name: agent.config.displayName, external }, model);
-    // Its account's sign-in where it was signed in on the Models page: a newer one there starts its CLI again with it.
-    // And the machine's groups its pack gives its user: a process keeps the groups it started with. The sign-in stays
-    // last, where `keepSignIn` replaces it.
-    const stamp = `${(agent.config.machineGroups ?? []).join(",")}|${secretsStamp(secrets)}|${account}|${row.sharedLogin ? "" : this.signIns.stamp(row, account)}`;
-    const current = this.running.get(agentId);
-    if (current && !current.closed && current.row.id === row.id && current.launch.profileDir === launchFor({ row, profile, privateDir: this.privateDir(agentId), secrets: {} }).profileDir) {
-      if (this.startedWith.get(agentId) === stamp || current.busy || current.held || this.left.commandsOf(current) > 0) return current;
-      log.info("an external agent's CLI is started again: what it starts with changed (its secrets, its account, its sign-in or its user's groups)", { agent_id: agentId, cli: row.id });
-    }
-    if (current) {
-      this.running.delete(agentId);
-      void current.close();
-    }
-    const pending = this.starting.get(agentId);
-    if (pending) return pending;
-    const start = (async () => {
-      // An account signed in on the Models page gives the agent its sign-in, written into its folder before the CLI
-      // starts; one that was not leaves the agent's own, from its Brain tab (`account-sign-in.ts`).
-      const target = row.profileEnv ? profileDirOf(ownFolder(this.privateDir(agentId)), row.id, profile) : ownFolder(this.privateDir(agentId));
-      const given = row.sharedLogin ? [] : await this.signIns.copyIn(row, account, agentId, target);
-      const lent = row.mcpEnvHeaders && this.deps.mcpUrl?.() ? this.lent.env(agentId) : {};
-      const launch = launchFor({ row, profile, privateDir: ownFolder(this.privateDir(agentId)), secrets: { ...secrets, ...this.tokenEnv(row, account), ...lent }, given: given.length > 0 });
-      const connection = new CliConnection(row, launch, agentId, this.deps.spawn ?? spawnLongLived, this.deps.now, this.deps.childrenOf ?? ownChildren);
-      if (this.deps.authenticateMs !== undefined) connection.authenticateMs = this.deps.authenticateMs;
-      connection.onOwnWords = (sessionId, update) => {
-        // What a helper the CLI started does behind a turn is not the agent's word: it wakes no chat and is in no
-        // turn. The agent's own, once the helper has ended, is.
-        if (helpersUpdate(row.helper, update)) return;
-        const key = ownKey(agentId, sessionId);
-        const at = (this.deps.now ?? Date.now)();
-        this.ownWords.heard(key, update);
-        if (this.ownWords.unread(key)) this.left.wentOn(agentId, key, at);
-        // It says what came of it: a stop from here cuts nothing of that session's off.
-        if (update.sessionUpdate === "agent_message_chunk") this.left.reported(key, connection, at);
-      };
-      try {
-        await connection.open();
-      } catch (err) {
-        await connection.close();
-        // Said as the person reads it — not installed, not signed in, what it printed — and kept as the agent's status.
-        const reason = unavailableReason(row, err, connection.stderrTail);
-        this.setUnavailable(agentId, reason);
-        throw new NourideError("external_agent", reason, reason, { cause: err });
+    const who = { id: agentId, name: agent.config.displayName, external };
+    const folder = launchFor({ row, profile: external.profile ?? "default", privateDir: this.privateDir(agentId), secrets: {} }).profileDir;
+    for (;;) {
+      const secrets = this.deps.secretsFor(agentId, [row.command, ...row.args]);
+      // The account this turn runs on: the one it is on, or its next where that is at a limit for the turn's model. The
+      // folder stays `profile`, the first; a CLI on another account is started again as one whose secrets changed is.
+      // An agent with accounts to move between acts on what is known of the one it is on, and has it read again beside
+      // the turn: a window used up since, elsewhere too, moves it before a message is refused there.
+      if (model !== undefined && accountsOf(external).length > 1) this.useKnown(row, this.rotation.accountOf(agentId) ?? accountsOf(external)[0]!);
+      const account = this.rotation.accountFor(row, who, model);
+      // Its account's sign-in where it was signed in on the Models page: a newer one there starts its CLI again with it.
+      // And the machine's groups its pack gives its user: a process keeps the groups it started with. The sign-in stays
+      // last, where `keepSignIn` replaces it.
+      const stamp = `${(agent.config.machineGroups ?? []).join(",")}|${secretsStamp(secrets)}|${account}|${row.sharedLogin ? "" : this.signIns.stamp(row, account)}`;
+      // One of another CLI, or on another folder, is no longer the agent's.
+      for (const one of this.processes.running(agentId)) if (one.cli.row.id !== row.id || one.cli.launch.profileDir !== folder) void one.cli.close();
+      const running = this.processes.running(agentId);
+      const current = running.find((one) => one === this.processes.current(agentId));
+      // Not stopped with something at work in it; nor for another account while its CLI may have more to say of what ended.
+      const stays = current !== undefined && (this.processes.inUse(current) || (current.account !== account && this.processes.owes(current, (this.deps.now ?? Date.now)())));
+      const there = running.find((one) => one.stamp === stamp) ?? (stays && (current.account === account || !row.sharedLogin) ? current : undefined);
+      if (there) {
+        this.processes.turnsTo(there);
+        this.rotation.goesTo(row, who, there.account, model);
+        take?.(there);
+        return there;
       }
-      const failed = await this.updates.checkVersion(row, connection);
-      if (failed) {
-        await connection.close();
-        this.setUnavailable(agentId, failed);
-        throw new NourideError("external_agent", failed, failed);
+      let starting = this.starting.get(agentId);
+      if (starting && starting.stamp !== stamp) {
+        // Another turn's, on what this one does not want: this one decides again once that is there.
+        await starting.process.catch(() => undefined);
+        continue;
       }
-      connection.parts = this.parts.started(row, launch.env, runCommand);
-      this.rotation.started(agentId, account);
-      // A process of its own: what the last one ran ended with it.
-      this.left.ended(agentId);
-      this.running.set(agentId, connection);
-      this.startedWith.set(agentId, stamp);
-      if (given.length > 0) this.given.set(agentId, { row, account, target, paths: given });
-      else this.given.delete(agentId);
-      this.startedWithEach.set(agentId, hashedEach(secrets));
-      return connection;
-    })();
-    this.starting.set(agentId, start);
+      if (!starting) {
+        if (current && stays) log.info("an agent's CLI is started on another account, beside the one it ran on: something is at work in that one", { agent_id: agentId, cli: row.id, from: current.account, to: account });
+        else if (current) {
+          log.info("an external agent's CLI is started again: what it starts with changed (its secrets, its account, its sign-in or its user's groups)", { agent_id: agentId, cli: row.id });
+          if (current.account !== account) this.moved.stops(current);
+          void current.cli.close();
+        }
+        const takers: ((process: CliProcess) => void)[] = [];
+        starting = { stamp, takers, process: this.begin(row, who, model, { account, stamp, secrets }, takers) };
+        this.starting.set(agentId, starting);
+        const over = () => void this.starting.delete(agentId);
+        starting.process.then(over, over);
+      }
+      if (take) starting.takers.push(take);
+      return await starting.process;
+    }
+  }
+
+  /** An agent's CLI started on an account, for its turns to go to from here: `takers` are given it before any other can. */
+  private async begin(row: CliRow, agent: { id: string; external: ExternalAgentConfig }, model: string | undefined, { account, stamp, secrets }: { account: string; stamp: string; secrets: Record<string, string> }, takers: readonly ((process: CliProcess) => void)[]): Promise<CliProcess> {
+    const agentId = agent.id;
+    const profile = agent.external.profile ?? "default";
+    // An account signed in on the Models page gives the agent its sign-in, written into its folder before the CLI
+    // starts; one that was not leaves the agent's own, from its Brain tab (`account-sign-in.ts`).
+    const target = row.profileEnv ? profileDirOf(ownFolder(this.privateDir(agentId)), row.id, profile) : ownFolder(this.privateDir(agentId));
+    const given = row.sharedLogin ? [] : await this.signIns.copyIn(row, account, agentId, target);
+    const lent = row.mcpEnvHeaders && this.deps.mcpUrl?.() ? this.lent.env(agentId) : {};
+    const launch = launchFor({ row, profile, privateDir: ownFolder(this.privateDir(agentId)), secrets: { ...secrets, ...this.tokenEnv(row, account), ...lent }, given: given.length > 0 });
+    const connection = new CliConnection(row, launch, agentId, this.deps.spawn ?? spawnLongLived, this.deps.now, this.deps.childrenOf ?? ownChildren);
+    const left = this.processes.record();
+    if (this.deps.authenticateMs !== undefined) connection.authenticateMs = this.deps.authenticateMs;
+    connection.onOwnWords = (sessionId, update) => {
+      // What a helper the CLI started does behind a turn is not the agent's word: it wakes no chat and is in no
+      // turn. The agent's own, once the helper has ended, is.
+      if (helpersUpdate(row.helper, update)) return;
+      const key = ownKey(agentId, sessionId);
+      const at = (this.deps.now ?? Date.now)();
+      this.ownWords.heard(key, update);
+      if (this.ownWords.unread(key)) left.wentOn(agentId, key, at);
+      // It says what came of it: a stop from here cuts nothing of that session's off.
+      if (update.sessionUpdate === "agent_message_chunk") left.reported(key, connection, at);
+    };
     try {
-      return await start;
-    } finally {
-      this.starting.delete(agentId);
+      await connection.open();
+    } catch (err) {
+      await connection.close();
+      // Said as the person reads it — not installed, not signed in, what it printed — and kept as the agent's status.
+      const reason = unavailableReason(row, err, connection.stderrTail);
+      this.setUnavailable(agentId, reason);
+      throw new NourideError("external_agent", reason, reason, { cause: err });
     }
+    const failed = await this.updates.checkVersion(row, connection);
+    if (failed) {
+      await connection.close();
+      this.setUnavailable(agentId, failed);
+      throw new NourideError("external_agent", failed, failed);
+    }
+    connection.parts = this.parts.started(row, launch.env, runCommand);
+    const process: CliProcess = { cli: connection, account, stamp, secrets: hashedEach(secrets), left };
+    this.processes.turnsTo(process);
+    this.rotation.goesTo(row, agent, account, model);
+    if (given.length > 0) this.given.set(agentId, { row, account, target, paths: given });
+    else this.given.delete(agentId);
+    for (const take of takers) take(process);
+    return process;
   }
 
   /**
@@ -739,22 +762,42 @@ export class ExternalAgents implements RunnerHost {
    * still works in it, the turn waits for that one, so that the CLI starts again with it — up to `freshWaitMs` — and past
    * that goes on, told which variables its shell does not have yet. Not for a command the CLI left running: that may go
    * on for hours, and the turn is told at once instead.
+   *
+   * And where it is on an account at its limit, with another to go on with, that it cannot leave: its CLI has one account
+   * at a time, whose sign-in is in the agent's folder, and something is at work in it. Sent there the message would only be
+   * refused, so the turn waits however long that takes, and `waits` is told for what; one that may not wait is refused.
+   *
+   * Null for a turn that was stopped, or whose agent was put to sleep, before it had one: no CLI is started for it.
    */
-  async forTurn(agent: LoadedAgent, signal?: AbortSignal, model?: string): Promise<{ cli: CliConnection; notYet: string[] }> {
+  async forTurn(agent: LoadedAgent, turn: TurnThatWaits = {}, model?: string, waits?: (account: string, words: string) => Promise<void>): Promise<TurnCli | null> {
     const now = this.deps.now ?? Date.now;
     const deadline = now() + (this.deps.freshWaitMs ?? FRESH_WAIT_MS);
-    for (;;) {
-      const cli = await this.connection(agent, model);
-      const notYet = this.notYet(agent.config.id, cli);
-      const blocked = cli.busy || cli.held;
-      if (notYet.length === 0 || !blocked || this.left.commandsOf(cli) > 0 || now() >= deadline || signal?.aborted) return { cli, notYet };
-      await pause(FRESH_POLL_MS, signal);
+    const over = () => turn.signal?.aborted === true || turn.pause?.() === true;
+    let told = false;
+    while (!over()) {
+      let blocked = false;
+      let spent = null as string | null;
+      let release = () => {};
+      const { cli, account, secrets } = await this.process(agent, model, (at) => {
+        blocked = at.cli.busy || at.cli.held;
+        spent = model === undefined ? null : this.rotation.spentFor(at.cli.row, { external: agent.config.external! }, at.account, model);
+        // One that is to wait holds nothing: another that waits beside it would take that for work.
+        if (!spent) release = at.cli.hold();
+      });
+      const notYet = notStartedWith(secrets, this.deps.secretsFor(agent.config.id, [cli.row.command, ...cli.row.args]));
+      if (!spent && (notYet.length === 0 || !blocked || this.processes.commandsOf(cli) > 0 || now() >= deadline)) return { cli, account, notYet, release };
+      release();
+      if (spent && !told && !over()) {
+        told = true;
+        // What was left running is read only while it runs: read once it has ended, it is let go of before its CLI has said what came of it.
+        const left = this.processes.commandsOf(cli) > 0 ? this.leftNow(agent.config.id) : [];
+        const words = `${spent} ${agent.config.displayName} moves to its next account once ${waitedFor(left, blocked, turn)}: ${cli.row.name} runs on one account at a time.`;
+        if (!waits) throw new NourideError(ACCOUNTS_SPENT, words, words);
+        await waits(account, `${words} This message waits until then.`);
+      }
+      await pause(FRESH_POLL_MS, turn.signal);
     }
-  }
-
-  private notYet(agentId: string, cli: CliConnection): string[] {
-    const started = this.startedWithEach.get(agentId);
-    return started && this.running.get(agentId) === cli ? notStartedWith(started, this.deps.secretsFor(agentId, [cli.row.command, ...cli.row.args])) : [];
+    return null;
   }
 
   /** Whether this box can hold a CLI's session — what Agents → Add → External and `nouride agents scan` ask first. */
@@ -813,7 +856,7 @@ export class ExternalAgents implements RunnerHost {
         this.checks.forget((agent, profile) => agent === agentId && profile === on);
         if (on !== inUse) return;
         this.setUnavailable(agentId, null);
-        await this.stop(agentId);
+        await this.processes.stop(agentId, on);
       },
       () => clearTimeout(giveUp),
     ).catch((err: unknown) => log.warn("could not restart a CLI after its sign-in", { agent_id: agentId, error: String(err) }));
@@ -861,8 +904,8 @@ export class ExternalAgents implements RunnerHost {
     const changed = await this.signIns.copyBack(given.row, given.account, agentId, given.target, given.paths);
     if (changed.length === 0) return;
     log.info("an account's sign-in, changed by an agent's CLI, kept as the account's", { agent_id: agentId, cli: given.row.id, account: given.account, files: changed.length });
-    const was = this.startedWith.get(agentId);
-    if (was !== undefined) this.startedWith.set(agentId, `${was.slice(0, was.lastIndexOf("|"))}|${this.signIns.stamp(given.row, given.account)}`);
+    const at = this.processes.current(agentId);
+    if (at) at.stamp = `${at.stamp.slice(0, at.stamp.lastIndexOf("|"))}|${this.signIns.stamp(given.row, given.account)}`;
   }
 
   /** A shared account's token, as the variable its CLI reads — for an agent on that account; none for any other. */
@@ -915,9 +958,7 @@ export class ExternalAgents implements RunnerHost {
         this.deps.audit?.record({ action: "cli_account_signed_in", actor, details: { cli, account } });
         // Every check of this account is older than its sign-in, and its agents' CLIs started without it.
         this.checks.forget((_agent, profile) => profile === account);
-        for (const [agentId, connection] of this.running) {
-          if (connection.row.id === cli && connection.launch.profileDir?.endsWith(`/${account}`)) await this.stop(agentId);
-        }
+        for (const one of this.processes.running()) if (one.cli.row.id === cli && one.account === account) await one.cli.close();
       })
       .catch((err: unknown) => log.warn("could not keep an account's sign-in", { cli, account, error: String(err) }));
     return { ...login.view(), profile: account };
@@ -1078,42 +1119,28 @@ export class ExternalAgents implements RunnerHost {
     }
   }
 
-  /** Stop the CLIs no prompt has used for the idle time. Each start again at the agent's next turn. */
+  /** Stop the CLIs no prompt has used for the idle time, and those no turn goes to any more once nothing is at work in them. */
   async stopIdle(now = (this.deps.now ?? Date.now)()): Promise<number> {
-    let stopped = 0;
-    for (const [agentId, connection] of this.running) {
-      if (connection.closed) {
-        this.running.delete(agentId);
-        continue;
-      }
-      if (connection.busy || now - connection.lastUsed < (this.deps.idleMs ?? IDLE_MS)) continue;
-      // A command it left running in the background would end with it, and what it says when that ends never come.
-      if (this.left.commandsOf(connection) > 0) continue;
-      this.left.ended(agentId);
-      this.running.delete(agentId);
-      await connection.close();
-      stopped += 1;
-      log.info("an external agent's CLI was stopped after a quiet spell", { agent_id: agentId, cli: connection.row.id });
-    }
-    return stopped;
+    return await this.processes.stopIdle(now);
   }
 
   /** The CLIs a restart waits for, as for a background job (0.8.6): stopped, a CLI takes its commands with it. */
   working(now = (this.deps.now ?? Date.now)()): { id: string; command: string; startedAt: number }[] {
-    return this.left.working(this.running, now);
+    return this.processes.working(now);
   }
 
   commandsOf(connection: CliConnection): number {
-    return this.left.commandsOf(connection);
+    return this.processes.commandsOf(connection);
   }
 
-  leftRunning(agentId: string, key: string, left: PromptLeft): void {
-    this.left.note(agentId, key, left);
+  leftRunning(agentId: string, key: string, left: PromptLeft & { cli: CliConnection }): void {
+    this.processes.of(left.cli)?.left.note(agentId, key, left);
   }
 
-  promptRuns(agentId: string, key: string, at: number, ended: boolean, place?: Pick<OwnChat, "gatewayId" | "chatId">): void {
-    if (ended) this.left.promptEnded(agentId, key, at);
-    else this.left.promptStarted(agentId, key, at, place);
+  promptRuns(cli: CliConnection, key: string, at: number, ended: boolean, place?: Pick<OwnChat, "gatewayId" | "chatId">): void {
+    const left = this.processes.of(cli)?.left;
+    if (ended) left?.promptEnded(cli.agentId, key, at);
+    else left?.promptStarted(cli.agentId, key, at, place);
   }
 
   /**
@@ -1121,13 +1148,12 @@ export class ExternalAgents implements RunnerHost {
    * the helpers of the CLI's own at work in them (`own-helpers.ts`).
    */
   leftIn(gatewayId: string, chatId: string): CommandLeft[] {
-    return this.left.leftIn(this.running, gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((left) => this.shownLeft(left));
+    return this.processes.leftIn(gatewayId, chatId, (this.deps.now ?? Date.now)(), (key) => this.ownWords.chatOf(key)).map((left) => this.shownLeft(left));
   }
 
   /** The same of every conversation, for one agent or all: what Helpers lists and an agent's status counts. */
   leftNow(agentId?: string): CommandLeft[] {
-    const own = agentId === undefined ? this.running : new Map([...this.running].filter(([id]) => id === agentId));
-    return this.left.leftNow(own, (this.deps.now ?? Date.now)()).map((left) => this.shownLeft(left));
+    return this.processes.leftNow(agentId, (this.deps.now ?? Date.now)()).map((left) => this.shownLeft(left));
   }
 
   /** A row of what was left running as a page may show it: its line masked of every credential the CLI could have met, as what the CLI says is, and cut to a line. */
@@ -1137,7 +1163,7 @@ export class ExternalAgents implements RunnerHost {
 
   /** The chats whose CLI's command the last process was stopped with — taken at the start, to be told. */
   interrupted(): OwnChat[] {
-    return this.left.interrupted();
+    return this.processes.interrupted();
   }
 
   /**
@@ -1146,26 +1172,22 @@ export class ExternalAgents implements RunnerHost {
    * work, it is left, and `connection` starts it again at the agent's first turn where it is not.
    */
   async restartIdle(agentId: string): Promise<"now" | "next-turn" | "none"> {
-    const connection = this.running.get(agentId);
-    if (!connection || connection.closed) return "none";
-    if (connection.busy || connection.held || this.left.commandsOf(connection) > 0) return "next-turn";
-    this.left.ended(agentId);
-    this.running.delete(agentId);
-    await connection.close();
-    log.info("an external agent's CLI was stopped: its user's groups changed", { agent_id: agentId, cli: connection.row.id });
+    const current = this.processes.current(agentId);
+    if (!current || current.cli.closed) return "none";
+    if (this.processes.inUse(current)) return "next-turn";
+    await this.processes.end(current);
+    log.info("an external agent's CLI was stopped: its user's groups changed", { agent_id: agentId, cli: current.cli.row.id });
     return "now";
   }
 
   /** Stop one agent's CLI — its pack changed, it was put to sleep. */
   async stop(agentId: string): Promise<void> {
-    const connection = this.running.get(agentId);
-    this.running.delete(agentId);
-    await connection?.close();
+    await this.processes.stop(agentId);
   }
 
   async stopAll(): Promise<void> {
     for (const { login } of this.logins.values()) login.stop();
-    await Promise.all([...this.running.keys()].map((agentId) => this.stop(agentId)));
+    await Promise.all(this.processes.running().map((one) => one.cli.close()));
   }
 
   /** The idle sweep, every minute. */

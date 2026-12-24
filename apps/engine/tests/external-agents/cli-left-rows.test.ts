@@ -14,6 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandUnder } from "@nouride/runtime";
+import type { CliConnection } from "@/modules/external-agents/connection.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { LeftRunning } from "@/modules/external-agents/left-running.ts";
 import type { OwnChat } from "@/modules/external-agents/own-words.ts";
@@ -173,10 +174,11 @@ describe("what a CLI's session left running, for its chat", () => {
       commandsUnder: () => 1,
       commandsListed: () => [command(21, `curl -H "Authorization: Bearer hf_live_0123456789abcdef" https://huggingface.co/x ${"-o y ".repeat(80)}`)],
     } as never);
-    (service as unknown as { running: Map<string, unknown> }).running.set("coder", CLI);
-    service.promptRuns("coder", "coder|s1", BASE + 200_000, false, HERE);
-    service.promptRuns("coder", "coder|s1", BASE + 215_000, true);
-    service.leftRunning("coder", "coder|s1", { cli: CLI, chat: HERE, before: 0 });
+    const cli = { ...CLI, agentId: "coder", closed: null } as unknown as CliConnection;
+    service.processes.turnsTo({ cli, account: "default", stamp: "", secrets: {}, left: service.processes.record() });
+    service.promptRuns(cli, "coder|s1", BASE + 200_000, false, HERE);
+    service.promptRuns(cli, "coder|s1", BASE + 215_000, true);
+    service.leftRunning("coder", "coder|s1", { cli, chat: HERE, before: 0 });
     // In its chat's strip, and on Helpers.
     for (const [row] of [service.leftIn(HERE.gatewayId, HERE.chatId), service.leftNow(), service.leftNow("coder")]) {
       expect(row!.line).not.toContain("hf_live_0123456789abcdef");
@@ -194,6 +196,62 @@ describe("what a CLI's session left running, for its chat", () => {
   });
 });
 
+/**
+ * Asked before a session is closed for its conversation to go on in its agent's CLI on another account: its CLI ends a
+ * session's commands with it, so only what is surely another's lets it be closed.
+ */
+describe("whether something running may be a session's", () => {
+  const NOW = BASE + 1_000_000;
+  /** A record of what ran, and whether each of the two sessions may have it. */
+  const asked = (now: CommandUnder[], tell: (left: LeftRunning) => void, at = NOW) => {
+    const left = new LeftRunning(undefined, () => now.length, () => now);
+    tell(left);
+    return ["coder|s1", "coder|s2"].map((key) => left.mayBeOf("coder", key, CLI, at));
+  };
+
+  test("what its prompt left is its own, and no other's", () => {
+    expect(asked([command(11, "whisper talk.mp3")], (left) => {
+      ran(left, "coder|s1", 105, 115);
+      noted(left, "coder|s1", HERE);
+      ran(left, "coder|s2", 120, 130);
+    })).toEqual([true, false]);
+    expect(asked([], (left) => ran(left, "coder|s1", 105, 115))).toEqual([false, false]);
+  });
+
+  test("one no prompt was said to have left is that of whoever was at work as it began: each of them, where two were", () => {
+    expect(asked([command(12, "make build")], (left) => {
+      ran(left, "coder|s1", 100, 115);
+      ran(left, "coder|s2", 118, 125);
+    })).toEqual([false, true]);
+    expect(asked([command(12, "make build")], (left) => {
+      ran(left, "coder|s1", 100, 140);
+      ran(left, "coder|s2", 118, 125);
+    })).toEqual([true, true]);
+    // Still at its prompt.
+    expect(asked([command(12, "make build")], (left) => ran(left, "coder|s1", 100, null))).toEqual([true, false]);
+  });
+
+  test("one whose start is not said, or is older than what is kept of who worked when, may be anyone's", () => {
+    const nobody = () => {};
+    expect(asked([{ group: 12, line: "make build", startedAt: null }], nobody)).toEqual([true, true]);
+    expect(asked([command(12, "make build")], nobody)).toEqual([false, false]);
+    expect(asked([command(12, "make build")], nobody, BASE + 2 * 3_600_000)).toEqual([true, true]);
+    // Known to be one's, it is no other's however old it is.
+    expect(asked([command(11, "whisper talk.mp3")], (left) => {
+      ran(left, "coder|s1", 105, 115);
+      noted(left, "coder|s1", HERE);
+    }, BASE + 2 * 3_600_000)).toEqual([true, false]);
+  });
+
+  test("a helper of the CLI's own at work in it is its own, with no command at all; and one that has exited runs nothing", () => {
+    const left = new LeftRunning(undefined, () => 0, () => []);
+    const helped = { ...CLI, helpers: { sessions: () => [["s1", 1]] as never } };
+    expect(["coder|s1", "coder|s2"].map((key) => left.mayBeOf("coder", key, helped, NOW))).toEqual([true, false]);
+    const gone = new LeftRunning(undefined, () => 1, () => [{ group: 12, line: "make build", startedAt: null }]);
+    expect(gone.mayBeOf("coder", "coder|s1", { pid: undefined }, NOW)).toBe(false);
+  });
+});
+
 describe("everything the CLIs left running, wherever", () => {
   const MISSION = { agentId: "coder", gatewayId: "mission", chatId: "msn_1" };
   const running = new Map([["coder", CLI]]);
@@ -202,16 +260,37 @@ describe("everything the CLIs left running, wherever", () => {
 
   test("a command a mission's or an ask's prompt left running too, in the conversation it was left in, and no chat owed a word of it", () => {
     let now = [command(11, "bun test --watch")];
-    const left = new LeftRunning(undefined, () => now.length, () => now);
+    let written = {};
+    const left = new LeftRunning({ load: () => ({}), save: (chats) => void (written = chats) }, () => now.length, () => now);
     left.promptStarted("coder", "coder|m1", BASE + 105_000, MISSION);
     left.promptEnded("coder", "coder|m1", BASE + 115_000);
     noted(left, "coder|m1", null);
     expect(left.leftNow(running, 0)).toEqual([{ ...command(11, "bun test --watch"), agentId: "coder", cli: "Claude Code", place: MISSION }]);
     // The strip of a chat is what its own sessions left, as before; and a restart has nobody to tell.
     expect(left.leftIn(running, MISSION.gatewayId, MISSION.chatId, 0)).toEqual([]);
-    expect(left.has("coder|m1")).toBe(false);
+    expect(written).toEqual({});
     now = [];
     expect(rows(left, 10_000)).toEqual([]);
+  });
+
+  test("a session is owed a word of what it left until its CLI has said one: a chat's, an ask's, and one two sessions may have left", () => {
+    const now = [command(11, "make build")];
+    const left = new LeftRunning(undefined, () => now.length, () => now);
+    const owed = () => [left.has("coder|s1"), left.has("coder|m1"), left.owing];
+    expect(owed()).toEqual([false, false, false]);
+    left.promptStarted("coder", "coder|m1", BASE + 105_000, MISSION);
+    left.promptEnded("coder", "coder|m1", BASE + 115_000);
+    noted(left, "coder|m1", null);
+    expect(owed()).toEqual([false, true, true]);
+    now.pop();
+    left.reported("coder|m1", CLI, 10_000);
+    expect(owed()).toEqual([false, false, false]);
+    // Begun while another was at work, it is credited to neither: the chat is written down as owed it all the same.
+    now.push(command(12, "make build"));
+    left.promptStarted("coder", "coder|m1", BASE + 118_000, MISSION);
+    ran(left, "coder|s1", 118, 125);
+    noted(left, "coder|s1", HERE);
+    expect(owed()).toEqual([true, false, true]);
   });
 
   test("not a command of a turn's still at its prompt: that turn is what is at work; its row once the prompt left it running", () => {

@@ -232,6 +232,21 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   the connector says an account's use (`CliRow.use`, the limits' windows in a session update's `_meta`), a turn's end
   marks the account as near a limit once that share of it is used, until that limit starts again, and the agent's next
   turn starts on its next account (`external-agents/use.ts`). Read by each agent's own share; near is never spent.
+- **Moving while something is at work (0.8.72, `external-agents/processes.ts`):** a CLI whose account is a token it is
+  started with (`CliRow.sharedLogin`) gets a second process, on the next account, which the agent's turns go to from
+  then on. The first takes no new turn, ends what is at work in it (a turn, a command or a helper it left running) and
+  is stopped once it rests: nothing at work there and nothing said by it at two looks half a minute apart. What is
+  asked by agent reads both: what a chat's CLI left running, what a restart waits for, a stop, an account signed in
+  again. A conversation's session is closed in the first and loaded in the second. One that left something running
+  stays open there, and its conversation goes on in a copy (`session/fork`, where the CLI offers it): it is told that
+  what it left goes on, and what was said of it there once it has ended (`external-agents/moved-sessions.ts`). A
+  refusal marks the account of the process that refused, and the chat is told where the turn goes on once it has its
+  CLI there (`external-agents/account-moves.ts`). A CLI whose account is files in the agent's folder has one process:
+  the turn waits, however long, until nothing is at work in it and its CLI has said what came of what ended, or nothing
+  for half a minute. Its chat is told at once for what: a command it left running itself by its line, anything else as
+  the agent's other work. Stopped, or its agent put to sleep, as it waits, the turn is over with nothing sent. An ask of
+  another agent's and a helper's turn, which that work may be waiting for, are refused with the same words
+  (`external_accounts_spent`).
 - **Whether an account is signed in (0.8.54):** asked of the CLI as the agent (its status words, or a session opened),
   and what was found is kept by `agent|account` (`external-agents/sign-in-checks.ts`; `cli-sign-ins` in
   `daemon_state`, so a restart keeps it). The lists (`GET /cli-accounts`, `GET /agents/:id/cli/profiles`) answer at

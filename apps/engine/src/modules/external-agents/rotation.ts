@@ -14,6 +14,10 @@
  *
  * The limit is the account's and the move is the agent's: every agent on an account reads its marks, and each moves by
  * its own list, in its own folder. Nothing is switched for every agent at once.
+ *
+ * And a limit is the account's of the process that refused. An agent at work in two of them (`processes.ts`) is on its
+ * next account while a message sent before the move is refused on the one it left: read as the account it is on, that
+ * refusal marked the new one. So what a refusal and a use are read of is always named (`refused`, `used`).
  */
 
 import { AcpError, type CliRow, type CliUse } from "@nouride/acp";
@@ -58,8 +62,9 @@ export const UNSAID_END_MS = 60 * 60_000;
 export const OWN_MODEL = "default";
 
 /**
- * The code of a turn not started because every account of the agent is at its limit for the turn's model. Its own, so
- * it is told from a CLI that cannot answer: the agent answers on another model, and is not marked as unable to.
+ * The code of a turn not started because every account of the agent is at its limit for the turn's model, or the one it
+ * is on and it cannot leave that now (`ExternalAgents.forTurn`). Its own, so it is told from a CLI that cannot answer: the
+ * agent answers on another model, and is not marked as unable to.
  */
 export const ACCOUNTS_SPENT = "external_accounts_spent";
 
@@ -139,7 +144,7 @@ export interface RotationDeps {
 
 export class AccountRotation {
   private kept: Kept;
-  /** The account each agent's CLI was last started on. */
+  /** The account each agent's turns go to. */
   private readonly on = new Map<string, string>();
 
   constructor(private readonly deps: RotationDeps) {
@@ -197,13 +202,27 @@ export class AccountRotation {
     return marks.length > 0 && marks.every((mark) => mark?.known) ? Math.min(...marks.map((mark) => mark!.until)) : null;
   }
 
-  /** The account the agent's CLI was last started on; none before its first start. */
+  /** The account the agent's turns go to; none before its CLI's first start. */
   accountOf(agentId: string): string | undefined {
     return this.on.get(agentId);
   }
 
   started(agentId: string, account: string): void {
     this.on.set(agentId, account);
+  }
+
+  /**
+   * The agent's turns go to its CLI on `account` from here. Where they leave one at its limit for the turn's model, or
+   * near one for an agent that moves early, that is the agent's move, recorded as it is made: a refusal knows only
+   * where its message is to go next, and the CLI there may never start.
+   */
+  goesTo(row: CliRow, agent: { id: string; external: ExternalAgentConfig }, account: string, model: string | undefined): void {
+    const from = this.on.get(agent.id);
+    this.started(agent.id, account);
+    if (from === undefined || from === account || model === undefined) return;
+    const early = !this.limited(row.id, from, model);
+    if (early && !this.near(row.id, from, agent.external.moveAt)) return;
+    this.deps.record?.("cli_account_moved", { cli: row.id, agent: agent.id, from, to: account, model, ...(early ? { early } : {}) });
   }
 
   /**
@@ -247,26 +266,22 @@ export class AccountRotation {
   }
 
   /**
-   * What the chat is told where the agent's turn on `model` starts on another account because the one it is on is near
-   * a limit: said before the turn, which then starts there (`accountFor`). Null where it stays.
+   * The account the agent's turn on `model` leaves for being near a limit (`accountFor`), and what the chat is told of
+   * it, once the turn has its CLI on another. Null where it stays.
    */
-  early(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, model: string): string | null {
-    const next = accountsOf(agent.external).length < 2 ? null : this.pick(row, agent, model);
-    if (!next?.left) return null;
-    this.deps.record?.("cli_account_moved", { cli: row.id, agent: agent.id, from: next.left.account, to: next.account, model, early: true });
-    return `Account ${next.left.account} has used ${percent(next.left.mark)} of a limit that starts again in ${about(next.left.mark.until - this.now())}. ${agent.name} goes on with ${next.account}.`;
+  early(row: CliRow, agent: { id: string; external: ExternalAgentConfig }, model: string): { account: string; words: string } | null {
+    const left = accountsOf(agent.external).length < 2 ? undefined : this.pick(row, agent, model)?.left;
+    return left ? { account: left.account, words: `Account ${left.account} has used ${percent(left.mark)} of a limit that starts again in ${about(left.mark.until - this.now())}.` } : null;
   }
 
   /**
-   * A turn ended, with the account's use as its CLI last said it. At or past the agent's own mark (`move_at`), the
-   * account is marked as near that limit until it starts again, and the agent's next turn starts on its next account.
-   * Only for an agent with another account that asked for it: nothing moves early that was not told to.
+   * A turn ended, with the use of the `account` it ran on as its CLI last said it. At or past the agent's own mark
+   * (`move_at`), the account is marked as near that limit until it starts again, and the agent's next turn starts on
+   * its next account. Only for an agent with another account that asked for it: nothing moves early that was not told to.
    */
-  used(row: CliRow, agent: { id: string; external: ExternalAgentConfig }, use: AccountUse | null): void {
+  used(row: CliRow, agent: { id: string; external: ExternalAgentConfig }, account: string, use: AccountUse | null): void {
     const moveAt = agent.external.moveAt;
-    const accounts = accountsOf(agent.external);
-    if (moveAt === undefined || accounts.length < 2 || !use || use.until <= this.now() || use.used * 100 < moveAt) return;
-    const account = this.on.get(agent.id) ?? accounts[0]!;
+    if (moveAt === undefined || accountsOf(agent.external).length < 2 || !use || use.until <= this.now() || use.used * 100 < moveAt) return;
     const key = `${row.id}|${account}|${ANY_MODEL}`;
     const seen = this.kept[key]?.until === use.until;
     this.kept = { ...this.kept, [key]: { until: use.until, known: true, near: use.used } };
@@ -320,15 +335,15 @@ export class AccountRotation {
   }
 
   /**
-   * A message the agent's CLI refused. Where the refusal is a limit, the account it was on is marked for the model, for
-   * every agent on it; and where the agent has another account to go on with, what the chat is told of the move. Null
-   * for any other failure, and for an agent with the one account, whose failure says what it said. Every account spent
-   * is thrown as that.
+   * A message the agent's CLI refused on `account`. Where the refusal is a limit, that account is marked for the model,
+   * for every agent on it; and where the agent has another account to go on with, what the chat is told of the limit.
+   * Null for any other failure, and for an agent with the one account, whose failure says what it said. Every account
+   * spent is thrown as that.
    */
-  refused(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, error: unknown, model: string): string | null {
+  refused(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, error: unknown, model: string): string | null {
     const cause = error instanceof NourideError && error.cause !== undefined ? error.cause : error;
     const limit = limitOf(row, cause, this.now());
-    return limit ? this.marked(row, agent, limit, model) : null;
+    return limit ? this.marked(row, agent, account, limit, model) : null;
   }
 
   /**
@@ -341,7 +356,7 @@ export class AccountRotation {
    * A limit of named models is never the CLI's own model's, which is whichever it picks: unless `ranOn` says which it
    * picked, as its session named it. The mark stays under the turn's `model`, which is what the next turn asks by.
    */
-  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, use: CliUse | null, model: string, ranOn: string = model): string | null {
+  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, use: CliUse | null, model: string, ranOn: string = model): string | null {
     if (!use || use.creditsLeft === true) return null;
     const now = this.now();
     const full: (number | null)[] = [];
@@ -353,24 +368,37 @@ export class AccountRotation {
     }
     if (full.length === 0) return null;
     const said = use.creditsLeft === false && full.every((end) => end !== null);
-    return this.marked(row, agent, said ? { until: Math.max(...(full as number[])), known: true } : { until: now + UNSAID_END_MS, known: false }, model);
+    return this.marked(row, agent, account, said ? { until: Math.max(...(full as number[])), known: true } : { until: now + UNSAID_END_MS, known: false }, model);
   }
 
   /**
-   * The account an agent is on, marked at its limit for a model, for every agent on it; and what the chat is told of
-   * the agent's move, where it has another account. Every account spent is thrown as that.
+   * An account marked at its limit for a model, for every agent on it; and what the chat is told of that, where the
+   * agent has another account that is not. Recorded by the first message it refused: those of other conversations, sent
+   * before the agent moved, are refused after it, and one that names no end takes away none that is known.
    */
-  private marked(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, limit: LimitMark, model: string): string | null {
+  private marked(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, account: string, limit: LimitMark, model: string): string | null {
     const accounts = accountsOf(agent.external);
-    const from = this.on.get(agent.id) ?? accounts[0]!;
-    this.kept = { ...this.kept, [`${row.id}|${from}|${model}`]: limit };
-    this.deps.file?.save(this.kept);
-    this.deps.record?.("cli_account_limited", { cli: row.id, account: from, model, until: limit.until, known: limit.known, agent: agent.id });
+    const before = this.limited(row.id, account, model);
+    const mark = limit.known || !before?.known ? limit : before;
+    if (mark === limit) {
+      this.kept = { ...this.kept, [`${row.id}|${account}|${model}`]: mark };
+      this.deps.file?.save(this.kept);
+    }
+    if (!before) this.deps.record?.("cli_account_limited", { cli: row.id, account, model, until: mark.until, known: mark.known, agent: agent.id });
     if (accounts.length < 2) return null;
-    const to = this.pick(row, agent, model)?.account;
-    if (!to) throw this.spent(row, agent.name, accounts, model, "");
-    this.deps.record?.("cli_account_moved", { cli: row.id, agent: agent.id, from, to, model });
-    return `Account ${from} reached its limit${forModel(model)}: ${ends(limit, this.now())}. ${agent.name} goes on with ${to}.`;
+    if (!this.pick(row, agent, model)) throw this.spent(row, agent.name, accounts, model, "");
+    return this.reached(account, mark, model);
+  }
+
+  /** That an account is at its limit for a model, and until when. */
+  private reached(account: string, mark: LimitMark, model: string): string {
+    return `Account ${account} reached its limit${forModel(model)}: ${ends(mark, this.now())}.`;
+  }
+
+  /** The same of an account a turn cannot go on with now, where it is at one: what it is told it waits for. */
+  spentFor(row: CliRow, agent: { external: ExternalAgentConfig }, account: string, model: string): string | null {
+    const mark = accountsOf(agent.external).length < 2 ? null : this.limited(row.id, account, model);
+    return mark ? this.reached(account, mark, model) : null;
   }
 
   /**

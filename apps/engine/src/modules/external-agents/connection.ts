@@ -99,7 +99,8 @@ export class CliConnection {
   /** How long a CLI told its sign-in method is given to take it (`signedIn`). */
   authenticateMs = AUTHENTICATE_MS;
   private readonly stderr: string[] = [];
-  private readonly sessions = new Map<string, string>();
+  /** The session each conversation has open here, by the conversation's key. */
+  readonly sessions = new Map<string, string>();
   /**
    * Sessions begun new here that were not yet told what their conversation said before them (`earlier-talk.ts`): until
    * a prompt of one is answered. Not cleared when a session is let go: one whose first prompt the CLI refused is let
@@ -259,23 +260,29 @@ export class CliConnection {
    * reopens sessions), else a new one — `setUp` runs on a session this process has not used yet (its mode, its model).
    * `born` is told the processes the CLI started for a session opened here, or null where that cannot be told
    * (`bornWhile`); not for a session already open. `others`: the folders its CLI is told to ask about (`CliRow.asksAbout`).
+   * `copy`: the one kept stays open in another process of the agent's (`moved-sessions.ts`), and goes on here in a copy,
+   * with a CLI that copies sessions.
    */
-  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void, others?: OthersFolders): Promise<string> {
+  async session(key: string, cwd: string, kept: string | undefined, mcpServers: McpServer[], setUp: (sessionId: string, opened: NewSessionResult | null) => Promise<void>, born?: (pids: number[] | null) => void, others?: OthersFolders, copy = false): Promise<string> {
     const client = this.need();
     const known = this.sessions.get(key);
     if (known) return known;
-    if (kept && this.handshake?.agentCapabilities?.loadSession) {
+    const can = this.handshake?.agentCapabilities;
+    if (kept && can?.loadSession) {
+      const copies = copy && can.sessionCapabilities?.fork !== undefined;
       this.loading.add(kept);
       try {
-        const { value: loaded, born: started } = await this.bornWhile(() => client.loadSession(kept, cwd, mcpServers, undefined, sessionMeta(this.row, others)), born !== undefined);
+        const meta = sessionMeta(this.row, others);
+        const { value: loaded, born: started } = await this.bornWhile<Partial<NewSessionResult>>(() => (copies ? client.forkSession(kept, cwd, mcpServers, undefined, meta) : client.loadSession(kept, cwd, mcpServers, undefined, meta)), born !== undefined);
         born?.(started);
         this.loading.delete(kept);
-        this.offers(kept, loaded.configOptions);
-        this.settings.set(kept, { model: null });
-        this.offersModes((loaded as Partial<NewSessionResult>).modes);
-        this.sessions.set(key, kept);
-        await setUp(kept, null);
-        return kept;
+        const id = copies ? loaded.sessionId! : kept;
+        this.offers(id, loaded.configOptions);
+        this.settings.set(id, { model: null });
+        this.offersModes(loaded.modes);
+        this.sessions.set(key, id);
+        await setUp(id, null);
+        return id;
       } catch (err) {
         this.loading.delete(kept);
         // A session the CLI no longer has is not a failure: the conversation starts a new one.
@@ -336,6 +343,11 @@ export class CliConnection {
     return this.sessions.get(key);
   }
 
+  /** Whether a turn is working in a conversation's session here. */
+  worksOn(key: string): boolean {
+    return this.inUse.has(this.sessions.get(key) ?? "");
+  }
+
   /**
    * Whether a session began new here, not reopened, and its first prompt has not been answered yet: it holds nothing
    * of its conversation, and is told what was said before. `toldEarlier` once a prompt of it was answered.
@@ -358,9 +370,19 @@ export class CliConnection {
    * a few hundred MB, which was kept until the idle stop.
    */
   forget(key: string): void {
+    const sessionId = this.part(key);
+    if (sessionId) this.end(sessionId);
+  }
+
+  /** The conversation goes on in another process: its session stays open here, for what it left running, until `end`. */
+  part(key: string): string | undefined {
     const sessionId = this.sessions.get(key);
-    if (!sessionId) return;
     this.sessions.delete(key);
+    return sessionId;
+  }
+
+  /** A session closed, once no turn is working in it. */
+  end(sessionId: string): void {
     this.settings.delete(sessionId);
     this.options.delete(sessionId);
     this.helpers.forget(sessionId);

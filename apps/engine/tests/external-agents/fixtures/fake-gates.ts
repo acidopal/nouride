@@ -1,0 +1,150 @@
+/**
+ * What the stand-in CLI does on a test's word, with `FAKE_GATES=<folder>`: a prompt at work until the test lets it go, a
+ * command left running until the test ends it, and one log of what each process of it did, in order (`log`). An agent
+ * whose CLI runs on two accounts has two processes of it, and the log is where a test reads which of them was asked what.
+ *
+ * - `HOLD:<name>` in a prompt: it says "On it." and works until `<folder>/<name>` is there. Where that file names the
+ *   process's token, the account reached its limit meanwhile and the prompt is refused; else it answers "Held: <name>".
+ * - `LEAVES:<name>`: it starts a command that runs until `<folder>/<name>` is there and then writes `<name>.ran`, and
+ *   answers "Left: <name>". The command is a real process, in a session of its own as Claude Code's are, and it is
+ *   stopped with its session and with the CLI, as theirs are: `<name>.ran` then never comes. Once it has ended by itself
+ *   the CLI goes on with no prompt: "Finished: <name>", or the limit's sentence on an account at its limit. Where the file
+ *   says "quiet", only once `<folder>/<name>.says` is there: what a CLI says of a command comes seconds after its end.
+ *   Where that one says "reads", in two parts, with a step between them open until `<folder>/<name>.read` is there; a
+ *   session closed meanwhile says no more.
+ * - `HISTORY`: it answers what its session holds, each prompt's words and what it said by itself.
+ *
+ * Its sessions are kept in the folder, one file each, as a CLI keeps a transcript there: whoever writes last leaves its
+ * own copy, so a session two processes go on in loses what the other wrote (seen with Claude Code). A copy of a session
+ * (`session/fork`) is a file of its own. A session is prompted only in the process that opened it, reopened it or
+ * copied it, and its id says which process that was: `p2s1`, the second process's first.
+ */
+
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn, type ChildProcess } from "node:child_process";
+import { join } from "node:path";
+import { eventually } from "../../wait.ts";
+
+/** How long a gate may stay shut: longer than any test, so a test that forgot one fails by its own limit. */
+const SHUT_MS = 60_000;
+
+export interface Gated {
+  answer: string;
+  /** Refused as an account at its limit is, not answered. */
+  refused?: boolean;
+}
+
+export class Gates {
+  private readonly at: string;
+  /** What this process holds of each session open in it. */
+  private readonly held = new Map<string, string[]>();
+  private readonly commands = new Map<string, ChildProcess[]>();
+  /** What each session's ids begin with here: this process's own, by how many had started before it. */
+  readonly ids: string;
+
+  constructor(
+    private readonly folder: string,
+    private readonly token: string,
+    private readonly limited: boolean,
+  ) {
+    this.at = join(folder, "log");
+    const before = existsSync(this.at) ? readFileSync(this.at, "utf8") : "";
+    this.ids = `p${(before.match(/ started$/gm)?.length ?? 0) + 1}`;
+    this.log("started");
+    // Its commands end with it, whatever ended it.
+    process.on("exit", () => {
+      for (const id of this.commands.keys()) this.cut(id);
+      this.log("exited");
+    });
+    process.on("SIGTERM", () => process.exit(0));
+  }
+
+  log(line: string): void {
+    appendFileSync(this.at, `${this.token} ${line}\n`);
+  }
+
+  opened(id: string): void {
+    this.held.set(id, []);
+    this.write(id, "opened");
+  }
+
+  reopened(id: string): void {
+    this.held.set(id, this.kept(id));
+    this.log(`reopened ${id}`);
+  }
+
+  copied(from: string, to: string): void {
+    this.held.set(to, this.kept(from));
+    this.write(to, `copied ${from} as`);
+  }
+
+  closed(id: string): void {
+    this.cut(id);
+    this.held.delete(id);
+    this.log(`closed ${id}`);
+  }
+
+  /** What a prompt is answered with on a test's word; null for one that holds none, once it is written down. */
+  async prompted(id: string, text: string, says: (words: string) => void, reads: (status: "in_progress" | "completed") => void): Promise<Gated | null> {
+    const held = this.held.get(id);
+    if (!held) throw new Error(`Session not found: ${id}`);
+    this.log(`prompt ${id} ${JSON.stringify(text)}`);
+    if (text.includes("HISTORY")) return { answer: `History: ${held.join(" | ")}` };
+    const [, does, name] = /\b(HOLD|LEAVES):(\w+)/.exec(text) ?? [];
+    held.push(name ? `${does}:${name}` : text);
+    this.write(id);
+    if (!does || !name) return null;
+    const gate = join(this.folder, name);
+    if (does === "LEAVES") {
+      this.leave(id, name, gate, says, reads);
+      return { answer: `Left: ${name}` };
+    }
+    says("On it.");
+    await eventually(() => existsSync(gate), SHUT_MS, `the gate ${name}`);
+    return readFileSync(gate, "utf8").includes(this.token) ? { answer: "", refused: true } : { answer: `Held: ${name}` };
+  }
+
+  refused(id: string): void {
+    this.log(`refused ${id}`);
+  }
+
+  private leave(id: string, name: string, gate: string, says: (words: string) => void, reads: (status: "in_progress" | "completed") => void): void {
+    // In a session of its own, as Claude Code starts one (`commandsListedUnder` counts those).
+    const command = spawn("/bin/sh", ["-c", `while [ ! -e '${gate}' ]; do sleep 0.02; done; : > '${gate}.ran'`], { detached: true, stdio: "ignore" });
+    this.commands.set(id, [...(this.commands.get(id) ?? []), command]);
+    command.on("exit", async (code) => {
+      if (code !== 0) return;
+      if (readFileSync(gate, "utf8") === "quiet") await eventually(() => existsSync(`${gate}.says`), SHUT_MS, `the word of ${name}`);
+      if (existsSync(`${gate}.says`) && readFileSync(`${gate}.says`, "utf8") === "reads") {
+        says("It has ended: reading its log.");
+        reads("in_progress");
+        await eventually(() => existsSync(`${gate}.read`), SHUT_MS, `the log of ${name} read`);
+        if (!this.held.has(id)) return;
+        reads("completed");
+      }
+      const said = this.limited ? "You have hit your limit." : `Finished: ${name}`;
+      this.held.get(id)?.push(said);
+      this.write(id, "went on in");
+      says(said);
+    });
+  }
+
+  private cut(id: string): void {
+    for (const command of this.commands.get(id) ?? []) if (command.exitCode === null && command.signalCode === null) process.kill(-command.pid!, "SIGKILL");
+    this.commands.delete(id);
+  }
+
+  private file(id: string): string {
+    return join(this.folder, `${id}.session`);
+  }
+
+  private kept(id: string): string[] {
+    if (!existsSync(this.file(id))) throw new Error(`Session not found: ${id}`);
+    return JSON.parse(readFileSync(this.file(id), "utf8")) as string[];
+  }
+
+  private write(id: string, event?: string): void {
+    writeFileSync(this.file(id), JSON.stringify(this.held.get(id) ?? []));
+    if (event) this.log(`${event} ${id}`);
+  }
+}

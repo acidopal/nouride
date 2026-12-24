@@ -237,6 +237,17 @@ really says; Grok Build has answered on an account here, and has not yet been se
   held until the first of them ends, as below. Where one did not, the agent's own model answers that message and says
   which accounts are spent, and until when.
 
+**While it works on something else.** A limit cuts off nothing else the agent is doing (0.8.72), neither its other
+conversations nor a command it left running:
+
+- **Claude Code** goes on with the next account at once, in a second Claude Code beside the first. What is at work in
+  the first goes on there until it ends, or until the limit refuses it too and it moves as well; then the first one is
+  closed. A conversation that left a command running goes on with the next account too, and is told once that command
+  has ended.
+- **The other CLIs** read their sign-in from the agent's folder, so each runs on one account at a time. The message
+  waits until the agent's other work is done, and the chat says what it waits for. Another agent that asks this one
+  meanwhile is told so at once.
+
 **Before the limit.** An agent can also move on before a message is refused. On its Brain tab, under the accounts,
 switch on **Move on before the limit** and set the share of a limit at which it goes on, 90% to begin with. Claude Code
 says how much of an account's limits is used while it works (its five-hour and its weekly limit, each with when it
@@ -310,9 +321,10 @@ be used for: moving between several people's accounts to get past their limits m
 ## How it runs
 
 One CLI process per agent, started at its first turn and stopped after five quiet minutes; the next message starts it
-again. A CLI still running a command it left in the background is not stopped, and an update or a restart waits for
-that command as for a background job. Each conversation keeps its own CLI
-session, reopened after a restart where the CLI can. Where each agent is
+again. For a while there are two, where an agent on Claude Code
+[moves to its next account](#when-an-account-reaches-its-limit) with something at work on the one it leaves. A CLI still
+running a command it left in the background is not stopped, and an update or a restart waits for that command as for a
+background job. Each conversation keeps its own CLI session, reopened after a restart where the CLI can. Where each agent is
 [its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the CLI runs as that user, with the agent's
 folder as its HOME.
 
