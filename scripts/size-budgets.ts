@@ -132,7 +132,7 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/tools/agent-copy.test.ts": {
-    lines: 1_030,
+    lines: 1_031,
     why: "the ten agreed cases of a copied sign-in and what two audits found, each on the one registry, database, folders and stand-in browsers set up here; names alone are in copy-places.test.ts",
   },
   "apps/engine/tests/external-agents/runner.test.ts": {

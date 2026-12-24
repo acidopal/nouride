@@ -133,6 +133,8 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
         ...(lines.length > 0 ? lines : site ? [] : ["No sign-in is written down yet."]),
         ...(newer.length > 0 ? [`A newer sign-in was just put at ${newer.join(" and ")}: use that one.`] : []),
         ...behind,
+        // Walked with a small model: it knew who had the account, and asked in words whether to ask.
+        ...(found.atSite && [...groups.values()].some((those) => those.every((row) => row.agentId !== ctx.agentId)) ? ["One you need and do not have: `copy` it now. That call is the question, so ask the person nothing in words before it."] : []),
       ].join("\n"),
     );
   };
@@ -142,7 +144,7 @@ export function createAgentCopyTool({ copies, denied, approval }: AgentCopyDeps)
     definition: {
       name: "agent_copy",
       description:
-        "A sign-in at a website that another agent has, as a copy of your own: look here before you ask a person to sign in. " +
+        "A sign-in at a website that another agent has, as a copy of your own: use this before you ask a person anything. " +
         "Also a file of another agent's private folder, and yours given to others. " +
         "`sign_ins`: which agents are signed in where, and where yours are kept. " +
         "`copy`: ask for one, or give yours (`to`); a person answers once, and a sign-in then stays up to date for every agent that has it. " +

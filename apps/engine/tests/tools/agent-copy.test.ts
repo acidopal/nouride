@@ -50,6 +50,7 @@ let opened: Set<string>;
 let off: Set<string>;
 let denials: { chat: string; reason: string }[];
 
+const BY_ITSELF = "\nOne you need and do not have: `copy` it now. That call is the question, so ask the person nothing in words before it.";
 const folder = (agent: string) => join(workspace, "private", agent);
 const put = (agent: string, path: string, words: string) => {
   mkdirSync(dirname(join(folder(agent), path)), { recursive: true });
@@ -134,7 +135,7 @@ describe("a sign-in", () => {
     for (const file of own) put("nouva", file, "kept here");
     await keep("nouva");
     const found = await call("nestor", { action: "sign_ins", site: "x.com" });
-    expect(found).toMatchObject({ asked: [], said: "- x.com as @nouride_ai: Nouva (nouva), signed in 2026-12-23" });
+    expect(found).toMatchObject({ asked: [], said: `- x.com as @nouride_ai: Nouva (nouva), signed in 2026-12-23${BY_ITSELF}` });
 
     const got = await call("nestor", { action: "copy", ...X });
     expect(got.asked).toEqual([`Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor ${MEANS}`]);
@@ -303,7 +304,7 @@ describe("a sign-in", () => {
     // The way it was told: a folder of its own. The first is not in its old place any more, so it is not said to be there.
     renameSync(join(folder("nouva"), PROFILE), join(folder("nouva"), "browser/profiles/x-second"));
     expect(await keep("nouva", "@second", "browser/profiles/x-second")).toMatchObject({ isError: false });
-    expect((await call("nash", { action: "sign_ins", site: "x.com" })).said).toBe("- x.com as @nouride_ai: Nestor (nestor), signed in 2026-12-23\n- x.com as @second: Nouva (nouva), signed in 2026-12-23");
+    expect((await call("nash", { action: "sign_ins", site: "x.com" })).said).toBe(`- x.com as @nouride_ai: Nestor (nestor), signed in 2026-12-23\n- x.com as @second: Nouva (nouva), signed in 2026-12-23${BY_ITSELF}`);
   });
 
   test("a copy its agent deleted, told to forget the account, is listed no more and not given again by a renewal; one still waited for is", async () => {
@@ -491,7 +492,7 @@ describe("a yes is for the agents it named, and for what that browser was signed
     expect(both()).toEqual(["auth=2, and the mail", "its own mail"]);
     // It is told both of its own; another agent is told once that it has one.
     expect((await call("nestor", { action: "sign_ins", site: MAIL.site })).said).toBe(`- mail.example as team@mail.example: you, at ${own} in your private folder, signed in 2026-12-23; you, at ${PROFILE} in your private folder, signed in 2026-12-23; Nouva (nouva), signed in 2026-12-23`);
-    expect((await call("nash", { action: "sign_ins", site: MAIL.site })).said).toBe("- mail.example as team@mail.example: Nestor (nestor), signed in 2026-12-23; Nouva (nouva), signed in 2026-12-23");
+    expect((await call("nash", { action: "sign_ins", site: MAIL.site })).said).toBe(`- mail.example as team@mail.example: Nestor (nestor), signed in 2026-12-23; Nouva (nouva), signed in 2026-12-23${BY_ITSELF}`);
     expect(await copies.remove({ agentId: "nestor", ...MAIL, actor: "gading" })).toEqual({ ok: true });
     expect(readdirSync(join(folder("nestor"), "browser/profiles"))).toEqual([]);
     expect(has()).toEqual(["nouva team@mail.example", "nouva @nouride_ai"]);

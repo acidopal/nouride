@@ -130,7 +130,8 @@ PASSWORD <8 characters>
 
 **One link, and a password made for this opening.** The page asks for the password before it shows anything; a wrong
 one is refused. It is made new each time, is never kept anywhere, and dies when you close: send it with the link, and
-never save it as a secret or in your memory. `--port` picks another port when `6080` is taken.
+never save it as a secret or in your memory. It is for the person to read, and Nouride hides nothing of that line: a
+command of yours that takes it out leaves you with nothing to send. `--port` picks another port when `6080` is taken.
 
 **It is bound to `127.0.0.1` unless you say otherwise**, and a signed-in browser is the last thing to leave open, so
 it is reached the closest way of the `share-preview` skill's three and never the third:
