@@ -33,6 +33,9 @@ beforeEach(async () => {
 });
 afterEach(() => bench.dispose());
 
+/** The day Nestor's own sign-in to a site is written down with. */
+const day = (site: string) => bench.store.all().find((row) => row.agentId === "nestor" && row.site === site)?.signedInAt;
+
 const waits = async () => {
   const { question, came } = await bench.copied(copies, "nestor", X, "nouva");
   expect(question).toEndWith(ASKED);
@@ -62,9 +65,27 @@ test("written down by the agent itself meanwhile, one that waits or another, its
     await waits();
     bench.closes();
     await copies.keep("nestor", thing, PROFILE);
+    const kept = day(thing.site);
     await copies.lookAgain();
     expect([bench.has("nestor"), bench.listed("nestor")]).toEqual(["nestor's", [...listed]]);
+    // With its new day, by which those that share it are given it: what it had there before does not take its place.
+    expect({ site: thing.site, day: day(thing.site) }).toEqual({ site: thing.site, day: kept });
   }
+});
+
+test("with one more browser of its own signed in there, the question speaks of the one the copy goes to", async () => {
+  const SECOND = "browser/profiles/second";
+  bench.closes();
+  bench.signedIn("nestor", "a second", SECOND);
+  await copies.keep("nestor", X, SECOND);
+  const first = await bench.copied(copies, "nestor", X, "nouva");
+  expect(first.question).toContain("is replaced");
+  expect(first.came).toMatchObject([{ place: SECOND, state: "given" }]);
+  // Asked again, since Nouva's is signed in to one more site: what is there is that copy, only brought up to date.
+  await copies.keep("nouva", { site: "forum.example", account: "nouva" }, PROFILE);
+  const next = await bench.copied(copies, "nestor", X, "nouva");
+  expect(next.question).toContain("forum.example");
+  expect(next.question).not.toContain("is replaced");
 });
 
 test("after a restart it is made where its question said", async () => {

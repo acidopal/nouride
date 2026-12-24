@@ -76,10 +76,9 @@ export class SignInCircles {
     return had;
   }
 
-  /** A copy that was not made leaves its agent what it had there, but for what was signed in to, or taken away, meanwhile. */
+  /** A copy that waits and is not going to be made leaves its agent what it had there, but for what was signed in to meanwhile. */
   putBack(at: Pick<SignIn, "agentId" | "place">, had: readonly SignIn[]): void {
     const now = this.inOne(at);
-    if (now.length === 0) return;
     const made = new Set(now.filter((row) => row.signedInAt > 0).map(keyOf));
     for (const row of now) if (row.signedInAt === 0) this.rows.forget(row);
     for (const row of had) if (!made.has(keyOf(row))) this.rows.save(row);
