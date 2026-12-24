@@ -505,6 +505,9 @@ export class TurnRunner {
       iterations: result.iterations,
     });
 
+    // Every turn, whatever ran in it: a coding CLI's commands are its own, and nothing here saw them.
+    this.ctx.leftSignIn?.({ agentId: agent.config.id, gatewayId: envelope.gatewayId, chatId: envelope.chatId }).catch((err: unknown) => log.warn("could not look for a sign-in made again", { agent_id: agent.config.id, error: String(err) }));
+
     // Named after its first answer, in the turn's own slot as the compaction below: the answer is out, and the
     // conversation's row is written by one thing at a time (`conversation-name.ts`).
     if (!controller.signal.aborted && namesAfter(agent, envelope, result, shape !== undefined)) {

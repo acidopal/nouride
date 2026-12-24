@@ -20,6 +20,10 @@ describe("a turn the daemon started", () => {
     expect(systemHeading({ via: "cli stopped" })).toBe("a restart stopped a command its coding CLI had left running");
   });
 
+  test("a window a person signs in on, closed: not that anybody signed in, which nobody has looked at yet", () => {
+    expect(systemHeading({ via: "sign-in window closed" })).toBe("a sign-in window was closed");
+  });
+
   test("a scheduled job's own run says so (0.7.11)", () => {
     expect(systemHeading({ via: "schedule", job: "job_1" })).toBe("a scheduled job ran");
   });

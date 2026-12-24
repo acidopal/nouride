@@ -5,6 +5,7 @@
  */
 
 import { COPY_HOLDS, type NotCopied } from "@nouride/runtime";
+import { SAY_NOTHING } from "@/commons/silence.ts";
 
 /** "Nestor", "Nestor and Nexa", "Nestor, Nexa and Nash". */
 export function listed(names: readonly string[]): string {
@@ -53,6 +54,23 @@ export function forWhom({ asks, giver, receivers }: CopyParties): string {
 export function signInMeans(receivers: readonly string[], along: readonly { site: string; account: string }[]): string {
   const can = `With it ${listed(receivers)} can do all that account can there, and wherever else that browser is signed in${along.length > 0 ? `, ${sitesNamed(along)} among them` : ""}.`;
   return `${can} After a new sign-in there at any agent that has it, the others get that one too, without asking.`;
+}
+
+/**
+ * What an agent is told of a window a person signs in on that was closed, with nothing written down since: each sign-in
+ * it has there that others share. The yes they have covers a new one, and which account it is the page alone says.
+ */
+export function windowClosedSaid(closed: readonly { place: string; site: string; account: string; others: readonly string[] }[]): string {
+  const one = closed.length === 1;
+  return [
+    "[System event: not a message from a person. Nobody is waiting on a reply.]",
+    `${one ? "The window a person signs in on was closed, and that sign-in has" : "Windows a person signs in on were closed, and those sign-ins have"} not been written down since:`,
+    ...closed.map(({ place, site, account, others }) => `- ${place}, your sign-in to ${site} as ${account}. ${listed(others)} ${others.length === 1 ? "has" : "have"} it too, by a yes a person gave that covers each new one. Until you write the new one down, they have the one that ended.`),
+    "",
+    `Where the site's page has shown you signed in there since, call \`agent_copy\` now: the action \`keep_sign_in\`, the \`site\`, the \`account\` as that page shows it, and that \`path\`. Nobody is asked, and that call is what gives them the new one. Where you have not seen the page since, look at it with that profile first. Where nobody is signed in there, do nothing.`,
+    "",
+    `The person needs to hear nothing of this, unless there is something only they can do: ${SAY_NOTHING}.`,
+  ].join("\n");
 }
 
 export const FILES_APART = "After that each has its own: a change in one does not reach the other.";

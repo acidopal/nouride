@@ -16,8 +16,10 @@
 set -eu
 
 STATE="${VIRTUAL_BROWSER_STATE:-/tmp/virtual-browser-$(id -u)}"
-# Left in a profile whose window was closed: what a person signed in to there is not written down yet.
-CLOSED=window-closed
+# Left in a profile once a person can see its window, where no close says a word to anybody (a container that is
+# stopped, or killed). Nouride looks for it when a turn of the agent is over, and takes it away once the sign-in is
+# written down.
+OPENED=window-opened
 
 have() { command -v "$1" >/dev/null 2>&1; }
 alive() { [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null; }
@@ -128,8 +130,6 @@ stop_all() {
     # still running. This one is gone, so its lock goes too.
     [ -n "$profile" ] && rm -f "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket"
   fi
-  # A container that is stopped has nobody left to say it to: the next command on the profile does (`run`).
-  if [ -n "$chrome" ] && [ -d "$profile" ]; then touch "$profile/$CLOSED" 2>/dev/null || true; fi
   for part in web vnc wm xvfb; do
     pid=$(cat "$STATE/$part.pid" 2>/dev/null || true)
     alive "$pid" && kill -TERM "$pid" 2>/dev/null || true
@@ -229,6 +229,7 @@ open() {
   done
   alive "$(cat "$STATE/vnc.pid")" || { cat "$STATE/vnc.log" >&2; stop_all; die "the VNC server did not start"; }
 
+  if [ "$browser" = 1 ]; then touch "$profile/$OPENED" || true; fi
   echo "OPEN http://$bind:$port/vnc.html?autoconnect=1&resize=scale"
   echo "PASSWORD $password"
   echo "It answers on $bind only. When the person is done, four things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, write the sign-in down, keep how to come back."
@@ -254,25 +255,12 @@ close_it() {
   # shellcheck disable=SC2086
   if port_taken $address; then echo "STILL OPEN: something answers on $(echo "$address" | tr ' ' :)"; return 1; fi
   echo "CLOSED: nothing answers on $(echo "$address" | tr ' ' :), and its password is dead"
-  if [ -n "$profile" ]; then
-    rm -f "$profile/$CLOSED"
-    echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
-  fi
-}
-
-# Said once, by the first command on a profile after its window was closed and nothing said so. An agent whose window
-# was a container it had stopped read the page signed in and went on with its work, and the others that had that sign-in
-# were left with the one that had ended. On stderr, beside what the command itself prints.
-remind() {
-  [ -n "${BROWSER_PROFILE:-}" ] && [ -f "$BROWSER_PROFILE/$CLOSED" ] || return 0
-  rm -f "$BROWSER_PROFILE/$CLOSED"
-  echo "FIRST, before anything else: the person's window on this profile was closed since. If they signed in and it is not written down yet, do that now (step 6): agent_copy, keep_sign_in, with the site, the account its page shows and this profile's path in your private folder. Only then do the agents that have this sign-in get the new one." >&2
+  [ -z "$profile" ] || echo "If the person signed in on it, write that down now (step 6): agent_copy, keep_sign_in, path $profile"
 }
 
 run() {
   [ $# -gt 0 ] || die "run needs a command"
   [ -n "${BROWSER_PROFILE:-}" ] && as_owner "$BROWSER_PROFILE"
-  remind
   if [ -f "$STATE/display" ] && alive "$(cat "$STATE/main.pid" 2>/dev/null)"; then
     DISPLAY=$(cat "$STATE/display")
     XAUTHORITY="$STATE/xauth"

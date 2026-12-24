@@ -402,6 +402,7 @@ export async function buildTurnMachine(
     folderTool: createFolderTool(folderAsks),
     folderAsks,
     agentCopyTool,
+    signInLeft: (agentId) => agentCopies.windows.left(agentId),
     audit,
     externalAgents,
     // `/effort … lock` writes the agent's own effort the way its Brain tab does, audited.

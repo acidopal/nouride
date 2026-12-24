@@ -94,6 +94,8 @@ export class TurnContext extends ActiveTurns {
   nudgeLead?: (jobId: string, text: string) => void;
   /** An asked agent's later word, into the asking agent's chat — set by the pipeline (`WakeUps.wakeForAskUpdate`). */
   askUpdate?: (update: AskUpdate) => void;
+  /** A chat's turn is over: a sign-in made again in it and written down nowhere — set by the pipeline (`WakeUps.wakeForSignIn`). */
+  leftSignIn?: (chat: { agentId: string; gatewayId: string; chatId: string }) => Promise<void>;
   /** A person's turn takes the answers held for the rest of their call — set by the pipeline (`JobWakes.takeAnswers`). */
   takeAnswers?: (at: { agentId: string; gatewayId: string; chatId: string }) => { note: string; jobs: string[] } | null;
   /** What each conversation's provider counted per estimated token, for its next turn to start from — `context-scale.ts`. */

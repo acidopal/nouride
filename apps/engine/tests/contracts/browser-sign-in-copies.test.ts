@@ -7,11 +7,12 @@
 
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAgentCopyTool, type AgentCopyDeps } from "@/modules/tools/builtins/agent-copy.ts";
 import { KEPT_LOGINS } from "@/modules/setup/copy-places.ts";
+import { WINDOW_OPENED } from "@/modules/setup/sign-in-windows.ts";
 
 const folder = join(import.meta.dir, "../../../../content/skills/browser-automation");
 // As one line: where Markdown wraps a sentence is not part of what it says.
@@ -70,48 +71,15 @@ describe("a sign-in a person has just made", () => {
     expect(reference).toContain("That one sign-in serves every agent that has it: look with `sign_ins` first");
   });
 
-  test("where the window was a container somebody stopped, the next command on that profile says it once, beside its own answer", () => {
-    const dir = mkdtempSync(join(tmpdir(), "virtual-browser-"));
-    const [state, profile] = [join(dir, "state"), join(dir, "a profile")];
-    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir, VIRTUAL_BROWSER_STATE: state, BROWSER_PROFILE: profile };
+  test("a window a person can see leaves its mark in the profile, by the name Nouride looks for: however it is closed, or killed, that is known", () => {
     const source = readFileSync(launcher, "utf8");
-    const body = (name: string) => new RegExp(`^${name}\\(\\) \\{[\\s\\S]*?^\\}$`, "m").exec(source)![0];
-    /** What the container's own shell does at a stop, with a browser on `chrome` (its process, gone by then). */
-    const stopped = (chrome: string | null) => {
-      mkdirSync(state, { recursive: true });
-      writeFileSync(join(state, "profile"), `${profile}\n`);
-      if (chrome) writeFileSync(join(state, "chrome.pid"), `${chrome}\n`);
-      const ended = spawnSync("sh", ["-euc", `STATE="$VIRTUAL_BROWSER_STATE"\n${/^CLOSED=.*$/m.exec(source)![0]}\nalive() { [ -n "$\{1:-}" ] && kill -0 "$1" 2>/dev/null; }\n${body("stop_all")}\nstop_all`], { encoding: "utf8", timeout: 20_000, env });
-      expect({ status: ended.status, stderr: ended.stderr, state: existsSync(state) }).toEqual({ status: 0, stderr: "", state: false });
-    };
-    /** A command on the profile, on a display that is open. */
-    const run = () => {
-      mkdirSync(state, { recursive: true });
-      writeFileSync(join(state, "main.pid"), `${process.pid}\n`);
-      writeFileSync(join(state, "display"), ":99\n");
-      const ran = spawnSync("sh", [launcher, "run", "echo", "the page"], { encoding: "utf8", timeout: 20_000, env });
-      rmSync(state, { recursive: true });
-      expect({ status: ran.status, stdout: ran.stdout }).toEqual({ status: 0, stdout: "the page\n" });
-      return ran.stderr;
-    };
-    try {
-      mkdirSync(profile);
-      expect(run()).toBe("");
-      stopped("999999999");
-      const said = run();
-      expect(said).toStartWith("FIRST, before anything else: ");
-      for (const word of ["agent_copy", "keep_sign_in", "the site", "the account its page shows", "Only then do the agents that have this sign-in get the new one."]) expect(said).toContain(word);
-      expect(run()).toBe("");
-      // No browser was on it, or `close` ended it and has said so: nothing is left to say.
-      stopped(null);
-      expect(run()).toBe("");
-      mkdirSync(state, { recursive: true });
-      for (const [name, words] of [["main.pid", "999999999"], ["address", "127.0.0.1 1"], ["profile", profile], ["chrome.pid", "999999999"]] as const) writeFileSync(join(state, name), `${words}\n`);
-      expect(spawnSync("sh", [launcher, "close"], { encoding: "utf8", timeout: 20_000, env }).stdout).toEndWith(`agent_copy, keep_sign_in, path ${profile}\n`);
-      expect(run()).toBe("");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(/^OPENED=(.*)$/m.exec(source)?.[1]).toBe(WINDOW_OPENED);
+    const opens = /^open\(\) \{[\s\S]*?^\}$/m.exec(source)![0];
+    const left = opens.indexOf('if [ "$browser" = 1 ]; then touch "$profile/$OPENED" || true; fi');
+    // After the last thing that can keep the page from coming up, and before its address is said.
+    expect(left).toBeGreaterThan(opens.lastIndexOf("stop_all; die"));
+    expect(left).toBeLessThan(opens.indexOf('echo "OPEN http://'));
+    expect(source.split("$OPENED")).toHaveLength(2);
   });
 
   test("the launcher says so where it closes a profile's browser, with the path to write down", () => {

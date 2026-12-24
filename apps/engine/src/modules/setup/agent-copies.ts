@@ -22,6 +22,7 @@ import { fileAsked, FILES_APART, forWhom, notCopiedSaid, replacedSaid, signInAsk
 import { FirstCopies, type FirstCopiesKept } from "./first-copies.ts";
 import { LOOK_MS, OpenBrowsers } from "./open-browsers.ts";
 import { joined, keyOf, SignInCircles, type Named } from "./sign-in-circles.ts";
+import { SignInWindows } from "./sign-in-windows.ts";
 import type { SignIn, SignInRows } from "./sign-ins.store.ts";
 
 const log = createLogger("setup.agent-copies");
@@ -89,6 +90,8 @@ export class AgentCopies {
   private readonly lock = createKeyedLock();
   private readonly browsers: OpenBrowsers;
   private readonly circles: SignInCircles;
+  /** The windows people sign in on again, closed with nothing written down. */
+  readonly windows: SignInWindows;
   private readonly waitMs: number;
   /** Copies allowed and not made yet, for an open browser: looked at again while there are any. */
   private readonly later = new Set<string>();
@@ -97,6 +100,7 @@ export class AgentCopies {
   constructor(private readonly deps: AgentCopiesDeps) {
     this.browsers = new OpenBrowsers(deps.browsers);
     this.circles = new SignInCircles(deps.signIns);
+    this.windows = new SignInWindows({ signIns: deps.signIns, browsers: this.browsers, at: (id, place) => this.at(id, place), nameOf: (id) => this.nameOf(id) });
     this.first = new FirstCopies(deps.firstCopies);
     this.waitMs = deps.closesWithinMs ?? CLOSES_WITHIN_MS;
   }
@@ -336,6 +340,7 @@ export class AgentCopies {
       return { row: now, again: own.length > 0 };
     });
     this.deps.audit.record({ action: "sign_in_kept", agentId: by, actor: `agent:${by}`, details: { site, account, again } });
+    await this.windows.written(by, place);
     const others = await Promise.all(this.circles.of(site, account).filter((one) => one.agentId !== by && joined(one, row)).map((one) => this.bring(one, 0)));
     return { site, account, place, again, canGive: this.deps.registry.enabled().some((agent) => agent.config.id !== by && !isOpenAgent(agent)), others: others.filter((one) => one.state !== "gone") };
   }
