@@ -42,8 +42,9 @@ const COMPACTION = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test"
  * A coding CLI's runner whose turn writes `first`, runs a step, then `report` — handed on as `ExternalAgentRunner`
  * hands a CLI's messages on (`runner.test.ts`, "words it writes before a step"): the first offered as a message of its
  * own before the step, the turn's text what the chat was not given yet, and all of it told where some went out.
+ * `during` holds the step, as a command that takes a while does.
  */
-function reporting(first: string, report: string, seen: TurnRequest[]) {
+function reporting(first: string, report: string, seen: TurnRequest[], during?: () => Promise<unknown>) {
   return {
     runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain | null => ({
       run: async (req) => {
@@ -51,6 +52,7 @@ function reporting(first: string, report: string, seen: TurnRequest[]) {
         d.onText?.(first);
         const said = (await d.onPreamble?.(first, { own: true })) === true;
         await d.onActivity?.("tool", "cat full.out", { callId: "c1", name: "Bash", like: "exec" });
+        await during?.();
         await d.onActivity?.("tool_done", "Bash ok", { callId: "c1", name: "Bash", error: false, outcome: "ok" });
         d.onText?.(`\n\n${report}`);
         const whole = `${first}\n\n${report}`;
@@ -68,11 +70,14 @@ describe("what a coding CLI says by itself (0.8.6)", () => {
   const FIRST = "Hasil matriksnya udah keluar. Gw cek dua hal kecil dulu sebelum laporan.";
   const REPORT = "Udah dites ulang, Ding. Semuanya lulus kecuali satu kasus.\n\n- 91 dari 92 lulus.";
   const sentTo = (bench: Bench) => bench.gateway.sent.map((message) => message.text.replace(/ · \d+s$/, ""));
+  // A job's end woke Nouva, who said "I'm deploying it now" and ran one command for over two minutes: with the step only
+  // counted, the chat showed nothing until the answer. The step does not end here until the chat shows it.
+  const liveStep = (bench: Bench) => eventually(() => bench.gateway.posted.at(-1) === "[nouva] ⏳ 💻 cat full.out", 2_000, "the step shown while it runs");
   const ended = (bench: Bench, turns: number) => () => bench.turns.forChat("telegram:main", "chat-1").length === turns && bench.turns.forChat("telegram:main", "chat-1").every((turn) => turn.status !== "running");
 
   test("its words before a step are a message of their own in the turn woken for them, then the steps' line and the answer", async () => {
     const seen: TurnRequest[] = [];
-    const bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, seen) } });
+    const bench: Bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, seen, () => liveStep(bench)) } });
     benches.push(bench);
     bench.pipeline.attach();
     bench.pipeline.wakeForOwnWords({ agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" });
@@ -85,7 +90,7 @@ describe("what a coding CLI says by itself (0.8.6)", () => {
   });
 
   test("so are a CLI agent's in a turn woken for a job's end: every turn the daemon starts in a chat", async () => {
-    const bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, []) } });
+    const bench: Bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, [], () => liveStep(bench)) } });
     benches.push(bench);
     bench.pipeline.attach();
     bench.gateway.receive(envelope({ senderId: SYSTEM_SENDER, text: "Background job job_7 finished", timestamp: Date.now(), raw: { via: "job completion", job: "job_7", outcome: "ok" } }));
