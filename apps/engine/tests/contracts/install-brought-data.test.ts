@@ -19,7 +19,8 @@ const PLACE_BLOCK = INSTALL.slice(INSTALL.indexOf("# >>> program place\n"), INST
 
 /** The step over a folder that is `owner`'s, for a service account that is uid 990; `null` is no folder there yet. */
 function run(o: { owner: number | null; os?: string; asRoot?: boolean; chownFails?: boolean }): { calls: string[]; out: string; code: number | null } {
-  const dir = mkdtempSync(join(tmpdir(), "nouride-brought-"));
+  // A `-h` in the folder's own name, as a random one has now and then: the stand-in for `chown` tells the flag from a path.
+  const dir = mkdtempSync(join(tmpdir(), "nouride-brought-here-"));
   try {
     if (o.owner !== null) mkdirSync(join(dir, "srv/.nouride/data"), { recursive: true });
     const script = `set -eu
@@ -28,7 +29,7 @@ CALLS='${dir}/calls'; : >"$CALLS"
 id() { if [ $# = 1 ]; then echo ${o.asRoot === false ? 1000 : 0}; else echo 990; fi; }
 stat() { echo ${o.owner ?? 990}; }
 install() { for last; do :; done; mkdir -p "$last"; echo "install $*" >>"$CALLS"; }
-chown() { echo "chown $*" >>"$CALLS"; ${o.chownFails ? 'case "$*" in *-h*) return 1 ;; esac' : ":"}; }
+chown() { echo "chown $*" >>"$CALLS"; ${o.chownFails ? 'case " $* " in *" -h "*) return 1 ;; esac' : ":"}; }
 getent() { return 2; }
 OS=${o.os ?? "Linux"}; INSTALL_DIR='${dir}/srv'; SERVICE_USER=nouride; SERVICE_GROUP=nouride
 ${BLOCK}
