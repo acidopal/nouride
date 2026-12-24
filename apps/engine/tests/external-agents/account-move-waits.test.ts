@@ -277,4 +277,23 @@ describe("a CLI whose account is a sign-in in the agent's folder", () => {
     expect(sent("push the fix")).toEqual(["tok-first prompt p1s2"]);
     expect(starts()).toEqual(["tok-first"]);
   });
+
+  test("ended as it waits, a turn that had answered a message before keeps that answer, and the tokens it reported", async () => {
+    const { chat, open } = setup({ files: true, limited: "", env: { FAKE_MODE: "usage" } });
+    const long = chat("1");
+    const working = long.send("HOLD:build");
+    await eventually(() => long.read().includes("On it."), 4_000, "the long prompt at work");
+    open("two", "tok-first");
+    let asleep = false;
+    const next = ["HOLD:two"];
+    const other = chat("2");
+    const moving = other.send("push the fix", { pause: () => asleep, steer: () => (next.length > 0 ? { role: "user", content: next.shift()! } : null) });
+    await told(other);
+    asleep = true;
+    const ended = await moving;
+    expect(ended.text).toContain("Done: ");
+    expect([ended.paused, ended.iterations, ended.externalTokens]).toEqual([true, 1, 1234]);
+    open("build");
+    await working;
+  });
 });

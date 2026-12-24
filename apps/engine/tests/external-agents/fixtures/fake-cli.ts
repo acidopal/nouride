@@ -62,7 +62,7 @@
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
- * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work. Each prompt goes to stderr as
+ * `{ errorKind: "rate_limit" }`, with `rateLimit.resetsAt` where `FAKE_LIMIT_RESETS` says it, in seconds. `FAKE_LIMITED_AFTER=step`: after one step of work; `=fetch`: as it reads a page, whose end it never says. Each prompt goes to stderr as
  * `prompted-as:<token> in <the profile folder's name>`. `FAKE_LIMIT_SAID`, in seconds: when the limit ends is said beside
  * the use instead, once, as it is first met in a prompt or with none running (`_meta["fake/use"].refused`), as Claude Code does.
  *
@@ -387,6 +387,7 @@ const server = new AcpServer({
           channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
           channel.update({ sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "clean" } }] });
         }
+        if (process.env.FAKE_LIMITED_AFTER === "fetch") channel.update({ sessionUpdate: "tool_call", toolCallId: "l1", title: "Fetch https://example.com", kind: "fetch", name: "WebFetch", status: "in_progress" });
         limitReached(sessionId, channel);
       }
       channel.update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Looking first." } });

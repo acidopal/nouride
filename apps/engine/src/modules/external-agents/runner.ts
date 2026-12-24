@@ -29,6 +29,7 @@ import { newSessionOpens } from "./earlier-talk.ts";
 import { lookForHeld } from "./held.ts";
 import type { PromptLeft } from "./left-running.ts";
 import { TELL_WHAT_CAME, type MovedSessions } from "./moved-sessions.ts";
+import { TurnSoFar } from "./turn-so-far.ts";
 import { UpdateReader } from "./updates.ts";
 import { situationOf, untold, type Situation } from "./situation.ts";
 import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
@@ -257,7 +258,8 @@ export class ExternalTurnRunner {
   /** The turn on its agent's accounts; one woken for what its CLI said by itself, first where that was said. */
   private async onAccounts(req: TurnRequest): Promise<TurnResult> {
     const model = this.modelOf(req);
-    const moves = new AccountMoves(this.agent, this.host, model, {
+    const so = new TurnSoFar(req.userMessage);
+    const moves = new AccountMoves(this.agent, this.host, model, so, {
       note: (words) => {
         this.deps.onActivity?.("note", words);
         this.deps.onText?.(asNote(words));
@@ -271,14 +273,14 @@ export class ExternalTurnRunner {
       const spent = (at: CliProcess) => (this.agent.config.external?.accounts?.length ?? 1) > 1 && this.host.rotation?.limited(at.cli.row.id, at.account, model) != null;
       const where = await this.host.moved.spoke(this.agent.config.id, keyOf(req), spent, req.signal);
       // Read by a prompt meanwhile, or its CLI gone with it: there is nothing to say.
-      if (where === null) return this.result(req, "", [req.userMessage], [], 0, 0, "stop", false);
+      if (where === null) return this.result(req, so, "stop", false);
       if (where === "told") [turn, instead] = [{ ...req, ownWords: false }, TELL_WHAT_CAME];
       else spoke = where;
     }
     const attempt = (ran: Attempt) => {
       const within = spoke;
       spoke = undefined;
-      return this.attempt(turn, (this.ran = ran), moves, within);
+      return this.attempt(turn, so, (this.ran = ran), moves, within);
     };
     return await moves.run(turn, attempt, instead);
   }
@@ -295,17 +297,16 @@ export class ExternalTurnRunner {
   }
 
   /** `within`: the process whose CLI went on by itself, for the turn that follows it there; else the agent's own now. */
-  private async attempt(req: TurnRequest, ran: Attempt, moves: AccountMoves, within?: CliProcess): Promise<TurnResult> {
+  private async attempt(req: TurnRequest, so: TurnSoFar, ran: Attempt, moves: AccountMoves, within?: CliProcess): Promise<TurnResult> {
     const external = this.agent.config.external;
     if (!external) throw new NourideError("external_agent", `${this.agent.config.id} is not an external agent`);
     const agentId = this.agent.config.id;
     const key = keyOf(req);
-    const turnMessages = ran.messages;
 
     const on = await this.cliFor(req, moves, within).catch((err: unknown) => {
       throw this.unavailable(err, undefined);
     });
-    if (!on) return this.result(req, "", turnMessages, [], 0, 0, "stop", req.pause?.() === true);
+    if (!on) return this.result(req, so, "stop", req.pause?.() === true);
     // `notYet`: secrets kept since the CLI started that its shell does not have this turn, named in the first prompt.
     // `release`: held from here to the turn's end, a CLI still opening this turn's session is stopped by no idle sweep, and
     // for no other account.
@@ -328,21 +329,8 @@ export class ExternalTurnRunner {
     });
     req.signal?.addEventListener("abort", cancel, { once: true });
 
-    const steps: TurnResult["toolSteps"] = [];
-    let text = "";
-    /** What the chat is answered with: the reply less what already went out as a step's opening line. */
-    let answer = "";
-    /** The reply's last message, the answer where all of it went out already — the chat then is not told it twice. */
-    let last = "";
-    /** Whether any of the reply went out before the answer: the record then keeps the whole of it (`TurnResult.told`). */
-    let spoke = false;
-    let calls = 0;
-    let prompts = 0;
-    /** The tokens the CLI reported for this turn's prompts; null while it has reported none. */
-    let reported: number | null = null;
-    /** What the turn's ended prompts spent — reported, else as estimated while they ran — for the running estimate. */
-    let spentBefore = 0;
-    let refused = 0;
+    /** Its CLI was sent nothing in this session yet: its first prompt opens with who is here, and the turn's notes. */
+    let first = true;
     let stop: StopReason = "stop";
     let reader: UpdateReader | undefined;
     /** What the prompt read said, into the turn: at its end, or where the CLI was closed under it. */
@@ -350,14 +338,8 @@ export class ExternalTurnRunner {
       read.end();
       const held = this.kept.rest();
       if (held) this.sayRaw?.(held);
-      calls += read.toolCalls;
-      steps.push(...read.steps);
       // Masked as the pieces were (`kept-masked.ts`): this is what the conversation keeps.
-      const [said, unsaid, lastSaid] = [read.text, read.unsaid, read.last].map((words) => this.kept.whole(words));
-      if (said) text = text ? `${text}\n\n${said}` : said;
-      if (unsaid) answer = answer ? `${answer}\n\n${unsaid}` : unsaid;
-      last = lastSaid || last;
-      spoke = spoke || read.spoke;
+      so.reads(read, (words) => this.kept.whole(words));
     };
     /**
      * The chat's lines in the order the CLI said them: an opening line is posted before the step after it reaches the
@@ -405,15 +387,16 @@ export class ExternalTurnRunner {
           void inOrder(() => this.deps.onActivity?.("note", `allowed without asking (${command} inside the mission's folder): ${targets.join(", ")}`));
         },
       });
-      if (outcome.outcome !== "selected" || !request.options.find((option) => option.optionId === outcome.optionId)?.kind.startsWith("allow")) refused += 1;
+      if (outcome.outcome !== "selected" || !request.options.find((option) => option.optionId === outcome.optionId)?.kind.startsWith("allow")) so.refused += 1;
       return outcome;
     };
     // Before the session opens: a CLI lists its MCP tools when it does, from this turn's toolset. A turn that follows
     // the CLI going on by itself lends them too: what it calls of Nouride's then is this turn's.
     const endLending = this.host.lend?.(agentId, key, req, this.deps);
     // A turn the daemon started for what the CLI said by itself reads it in the session it was said in. One gone since —
-    // the CLI stopped, the conversation ended — has nothing to read, and the turn says nothing.
-    let follow = req.ownWords === true;
+    // the CLI stopped, the conversation ended — has nothing to read, and the turn says nothing. Not once a message that
+    // came meanwhile was refused: that one is what goes on to the next account.
+    let follow = req.ownWords === true && ran.sends === req.userMessage;
     // The session this turn works in, held from when it has one to its end (0.8.8): a `/new` that lands between its
     // prompts lets the conversation go, and the session is closed once the turn is done with it rather than under it.
     let letSession: (() => void) | undefined;
@@ -438,7 +421,7 @@ export class ExternalTurnRunner {
           plan: (entries) => void this.host.keepPlan?.({ agentId, gatewayId: req.gatewayId, chatId: req.chatId }, entries.map((entry) => planStep({ ...entry, content: this.kept.whole(entry.content) }))).catch(() => {}),
           context: (used, size) => {
             compacted = this.contextSaid(key, sessionId!, used, size) || compacted;
-            this.host.spending?.set(agentId, key, spentBefore + read.spent);
+            this.host.spending?.set(agentId, key, so.spent + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
         }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), ...(cli.row.notice ? { notice: cli.row.notice } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) ?? null, madeSince: (since) => this.deps.projects?.madeSince(req, since) ?? null, masked: () => this.kept.printed() });
@@ -462,13 +445,12 @@ export class ExternalTurnRunner {
           // What it says by itself from now on wakes this chat — where the chat is the agent's own.
           const chat = ownChatOf(agentId, req);
           this.host.ownWords?.answers(ownKey(agentId, sessionId), chat);
-          const first = prompts === 0;
           const opening = first && notYet.length > 0 ? { ...req, reminders: [...(req.reminders ?? []), notYetNote(notYet)] } : req;
           // The time and the turn's notes, read by the CLI in this prompt, are kept with the message as a model's are
           // (`reminders.ts`, "Kept as sent"). Kept without them, the conversation never held a note the turn had read,
           // and each note said "where the conversation does not hold it yet" was said again on every message.
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
-          if (clock && turnMessages[0] === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
+          if (clock && so.messages[0] === req.userMessage) so.messages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
           const owed = first ? this.owed : null;
@@ -483,7 +465,7 @@ export class ExternalTurnRunner {
                   busy: () => read.running > 0,
                   replying: () => req.steerReplying?.() === true,
                   taken: (said, outcome) => {
-                    turnMessages.push(said);
+                    so.messages.push(said);
                     log.info("a message went into a CLI's running prompt", { agent_id: agentId, outcome });
                   },
                   ...(this.host.steerHoldMs !== undefined ? { holdMs: this.host.steerHoldMs } : {}),
@@ -513,16 +495,14 @@ export class ExternalTurnRunner {
           // What the CLI says the prompt spent, where it says (ACP's unstable `usage`): a mission counts it (0.8.7), and
           // the conversation's usage records it as the CLI's, outside the daily caps (0.8.8) — `/status` said 0 after
           // hours of work. Recorded here and counted from the turn's result, so no prompt is either twice.
-          if (answered.usage) {
-            reported = (reported ?? 0) + answered.usage.totalTokens;
-            // With the level the session was at as the prompt ended, in the CLI's own word for it (`llm_usage.effort`).
-            this.deps.onUsage?.({ ...cliUsage(answered.usage, levelOf(cli.optionsOf(sessionId))), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
-          }
+          so.spends(answered.usage?.totalTokens, read.spent);
+          // With the level the session was at as the prompt ended, in the CLI's own word for it (`llm_usage.effort`).
+          if (answered.usage) this.deps.onUsage?.({ ...cliUsage(answered.usage, levelOf(cli.optionsOf(sessionId))), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
           // How far the estimate was from what the CLI then reported: the measure of the running count a limit reads.
           log.info("a CLI prompt ended", { agent_id: agentId, estimated: read.spent, ...(answered.usage ? { reported: answered.usage.totalTokens } : {}) });
-          spentBefore += answered.usage?.totalTokens ?? read.spent;
-          if (prompts === 0 && !compacted) this.host.told?.set(sessionId, situation);
-          prompts += 1;
+          if (first && !compacted) this.host.told?.set(sessionId, situation);
+          first = false;
+          so.prompts += 1;
         }
         reader = undefined;
         await read.settled();
@@ -533,7 +513,7 @@ export class ExternalTurnRunner {
         // The line in the agent's own words, said before the next prompt reads what it answers — as mid-prompt.
         if (!stopped) await untilSaid(() => req.steerReplying?.() === true, this.host.steerHoldMs);
         const waiting = stopped ? null : (req.steer?.() ?? null);
-        if (stopped && ran.left) turnMessages.push(ran.left);
+        if (stopped && ran.left) so.messages.push(ran.left);
         const next: ChatMessage | null = stopped ? null : ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
         ran.left = null;
         // This prompt's answer said now, where the next one's follows: the two went out as one message (0.8.5).
@@ -541,7 +521,7 @@ export class ExternalTurnRunner {
         take(read);
         message = next;
         // Kept as it is sent, not once it is answered: one whose prompt was stopped, or refused, went missing.
-        if (next) turnMessages.push((ran.sends = next));
+        if (next) so.messages.push((ran.sends = next));
       }
       this.host.setUnavailable(agentId, null);
       this.host.setRefused?.(agentId, null);
@@ -555,8 +535,10 @@ export class ExternalTurnRunner {
       // says nothing of how its prompt ended.
       if (req.restarting?.() && cli.closed) this.ended = { how: "cancelled", cut: this.atWork.cutWithItsCli() };
       else if (!req.signal?.aborted) {
-        // What it said before it failed stays in the turn as it is written, what follows apart from it.
+        // What it said before it failed stays in the turn as it is written, what follows apart from it; and what it did.
         if (reader?.text) this.deps.onText?.("\n\n");
+        reader?.end();
+        if (reader) so.failed(reader);
         throw this.unavailable(err, cli, failedInPrompt(err) ? { model: req.model } : undefined);
       }
       letGo();
@@ -570,10 +552,9 @@ export class ExternalTurnRunner {
       req.signal?.removeEventListener("abort", cancel);
     }
     return {
-      ...this.result(req, text, turnMessages, steps, calls, refused, stop, req.pause?.() === true, prompts, answer || last, last),
-      externalTokens: reported,
+      ...this.result(req, so, stop, req.pause?.() === true),
+      externalTokens: so.tokens,
       answeredBy: [cli.row.name, this.answering(req.model, key)].filter(Boolean).join(" · "),
-      ...(spoke ? { told: text } : {}),
     };
   }
 
@@ -759,21 +740,21 @@ export class ExternalTurnRunner {
     return new NourideError("external_agent", reason, reason, { cause: err });
   }
 
-  /** `text` is the whole reply, kept in the conversation; `answer` what of it the chat still has to be told. */
-  private result(req: TurnRequest, text: string, turnMessages: ChatMessage[], steps: TurnResult["toolSteps"], calls: number, refused: number, stop: StopReason, paused: boolean, iterations = 0, answer = text, last = ""): TurnResult {
-    const said: ChatMessage[] = text ? [...turnMessages, { role: "assistant", content: text, timestamp: Date.now() }] : turnMessages;
+  /** The turn as it ends, with what it has said and done; one that ended before its CLI was sent anything, too. */
+  private result(req: TurnRequest, so: TurnSoFar, stop: StopReason, paused: boolean): TurnResult {
+    const said: ChatMessage[] = so.own ? [...so.messages, { role: "assistant", content: so.own, timestamp: Date.now() }] : so.messages;
     return {
-      text: answer,
-      ...(last && last !== answer ? { conclusion: last } : {}),
+      ...so.reply,
       messages: [...req.history, ...said],
       turnMessages: said,
       // None of the daemon's models: what the CLI reported is recorded as its own, prompt by prompt (`run`), and charged
       // to no cap — the CLI's tokens are its plan's.
       usage: { inputTokens: 0, outputTokens: 0 },
-      toolCalls: calls,
-      iterations,
-      approvalsRefused: refused,
-      toolSteps: steps,
+      toolCalls: so.calls,
+      ...(so.prompts > 0 ? { externalTokens: so.tokens } : {}),
+      iterations: so.prompts,
+      approvalsRefused: so.refused,
+      toolSteps: so.steps,
       stopReason: stop,
       contextTokens: 0,
       truncated: false,

@@ -43,7 +43,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "one CLI's process over ACP, whole: its start, sign-in, sessions opened, reopened, copied, left open for another process, set and let go, a prompt run, held or steered, the use it says, its stop",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 547,
+    lines: 527,
     why: "one turn of a CLI from its session to its answer: its key, mode and model, each prompt (when it runs, what it leaves running), what it is told first, steering, usage, what it says of a call",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {

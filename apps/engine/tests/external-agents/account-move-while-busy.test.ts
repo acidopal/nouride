@@ -686,27 +686,78 @@ describe("what a conversation left running on the account its agent left", () =>
   });
 });
 
-describe("what the person wrote, as a turn moves to the next account", () => {
-  /** What the conversation keeps as said to the agent, for its page and its memory: each without the notes its CLI read with it. */
-  const kept = (messages: ChatMessage[]) => messages.flatMap((message) => (message.role === "user" ? [withoutReminders(message).content] : []));
+describe("what was written, answered and done before a turn moves to the next account", () => {
+  /** What the conversation keeps, for its page and its memory: as said to the agent, each without the notes its CLI read with it, or by it. */
+  const kept = (messages: ChatMessage[], by: ChatMessage["role"] = "user") => messages.flatMap((message) => (message.role === by ? [withoutReminders(message).content] : []));
 
-  test("is what the conversation keeps, where its CLI had done a step and is told to go on instead", async () => {
+  /** Messages that come one after the other as the turn works, each its next prompt. */
+  const coming = (...waiting: string[]) => ({ steer: () => (waiting.length > 0 ? ({ role: "user", content: waiting.shift()! } as const) : null) });
+
+  test("the person's message is what the conversation keeps, where its CLI had done a step and is told to go on instead; and the step is the turn's", async () => {
     const { chat, opened } = setup({ env: { FAKE_LIMITED_AFTER: "step" } });
     const done = await chat("1").send("push the fix");
     expect(opened("push the fix")).toHaveLength(1);
     expect(opened(GO_ON)).toHaveLength(1);
     expect(kept(done.turnMessages)).toEqual(["push the fix"]);
+    // One before the refusal, and the two of a whole answer after it.
+    expect([done.toolSteps.length, done.toolCalls]).toEqual([3, 3]);
   });
 
-  test("a message handed over once the first was answered, and refused, goes to the next account: not the first again", async () => {
+  test("a page it was reading on the account it left is one the turn has read, though its CLI never said how that ended", async () => {
+    const { chat } = setup({ env: { FAKE_LIMITED_AFTER: "fetch" } });
+    const done = await chat("1").send("push the fix");
+    expect(done.toolSteps.map((step) => step.outside === true)).toEqual([true, false, false]);
+  });
+
+  test("the prompts answered on each account are the turn's, with the tokens they reported", async () => {
+    const { chat, open } = setup({ limited: "", env: { FAKE_MODE: "usage" } });
+    open("two", "tok-first");
+    const done = await chat("1").send("push the fix", coming("HOLD:two"));
+    expect([done.iterations, done.externalTokens]).toEqual([2, 2 * 1234]);
+  });
+
+  test("what it has spent as it runs, which a mission's limit reads, counts on from the account it left", async () => {
+    const { service, chat } = setup({ env: { FAKE_MODE: "usage" } });
+    const running: number[] = [];
+    service.onSpent = (...where) => void running.push(service.spentNow(...where));
+    await chat("1").send("push the fix");
+    expect(running).toEqual([42_000, 2 * 42_000]);
+  });
+
+  test("a message handed over once the first was answered, and refused, goes to the next account: not the first again, whose answer stays", async () => {
     const { chat, open, sent } = setup();
     open("one");
     open("two", "tok-first");
-    const waiting = ["HOLD:two"];
-    const done = await chat("1").send("HOLD:one", { steer: () => (waiting.length > 0 ? { role: "user", content: waiting.shift()! } : null) });
-    expect(done.text).toBe(`${NOTE}On it.Held: two`);
+    const done = await chat("1").send("HOLD:one", coming("HOLD:two"));
+    expect(done.text).toBe(`On it.Held: one\n\n${NOTE}On it.Held: two`);
+    expect(done.told).toBeUndefined();
     expect([sent("HOLD:one"), sent("HOLD:two")]).toEqual([["tok-first prompt p1s1"], ["tok-first prompt p1s1", "tok-second prompt p1s1"]]);
     expect(kept(done.turnMessages)).toEqual(["HOLD:one", "HOLD:two"]);
+    expect(kept(done.turnMessages, "assistant")).toEqual(["On it.Held: one\n\nOn it.Held: two"]);
+  });
+
+  test("the same in a chat that was sent that answer as the next message came: it is not sent again, and the record keeps it", async () => {
+    const { chat, open } = setup();
+    open("one");
+    open("two", "tok-first");
+    const posts: string[] = [];
+    const done = await chat("1", posts).send("HOLD:one", coming("HOLD:two"));
+    expect(posts).toEqual(["On it.Held: one"]);
+    expect([done.text, done.told]).toEqual([`${NOTE}On it.Held: two`, `On it.Held: one\n\n${NOTE}On it.Held: two`]);
+  });
+
+  test("a message that comes as the chat is told what its CLI said by itself, and is refused, goes to the next account too, with that told", async () => {
+    const { chat, open, said, sent } = setup({ limited: "" });
+    const here = chat("1");
+    await here.send("LEAVES:download");
+    open("download");
+    await eventually(() => said("p1s1"), 4_000, "all it had to say");
+    open("now", "tok-first");
+    const done = await here.send("(woken)", { ownWords: true, systemEvent: true, ...coming("HOLD:now") });
+    expect(done.text).toBe(`Finished: download\n\n${NOTE}On it.Held: now`);
+    // It opens with where it came from: the first the CLI is sent in this turn, on either account.
+    expect([sent("(woken)"), sent("[telegram] HOLD:now")]).toEqual([[], ["tok-first prompt p1s1", "tok-second prompt p1s1"]]);
+    expect(kept(done.turnMessages)).toEqual(["(woken)", "HOLD:now"]);
   });
 
   test("one sent into the prompt that is then refused goes with it to the next account where its CLI did not take it, and is kept either way", async () => {

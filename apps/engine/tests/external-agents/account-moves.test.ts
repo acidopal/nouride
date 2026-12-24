@@ -6,9 +6,11 @@
 import { describe, expect, test } from "bun:test";
 import { AccountMoves, GO_ON } from "@/modules/external-agents/account-moves.ts";
 import type { RunnerHost } from "@/modules/external-agents/runner.ts";
+import { TurnSoFar } from "@/modules/external-agents/turn-so-far.ts";
 import type { TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import type { LoadedAgent } from "@nouride/shared";
 
+const MESSAGE = { role: "user", content: "push the fix" } as const;
 const AGENT = { config: { id: "coder", displayName: "Coder", external: { cli: "fake", profile: "first", accounts: ["first", "second"] } } } as unknown as LoadedAgent;
 
 /** A turn refused on each account it is attempted on, whose host says to move each time: nine times, so that a turn that counts nothing ends too. */
@@ -19,7 +21,7 @@ function refusedEverywhere() {
     row: () => ({ id: "fake", name: "Fake CLI" }),
     rotation: { refused: (_row: unknown, _agent: unknown, account: string) => (asked.push(account) < 9 ? "moved" : null), early: () => null },
   } as unknown as RunnerHost;
-  const moves = new AccountMoves(AGENT, host, "default", { note: () => {}, post: async () => true });
+  const moves = new AccountMoves(AGENT, host, "default", new TurnSoFar(MESSAGE), { note: () => {}, post: async () => true });
   const run = (req: Partial<TurnRequest> = {}) =>
     moves.run(req as TurnRequest, async (ran) => {
       ran.account = `account ${attempted.push("again")}`;
@@ -31,16 +33,17 @@ function refusedEverywhere() {
 describe("what a turn sends on its next account", () => {
   test("after a step it is told to go on, with what its CLI did not take; the conversation keeps the person's messages, in one list", async () => {
     const host = { row: () => ({ id: "fake", name: "Fake CLI" }), rotation: { refused: () => "moved", early: () => null } } as unknown as RunnerHost;
-    const moves = new AccountMoves(AGENT, host, "default", { note: () => {}, post: async () => true });
+    const so = new TurnSoFar(MESSAGE);
+    const moves = new AccountMoves(AGENT, host, "default", so, { note: () => {}, post: async () => true });
     const sends: unknown[] = [];
-    const answered = await moves.run({ userMessage: { role: "user", content: "push the fix" } } as TurnRequest, async (ran) => {
+    await moves.run({ userMessage: MESSAGE } as unknown as TurnRequest, async (ran) => {
       sends.push(ran.sends.content);
-      if (sends.length === 2) return { text: "", turnMessages: ran.messages } as TurnResult;
+      if (sends.length === 2) return { text: "" } as TurnResult;
       Object.assign(ran, { account: "first", worked: true, left: { role: "user", content: "and the totals" } });
       throw new Error("refused");
     });
     expect(sends).toEqual(["push the fix", `${GO_ON}\n\nand the totals`]);
-    expect(answered.turnMessages.map((message) => message.content)).toEqual(["push the fix", "and the totals"]);
+    expect(so.messages.map((message) => message.content)).toEqual(["push the fix", "and the totals"]);
   });
 });
 
@@ -50,9 +53,9 @@ describe("where the next account's CLI does not start", () => {
     const notes: string[] = [];
     const early = left === "early" ? { account: "first", words: "near a limit" } : null;
     const host = { row: () => ({ id: "fake", name: "Fake CLI" }), rotation: { refused: () => "at its limit", early: () => early } } as unknown as RunnerHost;
-    const moves = new AccountMoves(AGENT, host, "default", { note: (words) => void notes.push(words), post: async () => true });
+    const moves = new AccountMoves(AGENT, host, "default", new TurnSoFar(MESSAGE), { note: (words) => void notes.push(words), post: async () => true });
     let attempts = 0;
-    const turn = moves.run({ userMessage: { role: "user", content: "push the fix" } } as TurnRequest, async (ran) => {
+    const turn = moves.run({ userMessage: MESSAGE } as unknown as TurnRequest, async (ran) => {
       if (!early && ++attempts === 1) ran.account = "first";
       throw new Error("did not start");
     });

@@ -14,6 +14,7 @@ import { signedOut, type CliConnection } from "./connection.ts";
 import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL } from "./rotation.ts";
 import type { RunnerHost } from "./runner.ts";
 import { merged } from "./steering.ts";
+import type { TurnSoFar } from "./turn-so-far.ts";
 
 const log = createLogger("external-agents");
 
@@ -36,8 +37,6 @@ export interface Attempt {
   /** Its CLI and the account that one is on; none where the attempt had no CLI. */
   cli?: CliConnection;
   account?: string;
-  /** The turn's messages as its conversation keeps them, with those that came while it worked: one list for every attempt. */
-  readonly messages: ChatMessage[];
   /** What its CLI is sent, the newest of it: refused, that is what goes to the next account, or `GO_ON` in its place. */
   sends: ChatMessage;
   /** What came while its CLI worked and that one did not take: its next prompt's, or the next account's. */
@@ -59,9 +58,6 @@ export interface MovesSaid {
 export class AccountMoves {
   private readonly agent: { id: string; name: string; external: ExternalAgentConfig } | null;
   private readonly row: CliRow | undefined;
-  /** What was said of its moves that its answer opens with, and what went out before it. */
-  private told = "";
-  private posted = "";
   /** The account the turn leaves and what is to be said of it, until it has its CLI on another. */
   private leaving: { account: string; words: string; early?: true } | null = null;
 
@@ -69,6 +65,7 @@ export class AccountMoves {
     agent: LoadedAgent,
     private readonly host: RunnerHost,
     private readonly model: string,
+    private readonly turn: TurnSoFar,
     private readonly chat: MovesSaid,
   ) {
     const { id, displayName, external } = agent.config;
@@ -82,19 +79,18 @@ export class AccountMoves {
     // what its CLI said by itself, wherever that was said: it sends nothing.
     const early = !req.ownWords && this.row && this.agent ? (this.host.rotation?.early(this.row, this.agent, this.model) ?? null) : null;
     this.leaving = early && { ...early, early: true };
-    const messages = [req.userMessage];
     const inPlace = (content: string): ChatMessage => ({ ...req.userMessage, content });
     let sends = instead === undefined ? req.userMessage : inPlace(instead);
     let renewed = false;
     const again = (ran: Attempt) => {
       sends = ran.worked ? inPlace(GO_ON) : ran.sends;
       if (!ran.left) return;
-      messages.push(ran.left);
+      this.turn.messages.push(ran.left);
       sends = merged(sends, ran.left);
     };
     // Each move marks an account, so the moves end by themselves; counted all the same, so nothing can move for ever.
     for (let moves = this.accounts.length; ; moves -= 1) {
-      const ran: Attempt = { worked: false, messages, sends, left: null };
+      const ran: Attempt = { worked: false, sends, left: null };
       let words: string | null;
       try {
         const answered = await attempt(ran);
@@ -104,8 +100,9 @@ export class AccountMoves {
         if (!words) {
           // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
           if (this.row && this.agent && ran.cli && ran.account !== undefined) this.host.rotation?.used(this.row, this.agent, ran.account, this.host.accountUse?.(ran.cli) ?? null);
-          return this.withMoves(answered);
+          return answered;
         }
+        this.turn.unsay();
       } catch (err) {
         // Signed out on a sign-in its account has since renewed: another agent's CLI on the account renewed the token
         // while this one ran on the older, which its maker then refused. Its CLI is started again on the account's
@@ -145,26 +142,15 @@ export class AccountMoves {
   async waits(account: string, words: string): Promise<void> {
     this.leaving = { account, words: "" };
     if (!(await this.chat.post(words))) return this.tell([words]);
-    this.posted += asNote(words);
+    this.turn.says(asNote(words).trim(), true);
     this.chat.note(words);
   }
 
   private tell(words: string[]): void {
     const note = words.filter(Boolean).join(" ");
     if (!note) return;
-    this.told += asNote(note);
+    this.turn.says(asNote(note).trim());
     this.chat.note(note);
-  }
-
-  /**
-   * The answer, opening with what its chat was not told yet; the record keeps all of it. One with no words stays so: a
-   * turn stopped by its clock as it waited is told as that, and not by what it waited for.
-   */
-  private withMoves(answered: TurnResult): TurnResult {
-    const { posted, told } = this;
-    if (!answered.text || !(posted || told)) return answered;
-    const whole = answered.told ?? (posted ? answered.text : undefined);
-    return { ...answered, text: `${told}${answered.text}`, ...(whole === undefined ? {} : { told: `${posted}${told}${whole}` }) };
   }
 
   private get accounts(): string[] {
