@@ -8,11 +8,12 @@
  */
 
 import type { CliRow } from "@nouride/acp";
-import { createLogger, NourideError, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { createLogger, NourideError, type ChatMessage, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import type { TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { signedOut, type CliConnection } from "./connection.ts";
 import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL } from "./rotation.ts";
 import type { RunnerHost } from "./runner.ts";
+import { merged } from "./steering.ts";
 
 const log = createLogger("external-agents");
 
@@ -22,7 +23,7 @@ const NEAR_ITS_END = 90;
 /**
  * Said to the CLI in place of the person's message when the turn is run again on another account after it had already
  * done a step: what it did is in its session, loaded under the new account, and the same message again could have it
- * do that work twice.
+ * do that work twice. The conversation keeps the person's: kept in its place, this read as something they had written.
  */
 export const GO_ON =
   "[Nouride: the account this ran on reached its limit, and you are on another one now. Nothing else changed. What you did so far is above: go on from where you stopped, and do not do again what is already done.]";
@@ -35,6 +36,12 @@ export interface Attempt {
   /** Its CLI and the account that one is on; none where the attempt had no CLI. */
   cli?: CliConnection;
   account?: string;
+  /** The turn's messages as its conversation keeps them, with those that came while it worked: one list for every attempt. */
+  readonly messages: ChatMessage[];
+  /** What its CLI is sent, the newest of it: refused, that is what goes to the next account, or `GO_ON` in its place. */
+  sends: ChatMessage;
+  /** What came while its CLI worked and that one did not take: its next prompt's, or the next account's. */
+  left: ChatMessage | null;
   /** Whether it did a step: sent again, the turn is told to go on instead of being handed the message once more. */
   worked: boolean;
   /** Lets go of the session it failed in. Not for a limit: that session goes on, with what it left running. */
@@ -69,23 +76,28 @@ export class AccountMoves {
     this.row = external && host.row?.(external.cli);
   }
 
-  /** The turn, attempted on one account after another until one answers it or none is left. */
-  async run(req: TurnRequest, attempt: (req: TurnRequest, ran: Attempt) => Promise<TurnResult>): Promise<TurnResult> {
+  /** The turn, attempted on one account after another until one answers it or none is left. `instead`: sent in place of its message. */
+  async run(req: TurnRequest, attempt: (ran: Attempt) => Promise<TurnResult>, instead?: string): Promise<TurnResult> {
     // The account it is on is near a limit and it asked to move on early: the turn starts on the next. Not one that reads
     // what its CLI said by itself, wherever that was said: it sends nothing.
     const early = !req.ownWords && this.row && this.agent ? (this.host.rotation?.early(this.row, this.agent, this.model) ?? null) : null;
     this.leaving = early && { ...early, early: true };
-    let ask = req;
+    const messages = [req.userMessage];
+    const inPlace = (content: string): ChatMessage => ({ ...req.userMessage, content });
+    let sends = instead === undefined ? req.userMessage : inPlace(instead);
     let renewed = false;
     const again = (ran: Attempt) => {
-      if (ran.worked) ask = { ...req, userMessage: { ...req.userMessage, content: GO_ON } };
+      sends = ran.worked ? inPlace(GO_ON) : ran.sends;
+      if (!ran.left) return;
+      messages.push(ran.left);
+      sends = merged(sends, ran.left);
     };
     // Each move marks an account, so the moves end by themselves; counted all the same, so nothing can move for ever.
     for (let moves = this.accounts.length; ; moves -= 1) {
-      const ran: Attempt = { worked: false };
+      const ran: Attempt = { worked: false, messages, sends, left: null };
       let words: string | null;
       try {
-        const answered = await attempt(ask, ran);
+        const answered = await attempt(ran);
         // A CLI that says a spent account as its answer: the turn ended, and what it "answered" may be its maker's
         // sentence. Its account's use says which, and where a window is used up the turn goes again on the next.
         words = moves > 1 && !req.signal?.aborted ? await this.spentAsAnswer(ran) : null;

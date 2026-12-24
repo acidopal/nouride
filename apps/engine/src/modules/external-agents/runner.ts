@@ -182,7 +182,7 @@ const NO_COMPACTION = { threshold: Number.MAX_SAFE_INTEGER, limit: Number.MAX_SA
 export class ExternalTurnRunner {
   private readonly deps: ExecutorDeps;
   /** What the attempt at work ran on, and whether it has done a step (`account-moves.ts`). */
-  private ran: Attempt = { worked: false };
+  private ran: Attempt | undefined;
   /** What the CLI says, masked of the credentials it could have met before any of it is kept. */
   private readonly kept: KeptMasked;
   /** The reply's pieces as the turn's deps take them, for what the mask held back to a prompt's end. */
@@ -204,7 +204,7 @@ export class ExternalTurnRunner {
   ) {
     const kept = new KeptMasked(() => host.known?.(agent.config.id) ?? {});
     const said: NonNullable<ExecutorDeps["onActivity"]> = (kind, text, detail) => {
-      if (kind === "tool") this.ran.worked = true;
+      if (kind === "tool" && this.ran) this.ran.worked = true;
       const callId = typeof detail?.callId === "string" ? detail.callId : undefined;
       if (kind === "tool" && callId) this.atWork.began(callId, kept.whole(text));
       if (kind === "tool_done" && callId) this.atWork.ended(callId, detail?.error === true);
@@ -265,20 +265,22 @@ export class ExternalTurnRunner {
       post: async (words) => (await this.deps.onPreamble?.(asNote(words).trim(), { own: true })) === true,
     });
     let turn = req;
+    let instead: string | undefined;
     let spoke: CliProcess | undefined;
     if (req.ownWords && this.host.moved) {
       const spent = (at: CliProcess) => (this.agent.config.external?.accounts?.length ?? 1) > 1 && this.host.rotation?.limited(at.cli.row.id, at.account, model) != null;
       const where = await this.host.moved.spoke(this.agent.config.id, keyOf(req), spent, req.signal);
       // Read by a prompt meanwhile, or its CLI gone with it: there is nothing to say.
       if (where === null) return this.result(req, "", [req.userMessage], [], 0, 0, "stop", false);
-      if (where === "told") turn = { ...req, ownWords: false, userMessage: { ...req.userMessage, content: TELL_WHAT_CAME } };
+      if (where === "told") [turn, instead] = [{ ...req, ownWords: false }, TELL_WHAT_CAME];
       else spoke = where;
     }
-    return await moves.run(turn, (ask, ran) => {
+    const attempt = (ran: Attempt) => {
       const within = spoke;
       spoke = undefined;
-      return this.attempt(ask, (this.ran = ran), moves, within);
-    });
+      return this.attempt(turn, (this.ran = ran), moves, within);
+    };
+    return await moves.run(turn, attempt, instead);
   }
 
   /** Whether a CLI's question is about a tool of Nouride's own that this turn is lent: Nouride's gate decides that call. */
@@ -298,7 +300,7 @@ export class ExternalTurnRunner {
     if (!external) throw new NourideError("external_agent", `${this.agent.config.id} is not an external agent`);
     const agentId = this.agent.config.id;
     const key = keyOf(req);
-    const turnMessages: ChatMessage[] = [req.userMessage];
+    const turnMessages = ran.messages;
 
     const on = await this.cliFor(req, moves, within).catch((err: unknown) => {
       throw this.unavailable(err, undefined);
@@ -421,9 +423,7 @@ export class ExternalTurnRunner {
         sessionId = cli.sessionOf(key);
         if (sessionId) hold(sessionId);
       } else sessionId = await this.open(cli, req, key, hold);
-      let message: ChatMessage | null = req.signal?.aborted || !sessionId ? null : req.userMessage;
-      /** What the CLI did not take mid-prompt (`steering.ts`): the next prompt's, in front of what waits. */
-      let left: ChatMessage | null = null;
+      let message: ChatMessage | null = req.signal?.aborted || !sessionId ? null : ran.sends;
       const situation = await this.situation(cli, req, sessionId);
       /** Its context fell by half or more: the CLI compacted it, and what its session was told went with it. */
       let compacted = false;
@@ -468,7 +468,7 @@ export class ExternalTurnRunner {
           // (`reminders.ts`, "Kept as sent"). Kept without them, the conversation never held a note the turn had read,
           // and each note said "where the conversation does not hold it yet" was said again on every message.
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
-          if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
+          if (clock && turnMessages[0] === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory"), () => ({ folder: req.workdir ?? req.privateDir ?? cli.launch.cwd, wrote: this.host.wrote?.(agentId, req.gatewayId, req.chatId) ?? [] }));
           const owed = first ? this.owed : null;
@@ -506,7 +506,7 @@ export class ExternalTurnRunner {
             ended();
             lookout?.stop();
             unlisten?.();
-            left = (await mid?.end()) ?? null;
+            ran.left = (await mid?.end()) ?? null;
           }
           if (answered.held) log.info("a turn ended where its agent's own work did: helpers its CLI started work on", { agent_id: agentId, cli: cli.row.id });
           reason = (this.ended = { how: answered.stopReason, cut: this.atWork.cutWithItsCli() }).how;
@@ -526,8 +526,6 @@ export class ExternalTurnRunner {
         }
         reader = undefined;
         await read.settled();
-        // Before the stop below: a steer whose prompt was stopped answered too, and its message went missing.
-        if (message !== req.userMessage) turnMessages.push(message);
         if (reason !== "end_turn") stop = reason === "max_tokens" ? "max_tokens" : "stop";
         // A message that came while the CLI worked is its next prompt, here, as a steer is a model's next round — with
         // one the CLI did not take mid-prompt in front of it. Stopped, that one is kept in the turn's record at least.
@@ -535,13 +533,15 @@ export class ExternalTurnRunner {
         // The line in the agent's own words, said before the next prompt reads what it answers — as mid-prompt.
         if (!stopped) await untilSaid(() => req.steerReplying?.() === true, this.host.steerHoldMs);
         const waiting = stopped ? null : (req.steer?.() ?? null);
-        if (stopped && left) turnMessages.push(left);
-        const next = stopped ? null : left && waiting ? merged(left, waiting) : (left ?? waiting);
-        left = null;
+        if (stopped && ran.left) turnMessages.push(ran.left);
+        const next: ChatMessage | null = stopped ? null : ran.left && waiting ? merged(ran.left, waiting) : (ran.left ?? waiting);
+        ran.left = null;
         // This prompt's answer said now, where the next one's follows: the two went out as one message (0.8.5).
         if (next) await read.sayRest();
         take(read);
         message = next;
+        // Kept as it is sent, not once it is answered: one whose prompt was stopped, or refused, went missing.
+        if (next) turnMessages.push((ran.sends = next));
       }
       this.host.setUnavailable(agentId, null);
       this.host.setRefused?.(agentId, null);

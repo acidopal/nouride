@@ -11,10 +11,12 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { LoadedAgent, NourideError } from "@nouride/shared";
+import type { ChatMessage, LoadedAgent, NourideError } from "@nouride/shared";
+import { GO_ON } from "@/modules/external-agents/account-moves.ts";
 import type { LeftRunningFile } from "@/modules/external-agents/left-running.ts";
 import { TELL_WHAT_CAME } from "@/modules/external-agents/moved-sessions.ts";
 import type { OwnChat } from "@/modules/external-agents/own-words.ts";
+import { withoutReminders } from "@/modules/llm/executor/reminders.ts";
 import type { TurnRequest } from "@/modules/llm/executor/types.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { eventually } from "../wait.ts";
@@ -243,7 +245,7 @@ describe("the process on the account the agent left", () => {
   });
 
   test("takes no new turn: the conversation that was at work in it goes on with the next account, with all that was said", async () => {
-    const { chat, open, sent, did } = setup();
+    const { chat, open, did } = setup();
     const long = chat("1");
     const working = long.send("HOLD:build");
     await eventually(() => long.read().includes("On it."), 4_000, "the long prompt at work");
@@ -252,8 +254,8 @@ describe("the process on the account the agent left", () => {
     await working;
     // Its session is closed there and opened again here, the same one: the agent moved before, so nothing is said of it.
     expect((await long.send("HISTORY")).text).toBe("History: HOLD:build");
-    expect(sent("HISTORY")).toEqual(["tok-second prompt p1s1"]);
-    expect(did().slice(-3)).toEqual(["tok-first closed p1s1", "tok-second reopened p1s1", expect.stringContaining("tok-second prompt p1s1")]);
+    expect(did().filter((line) => /^tok-second .* p1s1/.test(line))).toEqual(["tok-second reopened p1s1", "tok-second prompt p1s1: HISTORY"]);
+    await eventually(() => did().includes("tok-first closed p1s1"), 4_000, "its session closed in the first");
   });
 
   test("is the one gone back to, with its account free again and the next one at its limit: no third is started", async () => {
@@ -352,7 +354,10 @@ describe("what a conversation left running on the account its agent left", () =>
     const heldAs: boolean[] = [];
     service.ownWords.follow = (...args) => (heldAs.push(first.cli.busy), follow(...args));
     // All the CLI has to say of it on the account at its limit is the limit's sentence.
-    expect((await here.woken()).text).not.toContain("You have hit your limit.\n");
+    const told = await here.woken();
+    expect(told.text).not.toContain("You have hit your limit.\n");
+    // The conversation keeps the turn's own message, not what its CLI was sent in place of it.
+    expect(withoutReminders(told.turnMessages[0]!).content).toBe("(woken)");
     // No other turn stops the process while it is read there.
     expect(heldAs).toEqual([true]);
     expect(sent("(woken)")).toEqual([]);
@@ -490,7 +495,8 @@ describe("what a conversation left running on the account its agent left", () =>
     await eventually(() => woken.length > 0, 4_000, "the chat woken");
     await here.woken();
     expect(opened(TELL_WHAT_CAME).map((prompt) => prompt.startsWith(`${ENDED} Of it, this was said there: "You have hit your limit."`))).toEqual([true]);
-    expect(did().filter((line) => /(closed|reopened|copied) p1s1/.test(line))).toEqual(["tok-first closed p1s1", "tok-second reopened p1s1"]);
+    expect(did().filter((line) => /^tok-second (reopened|copied) p1s1/.test(line))).toEqual(["tok-second reopened p1s1"]);
+    await eventually(() => did().includes("tok-first closed p1s1"), 4_000, "its session closed in the first");
     expect((await here.send("HISTORY")).text).toStartWith("History: LEAVES:download | You have hit your limit. | ");
   });
 
@@ -668,6 +674,52 @@ describe("what a conversation left running on the account its agent left", () =>
   });
 });
 
+describe("what the person wrote, as a turn moves to the next account", () => {
+  /** What the conversation keeps as said to the agent, for its page and its memory: each without the notes its CLI read with it. */
+  const kept = (messages: ChatMessage[]) => messages.flatMap((message) => (message.role === "user" ? [withoutReminders(message).content] : []));
+
+  test("is what the conversation keeps, where its CLI had done a step and is told to go on instead", async () => {
+    const { chat, opened } = setup({ env: { FAKE_LIMITED_AFTER: "step" } });
+    const done = await chat("1").send("push the fix");
+    expect(opened("push the fix")).toHaveLength(1);
+    expect(opened(GO_ON)).toHaveLength(1);
+    expect(kept(done.turnMessages)).toEqual(["push the fix"]);
+  });
+
+  test("a message handed over once the first was answered, and refused, goes to the next account: not the first again", async () => {
+    const { chat, open, sent } = setup();
+    open("one");
+    open("two", "tok-first");
+    const waiting = ["HOLD:two"];
+    const done = await chat("1").send("HOLD:one", { steer: () => (waiting.length > 0 ? { role: "user", content: waiting.shift()! } : null) });
+    expect(done.text).toBe(`${NOTE}On it.Held: two`);
+    expect([sent("HOLD:one"), sent("HOLD:two")]).toEqual([["tok-first prompt p1s1"], ["tok-first prompt p1s1", "tok-second prompt p1s1"]]);
+    expect(kept(done.turnMessages)).toEqual(["HOLD:one", "HOLD:two"]);
+  });
+
+  test("one sent into the prompt that is then refused goes with it to the next account where its CLI did not take it, and is kept either way", async () => {
+    for (const [outcome, again] of [["promptRequired", "HOLD:one\n\nand the totals"], ["startedNewTurn", "HOLD:one"]] as const) {
+      const { service, chat, open, opened, waits } = setup({ env: { FAKE_MODE: "steer", FAKE_STEER: outcome } });
+      const waiting: string[] = [];
+      let poke = () => {};
+      const here = chat("1");
+      const steer = () => (waiting.length > 0 ? ({ role: "user", content: waiting.shift()! } as const) : null);
+      const turn = here.send("HOLD:one", { steer, steerListen: (listener) => ((poke = listener), () => {}) });
+      await eventually(() => here.read().includes("On it."), 4_000, "the prompt at work");
+      waiting.push("and the totals");
+      poke();
+      await eventually(() => service.processes.running("coder")[0]!.cli.stderrTail.includes("steer:and the totals"), 4_000, "the message sent into it");
+      waits(60_000);
+      open("one", "tok-first");
+      const done = await turn;
+      // As it was first sent, not as it was sent again a minute later.
+      expect(done.turnMessages[0]!.content).toEndWith(CLOCK);
+      expect(opened("HOLD:one").map((prompt) => prompt.slice(prompt.indexOf("HOLD:one"), prompt.indexOf("\n\n(Sent")))).toEqual(["HOLD:one", again]);
+      expect(kept(done.turnMessages)).toEqual(["HOLD:one", "and the totals"]);
+    }
+  });
+});
+
 describe("a turn that is not a chat's own", () => {
   test("a helper's goes on in its own session, with what it had done, and the session ends with it", async () => {
     const { chat, open, did } = setup();
@@ -677,16 +729,11 @@ describe("a turn that is not a chat's own", () => {
     open("part", "tok-first");
     const done = await chat("1").send("HOLD:part", { cliSession: "helper|1" });
     expect(done.text).toBe(`${NOTE}On it.Held: part`);
-    await eventually(() => did().includes("tok-second closed p1s2"), 4_000, "its session closed");
-    expect(did().filter((line) => line.includes("p1s2"))).toEqual([
-      "tok-first opened p1s2",
-      "tok-first prompt p1s2: HOLD:part",
-      "tok-first refused p1s2",
-      "tok-first closed p1s2",
-      "tok-second reopened p1s2",
-      "tok-second prompt p1s2: HOLD:part",
-      "tok-second closed p1s2",
-    ]);
+    await eventually(() => ["tok-first", "tok-second"].every((account) => did().includes(`${account} closed p1s2`)), 4_000, "its session closed in both");
+    // Each process's own order: which of the two writes first is not said.
+    const inThe = (account: string) => did().flatMap((line) => (line.startsWith(account) && line.includes("p1s2") ? [line.slice(account.length + 1)] : []));
+    expect(inThe("tok-first")).toEqual(["opened p1s2", "prompt p1s2: HOLD:part", "refused p1s2", "closed p1s2"]);
+    expect(inThe("tok-second")).toEqual(["reopened p1s2", "prompt p1s2: HOLD:part", "closed p1s2"]);
     open("build");
     await working;
   });

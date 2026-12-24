@@ -117,7 +117,7 @@ export function setup(options: Options = {}) {
     let read = "";
     const approvals = { available: true, request: async () => ({ status: "approved", by: "555", decision: "allow-once" }) };
     const onPreamble = posts && ((words: string) => posts.push(words) > 0);
-    const deps = { ...clockDeps, approvals, onText: (delta: string) => void (read += delta), onActivity: () => {}, onPreamble } as unknown as ExecutorDeps;
+    const deps = { ...clockDeps, now: () => new Date(clockDeps.now().getTime() + later), approvals, onText: (delta: string) => void (read += delta), onActivity: () => {}, onPreamble } as unknown as ExecutorDeps;
     const request = { agent, toolset: { definitions: [], get: () => undefined }, history: [], gateway: "telegram", gatewayId: "telegram:coder", chatId, senderId: "555", senderName: "Mira" };
     const send = (text: string, extra: Partial<TurnRequest> = {}) => service.runnerFor(agent, deps)!.run({ ...request, userMessage: { role: "user", content: text }, ...extra } as unknown as TurnRequest);
     return {
@@ -164,7 +164,7 @@ export function setup(options: Options = {}) {
       const before = looks;
       await eventually(() => looks > before, 4_000, "the turn that waits looked again");
     },
-    /** The service's clock, moved on. */
+    /** The clock, moved on. */
     waits: (ms: number) => void (later += ms),
     /** The idle sweep, at two looks half a minute apart: what it takes to stop a process no turn goes to. */
     sweeps: async () => {

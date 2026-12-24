@@ -241,7 +241,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   stays open there, and its conversation goes on in a copy (`session/fork`, where the CLI offers it): it is told that
   what it left goes on, and what was said of it there once it has ended (`external-agents/moved-sessions.ts`). A
   refusal marks the account of the process that refused, and the chat is told where the turn goes on once it has its
-  CLI there (`external-agents/account-moves.ts`). A CLI whose account is files in the agent's folder has one process:
+  CLI there (`external-agents/account-moves.ts`). One that had done a step is told there to go on from it, not sent its
+  message again. The conversation keeps what the person wrote, with what came while the turn worked; of that, what the
+  CLI had not taken goes along. A CLI whose account is files in the agent's folder has one process:
   the turn waits, however long, until nothing is at work in it and its CLI has said what came of what ended, or nothing
   for half a minute. Its chat is told at once for what: a command it left running itself by its line, anything else as
   the agent's other work. Stopped, or its agent put to sleep, as it waits, the turn is over with nothing sent. An ask of
