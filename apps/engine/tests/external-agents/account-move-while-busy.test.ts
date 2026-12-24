@@ -369,7 +369,7 @@ describe("what a conversation left running on the account its agent left", () =>
     const told = await here.woken();
     expect(told.text).not.toContain("You have hit your limit.\n");
     // The conversation keeps the turn's own message, not what its CLI was sent in place of it.
-    expect(withoutReminders(told.turnMessages[0]!).content).toBe("(woken)");
+    expect(told.turnMessages[0]!.content).toBe(`(woken)\n\n${CLOCK}`);
     // No other turn stops the process while it is read there.
     expect(heldAs).toEqual([true]);
     expect(sent("(woken)")).toEqual([]);
