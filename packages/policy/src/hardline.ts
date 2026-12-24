@@ -25,8 +25,9 @@
  */
 
 import { clip, type HardlineClass, oneLine } from "@nouride/shared";
+import { resolvedFrom } from "./command-places.ts";
 import { classifyOwnCli, ownCliInner } from "./own-cli.ts";
-import { anothersFolder, anothersFolderSaid, resolvedFrom, type OwnFolders } from "./private-folders.ts";
+import { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 import { programName } from "./shell-segments.ts";
 
 /**
@@ -997,11 +998,12 @@ export function classifyOnHost(argv: string[], cwd: string | undefined, ownState
  * `exec` and these files, since workspace roots bound its *cwd* and not what a process it spawns may open.
  */
 export function classifyOwnState(argv: readonly string[], cwd?: string): HardlineVerdict | null {
+  const from = cwd ? resolvedFrom("/", cwd) : null;
   for (const arg of argv.slice(1)) {
     if (isFlag(arg)) continue;
     // The argument as written, then each path in it resolved from the command's folder: `../../agents/nix/SOUL.md`
     // from an agent's workspace names its pack without the literal `.nouride/agents`.
-    const named = [arg, ...(cwd ? pathsIn(arg).map((path) => resolvedFrom(cwd, path)) : [])];
+    const named = [arg, ...(from ? pathsIn(arg).map((path) => resolvedFrom(from, path)) : [])];
     const hit = OWN_STATE.find((entry) => named.some((one) => entry.pattern.test(one)));
     if (hit) return { class: hit.class, reason: `touches ${hit.what} (${matchedLine(arg)})` };
   }
