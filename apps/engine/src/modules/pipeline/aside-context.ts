@@ -11,6 +11,7 @@
  */
 
 import { clip, messageText, type ChatMessage, oneLine } from "@nouride/shared";
+import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import type { JournalEntry } from "@/modules/turns/journal.store.ts";
 import type { PipelineDeps } from "./deps.ts";
 
@@ -38,8 +39,9 @@ function newestWithin(lines: readonly string[], budget: number): string {
  */
 export function conversationSoFar(messages: readonly ChatMessage[], budget: number): string {
   const lines: string[] = [];
-  for (const message of messages) {
-    if (message.role !== "user" && message.role !== "assistant") continue;
+  for (const stored of messages) {
+    const message = withoutOpenedPictures(stored);
+    if (message?.role !== "user" && message?.role !== "assistant") continue;
     // One line a message, so where one ends and the next begins is never in doubt.
     const text = oneLine(messageText(message.content));
     if (text) lines.push(`${message.role === "user" ? "They said" : "You said"}: ${clip(text, PER_MESSAGE, PER_MESSAGE)}`);
@@ -52,7 +54,8 @@ export function stepsOf(entries: JournalEntry[]): string {
   const lines: string[] = [];
   for (const entry of entries) {
     if (!("message" in entry)) continue;
-    const message: ChatMessage = entry.message;
+    const message = withoutOpenedPictures(entry.message);
+    if (!message) continue;
     const text = messageText(message.content).trim();
     if (message.role === "user" && text) lines.push(`Asked: ${clip(text, 400, 400)}`);
     if (message.role === "assistant") {

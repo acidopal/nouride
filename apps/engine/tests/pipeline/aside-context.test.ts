@@ -6,7 +6,8 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "@nouride/shared";
-import { conversationSoFar, workInFlight } from "@/modules/pipeline/aside-context.ts";
+import { OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
+import { conversationSoFar, stepsOf, workInFlight } from "@/modules/pipeline/aside-context.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import type { JournalEntry } from "@/modules/turns/journal.store.ts";
 import type { TurnStep } from "@/modules/turns/turns.store.ts";
@@ -27,6 +28,13 @@ describe("the conversation so far", () => {
       10_000,
     );
     expect(said).toBe("They said: is the disk full?\nYou said: 30% used.\nThey said: and the inodes?");
+  });
+
+  test("the pictures an agent opened were said by nobody, and only what a person sent with them is told", () => {
+    const opened = (...words: string[]): ChatMessage => ({ role: "user", content: [OPENED_MARK, ...words].map((text) => ({ type: "text", text })), timestamp: 0 });
+    expect(conversationSoFar([user("what is on it?"), opened(), assistant("A cat."), opened("a grey one?")], 10_000)).toBe("They said: what is on it?\nYou said: A cat.\nThey said: a grey one?");
+    const running = [user("what is on it?"), opened(), opened("a grey one?")].map((message): JournalEntry => ({ message }));
+    expect(stepsOf(running)).toBe("Asked: what is on it?\nAsked: a grey one?");
   });
 
   test("the newest kept within its budget, a long message cut", () => {

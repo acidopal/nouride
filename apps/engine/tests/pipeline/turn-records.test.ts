@@ -15,6 +15,7 @@ import { removePath, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
 import { describeForAnOpenAgent } from "@/modules/attachments/open-notice.ts";
 import { describeStoredAttachments, type AttachmentOutcome } from "@/modules/attachments/store.ts";
+import { OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { TurnStore } from "@/modules/turns/turns.store.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
@@ -492,6 +493,19 @@ describe("what came before turn records existed", () => {
       },
     ]);
     expect(out.map((m) => m.content)).toEqual(["what is this?"]);
+  });
+
+  test("the pictures an agent opened are nobody's bubble, and the steps before them are that turn's", () => {
+    const out = messagesToTranscript([
+      { role: "user", content: "what is on it?", timestamp: 1 },
+      { role: "assistant", content: "", timestamp: 2, toolCalls: [{ id: "c1", name: "read", arguments: { path: "/srv/cat.png" } }] },
+      { role: "tool", content: "a picture", toolCallId: "c1", timestamp: 3 },
+      { role: "user", content: [{ type: "text", text: OPENED_MARK }], timestamp: 4 },
+      { role: "assistant", content: "A cat.", timestamp: 5 },
+      { role: "user", content: [{ type: "text", text: OPENED_MARK }, { type: "text", text: "a grey one?" }], timestamp: 6 },
+    ]);
+    expect(out.map((one) => [one.role, one.content])).toEqual([["user", "what is on it?"], ["assistant", "A cat."], ["user", "a grey one?"]]);
+    expect(out[1]?.steps?.map((step) => step.text)).toEqual(["read /srv/cat.png"]);
   });
 
   test("folds the tool calls stored with a message into steps", () => {

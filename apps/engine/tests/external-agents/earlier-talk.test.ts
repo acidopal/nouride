@@ -20,6 +20,7 @@ import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { EARLIER_CHARS, earlierTalk, newSessionOpens, stepsThatWrote, wroteIn } from "@/modules/external-agents/earlier-talk.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
+import { OPENED_MARK } from "@/modules/llm/opened-pictures.ts";
 import { openDatabase } from "@nouride/runtime";
 import { migrate } from "@/db/index.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
@@ -59,6 +60,12 @@ describe("the newest turns, picked with no model asked", () => {
     const told = earlierTalk(history, false)!;
     expect(told.text).toBe(`${OPENS}]\n\nTo you: what is in this photo\nYou said: A cat on a scooter.\n\nYou said: Another cat.\n\n${ENDS}\n\n`);
     expect(told.text).not.toContain("listing of bytes");
+  });
+
+  test("nor are the pictures it opened, which have a person's role and are nobody's words, but for what a person sent with them", () => {
+    const opened = (...words: string[]) => user([OPENED_MARK, ...words].map((text) => ({ type: "text" as const, text })));
+    const told = earlierTalk([user("what is on it?"), reply("Let me look."), opened(), reply("A cat."), opened("a grey one?"), reply("Yes.")], true)!;
+    expect(told.text).toBe(`${OPENS}]\n\nTo you: what is on it?\nYou said: Let me look.\n\nYou said: A cat.\n\nTo you: a grey one?\nYou said: Yes.\n\n${ENDS}\n\n`);
   });
 
   test("a conversation summarized before is said as a summary, not as something the person said, and goes first when there is no room", () => {

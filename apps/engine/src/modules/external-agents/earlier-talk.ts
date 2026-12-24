@@ -19,6 +19,7 @@
 
 import { clip, createLogger, messageText, oneLine, type ChatMessage } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
+import { withoutOpenedPictures } from "@/modules/llm/opened-pictures.ts";
 import { isSummary, SUMMARY_PREFIX } from "@/modules/llm/summarize.ts";
 
 const log = createLogger("external-agents");
@@ -101,8 +102,9 @@ function fitted(words: string): string {
  * the person, and is none: it is said as what it is.
  */
 function said(turn: readonly ChatMessage[]): string[] {
-  return turn.flatMap((message) => {
-    if (message.role !== "user" && message.role !== "assistant") return [];
+  return turn.flatMap((stored) => {
+    const message = withoutOpenedPictures(stored);
+    if (message?.role !== "user" && message?.role !== "assistant") return [];
     const summary = isSummary(message);
     const text = messageText(message.content);
     const words = fitted((summary ? text.slice(SUMMARY_PREFIX.length) : text).trim());
