@@ -27,7 +27,7 @@ const args = { id: "helper", headline: "Helps.", soul: "Be brief." };
 
 function tool(reload: () => Promise<void>) {
   const registry = { get: () => undefined, reload } as unknown as AgentRegistry;
-  return createAgentCreateTool({ registry, agentsDir, providers: () => [], llm: LLM });
+  return createAgentCreateTool({ registry, agentsDir, workspaceDir: join(agentsDir, ".workspace"), providers: () => [], llm: LLM });
 }
 
 describe("agent_create", () => {
@@ -38,6 +38,15 @@ describe("agent_create", () => {
     expect(result).toMatchObject({ isError: true, content: expect.stringContaining("already exists on disk") });
     expect(readFileSync(join(agentsDir, "helper", "MEMORY.md"), "utf8")).toBe("the only copy");
     expect(existsSync(join(agentsDir, "helper", "IDENTITY.md"))).toBe(false);
+  });
+
+  test("nor is an id taken whose private folder holds files and no agent has it: the new agent would start with them", async () => {
+    const left = join(agentsDir, ".workspace", "private", "helper");
+    mkdirSync(left, { recursive: true });
+    writeFileSync(join(left, "settings.json"), "{}");
+    const result = await tool(async () => {}).execute(args, ctx);
+    expect(result).toMatchObject({ isError: true, content: expect.stringContaining("workspace/private/helper/ holds files already and no agent has it") });
+    expect(existsSync(join(agentsDir, "helper"))).toBe(false);
   });
 
   test("a pack it made that does not load is removed whole, so the id is free to try again", async () => {
@@ -144,7 +153,7 @@ describe("agent_configure", () => {
 describe("on the fixed list", () => {
   /** A `config.toml` written is asked at `balanced` too: what decides what an agent may do. */
   test("creating an agent and changing one's own model are both a config written — never a standing grant", () => {
-    const options = { registry: {} as AgentRegistry, agentsDir: "/nowhere", providers: () => [], llm: LLM };
+    const options = { registry: {} as AgentRegistry, agentsDir: "/nowhere", workspaceDir: "/nowhere", providers: () => [], llm: LLM };
     for (const made of [createAgentCreateTool(options), createAgentConfigureTool(options)]) {
       expect(made.fixedList?.({}, {} as ToolContext)).toMatchObject({ class: "config", reason: expect.stringContaining("config.toml") });
     }
@@ -158,7 +167,7 @@ describe("agent_create, an external agent or a look (0.8.1)", () => {
     { id: "grok", name: "Grok Build", installed: true, install: "curl x.example.test | bash", experimental: true as const },
   ];
   const make = (llm: Parameters<typeof createAgentCreateTool>[0]["llm"] = LLM) =>
-    createAgentCreateTool({ registry: { get: () => undefined, reload: async () => {} } as unknown as AgentRegistry, agentsDir, providers: () => [], clis, linkFor: linksFor({ dashboard: () => ({ publicUrl: "https://agents.example.com/" }), hasAccount: () => true }), llm });
+    createAgentCreateTool({ registry: { get: () => undefined, reload: async () => {} } as unknown as AgentRegistry, agentsDir, workspaceDir: join(agentsDir, ".workspace"), providers: () => [], clis, linkFor: linksFor({ dashboard: () => ({ publicUrl: "https://agents.example.com/" }), hasAccount: () => true }), llm });
   const config = () => parseToml(readFileSync(join(agentsDir, "helper", "config.toml"), "utf8")) as Record<string, Record<string, unknown>>;
 
   test("on a CLI installed here: its [external], and the way to its sign-in — the Brain tab, never the code in a chat", async () => {

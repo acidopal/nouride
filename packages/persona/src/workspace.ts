@@ -46,6 +46,16 @@ export function privateWorkspace(workspaceDir: string, agentId: string): string 
 }
 
 /**
+ * Why a new agent cannot have an id: its private folder holds files already and no agent has it. A removed agent left
+ * them, its coding CLI's sign-ins too, or another one put them there, and the new one would start with them as its own.
+ * Null where there is nothing but a scratchpad.
+ */
+export function leftoverPrivateFolder(workspaceDir: string, agentId: string): string | null {
+  if (listDir(privateWorkspace(workspaceDir, agentId)).every(({ name }) => name === SCRATCHPAD_DIRNAME)) return null;
+  return `workspace/private/${agentId}/ holds files already and no agent has it: the new agent would start with them as its own. Move them away or remove them first, or take another id.`;
+}
+
+/**
  * Where an agent's commands start: a coding CLI's in its own folder, which its CLI runs from, any other's in the shared
  * one. Asked before a first command, so a folder an agent was closed out of on purpose is not taken for one it fails in.
  */

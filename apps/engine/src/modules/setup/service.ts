@@ -20,7 +20,7 @@ import { keyBundledProfiles, NOUGATE_PROFILES, writeNougateProfiles } from "@/mo
 import { saveProvider as saveProfile, testedEndpoint, type TestRefusal } from "@/modules/config/settings/providers.ts";
 import { createLogger, type AgentAccess, type GlobalConfig } from "@nouride/shared";
 import type { SecretStore } from "@nouride/secrets";
-import { BUILTIN_TOOLS, underHeading, type AgentRegistry } from "@nouride/persona";
+import { BUILTIN_TOOLS, leftoverPrivateFolder, underHeading, type AgentRegistry } from "@nouride/persona";
 import { callHeaders, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
@@ -210,7 +210,8 @@ export class SetupService {
     // On disk but not in the registry: a pack that failed to load, or somebody's files. Overwriting would destroy
     // whatever is there — including a MEMORY.md that exists nowhere else — while looking like a fresh create.
     if (listDir(join(this.deps.agentsDir, id)).length > 0) return { error: `agents/${id}/ already exists on disk but did not load. Fix or remove it first.` };
-    return null;
+    const leftover = leftoverPrivateFolder(this.deps.config.daemon.workspaceDir, id);
+    return leftover ? { error: leftover } : null;
   }
 
   state(): SetupState {

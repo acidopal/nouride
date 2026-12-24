@@ -92,4 +92,4 @@ export {
   type SkillFileInput,
   type SkillWriteResult,
 } from "./skill-writer.ts";
-export { commandsStartIn, privateWorkspace, scratchpadFor, sharedWorkspace, sweepScratchpads } from "./workspace.ts";
+export { commandsStartIn, leftoverPrivateFolder, privateWorkspace, scratchpadFor, sharedWorkspace, sweepScratchpads } from "./workspace.ts";

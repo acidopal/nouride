@@ -54,6 +54,7 @@ async function service(fetchImpl: typeof fetch = fakeFetch(), autoApprove?: Pick
   const config = structuredClone(DEFAULT_CONFIG);
   config.daemon.dataDir = dataDir;
   config.daemon.agentsDir = agentsDir;
+  config.daemon.workspaceDir = join(root, "workspace");
   config.daemon.orchestrator = "";
   config.providers = {};
 
@@ -506,6 +507,22 @@ describe("createAgent", () => {
     await removePath(join(agentsDir, "kept"));
     expect(await setup.createAgent({ ...agentInput, id: "kept" })).toEqual({ ok: false, error: 'An agent called "kept" already exists.', why: "taken" });
     expect(await readTextFileIfExists(join(agentsDir, "kept", "IDENTITY.md"))).toBeNull();
+  });
+
+  test("refuses an id whose private folder holds files and no agent has it: the new agent would start with them as its own", async () => {
+    const { setup, config } = await service();
+    await setup.saveProvider({ kind: "openai", baseUrl: "https://x/v1", apiKey: LIVE_KEY, actor: "t" });
+    const left = join(config.daemon.workspaceDir, "private", "nouva");
+    mkdirSync(join(left, ".cli"), { recursive: true });
+    const said = "workspace/private/nouva/ holds files already and no agent has it: the new agent would start with them as its own. Move them away or remove them first, or take another id.";
+    expect(await setup.createAgent(agentInput)).toEqual({ ok: false, error: said });
+    // Said where the id is asked for too, before anything else is.
+    expect(setup.agentIdProblem("nouva")).toBe(said);
+    expect(await readTextFileIfExists(join(agentsDir, "nouva", "IDENTITY.md"))).toBeNull();
+    // A scratchpad is nobody's work.
+    await removePath(join(left, ".cli"));
+    mkdirSync(join(left, ".scratchpad"));
+    expect(await setup.createAgent(agentInput)).toMatchObject({ ok: true, id: "nouva" });
   });
 
   test.each(["skills", "shared"])("refuses to create an agent called %s", async (id) => {
