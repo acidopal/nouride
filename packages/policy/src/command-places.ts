@@ -3,10 +3,10 @@
  *
  * A line is followed as a shell follows it, as far as words go: `cd`, `cd -`, `pushd` and `popd` move what comes after
  * them, but in brackets, in a pipe or left in the background. Where the line itself goes one way or another (`||`, a
- * test before an `&&`, `if`, `case`, a loop) what follows is read from each. A `cd` is taken to have worked, and so is a
- * command before one, but for a test and where an `||` or an `if`'s `then` stands right after it. A quoted text, a
- * comment and what stands under a `<<EOF` are each a text of its own, and a `cd` in one ends with it. Where only the
- * shell knows the folder (`cd "$DIR"`), a relative path names no place.
+ * test before an `&&`, `if`, `case`, a loop, a `break` out of one) what follows is read from each. A `cd` is taken to
+ * have worked, and so is a command before one, but for a test and where an `||` or an `if`'s `then` stands right after
+ * it. A quoted text, a comment and what stands under a `<<EOF` are each a text of its own, and a `cd` in one ends with
+ * it. Where only the shell knows the folder (`cd "$DIR"`), a relative path names no place.
  *
  * For a rule that adds a reason to ask (`private-folders.ts`), never for one that allows: it does not see everything.
  */
@@ -77,7 +77,7 @@ interface Spot {
   here: Folders;
   before: Folders;
   pushed: Pushed | null;
-  /** The shell has ended there (`exit`): nothing goes on from it. */
+  /** The shell, a loop or a function has ended there (`exit`, `break`, `return`): what stands next does not go on from it. */
   over?: true;
 }
 
@@ -109,6 +109,9 @@ interface Along {
   by: string;
   up: Along | null;
   inside: Along | null;
+  /** The loop a `break` or a `continue` in it ends, and the function a `return` does. */
+  loop: Along | null;
+  body: Along | null;
   /** Of a group: where its next branch begins, whether it is sure to take one, and where any before this one left off. */
   branch: Spot;
   sure: boolean;
@@ -122,8 +125,10 @@ function begun(by: string, now: Spot, up: Along | null): Along {
   // A loop may not run at all, and a `case` may match nothing.
   const sure = by === "{";
   const command = { piped: false, said: false, goes: false, tests: false, not: false };
-  const at: Along = { now, line: now, pipe: now, ...command, went: null, failed: null, refused: null, yes: now, no: now, by, up, inside: up?.inside ?? null, branch: now, sure, left: null };
-  if (by === "(" || by === QUOTE) at.inside = at;
+  const at: Along = { now, line: now, pipe: now, ...command, went: null, failed: null, refused: null, yes: now, no: now, by, up, inside: up?.inside ?? null, loop: up?.loop ?? null, body: up?.body ?? null, branch: now, sure, left: null };
+  // A shell of its own ends no loop around it, and no function.
+  if (by === "(" || by === QUOTE) [at.inside, at.loop, at.body] = [at, null, null];
+  if (GROUPS.get(by) === "done") at.loop = at;
   return at;
 }
 
@@ -134,11 +139,12 @@ export function* placesIn(text: string, from: From): Generator<Place> {
   for (const [index, part] of parts.entries()) {
     if (index % 2 === 0) {
       const words = part.split(/[\s`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
-      at = inGroups(words, at, parts[index - 1] === ")");
+      // Behind what a `case` asks for (`a) {`) nothing is said yet, and behind a function's brackets its name is.
+      at = inGroups(words, at, parts[index - 1] === ")" && at.said);
       // `:` is a command too, though no word of it names a place.
       at.said ||= /\S/.test(part);
       for (const word of words) for (const one of waysToRead(word)) yield* placesOf(one, { ...from, here: at.now.here });
-      follow(words.map(joined), at, from);
+      follow(given(part), at, from);
     } else if (part === "(" || part === QUOTE) {
       // A comment is no command: a line goes on after one, as after `cd app || # or`.
       at.said ||= !parts[index + 1]!.startsWith("#");
@@ -161,7 +167,7 @@ function inGroups(words: readonly string[], at: Along, isFunction: boolean): Alo
   for (const word of words) {
     if (GROUPS.has(word)) {
       at = begun(word, at.now, at);
-      at.sure &&= !isFunction;
+      if (isFunction && word === "{") [at.sure, at.body] = [false, at];
     } else if (at.up && word === GROUPS.get(at.by)) {
       const { now, left, branch, sure } = at;
       at = at.up;
@@ -194,7 +200,10 @@ function plain(text: string, all: string): string {
       .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
       .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE)
       // What stands in for a variable that is not set is a word too: `${DIR:-../nix}/a`.
-      .replace(/\$\{\w+:?[-+]/g, "$,"),
+      .replace(/\$\{\w+:?[-+]/g, "$,")
+      // A function is said in more than one way, and so is what a `case` asks for: `function go {`, `(a) cd app;;`.
+      .replace(/(?:\bfunction\s+([\w.:-]+)\s*(?:\(\s*\)\s*)?|\(\s*\)\s*)\{/g, "$1() {")
+      .replace(/(;;&?|;&|\bcase\s[^\n;]{1,200}?\sin)(\s*)\((?=[^()\n;&]*\))/g, "$1$2"),
     0,
   );
 }
@@ -211,7 +220,7 @@ function apart(text: string, depth: number): string {
     const quoted = double?.replace(/\\(["\\$`])/g, "$1") ?? single;
     read += text.slice(from, mark.index);
     if (quoted !== undefined) {
-      const name = text[marks.lastIndex] === "/" || /(?:\/|\b(?:cd|pushd)\s+(?:-\S*\s+)*)$/.test(text.slice(Math.max(0, mark.index - 20), mark.index));
+      const name = text[marks.lastIndex] === "/" || /(?:\/|\b(?:cd|pushd)\s+(?:(?:-|\d*[<>])\S*\s+)*)$/.test(text.slice(Math.max(0, mark.index - 20), mark.index));
       if (!/[\s;|&()]/.test(quoted)) read += `'${quoted}'`;
       else read += name ? quoted.replace(/[\s;|&()]/g, SPACE) : inside(quoted);
     } else if (ticked !== undefined) read += inside(ticked, "(", ")");
@@ -234,23 +243,41 @@ function apart(text: string, depth: number): string {
   return read + text.slice(from);
 }
 
+/** The words of a command as it is given them: without the files its streams go to. */
+const given = (part: string): string[] => part.replace(/(?:(?<=\s)\d+)?[<>]+&?\s*\S*/g, " ").split(/[\s`]+/).filter((word) => word !== "").map((word) => joined(word.replaceAll(SPACE, " ")));
+
 /** Go where a command goes, when it is one that does. */
 function follow(words: readonly string[], at: Along, from: From): void {
-  const index = words.findIndex((word, before) => (GOES.test(word) || TESTS.test(word)) && (before === 0 || BEFORE_A_COMMAND.test(words[before - 1]!)));
-  if (index < 0) return;
-  const by = words[index]!;
-  at.tests = TESTS.test(by);
-  at.goes = !at.tests;
-  if (at.tests) return;
+  const index = words.findIndex((word) => !BEFORE_A_COMMAND.test(word));
+  // `[[ -d a || -d b ]]` is one test, whose end stands behind an `||`.
+  const by = words.includes("]]") ? "[[" : (words[index] ?? "");
+  if (TESTS.test(by)) at.tests = true;
+  if (!GOES.test(by)) return;
+  at.goes = true;
   const { here, before, pushed } = at.now;
   const to = words.slice(index + 1).find((word) => !/^-[A-Za-z-]/.test(word));
-  if (by === "cd" || by === "pushd") {
-    at.now = { here: to === "-" ? before : goneTo(to, { ...from, here }), before: here, pushed: by === "pushd" ? { to: here, then: pushed } : pushed };
-  } else if (by !== "popd") at.now = { ...at.now, over: true };
-  else if (pushed) at.now = { here: pushed.to, before: here, pushed: pushed.then };
+  if (by === "cd" || (by === "pushd" && to !== undefined)) {
+    at.now = { here: BACK.test(to ?? "") ? before : goneTo(to, { ...from, here }), before: here, pushed: by === "pushd" ? { to: here, then: pushed } : pushed };
+  } else if (by === "popd" || by === "pushd") {
+    // A `pushd` alone changes places with the last one.
+    if (pushed) at.now = { here: pushed.to, before: here, pushed: by === "popd" ? pushed.then : { to: here, then: pushed.then } };
+  } else leave(by, Number(to), at);
+}
+
+/** Out of a loop, or as many as it says (`break 2`), out of a function or the shell. */
+function leave(by: string, many: number, at: Along): void {
+  let from = by === "return" ? at.body : at.loop;
+  if (by !== "return") for (let more = many; more > 1 && from?.up?.loop; more--) from = from.up.loop;
+  // With no loop or function to leave, the shell says so and the line goes on.
+  at.goes = by === "exit" || from !== null;
+  if (!at.goes) return;
+  // What stands after the one it leaves goes on from here. After an `exit` nothing does.
+  if (from && by !== "exit") from.left = either(at.now, from.left);
+  at.now = { ...at.now, over: true };
 }
 
 const GOES = /^(?:cd|pushd|popd|exit|return|break|continue)$/;
+const BACK = /^(?:-|\$OLDPWD|\$\{OLDPWD\})$/;
 /** A command that says no as often as yes: `[ -d app ] && cd app`. */
 const TESTS = /^(?:\[\[?|test)$/;
 
@@ -294,7 +321,7 @@ const both = (one: Folders, other: Folders): Folders =>
   [...one, ...other.filter(({ said, opened }) => !one.some((known) => known.said === said && known.opened === opened))].slice(0, FOLDERS);
 
 /** What stands before a command's own name on its line. */
-const BEFORE_A_COMMAND = /^(?:if|elif|while|until|then|do|else|\{|!|builtin|command)$/;
+const BEFORE_A_COMMAND = /^(?:if|elif|while|until|then|do|else|\{|!|builtin|command|time|\w+=.*)$/;
 
 const AT_HOME = /^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/;
 
@@ -302,16 +329,21 @@ const AT_HOME = /^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/;
 function goneTo(word: string | undefined, from: From): Folders {
   if (word === undefined) return from.home;
   if (HALF_SAID.test(word.replace(AT_HOME, ""))) return [];
-  return placesOf(word, from).filter((one) => one.said.length <= LONGEST && one.opened.length <= LONGEST);
+  return placesAt(word, from).filter((one) => one.said.length <= LONGEST && one.opened.length <= LONGEST);
 }
 
-/** The places a word names. Any may name one: `private` from the folder it is in, or a link by its bare name. */
-function placesOf(word: string, { all, walk, home, here }: From): Folders {
+/** The places a word names. A list's bracket, an `@` or a flag's letter may stand before one, or be its own: `{../a,../b}`, `@trip.md`, `-C../site`. */
+function placesOf(word: string, from: From): Folders {
+  const behind = word.replace(/^(?:\{+|[\w.-]*@|-[\w-]*)/, "");
+  return behind === word ? placesAt(word, from) : [...placesAt(word, from), ...placesAt(behind, from)];
+}
+
+/** Where a path leads. Any word may be one: `private` from the folder it is in, or a link by its bare name. */
+function placesAt(word: string, { all, walk, home, here }: From): Folders {
   const at = word.indexOf(THERE);
   // What stands before is no part of a path, or the word is another path that goes on in the same words (`/backup/srv/…`).
   if (at >= 0 && !/[\w.~}]$/.test(word.slice(0, at))) return [walk(ROOT, all + word.slice(at + 1))];
-  // A list's bracket, an `@` or a flag's letter may stand right before a path: `{../a,../b}`, `@trip.md`, `-C../site`.
-  const path = word.replaceAll(THERE, all).replace(/^(?:\{+|[\w.-]*@|-[\w-]*)/, "");
+  const path = word.replaceAll(THERE, all);
   if (AT_HOME.test(path)) return home.map((one) => walk(one, path.replace(AT_HOME, "")));
   if (path.startsWith("/")) return [walk(ROOT, path)];
   return here.map((one) => walk(one, path.startsWith(HERE) ? path.slice(1) : path));
