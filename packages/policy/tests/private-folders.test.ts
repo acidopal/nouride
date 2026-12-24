@@ -38,7 +38,20 @@ describe("a command that names another agent's private folder", () => {
     ["in a shell of its own", sh(`bash -lc "cd ${ALL}/nash; cat ../fina/trip.md"`), SHARED],
     ["after a cd in brackets, which ends with them", sh("(cd app && ls); cat ../fina/trip.md"), `${ALL}/nash`],
     ["after home", sh("cd && cat .nouride/workspace/private/fina/trip.md"), SHARED],
-    ["after a cd that is only spoken of", sh('echo "now cd /tmp" && cat ../fina/trip.md'), `${ALL}/nash`],
+    ["back where it was", sh("cd app && make && cd - && cat ../fina/trip.md"), `${ALL}/nash`],
+    ["back by popd", sh("pushd app && pushd lib && make; popd; popd; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["back with nowhere to go back to", sh("cd -; popd; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["where the cd failed", sh("cd app || cat ../fina/trip.md"), `${ALL}/nash`],
+    ["where it did not, on the next line", sh(`cd ${WORKSPACE} || exit 1; cat private/fina/trip.md`), SHARED],
+    ["asked for by an if", sh(`if cd ${WORKSPACE}; then cat private/fina/trip.md; fi`), SHARED],
+    ["after a cd in the background", sh("cd app && npm start & cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a cd in a pipe", sh("cd app | true; cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a cd in another shell", sh("bash -c 'cd app && make' && cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a cd in a message", sh("git commit -m 'note; cd app' && cat ../fina/trip.md"), `${ALL}/nash`],
+    ["after a folder with a space in its name", sh('cd "My App/src" && cat ../../../fina/trip.md'), `${ALL}/nash`],
+    ["the same, escaped", sh("cd My\\ App/src && cat ../../../fina/trip.md"), `${ALL}/nash`],
+    ["in a shell inside another", sh(`ssh box "bash -c 'cd ${ALL}/nash && cat ../fina/trip.md'"`), SHARED],
+    ["after a cd that is only spoken of", sh("echo now cd /tmp && cat ../fina/trip.md"), `${ALL}/nash`],
     ["from $PWD", sh('cat "$PWD/../fina/trip.md"'), `${ALL}/nash`],
     ["from $(pwd)", sh('cat "$(pwd)/../fina/trip.md"'), `${ALL}/nash`],
     ["from ~+", sh("cat ~+/../fina/trip.md"), `${ALL}/nash`],
@@ -80,6 +93,15 @@ describe("a command that names another agent's private folder", () => {
     ["what is beside another project", sh("cd /opt/projects/site && ls .."), `${ALL}/nash`],
     ["what is around a folder only the shell knows", sh('cd "$DIR" && cat ../README.md && ls ../..'), `${ALL}/nash`],
     ["the same, found by a command", sh('cd "$(git rev-parse --show-toplevel)" && cat ../README.md'), `${ALL}/nash`],
+    ["the same, in another shell's line", sh('bash -lc "cd \\"$DIR\\" && cat ../README.md"'), `${ALL}/nash`],
+    ["a file of its project, with a way out where the cd fails", sh("cd app || exit 1; cat ../README.md"), `${ALL}/nash`],
+    ["the same, asked for by an if", sh("if cd app; then cat ../README.md; fi"), `${ALL}/nash`],
+    ["the same, after a build whose streams are one", sh("cd app && make > log 2>&1 && cat ../README.md"), `${ALL}/nash`],
+    ["the same, after a pipe", sh("cd app && make | tail -5 && cat ../README.md"), `${ALL}/nash`],
+    ["a copy into the folder beside it, through a pipe", sh("cd app && tar cf - . | (cd ../out && tar xf -)"), `${ALL}/nash`],
+    ["the same, after brackets in a text", sh('(cd app && echo "a) b" && cat ../README.md)'), `${ALL}/nash`],
+    ["the same, where what ran in it fails", sh("cd app && ls config.json || cp ../config.example.json config.json"), `${ALL}/nash`],
+    ["the same, after a server left running", sh("cd app; npm start & sleep 1; cat ../README.md"), `${ALL}/nash`],
   ])("and none of them: %s", (_name, argv, cwd) => {
     expect(anothersFolder(argv as string[], cwd as string, OWN)).toBeNull();
   });
@@ -105,6 +127,10 @@ describe("a command that names another agent's private folder", () => {
     expect(anothersFolder(sh("cat link/trip.md"), `${ALL}/nash`, { ...OWN, real })).toBe("fina");
     expect(anothersFolder([`${ALL}/nash/link/trip.md`], SHARED, { ...OWN, real })).toBe("fina");
     expect(anothersFolder([`${ALL}/nash/notes.md`], SHARED, { ...OWN, real })).toBeNull();
+    // By its bare name too: a word like any other, but for where it leads.
+    for (const line of ["cd link && cat trip.md", "cp -r link mine", "ls link"]) expect(anothersFolder(sh(line), `${ALL}/nash`, { ...OWN, real })).toBe("fina");
+    expect(anothersFolder(sh("cp -r notes mine"), `${ALL}/nash`, { ...OWN, real })).toBeNull();
+    expect(anothersFolder(sh("ls link"), "/opt/projects/site", { ...OWN, real })).toBeNull();
   });
 
   // Said in the docs as it is here: the words are all that is read.

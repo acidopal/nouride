@@ -105,6 +105,8 @@ interface Session {
   id: string;
   agentId: string;
   command: string;
+  /** The folder it was started in. */
+  cwd: string;
   proc: InteractiveProcess;
   startedAt: number;
   lastUsedAt: number;
@@ -285,6 +287,12 @@ function interactiveAsk(reason: string, argv: string[] | null, ctx: ToolContext,
   };
 }
 
+/** The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`); the rest is asked about. */
+function refusedOrAsked(reason: string, argv: string[] | null, ctx: ToolContext, cwd: string): GateDecision {
+  const ownSecret = argv && ownSecretNamed(argv, cwd, process.env.HOME);
+  return ownSecret ? { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) } : interactiveAsk(reason, argv, ctx, cwd);
+}
+
 function clampMs(raw: unknown, fallback: number, max: number): number {
   const value = typeof raw === "number" && Number.isFinite(raw) ? Math.floor(raw) : fallback;
   return Math.max(POLL_MS, Math.min(max, value));
@@ -359,19 +367,16 @@ export function createSessionTool(options: SessionToolOptions): Tool {
         const command = options.normalizeCommand(args.command);
         const argv = "argv" in command ? command.argv : null;
         const cwd = options.resolveCwd(args.cwd, ctx);
-        // The store and the control token are refused to a session as to `exec`, at every level (`credential-files.ts`).
-        const ownSecret = argv && ownSecretNamed(argv, "path" in cwd ? cwd.path : ctx.workspaceDir, process.env.HOME);
-        if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
-        return interactiveAsk("starts a program and keeps its input open", argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
+        return refusedOrAsked("starts a program and keeps its input open", argv, ctx, "path" in cwd ? cwd.path : ctx.workspaceDir);
       }
       if (action === "send") {
         const input = typeof args.input === "string" ? args.input : "";
         // Read as the shell line it most often is. A REPL's input is not one, and the cost of
         // misreading it is a more specific reason on a prompt that was going to be asked anyway.
         const argv = input.trim() ? ["sh", "-c", input] : null;
-        const ownSecret = argv && ownSecretNamed(argv, ctx.workspaceDir, process.env.HOME);
-        if (ownSecret) return { action: "refuse", reason: ownSecretCommandRefusal(ownSecret) };
-        return interactiveAsk("types into a running program", argv, ctx, ctx.workspaceDir);
+        // From the folder it was started in: a `cd` typed into it since is its own to know.
+        const open = sessions.get(typeof args.id === "string" ? args.id : "");
+        return refusedOrAsked("types into a running program", argv, ctx, open?.agentId === ctx.agentId ? open.cwd : ctx.workspaceDir);
       }
       return { action: "run", via: "ceiling" };
     },
@@ -419,6 +424,7 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           id,
           agentId: ctx.agentId,
           command: command.argv.join(" "),
+          cwd: cwd.path,
           proc,
           startedAt: now,
           lastUsedAt: now,

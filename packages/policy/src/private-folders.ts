@@ -27,6 +27,11 @@ export interface OwnFolders {
 const THERE = "\u0000";
 /** Stands for the folder a command is in, however it is said. */
 const HERE = "\u0001";
+/** Stand around a quoted text of more than one word: a line for a shell of its own, or words that are no command. */
+const QUOTE = "\u0002";
+const UNQUOTE = "\u0003";
+/** Stands for a space inside a word. */
+const SPACE = "\u0004";
 
 /**
  * Whose private folder a command's words name, by its agent's id: `""` where they name all of them, by the folder they
@@ -36,8 +41,16 @@ export function anothersFolder(said: readonly string[], cwd: string | undefined,
   const all = resolvedFrom(own.privateDir, "..");
   const mine = [own.privateDir, ...own.folders];
   const real = own.real;
-  for (const path of said.flatMap((text) => pathsNamed(text, all, cwd, own.home))) {
-    const whose = whoseIs(path, all, mine) ?? (real ? whoseIs(real(path), real(all), mine.map(real)) : null);
+  const { paths, words } = named(said, all, cwd, own.home);
+  for (const path of paths) {
+    const whose = whoseIs(path, all, mine);
+    if (whose !== null) return whose;
+  }
+  if (!real) return null;
+  // A bare word may be a link's name, as in `cd link`: where it leads says whose it is, never how it reads.
+  for (const path of [...paths, ...words]) {
+    const leads = real(path);
+    const whose = leads === path ? null : whoseIs(leads, real(all), mine.map(real));
     if (whose !== null) return whose;
   }
   return null;
@@ -55,32 +68,109 @@ export function anothersFolderSaid(whose: string): string {
   return whose === "" ? "names the agents' private folders, each closed to every other agent" : `names ${whose}'s private folder, which is closed to every other agent`;
 }
 
-/** Every path a text's words name, in full: from the root, from its home, or from the folder each command in it runs in. */
-function pathsNamed(text: string, all: string, cwd: string | undefined, home: string | undefined): string[] {
-  const said = text
-    .replace(/\\(.)/g, "$1")
-    .replace(new RegExp(all.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "gi"), THERE)
-    .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE);
-  const paths: string[] = [];
-  /** Where the command being read runs, and where the ones around it in brackets do. Not known after a `cd` to a variable. */
-  let here = cwd;
-  const around: (string | undefined)[] = [];
-  for (const part of said.split(/([;|&\n()])/)) {
-    if (part === "(") around.push(here);
-    if (part === ")" && around.length > 0) here = around.pop();
-    const words = part.split(/[\s'"`=<>,:]+/).filter((word) => word !== "");
-    for (const word of words) {
-      const path = pathOf(word, { all, here, home });
-      if (path !== null) paths.push(path);
+/** What stands between two commands, or around some. The `&` of `2>&1` and `&>` is a stream's, and ends none. */
+const BETWEEN = /(&&|\|\||\|&|(?<![<>])&(?!>)|[;|\n()\u0002\u0003])/;
+
+/** Where a line's commands run, as far as it is read: a folder is undefined where only the shell knows it. */
+interface Along {
+  /** The next command's. */
+  here: string | undefined;
+  /** What `cd -` goes back to, and each `popd`. */
+  before: string | undefined;
+  pushed: (string | undefined)[];
+  /** Where the line up to an `&` began, and the commands piped into one another: what runs apart moves nobody else. */
+  line: string | undefined;
+  pipe: string | undefined;
+  piped: boolean;
+  /** Where the line goes on after `cd app || …`, whose other side is what runs when nobody went there. */
+  went: { to: string | undefined } | null;
+}
+
+const begun = (here: string | undefined): Along => ({ here, before: here, pushed: [], line: here, pipe: here, piped: false, went: null });
+
+/**
+ * Every path the words of a command name, in full: from the root, from its home, or from the folder each command in it
+ * runs in. And its bare `words` as places there, which name one only where a link has that name.
+ */
+function named(said: readonly string[], all: string, cwd: string | undefined, home: string | undefined): { paths: Set<string>; words: Set<string> } {
+  const paths = new Set<string>();
+  const words = new Set<string>();
+  for (const text of said) {
+    let at = begun(cwd);
+    const around: { by: string; at: Along }[] = [];
+    let moved = false;
+    for (const [index, part] of plain(text, all).split(BETWEEN).entries()) {
+      if (index % 2 === 0) {
+        const next = part.split(/[\s'"`=<>,:]+/).filter((word) => word !== "").map((word) => word.replaceAll(SPACE, " "));
+        for (const word of next) {
+          const path = pathOf(word, { all, here: at.here, home });
+          if (path !== null) paths.add(path);
+          else if (at.here !== undefined && !/^-|\//.test(word)) words.add(resolvedFrom(at.here, word));
+        }
+        moved = follow(next, at, { all, home });
+      } else if (part === "(" || part === QUOTE) {
+        around.push({ by: part, at });
+        at = { ...begun(at.here), before: at.before, pushed: [...at.pushed] };
+      } else if (part === ")" || part === UNQUOTE) {
+        const opened = around.findLastIndex((one) => one.by === (part === ")" ? "(" : QUOTE));
+        // A bracket in a quoted text closes none around that text.
+        if (opened >= 0 && (part === UNQUOTE || opened === around.length - 1)) at = around.splice(opened)[0]!.at;
+      } else endOf(part, at, moved);
     }
-    const at = words.findIndex((word, index) => /^(?:cd|pushd)$/.test(word) && (index === 0 || BEFORE_A_COMMAND.test(words[index - 1]!)));
-    if (at >= 0) here = goneTo(words.slice(at + 1).find((word) => !/^-[A-Za-z-]/.test(word)), { all, here, home });
   }
-  return paths;
+  return { paths, words };
+}
+
+/** A command's text with its quotes, its escapes and the folders it can say in more than one way said in one. */
+function plain(text: string, all: string): string {
+  const there = [...all].map((letter) => `\\\\?${letter.replace(/[\\^$.*+?()[\]{}|]/, "\\$&")}`).join("");
+  return text
+    .replace(new RegExp(there, "gi"), THERE)
+    .replace(/\\.|"((?:[^"\\]|\\.)*)"|'([^']*)'/gs, (whole: string, double: string | undefined, single: string | undefined, at: number, line: string) => {
+      const quoted = double ?? single;
+      if (quoted === undefined || !/[\s;|&()]/.test(quoted)) return whole;
+      return /\b(?:cd|pushd)\s+$/.test(line.slice(Math.max(0, at - 20), at)) ? quoted.replace(/\s/g, SPACE) : `${QUOTE}${quoted}${UNQUOTE}`;
+    })
+    .replace(/\\(.)/g, (_whole, letter: string) => (letter === " " ? SPACE : letter))
+    .replace(/\$\(\s*pwd\s*\)|`\s*pwd\s*`|\$\{PWD\}|\$PWD\b|~\+(?=\/)/g, HERE);
+}
+
+/** Go where a command goes, when it is one that does: whether it is. */
+function follow(words: readonly string[], at: Along, { all, home }: Omit<From, "here">): boolean {
+  const index = words.findIndex((word, before) => /^(?:cd|pushd|popd)$/.test(word) && (before === 0 || BEFORE_A_COMMAND.test(words[before - 1]!)));
+  if (index < 0) return false;
+  const left = at.here;
+  const to = words.slice(index + 1).find((word) => !/^-[A-Za-z-]/.test(word));
+  // With nowhere to go back to, a shell stays where it is.
+  if (words[index] === "popd") at.here = at.pushed.length > 0 ? at.pushed.pop() : left;
+  else at.here = to === "-" ? at.before : goneTo(to, { all, here: left, home });
+  if (words[index] === "pushd") at.pushed.push(left);
+  at.before = left;
+  return true;
+}
+
+/** What the end of a command says of where the next one runs. `moved` is whether the command was a `cd`. */
+function endOf(by: string, at: Along, moved: boolean): void {
+  if (by.startsWith("|") && by !== "||") {
+    at.piped = true;
+    at.here = at.pipe;
+    return;
+  }
+  if (at.piped) at.here = at.pipe;
+  if (at.went) at.here = at.went.to;
+  at.went = null;
+  if (by === "&") at.here = at.line;
+  if (by === "||" && moved && !at.piped) {
+    at.went = { to: at.here };
+    at.here = at.before;
+  }
+  at.pipe = at.here;
+  at.piped = false;
+  if (by !== "&&" && by !== "||") at.line = at.here;
 }
 
 /** What stands before a command's own name on its line. */
-const BEFORE_A_COMMAND = /^(?:-[a-z]*c|then|do|else|\{|!|builtin|command)$/;
+const BEFORE_A_COMMAND = /^(?:-[a-z]*c|if|elif|while|until|then|do|else|\{|!|builtin|command)$/;
 
 interface From {
   all: string;

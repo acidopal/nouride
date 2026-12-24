@@ -56,6 +56,7 @@ describe("exec", () => {
     symlinkSync("../fina", join(own, "link"));
     const ctx = nash({ workspaceDir: join(workspace, "shared"), workspaceRoots: [join(workspace, "shared"), own], ownFolders: [join(workspace, "shared"), own], privateDir: own });
     expect(asks({ command: "cat link/trip.md", cwd: own }, ctx)).toMatchObject({ hardlineClass: "agent-copy", reason: "names fina's private folder, which is closed to every other agent" });
+    expect(asks({ command: "cd link && cat trip.md", cwd: own }, ctx)).toMatchObject({ hardlineClass: "agent-copy" });
     expect(asks({ command: "cat ./notes.md", cwd: own }, ctx)).toMatchObject({ action: "run" });
     rmSync(join(workspace, ".."), { recursive: true });
   });
@@ -75,5 +76,20 @@ describe("session", () => {
     expect(reached({ action: "send", id: "s1", input: `cat ${FINA}/trip.md` })).toMatchObject({ grantable: false, hardlineClass: "agent-copy" });
     expect(reached({ action: "send", id: "s1", input: "cat ../private/fina/trip.md" }).hardlineClass).toBe("agent-copy");
     expect(reached({ action: "send", id: "s1", input: `cat ${NASH}/notes.md` }).hardlineClass).toBe("interactive");
+  });
+
+  test("reads a line typed into one from the folder it was started in, and for its own agent alone", async () => {
+    const workspace = join(tempDir("anothers-session"), "workspace");
+    const own = join(workspace, "private/nash");
+    for (const folder of ["private/nash", "shared"]) mkdirSync(join(workspace, folder), { recursive: true });
+    const ctx = nash({ workspaceDir: join(workspace, "shared"), workspaceRoots: [join(workspace, "shared"), own], ownFolders: [join(workspace, "shared"), own], privateDir: own, signal: new AbortController().signal });
+    const started = await session.execute({ action: "start", command: "cat", cwd: own }, ctx);
+    const id = /Session (\S+) started/.exec(started.content)?.[1];
+    const typed = (as: ToolContext) => (session.gate!({ action: "send", id, input: "cat ../fina/trip.md" }, as) as GateAsk).hardlineClass;
+    expect(id).toBeString();
+    expect(typed(ctx)).toBe("agent-copy");
+    expect(typed({ ...ctx, agentId: "nova" })).toBe("interactive");
+    await session.execute({ action: "close", id }, ctx);
+    rmSync(join(workspace, ".."), { recursive: true });
   });
 });
